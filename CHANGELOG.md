@@ -65,9 +65,15 @@ gone, and every outbound type Kotlin could build is supported again.
   per-user mixed port is persisted before the build; selector members the core
   rejects are dropped; Java-only name filters fail loudly; IDN punycode and the
   relaxed duration grammar match Kotlin.
+* **Kernel 1.4.5.** The upstream pin moves to Throne `46e0691a` and its sing-box
+  base `d1ea6bc3`, built with Go 1.27.4. The maintained `sing-box-ext` fork was
+  rebased as `v1.15.0-ext.11` (VLESS encryption, XHTTP, mKCP and REALITY kept);
+  `core/mobile` and `core/gen` are unchanged upstream, so the bridge overlay
+  needed no edits. Unmeasured speed-test rates now report N/A and upload bodies
+  are larger.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1247 Flutter tests,
-517 JVM tests (the model-oracle parity tests went with the model; the Go suite
+**Verification**: `flutter analyze --fatal-infos` clean, 1255 Flutter tests,
+520 JVM tests (the model-oracle parity tests went with the model; the Go suite
 and the frozen profile corpus keep the byte gate), `assembleOssDebug` passed,
 Go `mobile` tests (excluding the pre-existing Windows
 `TestParseProfileRequest*` path-escaping failures) and the 50/50 corpus + 56/56

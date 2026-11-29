@@ -43,8 +43,13 @@
 * **顺带修复。** A15 不再要求已废弃的 routeId；每用户 mixed 端口在构建前落盘；
   selector 中被核心拒绝的成员会剔除；Java-only 正则直接报错；IDN punycode 与
   宽松 duration 语法与 Kotlin 对齐。
+* **内核 1.4.5。** 上游 pin 升到 Throne `46e0691a`（sing-box 基座 `d1ea6bc3`），
+  用 Go 1.27.4 构建。自维护的 `sing-box-ext` fork 重基为 `v1.15.0-ext.11`
+  （保留 VLESS encryption、XHTTP、mKCP、REALITY）；上游 `core/mobile` 与
+  `core/gen` 无改动，桥接 overlay 无需调整。测速未测得速率现在显示 N/A，
+  上传 body 加大。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1240 个 Flutter 测试通过，523
+**验证**：`flutter analyze --fatal-infos` 干净，1255 个 Flutter 测试通过，520
 个 JVM 测试通过（模型 oracle parity 测试随模型删除，字节门禁由 Go 测试与冻结
 profile corpus 承担），`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的
 Windows `TestParseProfileRequest*` 路径转义失败）与 56/56 + 5/5 golden 通过，
