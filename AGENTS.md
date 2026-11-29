@@ -93,7 +93,7 @@ python tools/diagnostics/github_governance.py
 
 Flutter 测试规模（2026-11-29 实测）：136 个文件 / 1247 用例，`flutter test` 墙钟 44s、总 CPU 约 13s——单文件 isolate 启动占大头，用例本身很便宜。因此**迭代时按改动面跑**（`flutter test test/<相关>_test.dart`，一次可给多个文件），提交/发版前才跑全量；不要为了缩短时间删测试（删掉的覆盖换不回可感知的提速）。跨语言契约（通道/op/payload）改动仍必须跑 `action_contract` / `channel_audit` / `platform_duty_audit`。
 
-本轮同时清掉了 4 个确实无独立价值的用例与 3 个只被测试引用的死 helper：`kernel_config_test.dart`（与 `kernel_runtime_test` 重复）连同 `dashboardSelectedId`、`bridge_status_frame_test` 里的 `jsonEncode` 自证、`isSpeedTestDelta` 与 `asStringKeyedRows`（生产零引用）及其测试；`_selectionSource`/`selectionCalls` 两份逐字副本收进 `test/support/selection.dart`。除这些外，按家族名看起来"重复"的文件（subscription_*、kernel_*、backup_*、speed_*、route_*、app_bar_*、bridge_*、status_panel*）各自守的是不同失效面（Go 编码 / Dart 解码、Kotlin 写 / Dart 读、静态审计 / 运行时行为），**不要再按家族删**。
+本轮同时清掉了 5 个确实无独立价值的用例与 3 个只被测试引用的死 helper：`kernel_config_test.dart`（与 `kernel_runtime_test` 重复）连同 `dashboardSelectedId`、`bridge_status_frame_test` 里的 `jsonEncode` 自证、`isSpeedTestDelta` 与 `asStringKeyedRows`（生产零引用）及其测试；`_selectionSource`/`selectionCalls` 两份逐字副本收进 `test/support/selection.dart`。除这些外，按家族名看起来"重复"的文件（subscription_*、kernel_*、backup_*、speed_*、route_*、app_bar_*、bridge_*、status_panel*）各自守的是不同失效面（Go 编码 / Dart 解码、Kotlin 写 / Dart 读、静态审计 / 运行时行为），**不要再按家族删**。
 
 
 ## 发布 SOP
