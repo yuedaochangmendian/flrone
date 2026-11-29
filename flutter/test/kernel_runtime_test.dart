@@ -22,11 +22,6 @@ void main() {
       expect(decodeBridgeEvent(null), isNull);
     });
 
-    test('the dashboard id is display-only', () {
-      expect(dashboardSelectedId(<String, dynamic>{'selectedProfileId': 7}), 7);
-      expect(dashboardSelectedId(<String, dynamic>{}), -1);
-    });
-
     test('without the rebuilt core the channel path stays in control', () async {
       const channel = MethodChannel('test.kernel-runtime');
       final messenger =

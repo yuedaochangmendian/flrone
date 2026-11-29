@@ -88,17 +88,5 @@ void main() {
       data.setUint32(81 - 4, 0x2, Endian.little);
       expect(decodeBridgeStatusFrame(frame), isNull);
     });
-
-    test('the JSON status event still decodes (dual-read fallback)', () {
-      // A kernel build predating FLS1 still sends sendEvent("status", snap).
-      final jsonEvent = json.encode(<String, dynamic>{
-        'method': 'status',
-        'data': sample,
-      });
-      final decoded = json.decode(jsonEvent) as Map<String, dynamic>;
-      expect(decoded['method'], 'status');
-      expect(decoded['data'], sample);
-      expect(isBridgeStatusFrame(jsonEvent), isFalse);
-    });
   });
 }

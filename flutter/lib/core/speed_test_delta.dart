@@ -43,7 +43,3 @@ Map<String, dynamic>? mergeSpeedTestDelta(
   }
   return base;
 }
-
-/// True when [data] is a delta frame (not a legacy full frame).
-bool isSpeedTestDelta(Object? data) =>
-    data is Map && data['delta'] is Map && data['tag'] is String;

@@ -48,17 +48,3 @@ Map<String, dynamic> asStringKeyedMap(Object? value, {String context = 'value'})
     '$context: expected a map, got ${value == null ? 'null' : value.runtimeType}',
   );
 }
-
-/// A checked list-of-maps helper for channel rows (`profiles`, `logs`, ...).
-List<Map<String, dynamic>> asStringKeyedRows(Object? value, {String context = 'rows'}) {
-  final normalized = normalizePlatformValue(value);
-  if (normalized is! List) {
-    throw FormatException(
-      '$context: expected a list, got ${value == null ? 'null' : value.runtimeType}',
-    );
-  }
-  return <Map<String, dynamic>>[
-    for (final row in normalized)
-      if (row is Map<String, dynamic>) row,
-  ];
-}

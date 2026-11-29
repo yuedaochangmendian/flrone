@@ -1515,11 +1515,6 @@ bool isCompleteAppliedOptions(Map<String, dynamic> options) {
       options['involvedProfileIds'] is List;
 }
 
-/// The dashboard's selected id is a *group* id (B-box's profile card), used only
-/// for display and for looking the name up in `box.configurations`.
-int dashboardSelectedId(Map<String, dynamic> dashboard) =>
-    (dashboard['selectedProfileId'] as num?)?.toInt() ?? -1;
-
 /// The driver's in-flight lifecycle transition.
 ///
 /// Private on purpose: [KernelPhase] is the public, single readiness answer.

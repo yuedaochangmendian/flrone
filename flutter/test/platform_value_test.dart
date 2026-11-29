@@ -65,18 +65,6 @@ void main() {
             (error) => error.message, 'message', contains('config.build'))),
       );
       expect(() => asStringKeyedMap(null), throwsA(isA<FormatException>()));
-      expect(() => asStringKeyedRows(42), throwsA(isA<FormatException>()));
-    });
-
-    test('rows keeps map entries and drops the rest', () {
-      final rows = asStringKeyedRows(<Object?>[
-        <Object?, Object?>{'id': 1},
-        'junk',
-        <Object?, Object?>{'id': 2},
-      ]);
-      expect(rows, hasLength(2));
-      expect(rows.first, isA<Map<String, dynamic>>());
-      expect(rows.last['id'], 2);
     });
   });
 

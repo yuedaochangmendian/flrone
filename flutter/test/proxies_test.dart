@@ -7,52 +7,13 @@ import 'package:flrone/widgets.dart';
 import 'package:flrone/components/proxy_card.dart';
 import 'package:flrone/components/proxy_list.dart';
 import 'package:flrone/components/speed_gauge.dart';
-import 'package:flrone/data/configuration_store.dart';
-import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/errors.dart';
 import 'support/fake_session_kernel.dart';
 import 'support/profile_duty.dart';
-
-/// A widget test has no Go dispatcher, so `groupSelect` takes its fallback: the
-/// Dart selection path resolves the member from the profiles document, mirrors
-/// it into settings (`selection.mirror`) and asks the kernel to rebuild.
-Iterable<MethodCall> selectionCalls(List<MethodCall> calls) =>
-    calls.where((call) => dutyOp(call) == 'selection.mirror');
-
-/// A memory-backed profiles document for the selection tests: the Dart path
-/// resolves group/tag/node from it (ADR 0008 S4), not from the host.
-Future<ConfigurationStoreSource> _selectionSource(
-  Map<int, String> groups,
-  Map<int, Map<int, String>> members,
-) async {
-  final store = ConfigurationStore(
-    path: '/doc/profiles.json',
-    fs: MemoryConfigurationStoreFs(),
-  );
-  await store.replaceAll(ProfilesDocument(
-    groups: <ConfigurationRow>[
-      for (final entry in groups.entries)
-        ConfigurationRow(id: entry.key, name: entry.value),
-    ],
-    profiles: <NodeRow>[
-      for (final group in members.entries)
-        for (final node in group.value.entries)
-          NodeRow(
-            id: node.key,
-            type: 'direct',
-            name: node.value,
-            gid: group.key,
-          ),
-    ],
-  ));
-  return ConfigurationStoreSource(
-    resolvePath: () async => {'path': '/app/databases/sager_net.db'},
-    store: store,
-  );
-}
+import 'support/selection.dart';
 
 void main() {
   testWidgets(
@@ -314,7 +275,7 @@ void main() {
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, null),
     );
-    final selectionSource = await _selectionSource(
+    final selectionSource = await memorySelectionSource(
       {1: 'Group A'},
       {
         1: {10: 'Node A', 11: 'Node B'},
@@ -1187,7 +1148,7 @@ void nodeMemoryTests() {
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, null),
     );
-    final selectionSource = await _selectionSource(
+    final selectionSource = await memorySelectionSource(
       {1: 'Profile A', 2: 'Profile B'},
       {
         1: {11: 'A1', 12: 'A2'},

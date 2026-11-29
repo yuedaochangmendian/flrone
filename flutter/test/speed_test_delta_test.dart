@@ -67,15 +67,6 @@ void main() {
       expect(merged.containsKey('UlSpeed'), isFalse);
     });
 
-    test('identity detection only fires for a delta shape', () {
-      expect(isSpeedTestDelta(<String, dynamic>{
-        'tag': 'proxy',
-        'delta': <String, dynamic>{'DlSpeed': '1 M'},
-      }), isTrue);
-      expect(isSpeedTestDelta(full()), isFalse);
-      expect(isSpeedTestDelta(<String, dynamic>{'delta': 'not a map'}), isFalse);
-    });
-
     test('a cancelled full frame resets the baseline for a clean next run', () {
       final terminal = full(cancelled: true, running: false);
       expect(mergeSpeedTestDelta(terminal, full()), terminal);

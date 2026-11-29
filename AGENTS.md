@@ -67,6 +67,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + 基于 FlClash dev �
 - 内核 `.so` 不再复制进源码树：`core/build.gradle.kts` 的 `copyNativeLibs` 落到 `core/build/generated/throneJniLibs` 并挂到 `sourceSets.main.jniLibs.srcDirs`，CMake 通过 `LIB_GOJNI_DIR` 找头文件/链接；`core/src/main/jniLibs` 已删除（207 MB 旧残留）。
 - CI：`android-build` 增加 Flutter AAR 内容缓存（Flutter revision + lib/assets/shaders/pubspec 哈希），`throne-core` 增加 Go build cache，NDK/CMake 安装先判目录存在再走 sdkmanager 重试。
 - **CI 构建输入复用**：运行内先构建的 job 可 `publish-inputs: true` 上传 AAR + c-shared（约 220 MB，`build-inputs-<key>`）；后续 job 传 `inputs-artifact` 下载，在 SDK 安装**之前**恢复，并用自家 checkout 重算 key 与清单比对（不符即重建），同时复检三个 ABI 的 `libthrone.so` 符号和 schema JSON。复用命中时 Flutter SDK、AAR、ThroneCore 三步全跳过。`ci.yml` 仅 PR + 每晚 03:17 UTC 全量 + `workflow_call`（stable release）；actions 全部 SHA 钉版。
+- **CI 门禁按改动面收敛（2026-11-29）**：`fdroid-build`（一次完整 F-Droid release 构建：R8 + 资源压缩 + prebuild 契约）只在 `android` 路径过滤器命中时跑（app/core/model/buildSrc/buildScript/gradle/工作流等），Flutter-only/docs/tools 的 PR 不再为它付一次 release 构建；nightly 与 stable release（`full: true`）仍全量跑。Flutter 覆盖率插桩（`flutter test --coverage` + `coverage_gate.py` 地板）同样只在 nightly/full 跑，PR 跑不插桩的纯 `flutter test`——地板没有取消，只是从 push 路径挪到每日校验。
 - `local-inputs.sh` 的 `core` / `flutter` 两步是**内容哈希 stamp**：overlay/Go/NDK/ABI/PGO 或 Dart/assets/shaders/pubspec/Flutter 版本任一变化才重建，否则秒级复用；`--check` 会把“存在但过期”的 kernel/AAR 判为 stale（防止发布旧产物）。`--force-core` / `--force-flutter` / `--force` 强制重建。
 - `CORE_JOBS=3 bash tools/local-build/local-inputs.sh --only=core` 并行编译 3 个 ABI（默认 1，受限 CI 容器保持串行）。
 - `local-release.sh` 发布前自动跑 `--only=flutter` + `--only=core`（内容未变即 no-op），不需要手工重建；schema/routeprofiles/dashboard 缺失时才提示跑完整 inputs；签名 release 不再传 `--no-configuration-cache`。
@@ -89,6 +90,11 @@ python tools/diagnostics/github_governance.py
 ```
 
 诊断目录另有 `settings_audit.py`、`i18n_coverage.py`、`core_patch_audit.py`、`coverage_gate.py`、`aar_channel_audit.py`、`workflow_path_audit.py` 等，由 `ci.yml` 运行；`prism_diff.py`（上游树对比）与 `core_pin_report.py`（core pin 对照）是**手工工具，CI 不跑**——需要时按 `docs/prism-upstream.md` / `docs/core-upgrade.md` 手动执行。**命令一律裸跑取退出码**，不要用 `cmd | tail`——管道吞失败退出码已多次发生（误判绿灯）。
+
+Flutter 测试规模（2026-11-29 实测）：136 个文件 / 1247 用例，`flutter test` 墙钟 44s、总 CPU 约 13s——单文件 isolate 启动占大头，用例本身很便宜。因此**迭代时按改动面跑**（`flutter test test/<相关>_test.dart`，一次可给多个文件），提交/发版前才跑全量；不要为了缩短时间删测试（删掉的覆盖换不回可感知的提速）。跨语言契约（通道/op/payload）改动仍必须跑 `action_contract` / `channel_audit` / `platform_duty_audit`。
+
+本轮同时清掉了 4 个确实无独立价值的用例与 3 个只被测试引用的死 helper：`kernel_config_test.dart`（与 `kernel_runtime_test` 重复）连同 `dashboardSelectedId`、`bridge_status_frame_test` 里的 `jsonEncode` 自证、`isSpeedTestDelta` 与 `asStringKeyedRows`（生产零引用）及其测试；`_selectionSource`/`selectionCalls` 两份逐字副本收进 `test/support/selection.dart`。除这些外，按家族名看起来"重复"的文件（subscription_*、kernel_*、backup_*、speed_*、route_*、app_bar_*、bridge_*、status_panel*）各自守的是不同失效面（Go 编码 / Dart 解码、Kotlin 写 / Dart 读、静态审计 / 运行时行为），**不要再按家族删**。
+
 
 ## 发布 SOP
 

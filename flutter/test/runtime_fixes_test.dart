@@ -5,52 +5,14 @@
 import 'dart:async';
 
 import 'package:flrone/components/start_toggle.dart';
-import 'package:flrone/data/configuration_store.dart';
-import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/main.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/profile_duty.dart';
+import 'support/selection.dart';
 import 'support/test_app.dart';
-
-/// A widget test has no Go dispatcher, so a selection takes the Dart path: the
-/// member is resolved from the profiles document, mirrored into settings
-/// (`selection.mirror`) and the core rebuild follows. The live `groupsSelect`
-/// action needs the running core's outbound manager.
-Iterable<MethodCall> selectionCalls(List<MethodCall> calls) =>
-    calls.where((call) => dutyOp(call) == 'selection.mirror');
-
-Future<ConfigurationStoreSource> _selectionSource(
-  Map<int, String> groups,
-  Map<int, Map<int, String>> members,
-) async {
-  final store = ConfigurationStore(
-    path: '/doc/profiles.json',
-    fs: MemoryConfigurationStoreFs(),
-  );
-  await store.replaceAll(ProfilesDocument(
-    groups: <ConfigurationRow>[
-      for (final entry in groups.entries)
-        ConfigurationRow(id: entry.key, name: entry.value),
-    ],
-    profiles: <NodeRow>[
-      for (final group in members.entries)
-        for (final node in group.value.entries)
-          NodeRow(
-            id: node.key,
-            type: 'direct',
-            name: node.value,
-            gid: group.key,
-          ),
-    ],
-  ));
-  return ConfigurationStoreSource(
-    resolvePath: () async => {'path': '/app/databases/sager_net.db'},
-    store: store,
-  );
-}
 
 void main() {
   Color? morphColor(WidgetTester tester) {
@@ -236,7 +198,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final selectionSource = await _selectionSource(
+    final selectionSource = await memorySelectionSource(
       {1: 'Group A'},
       {
         1: {10: 'Node A', 11: 'Node B'},
