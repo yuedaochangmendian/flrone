@@ -20,6 +20,7 @@ import io.nekohasekai.sagernet.SagerNet
 import android.os.Build
 import android.os.Debug
 import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteJsonStore
 import io.nekohasekai.sagernet.utils.CrashStore
@@ -33,6 +34,8 @@ import io.nekohasekai.sagernet.ktx.triggerFullRestart
 import io.nekohasekai.sagernet.ui.json.engine.JsonTree
 import io.nekohasekai.sagernet.ui.json.engine.JsonType
 import io.nekohasekai.sagernet.update.UpdateChecker
+import io.nekohasekai.sagernet.update.UpdateManager
+import io.nekohasekai.sagernet.update.UpdateVerifier
 import moe.matsuri.nb4a.utils.LogRedactor
 import io.flrone.bridge.BootGate
 import io.flrone.bridge.BulkWire
@@ -1220,6 +1223,10 @@ class FlronePlatformBridge(
                     result.success(null)
                 }
                 "updates.check" -> result.respond { updatesWire() }
+                // The Dart updater's install step: the UI has downloaded and checksum-verified
+                // the APK into the update directory; this re-derives the offer and hands the
+                // file to the PackageInstaller session. See updatesInstall().
+                "updates.install" -> result.respondIo { updatesInstall(call.argument<String>("path")) }
                 "battery.open" -> result.respondIo {
                     openBatterySettings()
                     settingsWire()
@@ -1634,6 +1641,15 @@ class FlronePlatformBridge(
                     "hasMetadata" to true,
                     "downloadUrl" to offer.apk?.url,
                     "url" to offer.release.htmlUrl,
+                    // The installable offer's manifest facts (throne-update.json, already parsed
+                    // by the checker): Dart downloads the APK and verifies it against this
+                    // digest before it may call updates.install. All null on a browser-only
+                    // offer, which stays download-in-browser.
+                    "sha256" to offer.expected?.sha256,
+                    "size" to offer.expected?.size,
+                    "apkName" to offer.expected?.name,
+                    "abi" to offer.abi,
+                    "updateDir" to UpdateManager.updateDirectory().absolutePath,
                 )
             }
             is UpdateChecker.Result.Failed -> mapOf(
@@ -1642,6 +1658,32 @@ class FlronePlatformBridge(
                 "hasMetadata" to false,
             )
         }
+    }
+
+    /**
+     * `updates.install`: the loop's last step. Dart has downloaded the APK into
+     * [UpdateManager.updateDirectory] and verified its SHA-256 against the manifest digest the
+     * checker sent on `updates.check`; this side does not take Dart's word for it — it validates
+     * the path, re-derives the offer (a fresh manifest read, so the expected digest is the live
+     * one), re-runs the full verifier (size, digest, package identity, version, signatures,
+     * signer pin) and commits the PackageInstaller session. The session's own result — the
+     * confirm dialog while the app is foreground, cancelled/failed notifications otherwise —
+     * flows back through [UpdateManager.onInstallStatus].
+     */
+    private suspend fun updatesInstall(path: String?): Map<String, Any?> = withContext(Dispatchers.IO) {
+        val file = UpdateManager.downloadedFile(
+            UpdateManager.updateDirectory(),
+            path ?: invalidArgument("Missing path"),
+        )
+        val offer = when (val result = UpdateChecker.check(app)) {
+            is UpdateChecker.Result.Available -> result.offer.takeIf { it.installable }
+                ?: error(app.getString(R.string.update_reason_no_manifest))
+            is UpdateChecker.Result.UpToDate -> error(app.getString(R.string.update_up_to_date))
+            is UpdateChecker.Result.Failed -> error(result.message)
+        }
+        UpdateVerifier.verify(app, file, offer)
+        UpdateManager.installVerified(offer, file)
+        mapOf("started" to true, "version" to offer.versionName)
     }
 
     private fun openBatterySettings() {

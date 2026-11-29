@@ -352,4 +352,79 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await events.close();
   });
+
+  testWidgets(
+    'an installable offer adds the verified download and keeps the release page',
+    (tester) async {
+      reportFlutterErrors();
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final events = StreamController<dynamic>.broadcast();
+      const channel = MethodChannel('test.about-install');
+      final calls = <MethodCall>[];
+      final update = Completer<Json>();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'ready':
+            return {
+              'version': '1.0',
+              'coreVersion': '1.15',
+              'dashboard': {'status': 'Stopped'},
+              'preferences': {'locale': 'en'},
+            };
+          case 'updates.check':
+            return update.future;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(
+        BoxApp(
+          controller: BoxController(channel: channel, events: events.stream),
+        ),
+      );
+      await tester.pumpAndSettle();
+      openPage(tester.element(find.byType(HomePage)), const AboutPage());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('v1.0'));
+      await tester.tap(find.text('v1.0'));
+      await tester.pump();
+      // The full installable wire shape (Wave B): manifest digest, size, name and the
+      // host's update directory all present, so the dialog may offer the in-app path.
+      update.complete({
+        'available': true,
+        'hasMetadata': true,
+        'version': '2.0',
+        'notes': '',
+        'notesZh': '',
+        'url': 'https://github.com/yuedaochangmendian/flrone/releases/tag/v2.0',
+        'downloadUrl': 'https://github.com/yuedaochangmendian/flrone/releases/download/v2.0/Flrone-2.0-arm64-v8a.apk',
+        'sha256': 'ab' * 32,
+        'size': 123,
+        'apkName': 'Flrone-2.0-arm64-v8a.apk',
+        'abi': 'arm64-v8a',
+        'updateDir': '/data/user/0/app/no_backup/update',
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Download & install'), findsOneWidget);
+      // The pre-loop browser fallback stands next to the in-app path, unchanged. It is
+      // tapped (the install button is not: tapping it would start a real download).
+      expect(find.text('Download'), findsOneWidget);
+      await tester.tap(find.text('Download'));
+      await tester.pumpAndSettle();
+      expect(
+        (calls.lastWhere((call) => call.method == 'url.open').arguments
+            as Map)['url'],
+        'https://github.com/yuedaochangmendian/flrone/releases/download/v2.0/Flrone-2.0-arm64-v8a.apk',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await events.close();
+    },
+  );
 }

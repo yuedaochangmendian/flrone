@@ -66,6 +66,26 @@ object UpdateManager {
 
     private fun updateDir(context: Context) = File(context.noBackupFilesDir, "update")
 
+    /** The directory the Dart updater downloads into: the same one a native download uses, so
+     * a cancelled system dialog can still find a file the next flow re-verifies. */
+    fun updateDirectory(): File = updateDir(app)
+
+    /**
+     * Validates a downloaded APK for [installVerified]: the path arrives over the channel from
+     * Dart, so it must stay inside [dir] (a traversal must not turn the installer onto another
+     * file) and name a real, non-empty file. Pure file logic so a JVM test can exercise it.
+     */
+    fun downloadedFile(dir: File, path: String): File {
+        val file = File(path)
+        if (file.path.isEmpty()) throw IOException("no update file was given")
+        val inside = runCatching {
+            file.canonicalFile.path.startsWith(dir.canonicalFile.path + File.separator)
+        }.getOrDefault(false)
+        if (!inside) throw SecurityException("the update file is outside the update directory")
+        if (!file.isFile || file.length() == 0L) throw IOException("the downloaded update file is missing or empty")
+        return file
+    }
+
     /** Main-process start: leftovers of a finished or interrupted update. */
     fun onAppStart(context: Context) {
         scope.launch { updateDir(context).deleteRecursively() }
@@ -120,6 +140,27 @@ object UpdateManager {
         job?.cancel()
         call?.cancel()
         if (_state.value is State.Checking) _state.value = State.Idle
+    }
+
+    /**
+     * The Flutter updater's install half ([FlronePlatformBridge.updatesInstall]): the APK was
+     * downloaded by Dart and re-verified with [UpdateVerifier.verify] before this runs. Arming
+     * the Installing state routes the session's result (confirm dialog while the app is in the
+     * foreground, cancelled/failed notifications otherwise) through [onInstallStatus] exactly
+     * like a native download.
+     */
+    @Synchronized
+    fun installVerified(offer: UpdateChecker.Offer, file: File) {
+        if (_state.value.busy) throw IllegalStateException("another update is already in progress")
+        _state.value = State.Installing(offer)
+        if (isServiceRunning()) DataStore.resumeAfterUpdate = DataStore.selectedProxy
+        UpdateNotifications.cancelProgress(app)
+        try {
+            UpdateInstaller.install(app, file)
+        } catch (e: Exception) {
+            fail(offer, e.readableMessage)
+            throw e
+        }
     }
 
     /** Leaves a finished state (offer shown, up to date, failure) once the UI is done with it. */
