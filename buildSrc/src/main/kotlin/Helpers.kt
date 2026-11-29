@@ -220,6 +220,12 @@ fun Project.setupAppCommon() {
             storePassword = storePass
             keyAlias = alias
             keyPassword = keyPass
+            // minSdk 24 needs neither v1 (JAR) nor v4 (adb incremental); v3 is
+            // what allows a future signing-key rotation via an apksigner lineage.
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
         }
         buildTypes.getByName("release").signingConfig = release
     }
