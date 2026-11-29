@@ -363,6 +363,13 @@ func (r *profileMergeRoute) merge(source map[string]any, id int64, warn func(str
 	first := r.object == nil
 	if first {
 		r.object = map[string]any{}
+		// The first route's scalar keys (final, auto_detect_interface, …) are
+		// part of the merged route; only the two lists are rebuilt below.
+		for key, value := range source {
+			if key != "rules" && key != "rule_set" {
+				r.object[key] = value
+			}
+		}
 		r.owner = id
 		r.seenRules = map[string]bool{}
 		r.seenRuleSets = map[string]bool{}

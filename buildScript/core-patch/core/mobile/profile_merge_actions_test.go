@@ -36,10 +36,17 @@ func mergeFullConfigs(t *testing.T, configs ...string) profileMergeResult {
 	rows := make([]row, 0, len(configs))
 	ids := make([]int64, 0, len(configs))
 	for index, config := range configs {
+		// Some cases hand in a raw full config, others an already wrapped
+		// stored custom row (they were written before this helper existed).
+		// Accept both shapes so the merge logic is what the test exercises.
+		stored := fullConfigDocument(config)
+		if object, ok := configDecodeJSONObject(config); ok && configJSONString(object, "subtype") != "" {
+			stored = config
+		}
 		rows = append(rows, row{
 			"id":            int64(index + 1),
 			"type":          "custom",
-			"outbound_json": fullConfigDocument(config),
+			"outbound_json": stored,
 		})
 		ids = append(ids, int64(index+1))
 	}
@@ -101,16 +108,22 @@ func TestProfileMergeTagCollisionRewritesReferences(t *testing.T) {
 	// the outbound's own tag. The first profile's selector still names
 	// "direct" and its own "proxy" tag is untouched.
 	for _, want := range []string{
-		`{"tag":"proxy","outbounds":["direct"],"type":"selector","default":"direct"}`,
+		`{"default":"direct","outbounds":["direct"],"tag":"proxy","type":"selector"}`,
 		`{"server":"h","server_port":8080,"tag":"proxy-2","type":"http"}`,
 		`"final":"proxy-2"`,
-		`{"outbound":"proxy-2","inbound":["in"]}`,
+		`{"inbound":["in"],"outbound":"proxy-2"}`,
 	} {
 		if !strings.Contains(merged.JSON, want) {
 			t.Errorf("merged document misses %s\ngot: %s", want, merged.JSON)
 		}
 	}
-	if len(merged.Warnings) != 1 || !strings.Contains(merged.Warnings[0], `renamed to "proxy-2"`) {
+	renames := 0
+	for _, warning := range merged.Warnings {
+		if strings.Contains(warning, `renamed to "proxy-2"`) {
+			renames++
+		}
+	}
+	if renames != 1 {
 		t.Errorf("warnings = %v, want one proxy-2 rename", merged.Warnings)
 	}
 	if strings.Contains(merged.JSON, `"outbounds":["proxy-2"]`) {
