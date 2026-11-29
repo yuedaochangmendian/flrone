@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.bg.test
 
 import io.flrone.core.CoreTest
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 
 /** Egress IP and country tests (runIpProbe, TestRunner.cpp:234-293): results stream as the core reports them. */
@@ -10,6 +11,10 @@ internal class IpTestRunner(session: TestSession) : LatencySweep(session) {
         val request = probe.request().apply {
             timeoutMs = session.options.timeoutMs
             maxConcurrency = session.options.concurrency
+            // The same source preference the egress card uses; the core's "auto"
+            // tries several and falls back. Without this the setting only affected
+            // the card, never the IP test batches.
+            ipProvider = DataStore.exitLookupProvider
         }
         CoreTest.startIpTest(
             request,

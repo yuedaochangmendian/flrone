@@ -53,8 +53,8 @@
 - [x] ~~**路由测试**~~：按用户要求**整体删除**（2026-11-22）——Dart 页面/工具入口/`ActionMethod.routeTest`/`box_api` 包装、Go `core/mobile/route_test_actions.go`、README/CHANGELOG 条目一并移除；上游 `Instance.TestRoute` 留在核心内但不再有调用方。
 - [x] ~~**服务可用性检查**~~：已被 Bettbox 风格的 **Connectivity test** 取代（首页卡片 + 完整页面 + 设置，服务列表和图标来自 Bettbox）；`serviceTest` action 与旧的 Service check 页面已删除。
 - [x] **自动选择器状态**：`auto_selector.dart` 已展示阶段、当前选择、排名（rank/state/平均延迟/样本数）、最近切换与停止排名原因。
-- [ ] **出口查询 provider**：`TestRequest.IPProvider` 接入状态卡/测速设置 — 待定。
-- [~] **多 DNS**：DNS object（`useDnsObject` + `dnsObject` JSON）已能表达多服务器/策略；是否需要专用 UI 待定（核心 settings schema 无 `respect_rules`/`cache_algorithm`，本轮已核实不做无效开关）。
+- [x] **出口查询 provider**（2026-11-29）：`exit_lookup_provider` 设置同时用于出口卡（`FlroneEgress.endpointsFor`）与 IP 测试批次（`IpTestRunner` 把 `DataStore.exitLookupProvider` 写进 `CoreTestRequest.ipProvider`）；「自动」由核心多源竞速。
+- [x] **多 DNS**（2026-11-29 决策）：不做专用 UI。DNS object（`useDnsObject` + `dnsObject` JSON）已覆盖多服务器/策略，JSON 编辑器可直接编辑；核心 settings schema 无 `respect_rules`/`cache_algorithm`，因此不添加无效开关。
 - [x] **v4.15.0 FlClash 0.9.4/0.9.5 同步轮**：连接行应用图标/名称/协议筛选、连接计数、详情分组、仪表盘连接卡片、更新提示、规则集状态、搜索自动聚焦、分段控件 reduce-motion、出口卡片标题。mihomo 专属（MITM、DNS 查询流、Provider/图标集/脚本、失败连接原因）不引入。
 
 ### M3 — 持续质量 ratchet
