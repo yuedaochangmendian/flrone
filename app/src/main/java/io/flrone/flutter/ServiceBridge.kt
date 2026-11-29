@@ -518,6 +518,8 @@ internal object ServiceBridge : MethodChannel.MethodCallHandler, EventChannel.St
             // through the owner so they run in the same serialized write path.
             "sort.reposition" -> result.respond { forwardDuty(call) }
             "revision.edit" -> result.respond { forwardDuty(call) }
+            "revision.ticket" -> result.respond { forwardDuty(call) }
+            "revision.holds" -> result.respond { forwardDuty(call) }
             "subscription.schedule" -> result.respond { forwardDuty(call) }
             // S6: the Dart subscription refresh's one platform fetch. content://
             // needs a ContentResolver, and a group's front/landing proxy or
