@@ -96,7 +96,7 @@
 
 ### 批次 D — 协议 typed 表单（两小批）
 - **前置**：A；E1 完成后长尾协议可先用其校验兜底。
-- **任务**：首批 7 协议 Shadowsocks/VMess(StandardV2Ray)/VLESS/Trojan/TUIC/Hysteria(2)/WireGuard；二批长尾 AnyTLS/Binding/Chain/Custom/Direct/Http/Juicity/Masque/Mieru/Naive/OpenConnect/OpenVpn/Snell/ShadowTLS/Socks/SSH/TrustTunnel（清单见 §7.2）。字段来源 = 各 `*SettingsActivity.kt` + `SettingsMapper`；保存走 `profiles.*` 既有通道；表单校验等价 `ValidationForm`。
+- **任务**：首批 7 协议 Shadowsocks/VMess(StandardV2Ray)/VLESS/Trojan/TUIC/Hysteria(2)/WireGuard；二批长尾 AnyTLS/Binding/Chain/Custom/Direct/Http/Juicity/Masque/Mieru/Naive/OpenConnect/OpenVpn/Snell/ShadowTLS/Socks/SSH/TrustTunnel（清单见 §7.2）。字段来源 = 各 `*SettingsActivity.kt` + `SettingsMapper`；保存走 `profiles.*` 既有通道；表单校验等价 `ValidationForm`。（S8 后 `SettingsMapper` 与 Kotlin outbound 模型已删除，字段编解码改由 Go `profileImport`/`profileExport`/`profileNormalize`/`profileValidate` 提供；本段保留为历史规划。）
 - **验收**：每个协议新建/编辑全程不依赖手写 JSON。
 
 ### 批次 E1 — JSON 引擎移植（D2 决策）
