@@ -54,13 +54,6 @@ jobs:
       # fast plain run, and the next nightly still catches a coverage drop the PR
       # introduced (the floor is not dropped, only moved off the push path).
       full: ${{ (inputs.full || github.event_name == 'schedule') && 'true' || 'false' }}
-      # The F-Droid flavor job builds a full signed-off release (R8, resource
-      # shrink, extra prebuild contract). Only an Android-side or build-script
-      # change can affect that surface; a Flutter-only, docs or tools PR already
-      # compiles the same AAR in the oss build. Keeping the job off those PRs
-      # saves a full release build per run without dropping the flavor gate from
-      # the nightly/full runs.
-      android: ${{ (inputs.full || github.event_name == 'schedule') && 'true' || steps.filter.outputs.android }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -84,26 +77,6 @@ jobs:
               - '.github/actions/**'
               - '.github/workflows/**'
               - 'tools/**'
-              - 'gradle.properties'
-              - 'gradlew'
-              - 'gradlew.bat'
-              - 'settings.gradle.kts'
-              - 'build.gradle.kts'
-              - 'repositories.gradle.kts'
-              - 'lint.xml'
-              - 'nb4a.properties'
-            # The subset the F-Droid flavor job depends on (see the `android`
-            # output above). Flutter/** is deliberately absent: the flavor links
-            # the AAR the oss build already compiled.
-            android:
-              - 'app/**'
-              - 'core/**'
-              - 'model/**'
-              - 'buildSrc/**'
-              - 'buildScript/**'
-              - 'gradle/**'
-              - '.github/actions/**'
-              - '.github/workflows/**'
               - 'gradle.properties'
               - 'gradlew'
               - 'gradlew.bat'
@@ -206,49 +179,6 @@ jobs:
   # breakage. This job is additive: the existing required oss build/test jobs are
   # untouched, and this new job is deliberately not a required check so a
   # transient F-Droid toolchain failure cannot block unrelated PRs.
-  fdroid-build:
-    name: F-Droid flavor compile
-    needs: changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Check F-Droid prebuild contract
-        if: ${{ needs.changes.outputs.android == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # prebuild.sh runs on the F-Droid builder (it fetches the pinned core
-          # and bundles assets into this checkout); a syntax error in it would
-          # otherwise only surface in that external build. The full script also
-          # needs Go/SDK/network, which the android-build action provides below.
-          bash -n buildScript/fdroid/prebuild.sh
-          # Its three remote inputs must stay pinned in the composite actions;
-          # prebuild.sh parses these exact values via its pin_from helper.
-          for kv in \
-            '.github/actions/routeprofiles/action.yml SRS_REF' \
-            '.github/actions/routeprofiles/action.yml PROFILE_REF' \
-            '.github/actions/sing-box-dashboard/action.yml DASHBOARD_REF'; do
-            set -- $kv
-            grep -Eq "^[[:space:]]*$2=[0-9a-f]{7,40}" "$1"
-          done
-      # The same key ci.yml's build job publishes under. The two jobs start together,
-      # so this normally misses and the flavor build falls back to its own build/restore;
-      # what it saves is a rerun of this job alone, and it costs one artifact lookup.
-      - name: Build-inputs artifact name
-        id: inputs-key
-        if: ${{ needs.changes.outputs.android == 'true' }}
-        shell: bash
-        run: echo "name=build-inputs-$(bash buildScript/ci/build-inputs-key.sh)" >> "$GITHUB_OUTPUT"
-      - name: Build F-Droid flavor
-        if: ${{ needs.changes.outputs.android == 'true' }}
-        uses: ./.github/actions/android-build
-        with:
-          tasks: app:assembleFdroidRelease
-          sign: 'false'
-          inputs-artifact: ${{ steps.inputs-key.outputs.name }}
-
   flutter-tests:
     name: Flutter module tests
     needs: changes

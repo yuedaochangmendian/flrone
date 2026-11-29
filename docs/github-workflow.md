@@ -73,7 +73,7 @@
 
 | workflow | 触发 | 职责 | 对外产物 |
 |---|---|---|---|
-| `ci.yml` | PR to `main`；`workflow_call`（由 `Stable release` 调用） | 轻量变更检测后运行静态分析、单测、契约审计；文档-only PR 走全跳过成功路径；被 stable 调用时视为全量变更（`code=true`）并在指定提交上跑完整门禁。另含附加（非必需）`F-Droid flavor compile` job：与 oss 构建共用同一套钉版输入，未签名编译 `app:assembleFdroidRelease` 并核查 `buildScript/fdroid/prebuild.sh` 语法/远端 pin 契约，使该 flavor 不再完全未经 CI 验证 | `flutter-coverage`（失败时） |
+| `ci.yml` | PR to `main`；`workflow_call`（由 `Stable release` 调用） | 轻量变更检测后运行静态分析、单测、契约审计；文档-only PR 走全跳过成功路径；被 stable 调用时视为全量变更（`code=true`）并在指定提交上跑完整门禁。F-Droid 相关构建测试已按用户要求移除（`fdroid` flavor 与 prebuild 脚本保留，不再由 CI 验证） | `flutter-coverage`（失败时） |
 | `stable-release.yml` | `workflow_dispatch`（在 `main` 上） | 先 `uses: ci.yml` 在同一提交上跑完整门禁（`needs: ci`），再以 stable 通道构建、签名、发布 `vX.Y.Z`（`--latest`） | GitHub 正式 release（3 APK + `SHA256SUMS` + `throne-update.json`） |
 | `governance.yml` | 每周 / 手动 | 校验仓库状态是否符合本文 | Step Summary |
 
@@ -109,9 +109,6 @@ PAT 执行。
   `.github/workflows/ci.yml` 的 job `name:` 字段（不是 workflow 名，也不是 job id）：**
   1. `Unit tests and debug build`（`ci.yml` 的 `build` job）
   2. `Flutter module tests`（`ci.yml` 的 `flutter-tests` job）
-
-  新增的 `F-Droid flavor compile` job 仅作附加覆盖，**不要**加入必需检查——
-  它的外部工具链/下载较易抖动，不应阻塞无关 PR；现有稳定门禁保持不变。
 - 所有者核对当前配置（只读，PAT 或具备 admin 权限的账号）：
 
   ```bash
