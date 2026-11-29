@@ -42,6 +42,7 @@ import io.flrone.bridge.FlroneBackup
 import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneCommands
 import io.flrone.bridge.HostFactsStore
+import io.flrone.bridge.FlroneImports
 import io.flrone.bridge.FlroneEgress
 import io.flrone.bridge.FlroneGroupsWire
 import io.flrone.bridge.FlroneKernel
@@ -1568,7 +1569,12 @@ class FlronePlatformBridge(
         val host = activity as? FlroneActivity ?: error("The file picker is unavailable")
         val uri = host.pickDocument() ?: return null
         val bytes = withContext(Dispatchers.IO) {
-            host.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            // The picker hands us a content URI of unverified size; the cap keeps a
+            // mislabeled multi-gigabyte file from being buffered whole (OOM) before
+            // the THRN magic check can refuse it.
+            host.contentResolver.openInputStream(uri)?.use {
+                FlroneImports.readCapped(it, FlroneImports.MAX_BACKUP_BYTES, "The backup is too large to open")
+            }
         } ?: error("The selected file cannot be read")
         return FlroneBackup.open(bytes)
             ?: FlroneBackup.openJson(bytes.toString(Charsets.UTF_8))
@@ -1580,10 +1586,17 @@ class FlronePlatformBridge(
         val host = activity as? FlroneActivity ?: return null
         val uri = host.pickDocument() ?: return null
         val text = withContext(Dispatchers.IO) {
+            // A read failure stays "nothing chosen" (the old behaviour); a cap breach is a
+            // diagnosable refusal and is reported instead of silently swallowed.
             runCatching {
-                host.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            }.getOrNull()
-        }.orEmpty()
+                host.contentResolver.openInputStream(uri)?.use {
+                    String(
+                        FlroneImports.readCapped(it, FlroneImports.MAX_IMPORT_BYTES, "The file is too large to import"),
+                        Charsets.UTF_8,
+                    )
+                }
+            }.getOrElse { error -> if (error is FlroneImports.TooLarge) throw error else null }.orEmpty()
+        }
         if (text.isBlank()) return null
         return FlroneProfiles.decodeIntent(text.trim())
     }
