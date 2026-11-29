@@ -48,7 +48,18 @@ set -euo pipefail
 
 THONE_DIR="${1:?usage: apply-core-patch.sh <throne-checkout>}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PYTHON="${PYTHON:-python3}"
+# A Windows checkout may resolve python3 to the Microsoft Store alias, which is
+# `command -v`-visible but exits 49 without running anything; probe before use.
+if [ -z "${PYTHON:-}" ]; then
+    if python3 -c 'pass' >/dev/null 2>&1; then
+        PYTHON=python3
+    elif python -c 'pass' >/dev/null 2>&1; then
+        PYTHON=python
+    else
+        echo "error: no working python3/python on PATH" >&2
+        exit 2
+    fi
+fi
 
 test -d "$THONE_DIR/core/mobile" || {
     echo "error: $THONE_DIR does not look like a Throne checkout (no core/mobile)" >&2

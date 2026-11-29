@@ -332,12 +332,14 @@ jobs:
         if: ${{ needs.changes.outputs.code == 'true' }}
         working-directory: flutter
         # lib/ui is the vendored prism_ui layer and keeps its upstream shape;
-        # naming its directories explicitly is the exclusion (dart format has no
-        # exclude flag). --set-exit-if-changed makes a formatted-only diff fail.
+        # lib/core/throne_ffi.dart is a bindgen output whose exact text the
+        # idempotence gate compares, so neither is formatted. Everything else
+        # (the whole lib tree and test) must be dart format clean.
         run: |
-          dart format --output=none --set-exit-if-changed \
-            lib/*.dart lib/common lib/components lib/core lib/data \
-            lib/pages lib/providers lib/services test
+          find lib test -name '*.dart' \
+            -not -path 'lib/ui/*' \
+            -not -path 'lib/core/throne_ffi.dart' \
+            -print0 | xargs -0 -n 40 dart format --output=none --set-exit-if-changed
       - name: Test
         if: ${{ needs.changes.outputs.code == 'true' }}
         working-directory: flutter
