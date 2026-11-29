@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Regenerate the self-owned kernel surface: C ABI + Go `//export` bodies + Dart FFI bindings.
 
-The core's public surface is fixed by `tools/bindgen/ThroneCore-sources.jar` (gobind's Java
-classes for `ThroneCore/mobile`). This tool reads those sources and emits the three halves
-of a binding layer the repository owns:
+The core's public surface is fixed by `tools/bindgen/surface.json` (a readable JSON
+snapshot of the P3-era gomobile Java classes for `ThroneCore/mobile`). This tool reads
+that frozen surface and emits the three halves of a binding layer the repository owns:
 
 * `bridge_symbols.h` — the C ABI contract: one prototype per crossing, plus the callback
   table the Android JNI shim fills in and the Dart port plumbing.
@@ -42,15 +42,15 @@ import re
 import shutil
 import subprocess
 import sys
-import zipfile
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-# Frozen snapshot of the gomobile-era Java surface; only the generator reads it
-# (the runtime has no gomobile). Checked in so the idempotence gate runs without
-# rebuilding gomobile.
-SOURCES_JAR = REPO_ROOT / "tools" / "bindgen" / "ThroneCore-sources.jar"
+# Frozen snapshot of the gomobile-era Java surface (P3), captured verbatim from
+# gobind's generated sources into a readable JSON file; only the generator reads
+# it (the runtime has no gomobile). Checked in so the idempotence gate runs
+# without rebuilding gomobile.
+SURFACE_JSON = REPO_ROOT / "tools" / "bindgen" / "surface.json"
 JAVA_PKG = "io.throneproj.mobile"
 
 # ---------------------------------------------------------------------------
@@ -189,166 +189,42 @@ class Cls:
 
 
 # ---------------------------------------------------------------------------
-# Parsing gobind's Java (highly regular output; a real Java parser is not needed)
+# The frozen surface snapshot (surface.json)
 # ---------------------------------------------------------------------------
 
-CLASS_RE = re.compile(
-    r"^(?P<doc>(?:/\*\*.*?\*/\s*)?)"
-    r"public\s+(?P<mods>(?:final\s+|abstract\s+)*)"
-    r"(?P<kind>class|interface)\s+(?P<name>\w+)"
-    r"(?:\s+implements\s+(?P<impl>[^{]+))?\s*\{",
-    re.S | re.M,
-)
-METHOD_RE = re.compile(
-    r"^(?P<doc>(?:/\*\*.*?\*/\s*)?)"
-    r"\s*public\s+(?P<mods>(?:(?:static|final|abstract|native)\s+)*)"
-    r"(?P<ret>[\w.<>\[\]]+)\s+(?P<name>\w+)\s*\((?P<params>[^)]*)\)"
-    r"(?P<throws>\s+throws\s+[^{;]+)?\s*(?P<term>[;{])",
-    re.S | re.M,
-)
-CTOR_RE = re.compile(
-    r"^\s*(?P<vis>public|private|protected)?\s*(?P<name>\w+)\s*\((?P<params>[^)]*)\)"
-    r"(?P<throws>\s+throws\s+[^{;]+)?\s*\{",
-    re.M,
-)
-NESTED_RE = re.compile(
-    r"^\s*(?:private|public|protected|static|final|\s)*"
-    r"(?:class|interface)\s+(\w+)\s*(?:implements\s+[^{]+)?\{",
-    re.M,
-)
 
+def load_surface() -> dict[str, Cls]:
+    """Rebuild the bound classes from the frozen JSON snapshot (surface.json).
 
-def _strip_nested(body: str) -> str:
-    """Drop the bodies of types nested inside the class, keeping only its own members."""
-    out = []
-    pos = 0
-    while True:
-        m = NESTED_RE.search(body, pos)
-        if not m:
-            out.append(body[pos:])
-            break
-        out.append(body[pos:m.start()])
-        depth = 1
-        i = m.end()
-        while i < len(body) and depth:
-            if body[i] == "{":
-                depth += 1
-            elif body[i] == "}":
-                depth -= 1
-            i += 1
-        pos = i
-    return "".join(out)
-
-
-def _doc_of(raw: str) -> str:
-    body = raw.strip()
-    if body.startswith("/**") and body.endswith("*/"):
-        body = body[3:-2]
-    return "\n".join(l.strip().lstrip("*").strip() for l in body.splitlines()).strip()
-
-
-def _params_of(raw: str) -> list[Param]:
-    raw = raw.strip()
-    if not raw:
-        return []
-    out = []
-    for piece in raw.split(","):
-        piece = piece.strip()
-        if not piece:
-            continue
-        type_, name = piece.rsplit(" ", 1)
-        out.append(Param(type_.strip(), name.strip()))
-    return out
-
-
-def parse_java(text: str, filename: str) -> Cls | None:
-    m = CLASS_RE.search(text)
-    if not m:
-        return None
-    name = m.group("name")
-    kind = "interface" if m.group("kind") == "interface" else (
-        "abstract" if "abstract" in (m.group("mods") or "") else "proxy"
-    )
-    impl = [p.strip() for p in (m.group("impl") or "").split(",") if p.strip()]
-    cls = Cls(name=name, kind=kind, proxy_for=impl, doc=_doc_of(m.group("doc") or ""))
-
-    body = text[m.end():]
-    depth = 1
-    cut = 0
-    for i, ch in enumerate(body):
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                cut = i
-                break
-    body = body[:cut]
-    body = _strip_nested(body)
-
-    for mm in METHOD_RE.finditer(body):
-        mods = mm.group("mods") or ""
-        ret = mm.group("ret")
-        meth_name = mm.group("name")
-        is_static = "static" in mods
-        is_native = "native" in mods
-        if meth_name in {"incRefnum", "equals", "hashCode", "toString", "touch"}:
-            continue
-        if meth_name.startswith("__"):
-            cls.methods.append(
-                Method(
-                    name="<init>",
-                    returns=ret,
-                    params=_params_of(mm.group("params")),
-                    throws=bool(mm.group("throws")),
-                    is_static=is_static,
-                    is_ctor=True,
-                )
-            )
-            continue
-        if cls.kind != "interface" and not is_native:
-            continue
-        cls.methods.append(
-            Method(
-                name=meth_name,
-                returns=ret,
-                params=_params_of(mm.group("params")),
-                throws=bool(mm.group("throws")),
-                is_static=is_static,
-                doc=_doc_of(mm.group("doc") or ""),
-            )
-        )
-
-    for cm in CTOR_RE.finditer(body):
-        if cm.group("name") != name:
-            continue
-        if cm.group("vis") in (None, "private", "protected"):
-            continue
-        cls.methods.append(
-            Method(
-                name="<init>",
-                returns="void",
-                params=_params_of(cm.group("params")),
-                throws=bool(cm.group("throws")),
-                is_ctor=True,
-            )
-        )
-    return cls
-
-
-def load_sources() -> dict[str, Cls]:
-    """Read every generated Java class out of the sources jar."""
+    The snapshot carries the gobind-era Java surface verbatim: same classes,
+    same method/param order (gobind source order, which fixes the emission
+    order of every artifact), same docs. Classes are stored name-sorted; the
+    gobind runtime stubs (Seq/Universe/error) are kept for fidelity and
+    dropped by classify().
+    """
+    data = json.loads(SURFACE_JSON.read_text(encoding="utf-8"))
+    if data.get("schema") != 1:
+        raise ValueError(f"unsupported surface.json schema: {data.get('schema')!r}")
     classes: dict[str, Cls] = {}
-    with zipfile.ZipFile(SOURCES_JAR) as z:
-        for info in z.infolist():
-            if not info.filename.endswith(".java"):
-                continue
-            if "/go/" in info.filename:
-                continue
-            text = z.read(info).decode("utf-8")
-            cls = parse_java(text, info.filename)
-            if cls:
-                classes[cls.name] = cls
+    for c in data["classes"]:
+        classes[c["name"]] = Cls(
+            name=c["name"],
+            kind=c["kind"],
+            proxy_for=list(c["proxy_for"]),
+            doc=c["doc"],
+            methods=[
+                Method(
+                    name=m["name"],
+                    returns=m["returns"],
+                    params=[Param(type=p["type"], name=p["name"]) for p in m["params"]],
+                    throws=m["throws"],
+                    is_static=m["is_static"],
+                    is_ctor=m["is_ctor"],
+                    doc=m["doc"],
+                )
+                for m in c["methods"]
+            ],
+        )
     return classes
 
 
@@ -1047,7 +923,7 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
 def _guard_exports(text: str) -> str:
     """Fence every cgo //export with recover(), including single-line bodies.
 
-    Regenerating reads the frozen tools/bindgen/ThroneCore-sources.jar, so the checked-in
+    Regenerating reads the frozen tools/bindgen/surface.json snapshot, so the checked-in
     outputs are normal source that is edited by hand as well as generated. Two
     consequences this used to get wrong:
 
@@ -2398,17 +2274,13 @@ def main() -> int:
                     help="core/mobile sources, for resolving Go field-vs-method names")
     args = ap.parse_args()
 
-    if not SOURCES_JAR.exists():
-        print(f"missing {SOURCES_JAR}", file=sys.stderr)
-        return 2
-
     go_src = Path(args.go_src)
     if not go_src.is_dir():
         print(f"missing go sources at {go_src} (pass --go-src)", file=sys.stderr)
         return 2
     idx = index_go(go_src)
 
-    classes = load_sources()
+    classes = load_surface()
     surface = classify(classes)
 
     if args.emit == "manifest":
