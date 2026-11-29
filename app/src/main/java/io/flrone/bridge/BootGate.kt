@@ -1,6 +1,5 @@
 package io.flrone.bridge
 
-import io.flrone.flutter.ServiceEngineManager
 import org.json.JSONObject
 import java.io.File
 
@@ -21,7 +20,7 @@ import java.io.File
  * (`FlronePlatformBridge.writePreferences`), and [shouldSkipAutoStart] reads that file — the same
  * `documents` directory the other cross-process documents live in.
  *
- * A gated start is deferred, not refused: the engine comes up idle ([ServiceEngineManager.ARG_PREWARM],
+ * A gated start is deferred, not refused: the engine comes up idle ([EngineStartArgs.PREWARM],
  * so its 300 ms auto-start never runs), the service and its notification stay stopped, and the
  * user starts the tunnel deliberately — a UI start carries no silent flag and is never gated.
  *
@@ -142,7 +141,7 @@ object BootGate {
 
     /**
      * The engine args for a start: a [blocked] start the user did not ask for gains
-     * [ServiceEngineManager.ARG_PREWARM], so the fresh engine's 300 ms auto-start does not run.
+     * [EngineStartArgs.PREWARM], so the fresh engine's 300 ms auto-start does not run.
      *
      * [silent] names the automatic starts that carry no flag of their own — the platform's
      * always-on VPN start ([isPlatformAlwaysOnStart]); the app's quick/boot starts are recognised
@@ -151,24 +150,24 @@ object BootGate {
      */
     fun gateEngineArgs(args: List<String>, blocked: Boolean, silent: Boolean): List<String> {
         if (!blocked) return args
-        if (ServiceEngineManager.ARG_PREWARM in args) return args
+        if (EngineStartArgs.PREWARM in args) return args
         val automatic = silent ||
-            ServiceEngineManager.ARG_QUICK in args ||
-            ServiceEngineManager.ARG_BOOT in args
-        return if (automatic) args + ServiceEngineManager.ARG_PREWARM else args
+            EngineStartArgs.QUICK in args ||
+            EngineStartArgs.BOOT in args
+        return if (automatic) args + EngineStartArgs.PREWARM else args
     }
 
     /**
-     * What kind of start this is. Every silent flag counts, including [ServiceEngineManager.ARG_PREWARM]:
+     * What kind of start this is. Every silent flag counts, including [EngineStartArgs.PREWARM]:
      * a prewarm that finished first leaves a warm engine for the later start, and the warm path
      * must not be mistaken for a user's deliberate start. A start with no flags at all is a user
      * start, unless the platform's always-on action says otherwise.
      */
     fun isAutomaticStart(args: List<String>, alwaysOnStart: Boolean): Boolean =
         alwaysOnStart ||
-            ServiceEngineManager.ARG_QUICK in args ||
-            ServiceEngineManager.ARG_BOOT in args ||
-            ServiceEngineManager.ARG_PREWARM in args
+            EngineStartArgs.QUICK in args ||
+            EngineStartArgs.BOOT in args ||
+            EngineStartArgs.PREWARM in args
 
     /**
      * A blocked automatic start is held; a user start is never held, and nothing is held when

@@ -7,6 +7,8 @@ import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flrone.bridge.DartProfileWriter
+import io.flrone.bridge.DocumentOwnerGate
+import io.flrone.bridge.EngineStartArgs
 import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -80,12 +82,16 @@ object ServiceEngineManager {
     /** The Dart entrypoint the service engine runs (added by the Dart side in P6). */
     private const val SERVICE_ENTRYPOINT = "serviceMain"
 
-    /** Silent-start flags, mirroring Bettbox's arg semantics. */
-    const val ARG_QUICK = "quick"
-    const val ARG_BOOT = "boot"
+    /**
+     * Silent-start flags, mirroring Bettbox's arg semantics. Defined from
+     * [EngineStartArgs] so the bridge package holds the one naming; kept here
+     * for the existing call sites in `io.flrone.flutter` and `SagerNet`.
+     */
+    const val ARG_QUICK = EngineStartArgs.QUICK
+    const val ARG_BOOT = EngineStartArgs.BOOT
 
     /** Pre-warm marker: the engine comes up idle and must not auto-start the tunnel. */
-    const val ARG_PREWARM = "prewarm"
+    const val ARG_PREWARM = EngineStartArgs.PREWARM
 
     /** The application context [install] was handed; a standalone engine needs one. */
     @Volatile
@@ -251,6 +257,10 @@ object ServiceEngineManager {
      */
     @Synchronized
     fun install(context: Context) {
+        // The bridge guards its document writes through the gate, not through this
+        // object: register the bounded ensure check so an unregistered gate can
+        // only ever mean "install() has not run yet". Idempotent by construction.
+        DocumentOwnerGate.ensure = ::ensureDocumentOwner
         if (appContext != null) return
         appContext = context.applicationContext
         installDocumentSeam()

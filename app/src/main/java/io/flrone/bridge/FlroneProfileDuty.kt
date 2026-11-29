@@ -1,6 +1,5 @@
 package io.flrone.bridge
 
-import io.flrone.flutter.ServiceEngineManager
 import io.nekohasekai.sagernet.group.GroupRevisions
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 
@@ -177,7 +176,7 @@ object FlroneProfileDuty {
      */
     suspend fun invoke(op: String, payload: Map<String, Any?>): Any? {
         val handler = handlers[op] ?: error("unknown profile platform duty: $op")
-        if (op in documentWriteOps && !ServiceEngineManager.ensureDocumentOwner()) {
+        if (op in documentWriteOps && !DocumentOwnerGate.beforeWrite()) {
             error("profiles document owner is unavailable: $op")
         }
         return handler(payload)
