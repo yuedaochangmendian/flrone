@@ -142,9 +142,14 @@ class _ConfigurationDetailsPageState
     final box = ref.watchBoxState();
     final p = _profile(box);
     if (!box.remote && widget.profile != null && p == null) {
-      return const BoxPage(
+      return BoxPage(
         title: 'Edit',
-        children: [EmptyState('Profile no longer exists')],
+        children: [
+          NullStatus(
+            label: context.tr('Profile no longer exists'),
+            illustration: NullStatusIllustration.profile,
+          ),
+        ],
       );
     }
     if (p == null) {
