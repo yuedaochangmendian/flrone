@@ -6,6 +6,7 @@ import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/main.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/pages/profile_configuration.dart';
+import 'package:flrone/pages/profile_config_store.dart';
 import 'package:flrone/pages/configuration_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

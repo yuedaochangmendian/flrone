@@ -2,6 +2,7 @@ import '../widgets.dart';
 import '../components/code_editor.dart';
 import '../ui/json/engine/json_tree.dart';
 import '../ui/json/engine/schema_validator.dart';
+import 'json_editor_session.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,25 +17,22 @@ class ConfigurationEditor extends ConsumerStatefulWidget {
 }
 
 class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
-  final _text = JsonCodeController();
-  final _undo = UndoHistoryController();
+  final _session = JsonEditorSession();
   final _find = TextEditingController();
-  String? _original, _error, _revision;
   bool _saving = false, _checking = false, _loading = false, _search = false;
-  bool get _dirty => _original != null && _text.text != _original;
 
   @override
   void initState() {
     super.initState();
-    _text.addListener(_changed);
+    _session.text.addListener(_changed);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   void _changed() {
     if (!mounted) return;
     // The manifest is not a sing-box document: the only annotations are the parser's own.
-    final parsed = JsonTree.parse(_text.text);
-    _text.issues = parsed.ok
+    final parsed = JsonTree.parse(_session.text.text);
+    _session.text.issues = parsed.ok
         ? const []
         : [JsonIssue(Severity.error, parsed.error, '', parsed.errorSpan)];
     setState(() {});
@@ -42,8 +40,7 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
 
   @override
   void dispose() {
-    _text.dispose();
-    _undo.dispose();
+    _session.dispose();
     _find.dispose();
     super.dispose();
   }
@@ -51,13 +48,13 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
   Future<void> _load({bool confirmDiscard = false}) async {
     if (_saving || _checking || _loading) return;
     if (confirmDiscard &&
-        _dirty &&
+        _session.dirty &&
         !await confirm(context, 'Discard changes?', action: 'Discard')) {
       return;
     }
     if (!mounted) return;
     setState(() {
-      _error = null;
+      _session.error = null;
       _loading = true;
     });
     try {
@@ -68,49 +65,56 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
       );
       final content = data['content'] as String;
       if (!mounted) return;
-      _text.text = content;
-      setState(() {
-        _original = content;
-        _revision = data['revision'] as String;
-      });
+      setState(
+        () => _session.adopt(content, revision: data['revision'] as String),
+      );
     } catch (error) {
-      if (mounted) setState(() => _error = BoxController.describe(error));
+      if (mounted) {
+        setState(() => _session.error = BoxController.describe(error));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _save() async {
-    if (_saving || _checking || _loading || _revision == null) return;
+    if (_saving || _checking || _loading || _session.revision == null) return;
     final box = ref.read(boxControllerProvider);
     setState(() {
       _saving = true;
-      _error = null;
+      _session.error = null;
     });
     try {
       final saved = json(
         await box.configurationWrite(
           widget.profile['id'],
-          _text.text,
-          _revision,
+          _session.text.text,
+          _session.revision,
         ),
       );
       if (mounted) {
         setState(() {
-          _original = _text.text;
-          _revision = saved['revision'] as String;
+          _session.markSaved(
+            _session.text.text,
+            revision: saved['revision'] as String,
+          );
         });
         showAppBanner(context, context.tr('Done'));
       }
     } catch (error) {
-      if (mounted) setState(() => _error = BoxController.describe(error));
+      if (mounted) {
+        setState(() => _session.error = BoxController.describe(error));
+      }
     }
     if (mounted) setState(() => _saving = false);
   }
 
   void _applyTemplate() {
-    if (_text.text.trim().isNotEmpty && _text.text.trim() != '{}') return;
-    _text.text = '''
+    if (_session.text.text.trim().isNotEmpty &&
+        _session.text.text.trim() != '{}') {
+      return;
+    }
+    _session.text.text = '''
 {
   "name": "",
   "url": "",
@@ -123,28 +127,30 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
     final box = ref.read(boxControllerProvider);
     setState(() {
       _checking = true;
-      _error = null;
+      _session.error = null;
     });
     try {
       if (format) {
         // The engine pretty-prints locally; the whitelist check still needs the bridge.
-        final formatted = formatJson(_text.text);
+        final formatted = formatJson(_session.text.text);
         if (!mounted) return;
         if (formatted == null) {
-          setState(() => _error = context.tr('Not valid JSON'));
+          setState(() => _session.error = context.tr('Not valid JSON'));
           return;
         }
-        _text.text = formatted;
+        _session.text.text = formatted;
         showAppBanner(context, context.tr('Done'));
       } else {
-        final result = await box.configCheck(_text.text);
+        final result = await box.configCheck(_session.text.text);
         if (!mounted) return;
         if (result != null) {
           showAppBanner(context, context.tr('Configuration is valid'));
         }
       }
     } catch (error) {
-      if (mounted) setState(() => _error = BoxController.describe(error));
+      if (mounted) {
+        setState(() => _session.error = BoxController.describe(error));
+      }
     }
     // finally, not the tail: the early `return` on invalid JSON used to skip
     // the reset and leave every button disabled and the editor read-only.
@@ -156,11 +162,13 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
   void _nextMatch() {
     final query = _find.text;
     if (query.isEmpty) return;
-    var start = _text.selection.isValid ? _text.selection.end : 0;
-    var index = _text.text.indexOf(query, start);
-    if (index < 0) index = _text.text.indexOf(query);
+    var start = _session.text.selection.isValid
+        ? _session.text.selection.end
+        : 0;
+    var index = _session.text.text.indexOf(query, start);
+    if (index < 0) index = _session.text.text.indexOf(query);
     if (index < 0) return;
-    _text.selection = TextSelection(
+    _session.text.selection = TextSelection(
       baseOffset: index,
       extentOffset: index + query.length,
     );
@@ -168,19 +176,19 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
 
   @override
   Widget build(BuildContext context) => BoxEditGuard(
-    dirty: _dirty,
+    dirty: _session.dirty,
     busy: _saving || _checking || _loading,
     child: Scaffold(
-      title: widget.profile['name'].toString() + (_dirty ? ' •' : ''),
+      title: widget.profile['name'].toString() + (_session.dirty ? ' •' : ''),
       isLoading:
           _saving ||
           _checking ||
           _loading ||
-          (_original == null && _error == null),
+          (_session.original == null && _session.error == null),
       confirmationAction: IconButtonData(
         glyph: AppGlyphs.check,
         tooltip: context.tr('Save'),
-        onPressed: _saving || _checking || _loading || _original == null
+        onPressed: _saving || _checking || _loading || _session.original == null
             ? null
             : _save,
       ),
@@ -200,14 +208,16 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
         IconButtonData(
           glyph: AppGlyphs.code,
           tooltip: context.tr('Format'),
-          onPressed: _saving || _checking || _loading || _original == null
+          onPressed:
+              _saving || _checking || _loading || _session.original == null
               ? null
               : () => _check(format: true),
         ),
         IconButtonData(
           glyph: AppGlyphs.verified,
           tooltip: context.tr('Validate'),
-          onPressed: _saving || _checking || _loading || _original == null
+          onPressed:
+              _saving || _checking || _loading || _session.original == null
               ? null
               : _check,
         ),
@@ -219,12 +229,16 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
         IconButtonData(
           glyph: AppGlyphs.undo,
           tooltip: context.tr('Undo'),
-          onPressed: _saving || _checking || _loading ? null : _undo.undo,
+          onPressed: _saving || _checking || _loading
+              ? null
+              : _session.undo.undo,
         ),
         IconButtonData(
           glyph: AppGlyphs.redo,
           tooltip: context.tr('Redo'),
-          onPressed: _saving || _checking || _loading ? null : _undo.redo,
+          onPressed: _saving || _checking || _loading
+              ? null
+              : _session.undo.redo,
         ),
       ],
       body: Material(
@@ -252,13 +266,13 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
                     ),
                   ),
                 ),
-              if (_error != null)
+              if (_session.error != null)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   color: context.colorScheme.errorContainer,
                   child: SelectableText(
-                    _error!,
+                    _session.error!,
                     style: TextStyle(
                       color: context.colorScheme.onErrorContainer,
                     ),
@@ -275,21 +289,21 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
                   ),
                 ),
               Expanded(
-                child: _original == null
-                    ? _error == null
+                child: _session.original == null
+                    ? _session.error == null
                           ? const SizedBox.shrink()
-                          : ErrorState(_error!, retry: _load)
+                          : ErrorState(_session.error!, retry: _load)
                     : Column(
                         children: [
                           JsonIssuesStrip(
-                            issues: _text.issues,
-                            text: _text.text,
-                            controller: _text,
+                            issues: _session.text.issues,
+                            text: _session.text.text,
+                            controller: _session.text,
                           ),
                           Expanded(
                             child: CodeEditor(
-                              controller: _text,
-                              undoController: _undo,
+                              controller: _session.text,
+                              undoController: _session.undo,
                               readOnly: _saving || _checking || _loading,
                             ),
                           ),
