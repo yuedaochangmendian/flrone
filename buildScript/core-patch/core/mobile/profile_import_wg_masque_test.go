@@ -109,7 +109,7 @@ func TestProfileImportWireGuardStoredJSON(t *testing.T) {
 			document: `{"type":"wireguard","tag":"wj","server":"ignored.example.com","server_port":444,"private_key":"` + wgPrivateKey + `",` +
 				`"peers":[{"address":"peer.example.com","port":51820,"public_key":"` + wgPublicKey + `","pre_shared_key":"` + wgPSK + `","reserved":"AQID","persistent_keepalive_interval":"22-30"}],` +
 				`"address":"10.1.0.2","mtu":1300,"system":true,"worker_count":2,"udp_timeout":" 15s "}`,
-			json: `{"address":["10.1.0.2/32"],"mtu":1300,"peers":[{"address":"peer.example.com","persistent_keepalive_interval":"22-30","port":51820,"pre_shared_key":"` + wgPSK + `","public_key":"` + wgPublicKey + `","reserved":[1,2,3]}],"private_key":"` + wgPrivateKey + `","system":true,"tag":"wj","type":"wireguard","udp_timeout":"15s","worker_count":2}`,
+			json:     `{"address":["10.1.0.2/32"],"mtu":1300,"peers":[{"address":"peer.example.com","persistent_keepalive_interval":"22-30","port":51820,"pre_shared_key":"` + wgPSK + `","public_key":"` + wgPublicKey + `","reserved":[1,2,3]}],"private_key":"` + wgPrivateKey + `","system":true,"tag":"wj","type":"wireguard","udp_timeout":"15s","worker_count":2}`,
 			linkBack: "wg://peer.example.com:51820?private_key=" + wgPercentKey + "&local_address=10.1.0.2/32&mtu=1300&use_system_interface=true&workers=2&udp_timeout=15s&public_key=" + wgPercentPub + "&pre_shared_key=" + wgPercentPSK + "&reserved=1-2-3&persistent_keepalive_interval=22-30#wj",
 			identity: `{"server":"ignored.example.com","server_port":444}`,
 		},
@@ -188,7 +188,7 @@ func TestProfileImportMasqueStoredJSON(t *testing.T) {
 			document: `{"type":"masque","tag":"mj","server":"consumer.example.com","server_port":443,"private_key":"` + wgPrivateKey + `",` +
 				`"peer_public_key":"` + wgPublicKey + `","address":["172.16.0.2"],"mtu":1280,"http_version":2,"disable_version_fallback":true,` +
 				`"tls":{"enabled":true,"server_name":"sni.example.com","insecure":true},"idle_timeout":"30s","initial_packet_size":1400}`,
-			json: `{"address":["172.16.0.2/32"],"disable_version_fallback":true,"http_version":2,"idle_timeout":"30s","initial_packet_size":1400,"mtu":1280,"peer_public_key":"` + wgPublicKey + `","private_key":"` + wgPrivateKey + `","server":"consumer.example.com","server_port":443,"tag":"mj","tls":{"enabled":true,"insecure":true,"server_name":"sni.example.com"},"type":"masque"}`,
+			json:     `{"address":["172.16.0.2/32"],"disable_version_fallback":true,"http_version":2,"idle_timeout":"30s","initial_packet_size":1400,"mtu":1280,"peer_public_key":"` + wgPublicKey + `","private_key":"` + wgPrivateKey + `","server":"consumer.example.com","server_port":443,"tag":"mj","tls":{"enabled":true,"insecure":true,"server_name":"sni.example.com"},"type":"masque"}`,
 			identity: `{"private_key":"` + wgPrivateKey + `","server":"consumer.example.com","server_port":443,"tls":{"enabled":true,"server_name":"sni.example.com"}}`,
 		},
 		{

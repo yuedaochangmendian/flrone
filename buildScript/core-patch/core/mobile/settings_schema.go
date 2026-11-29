@@ -32,12 +32,12 @@ const (
 )
 
 type settingSpec struct {
-	bridgeKey      string
-	kind           settingKind
-	apply          int // 0=None, 1=Reload, 2=AppRestart
+	bridgeKey       string
+	kind            settingKind
+	apply           int // 0=None, 1=Reload, 2=AppRestart
 	autoRestartable bool
-	codec          settingCodec
-	rowKeys        []string
+	codec           settingCodec
+	rowKeys         []string
 }
 
 var settingSpecs = []settingSpec{

@@ -4,11 +4,12 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + 基于 FlClash dev �
 
 ## 架构
 
-- Kotlin 宿主：`io.throne.bbox` corehost（`io.nekohasekai.sagernet` 为 SagerNet/nb4a 血统，`io.flrone.bridge` / `io.flrone.flutter` 为自有桥接层），主源码 `app/src/main/java/`；Flutter 模块 `flutter/` 以预编译 AAR `io.flrone.ui:flutter_release:1.0` 链接（`app/build.gradle.kts`），AAR 是构建产物、被 gitignore，Dart 改动后必须重建（`local-inputs.sh --only=flutter`）。
+- Kotlin 宿主：`io.nekohasekai.sagernet`（SagerNet/nb4a 血统）+ `io.flrone.bridge` / `io.flrone.flutter`（自有桥接层），主源码 `app/src/main/java/`；Flutter 模块 `flutter/` 以预编译 AAR `io.flrone.ui:flutter_release:1.0` 链接（`app/build.gradle.kts`），AAR 是构建产物、被 gitignore，Dart 改动后必须重建（`local-inputs.sh --only=flutter`）。
 - 内核不是自有 fork：`THRONE_CORE_REF`（`nb4a.properties`）钉住 throneproj/Throne 上游提交，CI/本地脚本经 gomobile（AAR 路径）或 c-shared（`libthrone.so`）构建 ThroneCore，patch 覆盖在 `buildScript/core-patch/`。内核侧日志噪音（如握手成功上报 ECONNRESET）不可在本仓库修；热路径坚持 Go，不引入 Rust（ADR 0007）。
 - 数据权威（ADR 0005 / ADR 0006）：**每份数据一个文件、一个写者，无 Room**——Dart 独占 profiles/groups（`documents/profiles.json`，`ProfileStore`，Kotlin 经 `DartProfileStore` 只读、写走 `DartProfileWriter.applyDocument`）；Go 独占 `documents/route_*.json`（含 `global_route_rules.json`，经 Action wire）；Kotlin `SettingsStore` → `SettingsJsonStore` 独占 `documents/settings.json` / `markers.json`。Room 代码已从 v4.17.x 彻底删除，旧库迁移链也移除；`.thrbackup` 恢复仍是支持路径。
 - 关键路径：`app/src/main/java/io/flrone/`（桥接与 Flutter 宿主）、`flutter/lib/`（UI、服务、数据层；`flutter/lib/ui/` 为 vendored Prism）、`buildScript/core-patch/`（内核覆盖）、`tools/diagnostics/`（契约审计）、`tools/local-build/`（本地构建/发版）、`docs/adr/`（架构决策）。
 - 模块结构（2026-11-28 规范化）：`:app`（Android 宿主/桥接）、`:core`（根 `core/`，JNI/`libcore.so`）、`:model`（根 `model/`，纯 Kotlin 模型）、`flutter/`（预编译 AAR，不进 Gradle）；依赖方向与包边界见 `docs/architecture.md`。
+- 格式（2026-11-29 起有门禁）：**Go overlay 必须 gofmt**（`ci.yml` 的 throne-core 在打完补丁后跑 `gofmt -l mobile`）；**Dart 自有代码必须 `dart format`**（`flutter/lib/*.dart`、`lib/{common,components,core,data,pages,providers,services}`、`flutter/test`，**不含 vendored `flutter/lib/ui/**`**，它跟随 prism_ui 上游形状）——CI 的 `Check Dart formatting` 用 `--set-exit-if-changed` 卡住。`settings_schema.go` 由 `tools/gen_settings_schema.py` 生成，写入固定 LF 且模板已对齐 gofmt，只改生成器不手改产物。
 
 ## 当前状态（2026-11-27）
 

@@ -118,6 +118,19 @@ runs:
         # The overlay wins silently, so the assumptions it makes about the pin are
         # checked here rather than discovered as an unrelated Go build error.
         python3 tools/diagnostics/core_patch_audit.py --checkout "$THRONE_DIR"
+    - name: Check gofmt on the overlay
+      # The overlay is copied over the checkout verbatim, so an unformatted file
+      # ships as-is; no other gate runs gofmt. `gofmt -l` exits 0 even when it
+      # lists files, hence the explicit output test.
+      shell: bash
+      working-directory: ${{ env.THRONE_DIR }}/core
+      run: |
+        set -euo pipefail
+        out="$(gofmt -l mobile)"
+        if [ -n "$out" ]; then
+          echo "::error::gofmt would rewrite: $out"
+          exit 1
+        fi
     - name: Install Android NDK
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash

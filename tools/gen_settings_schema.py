@@ -229,12 +229,12 @@ def generate(entries: list[dict], constants: dict[str, str]) -> str:
         ")",
         "",
         "type settingSpec struct {",
-        "\tbridgeKey      string",
-        "\tkind           settingKind",
-        "\tapply          int // 0=None, 1=Reload, 2=AppRestart",
+        "\tbridgeKey       string",
+        "\tkind            settingKind",
+        "\tapply           int // 0=None, 1=Reload, 2=AppRestart",
         "\tautoRestartable bool",
-        "\tcodec          settingCodec",
-        "\trowKeys        []string",
+        "\tcodec           settingCodec",
+        "\trowKeys         []string",
         "}",
         "",
         "var settingSpecs = []settingSpec{",
@@ -332,7 +332,10 @@ def main() -> int:
         print(f"OK: {OUTPUT.name} matches source ({len(entries)} keys)")
         return 0
 
-    OUTPUT.write_text(output, encoding="utf-8")
+    # newline="\n" keeps a Windows checkout byte-identical to the committed blob:
+    # TextIOWrapper's default translates "\n" to os.linesep, which made every
+    # regeneration dirty settings_schema.go and broke `gofmt -l`.
+    OUTPUT.write_text(output, encoding="utf-8", newline="\n")
     print(f"wrote {OUTPUT.name} ({len(entries)} keys)")
     return 0
 

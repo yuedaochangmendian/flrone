@@ -22,23 +22,23 @@ func TestProfileImportTuicAnyTlsLinks(t *testing.T) {
 		identity string
 	}{
 		{
-			name: "tuic full fields",
-			link: "tuic://b831381d-6324-4d53-ad4f-8cda48b30811:pass@tuic.example.com:443?congestion_control=bbr&udp_relay_mode=native&zero_rtt_handshake=true&heartbeat=10s&sni=sni.example.com&alpn=h3&disable_sni=true&allowInsecure=1#t1",
-			json: `{"congestion_control":"bbr","heartbeat":"10s","password":"pass","server":"tuic.example.com","server_port":443,"tag":"t1","tls":{"alpn":["h3"],"disable_sni":true,"enabled":true,"insecure":true,"server_name":"sni.example.com"},"type":"tuic","udp_relay_mode":"native","uuid":"b831381d-6324-4d53-ad4f-8cda48b30811","zero_rtt_handshake":true}`,
+			name:     "tuic full fields",
+			link:     "tuic://b831381d-6324-4d53-ad4f-8cda48b30811:pass@tuic.example.com:443?congestion_control=bbr&udp_relay_mode=native&zero_rtt_handshake=true&heartbeat=10s&sni=sni.example.com&alpn=h3&disable_sni=true&allowInsecure=1#t1",
+			json:     `{"congestion_control":"bbr","heartbeat":"10s","password":"pass","server":"tuic.example.com","server_port":443,"tag":"t1","tls":{"alpn":["h3"],"disable_sni":true,"enabled":true,"insecure":true,"server_name":"sni.example.com"},"type":"tuic","udp_relay_mode":"native","uuid":"b831381d-6324-4d53-ad4f-8cda48b30811","zero_rtt_handshake":true}`,
 			linkBack: "tuic://b831381d-6324-4d53-ad4f-8cda48b30811:pass@tuic.example.com:443?congestion_control=bbr&udp_relay_mode=native&zero_rtt_handshake=true&heartbeat=10s&security=tls&disable_sni=true&sni=sni.example.com&allowInsecure=true&alpn=h3#t1",
 			identity: `{"server":"tuic.example.com","server_port":443,"tls":{"disable_sni":true,"enabled":true,"server_name":"sni.example.com"}}`,
 		},
 		{
-			name: "tuic userinfo percent decode and quic fields",
-			link: "tuic://b831381d-6324-4d53-ad4f-8cda48b30811:p%40ss@tuic.example.com:443?security=tls&sni=sni.example.com&fp=chrome&quic_idle_timeout=30s&quic_max_concurrent_streams=10&quic_disable_path_mtu_discovery=true#t2",
-			json: `{"disable_path_mtu_discovery":true,"idle_timeout":"30s","max_concurrent_streams":10,"password":"p@ss","server":"tuic.example.com","server_port":443,"tag":"t2","tls":{"enabled":true,"server_name":"sni.example.com","utls":{"enabled":true,"fingerprint":"chrome"}},"type":"tuic","uuid":"b831381d-6324-4d53-ad4f-8cda48b30811"}`,
+			name:     "tuic userinfo percent decode and quic fields",
+			link:     "tuic://b831381d-6324-4d53-ad4f-8cda48b30811:p%40ss@tuic.example.com:443?security=tls&sni=sni.example.com&fp=chrome&quic_idle_timeout=30s&quic_max_concurrent_streams=10&quic_disable_path_mtu_discovery=true#t2",
+			json:     `{"disable_path_mtu_discovery":true,"idle_timeout":"30s","max_concurrent_streams":10,"password":"p@ss","server":"tuic.example.com","server_port":443,"tag":"t2","tls":{"enabled":true,"server_name":"sni.example.com","utls":{"enabled":true,"fingerprint":"chrome"}},"type":"tuic","uuid":"b831381d-6324-4d53-ad4f-8cda48b30811"}`,
 			linkBack: "tuic://b831381d-6324-4d53-ad4f-8cda48b30811:p%40ss@tuic.example.com:443?security=tls&sni=sni.example.com&fp=chrome&quic_idle_timeout=30s&quic_max_concurrent_streams=10&quic_disable_path_mtu_discovery=true#t2",
 			identity: `{"server":"tuic.example.com","server_port":443,"tls":{"enabled":true,"server_name":"sni.example.com","utls":{"fingerprint":"chrome"}}}`,
 		},
 		{
-			name: "anytls full fields and dial",
-			link: "anytls://pass@anytls.example.com:443?sni=sni.example.com&alpn=h2%2Chttp%2F1.1&fp=chrome&allowInsecure=1&idle_session_check_interval=45s&idle_session_timeout=1m&min_idle_session=3&connect_timeout=5s#a1",
-			json: `{"connect_timeout":"5s","idle_session_check_interval":"45s","idle_session_timeout":"1m","min_idle_session":3,"password":"pass","server":"anytls.example.com","server_port":443,"tag":"a1","tls":{"alpn":["h2","http/1.1"],"enabled":true,"insecure":true,"server_name":"sni.example.com","utls":{"enabled":true,"fingerprint":"chrome"}},"type":"anytls"}`,
+			name:     "anytls full fields and dial",
+			link:     "anytls://pass@anytls.example.com:443?sni=sni.example.com&alpn=h2%2Chttp%2F1.1&fp=chrome&allowInsecure=1&idle_session_check_interval=45s&idle_session_timeout=1m&min_idle_session=3&connect_timeout=5s#a1",
+			json:     `{"connect_timeout":"5s","idle_session_check_interval":"45s","idle_session_timeout":"1m","min_idle_session":3,"password":"pass","server":"anytls.example.com","server_port":443,"tag":"a1","tls":{"alpn":["h2","http/1.1"],"enabled":true,"insecure":true,"server_name":"sni.example.com","utls":{"enabled":true,"fingerprint":"chrome"}},"type":"anytls"}`,
 			linkBack: "anytls://pass@anytls.example.com:443?idle_session_check_interval=45s&idle_session_timeout=1m&min_idle_session=3&security=tls&sni=sni.example.com&allowInsecure=true&alpn=h2,http/1.1&fp=chrome&connect_timeout=5s#a1",
 			identity: `{"server":"anytls.example.com","server_port":443,"tls":{"enabled":true,"server_name":"sni.example.com","utls":{"fingerprint":"chrome"}}}`,
 		},
