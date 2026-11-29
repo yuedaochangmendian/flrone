@@ -94,19 +94,22 @@ func selectorPinnedID(tag string) int64 {
 	if err != nil {
 		return -1
 	}
+	fallback := int64(-1)
 	for _, row := range document.Profiles {
 		if rowString(row, "type") != "autoselector" {
 			continue
 		}
-		name := rowString(row, "name")
-		if strings.TrimSpace(tag) != "" && name != tag {
-			continue
-		}
 		var object map[string]any
 		if json.Unmarshal([]byte(rowString(row, "outbound_json")), &object) != nil {
-			return -1
+			continue
 		}
-		return int64(configJSONInt(object["pinned_id"]))
+		pinned := int64(configJSONInt(object["pinned_id"]))
+		if strings.TrimSpace(tag) != "" && rowString(row, "name") == tag {
+			return pinned
+		}
+		if fallback < 0 {
+			fallback = pinned
+		}
 	}
-	return -1
+	return fallback
 }

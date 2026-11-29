@@ -546,6 +546,9 @@ func profileStoredSimpleLink(outbound *profileStoredSimple) string {
 		if outbound.UOT {
 			builder.query = append(builder.query, profileStoredQueryItem{key: "uot", value: "1"})
 		}
+		// Shadowsocks.exportToLink appends the multiplex block; the corpus
+		// export-multiplex-marker fixture pins its exact order.
+		builder.query = append(builder.query, profileExportMuxQuery(outbound.Multiplex)...)
 	}
 	if builder.scheme == "" {
 		return ""
