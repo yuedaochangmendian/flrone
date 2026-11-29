@@ -74,13 +74,38 @@ class ServiceNotification(
 
     var listenPostSpeed = SagerNet.power.isInteractive
 
+    /** Suppresses speed re-posts whose rendered content is identical to the last one. */
+    private val speedGate = RenderedContentGate()
+
     suspend fun postNotificationSpeedUpdate(stats: SpeedDisplayData) {
         // A content template owns the body outright: the speed toggles below only shape the
         // built-in line, so a user who wrote their own text is never second-guessed.
         val customBody = if (contentTemplate.isEmpty()) null else render(contentTemplate, contentValues(stats))
+        val subText = if (customBody == null && showTrafficTotal) ctx.getString(
+            R.string.traffic,
+            Formatter.formatFileSize(ctx, stats.txTotal),
+            Formatter.formatFileSize(ctx, stats.rxTotal)
+        ) else null
+        val content: String? = customBody ?: when {
+            !showProxySpeed -> null
+            showDirectSpeed -> ctx.getString(
+                R.string.speed_detail, speed(stats.txRateProxy), speed(stats.rxRateProxy),
+                speed(stats.txRateDirect), speed(stats.rxRateDirect)
+            )
+            else -> ctx.getString(
+                R.string.traffic, speed(stats.txRateProxy), speed(stats.rxRateProxy)
+            )
+        }
+        var posted = false
         useBuilder {
-            // Re-render the title too: a template change reaches the notification on this same
-            // update, without waiting for the next profile switch.
+            // The formatter quantizes the rates, so an idle or lightly loaded tunnel renders
+            // the same text for many ticks in a row; re-notifying identical content is pure
+            // wake cost. Every field this update can write (title, body, sub text) is in the
+            // signature, so a real change always gets through; the title/refresh paths
+            // invalidate instead and stay immediate.
+            if (!speedGate.shouldPost(listOf(displayTitle(currentTitle), content, subText).joinToString("\u0000"))) {
+                return@useBuilder
+            }
             it.setContentTitle(displayTitle(currentTitle))
             if (customBody != null) {
                 it.setContentText(customBody)
@@ -93,37 +118,28 @@ class ServiceNotification(
                         it.setStyle(null)
                     }
                     showDirectSpeed -> {
-                        val speedDetail = ctx.getString(
-                            R.string.speed_detail, speed(stats.txRateProxy), speed(stats.rxRateProxy),
-                            speed(stats.txRateDirect), speed(stats.rxRateDirect)
-                        )
-                        it.setStyle(NotificationCompat.BigTextStyle().bigText(speedDetail))
-                        it.setContentText(speedDetail)
+                        it.setStyle(NotificationCompat.BigTextStyle().bigText(content!!))
+                        it.setContentText(content)
                     }
                     else -> {
-                        val speedSimple = ctx.getString(
-                            R.string.traffic, speed(stats.txRateProxy), speed(stats.rxRateProxy)
-                        )
-                        it.setContentText(speedSimple)
+                        it.setContentText(content)
                         it.setStyle(null)
                     }
                 }
                 // The cumulative total under the rate line is optional: a minimal notification
                 // (rate only) reads cleaner on a lock screen that already shows a clock.
-                if (showTrafficTotal) it.setSubText(
-                    ctx.getString(
-                        R.string.traffic,
-                        Formatter.formatFileSize(ctx, stats.txTotal),
-                        Formatter.formatFileSize(ctx, stats.rxTotal)
-                    )
-                ) else it.setSubText(null)
+                it.setSubText(subText)
             }
+            posted = true
         }
-        update()
+        if (posted) update()
     }
 
     suspend fun postNotificationTitle(newTitle: String) {
         currentTitle = newTitle
+        // The title is part of the speed signature; invalidating keeps a later identical-looking
+        // speed render from being withheld on top of content this write replaced.
+        speedGate.invalidate()
         useBuilder {
             it.setContentTitle(displayTitle(newTitle))
         }
@@ -133,6 +149,7 @@ class ServiceNotification(
     /** A restart in place: the new profile's title and buttons, and no speed of the old one. */
     suspend fun refresh(newTitle: String) {
         currentTitle = newTitle
+        speedGate.invalidate()
         updateActions()
         useBuilder {
             it.setContentTitle(displayTitle(newTitle))

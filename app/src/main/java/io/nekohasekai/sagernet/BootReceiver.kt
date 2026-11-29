@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import io.nekohasekai.sagernet.appwidget.Widgets
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
 
@@ -42,6 +43,11 @@ class BootReceiver : BroadcastReceiver() {
 class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // An update killed the process: the launcher keeps showing the last drawn RemoteViews,
+        // which may claim Connected for a tunnel the update interrupted — and some launchers
+        // do not redeliver APPWIDGET_UPDATE on their own. Redraw from the fresh (stopped)
+        // state now; the auto-start below pushes again on every state change.
+        Widgets.requestUpdate(context)
         val resume = DataStore.resumeAfterUpdate
         if (resume != 0L) DataStore.resumeAfterUpdate = 0
         val wanted = resume > 0 || DataStore.rememberEnable
