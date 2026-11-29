@@ -113,3 +113,69 @@ class KernelMemorySplit {
     );
   }
 }
+
+/// Raw runtime metrics from the `memoryMetrics` action — the lifecycle trim's
+/// counterpart to [KernelMemoryStats]. Unlike the panel's read it reports the
+/// MemStats fields the background hook records (including `heapReleased`, kept
+/// separate from `heapIdle` here) and whether a kernel instance is running —
+/// the same fact the Go side's `idleOnly` gate decides from.
+class KernelRuntimeMetrics {
+  const KernelRuntimeMetrics({
+    required this.heapAlloc,
+    required this.heapInuse,
+    required this.heapIdle,
+    required this.heapReleased,
+    required this.sys,
+    required this.numGC,
+    required this.goroutines,
+    required this.instanceStarted,
+  });
+
+  final int heapAlloc;
+  final int heapInuse;
+  final int heapIdle;
+  final int heapReleased;
+
+  /// Total bytes obtained from the OS by the Go runtime (runtime.MemStats.Sys).
+  final int sys;
+  final int numGC;
+  final int goroutines;
+  final bool instanceStarted;
+
+  static int _num(Object? value) => value is num ? value.toInt() : 0;
+
+  factory KernelRuntimeMetrics.fromJson(Object? raw) {
+    final map = raw is Map ? raw : const <Object?, Object?>{};
+    return KernelRuntimeMetrics(
+      heapAlloc: _num(map['heapAlloc']),
+      heapInuse: _num(map['heapInuse']),
+      heapIdle: _num(map['heapIdle']),
+      heapReleased: _num(map['heapReleased']),
+      sys: _num(map['sys']),
+      numGC: _num(map['numGC']),
+      goroutines: _num(map['goroutines']),
+      instanceStarted: map['instanceStarted'] == true,
+    );
+  }
+}
+
+/// The `forceGc` action's reply: whether the collection actually ran, and
+/// whether the kernel was idle (no started instance) when it was asked. With
+/// `idleOnly` and a running instance the Go side refuses, so both flags read
+/// false and no stop-the-world pause was paid.
+class IdleGcResult {
+  const IdleGcResult({required this.collected, required this.idle});
+
+  final bool collected;
+  final bool idle;
+
+  static bool _flag(Object? value) => value == true;
+
+  factory IdleGcResult.fromJson(Object? raw) {
+    final map = raw is Map ? raw : const <Object?, Object?>{};
+    return IdleGcResult(
+      collected: _flag(map['collected']),
+      idle: _flag(map['idle']),
+    );
+  }
+}

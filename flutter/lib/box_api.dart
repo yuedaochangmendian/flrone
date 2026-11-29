@@ -1128,6 +1128,31 @@ extension KernelMemoryApi on BoxController {
     return reply is bool ? reply : true;
   }
 
+  /// The lifecycle hook's trim (`forceGc` action with `idleOnly: true`): one
+  /// light runtime.GC followed by the platform's native allocator purge, both
+  /// refused by the Go side while a kernel instance runs. Distinct from
+  /// [forceGc] above — that is the panel's contract (a mandatory `full` flag),
+  /// this one answers {collected, idle}.
+  Future<IdleGcResult> forceGcIdle() async {
+    final reply = await (await _performanceKernel()).invoke<Object?>(
+      ActionMethod.forceGc,
+      data: {'idleOnly': true},
+    );
+    return IdleGcResult.fromJson(reply);
+  }
+
+  /// Raw runtime metrics (`memoryMetrics` action): the MemStats fields the
+  /// background hook records plus whether a kernel instance is running.
+  /// Works with no running instance, like [runtimeMemory] above.
+  Future<KernelRuntimeMetrics> memoryMetrics() async {
+    final reply = json(
+      await (await _performanceKernel()).invoke<Object?>(
+        ActionMethod.memoryMetrics,
+      ),
+    );
+    return KernelRuntimeMetrics.fromJson(reply);
+  }
+
   Future<bool> setLogStream(bool enabled) async {
     final reply = await (await _performanceKernel()).invoke<Object?>(
       ActionMethod.setLogStream,

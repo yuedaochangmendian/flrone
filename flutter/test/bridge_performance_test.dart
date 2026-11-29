@@ -89,8 +89,12 @@ void main() {
       'only hidden states flip the hint, and repeated states do not resend',
       (tester) async {
         final bus = _PerfBus();
+        // The background memory trim (main.dart) rides the same lifecycle
+        // events, so this test scopes itself to the screen-off writes instead
+        // of counting every bus invoke.
+        final screenOffWrites = <Object?>[];
         bus.answer = (method, data) {
-          expect(method, ActionMethod.setScreenOff);
+          if (method == ActionMethod.setScreenOff) screenOffWrites.add(data);
           return true;
         };
         final channel = MethodChannel('test.bridge.perf.lifecycle');
@@ -119,28 +123,27 @@ void main() {
         await tester.pumpAndSettle();
 
         // Test framework starts in resumed; no action is sent until a transition.
-        final initial = bus.calls.length;
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pumpAndSettle();
-        expect(bus.calls.length, initial + 1);
-        expect(bus.calls.last.data, {'off': true});
+        expect(screenOffWrites.length, 1);
+        expect(screenOffWrites.last, {'off': true});
 
         // `inactive` is visible: the hint must stay off, and the bus must stay quiet.
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.inactive,
         );
         await tester.pumpAndSettle();
-        expect(bus.calls.length, initial + 1);
+        expect(screenOffWrites.length, 1);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pumpAndSettle();
-        expect(bus.calls.length, initial + 1);
+        expect(screenOffWrites.length, 1);
 
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
         await tester.pumpAndSettle();
-        expect(bus.calls.length, initial + 2);
-        expect(bus.calls.last.data, {'off': false});
+        expect(screenOffWrites.length, 2);
+        expect(screenOffWrites.last, {'off': false});
 
         await tester.pumpWidget(const SizedBox());
       },
