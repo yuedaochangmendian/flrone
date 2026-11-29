@@ -49,7 +49,7 @@
   `core/gen` 无改动，桥接 overlay 无需调整。测速未测得速率现在显示 N/A，
   上传 body 加大。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1255 个 Flutter 测试通过，520
+**验证**：`flutter analyze --fatal-infos` 干净，1259 个 Flutter 测试通过，520
 个 JVM 测试通过（模型 oracle parity 测试随模型删除，字节门禁由 Go 测试与冻结
 profile corpus 承担），`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的
 Windows `TestParseProfileRequest*` 路径转义失败）与 56/56 + 5/5 golden 通过，

@@ -72,7 +72,7 @@ gone, and every outbound type Kotlin could build is supported again.
   needed no edits. Unmeasured speed-test rates now report N/A and upload bodies
   are larger.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1255 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1259 Flutter tests,
 520 JVM tests (the model-oracle parity tests went with the model; the Go suite
 and the frozen profile corpus keep the byte gate), `assembleOssDebug` passed,
 Go `mobile` tests (excluding the pre-existing Windows
