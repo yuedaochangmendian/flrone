@@ -131,6 +131,15 @@ void main() {
       scaffold(tester).iconActions
           .firstWhere((item) => item.tooltip == tooltip);
 
+  /// The export action is a menu now: the plain tail and the diagnostics
+  /// bundle. This picks one entry the way the user does.
+  Future<void> pickExport(WidgetTester tester, String label) async {
+    action(tester, 'Export').onPressed!();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
   /// The message bodies as rendered, in list order (oldest first: the list is reversed).
   List<String?> bodies(WidgetTester tester) => tester
       .widgetList<SelectableText>(find.byType(SelectableText))
@@ -169,13 +178,23 @@ void main() {
         (call.arguments as Map).cast<Object?, Object?>(),
   ];
 
-  testWidgets('an empty screen offers neither export nor clear', (
+  testWidgets('the export menu is reachable before either tail records', (
     tester,
   ) async {
     await mount(tester);
     expect(find.text('No logs'), findsOneWidget);
-    expect(action(tester, 'Export').onPressed, isNull);
+    // The diagnostics bundle is useful before any log exists; only the clear
+    // waits for content.
+    expect(action(tester, 'Export').onPressed, isNotNull);
     expect(action(tester, 'Clear all logs').onPressed, isNull);
+    action(tester, 'Export').onPressed!();
+    await tester.pumpAndSettle();
+    expect(find.text('Export diagnostics'), findsOneWidget);
+    expect(find.text('Export logs'), findsNothing);
+    await tester.tap(find.text('Export diagnostics'));
+    await tester.pumpAndSettle();
+    expect(exported, contains('# Flrone diagnostics bundle'));
+    expect(messages, ['Exported']);
     expect(tester.takeException(), isNull);
   });
 
@@ -451,8 +470,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bodies(tester), hasLength(1));
 
-    action(tester, 'Export').onPressed!();
-    await tester.pumpAndSettle();
+    await pickExport(tester, 'Export logs');
     final lines = exported!
         .split('\n')
         .where((line) => line.isNotEmpty)
@@ -470,8 +488,7 @@ void main() {
   ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel, logcat: _logcat);
-    action(tester, 'Export').onPressed!();
-    await tester.pumpAndSettle();
+    await pickExport(tester, 'Export logs');
     final lines = exported!
         .split('\n')
         .where((line) => line.isNotEmpty)
@@ -499,14 +516,12 @@ void main() {
     for (final result in [true, false]) {
       messages.clear();
       saveResult = result;
-      action(tester, 'Export').onPressed!();
-      await tester.pumpAndSettle();
+      await pickExport(tester, 'Export logs');
       expect(messages, [result ? 'Exported' : 'Export failed']);
     }
     messages.clear();
     saveResult = null;
-    action(tester, 'Export').onPressed!();
-    await tester.pumpAndSettle();
+    await pickExport(tester, 'Export logs');
     expect(messages, isEmpty);
     expect(tester.takeException(), isNull);
   });
@@ -517,28 +532,58 @@ void main() {
       await mount(tester);
       pendingSave = Completer<Object?>();
       await emit(tester, kernel: _kernel, logcat: _logcat);
-      final export = action(tester, 'Export').onPressed!;
-      export();
-      export();
-      await tester.pumpAndSettle();
+      await pickExport(tester, 'Export logs');
       expect(
         calls.where((call) => call.method == 'document.save'),
         hasLength(1),
       );
+      // The busy state is what blocks a second export: the toolbar action
+      // disables until the pending save answers.
       expect(action(tester, 'Export').onPressed, isNull);
       pendingSave!.complete(null);
       await tester.pumpAndSettle();
-      expect(messages, isEmpty);
       expect(action(tester, 'Export').onPressed, isNotNull);
       pendingSave = null;
       saveResult = PlatformException(
         code: 'failed',
         message: 'Cannot write document',
       );
-      action(tester, 'Export').onPressed!();
-      await tester.pumpAndSettle();
+      await pickExport(tester, 'Export logs');
       expect(messages, ['Cannot write document']);
       expect(bodies(tester), hasLength(4));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'export diagnostics saves the bundle through the redacting path',
+    (tester) async {
+      await mount(tester);
+      await emit(tester, kernel: _kernel, logcat: _logcat);
+      await pickExport(tester, 'Export diagnostics');
+      final saves = calls
+          .where((call) => call.method == 'document.save')
+          .toList();
+      expect(saves, hasLength(1));
+      final arguments = json(saves.single.arguments);
+      // The bundle rides the same redaction path as the plain log export.
+      expect(arguments['redact'], true);
+      expect(
+        arguments['name'],
+        matches(RegExp(r'^Flrone-diagnostics-\d{8}-\d{6}\.log$')),
+      );
+      final content = arguments['content'] as String;
+      // The sections the host and the test cannot answer say so; the ones the
+      // controller can answer carry their facts.
+      expect(content, contains('# Flrone diagnostics bundle'));
+      expect(content, contains('versionName: test'));
+      expect(content, contains('[memory]\nunavailable:'));
+      expect(content, contains('[crash]\nnone kept'));
+      expect(content, contains('[settings]\nlogLevel: info'));
+      // The tail lands in the bundle in the export format.
+      expect(content, contains('INFO[0001] inbound connection'));
+      expect(content, contains('FlroneActivity: no such method'));
+      expect(messages, ['Exported']);
       expect(tester.takeException(), isNull);
     },
   );

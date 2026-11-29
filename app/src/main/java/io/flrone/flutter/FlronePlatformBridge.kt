@@ -37,6 +37,7 @@ import io.nekohasekai.sagernet.update.UpdateChecker
 import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.update.UpdateVerifier
 import moe.matsuri.nb4a.utils.LogRedactor
+import io.flrone.bridge.AppliedConfigStore
 import io.flrone.bridge.BootGate
 import io.flrone.bridge.BulkWire
 import io.flrone.bridge.ChinaApps
@@ -866,6 +867,24 @@ class FlronePlatformBridge(
                         "bad crash log name"
                     }
                     withContext(Dispatchers.IO) { mapOf("name" to name, "content" to CrashStore.read(name)) }
+                }
+                // The diagnostics bundle's host-side facts: everything Dart cannot derive
+                // (versionCode, the build flavor, the device build, the applied-config
+                // stamps). Values only — no identifiers beyond the model strings, no
+                // settings, no credentials; the stamps are size:mtime marks, not content.
+                "diagnostics.facts" -> result.respond {
+                    mapOf(
+                        "versionCode" to BuildConfig.VERSION_CODE,
+                        "flavor" to BuildConfig.FLAVOR,
+                        "manufacturer" to Build.MANUFACTURER,
+                        "model" to Build.MODEL,
+                        "sdk" to Build.VERSION.SDK_INT,
+                        "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: ""),
+                        // What the last accepted start was built from, and what the inputs
+                        // stamp as now: a mismatch means a change is waiting to be applied.
+                        "appliedFingerprint" to AppliedConfigStore.appliedFingerprint(),
+                        "configFingerprint" to AppliedConfigStore.fingerprint(),
+                    )
                 }
                 "logs.logcat.visible" -> {
                     if (call.argument<Boolean>("visible") == true) {

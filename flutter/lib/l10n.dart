@@ -189,6 +189,8 @@ const _zh = <String, String>{
   'Copied': '已复制',
   'Copy link': '复制链接',
   'Export': '导出',
+  'Export logs': '导出日志', 'Export diagnostics': '导出诊断',
+  'Preparing diagnostics…': '正在准备诊断…',
   'Clear test results': '清除测试结果', 'Cut': '剪切', 'Dialog': '对话框',
   'Exported': '已导出', 'Export failed': '导出失败',
   'Local': '本地', 'Remote': '远程', 'Last updated': '上次更新', 'Unknown': '未知',

@@ -8,6 +8,7 @@ import '../providers/box_providers.dart';
 import '../common/log_level.dart';
 import '../components/record.dart';
 import '../components/data_subscription.dart';
+import '../services/diagnostics_bundle.dart';
 
 /// One line of the merged stream.
 ///
@@ -464,6 +465,62 @@ class _LogsPageState extends ConsumerState<LogsPage>
     }
   }
 
+  /// The export action's menu: the plain log tail, or the diagnostics bundle.
+  /// The menu stays reachable with an empty tail — a report for a startup bug
+  /// may have no logs yet but still needs the facts and the crash record.
+  Future<void> _showExportMenu() async {
+    final picked = await showOptionSheet<String>(
+      context: context,
+      title: context.tr('Export'),
+      options: [
+        if (_rows.isNotEmpty) ('logs', context.tr('Export logs')),
+        ('diagnostics', context.tr('Export diagnostics')),
+      ],
+    );
+    if (!mounted || picked == null) return;
+    if (picked == 'logs') {
+      await _export(_rows);
+    } else {
+      await _exportDiagnostics();
+    }
+  }
+
+  /// Builds and saves the diagnostics bundle: app/device/config facts, the
+  /// memory metrics, the newest crash record, the allow-listed settings and
+  /// this tail in its export format. The file goes through the same save and
+  /// redaction path as the plain export (`document.save` with `redact: true`),
+  /// so the whole bundle passes the native redactor too.
+  Future<void> _exportDiagnostics() async {
+    if (_exporting) return;
+    final box = ref.read(boxControllerProvider);
+    setState(() => _exporting = true);
+    // The bundle reads the core's memory metrics, which can take a moment;
+    // say so instead of leaving a silent toolbar.
+    showAppBanner(context, context.tr('Preparing diagnostics…'));
+    try {
+      final bundle = await DiagnosticsBundleBuilder(
+        box: box,
+        logTail: _rows
+            .map((row) => '${row.exportTime} ${row.message}')
+            .join('\n'),
+      ).build();
+      final saved = await box.documentSave(
+        DiagnosticsBundleBuilder.fileName(DateTime.now()),
+        bundle,
+        redact: true,
+      );
+      if (mounted && saved != null) {
+        box.showMessage(
+          context.tr(saved == true ? 'Exported' : 'Export failed'),
+        );
+      }
+    } catch (error) {
+      box.report(error);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // The controller is read from the injected provider; no Riverpod write, no second source.
@@ -489,7 +546,9 @@ class _LogsPageState extends ConsumerState<LogsPage>
         IconButtonData(
           glyph: AppGlyphs.export,
           tooltip: context.tr('Export'),
-          onPressed: _rows.isEmpty || _exporting ? null : () => _export(_rows),
+          // Availability follows the export work, not the tails: the diagnostics
+          // bundle is useful before either ring has recorded anything.
+          onPressed: _exporting ? null : _showExportMenu,
         ),
       ],
       // The body is built below the scaffold's own insets: while the chip strip is shown
