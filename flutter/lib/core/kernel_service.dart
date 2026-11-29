@@ -1266,8 +1266,9 @@ class KernelService implements KernelControl, ActionInvoker {
   /// post-trim snapshot. Needs the action bus, not a running instance.
   Future<KernelRuntimeMetrics> memoryMetrics() async {
     final kernel = _kernel;
-    if (kernel == null)
+    if (kernel == null) {
       throw StateError('the kernel action bus is not attached');
+    }
     return kernel
         .invoke<Object?>(ActionMethod.memoryMetrics)
         .then(KernelRuntimeMetrics.fromJson);

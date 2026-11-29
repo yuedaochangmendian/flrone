@@ -50,9 +50,6 @@ import kotlinx.coroutines.withContext
  */
 object FlroneProfiles {
 
-    /** A file opened from outside is read whole, so a document the size of a video is refused up front. */
-    private const val MAX_IMPORT_BYTES = 16 * 1024 * 1024
-
     /**
      * Creates or renames a group. [url] empty means a local list; otherwise it is a subscription, which is fetched
      * and validated *before* the group exists: a bad URL, an HTTP error or a body without a single node throws and
@@ -225,9 +222,13 @@ object FlroneProfiles {
      */
     suspend fun decodeFile(uriString: String): Map<String, Any?> = withContext(Dispatchers.IO) {
         val uri = android.net.Uri.parse(uriString)
-        val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: error("The file could not be read")
-        if (bytes.size > MAX_IMPORT_BYTES) error("The file is too large to import")
+        // Defence in depth: the Dart caller only forwards content/file URIs, and the scheme is
+        // re-checked here so no future caller can hand this edge an arbitrary address — a
+        // http:// or jar:// stream must never be opened from an intent's payload.
+        FlroneImports.requireOpenableScheme(uri.scheme)
+        val bytes = app.contentResolver.openInputStream(uri)?.use {
+            FlroneImports.readCapped(it, FlroneImports.MAX_IMPORT_BYTES, "The file is too large to import")
+        } ?: error("The file could not be read")
         val backup = FlroneBackup.open(bytes)
         // The envelope carries the container; its absence is the importer's turn.
         if (backup != null) return@withContext mapOf("backup" to backup)

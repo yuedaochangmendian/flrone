@@ -1,0 +1,74 @@
+package io.flrone.bridge
+
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+
+/**
+ * The read guards shared by every externally-triggerable import edge: a `.thrbackup` VIEW/SEND
+ * (`files.open`), the SAF picker's restore (`backup.open`) and the picker's profile import
+ * (`files.pickProfile`). The manifest hands us content URIs from other apps, so the read must
+ * not trust the payload's shape or size before it is buffered — a multi-gigabyte stream read
+ * with `readBytes()` would OOM the process before any validation could run.
+ *
+ * Pure JVM: the scheme gate and the cap are pinned by unit tests without an Android device.
+ */
+object FlroneImports {
+
+    /**
+     * A profile document / config handed in from outside is read whole into a string, so a
+     * file the size of a video is refused mid-read (the old post-read check refused it only
+     * after the full allocation).
+     */
+    const val MAX_IMPORT_BYTES: Long = 16L * 1024 * 1024
+
+    /**
+     * A `.thrbackup` container is a THRN archive of a SQLite database; a large catalog can
+     * legitimately exceed the 16 MiB import cap, so the SAF restore edge gets the subscription
+     * fetcher's own budget (SubscriptionFetch.MAX_BYTES) instead of no cap at all.
+     */
+    const val MAX_BACKUP_BYTES: Long = 64L * 1024 * 1024
+
+    /**
+     * The only schemes an outside file may ride. `content` is what other apps grant us;
+     * `file` keeps the legacy VIEW filter usable. Anything else (http, jar, javascript, …)
+     * must be refused before [android.content.ContentResolver.openInputStream] sees it.
+     */
+    val OPENABLE_SCHEMES = setOf("content", "file")
+
+    /** The payload exceeded its cap; [message] is the text the UI shows. */
+    class TooLarge(message: String) : Exception(message)
+
+    /** The URI scheme is not one a file import may be handed. */
+    class UnsupportedScheme(val scheme: String) :
+        Exception("This file cannot be opened from \"${scheme}\"")
+
+    /**
+     * The scheme half of the guard, split from [android.net.Uri] so a JVM test can pin it.
+     * The comparison is case-insensitive: Android normalises schemes, but a hand-built
+     * intent's `dataString` does not have to have gone through that normalisation.
+     */
+    fun requireOpenableScheme(scheme: String?) {
+        if (scheme == null || scheme.lowercase() !in OPENABLE_SCHEMES) {
+            throw UnsupportedScheme(scheme.orEmpty())
+        }
+    }
+
+    /**
+     * Reads [input] whole, refusing anything beyond [maxBytes] before it is buffered. The
+     * stream is always consumed through a fixed 64 KiB window, so an oversized payload costs
+     * bounded memory and the refusal message the caller chose, never an OutOfMemoryError.
+     */
+    fun readCapped(input: InputStream, maxBytes: Long, tooLargeMessage: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        input.use {
+            while (true) {
+                val read = it.read(buffer)
+                if (read < 0) break
+                if (out.size() + read > maxBytes) throw TooLarge(tooLargeMessage)
+                out.write(buffer, 0, read)
+            }
+        }
+        return out.toByteArray()
+    }
+}

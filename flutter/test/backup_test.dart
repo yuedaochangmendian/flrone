@@ -690,4 +690,57 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('an externally opened .thrbackup asks scope and confirmation before any write '
+      '(the path main.dart routes intent payloads through)', (tester) async {
+    final calls = <MethodCall>[];
+    final box = await _mount(tester, (call) async {
+      calls.add(call);
+      return null;
+    }, recordCalls: calls);
+    final context = tester.element(find.byType(BackupPage));
+
+    // Dismiss the scope sheet from outside (its option rows have no cancel
+    // row; the barrier is what a real tap-outside hits): nothing is written.
+    unawaited(restoreBackupFile(context, _sample, box: box));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore profiles only'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore profiles only'), findsNothing);
+    expect(calls.where((call) => call.method == 'backup.restore'), isEmpty);
+
+    // Cancel at the destructive confirmation: still nothing written.
+    unawaited(restoreBackupFile(context, _sample, box: box));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore profiles only'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore 1 profiles?'), findsOneWidget);
+    expect(
+      find.text(
+        'All current profiles are replaced by this backup; profiles missing from it will be removed.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == 'backup.restore'), isEmpty);
+
+    // Confirming is the only thing that reaches the restore.
+    unawaited(restoreBackupFile(context, _sample, box: box));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore profiles only'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore').last);
+    await tester.pumpAndSettle();
+    final restore = json(
+      calls.lastWhere((call) => call.method == 'backup.restore').arguments,
+    );
+    expect(restore['backup'], _sample);
+    expect(restore['scope'], 'profiles');
+    expect(find.text('Restore complete'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
