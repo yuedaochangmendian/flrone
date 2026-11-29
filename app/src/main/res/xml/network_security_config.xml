@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!-- Cleartext stays allowed app-wide on purpose: a subscription URL is
+         user-supplied, and the host-side fetch (SubscriptionHostFetch, used for
+         content:// and proxy-routed subscriptions) must honour an http:// URL
+         the same way the Dart fetch does. The exit lookup's ip-api.com endpoint
+         is HTTP-only too. Dart's own HttpClient is outside this policy. -->
     <base-config cleartextTrafficPermitted="true"/>
 </network-security-config>

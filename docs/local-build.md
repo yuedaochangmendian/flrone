@@ -115,7 +115,7 @@ over an existing release. `dist/` is gitignored and rewritten on every run.
 | `flutter` | `flutter/build/host/outputs/repo/io/flrone/ui/flutter_release/1.0` | `android-build` → “Flutter AAR” |
 | `core` | `deployment/android-cshared/<abi>/libthrone.so` (arm64-v8a, armeabi-v7a, x86_64) | `throne-core` → c-shared build |
 | `core` (staging) | `core/build/generated/throneJniLibs/<abi>/libthrone.so` (`:core:copyNativeLibs`, cacheable) | Gradle-side staging of the row above |
-| `schema` | `app/src/main/assets/schema/sing-box.json` | `throne-core` → “Generate sing-box schema” |
+| `schema` | `app/src/main/assets/schema/sing-box.json` **and** `flutter/assets/schema/sing-box.json` (the JSON editor's bundled copy; `--only=schema` writes both and `--check` compares them) | `throne-core` → “Generate sing-box schema” |
 | `routeprofiles` | `app/src/main/assets/routeprofiles/srslist.h` + `profile/` | `routeprofiles` action |
 | `dashboard` | `app/src/main/assets/sb-dashboard/` | `sing-box-dashboard` action |
 

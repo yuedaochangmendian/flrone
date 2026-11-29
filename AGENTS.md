@@ -71,7 +71,8 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + 基于 FlClash dev �
 - **CI 门禁按改动面收敛（2026-11-29）**：`fdroid-build`（一次完整 F-Droid release 构建：R8 + 资源压缩 + prebuild 契约）只在 `android` 路径过滤器命中时跑（app/core/model/buildSrc/buildScript/gradle/工作流等），Flutter-only/docs/tools 的 PR 不再为它付一次 release 构建；nightly 与 stable release（`full: true`）仍全量跑。Flutter 覆盖率插桩（`flutter test --coverage` + `coverage_gate.py` 地板）同样只在 nightly/full 跑，PR 跑不插桩的纯 `flutter test`——地板没有取消，只是从 push 路径挪到每日校验。
 - `local-inputs.sh` 的 `core` / `flutter` 两步是**内容哈希 stamp**：overlay/Go/NDK/ABI/PGO 或 Dart/assets/shaders/pubspec/Flutter 版本任一变化才重建，否则秒级复用；`--check` 会把“存在但过期”的 kernel/AAR 判为 stale（防止发布旧产物）。`--force-core` / `--force-flutter` / `--force` 强制重建。
 - `CORE_JOBS=3 bash tools/local-build/local-inputs.sh --only=core` 并行编译 3 个 ABI（默认 1，受限 CI 容器保持串行）。
-- `local-release.sh` 发布前自动跑 `--only=flutter` + `--only=core`（内容未变即 no-op），不需要手工重建；schema/routeprofiles/dashboard 缺失时才提示跑完整 inputs；签名 release 不再传 `--no-configuration-cache`。
+- **schema 双写（2026-11-29）**：`local-inputs.sh --only=schema` 生成 `app/src/main/assets/schema/sing-box.json` 后同时覆盖 `flutter/assets/schema/sing-box.json`（JSON 编辑器打包的那份），`--check` 会比对两份；CI 的 `android-build` 把 ThroneCore 步骤移到 Flutter AAR **之前**并显式同步这份文件，避免 AAR 打进旧 schema。`flutter/assets/schema/sing-box.json` 仍是入库文件（本地直接构建 AAR 时要有），但每次生成都会重写。
+- `local-release.sh` 发布前自动跑 `--only=flutter` + `--only=core` + `--only=schema`（内容未变即 no-op），不需要手工重建；routeprofiles/dashboard 缺失时才提示跑完整 inputs；签名 release 不再传 `--no-configuration-cache`。
 - 已知约束：增量/缓存只影响构建速度，不改 APK 字节；R8、lintVital、三 ABI 与签名链保持不变。
 
 验证命令（CI 门禁等价）：

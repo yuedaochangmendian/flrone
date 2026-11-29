@@ -144,6 +144,20 @@ runs:
           fi
           sleep 20
         done
+    # Run the kernel step before the AAR: it generates the sing-box schema, and the
+    # Flutter JSON editor bundles its own copy of that file. The AAR must be built
+    # from the schema this run generated, not from whatever snapshot was committed.
+    # Skipped when the inputs were reused: the job that published them ran this
+    # action (its Go tests, tree audit and ABI verification) on the same commit.
+    - name: ThroneCore c-shared and schema
+      if: steps.inputs-restore.outcome != 'success'
+      uses: ./.github/actions/throne-core
+    - name: Sync the Flutter schema
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p flutter/assets/schema
+        cp app/src/main/assets/schema/sing-box.json flutter/assets/schema/sing-box.json
     # The app links io.flrone.ui:flutter_release:1.0 from flutter/build/host/outputs/repo, which the
     # repository ignores; without this step the Gradle build cannot resolve the B-box interface at all.
     - name: Setup Flutter
@@ -183,11 +197,6 @@ runs:
         else
           echo "Flutter AAR restored from cache"
         fi
-    # Skipped when the inputs were reused: the job that published them ran this
-    # action (its Go tests, tree audit and ABI verification) on the same commit.
-    - name: ThroneCore c-shared and schema
-      if: steps.inputs-restore.outcome != 'success'
-      uses: ./.github/actions/throne-core
     - name: Publish build inputs
       id: publish
       if: inputs.publish-inputs == 'true'

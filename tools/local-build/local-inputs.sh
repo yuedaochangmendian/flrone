@@ -35,6 +35,10 @@ THRONE_DIR="$LOCAL_BUILD_CACHE/Throne-$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.pro
 CORE_DEST="$ROOT/deployment/android-cshared"
 CORE_STAMP="$CORE_DEST/.input-stamp"
 SCHEMA_OUT="$ROOT/app/src/main/assets/schema/sing-box.json"
+# The Flutter JSON editor bundles its own copy of the same generated schema
+# (pubspec assets/schema/). It is checked in so the AAR can build before the
+# kernel step runs; every generation must overwrite it or the editor drifts.
+FLUTTER_SCHEMA="$ROOT/flutter/assets/schema/sing-box.json"
 ROUTE_DEST="$ROOT/app/src/main/assets/routeprofiles"
 DASH_DEST="$ROOT/app/src/main/assets/sb-dashboard"
 AAR_REPO="$ROOT/flutter/build/host/outputs/repo"
@@ -189,6 +193,8 @@ step_schema() {
     if [ "${FORCE_SCHEMA:-false}" != true ] && [ -s "$SCHEMA_OUT" ] && [ -f "$SCHEMA_STAMP" ] \
         && [ "$(cat "$SCHEMA_STAMP")" = "$stamp" ]; then
         say "schema inputs unchanged ($stamp); reusing $SCHEMA_OUT"
+        mkdir -p "$(dirname "$FLUTTER_SCHEMA")"
+        cp -f "$SCHEMA_OUT" "$FLUTTER_SCHEMA"
         return
     fi
     say "Generating the sing-box schema"
@@ -198,6 +204,8 @@ step_schema() {
     ( cd "$THRONE_DIR/core" && CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 \
         -tags "$tags,with_purego" ./cmd/schemagen -o "$SCHEMA_OUT" )
     test -s "$SCHEMA_OUT" || die "schemagen produced no $SCHEMA_OUT"
+    mkdir -p "$(dirname "$FLUTTER_SCHEMA")"
+    cp -f "$SCHEMA_OUT" "$FLUTTER_SCHEMA"
     mkdir -p "$STAMP_DIR"
     printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
 }
@@ -290,6 +298,10 @@ check_all() {
     check_file "$SCHEMA_OUT"
     if [ -s "$SCHEMA_OUT" ]; then
         check_stamp "$SCHEMA_STAMP" "$(schema_input_stamp)" "schema" "--only=schema"
+        if [ ! -f "$FLUTTER_SCHEMA" ] || ! cmp -s "$SCHEMA_OUT" "$FLUTTER_SCHEMA"; then
+            echo "stale: flutter schema copy (run: bash tools/local-build/local-inputs.sh --only=schema)"
+            missing=1
+        fi
     fi
     check_file "$ROUTE_DEST/srslist.h"
     if [ -s "$ROUTE_DEST/srslist.h" ]; then
