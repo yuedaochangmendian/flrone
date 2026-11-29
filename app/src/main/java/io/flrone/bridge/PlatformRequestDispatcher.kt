@@ -32,6 +32,7 @@ internal class PlatformRequestDispatcher(private val hosts: Hosts) {
         val getInterfaces: () -> String,
         val readWifiState: () -> String,
         val clearDnsCache: () -> Unit,
+        val purgeMemory: () -> Boolean,
         val sendNotification: (payloadJson: String) -> String,
         val cancelNotification: (identifier: String, typeId: Int) -> String,
         val localDnsRaw: () -> String,
@@ -67,6 +68,10 @@ internal class PlatformRequestDispatcher(private val hosts: Hosts) {
                 hosts.clearDnsCache()
                 ""
             }
+            // The kernel's idle-GC follow-up (forceGc action): trim the C
+            // allocator after a collection ran. Answers a JSON boolean ("was
+            // the hint accepted"); the payload is empty.
+            "purge_memory" -> hosts.purgeMemory().toString()
             "send_notification" -> hosts.sendNotification(payloadJson)
             "cancel_notification" -> hosts.cancelNotification(
                 payload.optString("identifier"),

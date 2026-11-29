@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart'
         FlutterError,
         LicenseRegistry,
         LicenseEntryWithLineBreaks,
-        defaultTargetPlatform;
+        debugPrint,
+        defaultTargetPlatform,
+        kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -138,6 +140,12 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
   /// Tracked here so a burst of lifecycle callbacks cannot spam the action bus
   /// with repeated identical writes.
   bool _screenOffSent = false;
+
+  /// Whether the background memory trim was already sent for this
+  /// backgrounding. Like [_screenOffSent] this is a transition guard: `hidden`
+  /// arrives before `paused`, and a burst of lifecycle callbacks must not
+  /// spam the action bus (or fight the service engine's own trim cooldown).
+  bool _backgroundTrimSent = false;
 
   /// Startup-attempt bookkeeping (FlClash's boot guard): a launch that dies
   /// before the UI is up is recorded, and the next launch starts degraded
@@ -386,6 +394,7 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     // whether a snapshot is worth building (FlClash's UI-only dashboard poll).
     widget.controller.setUiVisible(!suspended);
     _syncScreenOff(state);
+    _syncBackgroundMemoryTrim(state);
     if (suspended) {
       widget.controller.suspendRefreshes();
       // The app may not come back (a swipe from recents); write the ledger now.
@@ -412,6 +421,44 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     _screenOffSent = off;
     unawaited(
       widget.controller.setScreenOff(off).then((_) {}, onError: (_) {}),
+    );
+  }
+
+  /// One idle-only kernel trim when the app goes to background (the
+  /// `forceGc` action with `idleOnly: true`: a light Go GC plus the platform's
+  /// native allocator purge, refused by the Go side while a VPN instance
+  /// runs), then a `memoryMetrics` snapshot of the state it left behind.
+  ///
+  /// Fire-and-forget: nothing here may delay the lifecycle callback, and a
+  /// failure (bus not attached, core still starting) is only a debugPrint —
+  /// the service engine runs its own trims, this is the UI side's extra pass.
+  void _syncBackgroundMemoryTrim(AppLifecycleState state) {
+    final background = switch (state) {
+      AppLifecycleState.hidden ||
+      AppLifecycleState.paused ||
+      AppLifecycleState.detached => true,
+      AppLifecycleState.resumed => false,
+      // `inactive` is still on screen: keep the last value.
+      AppLifecycleState.inactive => _backgroundTrimSent,
+    };
+    if (background == _backgroundTrimSent) return;
+    _backgroundTrimSent = background;
+    if (!background) return;
+    unawaited(
+      () async {
+        try {
+          final gc = await widget.controller.forceGcIdle();
+          final metrics = await widget.controller.memoryMetrics();
+          if (kDebugMode) {
+            debugPrint(
+              'background memory trim: collected=${gc.collected} '
+              'idle=${gc.idle} goroutines=${metrics.goroutines}',
+            );
+          }
+        } catch (error) {
+          debugPrint('background memory trim failed: $error');
+        }
+      }(),
     );
   }
 

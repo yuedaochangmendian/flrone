@@ -145,6 +145,15 @@ enum ActionMethod {
   forceGC,
   setLogStream,
 
+  // The lifecycle trim's pair (memory_runtime_actions.go), distinct from the
+  // panel pair above by contract, not just spelling: `memoryMetrics` answers
+  // the raw MemStats fields plus whether a kernel instance is running;
+  // `forceGc` takes an optional `idleOnly` flag (light runtime.GC, refused
+  // while an instance runs) and answers {collected, idle}, then asks the
+  // platform to purge the C allocator (platform_request "purge_memory").
+  memoryMetrics,
+  forceGc,
+
   // The core's connection feed. `connectionsWatch` is the demand signal for
   // the page's rows and the traffic ledger's attribution; the close controls
   // replace the old loopback Clash API calls. Rows and deltas arrive as

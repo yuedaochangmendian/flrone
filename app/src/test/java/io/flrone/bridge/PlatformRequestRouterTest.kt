@@ -13,6 +13,7 @@ import org.junit.Test
 class PlatformRequestRouterTest {
 
     private var cleared = 0
+    private var purged = 0
     private fun router() = PlatformRequestDispatcher(PlatformRequestDispatcher.Hosts(
         appendCoreLog = { _, _ -> },
         openTun = { 0 },
@@ -25,6 +26,7 @@ class PlatformRequestRouterTest {
         getInterfaces = { "[]" },
         readWifiState = { "" },
         clearDnsCache = { cleared++ },
+        purgeMemory = { purged++; true },
         sendNotification = { "" },
         cancelNotification = { _, _ -> "" },
         localDnsRaw = { "true" },
@@ -56,6 +58,16 @@ class PlatformRequestRouterTest {
         val dispatch = router()
         assertEquals("", dispatch("clear_dns_cache", "{}"))
         assertEquals(1, cleared)
+    }
+
+    @Test
+    fun `purge_memory calls through and answers a JSON boolean`() {
+        purged = 0
+        val dispatch = router()
+        // The Go side sends an empty payload; the answer is the host's boolean.
+        assertEquals("true", dispatch("purge_memory", "{}"))
+        assertEquals("true", dispatch("purge_memory", "null"))
+        assertEquals(2, purged)
     }
 
     @Test

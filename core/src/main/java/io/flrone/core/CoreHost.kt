@@ -66,6 +66,21 @@ object CoreHost {
     fun version(): String = call("version") as? String ?: ""
     fun goVersion(): String = call("go_version") as? String ?: ""
 
+    /**
+     * Ask the process's C allocator to return freed pages to the OS (bionic's
+     * `mallopt(M_PURGE)`). A hint, not a guarantee: the Go runtime's heap is
+     * its own, this only trims the native side around it. Best effort — on a
+     * JVM (unit tests) or any build without the core library the JNI symbol is
+     * absent, and this answers false instead of throwing.
+     */
+    fun purgeNativeMemory(): Boolean = try {
+        nativePurgeMemory()
+    } catch (_: UnsatisfiedLinkError) {
+        false
+    }
+
+    private external fun nativePurgeMemory(): Boolean
+
     fun setup(basePath: String, workingPath: String, tempPath: String, logMaxLines: Int, debug: Boolean) {
         call(
             "setup",
