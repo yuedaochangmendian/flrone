@@ -16,6 +16,24 @@ device rows below require a physical **arm64** device with the same build type
 the "target" column as "<= baseline x N" or an absolute ceiling; leave it blank
 until a baseline run has been measured and agreed.
 
+## Build size ledger (static, reproducible — not a device run)
+
+Artifact sizes at the 1.4.5 kernel line. Unlike the rows below these need no
+device and can be checked after every release; the signed APKs come from
+`dist/`, the kernel from `deployment/android-cshared/`.
+
+| Artifact | 4.17.5-pre.7 (`a4fb9895`, 2026-11-29) | Previous (4.17.5-pre.6) |
+| --- | --- | --- |
+| `Flrone-*-arm64-v8a.apk` | 42,856,288 B | 42,745,744 B |
+| `Flrone-*-armeabi-v7a.apk` | 42,828,600 B | 42,721,476 B |
+| `Flrone-*-x86_64.apk` | 45,156,454 B | 45,031,966 B |
+| `libthrone.so` arm64 / v7a / x86_64 | 69.2 / 63.3 / 74.9 MB | 69.2 / 63.3 / 74.9 MB (same kernel line) |
+| Flutter coverage (line, excluding `lib/ui` + generated FFI) | 75.13% (18,033/24,002) | — |
+
+The 1.4.5 kernel's unchanged `.so` sizes are expected: the upstream delta was
+dependencies and probe logic, not new protocol code. 16 KB page alignment was
+re-checked on this build: arm64/x86_64 LOAD align `0x4000`, v7a `0x1000`.
+
 ## Run metadata
 
 | Field | Run 1 (baseline) | Run 2 | Run 3 |

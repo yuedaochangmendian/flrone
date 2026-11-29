@@ -351,13 +351,19 @@ jobs:
         working-directory: flutter
         # --report-dirs prints every lib/<dir> percentage so per-directory floors
         # (--min-dir lib/data:NN) can be set from a measured number, not a guess.
+        # 2026-11-29 measurement: overall 75.1%; box_api 78.3, pages 72.2,
+        # services 76.6, core 73.3, components 76.4. Floors sit below each with
+        # headroom for unrelated refactors, never below the previous ratchet.
         run: |
           python3 ../tools/diagnostics/coverage_gate.py coverage/lcov.info \
-            --min 60 \
+            --min 65 \
             --exclude 'lib/core/throne_ffi.dart' \
             --exclude 'lib/ui/**' \
-            --min-dir lib/box_api.dart:32 \
-            --min-dir lib/pages:50 \
+            --min-dir lib/box_api.dart:60 \
+            --min-dir lib/pages:65 \
+            --min-dir lib/services:70 \
+            --min-dir lib/core:65 \
+            --min-dir lib/components:70 \
             --report-dirs
       - name: Upload coverage
         if: ${{ always() && needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true' && failure() }}
