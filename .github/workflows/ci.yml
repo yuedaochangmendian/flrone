@@ -299,8 +299,8 @@ jobs:
         # --report-dirs prints every lib/<dir> percentage so per-directory floors
         # (--min-dir lib/data:NN) can be set from a measured number, not a guess.
         # 2026-11-29 measurement: overall 75.1%; box_api 78.3, pages 72.2,
-        # services 76.6, core 73.3, components 76.4, service_entry 38.2 after
-        # the owner-op tests. Floors sit below each with headroom for unrelated
+        # services 76.6, core 73.3, components 76.4, service_entry 79.5 after
+        # the owner-op + IPC-engine tests. Floors sit below each with headroom for unrelated
         # refactors, never below the previous ratchet.
         run: |
           python3 ../tools/diagnostics/coverage_gate.py coverage/lcov.info \
@@ -312,7 +312,7 @@ jobs:
             --min-dir lib/services:70 \
             --min-dir lib/core:65 \
             --min-dir lib/components:70 \
-            --min-dir lib/service_entry.dart:35 \
+            --min-dir lib/service_entry.dart:70 \
             --report-dirs
       - name: Upload coverage
         if: ${{ always() && needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true' && failure() }}
