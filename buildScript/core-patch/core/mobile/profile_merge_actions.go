@@ -350,8 +350,8 @@ func profileMergeDocuments(ids []int64, documents []map[string]any) (profileMerg
 type profileMergeRoute struct {
 	object       map[string]any
 	owner        int64
-	seenRules    map[string]bool
-	seenRuleSets map[string]bool
+	seenRules    map[string]string
+	seenRuleSets map[string]string
 }
 
 func (r *profileMergeRoute) rules() []any {
@@ -371,8 +371,8 @@ func (r *profileMergeRoute) merge(source map[string]any, id int64, warn func(str
 			}
 		}
 		r.owner = id
-		r.seenRules = map[string]bool{}
-		r.seenRuleSets = map[string]bool{}
+		r.seenRules = map[string]string{}
+		r.seenRuleSets = map[string]string{}
 	} else {
 		keys := make([]string, 0, len(source))
 		for key := range source {
@@ -406,7 +406,7 @@ func (r *profileMergeRoute) mergeList(
 	source map[string]any,
 	key string,
 	id int64,
-	seen map[string]bool,
+	seen map[string]string,
 	byTag bool,
 	warn func(string, ...any),
 ) string {
@@ -435,10 +435,18 @@ func (r *profileMergeRoute) mergeList(
 		if identity == "" {
 			identity = "bytes:" + profileMergeCanonical(object)
 		}
-		if seen[identity] {
+		canonical := profileMergeCanonical(object)
+		if previous, duplicate := seen[identity]; duplicate {
+			// A rule_set shares its tag but not its body: keep the first and
+			// say so instead of silently choosing one. Rules are keyed by
+			// their canonical bytes, so a duplicate there is identical.
+			if byTag && previous != canonical {
+				warn("profile %d: route %q entry %q differs from the earlier one; the earlier entry was kept",
+					id, key, strings.TrimSpace(configJSONString(object, "tag")))
+			}
 			continue
 		}
-		seen[identity] = true
+		seen[identity] = canonical
 		merged = append(merged, object)
 	}
 	r.object[key] = merged

@@ -171,6 +171,29 @@ func TestProfileMergeRuleSetDedupesByTag(t *testing.T) {
 	}
 }
 
+func TestProfileMergeRuleSetTagConflictWarns(t *testing.T) {
+	first := fullConfigDocument(`{"outbounds":[{"type":"direct","tag":"direct"}],
+		"route":{"rule_set":[{"tag":"geo","type":"local","paths":["a.srs"]}]}}`)
+	second := fullConfigDocument(`{"outbounds":[{"type":"direct","tag":"direct-2"}],
+		"route":{"rule_set":[{"tag":"geo","type":"local","paths":["b.srs"]}]}}`)
+	merged := mergeFullConfigs(t, first, second)
+	if !merged.Supported {
+		t.Fatalf("merge refused: %s", merged.Reason)
+	}
+	if !strings.Contains(merged.JSON, `"paths":["a.srs"]`) || strings.Contains(merged.JSON, `"paths":["b.srs"]`) {
+		t.Errorf("the first rule_set was not kept: %s", merged.JSON)
+	}
+	found := false
+	for _, warning := range merged.Warnings {
+		if strings.Contains(warning, "rule_set") && strings.Contains(warning, "differs") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("warnings miss the conflicting rule_set: %v", merged.Warnings)
+	}
+}
+
 func TestProfileMergePlainRowsAndCustomOutbound(t *testing.T) {
 	rows := []row{
 		// A plain node row: its outbound_json is the sing-box outbound itself.

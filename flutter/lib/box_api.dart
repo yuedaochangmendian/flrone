@@ -244,7 +244,9 @@ extension ConfigurationsApi on BoxController {
     final ids = await profileDocuments.mergeRowIdsForGroups(groupIds);
     final merged = await _invokeProfileMerge(ids, name);
     if (merged['supported'] != true) {
-      throw StateError('${merged['reason'] ?? 'the profiles cannot be merged'}');
+      throw StateError(
+        '${merged['reason'] ?? 'the profiles cannot be merged'}',
+      );
     }
     final created = json(
       await relayDocument('profileMergeCreate', <String, dynamic>{

@@ -965,10 +965,9 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
               PopupMenuItem(
                 glyph: AppGlyphs.listAdd,
                 label: context.tr('Merge profiles…'),
-                onPressed:
-                    profiles.length < 2 || box.remote
-                        ? null
-                        : () => _mergeProfiles(profiles),
+                onPressed: profiles.length < 2 || box.remote
+                    ? null
+                    : () => _mergeProfiles(profiles),
               ),
             ],
       body: Stack(
@@ -1895,10 +1894,9 @@ class _ProfileMergePageState extends ConsumerState<ProfileMergePage> {
     setState(() => _saving = true);
     final box = ref.read(boxControllerProvider);
     try {
-      final result = await box.profileMerge(
-        [for (final id in _selected) id],
-        name: _name,
-      );
+      final result = await box.profileMerge([
+        for (final id in _selected) id,
+      ], name: _name);
       if (mounted) context.safeNestedPop(result);
     } catch (error) {
       box.report(error);
