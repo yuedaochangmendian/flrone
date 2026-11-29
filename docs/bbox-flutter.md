@@ -1,6 +1,6 @@
 # B-box's interface on Throne
 
-> Status 2026-11-03: current. `Capabilities.kt` is the source of truth for what exists; `tools/diagnostics/channel_audit.py` (wired into CI) enforces the Dart/Kotlin contract on every push.
+> Status 2026-11-03: current. `Capabilities.kt` is the source of truth for what exists; `tools/diagnostics/channel_audit.py` (wired into CI) enforces the Dart/Kotlin contract in CI (pull requests and the stable-release gate).
 
 The app runs **B-box's own Flutter interface** over Throne's backend. `flutter/` starts as a copy of
 `giturass/B-box`'s `flutter/` module (FlClash 0.9.2 presentation, M3 Expressive) — 97 files vendored
@@ -10,12 +10,13 @@ Throne adds — routes, settings, logs — and the capability-gated shells), plu
 answers the channels the screens call. Claims of "nothing on the Dart side was rewritten" describe
 the vendored subset only.
 
-> **Build status.** The debug AAR builds and links. `flutter build aar --debug` produced
-> `flutter/build/host/outputs/repo` (this workspace also copied the `io.flutter` engine artifacts from the Gradle
-> cache into that repo, so the host app resolves them offline). Building it on a constrained network needs
-> `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`, `kotlin.incremental=false` +
-> `kotlin.incremental.useClasspathSnapshot=false` (the plugin's Pub cache lives on another drive than the build
-> tree), and `kotlin.compiler.execution.strategy=in-process`. See *Build* below.
+> **Build status.** The release AAR builds and links; only `io.flrone.ui:flutter_release` is consumed (every app
+> variant links it, never the debug AAR). `tools/local-build/local-inputs.sh` runs
+> `flutter build aar --no-debug --no-profile` and writes `flutter/build/host/outputs/repo` (this workspace also copies
+> the `io.flutter` engine artifacts from the Gradle cache into that repo, so the host app resolves them offline).
+> Building it on a constrained network needs `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`,
+> `kotlin.incremental=false` + `kotlin.incremental.useClasspathSnapshot=false` (the plugin's Pub cache lives on another
+> drive than the build tree), and `kotlin.compiler.execution.strategy=in-process`. See *Build* below.
 
 ## Why a channel host instead of a rewrite
 
@@ -52,8 +53,11 @@ the first frame, so `BoxController.initialize()` gets a real `ready` answer inst
 cd flutter
 flutter create --template=module --project-name flrone --org io.flrone .   # once: writes .android/
 flutter pub get
-FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn flutter build aar      # debug + release
+FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn flutter build aar --no-debug --no-profile   # release only
 ```
+
+`tools/local-build/local-inputs.sh --only=flutter` does `pub get` + `flutter build aar --no-debug --no-profile` for
+you and skips the rebuild when the Dart/assets/pubspec content stamp is unchanged (`--force-flutter` to rebuild).
 
 Things that bite, and their fixes:
 
@@ -96,16 +100,16 @@ The Flutter toolchain and Throne's are pinned differently, and both sides have t
 | Where | Constraint |
 | --- | --- |
 | `flutter/.android/settings.gradle` | Flutter's Gradle plugin requires AGP >= 8.11.1 and KGP >= 2.2.20 (`DependencyVersionChecker`), so the module builds with AGP 9.1.0 / Kotlin 2.2.20 — Kotlin 2.4.0 from the template would also work but produces newer metadata than needed. |
-| `app` (`buildSrc/…/Helpers.kt`) | `compileSdk = 36` because every AAR published above declares `minCompileSdk=36`; `targetSdk` stays 35. |
-| `buildSrc/build.gradle.kts` + Gradle wrapper | The host uses AGP 8.12.3 / Gradle 8.13, satisfying KSP 2.3.13's minimum AGP requirement (8.12). |
-| `app` (`buildSrc/…/Helpers.kt`) | Kotlin 2.4.10 is the pinned toolchain; with the scanner plugin gone the Flutter AAR ships no native plugin, so no `-Xskip-metadata-version-check` is needed or allowed. |
-| `app/build.gradle.kts` | No dependency `force` remains: Kotlin stdlib 2.4.10 and coroutines 1.11.0 resolve normally. CI still scans the Flutter AAR for API references missing from those host versions. |
+| `app` (`buildSrc/…/Helpers.kt`) | `compileSdk = 37`; `targetSdk` stays 36 (Android 16 platform review), `minSdk` 24. |
+| `buildSrc/build.gradle.kts` + Gradle wrapper | The host uses AGP 8.13.2 (`buildSrc/build.gradle.kts`) / Gradle 8.14.7 (`gradle-wrapper.properties`). |
+| `app` (`buildSrc/…/Helpers.kt`) | Kotlin 2.4.21 is the pinned toolchain; with the scanner plugin gone the Flutter AAR ships no native plugin, so no `-Xskip-metadata-version-check` is needed or allowed. |
+| `app/build.gradle.kts` | No dependency `force` remains: Kotlin stdlib 2.4.21 and coroutines 1.11.0 resolve normally. CI still scans the Flutter AAR for API references missing from those host versions. |
 
 Put together, that means a rebuild after touching anything under `flutter/lib/` looks like:
 
 ```bash
-FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn flutter build aar --debug   # inside the module copy
-cp -r <module copy>/build/host/outputs/repo/. throne-src/flutter/build/host/outputs/repo/
+FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn bash tools/local-build/local-inputs.sh --only=flutter --force-flutter
+# equivalent by hand: (cd flutter && flutter build aar --no-debug --no-profile)
 # then re-publish io/flutter engine artifacts from ~/.gradle if the local repo was wiped
 ```
 

@@ -134,8 +134,10 @@ python tools/diagnostics/settings_contract.py
 ./gradlew app:testOssDebugUnitTest app:assembleOssDebug
 ```
 
-Expected on a clean checkout: `analyze` clean, 962-ish Flutter tests green,
-445-ish JVM tests green, a debug APK per ABI under `app/build/outputs/apk/`.
+Expected on a clean checkout: `analyze` clean, the full Flutter suite green
+(≈1,200 `test`/`testWidgets` cases), the JVM suite green (≈520 `@Test` cases,
+ADR 0008 records 1,240 Flutter / 523 JVM at S8), a debug APK per ABI under
+`app/build/outputs/apk/`.
 
 ## Pitfalls this environment handles
 

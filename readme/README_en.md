@@ -19,7 +19,7 @@ Get the APKs from [GitHub Releases](https://github.com/yuedaochangmendian/flrone
 1. **Throne-desktop-compatible data model** — groups and subscriptions (per-group filters, URL test after an update, scheduled updates), shared route profiles, and `.thrbackup` backups restorable on either side, including WebDAV sync.
 2. **One Flutter interface** — built-in sing-box dashboard (live traffic, connections, logs), a bulk-test panel, a sing-box-aware JSON editor, home-screen widgets, a quick settings tile and D-pad navigation for Android TV.
 3. **Single nodes, subscriptions and toolbox** — hand-imported single nodes on their own page with a selection that survives restarts; optional subscription names (server title, then URL host) with remaining quota and expiry (`Permanent` when undated); a Bettbox-style network toolbox.
-4. **Verifiable distribution and self-update** — three ABI splits, `SHA256SUMS` and a `throne-update.json` manifest carrying the signer certificate's `signerSha256`, all produced by the release pipeline.
+4. **Verifiable distribution and self-update** — three ABI splits, `SHA256SUMS` and a `throne-update.json` manifest carrying the signer certificate's `signerSha256`; the manifest is emitted only by the stable release (previews carry none).
 
 ## Feedback
 

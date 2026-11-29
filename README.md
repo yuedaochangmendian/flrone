@@ -95,7 +95,7 @@ Deeplinks are also supported, read the [documentation](https://throneproj.github
 
 ## Development
 
-- **CI** (`ci.yml`, every push): Kotlin unit tests + debug build (with the c-shared `libthrone.so` built from the
+- **CI** (`ci.yml`, pull requests and the stable-release gate): Kotlin unit tests + debug build (with the c-shared `libthrone.so` built from the
   pinned upstream ref by `buildScript/build-cshared.sh`; no gomobile/AAR), the Flutter module's
   `analyze --fatal-infos` + widget tests, a
   [channel contract audit](tools/diagnostics/channel_audit.py) that fails when a bridge method or event loses an

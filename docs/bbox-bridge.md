@@ -1,6 +1,6 @@
 # The B-box bridge
 
-> Status 2026-11-19 (P13): current. `Capabilities.kt` is the source of truth for what exists; `tools/diagnostics/channel_audit.py` (wired into CI) enforces the Dart/Kotlin contract on every push. Earlier revisions of this document described an AIDL/SagerConnection service with a `ProxyInstance`/`TrafficLooper` core; none of that exists any more — see "Kernel ownership" below.
+> Status 2026-11-19 (P13): current. `Capabilities.kt` is the source of truth for what exists; `tools/diagnostics/channel_audit.py` (wired into CI) enforces the Dart/Kotlin contract in CI (pull requests and the stable-release gate). Earlier revisions of this document described an AIDL/SagerConnection service with a `ProxyInstance`/`TrafficLooper` core; none of that exists any more — see "Kernel ownership" below.
 
 The ported interface (`:bboxui`) renders one immutable snapshot and sends every gesture through one object. This document describes the layer in `app/src/main/java/io/flrone/bridge` that assembles that snapshot and dispatches those gestures, and how it relates to the Dart-owned kernel and data.
 
@@ -31,7 +31,7 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 
 * `Capabilities.kt` is the single manifest of which channels/actions are wired.
 * `channel_audit.py` cross-checks every Dart call — including the service engine's `host.call('…')` / `invokeMethod('…')` host boundary — against a Kotlin `when (call.method)` handler in either bridge, every Kotlin `emit` against a Dart consumer, and every channel name declared under `flutter/lib/**/*.dart` against one in `io/flrone/**/*.kt`; dynamic sites are gated by an explicit allowlist.
-* `action_contract.py` cross-checks the 22 JSON action-bus methods across the Go constants, Go registry and Dart `ActionMethod` enum.
+* `action_contract.py` cross-checks the JSON action-bus methods (34 today) across the Go constants, Go registry and Dart `ActionMethod` enum.
 
 | File | Role |
 | --- | --- |
