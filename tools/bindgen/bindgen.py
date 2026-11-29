@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the self-owned kernel surface: C ABI + Go `//export` bodies + Dart FFI bindings.
 
-The core's public surface is fixed by `app/libs/ThroneCore-sources.jar` (gobind's Java
+The core's public surface is fixed by `tools/bindgen/ThroneCore-sources.jar` (gobind's Java
 classes for `ThroneCore/mobile`). This tool reads those sources and emits the three halves
 of a binding layer the repository owns:
 
@@ -47,7 +47,10 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SOURCES_JAR = REPO_ROOT / "app" / "libs" / "ThroneCore-sources.jar"
+# Frozen snapshot of the gomobile-era Java surface; only the generator reads it
+# (the runtime has no gomobile). Checked in so the idempotence gate runs without
+# rebuilding gomobile.
+SOURCES_JAR = REPO_ROOT / "tools" / "bindgen" / "ThroneCore-sources.jar"
 JAVA_PKG = "io.throneproj.mobile"
 
 # ---------------------------------------------------------------------------
@@ -1044,7 +1047,7 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
 def _guard_exports(text: str) -> str:
     """Fence every cgo //export with recover(), including single-line bodies.
 
-    Regenerating needs ThroneCore-sources.jar (CI only), so the checked-in
+    Regenerating reads the frozen tools/bindgen/ThroneCore-sources.jar, so the checked-in
     outputs are normal source that is edited by hand as well as generated. Two
     consequences this used to get wrong:
 
