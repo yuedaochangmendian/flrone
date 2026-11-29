@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import 'capabilities.dart';
 import 'common/async_gate.dart';
+import 'common/byte_text.dart';
 import 'common/egress_cache.dart';
 import 'common/fixed_list.dart';
 import 'common/ip_quality_cache.dart';
@@ -2699,13 +2700,6 @@ extension BoxContext on BuildContext {
   BoxController watchBox(BoxAspect aspect) => BoxScope.of(this, aspect: aspect);
 }
 
-String bytes(num value) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  var size = value.toDouble();
-  var unit = 0;
-  while (size.abs() >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit++;
-  }
-  return '${size.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
-}
+/// A byte count as `0 B`, `1.0 KB`, `175.5 GB`; the shared ladder lives in
+/// [memoryBytesText], the panel's display keeps the trailing `.0`.
+String bytes(num value) => memoryBytesText(value);

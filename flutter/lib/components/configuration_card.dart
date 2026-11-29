@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../common/byte_text.dart';
 import '../widgets.dart';
 
 // FlClash v0.9.3/0.9.4 profile rows, using only the metadata the host puts on
@@ -15,21 +16,7 @@ double configurationCardHeight(BuildContext context) {
 
 /// FlClash's traffic label: one decimal, no trailing `.0`, no space before the
 /// unit (`175.5GB`, `200GB`).
-String trafficText(int bytes) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  var size = bytes.toDouble();
-  var unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit++;
-  }
-  var value = size.toStringAsFixed(1);
-  if (value.contains('.')) {
-    value = value.replaceAll(RegExp(r'0+$'), '');
-    if (value.endsWith('.')) value = value.substring(0, value.length - 1);
-  }
-  return '$value${units[unit]}';
-}
+String trafficText(int bytes) => trafficBytesText(bytes);
 
 /// The subscription quota and expiry a profile can show.
 ///

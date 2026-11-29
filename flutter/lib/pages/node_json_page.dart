@@ -6,6 +6,8 @@ import '../widgets.dart';
 import '../components/code_editor.dart';
 import '../components/form.dart';
 
+import 'json_editor_session.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
@@ -32,11 +34,10 @@ bool isUnsupportedStoredRefusal(String message) {
 }
 
 class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
-  final _text = JsonCodeController();
-  final _undo = UndoHistoryController();
+  final _session = JsonEditorSession();
   final _name = TextEditingController();
   SchemaCompletion? _completion;
-  String? _original, _error, _loadError;
+  String? _loadError;
   String _nameOriginal = '';
   bool _saving = false, _loading = true, _formatting = false;
   Timer? _validateDebounce;
@@ -44,13 +45,13 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
   // too (the save button, the leave guard and the title dot all read this),
   // instead of being silently dropped as before.
   bool get _dirty =>
-      _original != null &&
-      (_text.text != _original || _name.text.trim() != _nameOriginal);
+      _session.dirty ||
+      (_session.original != null && _name.text.trim() != _nameOriginal);
 
   @override
   void initState() {
     super.initState();
-    _text.addListener(_changed);
+    _session.text.addListener(_changed);
     _name.addListener(_nameEdited);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
@@ -60,10 +61,9 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
   @override
   void dispose() {
     _validateDebounce?.cancel();
-    _text.removeListener(_changed);
+    _session.text.removeListener(_changed);
     _name.removeListener(_nameEdited);
-    _text.dispose();
-    _undo.dispose();
+    _session.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -112,10 +112,9 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
       }
       if (!mounted) return;
       setState(() {
-        _text.text = content;
-        _text.issues = issues;
+        _session.adopt(content);
+        _session.text.issues = issues;
         _completion = completion;
-        _original = content;
         _loading = false;
       });
     } catch (error) {
@@ -146,17 +145,17 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
   void _validate() {
     if (!mounted) return;
     final documentSchema = _completion;
-    final parsed = JsonTree.parse(_text.text);
+    final parsed = JsonTree.parse(_session.text.text);
     if (parsed.root == null) {
       setState(
-        () => _text.issues = [
+        () => _session.text.issues = [
           JsonIssue(Severity.error, parsed.error, '', parsed.errorSpan),
         ],
       );
       return;
     }
     if (documentSchema == null) {
-      setState(() => _text.issues = const []);
+      setState(() => _session.text.issues = const []);
       return;
     }
     final validator = SchemaStore.validator(
@@ -164,22 +163,22 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
       documentSchema.roots,
     );
     if (validator == null) {
-      setState(() => _text.issues = const []);
+      setState(() => _session.text.issues = const []);
       return;
     }
-    final type = _documentType(_text.text);
+    final type = _documentType(_session.text.text);
     ProfileJsonTables.relaxations(type).applyTo(validator);
-    setState(() => _text.issues = validator.validate(parsed.root!));
+    setState(() => _session.text.issues = validator.validate(parsed.root!));
   }
 
   Future<void> _format() async {
     if (_formatting) return;
     setState(() => _formatting = true);
-    final formatted = formatJson(_text.text);
+    final formatted = formatJson(_session.text.text);
     if (!mounted) return;
     setState(() {
       _formatting = false;
-      if (formatted != null) _text.text = formatted;
+      if (formatted != null) _session.text.text = formatted;
     });
     if (formatted == null) {
       showAppBanner(context, context.tr('Not valid JSON'));
@@ -190,7 +189,7 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
     if (_saving || _loading) return;
     // A blank document is the rename-only path in the host; treating it as a
     // content save would report "Done" while the stored node is unchanged.
-    if (_text.text.trim().isEmpty) {
+    if (_session.text.text.trim().isEmpty) {
       showAppBanner(context, context.tr('Not valid JSON'));
       return;
     }
@@ -200,7 +199,7 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
       await box.nodeUpdate(
         widget.id,
         _name.text.trim(),
-        _text.text,
+        _session.text.text,
         stripUnsupported: stripUnsupported,
       );
       if (!mounted) return;
@@ -209,11 +208,10 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
       final saved = json(await box.nodeConfig(widget.id));
       if (!mounted) return;
       setState(() {
-        _text.text = saved['json'] as String? ?? _text.text;
-        _original = _text.text;
+        _session.markSaved(saved['json'] as String? ?? _session.text.text);
         _nameOriginal = _name.text.trim();
         _saving = false;
-        _error = null;
+        _session.error = null;
       });
       showAppBanner(context, context.tr('Done'));
     } catch (error) {
@@ -235,12 +233,12 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
           await _save(stripUnsupported: true);
           return;
         }
-        setState(() => _error = message);
+        setState(() => _session.error = message);
         return;
       }
       setState(() {
         _saving = false;
-        _error = message;
+        _session.error = message;
       });
     }
   }
@@ -283,13 +281,13 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_error != null)
+                    if (_session.error != null)
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         color: context.colorScheme.errorContainer,
                         child: SelectableText(
-                          _error!,
+                          _session.error!,
                           style: TextStyle(
                             color: context.colorScheme.onErrorContainer,
                           ),
@@ -303,14 +301,14 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
                       ),
                     ),
                     JsonIssuesStrip(
-                      issues: _text.issues,
-                      text: _text.text,
-                      controller: _text,
+                      issues: _session.text.issues,
+                      text: _session.text.text,
+                      controller: _session.text,
                     ),
                     Expanded(
                       child: CodeEditor(
-                        controller: _text,
-                        undoController: _undo,
+                        controller: _session.text,
+                        undoController: _session.undo,
                         completion: _completion,
                       ),
                     ),
