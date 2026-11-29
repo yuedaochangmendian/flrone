@@ -92,13 +92,16 @@ if [ "$ALLOW_DIRTY" = true ] && [ "$PUBLISH" = true ]; then
     die "--allow-dirty cannot be combined with --publish (the release must match its commit)"
 fi
 
-# The kernel and the Flutter AAR are content-keyed: these two steps are instant
-# no-ops when the tracked inputs (overlay, Dart sources, pins, toolchains) have
-# not changed, and rebuild exactly the stale artifact when they have. This is
-# what keeps a release from shipping a kernel built before the current overlay.
+# The kernel, the Flutter AAR and the sing-box schema are content-keyed: these
+# steps are instant no-ops when the tracked inputs (overlay, Dart sources, pins,
+# toolchains) have not changed, and rebuild exactly the stale artifact when they
+# have. The schema depends on the patched core tree, so a Go overlay change makes
+# it stale; regenerating it here keeps the preflight from failing after the AAR
+# and kernel were already rebuilt (seen on the pre.8 run).
 bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
 bash tools/local-build/local-inputs.sh --only=core >/dev/null
-# The remaining inputs (schema/routeprofiles/dashboard) are not built here.
+bash tools/local-build/local-inputs.sh --only=schema >/dev/null
+# routeprofiles/dashboard are static snapshots, not built here.
 bash tools/local-build/local-inputs.sh --check >/dev/null \
     || die "build inputs are missing; run: bash tools/local-build/local-inputs.sh"
 
