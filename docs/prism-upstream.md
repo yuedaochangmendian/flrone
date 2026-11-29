@@ -11,7 +11,7 @@ drift policy: the UI layer is owned by this project and evolves freely.
 | --- | --- |
 | Repo | `https://github.com/chen08209/prism_ui.git` |
 | Originally vendored from | `260f53f1e0497680a53b339c3e8f6648bbb0b1d4` (2026-11-15) |
-| Last synced from | `cae9a43572bddb9b20b9350ef7fde3f434a758c7` (44 commits past v0.1.3, 2026-11-25) |
+| Last synced from | `ace24eedff50bcf66c0d052076e6f490629f80a5` (3 commits past `cae9a435`, 2026-11-28) |
 | Files taken | 149 (`lib/**/*.dart`) |
 | License | GPL-3.0 (third-party portions per `NOTICE`) |
 
@@ -41,6 +41,19 @@ durations); the rest were kept — `card.dart` and `list_selected.dart` carry th
 `rendering.dart` imports are as before. Five files that were missing here are
 now vendored (`table_layout.dart`, `connected_button.dart`, `list_text.dart`,
 `proportion_bar.dart`, `route_scope.dart`), so the barrel is the upstream one.
+
+The 2026-11-28 sync took the three commits past `cae9a435`.
+`collapsible_section.dart` now skips the spring entirely when animations are
+disabled (`UnfoldMotion.run(animate: false)` writes the value and returns, so a
+fresh controller's initial `dismissed` status no longer needs to be simulated)
+and routes every controller drop through one `_dropGroup` helper — which also
+fixes removing a group while it unfolds, where the old `didUpdateWidget` could
+dispose a controller that then reported through `_settle`.
+`route_motion_hold.dart` keys held updates (`updateWhenRouteSettled(...,
+key: ...)`): each key replays its latest callback once the route settles instead
+of a page losing every earlier refresh except the last. Both files had local
+patches before this sync; the vendored copies keep them and only the two hunks
+above changed, with `flutter/flclash-manifest.json`'s hashes updated.
 
 ## Why vendored
 
