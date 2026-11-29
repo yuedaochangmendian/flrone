@@ -25,10 +25,11 @@ import (
 //	                    {version, generatedBy, sha256, payload}
 //
 // This test validates the envelope and its SHA-256, so a hand-edited or stale
-// expected.json cannot pass any of the three harnesses. The newOutbound mode is
-// also compared byte-for-byte against the Go action; every other mode stays a
-// deliberate no-op until its Go codec lands, so the harness stays green as the
-// slices arrive.
+// expected.json cannot pass any of the three harnesses. Each included case is
+// then replayed through the Go action the editor calls and compared field by
+// field against the frozen payload: newOutbound templates, stored export
+// (json/link/jsonLink/identity/dedup), share-link import, stored validate
+// verdicts and the legacy-row migrate conversion.
 //
 // Run from a patched core tree as part of `go test`, or point
 // FLRONE_PROFILE_CORPUS_DIR at this repository's
@@ -252,9 +253,9 @@ func TestProfileCorpusFixtures(t *testing.T) {
 				}
 			}
 
-			// New-outbound templates are compared against the Go action; every
-			// other mode stays the no-op seam until its Go codec lands.
-			compareProfileCorpusPayload(t, &meta, string(input), envelope.Payload)
+			// Every implemented mode is compared against the Go codec; the case
+			// name is passed through so a mismatch names the fixture.
+			compareProfileCorpusPayload(t, entry.Name(), &meta, string(input), envelope.Payload)
 		})
 	}
 	if cases == 0 {
@@ -265,25 +266,103 @@ func TestProfileCorpusFixtures(t *testing.T) {
 	}
 }
 
-// compareProfileCorpusPayload is the byte-comparison seam for the Go codec.
-// newOutbound is the first (and currently only) covered mode: the frozen
-// payload's `json` is the Kotlin blank stored document, and profileNewOutbound
-// answers exactly that byte string. Every other mode remains a no-op until its
-// Go codec lands; the frozen envelope and its SHA are still validated above.
-func compareProfileCorpusPayload(t *testing.T, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
+// compareProfileCorpusPayload is the byte-comparison seam for the Go codec. It
+// replays the frozen oracle input through the same Go action the editor calls
+// and pins the payload fields the Kotlin oracle emitted:
+//
+//   - newOutbound: profileNewOutbound `json` and `type`;
+//   - export: handleProfileExport over {"json": input}, comparing type, name,
+//     displayType, json, link, identity, dedupKey and jsonLink (the frozen
+//     payload calls the last one exportJsonLink);
+//   - import: profileImportBody over the share link, comparing the single node's
+//     type, name, json, link and dedupKey (the node has no exportJsonLink);
+//   - validate: handleProfileValidateStored, comparing ok and the document type
+//     (the oracle localises issue messages, so those are not pinned);
+//   - migrate: profileMigrate over the legacy row, comparing migrated plus the
+//     exported node fields when the payload pins them.
+//
+// A disagreement fails with the case, the mode and the differing field.
+func compareProfileCorpusPayload(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
 	t.Helper()
-	if meta.Mode != "newOutbound" {
+	switch meta.Mode {
+	case "newOutbound":
+		compareProfileCorpusNewOutbound(t, name, meta, input, payload)
+	case "export":
+		compareProfileCorpusExport(t, name, meta, input, payload)
+	case "import":
+		compareProfileCorpusImport(t, name, meta, input, payload)
+	case "validate":
+		compareProfileCorpusValidate(t, name, meta, input, payload)
+	case "migrate":
+		compareProfileCorpusMigrate(t, name, meta, input, payload)
+	}
+}
+
+// profileCorpusPayloadFields decodes the frozen payload once so each mode can
+// look its own fields up without re-parsing the envelope.
+func profileCorpusPayloadFields(t *testing.T, name string, payload json.RawMessage) map[string]any {
+	t.Helper()
+	var fields map[string]any
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatalf("%s: payload is not a JSON object: %v (%s)", name, err, payload)
+	}
+	return fields
+}
+
+// profileCorpusPayloadString returns one pinned string field and whether the
+// payload carries it at all.
+func profileCorpusPayloadString(t *testing.T, name string, fields map[string]any, key string) (string, bool) {
+	t.Helper()
+	value, present := fields[key]
+	if !present {
+		return "", false
+	}
+	text, ok := value.(string)
+	if !ok {
+		t.Fatalf("%s: payload field %q is %T, want a string", name, key, value)
+	}
+	return text, true
+}
+
+// profileCorpusPayloadBool returns one pinned boolean field and whether the
+// payload carries it at all.
+func profileCorpusPayloadBool(t *testing.T, name string, fields map[string]any, key string) (bool, bool) {
+	t.Helper()
+	value, present := fields[key]
+	if !present {
+		return false, false
+	}
+	flag, ok := value.(bool)
+	if !ok {
+		t.Fatalf("%s: payload field %q is %T, want a bool", name, key, value)
+	}
+	return flag, true
+}
+
+// profileCorpusAssertField fails with the case, mode and field so a byte
+// mismatch is actionable without reading the whole frozen payload.
+func profileCorpusAssertField(t *testing.T, name, mode, field, got, want string) {
+	t.Helper()
+	if got == want {
 		return
 	}
+	t.Fatalf(
+		"%s: %s payload field %q differs\n  Go codec = %q\n  frozen   = %q (expected.json is the oracle; do not edit it)",
+		name, mode, field, got, want,
+	)
+}
+
+func compareProfileCorpusNewOutbound(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
+	t.Helper()
 	outboundType := strings.TrimSpace(input)
 	payloadBytes, err := json.Marshal(profileNewOutboundRequest{Type: outboundType})
 	if err != nil {
-		t.Fatalf("encode newOutbound payload: %v", err)
+		t.Fatalf("%s: encode newOutbound payload: %v", name, err)
 	}
 	answer, actionErr := handleProfileNewOutbound(payloadBytes)
 	if meta.ExpectError {
 		if actionErr == nil {
-			t.Fatalf("the frozen payload pins a refusal, but Go templated %q", outboundType)
+			t.Fatalf("%s: the frozen payload pins a refusal, but Go templated %q", name, outboundType)
 		}
 		return
 	}
@@ -293,26 +372,229 @@ func compareProfileCorpusPayload(t *testing.T, meta *profileCorpusDescriptor, in
 		Invalid bool   `json:"invalid"`
 	}
 	if err := json.Unmarshal(payload, &frozen); err != nil {
-		t.Fatalf("parse frozen newOutbound payload: %v", err)
+		t.Fatalf("%s: parse frozen newOutbound payload: %v", name, err)
 	}
 	if frozen.Invalid {
-		t.Fatalf("the frozen payload is an invalid outbound: %s", payload)
+		t.Fatalf("%s: the frozen payload is an invalid outbound: %s", name, payload)
 	}
 	if actionErr != nil {
-		t.Fatalf("Go refused %q: %v", outboundType, actionErr)
+		t.Fatalf("%s: Go refused %q: %v", name, outboundType, actionErr)
 	}
 	result, ok := answer.(profileJSONResult)
 	if !ok {
-		t.Fatalf("handleProfileNewOutbound answered %T", answer)
+		t.Fatalf("%s: handleProfileNewOutbound answered %T", name, answer)
 	}
 	if result.JSON != frozen.JSON {
-		t.Fatalf("Go template = %s\nKotlin      %s", result.JSON, frozen.JSON)
+		t.Fatalf("%s: Go template = %s\nKotlin      %s", name, result.JSON, frozen.JSON)
 	}
 	object, ok := configDecodeJSONObject(result.JSON)
 	if !ok {
-		t.Fatalf("template is not a JSON object: %s", result.JSON)
+		t.Fatalf("%s: template is not a JSON object: %s", name, result.JSON)
 	}
 	if got := configJSONString(object, "type"); got != frozen.Type {
-		t.Fatalf("template type = %q, Kotlin type = %q", got, frozen.Type)
+		t.Fatalf("%s: template type = %q, Kotlin type = %q", name, got, frozen.Type)
+	}
+}
+
+func compareProfileCorpusExport(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
+	t.Helper()
+	document := strings.TrimSpace(input)
+	request, err := json.Marshal(profileExportRequest{JSON: &document})
+	if err != nil {
+		t.Fatalf("%s: encode profileExport payload: %v", name, err)
+	}
+	answer, actionErr := handleProfileExport(request)
+	if meta.ExpectError {
+		if actionErr == nil {
+			t.Fatalf("%s: export payload pins a refusal, but handleProfileExport answered %#v", name, answer)
+		}
+		return
+	}
+	if actionErr != nil {
+		t.Fatalf("%s: handleProfileExport(%q): %v", name, document, actionErr)
+	}
+	reply, ok := answer.(profileExportReply)
+	if !ok {
+		t.Fatalf("%s: handleProfileExport answered %T", name, answer)
+	}
+	fields := profileCorpusPayloadFields(t, name, payload)
+	// A missing `supported` key is the frozen success shape; only a refusal
+	// (supported:false) pins the boolean.
+	frozenSupported := true
+	if flag, present := profileCorpusPayloadBool(t, name, fields, "supported"); present {
+		frozenSupported = flag
+	}
+	if reply.Supported != frozenSupported {
+		t.Fatalf(
+			"%s: export supported = %v, frozen payload pins supported = %v (Go reason: %q)",
+			name, reply.Supported, frozenSupported, reply.Reason,
+		)
+	}
+	if !frozenSupported {
+		// A refusal payload pins only the type (and sometimes the reason); the
+		// editor never sees the other export fields.
+		if want, present := profileCorpusPayloadString(t, name, fields, "type"); present {
+			profileCorpusAssertField(t, name, meta.Mode, "type", reply.Type, want)
+		}
+		return
+	}
+	for _, check := range []struct {
+		field   string
+		got     string
+		payload string
+	}{
+		{"type", reply.Type, "type"},
+		{"name", reply.Name, "name"},
+		{"displayType", reply.DisplayType, "displayType"},
+		{"json", reply.JSON, "json"},
+		{"link", reply.Link, "link"},
+		{"identity", reply.Identity, "identity"},
+		{"dedupKey", reply.DedupKey, "dedupKey"},
+		{"jsonLink", reply.JSONLink, "exportJsonLink"},
+	} {
+		want, present := profileCorpusPayloadString(t, name, fields, check.payload)
+		if !present {
+			t.Fatalf("%s: export payload pins no %q field (%s)", name, check.payload, payload)
+		}
+		profileCorpusAssertField(t, name, meta.Mode, check.field, check.got, want)
+	}
+}
+
+func compareProfileCorpusImport(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
+	t.Helper()
+	nodes, err := profileImportBody(input)
+	if meta.ExpectError {
+		if err == nil {
+			t.Fatalf("%s: import payload pins a refusal, but profileImportBody imported %d node(s)", name, len(nodes))
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("%s: profileImportBody(%q): %v", name, strings.TrimSpace(input), err)
+	}
+	if len(nodes) != 1 {
+		t.Fatalf("%s: profileImportBody produced %d nodes, the frozen payload pins one", name, len(nodes))
+	}
+	node := nodes[0]
+	fields := profileCorpusPayloadFields(t, name, payload)
+	for _, check := range []struct {
+		field   string
+		got     string
+		payload string
+	}{
+		{"type", node.Type, "type"},
+		{"name", node.Name, "name"},
+		{"json", node.JSON, "json"},
+		{"link", node.Link, "link"},
+		{"dedupKey", node.DedupKey, "dedupKey"},
+	} {
+		want, present := profileCorpusPayloadString(t, name, fields, check.payload)
+		if !present {
+			t.Fatalf("%s: import payload pins no %q field (%s)", name, check.payload, payload)
+		}
+		profileCorpusAssertField(t, name, meta.Mode, check.field, check.got, want)
+	}
+}
+
+func compareProfileCorpusValidate(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
+	t.Helper()
+	document := strings.TrimSpace(input)
+	answer, actionErr := handleProfileValidateStored(document)
+	if meta.ExpectError {
+		if actionErr == nil {
+			t.Fatalf("%s: validate payload pins a refusal, but handleProfileValidateStored answered %#v", name, answer)
+		}
+		return
+	}
+	if actionErr != nil {
+		t.Fatalf("%s: handleProfileValidateStored(%q): %v", name, document, actionErr)
+	}
+	result, ok := answer.(profileValidateResult)
+	if !ok {
+		t.Fatalf("%s: handleProfileValidateStored answered %T", name, answer)
+	}
+	fields := profileCorpusPayloadFields(t, name, payload)
+	frozenOK, present := profileCorpusPayloadBool(t, name, fields, "ok")
+	if !present {
+		t.Fatalf("%s: validate payload pins no %q field (%s)", name, "ok", payload)
+	}
+	if result.OK != frozenOK {
+		t.Fatalf("%s: validate ok = %v, frozen payload pins ok = %v", name, result.OK, frozenOK)
+	}
+	// The stored verdict does not carry the document type back, so it is read
+	// from the input document the oracle validated.
+	documentType := ""
+	if object, ok := configDecodeJSONObject(document); ok {
+		documentType = configJSONString(object, "type")
+	}
+	wantType, present := profileCorpusPayloadString(t, name, fields, "type")
+	if !present {
+		t.Fatalf("%s: validate payload pins no %q field (%s)", name, "type", payload)
+	}
+	profileCorpusAssertField(t, name, meta.Mode, "type", documentType, wantType)
+}
+
+func compareProfileCorpusMigrate(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
+	t.Helper()
+	row := strings.TrimSpace(input)
+	object, ok := configDecodeJSONObject(row)
+	if !ok {
+		t.Fatalf("%s: migrate input is not a JSON object: %s", name, row)
+	}
+	storedType := configJSONString(object, "storedType")
+	if storedType == "" {
+		storedType = configJSONString(object, "type")
+	}
+	request, err := json.Marshal(profileMigrateRequest{Type: storedType, JSON: &row})
+	if err != nil {
+		t.Fatalf("%s: encode profileMigrate payload: %v", name, err)
+	}
+	answer, actionErr := handleProfileMigrate(request)
+	if meta.ExpectError {
+		if actionErr == nil {
+			t.Fatalf("%s: migrate payload pins a refusal, but handleProfileMigrate answered %#v", name, answer)
+		}
+		return
+	}
+	if actionErr != nil {
+		t.Fatalf("%s: handleProfileMigrate(%q): %v", name, storedType, actionErr)
+	}
+	reply, ok := answer.(profileMigrateReply)
+	if !ok {
+		t.Fatalf("%s: handleProfileMigrate answered %T", name, answer)
+	}
+	fields := profileCorpusPayloadFields(t, name, payload)
+	frozenMigrated, present := profileCorpusPayloadBool(t, name, fields, "migrated")
+	if !present {
+		t.Fatalf("%s: migrate payload pins no %q field (%s)", name, "migrated", payload)
+	}
+	if reply.Migrated != frozenMigrated {
+		t.Fatalf(
+			"%s: migrate migrated = %v, frozen payload pins migrated = %v (Go reason: %q)",
+			name, reply.Migrated, frozenMigrated, reply.Reason,
+		)
+	}
+	if !frozenMigrated {
+		// A refusal pins a user-facing reason that the oracle localises; it is
+		// not compared here, same as the validate issue messages.
+		return
+	}
+	for _, check := range []struct {
+		field   string
+		got     string
+		payload string
+	}{
+		{"type", reply.Type, "type"},
+		{"name", reply.Name, "name"},
+		{"json", reply.JSON, "json"},
+		{"link", reply.Link, "link"},
+		{"identity", reply.Identity, "identity"},
+		{"dedupKey", reply.DedupKey, "dedupKey"},
+	} {
+		want, present := profileCorpusPayloadString(t, name, fields, check.payload)
+		if !present {
+			continue
+		}
+		profileCorpusAssertField(t, name, meta.Mode, check.field, check.got, want)
 	}
 }
