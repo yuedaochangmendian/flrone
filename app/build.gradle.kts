@@ -4,9 +4,75 @@ plugins {
     id("com.android.application")
     id("kotlin-android")
     id("kotlin-parcelize")
+    id("jacoco")
 }
 
 setupApp()
+
+// JaCoCo for the JVM unit tests. The Gradle plugin attaches the agent to every
+// Test task; the report below is pinned to the ossDebug unit-test task (CI's
+// Kotlin gate) and emits both XML (for a machine reader) and HTML (for humans)
+// under app/build/reports/jacoco/. See AGENTS.md "构建与测试" for the floors.
+jacoco {
+    toolVersion = "0.8.13"
+}
+
+// AGP writes compiled classes to two variant directories (Java/Kotlin); R,
+// BuildConfig and databinding are generated glue, not app logic we can move by
+// writing a test, so they stay out of both the denominator and the floor.
+val appClassFiles = files(
+    layout.buildDirectory.dir("intermediates/javac/ossDebug/classes"),
+    layout.buildDirectory.dir("tmp/kotlin-classes/ossDebug")
+).asFileTree.matching {
+    include("io/flrone/**", "io/nekohasekai/sagernet/**")
+    exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*", "**/databinding/**")
+}
+
+afterEvaluate {
+    val ossDebugUnitTest = tasks.named<org.gradle.api.tasks.testing.Test>("testOssDebugUnitTest")
+    // AGP 8.x routes the Jacoco agent's output to build/jacoco/<task>.exec; the
+    // default `executionData(task)` points at Test's `binaryResultsDirectory`,
+    // which is a directory of result binaries, not JaCoCo data.
+    val execData = layout.buildDirectory.file("jacoco/testOssDebugUnitTest.exec")
+    tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoTestReport") {
+        group = "verification"
+        description = "JaCoCo XML + HTML coverage for testOssDebugUnitTest (app classes only)."
+        dependsOn(ossDebugUnitTest)
+        executionData(execData)
+        classDirectories.from(appClassFiles)
+        sourceDirectories.from(files("src/main/java", "src/main/kotlin"))
+        reports {
+            xml.required.set(true)
+            html.required.set(true)
+            csv.required.set(false)
+            xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/jacocoTestReport/jacocoTestReport.xml"))
+            html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/jacocoTestReport/html"))
+        }
+    }
+
+    // Separate verification task (JacocoReport itself has no violationRules in
+    // the Gradle API). Ratchet, not a target: measured 2026-11-29 on this branch
+    // was 21.94% line coverage overall (3,754/17,108) and 27.16% for io.flrone
+    // (1,590/5,855). 18% leaves headroom but fails if the test task stops
+    // instrumenting or coverage collapses.
+    tasks.register<org.gradle.testing.jacoco.tasks.JacocoCoverageVerification>("jacocoTestCoverageVerification") {
+        group = "verification"
+        description = "Fail when ossDebug unit-test line coverage drops below 18%."
+        dependsOn(ossDebugUnitTest)
+        executionData(execData)
+        classDirectories.from(appClassFiles)
+        violationRules {
+            rule {
+                element = "BUNDLE"
+                limit {
+                    counter = "LINE"
+                    value = "COVEREDRATIO"
+                    minimum = "0.18".toBigDecimal()
+                }
+            }
+        }
+    }
+}
 
 val generatedLicenseAssets = layout.buildDirectory.dir("generated/assets/rootLicense")
 val generateRootLicenseAsset by tasks.registering(Copy::class) {

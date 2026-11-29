@@ -68,7 +68,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + 基于 FlClash dev �
 - 内核 `.so` 不再复制进源码树：`core/build.gradle.kts` 的 `copyNativeLibs` 落到 `core/build/generated/throneJniLibs` 并挂到 `sourceSets.main.jniLibs.srcDirs`，CMake 通过 `LIB_GOJNI_DIR` 找头文件/链接；`core/src/main/jniLibs` 已删除（207 MB 旧残留）。
 - CI：`android-build` 增加 Flutter AAR 内容缓存（Flutter revision + lib/assets/shaders/pubspec 哈希），`throne-core` 增加 Go build cache，NDK/CMake 安装先判目录存在再走 sdkmanager 重试。
 - **CI 构建输入复用**：运行内先构建的 job 可 `publish-inputs: true` 上传 AAR + c-shared（约 220 MB，`build-inputs-<key>`）；后续 job 传 `inputs-artifact` 下载，在 SDK 安装**之前**恢复，并用自家 checkout 重算 key 与清单比对（不符即重建），同时复检三个 ABI 的 `libthrone.so` 符号和 schema JSON。复用命中时 Flutter SDK、AAR、ThroneCore 三步全跳过。`ci.yml` 仅 PR + 每晚 03:17 UTC 全量 + `workflow_call`（stable release）；actions 全部 SHA 钉版。
-- **CI 门禁收敛（2026-11-29）**：按用户要求**移除 F-Droid 相关测试**——`ci.yml` 不再有 `fdroid-build` job（`fdroid` flavor 与 `buildScript/fdroid/prebuild.sh` 保留，供以后上架时使用，只是不再在 CI 里编译验证）。Flutter 覆盖率插桩（`flutter test --coverage` + `coverage_gate.py` 地板）只在 nightly/full 跑，PR 跑不插桩的纯 `flutter test`——地板没有取消，只是从 push 路径挪到每日校验。
+- **CI 门禁收敛（2026-11-29）**：按用户要求**移除 F-Droid 相关测试**——`ci.yml` 不再有 `fdroid-build` job（`fdroid` flavor 与 `buildScript/fdroid/prebuild.sh` 保留，供以后上架时使用，只是不再在 CI 里编译验证）。Flutter 覆盖率插桩（`flutter test --coverage` + `coverage_gate.py` 地板）只在 nightly/full 跑，PR 跑不插桩的纯 `flutter test`——地板没有取消，只是从 push 路径挪到每日校验。Kotlin 覆盖率同模型：`jacocoTestReport` + `jacocoTestCoverageVerification` 追加到 full 的 build tasks，`app:testOssDebugUnitTest` 仍是门禁；地板 18%（实测 21.94% 总 / 27.16% `io.flrone`，报告 XML+HTML 落 `app/build/reports/jacoco/`，full 失败时上传）。`throne-core` 在 Go test 前加 `go vet ./mobile/`（host 构建、秒级、跨平台安全）；`staticcheck` 仍只在本机 Windows 跑（GOOS 敏感）。
 - `local-inputs.sh` 的 `core` / `flutter` 两步是**内容哈希 stamp**：overlay/Go/NDK/ABI/PGO 或 Dart/assets/shaders/pubspec/Flutter 版本任一变化才重建，否则秒级复用；`--check` 会把“存在但过期”的 kernel/AAR 判为 stale（防止发布旧产物）。`--force-core` / `--force-flutter` / `--force` 强制重建。
 - `CORE_JOBS=3 bash tools/local-build/local-inputs.sh --only=core` 并行编译 3 个 ABI（默认 1，受限 CI 容器保持串行）。
 - **schema 双写（2026-11-29）**：`local-inputs.sh --only=schema` 生成 `app/src/main/assets/schema/sing-box.json` 后同时覆盖 `flutter/assets/schema/sing-box.json`（JSON 编辑器打包的那份），`--check` 会比对两份；CI 的 `android-build` 把 ThroneCore 步骤移到 Flutter AAR **之前**并显式同步这份文件，避免 AAR 打进旧 schema。`flutter/assets/schema/sing-box.json` 仍是入库文件（本地直接构建 AAR 时要有），但每次生成都会重写。
@@ -81,6 +81,10 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + 基于 FlClash dev �
 flutter analyze --fatal-infos
 flutter test
 ./gradlew app:testOssDebugUnitTest
+# Kotlin 覆盖率（full/nightly 门禁）：报告 + 18% 地板
+./gradlew --no-build-cache :app:testOssDebugUnitTest :app:jacocoTestReport :app:jacocoTestCoverageVerification
+# 内核 overlay 的 Go 静态检查（在 patched tree 的 core/ 下）
+go vet ./mobile/
 python tools/diagnostics/action_contract.py
 python tools/diagnostics/symbol_audit.py
 python tools/diagnostics/channel_audit.py
