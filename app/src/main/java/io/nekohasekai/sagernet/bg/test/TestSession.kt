@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.bg.test
 
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SpeedTestSettings
-import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -127,12 +126,12 @@ internal class TestSession(
         when (kind) {
             TestSpec.KIND_URL -> {
                 val runner = UrlTestRunner(this)
-                val runningId = CoreRuntime.running?.profileId ?: ProfileManager.runningProfileId()
+                val runningId = ProfileManager.runningProfileId()
                 if (runningId > 0L && profiles.any { it.id == runningId }) {
                     // The live exit is measured through the instance already carrying traffic. A failed probe
                     // box must not be the verdict for that node, including during a group/all test.
                     runner.run(profiles.filterNot { it.id == runningId })
-                    runner.runCurrent(CoreRuntime.running, persist = true)
+                    runner.runCurrent(null, persist = true)
                 } else {
                     runner.run(profiles)
                 }
@@ -146,15 +145,15 @@ internal class TestSession(
 
     private suspend fun runCurrent() {
         started(1)
-        val running = CoreRuntime.running
-        running?.let { ProfileManager.getProfile(it.profileId) }?.let { tested = mapOf(it.id to it) }
+        val runningId = ProfileManager.runningProfileId()
+        ProfileManager.getProfile(runningId)?.let { tested = mapOf(it.id to it) }
         when (kind) {
-            TestSpec.KIND_URL -> UrlTestRunner(this).runCurrent(running, persist = spec.persistCurrentResult)
-            TestSpec.KIND_SPEED -> SpeedTestRunner(this).runCurrent(running)
+            TestSpec.KIND_URL -> UrlTestRunner(this).runCurrent(runningId, persist = spec.persistCurrentResult)
+            TestSpec.KIND_SPEED -> SpeedTestRunner(this).runCurrent(runningId)
             else -> reportIp(
                 listOf(
                     ProbeResult(
-                        running?.profileId ?: 0L,
+                        runningId,
                         error = app.getString(R.string.test_engine_ip_current_unsupported),
                         measured = false,
                     )

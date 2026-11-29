@@ -11,20 +11,9 @@ import org.json.JSONObject
  * generated Java class per helper. Every call blocks on the Go side where the
  * original did; callers stay on their existing worker/binder threads.
  */
-data class CoreStartOptions(
-    val coreConfig: String,
-)
-
 object CoreHost {
 
     class HostCallException(message: String) : IllegalStateException(message)
-
-    fun newInstance(options: CoreStartOptions): CoreInstance {
-        val params = JSONObject().put("coreConfig", options.coreConfig)
-        val data = call("new_instance", params) as? JSONObject
-            ?: throw HostCallException("new_instance answered no handle")
-        return CoreInstance(data.getLong("handle"))
-    }
 
     fun startUrlTest(request: CoreTestRequest): Int = startTest("start_url_test", request)
 

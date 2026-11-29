@@ -2,9 +2,7 @@ package io.nekohasekai.sagernet.bg
 
 import android.app.Application
 import io.flrone.core.CoreHost
-import io.flrone.core.CoreInstance
 import io.nekohasekai.sagernet.BuildConfig
-import io.nekohasekai.sagernet.bg.test.TestEngine
 import moe.matsuri.nb4a.utils.CoreLog
 import java.io.File
 
@@ -26,25 +24,6 @@ object CoreRuntime {
     private const val LOG_INFO = 4
     private const val LOG_DEBUG = 5
     private const val LOG_TRACE = 6
-
-    /** The started main instance and the profile it runs, from box start to close (test-current). */
-    class RunningCore(val instance: CoreInstance, val profileId: Long)
-
-    @Volatile
-    var running: RunningCore? = null
-        private set
-
-    @Synchronized
-    fun attachRunning(instance: CoreInstance, profileId: Long) {
-        running = RunningCore(instance, profileId)
-    }
-
-    fun detachRunning(instance: CoreInstance) {
-        val detached = synchronized(this) {
-            (running?.instance === instance).also { if (it) running = null }
-        }
-        if (detached) TestEngine.onRunningClosed()
-    }
 
     /**
      * The sing-box level lines must reach to be written. The main box already drops its own lines above the config's

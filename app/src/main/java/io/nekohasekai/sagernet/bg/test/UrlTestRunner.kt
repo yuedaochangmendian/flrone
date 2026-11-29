@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.bg.test
 
-import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.proto.CoreConfig
 import io.nekohasekai.sagernet.bg.proto.exitsThroughVpn
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -36,12 +35,12 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
     override fun invalid(profileId: Long, reason: String) = ProbeResult(profileId, error = reason)
 
     /**
-     * Measures the running core's actual exit. A missing [running] handle is normal when the service owns the
-     * instance: the patched bridge resolves the last live instance in this process. The proxy page asks for the
-     * result to be stored; the stats bar keeps the original show-only behavior.
+     * Measures the running core's actual exit. The instance is owned by the Dart engine, so there is no local
+     * handle: the patched bridge resolves the last live instance in this process from the profile id the service
+     * recorded. The proxy page asks for the result to be stored; the stats bar keeps the original show-only behavior.
      */
-    suspend fun runCurrent(running: CoreRuntime.RunningCore?, persist: Boolean = false) {
-        val profileId = running?.profileId?.takeIf { it > 0L }
+    suspend fun runCurrent(currentProfileId: Long? = null, persist: Boolean = false) {
+        val profileId = currentProfileId?.takeIf { it > 0L }
             ?: ProfileManager.runningProfileId().takeIf { it > 0L }
             ?: session.spec.profileIds.firstOrNull()?.takeIf { it > 0L }
             ?: 0L

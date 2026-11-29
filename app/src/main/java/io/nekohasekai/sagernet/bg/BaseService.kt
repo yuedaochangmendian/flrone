@@ -13,7 +13,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.appwidget.Widgets
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
-import io.nekohasekai.sagernet.bg.proto.DeferredRuleSets
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.ktx.*
@@ -343,7 +342,6 @@ class BaseService {
                     recordCleanupFailure("state-stopped", error)
                 }
                 if (!finishRestart) {
-                    DeferredRuleSets.serviceStopped()
                     AutoSelectorRuntime.serviceStopped()
                 }
 

@@ -102,11 +102,6 @@ object TestEngine {
         if (test == null) CoreInstance.stopTests() else stop(test)
     }
 
-    /** profile_stop (mainwindow_profile_lifecycle.cpp:419-423): a test of the running box ends with the box. */
-    fun onRunningClosed() {
-        current?.takeIf { it.spec.testCurrent }?.let { stop(it) }
-    }
-
     private fun stop(test: TestSession) {
         test.stop()
         scope.launch {

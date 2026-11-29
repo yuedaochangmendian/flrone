@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.bg.test
 
 import android.os.SystemClock
 import io.nekohasekai.sagernet.SpeedTestSettings
-import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.proto.TestConfigBuilder
 import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.database.GroupSort
@@ -55,14 +54,14 @@ internal class SpeedTestRunner(private val session: TestSession) {
     /**
      * Test current (F6): the running box's `proxy` exit, stored on the running profile.
      *
-     * A missing [running] handle does not mean the core is down. In ffiMode the box is driven from Dart: BaseService
-     * marks Connected without launching an instance on this side, so [CoreRuntime.running] stays null for the whole
-     * session while the Go side keeps the live box in `lastInstance`. The running profile id still names it, and the
-     * bridge resolves the last live instance when the handle is 0, so the test goes ahead with a null handle instead
-     * of dead-ending as "not running". A stopped service leaves the id at 0 and is still reported unmeasured.
+     * The instance is owned by the Dart engine: BaseService marks Connected without launching an instance on this
+     * side, so there is no local handle while the Go side keeps the live box in `lastInstance`. The running profile
+     * id names it, and the bridge resolves the last live instance when the handle is 0, so the test goes ahead with
+     * a null handle instead of dead-ending as "not running". A stopped service leaves the id at 0 and is still
+     * reported unmeasured.
      */
-    suspend fun runCurrent(running: CoreRuntime.RunningCore?) {
-        val profileId = currentSpeedProfileId(running?.profileId ?: 0L, ProfileManager.runningProfileId())
+    suspend fun runCurrent(currentProfileId: Long? = null) {
+        val profileId = currentSpeedProfileId(currentProfileId ?: 0L, ProfileManager.runningProfileId())
         if (profileId <= 0L) {
             session.reportSpeedUnmeasured(0L, UrlTestRunner.ERROR_NOT_RUNNING)
             return

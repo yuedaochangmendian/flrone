@@ -6,10 +6,10 @@ import org.junit.Test
 /**
  * The profile a test-current speed run measures.
  *
- * ffiMode is the case that matters: BaseService marks Connected without launching an instance on this side, so
- * `CoreRuntime.running` is null for the whole session while the Go core is live in `lastInstance`. The run used to
- * dead-end on that null with "instance is not running"; it now falls back to the id the service recorded and passes a
- * 0 instance handle, which the bridge resolves to the live box. A stopped service must still report NOT_RUNNING.
+ * ffiMode is the case that matters: BaseService marks Connected without launching an instance on this side, so Kotlin
+ * holds no local instance handle while the Go core is live in `lastInstance`. The run used to dead-end on that null
+ * with "instance is not running"; it now falls back to the id the service recorded and passes a 0 instance handle,
+ * which the bridge resolves to the live box. A stopped service must still report NOT_RUNNING.
  *
  * Pure functions, no core and no database.
  */
