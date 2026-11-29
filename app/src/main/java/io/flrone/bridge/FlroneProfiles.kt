@@ -481,6 +481,42 @@ object FlroneProfiles {
     }
 
     /**
+     * A bulk paste: parse/validate every entry, then add all valid rows in one
+     * document edit. The old per-node loop paid one MethodChannel round-trip and
+     * one whole-document fsync per node; the batch keeps the same per-entry
+     * failure report but a single write.
+     */
+    suspend fun commitNodes(values: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.IO) {
+        val rawNodes = values["nodes"] as? List<*>
+            ?: error("Missing nodes")
+        val rows = ArrayList<ProfileManager.StoredRow>(rawNodes.size)
+        val failures = ArrayList<String>()
+        for (raw in rawNodes) {
+            val entry = raw as? Map<*, *> ?: continue
+            val content = entry["content"] as? String ?: continue
+            val name = (entry["name"] as? String)?.trim().orEmpty()
+            try {
+                val node = parseOne(content, "The content must describe exactly one node")
+                val canonical = validateAndCanonicalize(node)
+                val named = if (name.isEmpty()) canonical else renameNode(canonical, name)
+                rows.add(ProfileManager.StoredRow(named.type, named.name, named.json))
+            } catch (error: Throwable) {
+                failures.add((name.ifEmpty { "node" }) + ": " + (error.message ?: error.javaClass.simpleName))
+            }
+        }
+        if (rows.isEmpty()) {
+            error(failures.joinToString("\n").ifBlank { "No supported proxy node found" })
+        }
+        val gid = singleNodeGroup()
+        val added = ProfileManager.addStoredProfileBatch(rows, gid)
+        FlroneBridge.scheduleRefresh(immediate = true)
+        mapOf(
+            "added" to added.size,
+            "failures" to failures,
+        )
+    }
+
+    /**
      * The typed form's seed: the node's canonical stored JSON, which the form reads and writes.
      * `stripUnsupported` asks for the lossy view (unknown fields removed) that a confirmed
      * "remove unsupported fields" save would write; the default view stays strict.
@@ -723,18 +759,23 @@ object FlroneProfiles {
      * shadow only reports the result as a status notice. A negative [memberId] returns to automatic.
      */
     suspend fun autoSelectorRuntimePin(memberId: Long): Unit = withContext(Dispatchers.IO) {
-        AutoSelectorRuntime.select(memberId)
+        // The kernel owns the running selector in FFI mode; the shadow only has
+        // a notice to post when the action bus cannot answer.
+        if (!FlroneProfileActions.autoSelectorAction("select", memberId)) {
+            AutoSelectorRuntime.select(memberId)
+        }
     }
 
     /** Re-probes every member of the running selector now. */
     suspend fun autoSelectorRecheck(): Unit = withContext(Dispatchers.IO) {
-        AutoSelectorRuntime.recheck()
+        if (!FlroneProfileActions.autoSelectorAction("recheck", -1L)) {
+            AutoSelectorRuntime.recheck()
+        }
     }
 
     // The node page's mux/fragment/TLS-tricks overrides live in FlroneNodeTuning:
-    // they read and write the Kotlin model's Multiplex/Tls fields, which the Go
-    // profile codec does not model. Keeping them out of this file makes the
-    // node-editor routing audit honest about the one remaining model dependency.
+    // they read and write the stored outbound_json's multiplex/tls blocks; the
+    // Go profile codec does not model those editor-only overrides.
 
     /**
      * The single-node container, created (and flagged) when it does not exist yet.

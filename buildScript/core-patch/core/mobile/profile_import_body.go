@@ -43,6 +43,9 @@ const profileBodyMaxDecoded = 64 << 20
 // body paths. Single-line text that is not a link is rejected by the link
 // parser, never silently reinterpreted as a body.
 func profileImportBody(text string) ([]profileImportedNode, error) {
+	if len(text) > profileBodyMaxDecoded*2 {
+		return nil, profileUnsupported(fmt.Sprintf("subscription body exceeds %d bytes", profileBodyMaxDecoded*2))
+	}
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil, profileUnsupported("empty text: expected a share link or subscription body")

@@ -49,6 +49,8 @@ enum ActionMethod {
   // The running selector's live status (auto_selector_status_action.go): the
   // service engine owns the box in FFI mode, so the host shadow cannot read it.
   autoSelectorStatus,
+  // Pin/recheck the running selector through the kernel (auto_selector_action.go).
+  autoSelectorAction,
 
   // The profile editor's document codec (profile_codec_actions.go). These are
   // pure functions over one sing-box outbound string: they parse and re-emit it

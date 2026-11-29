@@ -323,6 +323,18 @@ internal object FlroneProfileActions {
         null
     }
 
+    /** `autoSelectorAction`: pin/recheck the running selector; false when the action bus cannot answer. */
+    fun autoSelectorAction(action: String, memberId: Long): Boolean = try {
+        val data = invoke("autoSelectorAction", JsonObject().apply {
+            this["action"] = action
+            this["memberId"] = memberId
+        })
+        data.bool("ok")
+    } catch (failure: Throwable) {
+        rethrowCancellation(failure)
+        false
+    }
+
     // ------------------------------------------------------------------------------------------------ shapes
 
     /**

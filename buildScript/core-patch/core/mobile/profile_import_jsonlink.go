@@ -38,6 +38,9 @@ func profileImportJSONLink(link string, throneAdd bool) (*profileImportedNode, e
 	if !ok || len(decoded) == 0 {
 		return nil, profileUnsupported("the JSON link payload is not valid base64")
 	}
+	if len(decoded) > profileBodyMaxDecoded {
+		return nil, profileUnsupported("the JSON link payload is larger than the subscription body limit")
+	}
 	documents := string(decoded)
 	object, ok := configDecodeJSONObject(documents)
 	if !ok {

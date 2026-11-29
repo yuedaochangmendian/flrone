@@ -39,12 +39,13 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
   void didChangeAppLifecycleState(AppLifecycleState state) => _scheduleStatus();
 
   /// The status is a live read, but only while someone can see it: a backgrounded app
-  /// or a route another page covers keeps its poll quiet instead of asking every 3s.
+  /// or a route another page covers keeps its poll quiet instead of asking every 5s
+  /// (the selector's own watch interval is 15s, so a faster read adds no information).
   void _scheduleStatus() {
     _statusTimer?.cancel();
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
-    _statusTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+    _statusTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted || !(routeOf(context)?.isCurrent ?? true)) return;
       _loadStatus();
     });

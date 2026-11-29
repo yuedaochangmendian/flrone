@@ -474,15 +474,19 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
         return;
       }
       final failures = <String>[];
-      for (final node in parsed) {
-        try {
-          await box.nodeCreate({
-            'name': node['name'],
-            'content': node['json'],
-          });
-        } catch (error) {
-          failures.add('${node['name']}: ${BoxController.describe(error)}');
+      try {
+        final result = json(await box.nodeCreateBatch([
+          for (final node in parsed)
+            <String, dynamic>{
+              'name': node['name'],
+              'content': node['json'],
+            },
+        ]));
+        for (final failure in (result['failures'] as List? ?? const [])) {
+          failures.add('$failure');
         }
+      } catch (error) {
+        failures.add(BoxController.describe(error));
       }
       if (!mounted) return;
       final skipped = (data['skipped'] as num?)?.toInt() ?? 0;

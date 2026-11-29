@@ -355,6 +355,10 @@ extension ConfigurationsApi on BoxController {
       _nodeWrite('createNode', {'type': type});
   Future<dynamic> nodeCreate(Json value) =>
       _nodeWrite('nodeCreate', value);
+  /// Adds many nodes in one document edit (one MethodChannel call + one file
+  /// write); the answer carries `{added, failures}`.
+  Future<dynamic> nodeCreateBatch(List<Json> nodes) =>
+      _nodeWrite('nodeCreateBatch', {'nodes': nodes});
 
   /// The node page's list: the single-node container's rows in list order.
   /// S6: `nodeList` PRUNES empty containers, so it is a write and runs in the

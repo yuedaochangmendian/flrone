@@ -120,6 +120,7 @@ object FlroneProfileDuty {
             )
         },
         "nodeCreate" to { payload -> FlroneProfiles.commitNode(payload) },
+        "nodeCreateBatch" to { payload -> FlroneProfiles.commitNodes(payload) },
         "createNode" to { payload -> FlroneProfiles.createNode(payload.string("type")) },
         "nodeParse" to { payload -> FlroneProfiles.parseNodeText(payload.string("text")) },
         "nodeUpdate" to { payload ->
@@ -165,7 +166,7 @@ object FlroneProfileDuty {
      */
     private val documentWriteOps: Set<String> = setOf(
         "save", "update", "delete",
-        "nodeCreate", "nodeUpdate", "nodeDelete", "nodeTuningSave",
+        "nodeCreate", "nodeCreateBatch", "nodeUpdate", "nodeDelete", "nodeTuningSave",
     )
 
     /**
