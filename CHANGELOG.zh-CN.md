@@ -43,6 +43,10 @@
 * **顺带修复。** A15 不再要求已废弃的 routeId；每用户 mixed 端口在构建前落盘；
   selector 中被核心拒绝的成员会剔除；Java-only 正则直接报错；IDN punycode 与
   宽松 duration 语法与 Kotlin 对齐。
+* **JSON 编辑器 schema。** Flutter JSON 编辑器自带一份 sing-box schema，此前
+  只刷新了 app 侧那一份：1.4.5 内核之后编辑器落后 196 个节点，还会提示已删除
+  的字段。`--only=schema` 现在同时写两份、`--check` 比对两份；CI 把
+  ThroneCore 放到 AAR 之前并显式同步，编辑器始终与随包内核一致。
 * **内核 1.4.5。** 上游 pin 升到 Throne `46e0691a`（sing-box 基座 `d1ea6bc3`），
   用 Go 1.27.4 构建。自维护的 `sing-box-ext` fork 重基为 `v1.15.0-ext.11`
   （保留 VLESS encryption、XHTTP、mKCP、REALITY）；上游 `core/mobile` 与

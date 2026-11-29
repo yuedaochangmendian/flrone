@@ -65,6 +65,12 @@ gone, and every outbound type Kotlin could build is supported again.
   per-user mixed port is persisted before the build; selector members the core
   rejects are dropped; Java-only name filters fail loudly; IDN punycode and the
   relaxed duration grammar match Kotlin.
+* **JSON editor schema.** The Flutter JSON editor ships its own copy of the
+  sing-box schema, and only the app copy was regenerated: after the 1.4.5 pin the
+  editor was 196 nodes behind and still offered removed keys. `--only=schema`
+  now writes both copies and `--check` compares them; CI runs ThroneCore before
+  the AAR and syncs the file, so the editor always matches the kernel it ships
+  with.
 * **Kernel 1.4.5.** The upstream pin moves to Throne `46e0691a` and its sing-box
   base `d1ea6bc3`, built with Go 1.27.4. The maintained `sing-box-ext` fork was
   rebased as `v1.15.0-ext.11` (VLESS encryption, XHTTP, mKCP and REALITY kept);
