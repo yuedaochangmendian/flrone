@@ -32,10 +32,6 @@ const (
 	// actionVersionMethod is the phase-1 smoke test: it proves the bus can
 	// round-trip an id, a handler and a result without touching a real config.
 	actionVersionMethod Method = "actionVersion"
-
-	// messageMethod is the tag of an unsolicited Go->Dart push. It is not a
-	// registered handler: pushes are posted with no id and never correlate.
-	messageMethod Method = "message"
 )
 
 const (

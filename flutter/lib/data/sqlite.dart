@@ -177,13 +177,6 @@ typedef _BusyD = int Function(Pointer<Void> db, int ms);
 /// `dynamic` they have to probe.
 typedef SqlRow = Map<String, Object?>;
 
-/// What a DAO needs from a connection: one statement in, rows out. `DataDatabase`
-/// implements it; tests implement it with a fixed list of rows, so the mapping
-/// logic can be exercised without a database file.
-abstract class Queryable {
-  List<SqlRow> query(String sql, [List<Object?> params]);
-}
-
 /// Raised for anything sqlite reports as a failure, carrying the statement that
 /// caused it: the message alone (`no such column: foo`) does not say which query
 /// ran, and this layer has no other way to name it.

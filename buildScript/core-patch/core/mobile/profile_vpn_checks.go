@@ -410,35 +410,6 @@ func profileVpnCIDROK(text string) bool {
 	return true
 }
 
-// profileVpnZoneHasColon is Validation.zoneHasColon: interface names never
-// contain ':', so a colon in the zone is a port typed after the address.
-func profileVpnZoneHasColon(text string) bool {
-	percent := strings.Index(text, "%")
-	return percent >= 0 && strings.Contains(text[percent+1:], ":")
-}
-
-// profileVpnIPv6Like is Validation.ipv6Like.
-func profileVpnIPv6Like(text string) bool {
-	address := text
-	if percent := strings.Index(text, "%"); percent >= 0 {
-		address = text[:percent]
-	}
-	colon := strings.Index(address, ":")
-	dot := strings.Index(address, ".")
-	if colon < 0 || (dot >= 0 && dot < colon) {
-		return false
-	}
-	for index := 0; index < len(address); index++ {
-		char := address[index]
-		if _, ok := configHexDigit(char); !ok {
-			if char != ':' && char != '.' {
-				return false
-			}
-		}
-	}
-	return true
-}
-
 // profileVpnHostOK is Validation.host(text, Empty.Required).
 func profileVpnHostOK(text string) bool {
 	trimmed := profileVpnTrimmed(text)

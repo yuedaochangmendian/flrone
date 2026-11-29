@@ -665,8 +665,6 @@ func configBuildTrojan(out configOutbound, params configTrojanParams, settings s
 
 var configHysteriaBBRProfiles = []string{"standard", "conservative", "aggressive"}
 
-var configHysteriaObfsTypes = []string{"salamander", "gecko"}
-
 const (
 	configHysteriaV1DefaultUpMbps   = 10
 	configHysteriaV1DefaultDownMbps = 50

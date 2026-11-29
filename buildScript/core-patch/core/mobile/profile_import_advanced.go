@@ -37,8 +37,7 @@ import (
 // silently dropped to keep a link "supported".
 
 var (
-	advancedHex64RE    = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
-	advancedPortListRE = regexp.MustCompile(`^:([\d,\-]+)`)
+	advancedHex64RE = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 )
 
 // profileHexSHA256B64 mirrors certificateSha256FromPcs: a 64-digit hex SHA-256

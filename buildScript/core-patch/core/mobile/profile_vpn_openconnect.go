@@ -23,9 +23,6 @@ import (
 	"strings"
 )
 
-// profileOpenConnectDefaultPort is kOpenConnectDefaultPort.
-const profileOpenConnectDefaultPort = 443
-
 // --- nested stored structures ----------------------------------------------
 
 type profileOpenConnectToken struct {

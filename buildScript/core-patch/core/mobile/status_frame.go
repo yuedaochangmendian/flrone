@@ -116,6 +116,8 @@ func sendStatusFrame(snap map[string]int64) {
 // is not installed as the production emitter (that would double the 1 Hz
 // payload), but stays wired and tested so a host needing JSON can opt in by
 // assigning it to emitStatusFrame.
+//
+//lint:ignore U1000 retained compatibility push (documented opt-in)
 func sendStatusJSONEvent(snap map[string]int64) {
 	sendEvent("status", snap)
 }

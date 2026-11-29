@@ -847,25 +847,3 @@ func TestNoGoFileWritesTheSettingsTable(t *testing.T) {
 		t.Fatal("the scan found no Go files; it is looking in the wrong directory")
 	}
 }
-
-// --- helpers -----------------------------------------------------------------
-
-func itoa(id int64) string {
-	return strings.TrimSpace(strings.Join([]string{jsonNumber(id)}, ""))
-}
-
-func jsonNumber(id int64) string {
-	encoded, err := json.Marshal(id)
-	if err != nil {
-		return "0"
-	}
-	return string(encoded)
-}
-
-func jsonString(value string) string {
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return `""`
-	}
-	return string(encoded)
-}

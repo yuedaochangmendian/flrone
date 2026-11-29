@@ -62,30 +62,6 @@ func configJSONVariantString(value any) string {
 	return ""
 }
 
-// configJSONVariantInteger is JsonValues.variantToLong (QJsonValue::toVariant().toLongLong()).
-func configJSONVariantInteger(value any) int64 {
-	switch typed := value.(type) {
-	case float64:
-		if typed >= 0 {
-			return int64(typed + 0.5)
-		}
-		return int64(typed - 0.5)
-	case bool:
-		if typed {
-			return 1
-		}
-		return 0
-	case string:
-		return configQtToLong(typed)
-	}
-	return 0
-}
-
-// configJSONVariantInt is variantToInt: QVariant::toInt narrows without a range check.
-func configJSONVariantInt(value any) int {
-	return int(int32(configJSONVariantInteger(value)))
-}
-
 // configJSONBoolValue is JsonValues.toBool: anything but true is false.
 func configJSONBoolValue(value any) bool {
 	boolean, _ := value.(bool)
@@ -149,29 +125,6 @@ func configSplitSkipEmpty(text, separator string) []string {
 		}
 	}
 	return out
-}
-
-// configSplitList is QtStrings.splitList: comma separated, trimmed, blanks dropped.
-func configSplitList(text string) []string {
-	parts := strings.Split(text, ",")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
-}
-
-// configSectionFirstSkipEmpty is QtStrings.sectionFirstSkipEmpty.
-func configSectionFirstSkipEmpty(text string, separator byte) string {
-	for _, part := range strings.Split(text, string(separator)) {
-		if part != "" {
-			return part
-		}
-	}
-	return ""
 }
 
 // configACEHost is Hosts.toAceHost for the server / SNI / transport host
