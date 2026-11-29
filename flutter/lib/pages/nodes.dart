@@ -6,6 +6,7 @@ import '../widgets.dart';
 import '../core/proxy_memory.dart';
 import 'node_json_page.dart';
 import 'protocol_form.dart';
+import 'auto_selector.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

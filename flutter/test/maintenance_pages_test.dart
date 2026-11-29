@@ -7,6 +7,7 @@ import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/main.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flrone/pages/protocol_form.dart';
+import 'package:flrone/pages/auto_selector.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

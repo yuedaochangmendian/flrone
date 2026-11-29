@@ -9,6 +9,7 @@ import 'configuration_editor.dart';
 import 'configuration_details.dart';
 import 'protocol_form.dart';
 import 'nodes.dart';
+import 'auto_selector.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

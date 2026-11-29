@@ -1,6 +1,11 @@
 // The barrel of the app's own widgets. The shared page chrome itself lives in
 // box_scaffold.dart and is re-exported below; the rest is re-exports of the
-// component, page and prism-UI libraries app code reaches for by habit.
+// component and prism-UI libraries app code reaches for by habit.
+//
+// Page libraries are deliberately absent: page-to-page access is a direct
+// import of the page file, and the page libraries app_exports.dart carries
+// are the only barrel exports of them. The barrel test pins both halves of
+// that split.
 //
 // Prism's widgets take the names Material uses for the same ideas; ours are the
 // prism ones, so Material's are hidden here rather than shadowing them. The
@@ -50,7 +55,7 @@ import 'package:material_ui/material_ui.dart'
 
 // The export is the barrel's whole contract: the same names Material uses are
 // hidden here so app code importing widgets.dart sees prism's widgets, the
-// app's shared chrome from box_scaffold.dart, and the component, page and
+// app's shared chrome from box_scaffold.dart, and the component and
 // prism-UI libraries.
 export 'package:material_ui/material_ui.dart'
     hide
@@ -96,13 +101,5 @@ export 'box.dart';
 export 'l10n.dart';
 export 'components/option_sheet.dart';
 export 'components/settings_controls.dart';
-export 'pages/settings_pages.dart';
-export 'pages/routing_page.dart';
-export 'pages/route_profile_editor_page.dart';
-export 'pages/route_rule_editor_page.dart';
-export 'pages/route_texts.dart';
-export 'pages/auto_selector.dart';
-export 'pages/speed_test.dart';
-export 'pages/node_tuning.dart';
 export 'ui/ui.dart';
 export 'ui/icons/icons.dart';

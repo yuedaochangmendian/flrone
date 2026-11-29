@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../widgets.dart';
 import '../components/data_subscription.dart';
 import '../components/speed_gauge.dart';
+import 'settings_pages.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

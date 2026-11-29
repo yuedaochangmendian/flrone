@@ -2,7 +2,7 @@
 // dropped external import, so these pure-function checks are the line between
 // a typo and a rule the kernel silently misreads. No widget tree needed.
 
-import 'package:flrone/widgets.dart';
+import 'package:flrone/pages/route_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String describe(RuleFieldIssue issue) => issue.describe((key) => key);

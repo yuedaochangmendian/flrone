@@ -2,6 +2,8 @@ import '../widgets.dart';
 import 'configurations.dart';
 import 'configuration_editor.dart';
 import 'profile_config_store.dart';
+import 'routing_page.dart';
+import 'settings_pages.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
