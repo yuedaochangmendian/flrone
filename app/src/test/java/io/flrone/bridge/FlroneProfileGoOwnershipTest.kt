@@ -163,6 +163,38 @@ class FlroneProfileGoOwnershipTest {
     }
 
     @Test
+    fun `the lossy stored strip is explicit and the default save stays strict`() {
+        val actions = source("bridge/FlroneProfileActions.kt")
+        assertTrue(actions.contains("fun stripStored(json: String): StoredNormalize"))
+        assertTrue(actions.contains("normalizeStoredFormat(json, \"stored-strip\")"))
+        assertTrue(actions.contains("normalizeStoredFormat(json, \"stored\")"))
+
+        val profiles = source("bridge/FlroneProfiles.kt")
+        val update = body(profiles, "suspend fun updateNode(")
+        assertTrue("the update payload exposes the opt-in flag", update.contains("stripUnsupported: Boolean = false"))
+        assertTrue(update.contains("if (stripUnsupported) stripUnsupportedFields(text) else text"))
+        // The strict path is still the default: without the flag the caller's text
+        // goes straight to parseOne/normalizeStored.
+        assertTrue(update.contains("normalizeStored("))
+
+        val strip = body(profiles, "private fun stripUnsupportedFields(")
+        assertTrue(strip.contains("FlroneProfileActions.stripStored("))
+        assertTrue(strip.contains("StoredNormalize.Supported -> stripped.json"))
+        // A refusal keeps the caller's document so the normal path reports it.
+        assertTrue(strip.contains("-> text"))
+
+        val config = body(profiles, "suspend fun nodeConfig(")
+        assertTrue(config.contains("stripUnsupported: Boolean = false"))
+        assertTrue(config.contains("FlroneProfileActions.stripStored(document)"))
+
+        val duty = source("bridge/FlroneProfileDuty.kt")
+        assertTrue(
+            "the platform duty reads the flag, defaulting to strict",
+            duty.contains("stripUnsupported = payload[\"stripUnsupported\"] == true"),
+        )
+    }
+
+    @Test
     fun `the profile relay returns the owner reply, never Unit`() = runBlocking {
         // StandardMethodCodec cannot encode kotlin.Unit: the relayed read must
         // hand back the owner's Map/Boolean answer (the node list depends on it).

@@ -28,6 +28,11 @@ import (
 const (
 	profileFormatKernel = "kernel"
 	profileFormatStored = "stored"
+	// profileFormatStoredStrip is profileNormalize's explicit lossy path: the
+	// unknown fields of a stored document are removed before the strict stored
+	// normalizer runs (see profile_normalize_stored_strip.go). Only
+	// profileNormalize answers it; validate stays strict.
+	profileFormatStoredStrip = "stored-strip"
 )
 
 // shadowsocksKnownMethods is the Kotlin shadowsocksMethods list (shadowsocks.h),

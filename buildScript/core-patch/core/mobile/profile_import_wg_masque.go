@@ -82,6 +82,27 @@ var profileMasqueQUICKeys = map[string]bool{
 	"disable_path_mtu_discovery": true,
 }
 
+// The stored-row gates for the two endpoint types. They live here, beside the
+// readers that use them, so profileNormalize format:"stored-strip" can filter
+// a stored document with the same field tables instead of a second list.
+var profileWgStoredFields = map[string]bool{
+	"type": true, "tag": true, "server": true, "server_port": true,
+	"private_key": true, "peers": true, "address": true, "mtu": true,
+	"system": true, "workers": true, "worker_count": true,
+	"udp_timeout": true, "amnezia_wg": true,
+}
+
+var profileWgPeerFields = map[string]bool{
+	"address": true, "port": true, "public_key": true, "pre_shared_key": true,
+	"reserved": true, "persistent_keepalive_interval": true, "allowed_ips": true,
+}
+
+var profileMasqueStoredFields = map[string]bool{
+	"type": true, "tag": true, "server": true, "server_port": true,
+	"private_key": true, "peer_public_key": true, "address": true, "mtu": true,
+	"http_version": true, "disable_version_fallback": true, "tls": true,
+}
+
 // --- miniature helpers ------------------------------------------------------
 
 // profileWgInt is QtStrings.toInt: optional sign, ASCII digits, int32 or 0.
@@ -1178,11 +1199,9 @@ func profileWgFromObject(object map[string]any, mode profileNewMode) (*profileWg
 		node.Address = profileWgDropBadAddresses(node.Address)
 	}
 
-	allowed := map[string]bool{
-		"type": true, "tag": true, "server": true, "server_port": true,
-		"private_key": true, "peers": true, "address": true, "mtu": true,
-		"system": true, "workers": true, "worker_count": true,
-		"udp_timeout": true, "amnezia_wg": true,
+	allowed := map[string]bool{}
+	for key := range profileWgStoredFields {
+		allowed[key] = true
 	}
 	for key := range profileWgDialKeys {
 		allowed[key] = true
@@ -1201,10 +1220,7 @@ func profileWgFromObject(object map[string]any, mode profileNewMode) (*profileWg
 // it would reject a plain sing-box document Kotlin imports fine.
 func profileWgPeerFromObject(object map[string]any, importing bool) (profileWgPeer, []string, error) {
 	peer := profileWgPeer{}
-	allowed := map[string]bool{
-		"address": true, "port": true, "public_key": true, "pre_shared_key": true,
-		"reserved": true, "persistent_keepalive_interval": true, "allowed_ips": true,
-	}
+	allowed := profileWgPeerFields
 	var unknown []string
 	for key := range object {
 		if !allowed[key] {
@@ -1373,10 +1389,9 @@ func profileMasqueFromObject(object map[string]any, mode profileNewMode) (*profi
 	node.TLS = tls
 	node.QUIC = profileMasqueQUICFromObject(object, importing)
 
-	allowed := map[string]bool{
-		"type": true, "tag": true, "server": true, "server_port": true,
-		"private_key": true, "peer_public_key": true, "address": true, "mtu": true,
-		"http_version": true, "disable_version_fallback": true, "tls": true,
+	allowed := map[string]bool{}
+	for key := range profileMasqueStoredFields {
+		allowed[key] = true
 	}
 	for key := range profileWgDialKeys {
 		allowed[key] = true

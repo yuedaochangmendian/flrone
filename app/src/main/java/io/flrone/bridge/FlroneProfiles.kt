@@ -480,33 +480,41 @@ object FlroneProfiles {
         nodeInfo(entity.id)
     }
 
-    /** The typed form's seed: the node's canonical stored JSON, which the form reads and writes. */
-    suspend fun nodeConfig(id: Long): Map<String, Any?> = withContext(Dispatchers.IO) {
+    /**
+     * The typed form's seed: the node's canonical stored JSON, which the form reads and writes.
+     * `stripUnsupported` asks for the lossy view (unknown fields removed) that a confirmed
+     * "remove unsupported fields" save would write; the default view stays strict.
+     */
+    suspend fun nodeConfig(id: Long, stripUnsupported: Boolean = false): Map<String, Any?> = withContext(Dispatchers.IO) {
         val profile = ProfileManager.getProfile(id) ?: error("No proxy with id $id")
-        when (val normalized = FlroneProfileActions.normalizeStored(storedDocument(profile))) {
-            is FlroneProfileActions.StoredNormalize.Supported -> {
-                val json = normalized.json
-                val stored = FlroneProfileActions.importedFromJson(json, profile.type)
-                mapOf(
-                    "id" to profile.id,
-                    "name" to FlroneProfileActions.rowDisplayName(stored.type, stored.name, json),
-                    "json" to FlroneProfileActions.prettyStored(json),
-                    "endpoint" to StoredProfile.isEndpoint(profile.type, profile.outboundJson),
-                )
-            }
-            // A row the normalizer cannot canonicalise (a corrupt/unknown
-            // document, or an action bus that is not there) still opens: the
-            // form shows the stored bytes instead of re-serialising them
-            // through a type it does not know.
-            is FlroneProfileActions.StoredNormalize.Refused,
-            is FlroneProfileActions.StoredNormalize.Unavailable,
-            -> mapOf(
-                "id" to profile.id,
-                "name" to profile.displayName(),
-                "json" to FlroneProfileActions.prettyStored(storedDocument(profile)),
-                "endpoint" to StoredProfile.isEndpoint(profile.type, profile.outboundJson),
-            )
+        val document = storedDocument(profile)
+        val strict = FlroneProfileActions.normalizeStored(document)
+        // A row the normalizer cannot canonicalise (a corrupt/unknown document, a
+        // field this build does not model, or an action bus that is not there)
+        // still opens: the form shows the stored bytes instead of re-serialising
+        // them through a type it does not know. With stripUnsupported the seed is
+        // the lossy canonical view (unknown fields removed) instead of the raw
+        // bytes, so the user can review exactly what a confirmed save writes.
+        val canonical = when {
+            strict is FlroneProfileActions.StoredNormalize.Supported -> strict.json
+            stripUnsupported ->
+                (FlroneProfileActions.stripStored(document) as? FlroneProfileActions.StoredNormalize.Supported)?.json
+            else -> null
         }
+        val json = canonical ?: document
+        val name = if (canonical == null) {
+            profile.displayName()
+        } else {
+            val stored = FlroneProfileActions.importedFromJson(canonical, profile.type)
+            FlroneProfileActions.rowDisplayName(stored.type, stored.name, canonical)
+        }
+        mapOf(
+            "id" to profile.id,
+            "name" to name,
+            "json" to FlroneProfileActions.prettyStored(json),
+            "endpoint" to StoredProfile.isEndpoint(profile.type, profile.outboundJson),
+            "stripped" to (canonical != null && strict !is FlroneProfileActions.StoredNormalize.Supported),
+        )
     }
 
     /**
@@ -514,12 +522,23 @@ object FlroneProfiles {
      * must describe exactly one node — a whole subscription belongs to a group save, not here. The
      * parsed row goes through Go's stored validator; a refusal is the user-visible error.
      */
-    suspend fun updateNode(id: Long, name: String?, content: String?): Map<String, Any?> = withContext(Dispatchers.IO) {
+    suspend fun updateNode(
+        id: Long,
+        name: String?,
+        content: String?,
+        stripUnsupported: Boolean = false,
+    ): Map<String, Any?> = withContext(Dispatchers.IO) {
         val profile = ProfileManager.getProfile(id) ?: error("No proxy with id $id")
         val text = content?.trim().orEmpty()
         val renamed = name?.trim().orEmpty()
         if (text.isNotEmpty() && text != "{}") {
-            val node = parseOne(text, "The content must describe exactly one node")
+            // stripUnsupported is the editor's confirmed "remove the fields this
+            // build does not model" retry. Without it the parse below refuses the
+            // document exactly as before; with it the unknown keys are removed
+            // first (Go answers a refusal unchanged when the problem is a value,
+            // not an unknown key).
+            val prepared = if (stripUnsupported) stripUnsupportedFields(text) else text
+            val node = parseOne(prepared, "The content must describe exactly one node")
             val canonical = validateAndCanonicalize(node)
             val named = applyNameOverride(canonical, renamed)
             profile.type = named.type
@@ -560,6 +579,20 @@ object FlroneProfiles {
             nodeInfo(profile.id)
         }
     }
+
+    /**
+     * The user-confirmed lossy save: Go removes the stored fields this build does
+     * not model and answers the canonical document. A refusal (a malformed value,
+     * not an unknown key) or an unavailable action bus keeps the caller's text, so
+     * the normal parse path reports the original refusal instead of hiding it.
+     */
+    private fun stripUnsupportedFields(text: String): String =
+        when (val stripped = FlroneProfileActions.stripStored(text)) {
+            is FlroneProfileActions.StoredNormalize.Supported -> stripped.json
+            is FlroneProfileActions.StoredNormalize.Refused,
+            is FlroneProfileActions.StoredNormalize.Unavailable,
+            -> text
+        }
 
     /** The form's name rule (`putOutbound`): the name key changes only when the requested name differs from the display name. */
     private fun applyNameOverride(
