@@ -8,7 +8,9 @@
 // sharing and the current-profile marker were deleted with the profiles.
 
 import '../widgets.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// The routing screen. Thin shell over the single global rule list so the
@@ -28,7 +30,13 @@ class RoutingPage extends StatelessWidget {
 class RouteEngineSettingsPage extends ConsumerWidget {
   const RouteEngineSettingsPage({super.key});
 
-  static const _domainStrategies = ['', 'ipv4_only', 'ipv6_only', 'prefer_ipv4', 'prefer_ipv6'];
+  static const _domainStrategies = [
+    '',
+    'ipv4_only',
+    'ipv6_only',
+    'prefer_ipv4',
+    'prefer_ipv6',
+  ];
   static const _mirrors = [0, 1, 2, 3, 4, 5];
 
   @override
@@ -37,18 +45,37 @@ class RouteEngineSettingsPage extends ConsumerWidget {
       title: 'Routing settings',
       actions: [
         restoreDefaultsAction(context, const [
-          'outboundDomainStrategy', 'domainStrategy', 'rulesetMirror', 'adblockEnable',
+          'outboundDomainStrategy',
+          'domainStrategy',
+          'rulesetMirror',
+          'adblockEnable',
         ]),
       ],
       children: [
-        generateSection(items: [
-          SettingChoice<String>('Outbound domain strategy', 'outboundDomainStrategy',
-              options: _domainStrategies, text: _strategyName),
-          SettingChoice<String>('Domain strategy', 'domainStrategy',
-              options: _domainStrategies, text: _strategyName),
-          SettingChoice<int>('Rule set mirror', 'rulesetMirror', options: _mirrors, text: _mirrorName),
-          SettingToggle('Ad blocking', 'adblockEnable', autoRestart: true),
-        ], footer: context.tr('These change how the rules resolve.')),
+        generateSection(
+          items: [
+            SettingChoice<String>(
+              'Outbound domain strategy',
+              'outboundDomainStrategy',
+              options: _domainStrategies,
+              text: _strategyName,
+            ),
+            SettingChoice<String>(
+              'Domain strategy',
+              'domainStrategy',
+              options: _domainStrategies,
+              text: _strategyName,
+            ),
+            SettingChoice<int>(
+              'Rule set mirror',
+              'rulesetMirror',
+              options: _mirrors,
+              text: _mirrorName,
+            ),
+            SettingToggle('Ad blocking', 'adblockEnable', autoRestart: true),
+          ],
+          footer: context.tr('These change how the rules resolve.'),
+        ),
         const _RuleSetsStatus(),
       ],
     );
@@ -83,19 +110,27 @@ class _RuleSetsStatus extends ConsumerWidget {
 }
 
 String _strategyName(String value) => switch (value) {
-      '' => 'Automatic', 'ipv4_only' => 'IPv4 only', 'ipv6_only' => 'IPv6 only',
-      'prefer_ipv4' => 'Prefer IPv4', _ => 'Prefer IPv6',
-    };
+  '' => 'Automatic',
+  'ipv4_only' => 'IPv4 only',
+  'ipv6_only' => 'IPv6 only',
+  'prefer_ipv4' => 'Prefer IPv4',
+  _ => 'Prefer IPv6',
+};
 
 String _mirrorName(int value) => switch (value) {
-      1 => 'jsDelivr · Cloudflare', 2 => 'jsDelivr', 3 => 'GitHub',
-      4 => 'Cloudflare Pages', 5 => 'Throne mirror', _ => 'GitHub raw',
-    };
+  1 => 'jsDelivr · Cloudflare',
+  2 => 'jsDelivr',
+  3 => 'GitHub',
+  4 => 'Cloudflare Pages',
+  5 => 'Throne mirror',
+  _ => 'GitHub raw',
+};
 
 /// Epoch seconds as a short local date and time, Throne's `RouteTexts.dateTime`.
 String routeDateTime(int epochSeconds) {
   if (epochSeconds <= 0) return '—';
-  final local = DateTime.fromMillisecondsSinceEpoch(epochSeconds * 1000).toLocal();
+  final local = DateTime.fromMillisecondsSinceEpoch(epochSeconds * 1000)
+      .toLocal();
   String two(int value) => value.toString().padLeft(2, '0');
   return '${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}';
 }

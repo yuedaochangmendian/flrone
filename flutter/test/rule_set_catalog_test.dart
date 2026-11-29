@@ -20,18 +20,24 @@ void main() {
 ''';
 
   group('parseRuleSetCatalog', () {
-    test('parses entries into a name -> URL list, keeping the first duplicate', () {
-      final entries = parseRuleSetCatalog(sample);
-      expect(entries, hasLength(4));
-      expect(entries.map((e) => e.name), [
-        'geosite-cn',
-        'GeoIP-CN',
-        'geosite-google',
-        'geosite-github',
-      ]);
-      expect(entries.first.url, 'https://example.test/geosite-cn.srs',
-          reason: 'a duplicate name must not overwrite the first URL');
-    });
+    test(
+      'parses entries into a name -> URL list, keeping the first duplicate',
+      () {
+        final entries = parseRuleSetCatalog(sample);
+        expect(entries, hasLength(4));
+        expect(entries.map((e) => e.name), [
+          'geosite-cn',
+          'GeoIP-CN',
+          'geosite-google',
+          'geosite-github',
+        ]);
+        expect(
+          entries.first.url,
+          'https://example.test/geosite-cn.srs',
+          reason: 'a duplicate name must not overwrite the first URL',
+        );
+      },
+    );
 
     test('an empty or missing body gives an empty catalog', () {
       expect(parseRuleSetCatalog(''), isEmpty);
@@ -54,18 +60,21 @@ void main() {
       expect(found.map((e) => e.name), ['geosite-cn', 'GeoIP-CN']);
     });
 
-    test('exact matches rank before prefix and substring, case-insensitively', () {
-      // "GEOSITE-CN" is an exact match on geosite-cn. "geoip" is a prefix of
-      // GeoIP-CN. "github" is a substring of geosite-github.
-      final exact = searchRuleSetCatalog(entries, 'GEOSITE-CN', 10);
-      expect(exact.first.name, 'geosite-cn');
+    test(
+      'exact matches rank before prefix and substring, case-insensitively',
+      () {
+        // "GEOSITE-CN" is an exact match on geosite-cn. "geoip" is a prefix of
+        // GeoIP-CN. "github" is a substring of geosite-github.
+        final exact = searchRuleSetCatalog(entries, 'GEOSITE-CN', 10);
+        expect(exact.first.name, 'geosite-cn');
 
-      final prefix = searchRuleSetCatalog(entries, 'geoip', 10);
-      expect(prefix.map((e) => e.name), ['GeoIP-CN']);
+        final prefix = searchRuleSetCatalog(entries, 'geoip', 10);
+        expect(prefix.map((e) => e.name), ['GeoIP-CN']);
 
-      final substring = searchRuleSetCatalog(entries, 'github', 10);
-      expect(substring.map((e) => e.name), ['geosite-github']);
-    });
+        final substring = searchRuleSetCatalog(entries, 'github', 10);
+        expect(substring.map((e) => e.name), ['geosite-github']);
+      },
+    );
 
     test('an exact query that is also a prefix of others still ranks exact first', () {
       // "geosite-cn" is exact for one entry and a prefix of none here, but the
@@ -74,7 +83,9 @@ void main() {
         '{"cn", "u1"}\n{"cn-extra", "u2"}\n{"xcn", "u3"}',
       );
       expect(searchRuleSetCatalog(local, 'cn', 10).map((e) => e.name), [
-        'cn', 'cn-extra', 'xcn',
+        'cn',
+        'cn-extra',
+        'xcn',
       ]);
     });
 
@@ -107,24 +118,36 @@ void main() {
       expect(answer, {'total': 0, 'matched': 0, 'entries': isEmpty});
     });
 
-    test('pages through the matches with offset, matched counts before paging', () async {
-      final source = RuleSetCatalogSource(readText: () async => sample);
-      final first = await source.search('', 2);
-      expect((first['entries'] as List).map((row) => row['name']), ['geosite-cn', 'GeoIP-CN']);
-      expect(first['matched'], 4);
-      final second = await source.search('', 2, offset: 2);
-      expect((second['entries'] as List).length, 2);
-      expect(second['matched'], 4, reason: 'matched describes the query, not the page');
-      final past = await source.search('', 2, offset: 9);
-      expect((past['entries'] as List), isEmpty);
-    });
+    test(
+      'pages through the matches with offset, matched counts before paging',
+      () async {
+        final source = RuleSetCatalogSource(readText: () async => sample);
+        final first = await source.search('', 2);
+        expect((first['entries'] as List).map((row) => row['name']), [
+          'geosite-cn',
+          'GeoIP-CN',
+        ]);
+        expect(first['matched'], 4);
+        final second = await source.search('', 2, offset: 2);
+        expect((second['entries'] as List).length, 2);
+        expect(
+          second['matched'],
+          4,
+          reason: 'matched describes the query, not the page',
+        );
+        final past = await source.search('', 2, offset: 9);
+        expect((past['entries'] as List), isEmpty);
+      },
+    );
 
     test('re-reads on every search so a refresh is picked up', () async {
       var calls = 0;
-      final source = RuleSetCatalogSource(readText: () async {
-        calls++;
-        return calls == 1 ? '{"a", "u1"}' : '{"a", "u1"}\n{"b", "u2"}';
-      });
+      final source = RuleSetCatalogSource(
+        readText: () async {
+          calls++;
+          return calls == 1 ? '{"a", "u1"}' : '{"a", "u1"}\n{"b", "u2"}';
+        },
+      );
       expect((await source.search('', 10))['total'], 1);
       expect((await source.search('', 10))['total'], 2);
     });

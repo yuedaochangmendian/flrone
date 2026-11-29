@@ -7,7 +7,10 @@ import 'package:flrone/services/backup_webdav.dart';
 
 class FakeWebDavBackup implements WebDavBackupTransport {
   FakeWebDavBackup({
-    this.uploadResult = const WebDavUploadResult('throne_backup_test.thrbackup', null),
+    this.uploadResult = const WebDavUploadResult(
+      'throne_backup_test.thrbackup',
+      null,
+    ),
     List<WebDavBackupEntry>? entries,
     this.uploadError,
     this.listError,

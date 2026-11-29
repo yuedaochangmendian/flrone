@@ -32,11 +32,10 @@ void main() {
   test('enabled counts a JSON event by method name with raw byte length', () {
     BridgeMetrics.enabled = true;
     const raw = '{"method":"status","data":{"memory":42}}';
-    BridgeMetrics.recordJsonEvent(
-      raw,
-      <String, dynamic>{'method': 'status', 'data': <String, dynamic>{'memory': 42}},
-      decodeMicros: 7,
-    );
+    BridgeMetrics.recordJsonEvent(raw, <String, dynamic>{
+      'method': 'status',
+      'data': <String, dynamic>{'memory': 42},
+    }, decodeMicros: 7);
 
     final snapshot = BridgeMetrics.snapshot();
     expect(snapshot, hasLength(1));
@@ -82,7 +81,10 @@ void main() {
     expect(before['status']!.count, 2);
     expect(before['status']!.bytes, 30);
     expect(before['status']!.decodeMicros, 3);
-    expect(() => before['status'] = const BridgeMetric(0, 0, 0), throwsUnsupportedError);
+    expect(
+      () => before['status'] = const BridgeMetric(0, 0, 0),
+      throwsUnsupportedError,
+    );
 
     BridgeMetrics.reset();
     expect(BridgeMetrics.snapshot(), isEmpty);

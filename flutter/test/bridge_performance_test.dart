@@ -45,7 +45,10 @@ class _PerfKernel implements KernelControl {
   @override
   Future<void> setKernelLogsVisible(bool visible) async {}
   @override
-  Future<Map<String, dynamic>> updateRuleSets() async => const {'updated': 0, 'error': ''};
+  Future<Map<String, dynamic>> updateRuleSets() async => const {
+    'updated': 0,
+    'error': '',
+  };
   @override
   KernelPhase get kernelPhase => KernelPhase.idle;
   @override
@@ -82,50 +85,65 @@ class _PerfKernel implements KernelControl {
 
 void main() {
   group('screen-off lifecycle', () {
-    testWidgets('only hidden states flip the hint, and repeated states do not resend', (tester) async {
-      final bus = _PerfBus();
-      bus.answer = (method, data) {
-        expect(method, ActionMethod.setScreenOff);
-        return true;
-      };
-      final channel = MethodChannel('test.bridge.perf.lifecycle');
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'ready') {
-          return {'version': 'test', 'coreVersion': 'test'};
-        }
-        return null;
-      });
-      addTearDown(() => TestDefaultBinaryMessengerBinding.instance
-          .defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null));
-      final box = BoxController(channel: channel, kernelControl: _PerfKernel(bus));
-      tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-      addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-      await tester.pumpWidget(BoxApp(controller: box));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'only hidden states flip the hint, and repeated states do not resend',
+      (tester) async {
+        final bus = _PerfBus();
+        bus.answer = (method, data) {
+          expect(method, ActionMethod.setScreenOff);
+          return true;
+        };
+        final channel = MethodChannel('test.bridge.perf.lifecycle');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              if (call.method == 'ready') {
+                return {'version': 'test', 'coreVersion': 'test'};
+              }
+              return null;
+            });
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null),
+        );
+        final box = BoxController(
+          channel: channel,
+          kernelControl: _PerfKernel(bus),
+        );
+        tester.binding.platformDispatcher.localesTestValue = const [
+          Locale('en'),
+        ];
+        addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+        await tester.pumpWidget(BoxApp(controller: box));
+        await tester.pumpAndSettle();
 
-      // Test framework starts in resumed; no action is sent until a transition.
-      final initial = bus.calls.length;
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pumpAndSettle();
-      expect(bus.calls.length, initial + 1);
-      expect(bus.calls.last.data, {'off': true});
+        // Test framework starts in resumed; no action is sent until a transition.
+        final initial = bus.calls.length;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pumpAndSettle();
+        expect(bus.calls.length, initial + 1);
+        expect(bus.calls.last.data, {'off': true});
 
-      // `inactive` is visible: the hint must stay off, and the bus must stay quiet.
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await tester.pumpAndSettle();
-      expect(bus.calls.length, initial + 1);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pumpAndSettle();
-      expect(bus.calls.length, initial + 1);
+        // `inactive` is visible: the hint must stay off, and the bus must stay quiet.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pumpAndSettle();
+        expect(bus.calls.length, initial + 1);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pumpAndSettle();
+        expect(bus.calls.length, initial + 1);
 
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(bus.calls.length, initial + 2);
-      expect(bus.calls.last.data, {'off': false});
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(bus.calls.length, initial + 2);
+        expect(bus.calls.last.data, {'off': false});
 
-      await tester.pumpWidget(const SizedBox());
-    });
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   });
 }

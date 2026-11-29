@@ -39,12 +39,16 @@ void main() {
     ]);
     expect(docs.established, isTrue);
     final raw = jsonDecode(
-        File('${root.path}${Platform.pathSeparator}global_route_rules.json')
-            .readAsStringSync());
+      File('${root.path}${Platform.pathSeparator}global_route_rules.json')
+          .readAsStringSync(),
+    );
     expect(raw['version'], 2);
     expect(raw['name'], 'global_route_rules');
-    expect(raw['revision'], 1,
-        reason: 'a whole-document write bumps the revision from 0');
+    expect(
+      raw['revision'],
+      1,
+      reason: 'a whole-document write bumps the revision from 0',
+    );
     expect(docs.readTable('global_route_rules'), [
       {'rule_id': 1, 'name': 'Home', 'action': 'route'},
     ]);
@@ -59,47 +63,60 @@ void main() {
     docs.writeTable('global_route_rules', [
       {'rule_id': 1, 'name': 'old'},
     ]);
-    docs.restore(globalRules: [
-      {'rule_id': 2, 'name': 'new'},
-    ]);
+    docs.restore(
+      globalRules: [
+        {'rule_id': 2, 'name': 'new'},
+      ],
+    );
     expect(docs.readTable('global_route_rules').single['name'], 'new');
   });
 
   test('restore bumps the revision so a stale editor patch is refused', () {
     final file = File(
-        '${root.path}${Platform.pathSeparator}global_route_rules.json');
+      '${root.path}${Platform.pathSeparator}global_route_rules.json',
+    );
     docs.writeTable('global_route_rules', [
       {'id': 1, 'name': 'old'},
     ]);
     final before = docs.readRevision('global_route_rules');
     expect(before, 1);
-    docs.restore(globalRules: [
-      {'id': 2, 'name': 'new'},
-    ]);
+    docs.restore(
+      globalRules: [
+        {'id': 2, 'name': 'new'},
+      ],
+    );
     expect(docs.readRevision('global_route_rules'), before + 1);
     final raw = jsonDecode(file.readAsStringSync());
     expect(raw['version'], 2);
     expect(raw['revision'], 2);
   });
 
-  test('a v1 document is read at revision 0 and the next write upgrades it', () {
-    final file = File(
-        '${root.path}${Platform.pathSeparator}global_route_rules.json');
-    file.writeAsStringSync(jsonEncode({
-      'version': 1,
-      'name': 'global_route_rules',
-      'rows': [
-        {'id': 9, 'name': 'legacy'}
-      ],
-    }));
-    expect(docs.readRevision('global_route_rules'), 0);
-    expect(docs.readTable('global_route_rules').single['name'], 'legacy');
-    docs.restore(globalRules: [
-      {'id': 10, 'name': 'new'},
-    ]);
-    expect(docs.readRevision('global_route_rules'), 1);
-    expect(jsonDecode(file.readAsStringSync())['version'], 2);
-  });
+  test(
+    'a v1 document is read at revision 0 and the next write upgrades it',
+    () {
+      final file = File(
+        '${root.path}${Platform.pathSeparator}global_route_rules.json',
+      );
+      file.writeAsStringSync(
+        jsonEncode({
+          'version': 1,
+          'name': 'global_route_rules',
+          'rows': [
+            {'id': 9, 'name': 'legacy'},
+          ],
+        }),
+      );
+      expect(docs.readRevision('global_route_rules'), 0);
+      expect(docs.readTable('global_route_rules').single['name'], 'legacy');
+      docs.restore(
+        globalRules: [
+          {'id': 10, 'name': 'new'},
+        ],
+      );
+      expect(docs.readRevision('global_route_rules'), 1);
+      expect(jsonDecode(file.readAsStringSync())['version'], 2);
+    },
+  );
 
   test('restore with null leaves the live table alone; empty clears it', () {
     docs.writeTable('global_route_rules', [
@@ -121,13 +138,17 @@ void main() {
     final snapshot = docs.snapshot();
     expect(snapshot.hadDocuments, isTrue);
 
-    docs.restore(globalRules: [
-      {'rule_id': 2, 'name': 'new-global'},
-    ]);
+    docs.restore(
+      globalRules: [
+        {'rule_id': 2, 'name': 'new-global'},
+      ],
+    );
     expect(docs.readTable('global_route_rules').single['name'], 'new-global');
 
-    expect(docs.restoreSnapshot(snapshot),
-        'The previous route document was restored.');
+    expect(
+      docs.restoreSnapshot(snapshot),
+      'The previous route document was restored.',
+    );
     expect(
       File('${root.path}${Platform.pathSeparator}global_route_rules.json')
           .readAsStringSync(),
@@ -136,27 +157,30 @@ void main() {
     expect(docs.readTable('global_route_rules').single['name'], 'old-global');
   });
 
-  test('a snapshot of an absent document removes what a failed replace created', () {
-    final snapshot = docs.snapshot();
-    expect(snapshot.hadDocuments, isFalse);
-    expect(snapshot.contents.values.every((raw) => raw == null), isTrue);
-    expect(
-      docs.restoreSnapshot(snapshot),
-      'The route document did not exist before this restore and none was created.',
-    );
-    expect(docs.established, isFalse);
-
-    docs.restore(globalRules: const []);
-    final note = docs.restoreSnapshot(snapshot);
-    expect(note, contains('did not exist before this restore'));
-    expect(note, contains('was removed'));
-    expect(docs.established, isFalse);
-    for (final table in routeDocumentTables) {
+  test(
+    'a snapshot of an absent document removes what a failed replace created',
+    () {
+      final snapshot = docs.snapshot();
+      expect(snapshot.hadDocuments, isFalse);
+      expect(snapshot.contents.values.every((raw) => raw == null), isTrue);
       expect(
-        File('${root.path}${Platform.pathSeparator}$table.json').existsSync(),
-        isFalse,
-        reason: table,
+        docs.restoreSnapshot(snapshot),
+        'The route document did not exist before this restore and none was created.',
       );
-    }
-  });
+      expect(docs.established, isFalse);
+
+      docs.restore(globalRules: const []);
+      final note = docs.restoreSnapshot(snapshot);
+      expect(note, contains('did not exist before this restore'));
+      expect(note, contains('was removed'));
+      expect(docs.established, isFalse);
+      for (final table in routeDocumentTables) {
+        expect(
+          File('${root.path}${Platform.pathSeparator}$table.json').existsSync(),
+          isFalse,
+          reason: table,
+        );
+      }
+    },
+  );
 }

@@ -42,17 +42,27 @@ void main() {
     expect(list.list, [9]);
   });
 
-  test('the snapshot is stable between mutations and detached from the buffer', () {
-    final list = FixedList<int>(capacity: 4)..appendAll([1, 2]);
-    final first = list.list;
-    expect(identical(list.list, first), isTrue, reason: 'reads reuse the cached snapshot');
-    list.appendAll([3]);
-    final second = list.list;
-    expect(identical(second, first), isFalse);
-    expect(first, [1, 2], reason: 'a reader holding the old snapshot keeps its rows');
-    expect(second, [1, 2, 3]);
-    expect(() => second.add(4), throwsUnsupportedError);
-  });
+  test(
+    'the snapshot is stable between mutations and detached from the buffer',
+    () {
+      final list = FixedList<int>(capacity: 4)..appendAll([1, 2]);
+      final first = list.list;
+      expect(
+        identical(list.list, first),
+        isTrue,
+        reason: 'reads reuse the cached snapshot',
+      );
+      list.appendAll([3]);
+      final second = list.list;
+      expect(identical(second, first), isFalse);
+      expect(first, [
+        1,
+        2,
+      ], reason: 'a reader holding the old snapshot keeps its rows');
+      expect(second, [1, 2, 3]);
+      expect(() => second.add(4), throwsUnsupportedError);
+    },
+  );
 
   test('a feed that keeps appending stays at capacity', () {
     final list = FixedList<int>(capacity: 2);

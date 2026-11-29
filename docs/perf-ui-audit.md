@@ -58,7 +58,7 @@ Key consumer sites for the high-frequency providers:
   `selectedConfigurationIdProvider`, `selectedProfileProvider`,
   `connectionSummaryProvider` (all in `box_providers.dart:203-270`).
 - `trafficProvider`: `pages/dashboard.dart:390` (`_SpeedTile` ×2).
-- `testSessionProvider`: `pages/proxies.dart:641`, `pages/test_panel.dart:187`,
+- `testSessionProvider`: `pages/proxies.dart:641`, `pages/test_panel_page.dart:187`,
   `pages/speed_test.dart:330` (via `ref.read` + local `setState`).
 - `connectionsProvider`: `components/connections_panel.dart:24`,
   `pages/connections.dart:500`.
@@ -96,7 +96,7 @@ Frequencies are documented feed cadences, not device measurements.
    session rows genuinely change per relay and narrowing further would require
    splitting the page (out of scope). Device numbers needed.
 
-4. **`TestPanelPage.build`** (`pages/test_panel.dart:184-187`) — same pattern:
+4. **`TestPanelPage.build`** (`pages/test_panel_page.dart:184-187`) — same pattern:
    `testSessionProvider` (~200 ms) + `watchBoxState()` (`state`). It renders
    live progress from the session map, so most rebuilds carry new data. The
    `watchBoxState()` here is redundant for rendering (`box` is used only inside
@@ -118,7 +118,7 @@ that read only one or two fields are candidates for an existing or new narrow
 provider (the field providers in `box_providers.dart` already expose most of
 them):
 
-- `components/connectivity/connectivity_page.dart:113` — read only
+- `pages/connectivity/connectivity_page.dart:113` — read only
   `settings['serviceMode']`. **Fixed this round** via `serviceModeProvider`.
 - `pages/settings_pages.dart:32` (`InboundPage`) — `settings['serviceMode']`
   and `dashboard['systemProxyAvailable']`; the latter is already in
@@ -133,9 +133,9 @@ them):
   next line); the `watchBoxState()` call is redundant for rendering.
 - `pages/speed_test.dart:786` — only `box.running`; replaceable by
   `runningProvider`.
-- `pages/test_panel.dart:186` — `box` used only in callbacks that
+- `pages/test_panel_page.dart:186` — `box` used only in callbacks that
   `ref.read`; replaceable by `ref.read(boxControllerProvider)` (no watch).
-- `pages/configuration.dart:75` — only `box.remote` in the empty-state branch;
+- `pages/profile_configuration.dart:75` — only `box.remote` in the empty-state branch;
   replaceable by `remoteProvider`.
 - `pages/network_toolbox.dart:36` — calls `watchBoxState()` only to force a
   rebuild so a setting changed inside a sheet updates the page; the one field

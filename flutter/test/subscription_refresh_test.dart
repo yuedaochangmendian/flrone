@@ -20,11 +20,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   // Canonical stored JSON: sorted keys, no whitespace (the Go exporter's shape).
-  const aJson = '{"server":"1.1.1.1","server_port":1080,"tag":"A","type":"socks"}';
-  const bJson = '{"server":"2.2.2.2","server_port":1080,"tag":"B","type":"socks"}';
-  const bChangedJson = '{"server":"2.2.2.3","server_port":1080,"tag":"B2","type":"socks"}';
-  const cJson = '{"server":"3.3.3.3","server_port":1080,"tag":"C","type":"socks"}';
-  const dJson = '{"server":"4.4.4.4","server_port":1080,"tag":"D","type":"socks"}';
+  const aJson =
+      '{"server":"1.1.1.1","server_port":1080,"tag":"A","type":"socks"}';
+  const bJson =
+      '{"server":"2.2.2.2","server_port":1080,"tag":"B","type":"socks"}';
+  const bChangedJson =
+      '{"server":"2.2.2.3","server_port":1080,"tag":"B2","type":"socks"}';
+  const cJson =
+      '{"server":"3.3.3.3","server_port":1080,"tag":"C","type":"socks"}';
+  const dJson =
+      '{"server":"4.4.4.4","server_port":1080,"tag":"D","type":"socks"}';
 
   String identityOf(String server) => '{"server":"$server","server_port":1080}';
   final aIdentity = identityOf('1.1.1.1');
@@ -33,26 +38,33 @@ void main() {
   final dIdentity = identityOf('4.4.4.4');
 
   ProfileImportNode arrival(String json, String identity, String tag) =>
-      ProfileImportNode(type: 'socks', name: tag, json: json, identity: identity);
-
-  SubscriptionFetchResult fetched(String body, {SubscriptionMetadata? metadata}) =>
-      SubscriptionFetchResult(
-        body: body,
-        headers: const <String, String>{},
-        metadata: metadata ?? const SubscriptionMetadata(),
-        fileName: '',
-        statusCode: 200,
-        finalUrl: 'https://example.com/sub',
+      ProfileImportNode(
+        type: 'socks',
+        name: tag,
+        json: json,
+        identity: identity,
       );
+
+  SubscriptionFetchResult fetched(
+    String body, {
+    SubscriptionMetadata? metadata,
+  }) => SubscriptionFetchResult(
+    body: body,
+    headers: const <String, String>{},
+    metadata: metadata ?? const SubscriptionMetadata(),
+    fileName: '',
+    statusCode: 200,
+    finalUrl: 'https://example.com/sub',
+  );
 
   NodeRow oldRow(int id, String json) => NodeRow(
-        id: id,
-        type: 'socks',
-        name: 'old-$id',
-        gid: 7,
-        userOrder: id,
-        outboundJson: json,
-      );
+    id: id,
+    type: 'socks',
+    name: 'old-$id',
+    gid: 7,
+    userOrder: id,
+    outboundJson: json,
+  );
 
   group('entry guards', () {
     test('missing, archived and url-less groups are no-ops', () async {
@@ -64,8 +76,10 @@ void main() {
         final gateway = MemorySubscriptionGateway(group: group);
         final service = SubscriptionRefreshService(
           gateway: gateway,
-          fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
-          parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (body) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         );
         final result = await service.refresh(7);
         expect(result.outcome, SubscriptionRefreshOutcome.noop);
@@ -75,13 +89,17 @@ void main() {
     });
 
     test('emits running/idle around the refresh', () async {
-      final gateway = MemorySubscriptionGateway(group: const ConfigurationRow(id: 7, url: 'https://x'));
+      final gateway = MemorySubscriptionGateway(
+        group: const ConfigurationRow(id: 7, url: 'https://x'),
+      );
       final states = <int>[];
       final service = SubscriptionRefreshService(
         gateway: gateway,
         onState: (gid, state) => states.add(state),
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched(aJson),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       await service.refresh(7);
       expect(states, <int>[
@@ -92,50 +110,57 @@ void main() {
   });
 
   group('fetch and parse refusals', () {
-    test('fetch failure leaves the document untouched and reports an error', () async {
-      final gateway = MemorySubscriptionGateway(
-        group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
-        rows: [oldRow(1, aJson)],
-      );
-      final errors = <String>[];
-      final service = SubscriptionRefreshService(
-        gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async =>
-            throw SubscriptionTransportException('HTTP 503'),
-        parser: (body) async => throw StateError('parser must not run'),
-        onError: (gid, message) => errors.add(message),
-      );
-      final before = gateway.group;
-      final result = await service.refresh(7, notifyErrors: true);
-      expect(result.outcome, SubscriptionRefreshOutcome.fetchFailed);
-      expect(result.error, 'HTTP 503');
-      expect(errors, <String>['HTTP 503']);
-      expect(gateway.applyCalls, 0);
-      expect(gateway.group, same(before));
-      expect(gateway.rows.map((r) => r.id), <int>[1]);
-      expect(gateway.rows.single.outboundJson, aJson);
-    });
+    test(
+      'fetch failure leaves the document untouched and reports an error',
+      () async {
+        final gateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+          rows: [oldRow(1, aJson)],
+        );
+        final errors = <String>[];
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              throw SubscriptionTransportException('HTTP 503'),
+          parser: (body) async => throw StateError('parser must not run'),
+          onError: (gid, message) => errors.add(message),
+        );
+        final before = gateway.group;
+        final result = await service.refresh(7, notifyErrors: true);
+        expect(result.outcome, SubscriptionRefreshOutcome.fetchFailed);
+        expect(result.error, 'HTTP 503');
+        expect(errors, <String>['HTTP 503']);
+        expect(gateway.applyCalls, 0);
+        expect(gateway.group, same(before));
+        expect(gateway.rows.map((r) => r.id), <int>[1]);
+        expect(gateway.rows.single.outboundJson, aJson);
+      },
+    );
 
-    test('import refusal (supported:false) leaves the document untouched', () async {
-      final gateway = MemorySubscriptionGateway(
-        group: const ConfigurationRow(id: 7, url: 'https://x'),
-        rows: [oldRow(1, aJson)],
-      );
-      final service = SubscriptionRefreshService(
-        gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
-        parser: (body) async => const ProfileImportResult(
-          nodes: [],
-          supported: false,
-          text: 'unsupported TLS fingerprint',
-        ),
-      );
-      final result = await service.refresh(7);
-      expect(result.outcome, SubscriptionRefreshOutcome.parseRefused);
-      expect(result.error, 'unsupported TLS fingerprint');
-      expect(gateway.applyCalls, 0);
-      expect(gateway.rows.single.outboundJson, aJson);
-    });
+    test(
+      'import refusal (supported:false) leaves the document untouched',
+      () async {
+        final gateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x'),
+          rows: [oldRow(1, aJson)],
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (body) async => const ProfileImportResult(
+            nodes: [],
+            supported: false,
+            text: 'unsupported TLS fingerprint',
+          ),
+        );
+        final result = await service.refresh(7);
+        expect(result.outcome, SubscriptionRefreshOutcome.parseRefused);
+        expect(result.error, 'unsupported TLS fingerprint');
+        expect(gateway.applyCalls, 0);
+        expect(gateway.rows.single.outboundJson, aJson);
+      },
+    );
 
     test('parser throw leaves the document untouched', () async {
       final gateway = MemorySubscriptionGateway(
@@ -143,7 +168,8 @@ void main() {
       );
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched(aJson),
         parser: (body) async => throw StateError('bad bridge'),
       );
       final result = await service.refresh(7);
@@ -155,8 +181,14 @@ void main() {
       for (final entry in <MapEntry<String, SubscriptionRefreshOutcome>>[
         MapEntry('', SubscriptionRefreshOutcome.empty),
         MapEntry(' \uFEFF\n', SubscriptionRefreshOutcome.empty),
-        MapEntry('<!DOCTYPE html><html>login</html>', SubscriptionRefreshOutcome.webPage),
-        MapEntry('\uFEFF  <HTML>blocked</HTML>', SubscriptionRefreshOutcome.webPage),
+        MapEntry(
+          '<!DOCTYPE html><html>login</html>',
+          SubscriptionRefreshOutcome.webPage,
+        ),
+        MapEntry(
+          '\uFEFF  <HTML>blocked</HTML>',
+          SubscriptionRefreshOutcome.webPage,
+        ),
       ]) {
         final body = entry.key;
         final outcome = entry.value;
@@ -165,7 +197,8 @@ void main() {
         );
         final service = SubscriptionRefreshService(
           gateway: gateway,
-          fetcher: (url, {headers = const <String, String>{}}) async => fetched(body),
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(body),
           parser: (body) async => const ProfileImportResult(),
         );
         final result = await service.refresh(7);
@@ -174,97 +207,122 @@ void main() {
       }
     });
 
-    test('duplicate arrivals collapse to one (distinctNodes) and report it', () async {
-      final gateway = MemorySubscriptionGateway(
-        group: const ConfigurationRow(id: 7, url: 'https://x'),
-      );
-      final service = SubscriptionRefreshService(
-        gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(aJson, aIdentity, 'A'),
-          arrival(aJson, aIdentity, 'A2'), // same identity -> deduped
-        ]),
-      );
-      final result = await service.refresh(7);
-      expect(result.outcome, SubscriptionRefreshOutcome.applied);
-      expect(result.added, 1);
-      expect(result.storedIds, <int>[1]);
-      expect(result.reportText, contains('1 repeated nodes dropped'));
-      expect(gateway.applyCalls, 1);
-    });
+    test(
+      'duplicate arrivals collapse to one (distinctNodes) and report it',
+      () async {
+        final gateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x'),
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (body) async => ProfileImportResult(
+            nodes: [
+              arrival(aJson, aIdentity, 'A'),
+              arrival(aJson, aIdentity, 'A2'), // same identity -> deduped
+            ],
+          ),
+        );
+        final result = await service.refresh(7);
+        expect(result.outcome, SubscriptionRefreshOutcome.applied);
+        expect(result.added, 1);
+        expect(result.storedIds, <int>[1]);
+        expect(result.reportText, contains('1 repeated nodes dropped'));
+        expect(gateway.applyCalls, 1);
+      },
+    );
   });
 
   group('apply path', () {
-    test('fresh update inserts nodes in order and patches group metadata', () async {
-      final gateway = MemorySubscriptionGateway(
-        group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
-      );
-      var now = 1_700_000_000;
-      final service = SubscriptionRefreshService(
-        gateway: gateway,
-        nowSeconds: () => now,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched('$aJson\n$bJson'),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(aJson, aIdentity, 'A'),
-          arrival(bJson, bIdentity, 'B'),
-        ]),
-      );
-      final result = await service.refresh(7, surface: SubscriptionRefreshSurface.diff);
-      expect(result.outcome, SubscriptionRefreshOutcome.applied);
-      expect(result.applied, isTrue);
-      expect(result.changed, isTrue);
-      expect(result.added, 2);
-      expect(result.addedNames, <String>['[socks] A', '[socks] B']);
-      expect(result.storedIds, <int>[1, 2]);
-      expect(gateway.rows.map((r) => r.gid), <int>[7, 7]);
-      expect(gateway.rows.map((r) => r.userOrder), <int>[0, 1]);
-      expect(gateway.rows.map((r) => r.outboundJson), <String>[aJson, bJson]);
-      expect(gateway.group!.subLastUpdate, now);
-      expect(gateway.group!.info, '');
-      expect(gateway.group!.subMetadataJson, '{}');
-      expect(gateway.applyCalls, 1);
-      expect(result.reportText, contains('[+]'));
-    });
+    test(
+      'fresh update inserts nodes in order and patches group metadata',
+      () async {
+        final gateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+        );
+        var now = 1_700_000_000;
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          nowSeconds: () => now,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched('$aJson\n$bJson'),
+          parser: (body) async => ProfileImportResult(
+            nodes: [
+              arrival(aJson, aIdentity, 'A'),
+              arrival(bJson, bIdentity, 'B'),
+            ],
+          ),
+        );
+        final result = await service.refresh(
+          7,
+          surface: SubscriptionRefreshSurface.diff,
+        );
+        expect(result.outcome, SubscriptionRefreshOutcome.applied);
+        expect(result.applied, isTrue);
+        expect(result.changed, isTrue);
+        expect(result.added, 2);
+        expect(result.addedNames, <String>['[socks] A', '[socks] B']);
+        expect(result.storedIds, <int>[1, 2]);
+        expect(gateway.rows.map((r) => r.gid), <int>[7, 7]);
+        expect(gateway.rows.map((r) => r.userOrder), <int>[0, 1]);
+        expect(gateway.rows.map((r) => r.outboundJson), <String>[aJson, bJson]);
+        expect(gateway.group!.subLastUpdate, now);
+        expect(gateway.group!.info, '');
+        expect(gateway.group!.subMetadataJson, '{}');
+        expect(gateway.applyCalls, 1);
+        expect(result.reportText, contains('[+]'));
+      },
+    );
 
-    test('metadata headers map into sub_metadata_json with sorted keys', () async {
-      final gateway = MemorySubscriptionGateway(
-        group: const ConfigurationRow(id: 7, url: 'https://x'),
-      );
-      final metadata = SubscriptionHttpTransport.parseMetadata(
-        <String, String>{
-          'subscription-userinfo': 'upload=11; download=22; total=100; expire=1900000000',
-          'profile-title': 'base64:8J+Yig==', // 😊
-          'profile-update-interval': '12',
-          'profile-web-page-url': 'https://provider.example',
-        },
-        aJson,
-      );
-      final service = SubscriptionRefreshService(
-        gateway: gateway,
-        nowSeconds: () => 1_700_000_123,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson, metadata: metadata),
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
-      );
-      final result = await service.refresh(7);
-      expect(result.applied, isTrue);
-      final decoded = jsonDecode(gateway.group!.subMetadataJson) as Map<String, dynamic>;
-      expect(decoded, <String, dynamic>{
-        'valid': true,
-        'has_quota': true,
-        'upload': 11,
-        'download': 22,
-        'total': 100,
-        'expire': 1900000000,
-        'title': '😊',
-        'web_url': 'https://provider.example',
-        'server_interval': 12,
-      });
-      // Keys sorted like Kotlin's compact JsonWriter output.
-      expect(gateway.group!.subMetadataJson.startsWith('{"announce"'), isFalse);
-      expect(jsonDecode(result.metadata), decoded);
-      expect(gateway.group!.subLastUpdate, 1_700_000_123);
-    });
+    test(
+      'metadata headers map into sub_metadata_json with sorted keys',
+      () async {
+        final gateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x'),
+        );
+        final metadata = SubscriptionHttpTransport.parseMetadata(
+          <String, String>{
+            'subscription-userinfo':
+                'upload=11; download=22; total=100; expire=1900000000',
+            'profile-title': 'base64:8J+Yig==', // 😊
+            'profile-update-interval': '12',
+            'profile-web-page-url': 'https://provider.example',
+          },
+          aJson,
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          nowSeconds: () => 1_700_000_123,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson, metadata: metadata),
+          parser: (body) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        );
+        final result = await service.refresh(7);
+        expect(result.applied, isTrue);
+        final decoded =
+            jsonDecode(gateway.group!.subMetadataJson) as Map<String, dynamic>;
+        expect(decoded, <String, dynamic>{
+          'valid': true,
+          'has_quota': true,
+          'upload': 11,
+          'download': 22,
+          'total': 100,
+          'expire': 1900000000,
+          'title': '😊',
+          'web_url': 'https://provider.example',
+          'server_interval': 12,
+        });
+        // Keys sorted like Kotlin's compact JsonWriter output.
+        expect(
+          gateway.group!.subMetadataJson.startsWith('{"announce"'),
+          isFalse,
+        );
+        expect(jsonDecode(result.metadata), decoded);
+        expect(gateway.group!.subLastUpdate, 1_700_000_123);
+      },
+    );
 
     test('same content reuses ids, changed identity supersedes, stale deleted, order kept', () async {
       // Old row 2 holds bJson with identity bIdentity; the B2 arrival has new
@@ -272,21 +330,24 @@ void main() {
       // Row 3 (3.3.3.3) has no matching arrival and is stale/deleted.
       final gateway = MemorySubscriptionGateway(
         group: const ConfigurationRow(id: 7, url: 'https://x'),
-        rows: [
-          oldRow(1, aJson),
-          oldRow(2, bJson),
-          oldRow(3, cJson),
-        ],
+        rows: [oldRow(1, aJson), oldRow(2, bJson), oldRow(3, cJson)],
         identities: <int, String>{1: aIdentity, 2: bIdentity, 3: cIdentity},
       );
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched('body'),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(aJson, aIdentity, 'A'), // content reuse -> id 1
-          arrival(bChangedJson, bIdentity, 'B2'), // same identity -> supersede row 2
-          arrival(dJson, dIdentity, 'D'), // new row
-        ]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched('body'),
+        parser: (body) async => ProfileImportResult(
+          nodes: [
+            arrival(aJson, aIdentity, 'A'), // content reuse -> id 1
+            arrival(
+              bChangedJson,
+              bIdentity,
+              'B2',
+            ), // same identity -> supersede row 2
+            arrival(dJson, dIdentity, 'D'), // new row
+          ],
+        ),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -299,11 +360,18 @@ void main() {
       expect(result.storedIds, <int>[1, 2, 4]);
       expect(gateway.rows.map((r) => r.id), <int>[1, 2, 4]);
       expect(gateway.rows.map((r) => r.userOrder), <int>[0, 1, 2]);
-      expect(gateway.rows.firstWhere((r) => r.id == 2).outboundJson, bChangedJson);
+      expect(
+        gateway.rows.firstWhere((r) => r.id == 2).outboundJson,
+        bChangedJson,
+      );
       expect(gateway.applyCalls, 1);
       final request = gateway.requests.single;
       expect(request.deleteNodeIds, <int>[3]);
-      expect(request.reorderNodeIds, <int>[1, 2, subscriptionPlaceholderIdBase]);
+      expect(request.reorderNodeIds, <int>[
+        1,
+        2,
+        subscriptionPlaceholderIdBase,
+      ]);
     });
 
     test('changed identity supersedes the old row in place', () async {
@@ -316,10 +384,11 @@ void main() {
       );
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched('body'),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(bChangedJson, bIdentity, 'B2'),
-        ]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched('body'),
+        parser: (body) async => ProfileImportResult(
+          nodes: [arrival(bChangedJson, bIdentity, 'B2')],
+        ),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -344,11 +413,14 @@ void main() {
       );
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched('body'),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(aJson, aIdentity, 'copy-1'),
-          arrival(aJson, identityOf('5.5.5.5'), 'copy-2'),
-        ]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched('body'),
+        parser: (body) async => ProfileImportResult(
+          nodes: [
+            arrival(aJson, aIdentity, 'copy-1'),
+            arrival(aJson, identityOf('5.5.5.5'), 'copy-2'),
+          ],
+        ),
       );
       final result = await service.refresh(7);
       expect(result.storedIds, <int>[10, 20]);
@@ -358,30 +430,36 @@ void main() {
       expect(gateway.applyCalls, 1);
     });
 
-    test('identity pairing is FIFO when two old rows share an identity', () async {
-      final gateway = MemorySubscriptionGateway(
-        group: const ConfigurationRow(id: 7, url: 'https://x'),
-        rows: [oldRow(10, aJson), oldRow(20, bJson)],
-        identities: <int, String>{10: aIdentity, 20: aIdentity},
-      );
-      final service = SubscriptionRefreshService(
-        gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched('body'),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(bChangedJson, aIdentity, 'new-1'),
-          arrival(dJson, dIdentity, 'new-2'),
-        ]),
-      );
-      // First arrival pairs with the first unmatched old row (10); second is
-      // new; row 20 (same identity, not matched FIFO) is stale/deleted.
-      final result = await service.refresh(7);
-      expect(result.storedIds, <int>[10, 21]);
-      expect(result.updatedNames, <String>['[socks] new-1']);
-      expect(result.addedNames, <String>['[socks] new-2']);
-      expect(result.deletedNames, <String>['[socks] old-20']);
-      expect(gateway.rows.map((r) => r.id), <int>[10, 21]);
-      expect(gateway.rows.first.outboundJson, bChangedJson);
-    });
+    test(
+      'identity pairing is FIFO when two old rows share an identity',
+      () async {
+        final gateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x'),
+          rows: [oldRow(10, aJson), oldRow(20, bJson)],
+          identities: <int, String>{10: aIdentity, 20: aIdentity},
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched('body'),
+          parser: (body) async => ProfileImportResult(
+            nodes: [
+              arrival(bChangedJson, aIdentity, 'new-1'),
+              arrival(dJson, dIdentity, 'new-2'),
+            ],
+          ),
+        );
+        // First arrival pairs with the first unmatched old row (10); second is
+        // new; row 20 (same identity, not matched FIFO) is stale/deleted.
+        final result = await service.refresh(7);
+        expect(result.storedIds, <int>[10, 21]);
+        expect(result.updatedNames, <String>['[socks] new-1']);
+        expect(result.addedNames, <String>['[socks] new-2']);
+        expect(result.deletedNames, <String>['[socks] old-20']);
+        expect(gateway.rows.map((r) => r.id), <int>[10, 21]);
+        expect(gateway.rows.first.outboundJson, bChangedJson);
+      },
+    );
 
     test('all content identical: no changes, but metadata and order still applied once', () async {
       final gateway = MemorySubscriptionGateway(
@@ -392,10 +470,10 @@ void main() {
       final service = SubscriptionRefreshService(
         gateway: gateway,
         nowSeconds: () => 9_999,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched('body'),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(aJson, aIdentity, 'same-1'),
-        ]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched('body'),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'same-1')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -422,7 +500,8 @@ void main() {
           current = false;
           return fetched(aJson);
         },
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.outcome, SubscriptionRefreshOutcome.stale);
@@ -439,7 +518,8 @@ void main() {
           gateway.group = const ConfigurationRow(id: 7, url: 'https://edited');
           return fetched(aJson);
         },
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.outcome, SubscriptionRefreshOutcome.stale);
@@ -458,8 +538,10 @@ void main() {
       final flagged = <String>[];
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched(aJson),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         onUnsupportedFeature: (gid, feature) => flagged.add(feature),
       );
       final result = await service.refresh(7);
@@ -488,12 +570,15 @@ void main() {
       );
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched('body'),
-        parser: (body) async => ProfileImportResult(nodes: [
-          arrival(aJson, aIdentity, 'A'),
-          arrival(bJson, bIdentity, 'B'),
-          arrival(cJson, cIdentity, 'C'),
-        ]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched('body'),
+        parser: (body) async => ProfileImportResult(
+          nodes: [
+            arrival(aJson, aIdentity, 'A'),
+            arrival(bJson, bIdentity, 'B'),
+            arrival(cJson, cIdentity, 'C'),
+          ],
+        ),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -511,8 +596,10 @@ void main() {
       );
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched(aJson),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -534,7 +621,8 @@ void main() {
           seen = headers;
           return fetched(aJson);
         },
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       await service.refresh(7);
       expect(seen, <String, String>{'user-agent': 'Flrone/1.0'});
@@ -559,7 +647,8 @@ void main() {
           hostCalls.add('$gid|$subOptionsJson|$url');
           return fetched(aJson);
         },
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -585,7 +674,8 @@ void main() {
           hostCalls.add(url);
           return fetched(aJson);
         },
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -596,7 +686,10 @@ void main() {
 
     test('a plain HTTPS group stays on the Dart transport', () async {
       final gateway = MemorySubscriptionGateway(
-        group: const ConfigurationRow(id: 7, url: 'https://provider.example/sub'),
+        group: const ConfigurationRow(
+          id: 7,
+          url: 'https://provider.example/sub',
+        ),
       );
       final directCalls = <String>[];
       final hostCalls = <String>[];
@@ -607,7 +700,8 @@ void main() {
           hostCalls.add(url);
           return fetched(aJson);
         },
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -626,7 +720,8 @@ void main() {
       final service = SubscriptionRefreshService(
         gateway: gateway,
         transport: _RecordingTransport(<String>[], fetched(aJson)),
-        parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.skippedFeatures, contains('frontLandingProxy'));
@@ -634,13 +729,19 @@ void main() {
   });
 
   group('helpers', () {
-    test('content and identity digests are delegated to the pure reconcile port', () {
-      expect(subscriptionContentKey(aJson), isNot(subscriptionContentKey(bJson)));
-      expect(
-        subscriptionIdentityKey('socks', aIdentity),
-        isNot(subscriptionIdentityKey('socks', bIdentity)),
-      );
-    });
+    test(
+      'content and identity digests are delegated to the pure reconcile port',
+      () {
+        expect(
+          subscriptionContentKey(aJson),
+          isNot(subscriptionContentKey(bJson)),
+        );
+        expect(
+          subscriptionIdentityKey('socks', aIdentity),
+          isNot(subscriptionIdentityKey('socks', bIdentity)),
+        );
+      },
+    );
 
     test('notice collapses at 1000 names', () {
       final many = List<String>.filled(1000, 'x');
@@ -656,8 +757,8 @@ class MemorySubscriptionGateway implements SubscriptionDocumentGateway {
     this.group,
     List<NodeRow> rows = const <NodeRow>[],
     Map<int, String> identities = const <int, String>{},
-  })  : rows = List<NodeRow>.of(rows),
-        _identities = Map<int, String>.from(identities);
+  }) : rows = List<NodeRow>.of(rows),
+       _identities = Map<int, String>.from(identities);
 
   ConfigurationRow? group;
   final List<NodeRow> rows;
@@ -671,7 +772,8 @@ class MemorySubscriptionGateway implements SubscriptionDocumentGateway {
 
   @override
   Future<List<NodeRow>> membersOfGroup(int gid) async =>
-      List<NodeRow>.of(rows)..sort((a, b) => a.userOrder.compareTo(b.userOrder));
+      List<NodeRow>.of(rows)
+        ..sort((a, b) => a.userOrder.compareTo(b.userOrder));
 
   @override
   Future<String> identityJsonOf(NodeRow row) async => _identities[row.id] ?? '';
@@ -697,7 +799,9 @@ class MemorySubscriptionGateway implements SubscriptionDocumentGateway {
   }
 
   @override
-  Future<SubscriptionGatewayApplyResult> apply(SubscriptionGatewayApply request) async {
+  Future<SubscriptionGatewayApplyResult> apply(
+    SubscriptionGatewayApply request,
+  ) async {
     applyCalls++;
     requests.add(request);
     final allocated = <int, int>{};

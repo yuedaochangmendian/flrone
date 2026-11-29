@@ -8,7 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('test.process-gate');
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late StreamController<dynamic> events;
   late BoxController box;
 
@@ -28,51 +29,66 @@ void main() {
     }
   }
 
-  test('process lookups keep at most eight in flight and all of them settle', () async {
-    var inFlight = 0, peak = 0, calls = 0;
-    final held = <String, Completer<Object?>>{};
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method != 'apps.process') return null;
-      calls++;
-      inFlight++;
-      if (inFlight > peak) peak = inFlight;
-      final path = (call.arguments as Map)['path'] as String;
-      final done = Completer<Object?>();
-      held[path] = done;
-      await done.future;
-      inFlight--;
-      return {'package': 'pkg', 'label': path};
-    });
+  test(
+    'process lookups keep at most eight in flight and all of them settle',
+    () async {
+      var inFlight = 0, peak = 0, calls = 0;
+      final held = <String, Completer<Object?>>{};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'apps.process') return null;
+        calls++;
+        inFlight++;
+        if (inFlight > peak) peak = inFlight;
+        final path = (call.arguments as Map)['path'] as String;
+        final done = Completer<Object?>();
+        held[path] = done;
+        await done.future;
+        inFlight--;
+        return {'package': 'pkg', 'label': path};
+      });
 
-    final futures = [for (var i = 0; i < 20; i++) box.processInfoFor('/proc/$i')];
-    await flush();
-    expect(calls, BoxController.maxConcurrentProcessLookups,
-        reason: 'only the gate limit reaches the channel');
-    expect(peak, BoxController.maxConcurrentProcessLookups);
-    expect(held, hasLength(8));
-
-    // A cached path answers from the map and must not consume one of the held slots.
-    final cached = box.processInfoFor('/proc/0');
-    await flush();
-    expect(calls, 8, reason: 'a cached lookup is not a channel round trip');
-
-    var released = 0;
-    while (released < 20) {
-      final open = held.values.where((done) => !done.isCompleted).toList();
-      expect(open, isNotEmpty, reason: 'the queue must keep draining');
-      for (final done in open) {
-        done.complete(null);
-        released++;
-      }
+      final futures = [
+        for (var i = 0; i < 20; i++) box.processInfoFor('/proc/$i'),
+      ];
       await flush();
-      expect(peak, lessThanOrEqualTo(BoxController.maxConcurrentProcessLookups));
-    }
+      expect(
+        calls,
+        BoxController.maxConcurrentProcessLookups,
+        reason: 'only the gate limit reaches the channel',
+      );
+      expect(peak, BoxController.maxConcurrentProcessLookups);
+      expect(held, hasLength(8));
 
-    final replies = await Future.wait([...futures, cached]);
-    expect(replies, hasLength(21));
-    expect(replies.every((reply) => reply['package'] == 'pkg'), isTrue);
-    expect(calls, 20, reason: 'released slots started each queued path exactly once');
-  });
+      // A cached path answers from the map and must not consume one of the held slots.
+      final cached = box.processInfoFor('/proc/0');
+      await flush();
+      expect(calls, 8, reason: 'a cached lookup is not a channel round trip');
+
+      var released = 0;
+      while (released < 20) {
+        final open = held.values.where((done) => !done.isCompleted).toList();
+        expect(open, isNotEmpty, reason: 'the queue must keep draining');
+        for (final done in open) {
+          done.complete(null);
+          released++;
+        }
+        await flush();
+        expect(
+          peak,
+          lessThanOrEqualTo(BoxController.maxConcurrentProcessLookups),
+        );
+      }
+
+      final replies = await Future.wait([...futures, cached]);
+      expect(replies, hasLength(21));
+      expect(replies.every((reply) => reply['package'] == 'pkg'), isTrue);
+      expect(
+        calls,
+        20,
+        reason: 'released slots started each queued path exactly once',
+      );
+    },
+  );
 
   test('the gate releases a slot when a task throws', () async {
     final gate = AsyncGate(limit: 1);
@@ -83,7 +99,11 @@ void main() {
     });
     await expectLater(failed, throwsStateError);
     await gate.run<void>(() async => started++);
-    expect(started, 2, reason: 'the failed task returned its slot to the queue');
+    expect(
+      started,
+      2,
+      reason: 'the failed task returned its slot to the queue',
+    );
     expect(gate.inFlight, 0);
     expect(gate.waiting, 0);
   });
@@ -93,11 +113,11 @@ void main() {
     final order = <int>[];
     final held = <Completer<void>>[];
     Future<void> task(int id) => gate.run<void>(() async {
-          order.add(id);
-          final wait = Completer<void>();
-          held.add(wait);
-          await wait.future;
-        });
+      order.add(id);
+      final wait = Completer<void>();
+      held.add(wait);
+      await wait.future;
+    });
 
     final tasks = [for (var i = 0; i < 4; i++) task(i)];
     await flush();
@@ -107,7 +127,11 @@ void main() {
 
     held[0].complete();
     await flush();
-    expect(order, [0, 1, 2], reason: 'FIFO: the oldest waiter takes the freed slot');
+    expect(order, [
+      0,
+      1,
+      2,
+    ], reason: 'FIFO: the oldest waiter takes the freed slot');
     held[1].complete();
     await flush();
     expect(order, [0, 1, 2, 3]);

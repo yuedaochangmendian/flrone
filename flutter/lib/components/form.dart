@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+
 import '../widgets.dart';
 
 // Grouped form rows adapted from FlClash v0.9.2 features/form.
@@ -130,9 +131,8 @@ class FormRowTextField extends StatelessWidget {
       TextDirection.rtl => -1.0,
     };
     return InputDecorationTheme(
-      data: InputDecorationTheme.of(
-        context,
-      ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.never),
+      data: InputDecorationTheme.of(context)
+          .copyWith(floatingLabelBehavior: FloatingLabelBehavior.never),
       child: Transform.translate(
         offset: Offset(_caretMargin * towardEnd, 0),
         child: _buildField(context),

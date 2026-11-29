@@ -31,8 +31,16 @@ void main() {
   });
 
   test('mergeSettings layers overlay over authoritative without mutation', () {
-    final host = <String, dynamic>{'adblockEnable': true, 'remoteDns': 'https://dns', 'theme': 'system'};
-    final overlay = <String, dynamic>{'theme': 'dark', 'proxySort': 'Name', 'fontSize': 18};
+    final host = <String, dynamic>{
+      'adblockEnable': true,
+      'remoteDns': 'https://dns',
+      'theme': 'system',
+    };
+    final overlay = <String, dynamic>{
+      'theme': 'dark',
+      'proxySort': 'Name',
+      'fontSize': 18,
+    };
     final merged = mergeSettings(host, overlay);
 
     // Overlay wins for its own keys.
@@ -47,17 +55,20 @@ void main() {
     expect(overlay.length, 3);
   });
 
-  test('merge is recomputed: a new host value is not masked by a stale overlay', () {
-    final overlay = <String, dynamic>{'fontSize': 16};
-    var host = <String, dynamic>{'adblockEnable': false};
-    expect(mergeSettings(host, overlay)['adblockEnable'], false);
+  test(
+    'merge is recomputed: a new host value is not masked by a stale overlay',
+    () {
+      final overlay = <String, dynamic>{'fontSize': 16};
+      var host = <String, dynamic>{'adblockEnable': false};
+      expect(mergeSettings(host, overlay)['adblockEnable'], false);
 
-    // Simulate a fresh `settings` event from the host changing a service key.
-    host = <String, dynamic>{'adblockEnable': true};
-    expect(mergeSettings(host, overlay)['adblockEnable'], true);
-    // ...while the overlay value still comes from Dart.
-    expect(mergeSettings(host, overlay)['fontSize'], 16);
-  });
+      // Simulate a fresh `settings` event from the host changing a service key.
+      host = <String, dynamic>{'adblockEnable': true};
+      expect(mergeSettings(host, overlay)['adblockEnable'], true);
+      // ...while the overlay value still comes from Dart.
+      expect(mergeSettings(host, overlay)['fontSize'], 16);
+    },
+  );
 
   test('overlay writes stay in preferences, cold start preserves them, and service keys still cross the channel', () async {
     const channel = MethodChannel('test.ui-overlay');
@@ -65,21 +76,27 @@ void main() {
     final prefs = <String, dynamic>{'theme': 'system'};
     final hostSettings = <String, dynamic>{'adblockEnable': false};
     final channelCalls = <MethodCall>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       channelCalls.add(call);
       switch (call.method) {
         case 'ready':
-          return {'version': 'test', 'coreVersion': 'test',
+          return {
+            'version': 'test',
+            'coreVersion': 'test',
             'dashboard': {'status': 'Stopped'},
             'settings': Map<String, dynamic>.of(hostSettings),
-            'preferences': Map<String, dynamic>.of(prefs)};
+            'preferences': Map<String, dynamic>.of(prefs),
+          };
         case 'settings.set':
           final args = json(call.arguments);
           hostSettings[args['key'] as String] = args['value'];
           return Map<String, dynamic>.of(hostSettings);
         case 'settings.patch':
-          hostSettings.addAll(json(call.arguments)['value'] as Map<String, dynamic>);
+          hostSettings.addAll(
+            json(call.arguments)['value'] as Map<String, dynamic>,
+          );
           return Map<String, dynamic>.of(hostSettings);
         case 'settings.reset':
           return Map<String, dynamic>.of(hostSettings);
@@ -96,7 +113,12 @@ void main() {
 
     // 1. An overlay write never touches the channel and never raises a badge.
     await box.setSetting('theme', 'dark');
-    expect(channelCalls.where((c) => c.method == 'settings.set' || c.method == 'settings.patch'), isEmpty);
+    expect(
+      channelCalls.where(
+        (c) => c.method == 'settings.set' || c.method == 'settings.patch',
+      ),
+      isEmpty,
+    );
     expect(box.settings['theme'], 'dark');
     expect(box.applyRequired, isNull);
     expect(prefs['theme'], 'dark');
@@ -108,7 +130,10 @@ void main() {
     expect(box.settings['theme'], 'dark');
 
     // 3. A batch with both halves splits cleanly.
-    await box.setSettings({'fontSize': 20, 'remoteDns': 'https://1.1.1.1/dns-query'}, restart: false);
+    await box.setSettings({
+      'fontSize': 20,
+      'remoteDns': 'https://1.1.1.1/dns-query',
+    }, restart: false);
     expect(prefs['fontSize'], 20);
     expect(hostSettings['remoteDns'], 'https://1.1.1.1/dns-query');
     expect(box.settings['fontSize'], 20);
@@ -133,15 +158,19 @@ void main() {
     final prefs = <String, dynamic>{'theme': 'dark', 'fontSize': 18};
     final hostSettings = <String, dynamic>{'adblockEnable': true};
     final channelCalls = <MethodCall>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       channelCalls.add(call);
       switch (call.method) {
         case 'ready':
-          return {'version': 'test', 'coreVersion': 'test',
+          return {
+            'version': 'test',
+            'coreVersion': 'test',
             'dashboard': {'status': 'Stopped'},
             'settings': Map<String, dynamic>.of(hostSettings),
-            'preferences': Map<String, dynamic>.of(prefs)};
+            'preferences': Map<String, dynamic>.of(prefs),
+          };
         case 'settings.reset':
           return Map<String, dynamic>.of(hostSettings);
         case 'preferences.set':
@@ -163,8 +192,13 @@ void main() {
     await box.initialize();
 
     await box.resetSettings(['theme', 'adblockEnable']);
-    expect(channelCalls.where((c) => c.method == 'settings.reset'), hasLength(1));
-    final resetArgs = channelCalls.firstWhere((c) => c.method == 'settings.reset').arguments as Map<dynamic, dynamic>;
+    expect(
+      channelCalls.where((c) => c.method == 'settings.reset'),
+      hasLength(1),
+    );
+    final resetArgs =
+        channelCalls.firstWhere((c) => c.method == 'settings.reset').arguments
+            as Map<dynamic, dynamic>;
     expect(resetArgs['keys'], ['adblockEnable']);
     expect(prefs.containsKey('theme'), isFalse);
 

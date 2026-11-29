@@ -151,10 +151,7 @@ void main() {
     // says nothing — while the row the engine reported against carries the cause.
     harness.events.add({
       'type': 'testSession',
-      'value': _closed(
-        'NONE',
-        rowError: 'aborted: instance is not running',
-      ),
+      'value': _closed('NONE', rowError: 'aborted: instance is not running'),
     });
     await tester.pumpAndSettle();
 
@@ -175,7 +172,10 @@ void main() {
     tester,
   ) async {
     reportFlutterErrors();
-    final harness = await _boot(tester, channelName: 'test.speed-error-unreach');
+    final harness = await _boot(
+      tester,
+      channelName: 'test.speed-error-unreach',
+    );
     openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
     await tester.pumpAndSettle();
     await _startRun(tester);
@@ -195,7 +195,9 @@ void main() {
     await harness.events.close();
   });
 
-  testWidgets('a core that died says so instead of "Cancelled"', (tester) async {
+  testWidgets('a core that died says so instead of "Cancelled"', (
+    tester,
+  ) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-error-died');
     openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
@@ -347,9 +349,14 @@ void main() {
     await harness.events.close();
   });
 
-  testWidgets('no stored direction follows the Testing setting', (tester) async {
+  testWidgets('no stored direction follows the Testing setting', (
+    tester,
+  ) async {
     reportFlutterErrors();
-    final harness = await _boot(tester, channelName: 'test.speed-direction-both');
+    final harness = await _boot(
+      tester,
+      channelName: 'test.speed-direction-both',
+    );
     openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
     await tester.pumpAndSettle();
     await _startRun(tester);

@@ -11,22 +11,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/test_app.dart';
 
 Widget _actionsPage() => Scaffold(
-      title: 'Routing',
-      body: const SizedBox.expand(),
-      iconActions: [
-        IconButtonData(glyph: AppGlyphs.add, tooltip: 'New', onPressed: () {}),
-        IconButtonData(
-            glyph: AppGlyphs.refresh, tooltip: 'Refresh', onPressed: () {}),
-      ],
-    );
+  title: 'Routing',
+  body: const SizedBox.expand(),
+  iconActions: [
+    IconButtonData(glyph: AppGlyphs.add, tooltip: 'New', onPressed: () {}),
+    IconButtonData(
+      glyph: AppGlyphs.refresh,
+      tooltip: 'Refresh',
+      onPressed: () {},
+    ),
+  ],
+);
 
 /// A page's action exists once in its own slot. If a lifted overlay copy is
 /// also being painted over another page, the same tooltip appears twice.
-int _copies(WidgetTester tester, String tooltip) =>
-    find.byWidgetPredicate(
+int _copies(WidgetTester tester, String tooltip) => find
+    .byWidgetPredicate(
       (w) => w is AppBarActionButton && w.data.tooltip == tooltip,
       skipOffstage: false,
-    ).evaluate().length;
+    )
+    .evaluate()
+    .length;
 
 void main() {
   void sizePhone(WidgetTester tester) {
@@ -38,21 +43,30 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('an inactive tab paints no lifted action in the root overlay',
-      (tester) async {
+  testWidgets('an inactive tab paints no lifted action in the root overlay', (
+    tester,
+  ) async {
     sizePhone(tester);
-    await tester.pumpWidget(TestApp(
-      child: Stack(children: [
-        TickerMode(enabled: false, child: _actionsPage()),
-        const Scaffold(title: 'Tools', body: SizedBox.expand()),
-      ]),
-    ));
+    await tester.pumpWidget(
+      TestApp(
+        child: Stack(
+          children: [
+            TickerMode(enabled: false, child: _actionsPage()),
+            const Scaffold(title: 'Tools', body: SizedBox.expand()),
+          ],
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // The inactive tab's actions may exist in its own (offstage) slot, but
     // none of them may be painted through a root-overlay lift.
-    expect(_copies(tester, 'New'), lessThanOrEqualTo(1),
-        reason: 'an inactive tab must not paint a lifted copy over the active page');
+    expect(
+      _copies(tester, 'New'),
+      lessThanOrEqualTo(1),
+      reason:
+          'an inactive tab must not paint a lifted copy over the active page',
+    );
     expect(_copies(tester, 'Refresh'), lessThanOrEqualTo(1));
     expect(tester.takeException(), isNull);
   });
@@ -66,18 +80,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('switching tabs does not leave the old tab painted',
-      (tester) async {
+  testWidgets('switching tabs does not leave the old tab painted', (
+    tester,
+  ) async {
     sizePhone(tester);
     Widget tree(bool routingActive) => TestApp(
-          child: Stack(children: [
-            TickerMode(enabled: routingActive, child: _actionsPage()),
-            TickerMode(
-              enabled: !routingActive,
-              child: const Scaffold(title: 'Tools', body: SizedBox.expand()),
-            ),
-          ]),
-        );
+      child: Stack(
+        children: [
+          TickerMode(enabled: routingActive, child: _actionsPage()),
+          TickerMode(
+            enabled: !routingActive,
+            child: const Scaffold(title: 'Tools', body: SizedBox.expand()),
+          ),
+        ],
+      ),
+    );
     await tester.pumpWidget(tree(true));
     await tester.pumpAndSettle();
     expect(find.byTooltip('New'), findsOneWidget);

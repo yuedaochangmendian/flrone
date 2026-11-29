@@ -61,7 +61,9 @@ class WebDavResponse {
   String get text => utf8.decode(body, allowMalformed: true);
   String? get etag {
     final value = headers['etag'];
-    return value != null && value.isNotEmpty && !value.startsWith('W/') ? value : null;
+    return value != null && value.isNotEmpty && !value.startsWith('W/')
+        ? value
+        : null;
   }
 }
 
@@ -77,8 +79,11 @@ class WebDavClient {
     this.connectionTimeout = const Duration(seconds: 15),
     this.requestTimeout = const Duration(seconds: 60),
   }) : base = _parseUri(uri) {
-    final segments =
-        directory.trim().split('/').where((s) => s.isNotEmpty).toList();
+    final segments = directory
+        .trim()
+        .split('/')
+        .where((s) => s.isNotEmpty)
+        .toList();
     // Kotlin WebDavBackup.configured(): a blank path defaults to "Throne".
     _segments = List.unmodifiable(segments.isEmpty ? ['Throne'] : segments);
   }
@@ -98,7 +103,9 @@ class WebDavClient {
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment) {
-      throw const WebDavException('Enter a WebDAV HTTP or HTTPS directory address');
+      throw const WebDavException(
+        'Enter a WebDAV HTTP or HTTPS directory address',
+      );
     }
     return uri;
   }
@@ -109,15 +116,19 @@ class WebDavClient {
       ..._segments.take(depth),
       '',
     ];
-    return Uri(scheme: base.scheme, host: base.host, port: base.port, pathSegments: path);
+    return Uri(
+      scheme: base.scheme,
+      host: base.host,
+      port: base.port,
+      pathSegments: path,
+    );
   }
 
   /// The configured folder as a collection URL (trailing slash), matching
   /// Kotlin `WebDavBackup.directory`.
   Uri get directory => _collection(_segments.length);
 
-  Uri fileUrl(String name) =>
-      directory.resolve(Uri.encodeComponent(name));
+  Uri fileUrl(String name) => directory.resolve(Uri.encodeComponent(name));
 
   String get _authorization =>
       'Basic ${base64Encode(utf8.encode('$user:$password'))}';
@@ -127,7 +138,10 @@ class WebDavClient {
     ..idleTimeout = requestTimeout;
 
   Future<HttpClientRequest> _open(
-      String method, Uri url, HttpClient client) async {
+    String method,
+    Uri url,
+    HttpClient client,
+  ) async {
     final request = await client.openUrl(method, url).timeout(requestTimeout);
     // PROPFIND/MKCOL/PUT/DELETE must not turn into a GET on a 301/302.
     request.followRedirects = false;
@@ -171,7 +185,9 @@ class WebDavClient {
     } on TimeoutException {
       throw const WebDavException('The WebDAV server did not respond in time');
     } on HttpException {
-      throw const WebDavException('The WebDAV server returned an invalid response');
+      throw const WebDavException(
+        'The WebDAV server returned an invalid response',
+      );
     } finally {
       client.close(force: true);
     }
@@ -192,19 +208,26 @@ class WebDavClient {
       final response = await request.close().timeout(requestTimeout);
       if (response.statusCode == 404) {
         await response.drain<void>();
-        throw WebDavException('The remote backup file is missing', statusCode: 404);
+        throw WebDavException(
+          'The remote backup file is missing',
+          statusCode: 404,
+        );
       }
       _requireOk(response.statusCode, response.headers.value('location'));
       final declared = response.contentLength;
       if (declared > maxDownloadBytes) {
         await response.drain<void>();
-        throw WebDavException('The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)');
+        throw WebDavException(
+          'The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)',
+        );
       }
       final buffer = BytesBuilder(copy: false);
       await for (final chunk in response.timeout(requestTimeout)) {
         buffer.add(chunk);
         if (buffer.length > maxDownloadBytes) {
-          throw WebDavException('The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)');
+          throw WebDavException(
+            'The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)',
+          );
         }
       }
       return buffer.takeBytes();
@@ -241,7 +264,9 @@ class WebDavClient {
     try {
       final request = await _open(method, fileUrl(name), client);
       headers.forEach((key, value) => request.headers.set(key, value));
-      if (contentType != null) request.headers.contentType = ContentType.parse(contentType);
+      if (contentType != null) {
+        request.headers.contentType = ContentType.parse(contentType);
+      }
       if (body.isNotEmpty || method == 'PUT') {
         request.contentLength = body.length;
         request.add(body);
@@ -261,7 +286,9 @@ class WebDavClient {
     } on TimeoutException {
       throw const WebDavException('The WebDAV server did not respond in time');
     } on HttpException {
-      throw const WebDavException('The WebDAV server returned an invalid response');
+      throw const WebDavException(
+        'The WebDAV server returned an invalid response',
+      );
     } finally {
       client.close(force: true);
     }
@@ -275,7 +302,9 @@ class WebDavClient {
     try {
       final request = await _open('PROPFIND', directory, client);
       request.headers.set('Depth', '$depth');
-      request.headers.contentType = ContentType.parse('application/xml; charset=utf-8');
+      request.headers.contentType = ContentType.parse(
+        'application/xml; charset=utf-8',
+      );
       request.add(utf8.encode(_propfindBody));
       final response = await request.close().timeout(requestTimeout);
       final buffer = BytesBuilder(copy: false);
@@ -292,7 +321,9 @@ class WebDavClient {
     } on TimeoutException {
       throw const WebDavException('The WebDAV server did not respond in time');
     } on HttpException {
-      throw const WebDavException('The WebDAV server returned an invalid response');
+      throw const WebDavException(
+        'The WebDAV server returned an invalid response',
+      );
     } finally {
       client.close(force: true);
     }
@@ -337,19 +368,29 @@ class WebDavClient {
   static void _requireOk(int code, String? location) {
     if (code >= 200 && code < 300) return;
     if (code >= 300 && code <= 399) {
-      throw WebDavException('The WebDAV server redirected to $location',
-          statusCode: code);
+      throw WebDavException(
+        'The WebDAV server redirected to $location',
+        statusCode: code,
+      );
     }
     switch (code) {
       case 401:
-        throw const WebDavException('WebDAV authentication failed', statusCode: 401);
+        throw const WebDavException(
+          'WebDAV authentication failed',
+          statusCode: 401,
+        );
       case 403:
         throw const WebDavException('WebDAV access denied', statusCode: 403);
       case 404:
-        throw const WebDavException('The WebDAV folder was not found', statusCode: 404);
+        throw const WebDavException(
+          'The WebDAV folder was not found',
+          statusCode: 404,
+        );
       default:
-        throw WebDavException('The WebDAV server returned an error ($code)',
-            statusCode: code);
+        throw WebDavException(
+          'The WebDAV server returned an error ($code)',
+          statusCode: code,
+        );
     }
   }
 }
@@ -365,8 +406,12 @@ Future<bool> defaultWebDavCheck(WebDavAccount? account) async {
     final client = WebDavClient(
       uri: uri,
       user: account['user'] is String ? account['user'] as String : '',
-      password: account['password'] is String ? account['password'] as String : '',
-      directory: account['fileName'] is String ? account['fileName'] as String : '',
+      password: account['password'] is String
+          ? account['password'] as String
+          : '',
+      directory: account['fileName'] is String
+          ? account['fileName'] as String
+          : '',
     );
     return await client.check();
   } on WebDavException {

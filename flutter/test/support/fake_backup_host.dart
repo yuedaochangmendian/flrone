@@ -36,7 +36,8 @@ SettingsRestore settingsRestoreFromWire(Map<String, Object?> args) {
   return SettingsRestore(
     settings: args['hasSettings'] == true && rawSettings is Map
         ? <String, String>{
-            for (final entry in rawSettings.entries) '${entry.key}': '${entry.value}',
+            for (final entry in rawSettings.entries)
+              '${entry.key}': '${entry.value}',
           }
         : null,
     fromAndroid: args['fromAndroid'] == true,
@@ -47,12 +48,9 @@ SettingsRestore settingsRestoreFromWire(Map<String, Object?> args) {
 }
 
 class FakeBackupHost {
-  FakeBackupHost(
-    this.sqlite, {
-    String? containerRoot,
-    BackupSink? sink,
-  })  : containerRoot = containerRoot ?? Directory.systemTemp.path,
-        sink = sink ?? BackupSink();
+  FakeBackupHost(this.sqlite, {String? containerRoot, BackupSink? sink})
+    : containerRoot = containerRoot ?? Directory.systemTemp.path,
+      sink = sink ?? BackupSink();
 
   final Sqlite sqlite;
 
@@ -79,29 +77,39 @@ class FakeBackupHost {
     // is the only reliable one: `/tmp/../elsewhere/backup.db` would otherwise
     // pass the prefix check below.
     if (path.split(RegExp(r'[/\\]+')).contains('..')) {
-      throw StateError("backup.container path is outside the app's private storage: $path");
+      throw StateError(
+        "backup.container path is outside the app's private storage: $path",
+      );
     }
     final file = File(path).absolute;
     final segments = file.uri.pathSegments;
     final name = segments.last;
     if (name == 'sager_net.db' || name.startsWith('sager_net.db-')) {
-      throw StateError('backup.container must not open the live database: $path');
+      throw StateError(
+        'backup.container must not open the live database: $path',
+      );
     }
     for (final live in const ['databases', 'documents', 'routeprofiles']) {
       if (segments.contains(live)) {
-        throw StateError('backup.container must not open a live data directory: $path');
+        throw StateError(
+          'backup.container must not open a live data directory: $path',
+        );
       }
     }
     final root = Directory(containerRoot).absolute.path;
     if (!file.path.startsWith('$root${Platform.pathSeparator}')) {
-      throw StateError("backup.container path is outside the app's private storage: $path");
+      throw StateError(
+        "backup.container path is outside the app's private storage: $path",
+      );
     }
     return file.path;
   }
 
   Future<dynamic> handle(String method, [Object? rawArgs]) async {
     methods.add(method);
-    final args = (rawArgs is Map) ? Map<String, Object?>.from(rawArgs) : <String, Object?>{};
+    final args = (rawArgs is Map)
+        ? Map<String, Object?>.from(rawArgs)
+        : <String, Object?>{};
     switch (method) {
       case 'settings.snapshot':
         return <String, dynamic>{
@@ -132,8 +140,10 @@ class FakeBackupHost {
   Future<dynamic> _containerSql(Map<String, Object?> args) async {
     switch (args['op']) {
       case 'open':
-        final db = sqlite.openDatabase(confine(args['path']),
-            readOnly: args['write'] != true)!;
+        final db = sqlite.openDatabase(
+          confine(args['path']),
+          readOnly: args['write'] != true,
+        )!;
         final id = 'h${_seq++}';
         _handles[id] = db;
         return <String, dynamic>{'handle': id};
@@ -142,14 +152,20 @@ class FakeBackupHost {
         return null;
       case 'exec':
         return _handles[args['handle']]!.execute(
-            args['sql'] as String, (args['params'] as List?)?.cast<Object?>() ?? const <Object?>[]);
+          args['sql'] as String,
+          (args['params'] as List?)?.cast<Object?>() ?? const <Object?>[],
+        );
       case 'query':
         return _handles[args['handle']]!
-            .query(args['sql'] as String, (args['params'] as List?)?.cast<Object?>() ?? const <Object?>[])
+            .query(
+              args['sql'] as String,
+              (args['params'] as List?)?.cast<Object?>() ?? const <Object?>[],
+            )
             .map((r) => Map<String, Object?>.from(r))
             .toList();
       case 'writeBytes':
-        File(confine(args['path'])).writeAsBytesSync(base64Decode(args['bytes'] as String));
+        File(confine(args['path']))
+            .writeAsBytesSync(base64Decode(args['bytes'] as String));
         return null;
       case 'readBytes':
         return base64Encode(File(confine(args['path'])).readAsBytesSync());

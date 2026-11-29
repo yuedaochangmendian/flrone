@@ -83,7 +83,10 @@ class SubscriptionStateEvent {
   final int gid;
   final int state;
 
-  Map<String, dynamic> toWire() => <String, dynamic>{'gid': gid, 'state': state};
+  Map<String, dynamic> toWire() => <String, dynamic>{
+    'gid': gid,
+    'state': state,
+  };
 }
 
 /// Bridges a [SubscriptionQueue] into observable state and report streams.

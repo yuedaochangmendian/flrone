@@ -30,14 +30,11 @@ void main() {
 
     test('sorts newest first', () {
       final now = 1_700_000_000_000;
-      final kept = pruneSpeedTestRecords(
-        [
-          _record(now - 3000),
-          _record(now - 1000),
-          _record(now - 2000),
-        ],
-        now,
-      );
+      final kept = pruneSpeedTestRecords([
+        _record(now - 3000),
+        _record(now - 1000),
+        _record(now - 2000),
+      ], now);
 
       expect(kept.map((r) => r.time), [now - 1000, now - 2000, now - 3000]);
     });
@@ -97,24 +94,21 @@ void main() {
     });
 
     test('a kernel snapshot becomes a record', () {
-      final record = SpeedTestRecord.fromState(
-        {
-          'provider': 'apple',
-          'protocol': 'h1',
-          'download': 5.0e7,
-          'upload': 1.0e7,
-          'latency': 12.0,
-          'jitter': 1.5,
-          'rpm': 3200,
-          'bytes': 90000000,
-          'server': {'country': 'US', 'colo': 'LAX'},
-          'route': {
-            'chains': ['Proxy', 'Node A'],
-          },
-          'exitIp': '198.51.100.4',
+      final record = SpeedTestRecord.fromState({
+        'provider': 'apple',
+        'protocol': 'h1',
+        'download': 5.0e7,
+        'upload': 1.0e7,
+        'latency': 12.0,
+        'jitter': 1.5,
+        'rpm': 3200,
+        'bytes': 90000000,
+        'server': {'country': 'US', 'colo': 'LAX'},
+        'route': {
+          'chains': ['Proxy', 'Node A'],
         },
-        time: 1_700_000_000_000,
-      );
+        'exitIp': '198.51.100.4',
+      }, time: 1_700_000_000_000);
 
       expect(record.provider, 'apple');
       expect(record.download, 5.0e7);
@@ -125,10 +119,7 @@ void main() {
     });
 
     test('a failed run records its verdict and reads as failed', () {
-      final record = SpeedTestRecord.fromState(
-        {'error': 'blocked'},
-        time: 1,
-      );
+      final record = SpeedTestRecord.fromState({'error': 'blocked'}, time: 1);
 
       expect(record.failed, isTrue);
       expect(record.error, 'blocked');

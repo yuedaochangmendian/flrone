@@ -9,10 +9,7 @@ void main() {
   });
 
   test('a manifest prunes only the false capabilities', () {
-    final caps = BoxCapabilities.parse({
-      'connections': false,
-      'logs': true,
-    });
+    final caps = BoxCapabilities.parse({'connections': false, 'logs': true});
     expect(caps.known, isTrue);
     expect(caps.of('connections'), isFalse);
     expect(caps.of('logs'), isTrue);

@@ -96,7 +96,8 @@ class TurnProfiler {
     final mark = _driftMark;
     _driftMark = now;
     if (mark == null) return;
-    final driftMs = now.difference(mark).inMilliseconds - _driftPeriod.inMilliseconds;
+    final driftMs =
+        now.difference(mark).inMilliseconds - _driftPeriod.inMilliseconds;
     if (driftMs > _maxDriftMs) _maxDriftMs = driftMs.toDouble();
   }
 

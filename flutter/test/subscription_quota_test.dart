@@ -23,25 +23,56 @@ const _full = <String, dynamic>{
   'url': 'https://example.org/config.json', 'autoUpdate': true,
   'traffic': '12.3 GB / 100 GB', 'expiry': 'Until Nov 30, 2026',
   // FlClash-style raw card fields: used / total bytes and epoch seconds.
-  'trafficUsed': 13207024435, 'trafficTotal': 107374182400, 'expiryAt': 1795996800,
+  'trafficUsed': 13207024435,
+  'trafficTotal': 107374182400,
+  'expiryAt': 1795996800,
 };
 
-Future<void> _pumpCard(WidgetTester tester, Json profile,
-    {double width = 300, double textScale = 1, Locale locale = const Locale('en')}) async {
+Future<void> _pumpCard(
+  WidgetTester tester,
+  Json profile, {
+  double width = 300,
+  double textScale = 1,
+  Locale locale = const Locale('en'),
+}) async {
   if (textScale != 1) {
     tester.binding.platformDispatcher.textScaleFactorTestValue = textScale;
-    addTearDown(tester.binding.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
   }
-  await tester.pumpWidget(TestApp(child: Builder(builder: (context) =>
-    Localizations.override(context: context, locale: locale,
-      child: Align(alignment: Alignment.topLeft,
-        child: SizedBox(width: width, child: ConfigurationCard(profile: profile, selected: false,
-          updating: false, onPressed: null, menuItems: const [])))))));
+  await tester.pumpWidget(
+    TestApp(
+      child: Builder(
+        builder: (context) => Localizations.override(
+          context: context,
+          locale: locale,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: ConfigurationCard(
+                profile: profile,
+                selected: false,
+                updating: false,
+                onPressed: null,
+                menuItems: const [],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
   await tester.pump();
 }
 
-Future<void> _mountApp(WidgetTester tester, List<Json> profiles, {int selected = 1,
-    Future<dynamic> Function(MethodCall)? handler}) async {
+Future<void> _mountApp(
+  WidgetTester tester,
+  List<Json> profiles, {
+  int selected = 1,
+  Future<dynamic> Function(MethodCall)? handler,
+}) async {
   tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
   addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
   tester.view.physicalSize = const Size(360, 800);
@@ -50,11 +81,14 @@ Future<void> _mountApp(WidgetTester tester, List<Json> profiles, {int selected =
   addTearDown(tester.view.resetDevicePixelRatio);
   const channel = MethodChannel('test.profile-quota');
   final events = StreamController<dynamic>.broadcast();
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(channel, (call) async {
     if (call.method == 'ready') {
       return {
-        'version': 'test', 'coreVersion': 'test', 'profiles': profiles,
+        'version': 'test',
+        'coreVersion': 'test',
+        'profiles': profiles,
         'preferences': const {'locale': 'en'},
         'dashboard': {'status': 'Stopped', 'selectedProfileId': selected},
       };
@@ -62,14 +96,22 @@ Future<void> _mountApp(WidgetTester tester, List<Json> profiles, {int selected =
     return handler?.call(call);
   });
   // The dashboard's profile card reads its counts from the Dart document now.
-  final store = ConfigurationStore(path: '/doc/profiles.json', fs: MemoryConfigurationStoreFs());
-  await store.replaceAll(ProfilesDocument(
-    groups: const [ConfigurationRow(id: 1), ConfigurationRow(id: 2, displayOrder: 1)],
-    profiles: [
-      NodeRow(id: 10, type: 'vmess', gid: 1),
-      NodeRow(id: 11, type: 'vmess', gid: 1, userOrder: 1),
-    ],
-  ));
+  final store = ConfigurationStore(
+    path: '/doc/profiles.json',
+    fs: MemoryConfigurationStoreFs(),
+  );
+  await store.replaceAll(
+    ProfilesDocument(
+      groups: const [
+        ConfigurationRow(id: 1),
+        ConfigurationRow(id: 2, displayOrder: 1),
+      ],
+      profiles: [
+        NodeRow(id: 10, type: 'vmess', gid: 1),
+        NodeRow(id: 11, type: 'vmess', gid: 1, userOrder: 1),
+      ],
+    ),
+  );
   final box = BoxController(
     channel: channel,
     events: events.stream,
@@ -94,10 +136,13 @@ void main() {
   setUpAll(() async {
     final root = Platform.environment['FLUTTER_ROOT'];
     if (root == null) return;
-    final font = File('$root/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf');
+    final font = File(
+      '$root/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
+    );
     if (!font.existsSync()) return;
-    await (FontLoader('Roboto')
-          ..addFont(Future.value(ByteData.sublistView(await font.readAsBytes()))))
+    await (FontLoader('Roboto')..addFont(
+          Future.value(ByteData.sublistView(await font.readAsBytes())),
+        ))
         .load();
   });
 
@@ -110,21 +155,34 @@ void main() {
     expect(full.isEmpty, isFalse);
 
     expect(SubscriptionQuota.of(const {}).isEmpty, isTrue);
-    expect(SubscriptionQuota.of(const {'traffic': '', 'expiry': '  '}).isEmpty, isTrue);
+    expect(
+      SubscriptionQuota.of(const {'traffic': '', 'expiry': '  '}).isEmpty,
+      isTrue,
+    );
 
     // No quota reported: a provider that reports usage is unlimited; zero
     // usage has nothing to say.
-    expect(SubscriptionQuota.of(const {'trafficUsed': 13207024435}).traffic, 'Unlimited');
+    expect(
+      SubscriptionQuota.of(const {'trafficUsed': 13207024435}).traffic,
+      'Unlimited',
+    );
     expect(SubscriptionQuota.of(const {'trafficUsed': 0}).traffic, isNull);
-    expect(SubscriptionQuota.of(const {'trafficUsed': 0, 'trafficTotal': 0}).traffic, isNull);
+    expect(
+      SubscriptionQuota.of(const {'trafficUsed': 0, 'trafficTotal': 0}).traffic,
+      isNull,
+    );
     // A quota the provider gave keeps its full remainder visible at zero usage.
     expect(
-      SubscriptionQuota.of(const {'trafficUsed': 0, 'trafficTotal': 107374182400}).traffic,
+      SubscriptionQuota.of(const {
+        'trafficUsed': 0,
+        'trafficTotal': 107374182400,
+      }).traffic,
       '100 GB',
     );
     // Used over total clamps at zero rather than showing a negative figure.
     expect(
-      SubscriptionQuota.of(const {'trafficUsed': 200, 'trafficTotal': 100}).traffic,
+      SubscriptionQuota.of(const {'trafficUsed': 200, 'trafficTotal': 100})
+          .traffic,
       '0 B',
     );
 
@@ -133,22 +191,55 @@ void main() {
     expect(expired.expired, isTrue);
 
     // A remote subscription without a date is permanent; a local profile is not.
-    expect(SubscriptionQuota.of(const {'remote': true, 'trafficUsed': 100}).permanent, isTrue);
-    expect(SubscriptionQuota.of(const {'remote': false, 'trafficUsed': 100}).permanent, isFalse);
+    expect(
+      SubscriptionQuota.of(const {'remote': true, 'trafficUsed': 100})
+          .permanent,
+      isTrue,
+    );
+    expect(
+      SubscriptionQuota.of(const {'remote': false, 'trafficUsed': 100})
+          .permanent,
+      isFalse,
+    );
 
     // The legacy preformatted strings still parse for a host from before the
     // raw fields existed.
-    expect(SubscriptionQuota.of(const {'traffic': '12.3 GB'}).traffic, 'Unlimited');
-    expect(SubscriptionQuota.of(const {'traffic': '0 B / 100 GB'}).traffic, '100.0 GB');
-    expect(SubscriptionQuota.of(const {'expiry': 'Expired Jan 5, 2024'}).expired, isTrue);
-    expect(SubscriptionQuota.of(const {'expiry': 'Expired Jan 5, 2024'}).expires, 'Jan 5, 2024');
-    expect(SubscriptionQuota.of(const {'remote': true, 'traffic': '12.3 GB'}).permanent, isTrue);
-    expect(SubscriptionQuota.of(const {'remote': false, 'traffic': '12.3 GB'}).permanent, isFalse);
+    expect(
+      SubscriptionQuota.of(const {'traffic': '12.3 GB'}).traffic,
+      'Unlimited',
+    );
+    expect(
+      SubscriptionQuota.of(const {'traffic': '0 B / 100 GB'}).traffic,
+      '100.0 GB',
+    );
+    expect(
+      SubscriptionQuota.of(const {'expiry': 'Expired Jan 5, 2024'}).expired,
+      isTrue,
+    );
+    expect(
+      SubscriptionQuota.of(const {'expiry': 'Expired Jan 5, 2024'}).expires,
+      'Jan 5, 2024',
+    );
+    expect(
+      SubscriptionQuota.of(const {'remote': true, 'traffic': '12.3 GB'})
+          .permanent,
+      isTrue,
+    );
+    expect(
+      SubscriptionQuota.of(const {'remote': false, 'traffic': '12.3 GB'})
+          .permanent,
+      isFalse,
+    );
     // The host formats with the device locale; a comma decimal still parses.
-    expect(SubscriptionQuota.of(const {'traffic': '12,3 GB / 100 GB'}).traffic, '87.7 GB');
+    expect(
+      SubscriptionQuota.of(const {'traffic': '12,3 GB / 100 GB'}).traffic,
+      '87.7 GB',
+    );
   });
 
-  testWidgets('the card shows used / total and the expiry chip', (tester) async {
+  testWidgets('the card shows used / total and the expiry chip', (
+    tester,
+  ) async {
     await _pumpCard(tester, _full);
     expect(find.text('12.3GB / 100GB'), findsOneWidget);
     expect(find.text('2026-11-30'), findsOneWidget);
@@ -164,17 +255,27 @@ void main() {
   });
 
   testWidgets('a local profile falls back to Remote / Local', (tester) async {
-    await _pumpCard(tester, const {'id': 2, 'name': 'Local B', 'remote': false});
+    await _pumpCard(tester, const {
+      'id': 2,
+      'name': 'Local B',
+      'remote': false,
+    });
     expect(find.text('Local'), findsOneWidget);
     expect(find.byType(ExpireChip), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('zero usage and unlimited quotas keep the FlClash fallback', (tester) async {
+  testWidgets('zero usage and unlimited quotas keep the FlClash fallback', (
+    tester,
+  ) async {
     await _pumpCard(tester, {..._full, 'trafficUsed': 0, 'trafficTotal': 0});
     expect(find.text('Remote'), findsOneWidget);
 
-    await _pumpCard(tester, {..._full, 'trafficUsed': 0, 'trafficTotal': 107374182400});
+    await _pumpCard(tester, {
+      ..._full,
+      'trafficUsed': 0,
+      'trafficTotal': 107374182400,
+    });
     expect(find.text('0B / 100GB'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -186,31 +287,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the expiry chip measures the title instead of using a fixed cutoff', (tester) async {
-    // A short title leaves room for the chip even in a narrow card.
-    await _pumpCard(tester, {..._full, 'name': 'A'}, width: 240);
-    expect(find.byType(ExpireChip), findsOneWidget);
+  testWidgets(
+    'the expiry chip measures the title instead of using a fixed cutoff',
+    (tester) async {
+      // A short title leaves room for the chip even in a narrow card.
+      await _pumpCard(tester, {..._full, 'name': 'A'}, width: 240);
+      expect(find.byType(ExpireChip), findsOneWidget);
 
-    // A title that would be squeezed below half the row gives way first.
-    await _pumpCard(
-      tester,
-      {..._full, 'name': 'A very long subscription name that needs the whole row'},
-      width: 240,
-    );
-    expect(find.byType(ExpireChip), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      // A title that would be squeezed below half the row gives way first.
+      await _pumpCard(tester, {
+        ..._full,
+        'name': 'A very long subscription name that needs the whole row',
+      }, width: 240);
+      expect(find.byType(ExpireChip), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('the card subtitle and expiry chip are localized', (tester) async {
+  testWidgets('the card subtitle and expiry chip are localized', (
+    tester,
+  ) async {
     await _pumpCard(tester, _full, locale: const Locale('zh'));
     expect(find.text('12.3GB / 100GB'), findsOneWidget);
     expect(find.text('2026-11-30'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the details page labels the quota and the expiry', (tester) async {
+  testWidgets('the details page labels the quota and the expiry', (
+    tester,
+  ) async {
     await _mountApp(tester, [_full]);
-    openForm(tester.element(find.byType(HomePage)), const ConfigurationDetailsPage(profile: _full));
+    openForm(
+      tester.element(find.byType(HomePage)),
+      const ConfigurationDetailsPage(profile: _full),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Remaining'), findsOneWidget);
     expect(find.text('87.7 GB'), findsOneWidget);
@@ -219,10 +329,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the details page leaves both rows out without the wire fields', (tester) async {
-    const local = <String, dynamic>{'id': 2, 'name': 'Local B', 'remote': false};
+  testWidgets('the details page leaves both rows out without the wire fields', (
+    tester,
+  ) async {
+    const local = <String, dynamic>{
+      'id': 2,
+      'name': 'Local B',
+      'remote': false,
+    };
     await _mountApp(tester, [local], selected: 2);
-    openForm(tester.element(find.byType(HomePage)), const ConfigurationDetailsPage(profile: local));
+    openForm(
+      tester.element(find.byType(HomePage)),
+      const ConfigurationDetailsPage(profile: local),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Remaining'), findsNothing);
     expect(find.text('Expires'), findsNothing);
@@ -230,25 +349,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a change made while a save is in flight is saved afterwards', (tester) async {
+  testWidgets('a change made while a save is in flight is saved afterwards', (
+    tester,
+  ) async {
     final saves = <Json>[];
     final firstSave = Completer<void>();
-    await _mountApp(tester, [_full], handler: (call) async {
-      if (call.method == 'profiles.platform' &&
-          json(call.arguments)['op'] == 'save') {
-        final payload = json(json(call.arguments)['payload']);
-        saves.add(payload);
-        if (saves.length == 1) await firstSave.future;
-        return 1;
-      }
-      return null;
-    });
-    openForm(tester.element(find.byType(HomePage)), const ConfigurationDetailsPage(profile: _full));
+    await _mountApp(
+      tester,
+      [_full],
+      handler: (call) async {
+        if (call.method == 'profiles.platform' &&
+            json(call.arguments)['op'] == 'save') {
+          final payload = json(json(call.arguments)['payload']);
+          saves.add(payload);
+          if (saves.length == 1) await firstSave.future;
+          return 1;
+        }
+        return null;
+      },
+    );
+    openForm(
+      tester.element(find.byType(HomePage)),
+      const ConfigurationDetailsPage(profile: _full),
+    );
     await tester.pumpAndSettle();
 
-    final field = tester.widget<FormRowTextField>(find.byWidgetPredicate(
-      (widget) => widget is FormRowTextField && widget.controller?.text == 'Remote A',
-    ));
+    final field = tester.widget<FormRowTextField>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is FormRowTextField && widget.controller?.text == 'Remote A',
+      ),
+    );
     void type(String value) {
       field.controller!.text = value;
       field.onChanged!(value);

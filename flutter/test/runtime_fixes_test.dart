@@ -31,19 +31,19 @@ void main() {
     tester,
   ) async {
     Widget toggle(bool enabled) => TestApp(
-          child: Material(
-            type: MaterialType.transparency,
-            child: Center(
-              child: StartToggle(
-                size: 88,
-                enabled: enabled,
-                running: false,
-                suspended: false,
-                onTap: () {},
-              ),
-            ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Center(
+          child: StartToggle(
+            size: 88,
+            enabled: enabled,
+            running: false,
+            suspended: false,
+            onTap: () {},
           ),
-        );
+        ),
+      ),
+    );
 
     await tester.pumpWidget(toggle(false));
     await tester.pumpAndSettle();
@@ -124,14 +124,17 @@ void main() {
     const channel = MethodChannel('test.stale-groups');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async => call.method == 'ready'
-        ? {
-            'version': 'test',
-            'coreVersion': 'test',
-            'preferences': {'locale': 'en'},
-            'dashboard': {'status': 'Started', 'selectedProfileId': 2},
-          }
-        : null);
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'ready'
+          ? {
+              'version': 'test',
+              'coreVersion': 'test',
+              'preferences': {'locale': 'en'},
+              'dashboard': {'status': 'Started', 'selectedProfileId': 2},
+            }
+          : null,
+    );
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final box = BoxController(channel: channel, events: events.stream);
     await tester.pumpWidget(BoxApp(controller: box));
@@ -241,10 +244,7 @@ void main() {
     await tester.pumpAndSettle();
     final selects = selectionCalls(channelCalls).toList();
     expect(selects, isNotEmpty, reason: 'remembered node must be replayed');
-    expect(dutyPayload(selects.last), {
-      'profileId': 11,
-      'groupId': 1,
-    });
+    expect(dutyPayload(selects.last), {'profileId': 11, 'groupId': 1});
     // A second frame on the same configuration must not reload again.
     final before = selects.length;
     await tester.pump();

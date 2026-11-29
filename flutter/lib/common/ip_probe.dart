@@ -6,7 +6,8 @@ class IpProbeResponse {
 
 class IpProbeCancelled implements Exception {
   const IpProbeCancelled();
-  @override String toString() => 'IP probe cancelled';
+  @override
+  String toString() => 'IP probe cancelled';
 }
 
 abstract interface class IpProbeTransport {

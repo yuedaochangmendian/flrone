@@ -5,7 +5,9 @@ import '../ui/json/relaxations.dart';
 import '../widgets.dart';
 import '../components/code_editor.dart';
 import '../components/form.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// The raw JSON editor of one node: the canonical sing-box document, checked against the schema
@@ -15,7 +17,8 @@ import '../providers/box_providers.dart';
 class NodeJsonPage extends ConsumerStatefulWidget {
   const NodeJsonPage({super.key, required this.id});
   final int id;
-  @override ConsumerState<NodeJsonPage> createState() => _NodeJsonPageState();
+  @override
+  ConsumerState<NodeJsonPage> createState() => _NodeJsonPageState();
 }
 
 /// Whether a save refusal is the "a field this build does not model" kind the
@@ -40,10 +43,12 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
   // The name is a first-class part of the edit: a name-only change is dirty
   // too (the save button, the leave guard and the title dot all read this),
   // instead of being silently dropped as before.
-  bool get _dirty => _original != null &&
+  bool get _dirty =>
+      _original != null &&
       (_text.text != _original || _name.text.trim() != _nameOriginal);
 
-  @override void initState() {
+  @override
+  void initState() {
     super.initState();
     _text.addListener(_changed);
     _name.addListener(_nameEdited);
@@ -52,7 +57,8 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
 
   void _nameEdited() => setState(() {});
 
-  @override void dispose() {
+  @override
+  void dispose() {
     _validateDebounce?.cancel();
     _text.removeListener(_changed);
     _name.removeListener(_nameEdited);
@@ -66,11 +72,20 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
     // _loading starts true and only the load itself clears it, so guarding on it here made the first
     // load return before doing anything and the editor stayed an empty sheet.
     if (_saving) return;
-    if (confirmDiscard && _dirty && !await confirm(context, 'Discard changes?', action: 'Discard')) return;
+    if (confirmDiscard &&
+        _dirty &&
+        !await confirm(context, 'Discard changes?', action: 'Discard')) {
+      return;
+    }
     if (!mounted) return;
-    setState(() { _loadError = null; _loading = true; });
+    setState(() {
+      _loadError = null;
+      _loading = true;
+    });
     try {
-      final data = json(await ref.read(boxControllerProvider).nodeConfig(widget.id));
+      final data = json(
+        await ref.read(boxControllerProvider).nodeConfig(widget.id),
+      );
       if (!mounted) return;
       _name.text = data['name']?.toString() ?? '';
       _nameOriginal = _name.text.trim();
@@ -82,13 +97,18 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
         final type = _documentType(content);
         final relaxations = ProfileJsonTables.relaxations(type);
         final roots = ProfileJsonTables.schemaRoots(
-          endpoint: data['endpoint'] == true);
+          endpoint: data['endpoint'] == true,
+        );
         final validator = SchemaStore.validator(document, roots);
         if (validator != null) {
           relaxations.applyTo(validator);
           issues = validator.validate(JsonTree.parse(content).root!);
         }
-        completion = SchemaCompletion(document, roots, typeAliases: relaxations.typeAliases);
+        completion = SchemaCompletion(
+          document,
+          roots,
+          typeAliases: relaxations.typeAliases,
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -99,7 +119,12 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
         _loading = false;
       });
     } catch (error) {
-      if (mounted) setState(() { _loadError = BoxController.describe(error); _loading = false; });
+      if (mounted) {
+        setState(() {
+          _loadError = BoxController.describe(error);
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -123,14 +148,21 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
     final documentSchema = _completion;
     final parsed = JsonTree.parse(_text.text);
     if (parsed.root == null) {
-      setState(() => _text.issues = [JsonIssue(Severity.error, parsed.error, '', parsed.errorSpan)]);
+      setState(
+        () => _text.issues = [
+          JsonIssue(Severity.error, parsed.error, '', parsed.errorSpan),
+        ],
+      );
       return;
     }
     if (documentSchema == null) {
       setState(() => _text.issues = const []);
       return;
     }
-    final validator = SchemaStore.validator(documentSchema.doc, documentSchema.roots);
+    final validator = SchemaStore.validator(
+      documentSchema.doc,
+      documentSchema.roots,
+    );
     if (validator == null) {
       setState(() => _text.issues = const []);
       return;
@@ -165,8 +197,12 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
     final box = ref.read(boxControllerProvider);
     setState(() => _saving = true);
     try {
-      await box.nodeUpdate(widget.id, _name.text.trim(), _text.text,
-          stripUnsupported: stripUnsupported);
+      await box.nodeUpdate(
+        widget.id,
+        _name.text.trim(),
+        _text.text,
+        stripUnsupported: stripUnsupported,
+      );
       if (!mounted) return;
       // The host stores the canonical document; show those bytes so the page
       // does not keep claiming a dirty/old form after a successful save.
@@ -189,8 +225,11 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
       // (a bad value, an unknown type) keeps the plain error.
       if (!stripUnsupported && isUnsupportedStoredRefusal(message)) {
         setState(() => _saving = false);
-        final confirmed = await confirm(context, 'Remove unsupported fields and save?',
-            action: 'Remove and save');
+        final confirmed = await confirm(
+          context,
+          'Remove unsupported fields and save?',
+          action: 'Remove and save',
+        );
         if (!mounted) return;
         if (confirmed) {
           await _save(stripUnsupported: true);
@@ -199,40 +238,86 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
         setState(() => _error = message);
         return;
       }
-      setState(() { _saving = false; _error = message; });
+      setState(() {
+        _saving = false;
+        _error = message;
+      });
     }
   }
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
-      title: _name.text.isEmpty ? context.tr('Edit') : _name.text.toString() + (_dirty ? ' •' : ''),
+      title: _name.text.isEmpty
+          ? context.tr('Edit')
+          : _name.text.toString() + (_dirty ? ' •' : ''),
       isLoading: _loading,
-      confirmationAction: IconButtonData(glyph: AppGlyphs.check, tooltip: context.tr('Save'),
-        onPressed: _saving || _loading || !_dirty ? null : _save),
+      confirmationAction: IconButtonData(
+        glyph: AppGlyphs.check,
+        tooltip: context.tr('Save'),
+        onPressed: _saving || _loading || !_dirty ? null : _save,
+      ),
       iconActions: [
-        IconButtonData(glyph: AppGlyphs.refresh, tooltip: context.tr('Reload'),
-          onPressed: _saving || _loading ? null : () => _load(confirmDiscard: true)),
-        IconButtonData(glyph: AppGlyphs.code, tooltip: context.tr('Format'),
-          onPressed: _saving || _loading ? null : _format),
+        IconButtonData(
+          glyph: AppGlyphs.refresh,
+          tooltip: context.tr('Reload'),
+          onPressed: _saving || _loading
+              ? null
+              : () => _load(confirmDiscard: true),
+        ),
+        IconButtonData(
+          glyph: AppGlyphs.code,
+          tooltip: context.tr('Format'),
+          onPressed: _saving || _loading ? null : _format,
+        ),
       ],
-      body: _loading ? const SizedBox.shrink() : _loadError != null
+      body: _loading
+          ? const SizedBox.shrink()
+          : _loadError != null
           ? ErrorState(_loadError!, retry: _load)
-          : BoxEditGuard(dirty: _dirty, busy: _saving, child: Padding(
-              padding: EdgeInsets.only(top: context.appBarInset),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (_error != null) Container(
-                  width: double.infinity, padding: const EdgeInsets.all(12),
-                  color: context.colorScheme.errorContainer,
-                  child: SelectableText(_error!, style: TextStyle(color: context.colorScheme.onErrorContainer))),
-                Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: FormRow(
-                  title: context.tr('Name'),
-                  trailing: FormRowTextField(controller: _name))),
-                JsonIssuesStrip(issues: _text.issues, text: _text.text, controller: _text),
-                Expanded(child: CodeEditor(
-                  controller: _text, undoController: _undo,
-                  completion: _completion)),
-              ]),
-            )),
+          : BoxEditGuard(
+              dirty: _dirty,
+              busy: _saving,
+              child: Padding(
+                padding: EdgeInsets.only(top: context.appBarInset),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_error != null)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        color: context.colorScheme.errorContainer,
+                        child: SelectableText(
+                          _error!,
+                          style: TextStyle(
+                            color: context.colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: FormRow(
+                        title: context.tr('Name'),
+                        trailing: FormRowTextField(controller: _name),
+                      ),
+                    ),
+                    JsonIssuesStrip(
+                      issues: _text.issues,
+                      text: _text.text,
+                      controller: _text,
+                    ),
+                    Expanded(
+                      child: CodeEditor(
+                        controller: _text,
+                        undoController: _undo,
+                        completion: _completion,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

@@ -328,6 +328,16 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --fatal-infos
+      - name: Check Dart formatting
+        if: ${{ needs.changes.outputs.code == 'true' }}
+        working-directory: flutter
+        # lib/ui is the vendored prism_ui layer and keeps its upstream shape;
+        # naming its directories explicitly is the exclusion (dart format has no
+        # exclude flag). --set-exit-if-changed makes a formatted-only diff fail.
+        run: |
+          dart format --output=none --set-exit-if-changed \
+            lib/*.dart lib/common lib/components lib/core lib/data \
+            lib/pages lib/providers lib/services test
       - name: Test
         if: ${{ needs.changes.outputs.code == 'true' }}
         working-directory: flutter

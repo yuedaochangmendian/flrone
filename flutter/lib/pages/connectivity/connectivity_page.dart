@@ -4,7 +4,7 @@ import '../../providers/box_providers.dart';
 import '../../widgets.dart';
 import 'connectivity_avatar.dart';
 import 'connectivity_settings_page.dart';
-import 'connectivity_store.dart';
+import '../../services/connectivity_store.dart';
 
 /// The Bettbox-style connectivity page: a summary, category chips and the
 /// services grouped by whether the current exit can reach them.
@@ -16,7 +16,8 @@ import 'connectivity_store.dart';
 /// second writer.
 class ConnectivityPage extends ConsumerStatefulWidget {
   const ConnectivityPage({super.key});
-  @override ConsumerState<ConnectivityPage> createState() => _ConnectivityPageState();
+  @override
+  ConsumerState<ConnectivityPage> createState() => _ConnectivityPageState();
 }
 
 class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
@@ -33,7 +34,9 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
     // mutators. This is a write through the store, never a write to Riverpod.
     final store = ref.read(connectivityStoreProvider);
     store.setIncludeMoreStreaming(prefs['connectivityMoreStreaming'] == true);
-    final saved = (prefs['connectivityCategories'] as List?)?.whereType<String>().toSet();
+    final saved = (prefs['connectivityCategories'] as List?)
+        ?.whereType<String>()
+        .toSet();
     if (saved != null && saved.isNotEmpty) {
       store.setCategories({
         for (final category in ConnectivityCategory.values)
@@ -58,13 +61,23 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
     );
   }
 
-  Widget _buildPage(BuildContext context, ConnectivityStore store, bool proxyOnly) {
+  Widget _buildPage(
+    BuildContext context,
+    ConnectivityStore store,
+    bool proxyOnly,
+  ) {
     final isChinese = Localizations.localeOf(context).languageCode == 'zh';
     final services = connectivityServices
         .where((service) => store.categories.contains(service.category))
-        .where((service) =>
-            store.includeMoreStreaming || !connectivityMoreStreaming.contains(service.id))
-        .where((service) => isChinese || service.category != ConnectivityCategory.china)
+        .where(
+          (service) =>
+              store.includeMoreStreaming ||
+              !connectivityMoreStreaming.contains(service.id),
+        )
+        .where(
+          (service) =>
+              isChinese || service.category != ConnectivityCategory.china,
+        )
         .where((service) => _category == null || service.category == _category)
         .toList();
     ConnectivityResult resultOf(ConnectivityService service) =>
@@ -72,22 +85,21 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
     // Bettbox's buckets exactly: unlocked; blocked + failed; everything else
     // (limited, flagged, testing, unknown).
     final completed = services
-        .where((service) => resultOf(service).status == ConnectivityStatus.completed)
+        .where(
+          (service) => resultOf(service).status == ConnectivityStatus.completed,
+        )
         .toList();
-    final blocked = services
-        .where((service) {
-          final status = resultOf(service).status;
-          return status == ConnectivityStatus.blocked || status == ConnectivityStatus.failed;
-        })
-        .toList();
-    final other = services
-        .where((service) {
-          final status = resultOf(service).status;
-          return status != ConnectivityStatus.completed &&
-              status != ConnectivityStatus.blocked &&
-              status != ConnectivityStatus.failed;
-        })
-        .toList();
+    final blocked = services.where((service) {
+      final status = resultOf(service).status;
+      return status == ConnectivityStatus.blocked ||
+          status == ConnectivityStatus.failed;
+    }).toList();
+    final other = services.where((service) {
+      final status = resultOf(service).status;
+      return status != ConnectivityStatus.completed &&
+          status != ConnectivityStatus.blocked &&
+          status != ConnectivityStatus.failed;
+    }).toList();
     final streamingGroup = _category == ConnectivityCategory.streaming;
     return BoxPage(
       title: 'Connectivity test',
@@ -98,14 +110,17 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
           // A full page like every other settings screen, not the sheet
           // transition openPage uses: the sheet's floating back button did not
           // match the parent page's bar.
-          onPressed: () => BaseNavigator.push(context, const ConnectivitySettingsPage()),
+          onPressed: () =>
+              BaseNavigator.push(context, const ConnectivitySettingsPage()),
         ),
         IconButtonData(
           glyph: AppGlyphs.refresh,
           tooltip: context.tr('Refresh'),
           onPressed: store.running
               ? null
-              : () => store.runAll(ids: services.map((service) => service.id).toList()),
+              : () => store.runAll(
+                  ids: services.map((service) => service.id).toList(),
+                ),
         ),
       ],
       children: [
@@ -133,11 +148,14 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(spacing: 8, children: [
-              _categoryChip(null, context.tr('All')),
-              for (final category in ConnectivityCategory.values)
-                _categoryChip(category, context.tr(_categoryLabel(category))),
-            ]),
+            child: Row(
+              spacing: 8,
+              children: [
+                _categoryChip(null, context.tr('All')),
+                for (final category in ConnectivityCategory.values)
+                  _categoryChip(category, context.tr(_categoryLabel(category))),
+              ],
+            ),
           ),
         ),
         if (services.isEmpty)
@@ -152,11 +170,21 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
               resultOf,
             ),
           if (blocked.isNotEmpty)
-            _group(context.tr('Not unlocked'), AppGlyphs.close, context.colorScheme.error,
-              blocked, resultOf),
+            _group(
+              context.tr('Not unlocked'),
+              AppGlyphs.close,
+              context.colorScheme.error,
+              blocked,
+              resultOf,
+            ),
           if (other.isNotEmpty)
-            _group(context.tr('Other'), AppGlyphs.info, context.colorScheme.warning,
-              other, resultOf),
+            _group(
+              context.tr('Other'),
+              AppGlyphs.info,
+              context.colorScheme.warning,
+              other,
+              resultOf,
+            ),
         ],
       ],
     );
@@ -183,14 +211,18 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 10, bottom: 4),
-          child: Row(children: [
-            GlyphIcon(glyph, size: 16, color: accent),
-            const SizedBox(width: 6),
-            Text(
-              '$title ($count)',
-              style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(color: accent),
-            ),
-          ]),
+          child: Row(
+            children: [
+              GlyphIcon(glyph, size: 16, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                '$title ($count)',
+                style: AppTextStyle.subheadline
+                    .of(context, emphasized: true)
+                    .copyWith(color: accent),
+              ),
+            ],
+          ),
         ),
         for (final service in services)
           _ServiceRow(service: service, result: resultOf(service)),
@@ -199,15 +231,16 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
     );
   }
 
-  static String _categoryLabel(ConnectivityCategory category) => switch (category) {
-    ConnectivityCategory.ai => 'AI',
-    ConnectivityCategory.streaming => 'Streaming',
-    ConnectivityCategory.china => 'China direct',
-    ConnectivityCategory.social => 'Social',
-    ConnectivityCategory.developer => 'Developer',
-    ConnectivityCategory.gaming => 'Gaming',
-    ConnectivityCategory.crypto => 'Crypto',
-  };
+  static String _categoryLabel(ConnectivityCategory category) =>
+      switch (category) {
+        ConnectivityCategory.ai => 'AI',
+        ConnectivityCategory.streaming => 'Streaming',
+        ConnectivityCategory.china => 'China direct',
+        ConnectivityCategory.social => 'Social',
+        ConnectivityCategory.developer => 'Developer',
+        ConnectivityCategory.gaming => 'Gaming',
+        ConnectivityCategory.crypto => 'Crypto',
+      };
 }
 
 class _SummaryPanel extends StatelessWidget {
@@ -225,43 +258,77 @@ class _SummaryPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final light = Theme.of(context).brightness == Brightness.light;
-    final line = context.colorScheme.outlineVariant.withValues(alpha: light ? 0.45 : 0.25);
+    final line = context.colorScheme.outlineVariant.withValues(
+      alpha: light ? 0.45 : 0.25,
+    );
     return Container(
       margin: const EdgeInsets.only(top: 12, bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: light ? context.colorScheme.surfaceContainerLowest : context.colorScheme.surfaceContainerHigh,
+        color: light
+            ? context.colorScheme.surfaceContainerLowest
+            : context.colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(AppCorner.lg),
         border: Border.all(color: line),
       ),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-        Expanded(child: _stat(
-          context,
-          context.tr(streamingGroup ? 'Unlocked' : 'Completed'),
-          completed,
-          context.colorScheme.success,
-        )),
-        Container(width: 1, height: 24, color: line),
-        Expanded(child: _stat(context, context.tr('Not unlocked'), blocked, context.colorScheme.error)),
-        Container(width: 1, height: 24, color: line),
-        Expanded(child: _stat(context, context.tr('Other'), other, context.colorScheme.warning)),
-      ]),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          Expanded(
+            child: _stat(
+              context,
+              context.tr(streamingGroup ? 'Unlocked' : 'Completed'),
+              completed,
+              context.colorScheme.success,
+            ),
+          ),
+          Container(width: 1, height: 24, color: line),
+          Expanded(
+            child: _stat(
+              context,
+              context.tr('Not unlocked'),
+              blocked,
+              context.colorScheme.error,
+            ),
+          ),
+          Container(width: 1, height: 24, color: line),
+          Expanded(
+            child: _stat(
+              context,
+              context.tr('Other'),
+              other,
+              context.colorScheme.warning,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _stat(BuildContext context, String label, int value, Color color) => Column(children: [
-    Text(
-      '$value',
-      style: AppTextStyle.title3.of(context).copyWith(
-        color: color,
-        fontWeight: FontWeight.w700,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
-    ),
-    const SizedBox(height: 2),
-    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-      style: AppTextStyle.caption2.of(context).copyWith(color: context.colorScheme.onSurfaceVariant)),
-  ]);
+  Widget _stat(BuildContext context, String label, int value, Color color) =>
+      Column(
+        children: [
+          Text(
+            '$value',
+            style: AppTextStyle.title3
+                .of(context)
+                .copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: context.colorScheme.onSurfaceVariant),
+          ),
+        ],
+      );
 }
 
 class _ServiceRow extends ConsumerWidget {
@@ -275,7 +342,12 @@ class _ServiceRow extends ConsumerWidget {
     final latency = result.latencyMs > 0 ? '${result.latencyMs}ms' : '';
     final flag = connectivityFlag(result.region);
     final detail = [
-      if (testing) context.tr('Testing…') else if (latency.isNotEmpty) latency else result.error,
+      if (testing)
+        context.tr('Testing…')
+      else if (latency.isNotEmpty)
+        latency
+      else
+        result.error,
     ].where((part) => part.isNotEmpty).join(' · ');
     final light = Theme.of(context).brightness == Brightness.light;
     return Padding(
@@ -283,65 +355,87 @@ class _ServiceRow extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: light ? context.colorScheme.surfaceContainerLowest : context.colorScheme.surfaceContainerHigh,
+          color: light
+              ? context.colorScheme.surfaceContainerLowest
+              : context.colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(AppCorner.md),
         ),
-        child: Row(children: [
-          Container(
-            width: 36,
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: light ? context.colorScheme.surfaceContainer : context.colorScheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
-            ),
-            child: ConnectivityAvatar(service: service, size: 25),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                service.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.callout.of(context, emphasized: true),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: light
+                    ? context.colorScheme.surfaceContainer
+                    : context.colorScheme.surfaceContainerHighest,
+                shape: BoxShape.circle,
               ),
-              if (flag.isNotEmpty || detail.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Row(children: [
-                  if (flag.isNotEmpty) ...[
-                    Text(flag, style: const TextStyle(fontSize: 11)),
-                    const SizedBox(width: 4),
-                  ],
-                  Flexible(
-                    child: Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.caption2
-                          .of(context)
-                          .copyWith(color: context.colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                ]),
-              ],
-            ]),
-          ),
-          _StatusBadge(status: result.status),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: IconButton(
-              tooltip: context.tr('Retry'),
-              padding: EdgeInsets.zero,
-              icon: testing
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const GlyphIcon(AppGlyphs.refresh, size: 18),
-              onPressed: testing ? null : () => ref.read(connectivityStoreProvider).runOne(service.id),
+              child: ConnectivityAvatar(service: service, size: 25),
             ),
-          ),
-        ]),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    service.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.callout.of(context, emphasized: true),
+                  ),
+                  if (flag.isNotEmpty || detail.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        if (flag.isNotEmpty) ...[
+                          Text(flag, style: const TextStyle(fontSize: 11)),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.caption2
+                                .of(context)
+                                .copyWith(
+                                  color: context.colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            _StatusBadge(status: result.status),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 32,
+              height: 32,
+              child: IconButton(
+                tooltip: context.tr('Retry'),
+                padding: EdgeInsets.zero,
+                icon: testing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const GlyphIcon(AppGlyphs.refresh, size: 18),
+                onPressed: testing
+                    ? null
+                    : () => ref
+                          .read(connectivityStoreProvider)
+                          .runOne(service.id),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -354,7 +448,10 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
-      ConnectivityStatus.completed => ('Completed', context.colorScheme.success),
+      ConnectivityStatus.completed => (
+        'Completed',
+        context.colorScheme.success,
+      ),
       ConnectivityStatus.limited => ('Limited', context.colorScheme.warning),
       ConnectivityStatus.flagged => ('Flagged', context.colorScheme.warning),
       ConnectivityStatus.blocked => ('Not unlocked', context.colorScheme.error),
@@ -368,14 +465,23 @@ class _StatusBadge extends StatelessWidget {
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppCorner.sm),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 4),
-        Text(
-          context.tr(label),
-          style: AppTextStyle.caption2.of(context).copyWith(color: color, fontWeight: FontWeight.w700),
-        ),
-      ]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            context.tr(label),
+            style: AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: color, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
     );
   }
 }

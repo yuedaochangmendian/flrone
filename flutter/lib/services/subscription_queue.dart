@@ -78,6 +78,7 @@ abstract class SubscriptionQueueListener {
   void onState(int gid, int state) {}
   void onReport(int gid, String title, String text, bool popup) {}
   void onError(int gid, String message) {}
+
   /// A refresh re-pointed a route reference the running config was built from.
   void onReloadNeeded(int gid) {}
 }
@@ -107,8 +108,10 @@ class SubscriptionQueue {
 
   final Queue<SubscriptionJob> _queue = Queue<SubscriptionJob>();
   final Set<int> _pending = <int>{};
-  final List<SubscriptionQueueListener> _listeners = <SubscriptionQueueListener>[];
-  final List<GroupChangedListener> _groupChangedListeners = <GroupChangedListener>[];
+  final List<SubscriptionQueueListener> _listeners =
+      <SubscriptionQueueListener>[];
+  final List<GroupChangedListener> _groupChangedListeners =
+      <GroupChangedListener>[];
   final List<Completer<void>> _idleWaiters = <Completer<void>>[];
 
   int _pendingBatch = 0;
@@ -192,7 +195,9 @@ class SubscriptionQueue {
   void reloadNeeded(int gid) => _broadcast((l) => l.onReloadNeeded(gid));
 
   void groupChanged(int gid, List<int> disturbed) {
-    for (final listener in List<GroupChangedListener>.of(_groupChangedListeners)) {
+    for (final listener in List<GroupChangedListener>.of(
+      _groupChangedListeners,
+    )) {
       try {
         listener(gid, disturbed);
       } catch (error, stack) {
@@ -238,7 +243,9 @@ class SubscriptionQueue {
   }) {
     if (_disposed) return false;
     if (_pendingBatch > 0) {
-      if (foreground) emitError(subscriptionNoGid, 'Batch refresh already running');
+      if (foreground) {
+        emitError(subscriptionNoGid, 'Batch refresh already running');
+      }
       return false;
     }
     for (final gid in gids) {

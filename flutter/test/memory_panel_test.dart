@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flrone/main.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/memory_panel.dart';
@@ -29,10 +30,16 @@ void main() {
     final holder = ValueNotifier<BoxController>(first);
     // The ChangeNotifierProvider below owns the holder; container.dispose()
     // (registered as a tearDown) disposes it exactly once.
-    final holderProvider = ChangeNotifierProvider<ValueNotifier<BoxController>>((ref) => holder);
-    final container = ProviderContainer(overrides: [
-      boxControllerProvider.overrideWith((ref) => ref.watch(holderProvider).value),
-    ]);
+    final holderProvider = ChangeNotifierProvider<ValueNotifier<BoxController>>(
+      (ref) => holder,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        boxControllerProvider.overrideWith(
+          (ref) => ref.watch(holderProvider).value,
+        ),
+      ],
+    );
     addTearDown(container.dispose);
 
     final monitorA = container.read(kernelMemoryMonitorProvider);
@@ -56,47 +63,75 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'ready') {
-        return {
-          'version': 'test',
-          'coreVersion': 'test',
-          'preferences': {'locale': 'en', 'hiddenCards': <String>[]},
-          'dashboard': {'status': 'Started'},
-        };
-      }
-      // Like the host: a write answers with the whole merged document, so the
-      // startup marker write does not drop the card preferences.
-      if (call.method == 'preferences.set') {
-        return <String, dynamic>{
-          'locale': 'en', 'hiddenCards': <String>[],
-          ...json((call.arguments as Map)['value']),
-        };
-      }
-      return null;
-    });
-    await tester.pumpWidget(BoxApp(controller: BoxController(channel: channel, events: events.stream)));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'ready') {
+            return {
+              'version': 'test',
+              'coreVersion': 'test',
+              'preferences': {'locale': 'en', 'hiddenCards': <String>[]},
+              'dashboard': {'status': 'Started'},
+            };
+          }
+          // Like the host: a write answers with the whole merged document, so the
+          // startup marker write does not drop the card preferences.
+          if (call.method == 'preferences.set') {
+            return <String, dynamic>{
+              'locale': 'en',
+              'hiddenCards': <String>[],
+              ...json((call.arguments as Map)['value']),
+            };
+          }
+          return null;
+        });
+    await tester.pumpWidget(
+      BoxApp(
+        controller: BoxController(channel: channel, events: events.stream),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     return events;
   }
 
-  Future<void> push(WidgetTester tester, StreamController<dynamic> events, {int other = _other}) async {
-    events.add({'type': 'memory', 'value': {
-      'total': 256 * 1024 * 1024, 'rss': _rss, 'app': _app, 'core': _core, 'other': other,
-      'running': true, 'remote': false, 'heapInuse': _app, 'heapIdle': 8700000,
-    }});
+  Future<void> push(
+    WidgetTester tester,
+    StreamController<dynamic> events, {
+    int other = _other,
+  }) async {
+    events.add({
+      'type': 'memory',
+      'value': {
+        'total': 256 * 1024 * 1024,
+        'rss': _rss,
+        'app': _app,
+        'core': _core,
+        'other': other,
+        'running': true,
+        'remote': false,
+        'heapInuse': _app,
+        'heapIdle': 8700000,
+      },
+    });
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
   }
 
-  testWidgets('the card splits the process into the app and the core', (tester) async {
+  testWidgets('the card splits the process into the app and the core', (
+    tester,
+  ) async {
     final events = await mount(tester);
     await push(tester, events);
     expect(find.byType(MemorySummary), findsOneWidget);
     expect(find.text('283.3 MB'), findsOneWidget); // the process total
-    expect(find.text('183.3 MB'), findsOneWidget); // the app: everything outside the core
-    expect(find.text('100.0 MB'), findsOneWidget); // the core's native allocations
+    expect(
+      find.text('183.3 MB'),
+      findsOneWidget,
+    ); // the app: everything outside the core
+    expect(
+      find.text('100.0 MB'),
+      findsOneWidget,
+    ); // the core's native allocations
     // The raw allocator remainder is a details-row figure, not a card segment.
     expect(find.text('169.6 MB'), findsNothing);
 
@@ -106,7 +141,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(MemoryDetails), findsOneWidget);
-    Finder inDetails(String text) => find.descendant(of: find.byType(MemoryDetails), matching: find.text(text));
+    Finder inDetails(String text) => find.descendant(
+      of: find.byType(MemoryDetails),
+      matching: find.text(text),
+    );
     expect(inDetails('283.3 MB'), findsWidgets);
     expect(inDetails('100.0 MB'), findsWidgets);
     // The host-only fallback labels the native slice as "Core" and keeps the

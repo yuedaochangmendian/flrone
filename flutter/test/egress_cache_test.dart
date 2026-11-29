@@ -27,33 +27,36 @@ void main() {
     );
   });
 
-  test('the outbound identity ignores group order and follows the selection', () {
-    final groups = <Map<String, dynamic>>[
-      {'tag': 'proxy', 'selected': 'A'},
-      {'tag': 'auto', 'selected': 'proxy'},
-    ];
-    final reversed = groups.reversed.toList();
-    expect(
-      egressOutboundIdentity(groups: groups, profileId: 3),
-      egressOutboundIdentity(groups: reversed, profileId: 3),
-    );
-    expect(
-      egressOutboundIdentity(groups: groups, profileId: 3),
-      isNot(egressOutboundIdentity(groups: groups, profileId: 4)),
-    );
-    expect(
-      egressOutboundIdentity(groups: groups, profileId: 3),
-      isNot(
-        egressOutboundIdentity(
-          groups: [
-            {'tag': 'proxy', 'selected': 'B'},
-            {'tag': 'auto', 'selected': 'proxy'},
-          ],
-          profileId: 3,
+  test(
+    'the outbound identity ignores group order and follows the selection',
+    () {
+      final groups = <Map<String, dynamic>>[
+        {'tag': 'proxy', 'selected': 'A'},
+        {'tag': 'auto', 'selected': 'proxy'},
+      ];
+      final reversed = groups.reversed.toList();
+      expect(
+        egressOutboundIdentity(groups: groups, profileId: 3),
+        egressOutboundIdentity(groups: reversed, profileId: 3),
+      );
+      expect(
+        egressOutboundIdentity(groups: groups, profileId: 3),
+        isNot(egressOutboundIdentity(groups: groups, profileId: 4)),
+      );
+      expect(
+        egressOutboundIdentity(groups: groups, profileId: 3),
+        isNot(
+          egressOutboundIdentity(
+            groups: [
+              {'tag': 'proxy', 'selected': 'B'},
+              {'tag': 'auto', 'selected': 'proxy'},
+            ],
+            profileId: 3,
+          ),
         ),
-      ),
-    );
-  });
+      );
+    },
+  );
 
   group('answers', () {
     test('a stored answer is a hit until exactly the TTL', () {
@@ -130,7 +133,9 @@ void main() {
       expect((failed as EgressFailed).message, 'IP check failed');
       expect(failed.retryAfter, EgressCache.failureCooldown);
 
-      now = now.add(EgressCache.failureCooldown - const Duration(milliseconds: 1));
+      now = now.add(
+        EgressCache.failureCooldown - const Duration(milliseconds: 1),
+      );
       expect(cache.read(_key), isA<EgressFailed>());
 
       now = now.add(const Duration(milliseconds: 1));

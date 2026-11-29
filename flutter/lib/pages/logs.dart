@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
+
 import '../widgets.dart';
 import '../core/log_batch.dart';
 import '../core/log_payload.dart';
@@ -17,13 +18,16 @@ import '../components/data_subscription.dart';
 /// the new entries instead of rebuilding and sorting both 5000-row rings.
 class LogRow {
   LogRow(this.entry)
-      : millis = (entry['receivedAt'] as num?)?.toInt() ?? 0,
-        seq = (entry['seq'] as num?)?.toInt() ?? 0,
-        level = logLevelName(entry['level']),
-        message = entry['message']?.toString() ?? '',
-        time = recordTime((entry['receivedAt'] as num?)?.toInt() ?? 0),
-        exportTime = recordTime((entry['receivedAt'] as num?)?.toInt() ?? 0, withMilliseconds: true),
-        haystack = (entry['message']?.toString() ?? '').toLowerCase();
+    : millis = (entry['receivedAt'] as num?)?.toInt() ?? 0,
+      seq = (entry['seq'] as num?)?.toInt() ?? 0,
+      level = logLevelName(entry['level']),
+      message = entry['message']?.toString() ?? '',
+      time = recordTime((entry['receivedAt'] as num?)?.toInt() ?? 0),
+      exportTime = recordTime(
+        (entry['receivedAt'] as num?)?.toInt() ?? 0,
+        withMilliseconds: true,
+      ),
+      haystack = (entry['message']?.toString() ?? '').toLowerCase();
 
   final Json entry;
   final int millis;
@@ -53,6 +57,7 @@ class _LogTail {
 class LogRowMerger {
   final _LogTail _logs = _LogTail();
   final _LogTail _cat = _LogTail();
+
   /// The merged display order; rows are the very instances held by each tail.
   final List<LogRow> _merged = <LogRow>[];
 
@@ -159,7 +164,8 @@ class LogRowMerger {
 /// the level tag, search, level facets, pause-on-scroll, export and clear.
 class LogsPage extends ConsumerStatefulWidget {
   const LogsPage({super.key});
-  @override ConsumerState<LogsPage> createState() => _LogsPageState();
+  @override
+  ConsumerState<LogsPage> createState() => _LogsPageState();
 }
 
 class _LogsPageState extends ConsumerState<LogsPage>
@@ -169,38 +175,48 @@ class _LogsPageState extends ConsumerState<LogsPage>
   static const _shrinkWrapLimit = 40;
 
   String _query = '';
+
   /// Selected display levels; empty means every level. This is a view filter;
   /// the recording level is the General → Logs setting.
   final _levels = <String>{};
   final _keywords = ValueNotifier<List<ScaffoldKeyword>>(const []);
   bool _exporting = false;
+
   /// The rows frozen when the reader scrolled away from the newest line; null while following.
   List<LogRow>? _paused;
+
   /// Incrementally merges the two stamped tails; rows survive across batches so a
   /// ~300 ms tail update only materialises the new entries.
   final _merger = LogRowMerger();
+
   /// The merged rows as last applied to the list. A controller batch only rebuilds them when
   /// it is applied: a batch arriving while the page's route moves waits, and the newest one
   /// is applied once the route settles.
   List<LogRow> _rows = const [];
+
   /// Unfiltered merged rows, kept authoritative for export and for the paused reader
   /// (the visible list may be filtered and must never become the export source).
   List<LogRow> _allRows = const [];
+
   /// Filtered rows for the current query/levels, refreshed in the apply path so build
   /// only lays out the visible rows.
   List<LogRow> _visible = const [];
   List<String> _visibleWords = const [];
+
   /// Whether rows have ever been applied: only the page's first content skips the hold, so a
   /// pushed page never opens blank.
   bool _hasContent = false;
   bool _tailsLoaded = false;
   late final _scroll = ScrollController(initialScrollOffset: double.maxFinite);
-  late final _physics = FollowEndScrollPhysics(isFollowing: () => _paused == null);
+  late final _physics = FollowEndScrollPhysics(
+    isFollowing: () => _paused == null,
+  );
 
   /// The text the search field asks for.
   String get _search => _query;
 
-  @override void didChangeDependencies() {
+  @override
+  void didChangeDependencies() {
     super.didChangeDependencies();
     if (_tailsLoaded) return;
     _tailsLoaded = true;
@@ -209,7 +225,8 @@ class _LogsPageState extends ConsumerState<LogsPage>
     showFirstContent(_applyTails);
   }
 
-  @override void dispose() {
+  @override
+  void dispose() {
     _keywords.dispose();
     _scroll.dispose();
     super.dispose();
@@ -227,7 +244,8 @@ class _LogsPageState extends ConsumerState<LogsPage>
 
   /// The merged rows of both tails as recorded. Closing a source stops it from
   /// producing new rows; it never rewrites the history already on screen.
-  List<LogRow> _mergeTails() => _merger.merge(ref.read(logsProvider), ref.read(logcatProvider));
+  List<LogRow> _mergeTails() =>
+      _merger.merge(ref.read(logsProvider), ref.read(logcatProvider));
 
   /// Rebuilds the visible rows from the authoritative merged rows and the current
   /// search/filter state. Called from the apply path and from search/filter changes,
@@ -237,13 +255,22 @@ class _LogsPageState extends ConsumerState<LogsPage>
     final all = _paused ?? _allRows;
     _visible = (_levels.isEmpty && _visibleWords.isEmpty)
         ? all
-        : all.where((row) =>
-            (_levels.isEmpty || _levels.contains(row.level)) &&
-            _visibleWords.every(row.haystack.contains)).toList(growable: false);
+        : all
+              .where(
+                (row) =>
+                    (_levels.isEmpty || _levels.contains(row.level)) &&
+                    _visibleWords.every(row.haystack.contains),
+              )
+              .toList(growable: false);
   }
 
   void _setSearch(String query) {
-    final words = query.toLowerCase().trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList(growable: false);
+    final words = query
+        .toLowerCase()
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList(growable: false);
     if (_query == query && _sameWords(words, _visibleWords)) return;
     setState(() {
       _query = query;
@@ -272,7 +299,9 @@ class _LogsPageState extends ConsumerState<LogsPage>
       // A paused reader keeps the head it was reading while the tail keeps
       // arriving (FlClash's pausedMaxLogsLength); it never jumps to newest.
       final paused = _paused;
-      if (paused != null) _paused = _retainTrimmedHead(paused, rows, pausedLogLimit);
+      if (paused != null) {
+        _paused = _retainTrimmedHead(paused, rows, pausedLogLimit);
+      }
       _applyFilter();
     });
     _updateKeywords();
@@ -325,13 +354,23 @@ class _LogsPageState extends ConsumerState<LogsPage>
   void _showDetails(LogRow row) {
     showAppDialog<void>(
       context,
-      child: Builder(builder: (dialogContext) => AlertDialog(
-        title: row.level,
-        child: SingleChildScrollView(
-          child: SelectableText(row.message, style: RecordTextStyles.of(dialogContext).primary),
+      child: Builder(
+        builder: (dialogContext) => AlertDialog(
+          title: row.level,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              row.message,
+              style: RecordTextStyles.of(dialogContext).primary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(dialogContext.tr('Close')),
+            ),
+          ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(dialogContext.tr('Close')))],
-      )),
+      ),
     );
   }
 
@@ -372,7 +411,9 @@ class _LogsPageState extends ConsumerState<LogsPage>
     if (index == 0) return latest;
     final head = index > 0 ? current.sublist(0, index) : current;
     final merged = [...head, ...latest];
-    return merged.length > limit ? merged.sublist(merged.length - limit) : merged;
+    return merged.length > limit
+        ? merged.sublist(merged.length - limit)
+        : merged;
   }
 
   /// Empties both tails: the kernel's core.log and the Android logcat ring.
@@ -389,8 +430,11 @@ class _LogsPageState extends ConsumerState<LogsPage>
       // The channel can refuse the clear (host unavailable, permission denied);
       // say so instead of leaving the rows silently on screen.
       if (mounted) {
-        showAppBanner(context, '${context.tr('Error')}: ${BoxController.describe(error)}',
-          level: BannerLevel.error);
+        showAppBanner(
+          context,
+          '${context.tr('Error')}: ${BoxController.describe(error)}',
+          level: BannerLevel.error,
+        );
       }
     }
   }
@@ -408,7 +452,11 @@ class _LogsPageState extends ConsumerState<LogsPage>
         redact: true,
       );
       // A cancelled system picker is neither an export nor an error.
-      if (mounted && saved != null) box.showMessage(context.tr(saved == true ? 'Exported' : 'Export failed'));
+      if (mounted && saved != null) {
+        box.showMessage(
+          context.tr(saved == true ? 'Exported' : 'Export failed'),
+        );
+      }
     } catch (error) {
       box.report(error);
     } finally {
@@ -416,7 +464,8 @@ class _LogsPageState extends ConsumerState<LogsPage>
     }
   }
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     // The controller is read from the injected provider; no Riverpod write, no second source.
     final box = ref.watch(boxControllerProvider);
     // Both tails are followed with listeners, not watched: a batch rebuilds the rows when it
@@ -426,87 +475,101 @@ class _LogsPageState extends ConsumerState<LogsPage>
     // Filtering lives in the apply path; build only lays out the visible rows.
     final rows = _visible;
     final Widget content = Scaffold(
-          title: context.tr('Logs'),
-          keywords: _keywords,
-          searchState: AppBarSearchState(onSearch: _setSearch),
-          iconActions: [
-            IconButtonData(glyph: AppGlyphs.clearAll, tooltip: context.tr('Clear all logs'),
-              // Availability follows the two tails, not the search filter: `_clear`
-              // empties both rings, so a filter with no matches must not disable it.
-              onPressed: box.logcat.isEmpty && box.logs.isEmpty ? null : _clear),
-            IconButtonData(glyph: AppGlyphs.export, tooltip: context.tr('Export'),
-              onPressed: _rows.isEmpty || _exporting ? null : () => _export(_rows)),
-          ],
-          // The body is built below the scaffold's own insets: while the chip strip is shown
-          // the header already sits where the app bar was, and the list must not add that gap
-          // again (a filtered, short list used to open on a blank band).
-          body: Builder(builder: (context) => NullStatusSwitcher(
-            isEmpty: rows.isEmpty,
-            isSearching: _search.trim().isNotEmpty || _levels.isNotEmpty,
-            nullStatus: NullStatus(
-              label: context.tr('No logs'),
-              illustration: NullStatusIllustration.logs,
-            ),
-            child: rows.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    // The list runs under the floating toolbar; leave the bar's height
-                    // above it so the newest rows are not hidden behind the title/search.
-                    padding: EdgeInsets.only(top: context.contentTopPadding),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: FloatingScrollbar(
+      title: context.tr('Logs'),
+      keywords: _keywords,
+      searchState: AppBarSearchState(onSearch: _setSearch),
+      iconActions: [
+        IconButtonData(
+          glyph: AppGlyphs.clearAll,
+          tooltip: context.tr('Clear all logs'),
+          // Availability follows the two tails, not the search filter: `_clear`
+          // empties both rings, so a filter with no matches must not disable it.
+          onPressed: box.logcat.isEmpty && box.logs.isEmpty ? null : _clear,
+        ),
+        IconButtonData(
+          glyph: AppGlyphs.export,
+          tooltip: context.tr('Export'),
+          onPressed: _rows.isEmpty || _exporting ? null : () => _export(_rows),
+        ),
+      ],
+      // The body is built below the scaffold's own insets: while the chip strip is shown
+      // the header already sits where the app bar was, and the list must not add that gap
+      // again (a filtered, short list used to open on a blank band).
+      body: Builder(
+        builder: (context) => NullStatusSwitcher(
+          isEmpty: rows.isEmpty,
+          isSearching: _search.trim().isNotEmpty || _levels.isNotEmpty,
+          nullStatus: NullStatus(
+            label: context.tr('No logs'),
+            illustration: NullStatusIllustration.logs,
+          ),
+          child: rows.isEmpty
+              ? const SizedBox.shrink()
+              : Padding(
+                  // The list runs under the floating toolbar; leave the bar's height
+                  // above it so the newest rows are not hidden behind the title/search.
+                  padding: EdgeInsets.only(top: context.contentTopPadding),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: FloatingScrollbar(
+                      controller: _scroll,
+                      hintBuilder: (fraction) {
+                        if (rows.isEmpty) return '';
+                        final index = (fraction * (rows.length - 1))
+                            .round()
+                            .clamp(0, rows.length - 1);
+                        return rows[index].time;
+                      },
+                      child: ScrollToEndBox(
                         controller: _scroll,
-                        hintBuilder: (fraction) {
-                          if (rows.isEmpty) return '';
-                          final index = (fraction * (rows.length - 1))
-                              .round()
-                              .clamp(0, rows.length - 1);
-                          return rows[index].time;
-                        },
-                        child: ScrollToEndBox(
+                        enable: _paused == null,
+                        onCancelToEnd: _pause,
+                        onResumeToEnd: _resume,
+                        child: SuperListView.separated(
                           controller: _scroll,
-                          enable: _paused == null,
-                          onCancelToEnd: _pause,
-                          onResumeToEnd: _resume,
-                          child: SuperListView.separated(
-                            controller: _scroll,
-                            physics: _physics,
-                            reverse: true,
-                            // A short tail hugs the toolbar; a long one (both rings can
-                            // hold logRingLimit lines each) must stay lazy. Shrink-wrapping
-                            // a thousand SelectableText rows lays every one out on each
-                            // batch, which is what turned one diagnostic frame into a
-                            // multi-hundred-ms rebuild on a phone. Past the threshold the
-                            // viewport is already full, so shrinkWrap changes nothing there.
-                            shrinkWrap: rows.length <= _shrinkWrapLimit,
-                            padding: EdgeInsets.only(bottom: 16 + context.bottomInset),
-                            itemCount: rows.length,
-                            extentEstimation: (_, _) => 96.0,
-                            separatorBuilder: (_, _) => const SizedBox(height: recordListGap),
-                            itemBuilder: (context, index) {
-                              final row = rows[index];
-                              final tone = switch (row.level) {
-                                'warn' => RecordTone.warning,
-                                'error' || 'fatal' || 'panic' => RecordTone.error,
-                                _ => RecordTone.neutral,
-                              };
-                              return RecordListItem(
-                                key: ValueKey(row.key),
-                                header: RecordHeader(children: [
+                          physics: _physics,
+                          reverse: true,
+                          // A short tail hugs the toolbar; a long one (both rings can
+                          // hold logRingLimit lines each) must stay lazy. Shrink-wrapping
+                          // a thousand SelectableText rows lays every one out on each
+                          // batch, which is what turned one diagnostic frame into a
+                          // multi-hundred-ms rebuild on a phone. Past the threshold the
+                          // viewport is already full, so shrinkWrap changes nothing there.
+                          shrinkWrap: rows.length <= _shrinkWrapLimit,
+                          padding: EdgeInsets.only(
+                            bottom: 16 + context.bottomInset,
+                          ),
+                          itemCount: rows.length,
+                          extentEstimation: (_, _) => 96.0,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: recordListGap),
+                          itemBuilder: (context, index) {
+                            final row = rows[index];
+                            final tone = switch (row.level) {
+                              'warn' => RecordTone.warning,
+                              'error' || 'fatal' || 'panic' => RecordTone.error,
+                              _ => RecordTone.neutral,
+                            };
+                            return RecordListItem(
+                              key: ValueKey(row.key),
+                              header: RecordHeader(
+                                children: [
                                   if (row.millis > 0) RecordTimestamp(row.time),
                                   RecordLabel(label: row.level, tone: tone),
-                                ]),
-                                body: _LogBody(row: row),
-                                onTap: () => _showDetails(row),
-                              );
-                            },
-                          ),
+                                ],
+                              ),
+                              body: _LogBody(row: row),
+                              onTap: () => _showDetails(row),
+                            );
+                          },
                         ),
                       ),
                     ),
                   ),
-  )));
+                ),
+        ),
+      ),
+    );
     return BoxDataSubscription(
       data: BoxData.logs,
       child: BoxDataSubscription(data: BoxData.logcat, child: content),
@@ -521,23 +584,43 @@ class _LogBody extends StatelessWidget {
   const _LogBody({required this.row});
   final LogRow row;
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final route = row.payload.route;
     final styles = RecordTextStyles.of(context);
-    if (route == null) return SelectableText(row.message, style: styles.primary);
+    if (route == null) {
+      return SelectableText(row.message, style: styles.primary);
+    }
     final scheme = context.colorScheme;
-    final source = [route.source, route.sourceDetail].where((text) => text.isNotEmpty).join('  ·  ');
-    return SelectableText.rich(TextSpan(children: [
-      TextSpan(text: route.destination, style: styles.title),
-      if (route.error.isNotEmpty)
-        TextSpan(text: '\n${route.error}', style: styles.secondary.copyWith(color: scheme.error)),
-      const TextSpan(text: '\n'),
-      if (route.rule.isNotEmpty) ...[
-        TextSpan(text: route.rule, style: styles.secondary),
-        const TextSpan(text: ' → ', style: TextStyle(fontFamily: 'JetBrainsMono')),
-      ],
-      TextSpan(text: route.proxy, style: styles.primary.copyWith(color: scheme.primary)),
-      if (source.isNotEmpty) TextSpan(text: '\n$source', style: styles.secondary),
-    ]));
+    final source = [
+      route.source,
+      route.sourceDetail,
+    ].where((text) => text.isNotEmpty).join('  ·  ');
+    return SelectableText.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: route.destination, style: styles.title),
+          if (route.error.isNotEmpty)
+            TextSpan(
+              text: '\n${route.error}',
+              style: styles.secondary.copyWith(color: scheme.error),
+            ),
+          const TextSpan(text: '\n'),
+          if (route.rule.isNotEmpty) ...[
+            TextSpan(text: route.rule, style: styles.secondary),
+            const TextSpan(
+              text: ' → ',
+              style: TextStyle(fontFamily: 'JetBrainsMono'),
+            ),
+          ],
+          TextSpan(
+            text: route.proxy,
+            style: styles.primary.copyWith(color: scheme.primary),
+          ),
+          if (source.isNotEmpty)
+            TextSpan(text: '\n$source', style: styles.secondary),
+        ],
+      ),
+    );
   }
 }

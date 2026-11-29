@@ -37,7 +37,12 @@ String subscriptionIdentityKey(String type, String identityJson) =>
 /// [content] is the already-computed content key, [identity] the already-computed
 /// identity key; [display] is the human label used in the change report only.
 class SubscriptionOldEntry {
-  const SubscriptionOldEntry(this.id, this.content, this.identity, this.display);
+  const SubscriptionOldEntry(
+    this.id,
+    this.content,
+    this.identity,
+    this.display,
+  );
 
   final int id;
   final String content;
@@ -311,13 +316,15 @@ SubscriptionRefreshPlan planSubscriptionRefresh({
   final index = SubscriptionContentIndex(old);
   final entries = <SubscriptionNewEntry>[];
   for (var i = 0; i < storedJson.length; i++) {
-    entries.add(prepareSubscriptionArrival(
-      index,
-      display: displays[i],
-      storedJson: storedJson[i],
-      type: types[i],
-      identityJson: identityJson[i],
-    ));
+    entries.add(
+      prepareSubscriptionArrival(
+        index,
+        display: displays[i],
+        storedJson: storedJson[i],
+        type: types[i],
+        identityJson: identityJson[i],
+      ),
+    );
   }
   pairSubscriptionByIdentity(old, entries, index);
   for (var i = 0; i < entries.length; i++) {

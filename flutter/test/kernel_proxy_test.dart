@@ -66,7 +66,10 @@ class FakeService {
 
       if (method == 'hello') {
         final port = (message['data'] as Map)['port'] as int;
-        uiPorts.putIfAbsent(uiPortName(port), () => throw StateError('UI port $port was not registered'));
+        uiPorts.putIfAbsent(
+          uiPortName(port),
+          () => throw StateError('UI port $port was not registered'),
+        );
         final status = helloStatus;
         _reply(id, <String, dynamic>{
           'ok': true,
@@ -79,7 +82,13 @@ class FakeService {
         final result = await onRequest?.call(message);
         _reply(id, result);
       } catch (error) {
-        _replyError(id, error, kind: errorKind, code: errorCode, details: errorDetails);
+        _replyError(
+          id,
+          error,
+          kind: errorKind,
+          code: errorCode,
+          details: errorDetails,
+        );
       }
     });
   }
@@ -91,7 +100,13 @@ class FakeService {
     });
   }
 
-  void _replyError(String id, Object error, {String kind = 'failed', String? code, Object? details}) {
+  void _replyError(
+    String id,
+    Object error, {
+    String kind = 'failed',
+    String? code,
+    Object? details,
+  }) {
     _send(<String, dynamic>{
       'id': id,
       'result': <String, dynamic>{
@@ -147,12 +162,14 @@ void main() {
     // The hello handshake ran first, then three distinct requests; each reply
     // completed exactly its own Future (no cross-talk, no dropped requests).
     expect(service.seen.map((m) => m['method']).toList(), [
-      'hello', 'start', 'setMode', 'stop',
+      'hello',
+      'start',
+      'setMode',
+      'stop',
     ]);
-    expect(
-      service.seen.where((m) => m['method'] == 'setMode').single['data'],
-      {'mode': 'global'},
-    );
+    expect(service.seen.where((m) => m['method'] == 'setMode').single['data'], {
+      'mode': 'global',
+    });
   });
 
   test('service errors surface as readable exceptions', () async {
@@ -168,85 +185,100 @@ void main() {
     await service.proxy.connect();
     await expectLater(
       service.proxy.startService(),
-      throwsA(isA<KernelProxyException>().having(
-        (e) => e.message,
-        'message',
-        contains('vpn refused'),
-      )),
+      throwsA(
+        isA<KernelProxyException>().having(
+          (e) => e.message,
+          'message',
+          contains('vpn refused'),
+        ),
+      ),
     );
   });
 
-  test('an unanswered envelope stays optimistic, a refusal carries its code', () async {
-    final service = FakeService();
-    addTearDown(service.close);
-    service.errorKind = 'unanswered';
-    service.onRequest = (request) async {
-      if (request['method'] == 'start') throw TimeoutException('no answer');
-      return null;
-    };
+  test(
+    'an unanswered envelope stays optimistic, a refusal carries its code',
+    () async {
+      final service = FakeService();
+      addTearDown(service.close);
+      service.errorKind = 'unanswered';
+      service.onRequest = (request) async {
+        if (request['method'] == 'start') throw TimeoutException('no answer');
+        return null;
+      };
 
-    await service.proxy.connect();
-    await expectLater(
-      service.proxy.startService(),
-      throwsA(isA<KernelProxyException>()
-          .having((e) => e.unanswered, 'unanswered', isTrue)
-          .having((e) => e.code, 'code', isNull)
-          .having((e) => isUnansweredCoreError(e), 'classified', isTrue)),
-    );
+      await service.proxy.connect();
+      await expectLater(
+        service.proxy.startService(),
+        throwsA(
+          isA<KernelProxyException>()
+              .having((e) => e.unanswered, 'unanswered', isTrue)
+              .having((e) => e.code, 'code', isNull)
+              .having((e) => isUnansweredCoreError(e), 'classified', isTrue),
+        ),
+      );
 
-    // The engine that answers a refusal names the kernel's code and payload;
-    // the proxy keeps both typed instead of flattening them into the message.
-    service.errorKind = 'failed';
-    service.errorCode = 'core_-1';
-    service.errorDetails = <String, dynamic>{'message': 'instance is not running'};
-    await expectLater(
-      service.proxy.startService(),
-      throwsA(isA<KernelProxyException>()
-          .having((e) => e.code, 'code', 'core_-1')
-          .having((e) => e.details, 'details', isA<Map>())
-          .having((e) => e.refused, 'refused', isTrue)
-          .having((e) => isUnansweredCoreError(e), 'classified', isFalse)),
-    );
-  });
+      // The engine that answers a refusal names the kernel's code and payload;
+      // the proxy keeps both typed instead of flattening them into the message.
+      service.errorKind = 'failed';
+      service.errorCode = 'core_-1';
+      service.errorDetails = <String, dynamic>{
+        'message': 'instance is not running',
+      };
+      await expectLater(
+        service.proxy.startService(),
+        throwsA(
+          isA<KernelProxyException>()
+              .having((e) => e.code, 'code', 'core_-1')
+              .having((e) => e.details, 'details', isA<Map>())
+              .having((e) => e.refused, 'refused', isTrue)
+              .having((e) => isUnansweredCoreError(e), 'classified', isFalse),
+        ),
+      );
+    },
+  );
 
-  test('a completed start is not repeated but a recovery start still is', () async {
-    final service = FakeService();
-    addTearDown(service.close);
-    service.helloStatus = 'Started';
+  test(
+    'a completed start is not repeated but a recovery start still is',
+    () async {
+      final service = FakeService();
+      addTearDown(service.close);
+      service.helloStatus = 'Started';
 
-    await service.proxy.connect();
-    await service.proxy.startService();
+      await service.proxy.connect();
+      await service.proxy.startService();
 
-    expect(
-      service.seen.where((m) => m['method'] == 'start'),
-      isEmpty,
-      reason: 'the attach hello already reported a completed engine-owned start',
-    );
+      expect(
+        service.seen.where((m) => m['method'] == 'start'),
+        isEmpty,
+        reason:
+            'the attach hello already reported a completed engine-owned start',
+      );
 
-    service.pushEvent({
-      'type': 'dashboard',
-      'value': {'status': 'Stopped'},
-    });
-    await pumpEventQueue();
-    await service.proxy.startService();
-    expect(
-      service.seen.where((m) => m['method'] == 'start'),
-      hasLength(1),
-      reason: 'a later user start still reaches the engine',
-    );
+      service.pushEvent({
+        'type': 'dashboard',
+        'value': {'status': 'Stopped'},
+      });
+      await pumpEventQueue();
+      await service.proxy.startService();
+      expect(
+        service.seen.where((m) => m['method'] == 'start'),
+        hasLength(1),
+        reason: 'a later user start still reaches the engine',
+      );
 
-    service.pushEvent({
-      'type': 'dashboard',
-      'value': {'status': 'Starting'},
-    });
-    await pumpEventQueue();
-    await service.proxy.startService();
-    expect(
-      service.seen.where((m) => m['method'] == 'start'),
-      hasLength(2),
-      reason: 'Starting also means a lost core, so a manual start must pass',
-    );
-  });
+      service.pushEvent({
+        'type': 'dashboard',
+        'value': {'status': 'Starting'},
+      });
+      await pumpEventQueue();
+      await service.proxy.startService();
+      expect(
+        service.seen.where((m) => m['method'] == 'start'),
+        hasLength(2),
+        reason: 'Starting also means a lost core, so a manual start must pass',
+      );
+    },
+  );
 
   test('events are forwarded to the UI as a broadcast stream', () async {
     final service = FakeService();
@@ -283,14 +315,19 @@ void main() {
 
     await expectLater(
       proxy.connect(),
-      throwsA(isA<KernelProxyException>().having(
-        (e) => e.message,
-        'message',
-        contains('not available'),
-      )),
+      throwsA(
+        isA<KernelProxyException>().having(
+          (e) => e.message,
+          'message',
+          contains('not available'),
+        ),
+      ),
     );
     // Never silently succeeds: a start on an unconnected proxy throws too.
-    await expectLater(proxy.startService(), throwsA(isA<KernelProxyException>()));
+    await expectLater(
+      proxy.startService(),
+      throwsA(isA<KernelProxyException>()),
+    );
     expect(proxy.attached, isNull);
   });
 
@@ -301,7 +338,9 @@ void main() {
     service.onRequest = (request) async {
       if (request['method'] == 'action') {
         received = request['data'];
-        return {'nodes': [1, 2]};
+        return {
+          'nodes': [1, 2],
+        };
       }
       return null;
     };
@@ -318,38 +357,45 @@ void main() {
     expect(action['method'], ActionMethod.groupNodes.name);
     expect(action['id'], isNotEmpty);
     expect(envelope['timeoutMs'], actionTimeout.inMilliseconds);
-    expect(result, {'nodes': [1, 2]});
+    expect(result, {
+      'nodes': [1, 2],
+    });
   });
 
-  test('the action envelope carries the caller budget; default still travels', () async {
-    final service = FakeService();
-    addTearDown(service.close);
-    final seenEnvelopes = <Map<String, dynamic>>[];
-    service.onRequest = (request) async {
-      if (request['method'] == 'action') {
-        seenEnvelopes.add(Map<String, dynamic>.from(request['data'] as Map));
-        return true;
-      }
-      return null;
-    };
-    await service.proxy.connect();
+  test(
+    'the action envelope carries the caller budget; default still travels',
+    () async {
+      final service = FakeService();
+      addTearDown(service.close);
+      final seenEnvelopes = <Map<String, dynamic>>[];
+      service.onRequest = (request) async {
+        if (request['method'] == 'action') {
+          seenEnvelopes.add(Map<String, dynamic>.from(request['data'] as Map));
+          return true;
+        }
+        return null;
+      };
+      await service.proxy.connect();
 
-    final actions = service.proxy.attached!;
-    await actions.invoke<Object?>(
-      ActionMethod.groupNodes,
-      timeout: const Duration(seconds: 40),
-    );
-    await actions.invoke<Object?>(ActionMethod.groupNodes);
+      final actions = service.proxy.attached!;
+      await actions.invoke<Object?>(
+        ActionMethod.groupNodes,
+        timeout: const Duration(seconds: 40),
+      );
+      await actions.invoke<Object?>(ActionMethod.groupNodes);
 
-    expect(seenEnvelopes, hasLength(2));
-    // The envelope is a transport layer: the Action wire stays a plain string
-    // with no timeout field, so the Go action contract does not change.
-    expect(seenEnvelopes.first['action'], isA<String>());
-    expect(decodeWire(seenEnvelopes.first['action'] as String)['method'],
-        ActionMethod.groupNodes.name);
-    expect(seenEnvelopes.first['timeoutMs'], 40000);
-    expect(seenEnvelopes.last['timeoutMs'], actionTimeout.inMilliseconds);
-  });
+      expect(seenEnvelopes, hasLength(2));
+      // The envelope is a transport layer: the Action wire stays a plain string
+      // with no timeout field, so the Go action contract does not change.
+      expect(seenEnvelopes.first['action'], isA<String>());
+      expect(
+        decodeWire(seenEnvelopes.first['action'] as String)['method'],
+        ActionMethod.groupNodes.name,
+      );
+      expect(seenEnvelopes.first['timeoutMs'], 40000);
+      expect(seenEnvelopes.last['timeoutMs'], actionTimeout.inMilliseconds);
+    },
+  );
 
   test('an action timeout does not mark the IPC link down', () async {
     final service = FakeService();
@@ -399,39 +445,39 @@ void main() {
     // until an event arrives (covered by the broadcast test above).
   });
 
-  test('hello reconnects when the service port appears after a retry', () async {
-    final service = FakeService();
-    addTearDown(service.close);
-    var lookups = 0;
-    // The service engine starts slightly after the UI: the first two lookups
-    // miss, the third finds the port — the Bettbox `_waitForIpc` cadence.
-    final proxy = KernelProxy(
-      lookup: (name) {
-        lookups++;
-        return lookups >= 3 && name == servicePortName
-            ? service.requests.sendPort
-            : null;
-      },
-      register: (port, name) => service.uiPorts[name] = port,
-      remove: (name) {
-        service.uiPorts.remove(name);
-        return true;
-      },
-      retryDelay: Duration.zero,
-      retryCount: 3,
-    );
-    addTearDown(proxy.dispose);
+  test(
+    'hello reconnects when the service port appears after a retry',
+    () async {
+      final service = FakeService();
+      addTearDown(service.close);
+      var lookups = 0;
+      // The service engine starts slightly after the UI: the first two lookups
+      // miss, the third finds the port — the Bettbox `_waitForIpc` cadence.
+      final proxy = KernelProxy(
+        lookup: (name) {
+          lookups++;
+          return lookups >= 3 && name == servicePortName
+              ? service.requests.sendPort
+              : null;
+        },
+        register: (port, name) => service.uiPorts[name] = port,
+        remove: (name) {
+          service.uiPorts.remove(name);
+          return true;
+        },
+        retryDelay: Duration.zero,
+        retryCount: 3,
+      );
+      addTearDown(proxy.dispose);
 
-    await proxy.connect();
+      await proxy.connect();
 
-    expect(lookups, 3);
-    expect(proxy.ffiMode, isTrue);
-    // The hello reached the service and carried the UI's native port.
-    expect(
-      service.seen.where((m) => m['method'] == 'hello'),
-      hasLength(1),
-    );
-  });
+      expect(lookups, 3);
+      expect(proxy.ffiMode, isTrue);
+      // The hello reached the service and carried the UI's native port.
+      expect(service.seen.where((m) => m['method'] == 'hello'), hasLength(1));
+    },
+  );
 
   test('timeout keeps sticky ownership with a Starting status', () async {
     // A request that times out means the engine stopped draining its port. The
@@ -524,7 +570,8 @@ void main() {
     addTearDown(service.close);
     service.helloStatus = 'Started';
     final proxy = KernelProxy(
-      lookup: (name) => name == servicePortName ? service.requests.sendPort : null,
+      lookup: (name) =>
+          name == servicePortName ? service.requests.sendPort : null,
       register: (port, name) => service.uiPorts[name] = port,
       remove: (name) {
         service.uiPorts.remove(name);
@@ -566,7 +613,11 @@ void main() {
     // state flip before the event has been delivered (also seen on CI).
     await stoppedDashboard.timeout(const Duration(seconds: 5));
 
-    expect(proxy.active, isFalse, reason: 'the sticky limit releases ownership');
+    expect(
+      proxy.active,
+      isFalse,
+      reason: 'the sticky limit releases ownership',
+    );
     expect(proxy.ffiMode, isFalse);
     expect(proxy.statusWire, 'Stopped');
   });
@@ -586,14 +637,22 @@ void main() {
       'value': {'status': 'Starting'},
     });
     await pumpEventQueue();
-    expect(service.proxy.active, isTrue, reason: 'Starting keeps driver ownership');
+    expect(
+      service.proxy.active,
+      isTrue,
+      reason: 'Starting keeps driver ownership',
+    );
 
     service.pushEvent({
       'type': 'dashboard',
       'value': {'status': 'Stopping'},
     });
     await pumpEventQueue();
-    expect(service.proxy.active, isTrue, reason: 'Stopping keeps driver ownership');
+    expect(
+      service.proxy.active,
+      isTrue,
+      reason: 'Stopping keeps driver ownership',
+    );
 
     service.pushEvent({
       'type': 'dashboard',

@@ -26,15 +26,19 @@ NodeRow _profile(int id, {int gid = 1, int order = 0, String type = 'vmess'}) =>
       tx: 200,
     );
 
-ConfigurationRow _group(int id, {String name = '', String url = '', int order = 0}) =>
-    ConfigurationRow(
-      id: id,
-      name: name,
-      url: url,
-      displayOrder: order,
-      subOptionsJson: '{"update_interval":60}',
-      subMetadataJson: '{"valid":true,"total":1000}',
-    );
+ConfigurationRow _group(
+  int id, {
+  String name = '',
+  String url = '',
+  int order = 0,
+}) => ConfigurationRow(
+  id: id,
+  name: name,
+  url: url,
+  displayOrder: order,
+  subOptionsJson: '{"update_interval":60}',
+  subMetadataJson: '{"valid":true,"total":1000}',
+);
 
 void main() {
   group('ProfilesDocument schema', () {
@@ -96,24 +100,31 @@ void main() {
       expect(restored.groups.last.displayOrder, 1);
     });
 
-    test('JSON envelope uses version/name/next ids and container table names', () {
-      final json = ProfilesDocument(
-        nextProfileId: 5,
-        nextGroupId: 2,
-        profiles: [_profile(1)],
-        groups: [_group(1)],
-      ).toJson();
-      expect(json['version'], profilesDocumentVersion);
-      expect(json['name'], 'profiles');
-      expect(json['nextProfileId'], 5);
-      expect(json['nextGroupId'], 2);
-      expect(json['profiles'], isA<List>());
-      expect(json['groups'], isA<List>());
-    });
+    test(
+      'JSON envelope uses version/name/next ids and container table names',
+      () {
+        final json = ProfilesDocument(
+          nextProfileId: 5,
+          nextGroupId: 2,
+          profiles: [_profile(1)],
+          groups: [_group(1)],
+        ).toJson();
+        expect(json['version'], profilesDocumentVersion);
+        expect(json['name'], 'profiles');
+        expect(json['nextProfileId'], 5);
+        expect(json['nextGroupId'], 2);
+        expect(json['profiles'], isA<List>());
+        expect(json['groups'], isA<List>());
+      },
+    );
 
     test('a wrong version is rejected, not silently upgraded', () {
       final fs = MemoryConfigurationStoreFs();
-      fs.files[_path] = jsonEncode({'version': 999, 'profiles': [], 'groups': []});
+      fs.files[_path] = jsonEncode({
+        'version': 999,
+        'profiles': [],
+        'groups': [],
+      });
       final store = ConfigurationStore(path: _path, fs: fs);
       expect(store.document, throwsA(isA<ConfigurationStoreFormatException>()));
     });
@@ -121,7 +132,10 @@ void main() {
 
   group('ConfigurationStore CRUD', () {
     test('create/list/profile/group and next ids', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
+      final store = ConfigurationStore(
+        path: _path,
+        fs: MemoryConfigurationStoreFs(),
+      );
       await store.replaceAll(ProfilesDocument(groups: [_group(1)]));
 
       final p = await store.createNode(type: 'vmess', name: 'a', gid: 1);
@@ -140,53 +154,76 @@ void main() {
     });
 
     test('delete compacts userOrder to stay dense', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(
-        groups: [_group(1)],
-        profiles: [_profile(1, order: 0), _profile(2, order: 1), _profile(3, order: 2)],
-      ));
+      final store = ConfigurationStore(
+        path: _path,
+        fs: MemoryConfigurationStoreFs(),
+      );
+      await store.replaceAll(
+        ProfilesDocument(
+          groups: [_group(1)],
+          profiles: [
+            _profile(1, order: 0),
+            _profile(2, order: 1),
+            _profile(3, order: 2),
+          ],
+        ),
+      );
       expect(await store.deleteNode(2), isTrue);
-      final orders = (await store.profilesOfGroup(1)).map((p) => p.userOrder).toList();
+      final orders = (await store.profilesOfGroup(1))
+          .map((p) => p.userOrder)
+          .toList();
       expect(orders, [0, 1]);
     });
 
-    test('delete prunes selector pool, last_built and pinned references', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(
-        groups: [_group(1)],
-        profiles: [
-          _profile(1, order: 0),
-          _profile(2, order: 1),
-          NodeRow(
-            id: 3,
-            type: 'autoselector',
-            name: 'selector',
-            gid: 1,
-            userOrder: 2,
-            outboundJson:
-                '{"last_built":[2,3],"pinned_id":2,"pool":[1,2],"type":"autoselector"}',
+    test(
+      'delete prunes selector pool, last_built and pinned references',
+      () async {
+        final store = ConfigurationStore(
+          path: _path,
+          fs: MemoryConfigurationStoreFs(),
+        );
+        await store.replaceAll(
+          ProfilesDocument(
+            groups: [_group(1)],
+            profiles: [
+              _profile(1, order: 0),
+              _profile(2, order: 1),
+              NodeRow(
+                id: 3,
+                type: 'autoselector',
+                name: 'selector',
+                gid: 1,
+                userOrder: 2,
+                outboundJson: '{"last_built":[2,3],"pinned_id":2,"pool":[1,2],"type":"autoselector"}',
+              ),
+            ],
           ),
-        ],
-      ));
-      expect(await store.deleteNode(2), isTrue);
-      final selector = (await store.profile(3))!;
-      final document = jsonDecode(selector.outboundJson) as Map;
-      expect(document['pool'], [1]);
-      expect(document['last_built'], [3]);
-      expect(document['pinned_id'], -1);
-    });
+        );
+        expect(await store.deleteNode(2), isTrue);
+        final selector = (await store.profile(3))!;
+        final document = jsonDecode(selector.outboundJson) as Map;
+        expect(document['pool'], [1]);
+        expect(document['last_built'], [3]);
+        expect(document['pinned_id'], -1);
+      },
+    );
 
     test('reorder keeps only group members and stays dense', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(
-        groups: [_group(1), _group(2)],
-        profiles: [
-          _profile(1, gid: 1, order: 0),
-          _profile(2, gid: 1, order: 1),
-          _profile(3, gid: 1, order: 2),
-          _profile(9, gid: 2, order: 0),
-        ],
-      ));
+      final store = ConfigurationStore(
+        path: _path,
+        fs: MemoryConfigurationStoreFs(),
+      );
+      await store.replaceAll(
+        ProfilesDocument(
+          groups: [_group(1), _group(2)],
+          profiles: [
+            _profile(1, gid: 1, order: 0),
+            _profile(2, gid: 1, order: 1),
+            _profile(3, gid: 1, order: 2),
+            _profile(9, gid: 2, order: 0),
+          ],
+        ),
+      );
       await store.reorderGroup(1, [3, 1]);
       final ids = (await store.profilesOfGroup(1)).map((p) => p.id).toList();
       expect(ids, [3, 1, 2]);
@@ -194,31 +231,46 @@ void main() {
       expect((await store.profile(9))?.gid, 2);
     });
 
-    test('clearTestResults resets test columns but keeps traffic and data', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(profiles: [_profile(1)]));
-      await store.clearTestResults([1]);
-      final p = (await store.profile(1))!;
-      expect(p.latency, 0);
-      expect(p.latencyAt, 0);
-      expect(p.dlSpeed, isNull);
-      expect(p.ipOut, isNull);
-      expect(p.rx, 100); // traffic preserved
-      expect(p.outboundJson, contains('vmess')); // outbound preserved
-    });
+    test(
+      'clearTestResults resets test columns but keeps traffic and data',
+      () async {
+        final store = ConfigurationStore(
+          path: _path,
+          fs: MemoryConfigurationStoreFs(),
+        );
+        await store.replaceAll(ProfilesDocument(profiles: [_profile(1)]));
+        await store.clearTestResults([1]);
+        final p = (await store.profile(1))!;
+        expect(p.latency, 0);
+        expect(p.latencyAt, 0);
+        expect(p.dlSpeed, isNull);
+        expect(p.ipOut, isNull);
+        expect(p.rx, 100); // traffic preserved
+        expect(p.outboundJson, contains('vmess')); // outbound preserved
+      },
+    );
 
-    test('addTraffic accumulates deltas atomically on the current row', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(profiles: [_profile(1)]));
-      await store.addTraffic({1: (rx: 50, tx: 25)});
-      await store.addTraffic({1: (rx: 50, tx: 25)});
-      final p = (await store.profile(1))!;
-      expect(p.rx, 200); // 100 initial + 50 + 50
-      expect(p.tx, 250); // 200 initial + 25 + 25
-    });
+    test(
+      'addTraffic accumulates deltas atomically on the current row',
+      () async {
+        final store = ConfigurationStore(
+          path: _path,
+          fs: MemoryConfigurationStoreFs(),
+        );
+        await store.replaceAll(ProfilesDocument(profiles: [_profile(1)]));
+        await store.addTraffic({1: (rx: 50, tx: 25)});
+        await store.addTraffic({1: (rx: 50, tx: 25)});
+        final p = (await store.profile(1))!;
+        expect(p.rx, 200); // 100 initial + 50 + 50
+        expect(p.tx, 250); // 200 initial + 25 + 25
+      },
+    );
 
     test('clearTraffic zeroes rx/tx only', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
+      final store = ConfigurationStore(
+        path: _path,
+        fs: MemoryConfigurationStoreFs(),
+      );
       await store.replaceAll(ProfilesDocument(profiles: [_profile(1)]));
       await store.clearTraffic([1]);
       final p = (await store.profile(1))!;
@@ -228,13 +280,18 @@ void main() {
     });
 
     test('importRows merges by id and advances next ids', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(
-        profiles: [_profile(1)],
-        groups: [_group(1)],
-      ));
+      final store = ConfigurationStore(
+        path: _path,
+        fs: MemoryConfigurationStoreFs(),
+      );
+      await store.replaceAll(
+        ProfilesDocument(profiles: [_profile(1)], groups: [_group(1)]),
+      );
       await store.importRows(
-        profiles: [_profile(1, type: 'trojan'), _profile(5)],
+        profiles: [
+          _profile(1, type: 'trojan'),
+          _profile(5),
+        ],
         groups: [_group(2)],
       );
       expect((await store.profile(1))?.type, 'trojan'); // replaced
@@ -243,62 +300,90 @@ void main() {
       expect((await store.document).nextGroupId, 3);
     });
 
-    test('importRowsAllocating assigns real ids to negative client ids', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(groups: [_group(1)]));
-      final allocated = await store.importRowsAllocating(
-        profiles: [
-          _profile(-1, gid: 1),
-          _profile(-2, gid: 1, type: 'trojan'),
-        ],
-        groups: [_group(-1, name: 'new')],
-      );
-      expect(allocated.profiles, {-1: 1, -2: 2});
-      expect(allocated.groups, {-1: 2});
-      expect((await store.profile(1))?.type, 'vmess');
-      expect((await store.profile(2))?.type, 'trojan');
-      expect((await store.group(2))?.name, 'new');
-      expect((await store.document).nextProfileId, 3);
-      expect((await store.document).nextGroupId, 3);
-    });
+    test(
+      'importRowsAllocating assigns real ids to negative client ids',
+      () async {
+        final store = ConfigurationStore(
+          path: _path,
+          fs: MemoryConfigurationStoreFs(),
+        );
+        await store.replaceAll(ProfilesDocument(groups: [_group(1)]));
+        final allocated = await store.importRowsAllocating(
+          profiles: [
+            _profile(-1, gid: 1),
+            _profile(-2, gid: 1, type: 'trojan'),
+          ],
+          groups: [_group(-1, name: 'new')],
+        );
+        expect(allocated.profiles, {-1: 1, -2: 2});
+        expect(allocated.groups, {-1: 2});
+        expect((await store.profile(1))?.type, 'vmess');
+        expect((await store.profile(2))?.type, 'trojan');
+        expect((await store.group(2))?.name, 'new');
+        expect((await store.document).nextProfileId, 3);
+        expect((await store.document).nextGroupId, 3);
+      },
+    );
 
-    test('column patches update only named fields and clear explicit nulls', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(groups: [_group(1)], profiles: [_profile(1)]));
-      await store.patchProfiles({
-        1: {
-          'traffic_dl': 999,
-          'latency': -1,
-          'test_error': null,
-          'dl_speed': null,
-        },
-      });
-      final p = (await store.profile(1))!;
-      expect(p.rx, 999);
-      expect(p.latency, -1);
-      expect(p.testError, isNull);
-      expect(p.dlSpeed, isNull);
-      expect(p.type, 'vmess'); // untouched
-      expect(p.name, 'node-1'); // untouched
-      await store.patchGroups({1: {'route_id': -1, 'sub_last_update': 42}});
-      expect((await store.group(1))?.subLastUpdate, 42);
-      expect((await store.group(1))?.name, ''); // untouched
-    });
+    test(
+      'column patches update only named fields and clear explicit nulls',
+      () async {
+        final store = ConfigurationStore(
+          path: _path,
+          fs: MemoryConfigurationStoreFs(),
+        );
+        await store.replaceAll(
+          ProfilesDocument(groups: [_group(1)], profiles: [_profile(1)]),
+        );
+        await store.patchProfiles({
+          1: {
+            'traffic_dl': 999,
+            'latency': -1,
+            'test_error': null,
+            'dl_speed': null,
+          },
+        });
+        final p = (await store.profile(1))!;
+        expect(p.rx, 999);
+        expect(p.latency, -1);
+        expect(p.testError, isNull);
+        expect(p.dlSpeed, isNull);
+        expect(p.type, 'vmess'); // untouched
+        expect(p.name, 'node-1'); // untouched
+        await store.patchGroups({
+          1: {'route_id': -1, 'sub_last_update': 42},
+        });
+        expect((await store.group(1))?.subLastUpdate, 42);
+        expect((await store.group(1))?.name, ''); // untouched
+      },
+    );
 
-    test('deleteGroup cascades to its profiles and refuses the last group', () async {
-      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
-      await store.replaceAll(ProfilesDocument(
-        groups: [_group(1)],
-        profiles: [_profile(1, gid: 1)],
-      ));
-      expect(await store.deleteGroup(1), isFalse); // never delete the last group
-      await store.replaceAll(ProfilesDocument(
-        groups: [_group(1), _group(2)],
-        profiles: [_profile(1, gid: 1)],
-      ));
-      expect(await store.deleteGroup(1), isTrue);
-      expect(await store.profile(1), isNull); // cascade
-    });
+    test(
+      'deleteGroup cascades to its profiles and refuses the last group',
+      () async {
+        final store = ConfigurationStore(
+          path: _path,
+          fs: MemoryConfigurationStoreFs(),
+        );
+        await store.replaceAll(
+          ProfilesDocument(
+            groups: [_group(1)],
+            profiles: [_profile(1, gid: 1)],
+          ),
+        );
+        expect(
+          await store.deleteGroup(1),
+          isFalse,
+        ); // never delete the last group
+        await store.replaceAll(
+          ProfilesDocument(
+            groups: [_group(1), _group(2)],
+            profiles: [_profile(1, gid: 1)],
+          ),
+        );
+        expect(await store.deleteGroup(1), isTrue);
+        expect(await store.profile(1), isNull); // cascade
+      },
+    );
   });
-
 }

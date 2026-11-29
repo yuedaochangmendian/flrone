@@ -40,15 +40,15 @@ class ThroneKernel implements ActionInvoker {
         // Metrics are off in production: the length read and record call are
         // the whole added cost, and record() early-returns on a bool check.
         if (BridgeMetrics.enabled) {
-          BridgeMetrics.record(
-            'logFrame',
-            raw is Uint8List ? raw.length : 0,
-          );
+          BridgeMetrics.record('logFrame', raw is Uint8List ? raw.length : 0);
         }
         for (final line in lines) {
           _events.add(<String, dynamic>{
             'method': 'log',
-            'data': <String, dynamic>{'level': line.level, 'message': line.message},
+            'data': <String, dynamic>{
+              'level': line.level,
+              'message': line.message,
+            },
           });
         }
         return;
@@ -179,13 +179,19 @@ class ThroneKernel implements ActionInvoker {
     } finally {
       malloc.free(payload);
     }
-    return completer.future.timeout(
-      timeout,
-      onTimeout: () {
-        _pending.remove(id);
-        throw ActionException(method, 'timed out after ${timeout.inSeconds}s', timedOut: true);
-      },
-    ).then((value) => value as T);
+    return completer.future
+        .timeout(
+          timeout,
+          onTimeout: () {
+            _pending.remove(id);
+            throw ActionException(
+              method,
+              'timed out after ${timeout.inSeconds}s',
+              timedOut: true,
+            );
+          },
+        )
+        .then((value) => value as T);
   }
 
   static ThroneKernel? _instance;
@@ -221,8 +227,9 @@ class ThroneKernel implements ActionInvoker {
   Stream<BridgeEvent> get events => _events.stream;
 
   /// Log lines: `{level, message}` per event (LogSink replacement).
-  Stream<BridgeEvent> get logs =>
-      events.where((e) => e['method'] == 'log').map((e) => Map<String, dynamic>.from(e['data'] as Map));
+  Stream<BridgeEvent> get logs => events
+      .where((e) => e['method'] == 'log')
+      .map((e) => Map<String, dynamic>.from(e['data'] as Map));
 
   /// Per-call reply port (the URLTest/IPTest/SpeedTest handler replacement):
   /// pass [nativePort] where the C ABI takes a handler port and read replies
@@ -232,7 +239,9 @@ class ThroneKernel implements ActionInvoker {
   void dispose() {
     for (final completer in _pending.values) {
       if (!completer.isCompleted) {
-        completer.completeError(const ActionException('dispose', 'kernel disposed'));
+        completer.completeError(
+          const ActionException('dispose', 'kernel disposed'),
+        );
       }
     }
     _pending.clear();
@@ -273,6 +282,7 @@ class ReplyPort {
   final ReceivePort _port;
   final _controller = StreamController<BridgeEvent>.broadcast();
   late final StreamSubscription<dynamic> _sub;
+
   /// Last full snapshot per tag, for the duration of this port's test run.
   final Map<String, Map<String, dynamic>> _lastSpeedFrames = {};
 

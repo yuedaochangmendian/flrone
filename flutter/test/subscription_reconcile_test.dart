@@ -10,48 +10,66 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('keys', () {
-    test('content key is lowercase hex SHA-256 of canonical stored JSON bytes', () {
-      // NIST vectors through the same utf8 -> lowercase-hex path.
-      expect(
-        subscriptionContentKey(''),
-        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-      );
-      expect(
-        subscriptionContentKey('abc'),
-        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-      );
-      expect(
-        subscriptionContentKey('hello world'),
-        'b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9',
-      );
-      // A canonical stored JSON string (sorted keys, no whitespace) and a
-      // non-ASCII tag: hashing is over UTF-8 bytes, not Dart UTF-16 units.
-      expect(
-        subscriptionContentKey('{"type":"socks","tag":"节点"}'),
-        '8a2d2281db0b4189a8303103ce68a5fdb302aa223a9d6e48df1296ce387a8749',
-      );
-    });
+    test(
+      'content key is lowercase hex SHA-256 of canonical stored JSON bytes',
+      () {
+        // NIST vectors through the same utf8 -> lowercase-hex path.
+        expect(
+          subscriptionContentKey(''),
+          'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        );
+        expect(
+          subscriptionContentKey('abc'),
+          'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+        );
+        expect(
+          subscriptionContentKey('hello world'),
+          'b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9',
+        );
+        // A canonical stored JSON string (sorted keys, no whitespace) and a
+        // non-ASCII tag: hashing is over UTF-8 bytes, not Dart UTF-16 units.
+        expect(
+          subscriptionContentKey('{"type":"socks","tag":"节点"}'),
+          '8a2d2281db0b4189a8303103ce68a5fdb302aa223a9d6e48df1296ce387a8749',
+        );
+      },
+    );
 
-    test('content key is byte-exact: whitespace and key order change the digest', () {
-      const canonical = '{"server":"1.2.3.4","server_port":1080,"type":"socks"}';
-      expect(
-        subscriptionContentKey(canonical),
-        '351e785a3b346d39e9504fcf515289116e6c5e08bf02381497c9a422b62641c4',
-      );
-      expect(subscriptionContentKey('$canonical '), isNot(subscriptionContentKey(canonical)));
-      expect(
-        subscriptionContentKey('{"type":"socks","server_port":1080,"server":"1.2.3.4"}'),
-        isNot(subscriptionContentKey(canonical)),
-      );
-    });
+    test(
+      'content key is byte-exact: whitespace and key order change the digest',
+      () {
+        const canonical =
+            '{"server":"1.2.3.4","server_port":1080,"type":"socks"}';
+        expect(
+          subscriptionContentKey(canonical),
+          '351e785a3b346d39e9504fcf515289116e6c5e08bf02381497c9a422b62641c4',
+        );
+        expect(
+          subscriptionContentKey('$canonical '),
+          isNot(subscriptionContentKey(canonical)),
+        );
+        expect(
+          subscriptionContentKey(
+            '{"type":"socks","server_port":1080,"server":"1.2.3.4"}',
+          ),
+          isNot(subscriptionContentKey(canonical)),
+        );
+      },
+    );
 
     test('identity key digests the literal type|identityJson string', () {
       expect(
-        subscriptionIdentityKey('socks', '{"server":"1.2.3.4","server_port":1080}'),
+        subscriptionIdentityKey(
+          'socks',
+          '{"server":"1.2.3.4","server_port":1080}',
+        ),
         '1525511186b6710c841d52c6c1677e1d77bbaaba738a0e245bf2758a042710e9',
       );
       expect(
-        subscriptionIdentityKey('vless', '{"server":"example.com","server_port":443}'),
+        subscriptionIdentityKey(
+          'vless',
+          '{"server":"example.com","server_port":443}',
+        ),
         '0d4bd6e6b94727f52b8aa29d44ff15112cad3a7712ec68802f00abf2f16a26b4',
       );
       // The separator is present even for empty parts: SHA-256 of "|" is not
@@ -66,8 +84,16 @@ void main() {
       );
       // type is part of the key: same identity JSON under a different type.
       expect(
-        subscriptionIdentityKey('http', '{"server":"1.2.3.4","server_port":1080}'),
-        isNot(subscriptionIdentityKey('socks', '{"server":"1.2.3.4","server_port":1080}')),
+        subscriptionIdentityKey(
+          'http',
+          '{"server":"1.2.3.4","server_port":1080}',
+        ),
+        isNot(
+          subscriptionIdentityKey(
+            'socks',
+            '{"server":"1.2.3.4","server_port":1080}',
+          ),
+        ),
       );
     });
   });
@@ -103,11 +129,11 @@ void main() {
     const bIdent = '{"server":"1.2.3.5","server_port":1080}';
 
     SubscriptionOldEntry oldA(int id) => SubscriptionOldEntry(
-          id,
-          subscriptionContentKey(aJson),
-          subscriptionIdentityKey('socks', aIdent),
-          'old-$id',
-        );
+      id,
+      subscriptionContentKey(aJson),
+      subscriptionIdentityKey('socks', aIdent),
+      'old-$id',
+    );
 
     test('identical content reuses the first old row and skips identity', () {
       final index = SubscriptionContentIndex([oldA(10), oldA(20)]);
@@ -121,7 +147,11 @@ void main() {
       expect(entry.reused, isTrue);
       expect(entry.contentKnown, isTrue);
       expect(entry.id, 10);
-      expect(entry.identity, isEmpty, reason: 'content-known arrivals never compute identity');
+      expect(
+        entry.identity,
+        isEmpty,
+        reason: 'content-known arrivals never compute identity',
+      );
       expect(index.arrived(entry.content), isTrue);
       // Claim order: the second identical arrival gets the other row.
       final second = prepareSubscriptionArrival(
@@ -179,18 +209,23 @@ void main() {
     const identA = '{"server":"1.2.3.4","server_port":1080}';
     const identB = '{"server":"1.2.3.5","server_port":1080}';
 
-    SubscriptionOldEntry old(int id, String json, String ident, String display) =>
-        SubscriptionOldEntry(
-          id,
-          subscriptionContentKey(json),
-          subscriptionIdentityKey('socks', ident),
-          display,
-        );
+    SubscriptionOldEntry old(
+      int id,
+      String json,
+      String ident,
+      String display,
+    ) => SubscriptionOldEntry(
+      id,
+      subscriptionContentKey(json),
+      subscriptionIdentityKey('socks', ident),
+      display,
+    );
 
     test('pairs a renamed node by identity, ignoring the display name', () {
       // The stored JSON embeds the tag, so a rename changes the content key.
       final oldRows = [old(11, aJson, identA, 'Old name')];
-      const renamed = '{"server":"1.2.3.4","server_port":1080,"tag":"New","type":"socks"}';
+      const renamed =
+          '{"server":"1.2.3.4","server_port":1080,"tag":"New","type":"socks"}';
       final index = SubscriptionContentIndex(oldRows);
       final arrival = prepareSubscriptionArrival(
         index,
@@ -244,45 +279,91 @@ void main() {
         identityJson: identB,
       );
       // The index used for pairing must be the one that saw arrivals.
-      pairSubscriptionByIdentity([oldA, oldB], [reusedA, changedB, noLeftover], index);
+      pairSubscriptionByIdentity(
+        [oldA, oldB],
+        [reusedA, changedB, noLeftover],
+        index,
+      );
       expect(reusedA.supersedes, 0, reason: 'reused arrivals are not paired');
-      expect(changedB.supersedes, 0,
-          reason: 'old-B is excluded from leftovers because its content arrived');
+      expect(
+        changedB.supersedes,
+        0,
+        reason: 'old-B is excluded from leftovers because its content arrived',
+      );
       expect(noLeftover.supersedes, 0, reason: 'the leftover pool is empty');
     });
 
-    test('multiple leftovers with one identity are consumed FIFO, once each', () {
-      final oldRows = [
-        old(11, '{"server":"1.2.3.10","server_port":1080,"type":"socks"}', identB, 'old-1'),
-        old(22, '{"server":"1.2.3.11","server_port":1080,"type":"socks"}', identB, 'old-2'),
-      ];
-      final index = SubscriptionContentIndex(oldRows);
-      const changed = '{"server":"1.2.3.5","server_port":1081,"type":"socks"}';
-      final first = prepareSubscriptionArrival(index,
-          display: 'arrival-1', storedJson: changed, type: 'socks', identityJson: identB);
-      final second = prepareSubscriptionArrival(index,
-          display: 'arrival-2', storedJson: '{"tag":"x","type":"direct"}', type: 'socks', identityJson: identB);
-      final third = prepareSubscriptionArrival(index,
-          display: 'arrival-3', storedJson: '{"tag":"y","type":"direct"}', type: 'socks', identityJson: identB);
-      pairSubscriptionByIdentity(oldRows, [first, second, third], index);
-      expect([first.supersedes, second.supersedes, third.supersedes], [11, 22, 0]);
-    });
+    test(
+      'multiple leftovers with one identity are consumed FIFO, once each',
+      () {
+        final oldRows = [
+          old(
+            11,
+            '{"server":"1.2.3.10","server_port":1080,"type":"socks"}',
+            identB,
+            'old-1',
+          ),
+          old(
+            22,
+            '{"server":"1.2.3.11","server_port":1080,"type":"socks"}',
+            identB,
+            'old-2',
+          ),
+        ];
+        final index = SubscriptionContentIndex(oldRows);
+        const changed =
+            '{"server":"1.2.3.5","server_port":1081,"type":"socks"}';
+        final first = prepareSubscriptionArrival(
+          index,
+          display: 'arrival-1',
+          storedJson: changed,
+          type: 'socks',
+          identityJson: identB,
+        );
+        final second = prepareSubscriptionArrival(
+          index,
+          display: 'arrival-2',
+          storedJson: '{"tag":"x","type":"direct"}',
+          type: 'socks',
+          identityJson: identB,
+        );
+        final third = prepareSubscriptionArrival(
+          index,
+          display: 'arrival-3',
+          storedJson: '{"tag":"y","type":"direct"}',
+          type: 'socks',
+          identityJson: identB,
+        );
+        pairSubscriptionByIdentity(oldRows, [first, second, third], index);
+        expect(
+          [first.supersedes, second.supersedes, third.supersedes],
+          [11, 22, 0],
+        );
+      },
+    );
   });
 
   group('reconcile plan', () {
-    const aJson = '{"server":"1.2.3.4","server_port":1080,"tag":"Old","type":"socks"}';
+    const aJson =
+        '{"server":"1.2.3.4","server_port":1080,"tag":"Old","type":"socks"}';
     const aIdent = '{"server":"1.2.3.4","server_port":1080}';
-    const bJson = '{"server":"1.2.3.5","server_port":1080,"tag":"B","type":"socks"}';
+    const bJson =
+        '{"server":"1.2.3.5","server_port":1080,"tag":"B","type":"socks"}';
     const bIdent = '{"server":"1.2.3.5","server_port":1080}';
-    const renamedA = '{"server":"1.2.3.4","server_port":1080,"tag":"New","type":"socks"}';
+    const renamedA =
+        '{"server":"1.2.3.4","server_port":1080,"tag":"New","type":"socks"}';
 
-    SubscriptionOldEntry old(int id, String json, String ident, String display) =>
-        SubscriptionOldEntry(
-          id,
-          subscriptionContentKey(json),
-          subscriptionIdentityKey('socks', ident),
-          display,
-        );
+    SubscriptionOldEntry old(
+      int id,
+      String json,
+      String ident,
+      String display,
+    ) => SubscriptionOldEntry(
+      id,
+      subscriptionContentKey(json),
+      subscriptionIdentityKey('socks', ident),
+      display,
+    );
 
     test('kept, updated, added and deleted with document order', () {
       final oldRows = [
@@ -314,15 +395,25 @@ void main() {
       expect(plan.updated, ['updated-B']);
       expect(plan.stale, [30]);
       expect(plan.deleted, ['old-C']);
-      expect(plan.added, ['brand-new'], reason: 'reused and updated arrivals are not adds');
+      expect(plan.added, [
+        'brand-new',
+      ], reason: 'reused and updated arrivals are not adds');
       // Old positions keep their ids; the new insertion lands at the end.
       expect(plan.order, [10, 20, 40]);
       expect(result.entries[0].id, 10);
-      expect(result.entries[1].id, 20, reason: 'an update keeps the old row id');
+      expect(
+        result.entries[1].id,
+        20,
+        reason: 'an update keeps the old row id',
+      );
       expect(result.entries[2].id, 40);
 
       // Re-running the pure reconcile over the same entries is idempotent.
-      final stored = reconcileSubscription(oldRows, result.entries, result.index);
+      final stored = reconcileSubscription(
+        oldRows,
+        result.entries,
+        result.index,
+      );
       expect(stored.order, [10, 20, 40]);
       expect(stored.added, ['brand-new']);
       expect(stored.updates, [20]);
@@ -337,37 +428,49 @@ void main() {
       expect(apply.insertArrivals, [2]);
     });
 
-    test('all arrivals new: everything old is stale, order is storage order', () {
-      final oldRows = [
-        old(10, aJson, aIdent, 'old-A'),
-        old(20, bJson, bIdent, 'old-B'),
-      ];
-      final index = SubscriptionContentIndex(oldRows);
-      final arrivals = [
-        prepareSubscriptionArrival(index,
-            display: 'new-1', storedJson: '{"tag":"x","type":"direct"}',
-            type: 'direct', identityJson: '{}'),
-        prepareSubscriptionArrival(index,
-            display: 'new-2', storedJson: '{"tag":"y","type":"direct"}',
-            type: 'direct', identityJson: '{}'),
-      ];
-      pairSubscriptionByIdentity(oldRows, arrivals, index);
-      // No stored ids: nothing enters the order or the added list yet.
-      var plan = reconcileSubscription(oldRows, arrivals, index);
-      expect(plan.order, isEmpty);
-      expect(plan.added, isEmpty);
-      expect(plan.stale, [10, 20]);
-      expect(plan.deleted, ['old-A', 'old-B']);
+    test(
+      'all arrivals new: everything old is stale, order is storage order',
+      () {
+        final oldRows = [
+          old(10, aJson, aIdent, 'old-A'),
+          old(20, bJson, bIdent, 'old-B'),
+        ];
+        final index = SubscriptionContentIndex(oldRows);
+        final arrivals = [
+          prepareSubscriptionArrival(
+            index,
+            display: 'new-1',
+            storedJson: '{"tag":"x","type":"direct"}',
+            type: 'direct',
+            identityJson: '{}',
+          ),
+          prepareSubscriptionArrival(
+            index,
+            display: 'new-2',
+            storedJson: '{"tag":"y","type":"direct"}',
+            type: 'direct',
+            identityJson: '{}',
+          ),
+        ];
+        pairSubscriptionByIdentity(oldRows, arrivals, index);
+        // No stored ids: nothing enters the order or the added list yet.
+        var plan = reconcileSubscription(oldRows, arrivals, index);
+        expect(plan.order, isEmpty);
+        expect(plan.added, isEmpty);
+        expect(plan.stale, [10, 20]);
+        expect(plan.deleted, ['old-A', 'old-B']);
 
-      arrivals[0].id = 41;
-      arrivals[1].id = 42;
-      plan = reconcileSubscription(oldRows, arrivals, index);
-      expect(plan.order, [41, 42]);
-      expect(plan.added, ['new-1', 'new-2']);
-    });
+        arrivals[0].id = 41;
+        arrivals[1].id = 42;
+        plan = reconcileSubscription(oldRows, arrivals, index);
+        expect(plan.order, [41, 42]);
+        expect(plan.added, ['new-1', 'new-2']);
+      },
+    );
 
     test('preserveStale keeps old rows when the body skipped entries', () {
-      const oldJson = '{"server":"1.2.3.4","server_port":1080,"tag":"old","type":"socks"}';
+      const oldJson =
+          '{"server":"1.2.3.4","server_port":1080,"tag":"old","type":"socks"}';
       const oldIdent = '{"server":"1.2.3.4","server_port":1080}';
       final oldRows = [old(10, oldJson, oldIdent, 'old-A')];
       final index = SubscriptionContentIndex(oldRows);
@@ -393,29 +496,36 @@ void main() {
       expect(plan.order, [42, 10]);
     });
 
-    test('claim-once: duplicate content beyond the old rows becomes an add', () {
-      final oldRows = [old(10, aJson, aIdent, 'old-A')];
-      final result = planSubscriptionRefresh(
-        old: oldRows,
-        storedJson: [aJson, aJson],
-        types: ['socks', 'socks'],
-        identityJson: [aIdent, aIdent],
-        displays: ['first', 'second'],
-      );
-      expect(result.entries[0].reused, isTrue);
-      expect(result.entries[0].id, 10);
-      expect(result.entries[1].reused, isFalse);
-      expect(result.entries[1].contentKnown, isTrue);
-      expect(result.entries[1].identity, isEmpty);
-      expect(result.entries[1].supersedes, 0);
-      // Only one stored row: second needs a new id before it joins the order.
-      expect(result.plan.order, [10]);
-      result.entries[1].id = 50;
-      final plan = reconcileSubscription(oldRows, result.entries, result.index);
-      expect(plan.order, [10, 50]);
-      expect(plan.added, ['second']);
-      expect(plan.stale, isEmpty);
-    });
+    test(
+      'claim-once: duplicate content beyond the old rows becomes an add',
+      () {
+        final oldRows = [old(10, aJson, aIdent, 'old-A')];
+        final result = planSubscriptionRefresh(
+          old: oldRows,
+          storedJson: [aJson, aJson],
+          types: ['socks', 'socks'],
+          identityJson: [aIdent, aIdent],
+          displays: ['first', 'second'],
+        );
+        expect(result.entries[0].reused, isTrue);
+        expect(result.entries[0].id, 10);
+        expect(result.entries[1].reused, isFalse);
+        expect(result.entries[1].contentKnown, isTrue);
+        expect(result.entries[1].identity, isEmpty);
+        expect(result.entries[1].supersedes, 0);
+        // Only one stored row: second needs a new id before it joins the order.
+        expect(result.plan.order, [10]);
+        result.entries[1].id = 50;
+        final plan = reconcileSubscription(
+          oldRows,
+          result.entries,
+          result.index,
+        );
+        expect(plan.order, [10, 50]);
+        expect(plan.added, ['second']);
+        expect(plan.stale, isEmpty);
+      },
+    );
 
     test('no old group: pure insertion and no updates or deletions', () {
       final result = planSubscriptionRefresh(
@@ -428,9 +538,16 @@ void main() {
       expect(result.plan.stale, isEmpty);
       expect(result.plan.updates, isEmpty);
       expect(result.entries.single.reused, isFalse);
-      expect(result.entries.single.identity, subscriptionIdentityKey('socks', aIdent));
+      expect(
+        result.entries.single.identity,
+        subscriptionIdentityKey('socks', aIdent),
+      );
       result.entries.single.id = 60;
-      final plan = reconcileSubscription(const [], result.entries, result.index);
+      final plan = reconcileSubscription(
+        const [],
+        result.entries,
+        result.index,
+      );
       expect(plan.order, [60]);
       expect(plan.added, ['only']);
       final apply = SubscriptionApplyPlan.from(plan, result.entries);

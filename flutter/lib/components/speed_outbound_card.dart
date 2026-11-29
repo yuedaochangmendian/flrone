@@ -37,7 +37,9 @@ class SpeedOutboundRows {
     String unavailable = '',
   }) {
     final route = state['route'];
-    final routeMap = route is Map ? Map<String, Object?>.from(route) : const <String, Object?>{};
+    final routeMap = route is Map
+        ? Map<String, Object?>.from(route)
+        : const <String, Object?>{};
     final chains = [
       for (final item in (routeMap['chains'] as List? ?? const []))
         '$item'.trim(),
@@ -80,15 +82,20 @@ class SpeedOutboundRows {
     // snapshot, a stored record) is the host rather than a map to walk.
     final serverMap = server is Map
         ? Map<String, Object?>.from(server)
-        : <String, Object?>{if ('${server ?? ''}'.trim().isNotEmpty) 'host': '$server'.trim()};
+        : <String, Object?>{
+            if ('${server ?? ''}'.trim().isNotEmpty) 'host': '$server'.trim(),
+          };
     final parts = <String>[
       for (final key in ['country', 'city', 'colo', 'sponsor', 'host'])
-        if ('${serverMap[key] ?? ''}'.trim().isNotEmpty) '${serverMap[key]}'.trim(),
+        if ('${serverMap[key] ?? ''}'.trim().isNotEmpty)
+          '${serverMap[key]}'.trim(),
     ];
     final exitIp = '${state['exitIp'] ?? ''}'.trim();
     final serverText = parts.isEmpty
         ? (exitIp.isEmpty ? '—' : exitIp)
-        : (exitIp.isEmpty ? parts.join(' · ') : '${parts.join(' · ')} · $exitIp');
+        : (exitIp.isEmpty
+              ? parts.join(' · ')
+              : '${parts.join(' · ')} · $exitIp');
     final failed = '${state['error'] ?? ''}'.isNotEmpty;
 
     return SpeedOutboundRows(
@@ -116,9 +123,9 @@ class SpeedOutboundCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    final labelStyle = AppTextStyle.caption1.of(context).copyWith(
-      color: scheme.onSurfaceVariant,
-    );
+    final labelStyle = AppTextStyle.caption1
+        .of(context)
+        .copyWith(color: scheme.onSurfaceVariant);
     final valueStyle = AppTextStyle.subheadline.of(context);
     final entries = <(Glyph, String, String, bool)>[
       (AppGlyphs.proxies, context.tr('Exit node'), rows.node, true),

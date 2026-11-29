@@ -19,51 +19,74 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('app bar search takes focus and keyboard from a page field',
-      (tester) async {
+  testWidgets('app bar search takes focus and keyboard from a page field', (
+    tester,
+  ) async {
     wideView(tester);
     final otherFocus = FocusNode(debugLabel: 'page-field');
     addTearDown(otherFocus.dispose);
     final searched = <String>[];
 
-    await tester.pumpWidget(TestApp(
-      child: Scaffold(
-        title: 'Proxies',
-        searchState: AppBarSearchState(onSearch: searched.add),
-        body: Center(
-          child: SizedBox(
-            width: 240,
-            child: EditableText(
-              controller: TextEditingController(text: 'page'),
-              focusNode: otherFocus,
-              style: const TextStyle(),
-              cursorColor: const Color(0xFF000000),
-              backgroundCursorColor: const Color(0xFF000000),
+    await tester.pumpWidget(
+      TestApp(
+        child: Scaffold(
+          title: 'Proxies',
+          searchState: AppBarSearchState(onSearch: searched.add),
+          body: Center(
+            child: SizedBox(
+              width: 240,
+              child: EditableText(
+                controller: TextEditingController(text: 'page'),
+                focusNode: otherFocus,
+                style: const TextStyle(),
+                cursorColor: const Color(0xFF000000),
+                backgroundCursorColor: const Color(0xFF000000),
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     // Another field on the page holds the focus before search is opened.
     otherFocus.requestFocus();
     await tester.pumpAndSettle();
-    expect(otherFocus.hasFocus, isTrue, reason: 'precondition: the page field is focused');
+    expect(
+      otherFocus.hasFocus,
+      isTrue,
+      reason: 'precondition: the page field is focused',
+    );
 
     // Open the app bar search.
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
 
     // The focused editable is now the search field, not the page's field.
-    final fields = tester.widgetList<EditableText>(find.byType(EditableText)).toList();
-    expect(fields.length, 2, reason: 'the page field and the search field are both mounted');
+    final fields = tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .toList();
+    expect(
+      fields.length,
+      2,
+      reason: 'the page field and the search field are both mounted',
+    );
     final searchEditable = fields.firstWhere((f) => f.focusNode != otherFocus);
-    expect(otherFocus.hasFocus, isFalse, reason: 'the page field must give up focus');
-    expect(searchEditable.focusNode.hasFocus, isTrue,
-        reason: 'the search field must own the primary focus');
-    expect(tester.testTextInput.isVisible, isTrue,
-        reason: 'the search field must request the soft keyboard');
+    expect(
+      otherFocus.hasFocus,
+      isFalse,
+      reason: 'the page field must give up focus',
+    );
+    expect(
+      searchEditable.focusNode.hasFocus,
+      isTrue,
+      reason: 'the search field must own the primary focus',
+    );
+    expect(
+      tester.testTextInput.isVisible,
+      isTrue,
+      reason: 'the search field must request the soft keyboard',
+    );
 
     // Typing goes into the search field and reaches the page's search callback.
     await tester.enterText(find.byWidget(searchEditable), 'hello');
@@ -73,27 +96,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('app bar search focuses even when nothing else is focused',
-      (tester) async {
+  testWidgets('app bar search focuses even when nothing else is focused', (
+    tester,
+  ) async {
     wideView(tester);
     final searched = <String>[];
 
-    await tester.pumpWidget(TestApp(
-      child: Scaffold(
-        title: 'Logs',
-        searchState: AppBarSearchState(onSearch: searched.add),
-        body: const SizedBox.expand(),
+    await tester.pumpWidget(
+      TestApp(
+        child: Scaffold(
+          title: 'Logs',
+          searchState: AppBarSearchState(onSearch: searched.add),
+          body: const SizedBox.expand(),
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
 
-    final fields = tester.widgetList<EditableText>(find.byType(EditableText)).toList();
+    final fields = tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .toList();
     expect(fields, isNotEmpty);
-    expect(fields.single.focusNode.hasFocus, isTrue,
-        reason: 'the search field must be focused with no competing field');
+    expect(
+      fields.single.focusNode.hasFocus,
+      isTrue,
+      reason: 'the search field must be focused with no competing field',
+    );
     expect(tester.testTextInput.isVisible, isTrue);
     await tester.enterText(find.byType(EditableText), 'abc');
     await tester.pumpAndSettle();

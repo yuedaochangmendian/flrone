@@ -157,11 +157,10 @@ class ProxyNodeCard extends ConsumerWidget {
   }
 
   Future<String> _link(WidgetRef ref, {bool json = false}) async =>
-      (await ref.read(boxControllerProvider).nodeLink(
-        group['tag'],
-        node['tag'],
-        json,
-      )).toString();
+      (await ref
+              .read(boxControllerProvider)
+              .nodeLink(group['tag'], node['tag'], json))
+          .toString();
 
   /// A speed session over this node alone, narrowed to the direction the menu
   /// entry names. The kernel's tester measures through one outbound of the
@@ -183,9 +182,13 @@ class ProxyNodeCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final metrics = ProxyCardMetrics.of(context, ref.watch(preferencesProvider));
+    final metrics = ProxyCardMetrics.of(
+      context,
+      ref.watch(preferencesProvider),
+    );
     final selectedId = (group['selectedId'] as num?)?.toInt();
-    final selected = selectedOverride ??
+    final selected =
+        selectedOverride ??
         (selectedId != null
             ? selectedId == (node['id'] as num?)?.toInt()
             : group['selected'] == node['tag']);
@@ -232,7 +235,8 @@ class ProxyNodeCard extends ConsumerWidget {
             PopupMenuItem(
               glyph: AppGlyphs.arrowDown,
               label: context.tr('Download'),
-              onPressed: () => _speedTest(context, download: true, upload: false),
+              onPressed: () =>
+                  _speedTest(context, download: true, upload: false),
             ),
             PopupMenuItem(
               glyph: AppGlyphs.arrowUp,

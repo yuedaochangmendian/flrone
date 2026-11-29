@@ -77,20 +77,23 @@ class ToolEntry extends StatefulWidget {
   final String? subtitle;
   final Widget page;
 
-  @override State<ToolEntry> createState() => _ToolEntryState();
+  @override
+  State<ToolEntry> createState() => _ToolEntryState();
 }
 
 class _ToolEntryState extends State<ToolEntry> {
   final _states = WidgetStatesController();
   final _focus = WidgetStatesController();
 
-  @override void dispose() {
+  @override
+  void dispose() {
     _states.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final subtitle = widget.subtitle;
     return Listener(
       onPointerDown: (_) => _set(WidgetState.pressed, true),
@@ -169,7 +172,8 @@ class ToolIcon extends StatelessWidget {
     return ListenableBuilder(
       listenable: listenable,
       builder: (context, _) {
-        final focused = focusStates?.value.contains(WidgetState.focused) ?? false;
+        final focused =
+            focusStates?.value.contains(WidgetState.focused) ?? false;
         final active = ToolIcon.active(states.value) || focused;
         final resolved = color.resolve(Theme.of(context).brightness);
         // The colour is applied as soon as the pointer goes down and held: no fade, no chip.
@@ -207,7 +211,8 @@ class _ToolText extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([states, focus]),
       builder: (context, _) {
-        final active = ToolIcon.active(states.value) ||
+        final active =
+            ToolIcon.active(states.value) ||
             focus.value.contains(WidgetState.focused);
         return Text(
           text,

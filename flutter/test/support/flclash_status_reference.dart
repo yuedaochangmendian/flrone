@@ -5,6 +5,7 @@
 // Keep independent of B-box's adapted dashboard components.
 
 import 'dart:math' as math;
+
 import 'package:flrone/widgets.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
 
@@ -154,10 +155,17 @@ class FlClashStatusCard extends StatelessWidget {
                       else
                         const SizedBox(height: 16),
                       _Cells(
-                        location: [
-                          ipInfo?.countryName ?? (ipInfo?.countryCode?.length == 2 ? null : ipInfo?.countryCode),
-                          ipInfo?.city,
-                        ].whereType<String>().where((item) => item.isNotEmpty).join(' · '),
+                        location:
+                            [
+                                  ipInfo?.countryName ??
+                                      (ipInfo?.countryCode?.length == 2
+                                          ? null
+                                          : ipInfo?.countryCode),
+                                  ipInfo?.city,
+                                ]
+                                .whereType<String>()
+                                .where((item) => item.isNotEmpty)
+                                .join(' · '),
                         carrier: _carrier(ipInfo, quality),
                         loading: loading,
                         active: isStart && !suspended,
@@ -543,23 +551,23 @@ class _CountryBadgeState extends State<_CountryBadge>
                       color: foreground,
                     )
                   : showsFlag
-                      ? FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _countryCodeToEmoji(code),
-                            style: const TextStyle(fontSize: 24),
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _countryCodeToEmoji(code),
+                        style: const TextStyle(fontSize: 24),
+                      ),
+                    )
+                  : Text(
+                      code.toUpperCase(),
+                      maxLines: 1,
+                      style: AppTextStyle.footnote
+                          .of(context, emphasized: true)
+                          .copyWith(
+                            color: foreground,
+                            letterSpacing: 0.04 * AppTextStyle.footnote.size,
                           ),
-                        )
-                      : Text(
-                          code.toUpperCase(),
-                          maxLines: 1,
-                          style: AppTextStyle.footnote
-                              .of(context, emphasized: true)
-                              .copyWith(
-                                color: foreground,
-                                letterSpacing: 0.04 * AppTextStyle.footnote.size,
-                              ),
-                        ),
+                    ),
             ),
           ),
         ),
@@ -1113,7 +1121,8 @@ class DashboardFitText extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = MeasureScope.of(context).computeTextSize(Text(text, style: style))
+        final width = MeasureScope.of(context)
+            .computeTextSize(Text(text, style: style))
             .width;
         if (width * _minScale <= constraints.maxWidth) {
           return FittedBox(
@@ -1471,6 +1480,7 @@ abstract final class DashboardText {
   static TextStyle rowTitle(BuildContext context) =>
       AppTextStyle.subheadline.of(context, emphasized: true);
 }
+
 enum DashboardDensity {
   standard,
   compact,
@@ -1524,6 +1534,7 @@ class DashboardDensityScope extends InheritedWidget {
   bool updateShouldNotify(DashboardDensityScope oldWidget) =>
       density != oldWidget.density || scale != oldWidget.scale;
 }
+
 extension IpTypeLabel on IpType {
   String label(BuildContext context) {
     final localizations = context.appLocalizations;
@@ -1555,13 +1566,16 @@ extension IpQualityLevelView on IpQualityLevel {
   }
 }
 
-
 enum ProbePhase { fresh, probing, failed }
+
 enum IpType { residential, mobile, business, hosting }
+
 enum IpQualityLevel { good, normal, risky }
 
 class IpInfo {
-  const IpInfo(this.ip, this.countryCode, {
+  const IpInfo(
+    this.ip,
+    this.countryCode, {
     this.countryName,
     this.city,
     this.isp,
@@ -1578,7 +1592,12 @@ class IpInfo {
 }
 
 class IpQuality {
-  const IpQuality({required this.type, required this.level, this.organization, this.asn});
+  const IpQuality({
+    required this.type,
+    required this.level,
+    this.organization,
+    this.asn,
+  });
   final IpType type;
   final IpQualityLevel level;
   final String? organization;
@@ -1586,15 +1605,22 @@ class IpQuality {
 }
 
 class ReferenceRuntimeScope extends InheritedWidget {
-  const ReferenceRuntimeScope({super.key, required this.text, this.hideIp = false, required super.child});
+  const ReferenceRuntimeScope({
+    super.key,
+    required this.text,
+    this.hideIp = false,
+    required super.child,
+  });
   final String text;
   final bool hideIp;
   static String of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ReferenceRuntimeScope>()!.text;
-  static bool hideIpOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ReferenceRuntimeScope>()!.hideIp;
+  static bool hideIpOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ReferenceRuntimeScope>()!
+      .hideIp;
   @override
-  bool updateShouldNotify(ReferenceRuntimeScope oldWidget) => text != oldWidget.text;
+  bool updateShouldNotify(ReferenceRuntimeScope oldWidget) =>
+      text != oldWidget.text;
 }
 
 void showIpQualitySheet(BuildContext context, {required String ip}) {}

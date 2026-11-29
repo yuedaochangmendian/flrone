@@ -22,27 +22,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/test_app.dart';
 
 /// Find a CustomPaint by its painter type: PrismApp itself draws several.
-CustomPaint _paintOf<T extends CustomPainter>(WidgetTester tester) => tester
-    .widget<CustomPaint>(find.byWidgetPredicate(
-      (widget) => widget is CustomPaint && widget.painter is T,
-    ));
+CustomPaint _paintOf<T extends CustomPainter>(WidgetTester tester) =>
+    tester.widget<CustomPaint>(
+      find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is T,
+      ),
+    );
 
 SpeedGaugePainter _gaugePainter(WidgetTester tester) =>
     _paintOf<SpeedGaugePainter>(tester).painter! as SpeedGaugePainter;
 
 void main() {
-  testWidgets('the connecting sweep turns at a steady rate on its own',
-      (tester) async {
-    await tester.pumpWidget(const TestApp(
-      child: Center(
-        child: SpeedGauge(
-          size: 280,
-          fraction: 0,
-          color: Color(0xFF3482FF),
-          spinning: true,
+  testWidgets('the connecting sweep turns at a steady rate on its own', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const TestApp(
+        child: Center(
+          child: SpeedGauge(
+            size: 280,
+            fraction: 0,
+            color: Color(0xFF3482FF),
+            spinning: true,
+          ),
         ),
       ),
-    ));
+    );
     // No setState, no box notification, no channel event between these pumps:
     // only the gauge's own linear controller may move the sweep.
     final first = _gaugePainter(tester).spin;
@@ -68,21 +73,28 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 275));
     final bouncedBack = _gaugePainter(tester).spin!;
-    expect(bouncedBack, closeTo(0.75, 0.03), reason: 'the sweep reverses at the right end');
+    expect(
+      bouncedBack,
+      closeTo(0.75, 0.03),
+      reason: 'the sweep reverses at the right end',
+    );
   });
 
-  testWidgets('a gauge that is not connecting draws no sweep and stays still',
-      (tester) async {
-    await tester.pumpWidget(const TestApp(
-      child: Center(
-        child: SpeedGauge(
-          size: 280,
-          fraction: .4,
-          color: Color(0xFF3482FF),
-          spinning: false,
+  testWidgets('a gauge that is not connecting draws no sweep and stays still', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const TestApp(
+        child: Center(
+          child: SpeedGauge(
+            size: 280,
+            fraction: .4,
+            color: Color(0xFF3482FF),
+            spinning: false,
+          ),
         ),
       ),
-    ));
+    );
     final first = _gaugePainter(tester);
     expect(first.spin, isNull);
     await tester.pump(const Duration(milliseconds: 600));
@@ -94,15 +106,15 @@ void main() {
 
   testWidgets('the sweep starts and stops with spinning', (tester) async {
     Widget gauge(bool spinning) => TestApp(
-          child: Center(
-            child: SpeedGauge(
-              size: 280,
-              fraction: 0,
-              color: const Color(0xFF3482FF),
-              spinning: spinning,
-            ),
-          ),
-        );
+      child: Center(
+        child: SpeedGauge(
+          size: 280,
+          fraction: 0,
+          color: const Color(0xFF3482FF),
+          spinning: spinning,
+        ),
+      ),
+    );
     await tester.pumpWidget(gauge(true));
     expect(_gaugePainter(tester).spin, isNotNull);
     await tester.pump(const Duration(milliseconds: 275));
@@ -121,12 +133,13 @@ void main() {
       required Color seed,
       required Brightness brightness,
       ColorStyle style = ColorStyle.vivid,
-    }) =>
-        speedSeriesColorsOf(ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: brightness,
-          style: style,
-        ));
+    }) => speedSeriesColorsOf(
+      ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: brightness,
+        style: style,
+      ),
+    );
 
     double hueDistance(Color a, Color b) {
       final ha = HSLColor.fromColor(a).hue;
@@ -163,39 +176,45 @@ void main() {
     });
   });
 
-  testWidgets('the curves painter receives two different colours',
-      (tester) async {
-    await tester.pumpWidget(const TestApp(
-      child: Center(
-        child: SizedBox(
-          width: 200,
-          child: SpeedCurves(
-            download: [0.0, 4.0, 8.0, 3.0],
-            upload: [0.0, 1.0, 5.0, 9.0],
+  testWidgets('the curves painter receives two different colours', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const TestApp(
+        child: Center(
+          child: SizedBox(
+            width: 200,
+            child: SpeedCurves(
+              download: [0.0, 4.0, 8.0, 3.0],
+              upload: [0.0, 1.0, 5.0, 9.0],
+            ),
           ),
         ),
       ),
-    ));
+    );
     final painter =
         _paintOf<SpeedCurvesPainter>(tester).painter! as SpeedCurvesPainter;
     expect(painter.downloadColor, isNot(painter.uploadColor));
   });
 
-  testWidgets('a caller can override the curve pair explicitly',
-      (tester) async {
-    await tester.pumpWidget(const TestApp(
-      child: Center(
-        child: SizedBox(
-          width: 200,
-          child: SpeedCurves(
-            download: [0.0, 4.0, 8.0],
-            upload: [0.0, 2.0, 6.0],
-            downloadColor: Color(0xFF00FF00),
-            uploadColor: Color(0xFFFF0000),
+  testWidgets('a caller can override the curve pair explicitly', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const TestApp(
+        child: Center(
+          child: SizedBox(
+            width: 200,
+            child: SpeedCurves(
+              download: [0.0, 4.0, 8.0],
+              upload: [0.0, 2.0, 6.0],
+              downloadColor: Color(0xFF00FF00),
+              uploadColor: Color(0xFFFF0000),
+            ),
           ),
         ),
       ),
-    ));
+    );
     final painter =
         _paintOf<SpeedCurvesPainter>(tester).painter! as SpeedCurvesPainter;
     expect(painter.downloadColor, const Color(0xFF00FF00));

@@ -177,7 +177,9 @@ bool _isIpcSafe(Object? value) {
   }
   if (value is List) return value.every(_isIpcSafe);
   if (value is Map) {
-    return value.entries.every((entry) => entry.key is String && _isIpcSafe(entry.value));
+    return value.entries.every(
+      (entry) => entry.key is String && _isIpcSafe(entry.value),
+    );
   }
   return false;
 }

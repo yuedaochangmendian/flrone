@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flrone/main.dart';
 import 'package:flrone/pages/proxies.dart';
-import 'package:flrone/pages/test_panel.dart';
+import 'package:flrone/pages/test_panel_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/proxy_card.dart';
 import 'package:flrone/components/proxy_list.dart';
@@ -327,7 +327,9 @@ void main() {
     await tester.tap(find.text('Node B'));
     await tester.pumpAndSettle();
     expect(
-      dutyPayload(calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'))['profileId'],
+      dutyPayload(
+        calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'),
+      )['profileId'],
       11,
     );
 
@@ -405,7 +407,11 @@ void main() {
         'selectable': true,
         'items': [
           for (var index = 0; index < count; index++)
-            {'id': id * 1000 + index, 'tag': '$tag node $index', 'type': 'direct'},
+            {
+              'id': id * 1000 + index,
+              'tag': '$tag node $index',
+              'type': 'direct',
+            },
         ],
       };
       final groups = [group('Group A', 1, 1, 0), group('Group B', 2, 200, 150)];
@@ -747,7 +753,11 @@ void main() {
           return {
             'version': 'test',
             'coreVersion': 'test',
-            'dashboard': {'status': 'Started', 'profile': {'id': 7}, 'selectedProfileId': 7},
+            'dashboard': {
+              'status': 'Started',
+              'profile': {'id': 7},
+              'selectedProfileId': 7,
+            },
             'preferences': {'locale': 'en'},
           };
         }
@@ -816,59 +826,60 @@ void main() {
     },
   );
 
-  testWidgets(
-    'home speed page runs the session without a named node',
-    (tester) async {
-      reportFlutterErrors();
-      tester.view.physicalSize = const Size(360, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final events = StreamController<dynamic>.broadcast();
-      const channel = MethodChannel('test.speed-page-home');
-      final calls = <MethodCall>[];
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        if (call.method == 'ready') {
-          return {
-            'version': 'test',
-            'coreVersion': 'test',
-            'dashboard': {'status': 'Started', 'profile': {'id': 7}, 'selectedProfileId': 7},
-            'preferences': {'locale': 'en'},
-          };
-        }
-        if (call.method == 'groups.testSession.visible') return null;
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      final box = BoxController(channel: channel, events: events.stream);
-      attachSessionBus(box, calls);
-      await tester.pumpWidget(
-        BoxApp(controller: box),
-      );
-      await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
-      await tester.pumpAndSettle();
+  testWidgets('home speed page runs the session without a named node', (
+    tester,
+  ) async {
+    reportFlutterErrors();
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final events = StreamController<dynamic>.broadcast();
+    const channel = MethodChannel('test.speed-page-home');
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'ready') {
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          'dashboard': {
+            'status': 'Started',
+            'profile': {'id': 7},
+            'selectedProfileId': 7,
+          },
+          'preferences': {'locale': 'en'},
+        };
+      }
+      if (call.method == 'groups.testSession.visible') return null;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final box = BoxController(channel: channel, events: events.stream);
+    attachSessionBus(box, calls);
+    await tester.pumpWidget(BoxApp(controller: box));
+    await tester.pumpAndSettle();
+    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Start'));
-      // The gauge spins while the run is live, so settle on frames rather than
-      // waiting for animations to stop.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Start'));
+    // The gauge spins while the run is live, so settle on frames rather than
+    // waiting for animations to stop.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-      // No outbound was named, so the session measures the started profile.
-      final start = calls.lastWhere(
-        (call) => call.method == 'groups.testSession.start',
-      );
-      final args = json(start.arguments);
-      expect(args['kind'], 2);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await events.close();
-    },
-  );
+    // No outbound was named, so the session measures the started profile.
+    final start = calls.lastWhere(
+      (call) => call.method == 'groups.testSession.start',
+    );
+    final args = json(start.arguments);
+    expect(args['kind'], 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await events.close();
+  });
 
   // spins, the rows still waiting show the clock. The batch marks every id in
   // one set so the action can be awaited once, and reading that set as "this
@@ -918,8 +929,20 @@ void main() {
           'selectedId': 10,
           'selectable': true,
           'items': [
-            {'id': 10, 'tag': 'Node A', 'type': 'direct', 'delay': 12, 'testedAt': 1},
-            {'id': 11, 'tag': 'Node B', 'type': 'direct', 'delay': 30, 'testedAt': 1},
+            {
+              'id': 10,
+              'tag': 'Node A',
+              'type': 'direct',
+              'delay': 12,
+              'testedAt': 1,
+            },
+            {
+              'id': 11,
+              'tag': 'Node B',
+              'type': 'direct',
+              'delay': 30,
+              'testedAt': 1,
+            },
           ],
         },
       ],
@@ -1200,7 +1223,9 @@ void nodeMemoryTests() {
     await tester.tap(find.text('A2'));
     await tester.pumpAndSettle();
     expect(
-      dutyPayload(calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'))['profileId'],
+      dutyPayload(
+        calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'),
+      )['profileId'],
       12,
     );
 
@@ -1213,7 +1238,9 @@ void nodeMemoryTests() {
     await tester.tap(find.text('B2'));
     await tester.pumpAndSettle();
     expect(
-      dutyPayload(calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'))['profileId'],
+      dutyPayload(
+        calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'),
+      )['profileId'],
       22,
     );
 
@@ -1224,7 +1251,9 @@ void nodeMemoryTests() {
     });
     await tester.pumpAndSettle();
     expect(
-      dutyPayload(calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'))['profileId'],
+      dutyPayload(
+        calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'),
+      )['profileId'],
       12,
     );
 
@@ -1235,7 +1264,9 @@ void nodeMemoryTests() {
     });
     await tester.pumpAndSettle();
     expect(
-      dutyPayload(calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'))['profileId'],
+      dutyPayload(
+        calls.lastWhere((call) => dutyOp(call) == 'selection.mirror'),
+      )['profileId'],
       22,
     );
     expect(tester.takeException(), isNull);

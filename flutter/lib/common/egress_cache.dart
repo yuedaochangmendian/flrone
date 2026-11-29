@@ -83,8 +83,11 @@ class _EgressEntry {
     : answeredAt = null,
       answer = null,
       failure = null;
-  _EgressEntry.answer(this.startedAt, this.answeredAt, Map<String, dynamic> this.answer)
-    : failure = null;
+  _EgressEntry.answer(
+    this.startedAt,
+    this.answeredAt,
+    Map<String, dynamic> this.answer,
+  ) : failure = null;
   _EgressEntry.failure(this.startedAt, this.answeredAt, String this.failure)
     : answer = null;
 

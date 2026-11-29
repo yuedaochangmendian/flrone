@@ -87,6 +87,7 @@ class _Worker implements KernelWorker {
   Future<void> stop() async {
     if (!stopped.isCompleted) stopped.complete();
   }
+
   @override
   Future<void> setHeartbeat(bool enabled) async {}
   @override
@@ -113,19 +114,20 @@ KernelMemoryStats _stats({required int heapInuse, required int heapIdle}) =>
     );
 
 /// Builds a service with a controllable clock and stats reader.
-({KernelService service, _BusKernel kernel, _Host host, DateTime Function() clock})
-    _service({
+({
+  KernelService service,
+  _BusKernel kernel,
+  _Host host,
+  DateTime Function() clock,
+})
+_service({
   DateTime Function()? clock,
   Future<KernelMemoryStats> Function()? stats,
 }) {
   final now = clock ?? () => DateTime.fromMillisecondsSinceEpoch(0);
   final kernel = _BusKernel();
   final host = _Host();
-  final service = KernelService(
-    host,
-    clock: now,
-    memoryStatsReader: stats,
-  );
+  final service = KernelService(host, clock: now, memoryStatsReader: stats);
   service.debugAttach(kernel, _Worker());
   return (service: service, kernel: kernel, host: host, clock: now);
 }
@@ -136,25 +138,24 @@ void main() {
       var time = DateTime.fromMillisecondsSinceEpoch(1000);
       final env = _service(
         clock: () => time,
-        stats: () async => _stats(
-          heapInuse: 300 * 1024 * 1024,
-          heapIdle: 300 * 1024 * 1024,
-        ),
+        stats: () async =>
+            _stats(heapInuse: 300 * 1024 * 1024, heapIdle: 300 * 1024 * 1024),
       );
       expect(await env.service.debugAutoTrim('periodic'), isTrue);
       expect(env.kernel.calls, <ActionMethod>[ActionMethod.forceGC]);
       expect(env.kernel.payloads.single, {'full': true});
-      expect(env.host.notes, contains('auto memory trim (periodic): full Go GC'));
+      expect(
+        env.host.notes,
+        contains('auto memory trim (periodic): full Go GC'),
+      );
     });
 
     test('cooldown suppresses a second trim until it expires', () async {
       var time = DateTime.fromMillisecondsSinceEpoch(1000);
       final env = _service(
         clock: () => time,
-        stats: () async => _stats(
-          heapInuse: 300 * 1024 * 1024,
-          heapIdle: 300 * 1024 * 1024,
-        ),
+        stats: () async =>
+            _stats(heapInuse: 300 * 1024 * 1024, heapIdle: 300 * 1024 * 1024),
       );
       expect(await env.service.debugAutoTrim('periodic'), isTrue);
       expect(await env.service.debugAutoTrim('periodic'), isFalse);
@@ -173,34 +174,36 @@ void main() {
 
     test('low RSS / tight heap does nothing', () async {
       final env = _service(
-        stats: () async => _stats(
-          heapInuse: 540 * 1024 * 1024,
-          heapIdle: 60 * 1024 * 1024,
-        ),
+        stats: () async =>
+            _stats(heapInuse: 540 * 1024 * 1024, heapIdle: 60 * 1024 * 1024),
       );
       expect(await env.service.debugAutoTrim('periodic'), isFalse);
       expect(env.kernel.calls, isEmpty);
     });
 
-    test('a failed forceGc is swallowed and does not start a cooldown', () async {
-      var time = DateTime.fromMillisecondsSinceEpoch(1000);
-      final env = _service(
-        clock: () => time,
-        stats: () async => _stats(
-          heapInuse: 300 * 1024 * 1024,
-          heapIdle: 300 * 1024 * 1024,
-        ),
-      );
-      env.kernel.failGc = true;
-      expect(await env.service.debugAutoTrim('stop'), isFalse);
-      expect(env.kernel.calls, <ActionMethod>[ActionMethod.forceGC]);
-      expect(env.host.notes, contains(contains('auto memory trim (stop) failed')));
+    test(
+      'a failed forceGc is swallowed and does not start a cooldown',
+      () async {
+        var time = DateTime.fromMillisecondsSinceEpoch(1000);
+        final env = _service(
+          clock: () => time,
+          stats: () async =>
+              _stats(heapInuse: 300 * 1024 * 1024, heapIdle: 300 * 1024 * 1024),
+        );
+        env.kernel.failGc = true;
+        expect(await env.service.debugAutoTrim('stop'), isFalse);
+        expect(env.kernel.calls, <ActionMethod>[ActionMethod.forceGC]);
+        expect(
+          env.host.notes,
+          contains(contains('auto memory trim (stop) failed')),
+        );
 
-      // No cooldown was recorded on failure: the next attempt still runs.
-      env.kernel.failGc = false;
-      expect(await env.service.debugAutoTrim('stop'), isTrue);
-      expect(env.kernel.calls, hasLength(2));
-    });
+        // No cooldown was recorded on failure: the next attempt still runs.
+        env.kernel.failGc = false;
+        expect(await env.service.debugAutoTrim('stop'), isTrue);
+        expect(env.kernel.calls, hasLength(2));
+      },
+    );
 
     test('no kernel attached is a no-op', () async {
       final host = _Host();
@@ -211,17 +214,20 @@ void main() {
       service.dispose();
     });
 
-    test('a terminal stop triggers one full trim through the lifecycle', () async {
-      var time = DateTime.fromMillisecondsSinceEpoch(1000);
-      final env = _service(clock: () => time);
-      // A real bus reply for runtimeMemory isn't needed: the stop path is
-      // unconditional and does not read stats.
-      await env.service.stopService();
-      // stopCore's trigger is fire-and-forget; let its microtasks finish.
-      await Future<void>.delayed(Duration.zero);
-      expect(env.kernel.calls, <ActionMethod>[ActionMethod.forceGC]);
-      expect(env.kernel.payloads.single, {'full': true});
-    });
+    test(
+      'a terminal stop triggers one full trim through the lifecycle',
+      () async {
+        var time = DateTime.fromMillisecondsSinceEpoch(1000);
+        final env = _service(clock: () => time);
+        // A real bus reply for runtimeMemory isn't needed: the stop path is
+        // unconditional and does not read stats.
+        await env.service.stopService();
+        // stopCore's trigger is fire-and-forget; let its microtasks finish.
+        await Future<void>.delayed(Duration.zero);
+        expect(env.kernel.calls, <ActionMethod>[ActionMethod.forceGC]);
+        expect(env.kernel.payloads.single, {'full': true});
+      },
+    );
 
     test('a no-op reload with no running instance does not trim', () async {
       final env = _service();

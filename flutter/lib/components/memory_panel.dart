@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io' show Platform, ProcessInfo;
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/kernel_memory.dart';
 import '../providers/box_providers.dart';
 import '../widgets.dart';
@@ -63,7 +65,10 @@ class KernelMemoryMonitor extends ChangeNotifier {
     if (_leases != 1) return;
     _active = true;
     unawaited(refresh());
-    _timer = Timer.periodic(const Duration(seconds: 2), (_) => unawaited(refresh()));
+    _timer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => unawaited(refresh()),
+    );
   }
 
   void release() {
@@ -126,7 +131,8 @@ class KernelMemorySubscription extends ConsumerStatefulWidget {
       _KernelMemorySubscriptionState();
 }
 
-class _KernelMemorySubscriptionState extends ConsumerState<KernelMemorySubscription>
+class _KernelMemorySubscriptionState
+    extends ConsumerState<KernelMemorySubscription>
     with WidgetsBindingObserver {
   KernelMemoryMonitor? _monitor;
   bool _pageActive = false;
@@ -147,14 +153,16 @@ class _KernelMemorySubscriptionState extends ConsumerState<KernelMemorySubscript
       _monitor = monitor;
       _leased = false;
     }
-    _pageActive = PageActivityScope.isActiveOf(context) &&
+    _pageActive =
+        PageActivityScope.isActiveOf(context) &&
         TickerMode.valuesOf(context).enabled;
     _sync();
   }
 
   void _sync() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    final wanted = _kernelMemoryAvailable &&
+    final wanted =
+        _kernelMemoryAvailable &&
         _pageActive &&
         (lifecycle == null || lifecycle == AppLifecycleState.resumed);
     final monitor = _monitor;
@@ -195,22 +203,25 @@ class MemoryPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => BoxDataSubscription(
-        data: BoxData.memory,
-        child: KernelMemorySubscription(
-          child: BoxPanel(
-            onTap: () => openForm(context, const MemoryDetails()),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const PanelTitle('Memory', AppGlyphs.memory,
-                    trailing: GlyphIcon(AppGlyphs.chevronForward, size: 18)),
-                const SizedBox(height: 12),
-                MemorySummary(snapshot: ref.watch(memoryProvider)),
-              ],
+    data: BoxData.memory,
+    child: KernelMemorySubscription(
+      child: BoxPanel(
+        onTap: () => openForm(context, const MemoryDetails()),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const PanelTitle(
+              'Memory',
+              AppGlyphs.memory,
+              trailing: GlyphIcon(AppGlyphs.chevronForward, size: 18),
             ),
-          ),
+            const SizedBox(height: 12),
+            MemorySummary(snapshot: ref.watch(memoryProvider)),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// The card's App/Core split. With the kernel action available, Core is the Go
@@ -251,49 +262,73 @@ class MemorySummary extends ConsumerWidget {
       parts.add(('Core', hostCore, secondSeriesColor(context)));
     }
     final totalText = bytes(total).split(' ');
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text.rich(TextSpan(children: [
-        TextSpan(
-            text: snapshot.isEmpty && stats == null ? '—' : totalText.first,
-            style: AppTextStyle.title1.of(context, emphasized: true).toTabular),
-        if (snapshot.isNotEmpty || stats != null)
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
           TextSpan(
-              text: ' ${totalText.last}',
-              style: AppTextStyle.footnote.of(context)
-                  .copyWith(color: color.onSurfaceVariant)),
-      ]), maxLines: 1),
-      const SizedBox(height: 14),
-      ProportionBar(segments: [
-        for (final part in parts) (value: part.$2.round(), color: part.$3),
-      ]),
-      const SizedBox(height: 10),
-      // App and Core share one line; each half ellipsizes its value instead of
-      // wrapping the card.
-      Row(children: [
-        for (final (index, part) in parts.indexed) ...[
-          if (index > 0) const SizedBox(width: 16),
-          Expanded(
-            child: Row(children: [
-              DecoratedBox(
-                  decoration: ShapeDecoration(
-                      color: part.$3, shape: AppShape.circle),
-                  child: const SizedBox.square(dimension: 8)),
-              const SizedBox(width: 6),
-              Text(context.tr(part.$1), style: context.listCaptionStyle),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(bytes(part.$2),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.footnote
-                        .of(context, emphasized: true)
-                        .toTabular),
+            children: [
+              TextSpan(
+                text: snapshot.isEmpty && stats == null ? '—' : totalText.first,
+                style: AppTextStyle.title1
+                    .of(context, emphasized: true)
+                    .toTabular,
               ),
-            ]),
+              if (snapshot.isNotEmpty || stats != null)
+                TextSpan(
+                  text: ' ${totalText.last}',
+                  style: AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(color: color.onSurfaceVariant),
+                ),
+            ],
           ),
-        ],
-      ]),
-    ]);
+          maxLines: 1,
+        ),
+        const SizedBox(height: 14),
+        ProportionBar(
+          segments: [
+            for (final part in parts) (value: part.$2.round(), color: part.$3),
+          ],
+        ),
+        const SizedBox(height: 10),
+        // App and Core share one line; each half ellipsizes its value instead of
+        // wrapping the card.
+        Row(
+          children: [
+            for (final (index, part) in parts.indexed) ...[
+              if (index > 0) const SizedBox(width: 16),
+              Expanded(
+                child: Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: part.$3,
+                        shape: AppShape.circle,
+                      ),
+                      child: const SizedBox.square(dimension: 8),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(context.tr(part.$1), style: context.listCaptionStyle),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        bytes(part.$2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.footnote
+                            .of(context, emphasized: true)
+                            .toTabular,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -347,7 +382,8 @@ class _MemoryDetailsState extends ConsumerState<MemoryDetails> {
         ? math.max(0, before - after)
         : null;
     final report = switch ((hostOk, coreOk, freed)) {
-      (true, true, final freed?) => '$releasedLabel · $freedLabel ${bytes(freed)}',
+      (true, true, final freed?) =>
+        '$releasedLabel · $freedLabel ${bytes(freed)}',
       (true, true, null) => releasedLabel,
       (true, false, _) => releasedLabel,
       (false, true, final freed?) => '$coreLabel · $freedLabel ${bytes(freed)}',
@@ -369,8 +405,9 @@ class _MemoryDetailsState extends ConsumerState<MemoryDetails> {
         ? ref.watch(kernelMemoryMonitorProvider)
         : null;
     final stats = monitor != null && monitor.available ? monitor.stats : null;
-    final split =
-        stats != null ? KernelMemorySplit.from(stats, _processRss(hostRss)) : null;
+    final split = stats != null
+        ? KernelMemorySplit.from(stats, _processRss(hostRss))
+        : null;
     return KernelMemorySubscription(
       child: BoxDataSubscription(
         data: BoxData.memory,
@@ -380,78 +417,136 @@ class _MemoryDetailsState extends ConsumerState<MemoryDetails> {
           actions: [
             if (!remote && memory['running'] == true)
               IconButtonData(
-                  glyph: AppGlyphs.broom,
-                  tooltip: context.tr('Release memory'),
-                  onPressed: _releasing ? null : _release),
+                glyph: AppGlyphs.broom,
+                tooltip: context.tr('Release memory'),
+                onPressed: _releasing ? null : _release,
+              ),
           ],
           children: [
             const SizedBox(height: 8),
-            Text(context.tr('Total memory'), style: AppTextStyle.headline.of(context)),
+            Text(
+              context.tr('Total memory'),
+              style: AppTextStyle.headline.of(context),
+            ),
             const SizedBox(height: 4),
             MemorySummary(snapshot: memory),
             const SizedBox(height: 12),
             Text(
-              context.tr(remote
-                  ? 'Memory reported by the remote core. Detailed accounting is unavailable.'
-                  : stats != null
-                      ? "The total is the process's resident memory (RSS). Core (runtime) is what the Go runtime holds; the rest of the process is the app's."
-                      : "Host-only accounting: the total and both slices are Android's PSS figures. Go runtime accounting is unavailable."),
+              context.tr(
+                remote
+                    ? 'Memory reported by the remote core. Detailed accounting is unavailable.'
+                    : stats != null
+                    ? "The total is the process's resident memory (RSS). Core (runtime) is what the Go runtime holds; the rest of the process is the app's."
+                    : "Host-only accounting: the total and both slices are Android's PSS figures. Go runtime accounting is unavailable.",
+              ),
               style: context.listCaptionStyle,
             ),
             if (!remote)
-              generateSection(title: context.tr('App'), items: [
-                ListItem(
+              generateSection(
+                title: context.tr('App'),
+                items: [
+                  ListItem(
                     title: Text(context.tr('Process RSS')),
-                    trailing: Text(bytes(split?.processRss ?? hostRss),
-                        style: context.listValueStyle)),
-                if (split != null)
-                  ListItem(
+                    trailing: Text(
+                      bytes(split?.processRss ?? hostRss),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  if (split != null)
+                    ListItem(
                       title: Text(context.tr('App memory')),
-                      trailing: Text(bytes(split.app), style: context.listValueStyle))
-                else
-                  ListItem(
+                      trailing: Text(
+                        bytes(split.app),
+                        style: context.listValueStyle,
+                      ),
+                    )
+                  else
+                    ListItem(
                       title: Text(context.tr('ART heap')),
-                      trailing: Text(bytes(memory['app'] as num? ?? 0),
-                          style: context.listValueStyle)),
-              ]),
+                      trailing: Text(
+                        bytes(memory['app'] as num? ?? 0),
+                        style: context.listValueStyle,
+                      ),
+                    ),
+                ],
+              ),
             if (!remote && stats != null)
-              generateSection(title: context.tr('Core'), items: [
-                ListItem(
+              generateSection(
+                title: context.tr('Core'),
+                items: [
+                  ListItem(
                     title: Text(context.tr('Heap in use')),
-                    trailing: Text(bytes(stats.heapInuse), style: context.listValueStyle)),
-                ListItem(
+                    trailing: Text(
+                      bytes(stats.heapInuse),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  ListItem(
                     title: Text(context.tr('Retained idle heap')),
-                    trailing: Text(bytes(stats.heapIdle), style: context.listValueStyle)),
-                ListItem(
+                    trailing: Text(
+                      bytes(stats.heapIdle),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  ListItem(
                     title: Text(context.tr('Stack in use')),
-                    trailing: Text(bytes(stats.stackInuse), style: context.listValueStyle)),
-                ListItem(
+                    trailing: Text(
+                      bytes(stats.stackInuse),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  ListItem(
                     title: Text(context.tr('Runtime other')),
-                    trailing: Text(bytes(stats.runtimeOther), style: context.listValueStyle)),
-                ListItem(
+                    trailing: Text(
+                      bytes(stats.runtimeOther),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  ListItem(
                     title: Text(context.tr('GC count')),
-                    trailing: Text('${stats.numGC}', style: context.listValueStyle)),
-                ListItem(
+                    trailing: Text(
+                      '${stats.numGC}',
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  ListItem(
                     title: Text(context.tr('Goroutines')),
-                    trailing: Text('${stats.goroutines}', style: context.listValueStyle)),
-              ]),
+                    trailing: Text(
+                      '${stats.goroutines}',
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                ],
+              ),
             if (stats == null && !remote)
-              generateSection(title: context.tr('Core'), items: [
-                if (memory['running'] != true)
-                  ListItem(title: Text(context.tr('Not running'))),
-                ListItem(
+              generateSection(
+                title: context.tr('Core'),
+                items: [
+                  if (memory['running'] != true)
+                    ListItem(title: Text(context.tr('Not running'))),
+                  ListItem(
                     title: Text(context.tr('Core memory')),
-                    trailing: Text(bytes(memory['core'] as num? ?? 0),
-                        style: context.listValueStyle)),
-                ListItem(
+                    trailing: Text(
+                      bytes(memory['core'] as num? ?? 0),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  ListItem(
                     title: Text(context.tr('ART heap in use')),
-                    trailing: Text(bytes(memory['heapInuse'] as num? ?? 0),
-                        style: context.listValueStyle)),
-                ListItem(
+                    trailing: Text(
+                      bytes(memory['heapInuse'] as num? ?? 0),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                  ListItem(
                     title: Text(context.tr('ART heap idle')),
-                    trailing: Text(bytes(memory['heapIdle'] as num? ?? 0),
-                        style: context.listValueStyle)),
-              ]),
+                    trailing: Text(
+                      bytes(memory['heapIdle'] as num? ?? 0),
+                      style: context.listValueStyle,
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       ),

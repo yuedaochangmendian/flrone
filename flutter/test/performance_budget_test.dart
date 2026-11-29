@@ -10,14 +10,21 @@ void main() {
   test('normalizing a large event payload stays within budget', () {
     final payload = <Object?>[
       for (var i = 0; i < 2000; i++)
-        <Object?, Object?>{'id': i, 'name': 'node-$i', 'meta': <Object?, Object?>{'a': 1}},
+        <Object?, Object?>{
+          'id': i,
+          'name': 'node-$i',
+          'meta': <Object?, Object?>{'a': 1},
+        },
     ];
     final stopwatch = Stopwatch()..start();
     final parsed = rows(payload);
     stopwatch.stop();
     expect(parsed.length, 2000);
-    expect(stopwatch.elapsedMilliseconds, lessThan(2000),
-        reason: 'normalizePlatformValue regressed on a 2000-row payload');
+    expect(
+      stopwatch.elapsedMilliseconds,
+      lessThan(2000),
+      reason: 'normalizePlatformValue regressed on a 2000-row payload',
+    );
   });
 
   test('traffic windows are bounded', () {

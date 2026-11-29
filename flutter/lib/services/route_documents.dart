@@ -40,12 +40,14 @@ class RouteDocuments {
   /// `<filesDir>/documents`, the directory the host names in `data.path`.
   final Directory dir;
 
-  File _file(String table) => File('${dir.path}${Platform.pathSeparator}$table.json');
+  File _file(String table) =>
+      File('${dir.path}${Platform.pathSeparator}$table.json');
 
   /// The marker the migration seeder also uses: the presence of the global
   /// route document means the hand-over ran and the kernel owns the routes.
   /// Legacy per-profile route documents are ignored.
-  bool get established => routeDocumentTables.any((table) => _file(table).existsSync());
+  bool get established =>
+      routeDocumentTables.any((table) => _file(table).existsSync());
 
   /// The global document, or null on a pre-migration install (no document yet).
   Map<String, List<Map<String, Object?>>>? readAll() {
@@ -89,22 +91,24 @@ class RouteDocuments {
   /// discipline of Go's `writeDocument`, so a crash mid-write leaves the
   /// previous file intact. [revision] is written verbatim; callers that change
   /// the rows must pass the current revision + 1.
-  void writeTable(String table, List<Map<String, Object?>> rows, {int? revision}) {
+  void writeTable(
+    String table,
+    List<Map<String, Object?>> rows, {
+    int? revision,
+  }) {
     final next = revision ?? (readRevision(table) + 1);
-    _writePayload(table, jsonEncode({
-      'version': 2,
-      'name': table,
-      'rows': rows,
-      'revision': next,
-    }));
+    _writePayload(
+      table,
+      jsonEncode({'version': 2, 'name': table, 'rows': rows, 'revision': next}),
+    );
   }
 
   /// Captures the document exactly as the kernel left it — raw text, not rows,
   /// so a rollback puts back every column this build does not understand and
   /// a file that did not exist stays absent.
   RouteDocumentsSnapshot snapshot() => RouteDocumentsSnapshot({
-        for (final table in routeDocumentTables) table: _readRaw(table),
-      });
+    for (final table in routeDocumentTables) table: _readRaw(table),
+  });
 
   String? _readRaw(String table) {
     final file = _file(table);
@@ -134,9 +138,9 @@ class RouteDocuments {
     if (!snapshot.hadDocuments) {
       return removed
           ? 'The route document did not exist before this restore; the one '
-              'it created was removed.'
+                'it created was removed.'
           : 'The route document did not exist before this restore and none '
-              'was created.';
+                'was created.';
     }
     return 'The previous route document was restored.';
   }
@@ -145,7 +149,9 @@ class RouteDocuments {
   void _writePayload(String table, String payload) {
     dir.createSync(recursive: true);
     final file = _file(table);
-    final temp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    final temp = File(
+      '${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
     temp.writeAsStringSync(payload, flush: true);
     try {
       temp.renameSync(file.path);

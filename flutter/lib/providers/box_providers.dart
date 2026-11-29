@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../box.dart';
 import '../capabilities.dart';
-import '../components/connectivity/connectivity_store.dart';
+import '../services/connectivity_store.dart';
 
 /// The single [BoxController] the app already owns (created in `main`).
 ///
@@ -11,8 +11,9 @@ import '../components/connectivity/connectivity_store.dart';
 /// that override is a programming error, not a fallback. The pilot only ever
 /// *reads* this provider — writes keep going through the controller's own API
 /// (`context.box.*`), so Riverpod never becomes a second writer to reconcile.
-final boxControllerProvider =
-    Provider<BoxController>((ref) => throw UnimplementedError('overridden in main'));
+final boxControllerProvider = Provider<BoxController>(
+  (ref) => throw UnimplementedError('overridden in main'),
+);
 
 /// Exposes the process-wide [ConnectivityStore] singleton.
 ///
@@ -94,7 +95,11 @@ final preferencesProvider = Provider<Json>((ref) {
 /// `box.dart` notifies [BoxAspect.state], so the state-aspect bridge is enough:
 /// traffic/log/test-session ticks never rebuild this provider's dependents.
 final serviceModeProvider = Provider<String>(
-    (ref) => _readStateField(ref, (b) => b.settings['serviceMode'] as String? ?? 'vpn'));
+  (ref) => _readStateField(
+    ref,
+    (b) => b.settings['serviceMode'] as String? ?? 'vpn',
+  ),
+);
 
 // ---------------------------------------------------------------------------
 // P12: page-layer providers.
@@ -141,10 +146,13 @@ const _appearanceAspects = <BoxAspect>{BoxAspect.appearance};
 /// the *bridge*, whose disposal only detaches the listener. The controller is
 /// never disposed by Riverpod.
 final boxAspectsChangesProvider =
-    ChangeNotifierProvider.family<ChangeNotifier, Set<BoxAspect>>((ref, aspects) {
-  final box = ref.watch(boxControllerProvider);
-  return _BoxAspectBridge(box.changesFor(aspects));
-});
+    ChangeNotifierProvider.family<ChangeNotifier, Set<BoxAspect>>((
+      ref,
+      aspects,
+    ) {
+      final box = ref.watch(boxControllerProvider);
+      return _BoxAspectBridge(box.changesFor(aspects));
+    });
 
 class _BoxAspectBridge extends ChangeNotifier {
   _BoxAspectBridge(this._source) {
@@ -209,7 +217,8 @@ T _readStateField<T>(Ref ref, T Function(BoxController box) select) =>
 
 /// Shared state fields, each read fresh from the controller on notification.
 final dashboardProvider = Provider<Json>(
-    (ref) => _readField(ref, _dashboardAspects, (b) => b.dashboard));
+  (ref) => _readField(ref, _dashboardAspects, (b) => b.dashboard),
+);
 
 /// The dashboard fields the page layout and the mode card render, without the
 /// counters the map carries every second (traffic totals, rates, memory).
@@ -257,6 +266,7 @@ final dashboardStatusProvider = Provider<DashboardStatus>((ref) {
     systemProxy: dashboard['systemProxy'] == true,
   );
 });
+
 /// The two dashboard scalars the Connections summary card renders, as a record.
 ///
 /// `dashboard` is replaced on every traffic tick (~1 Hz), so watching the whole
@@ -284,17 +294,23 @@ final connectionSummaryProvider = Provider<ConnectionSummary>((ref) {
 //   connections; logs -> logs; logcat -> logcat; testSession -> testSession;
 //   ruleSetsStatus -> ruleSetsStatus.
 final configurationsProvider = Provider<List<Json>>(
-    (ref) => _readField(ref, _stateAspects, (b) => b.configurations));
+  (ref) => _readField(ref, _stateAspects, (b) => b.configurations),
+);
 final groupsProvider = Provider<List<Json>>(
-    (ref) => _readField(ref, _stateAspects, (b) => b.groups));
+  (ref) => _readField(ref, _stateAspects, (b) => b.groups),
+);
 final connectionsProvider = Provider<List<Json>>(
-    (ref) => _readField(ref, _connectionsAspects, (b) => b.connections));
+  (ref) => _readField(ref, _connectionsAspects, (b) => b.connections),
+);
 final logsProvider = Provider<List<Json>>(
-    (ref) => _readField(ref, _logsAspects, (b) => b.logs));
+  (ref) => _readField(ref, _logsAspects, (b) => b.logs),
+);
 final logcatProvider = Provider<List<Json>>(
-    (ref) => _readField(ref, _logcatAspects, (b) => b.logcat));
+  (ref) => _readField(ref, _logcatAspects, (b) => b.logcat),
+);
 final testSessionProvider = Provider<Json>(
-    (ref) => _readField(ref, _testSessionAspects, (b) => b.testSession));
+  (ref) => _readField(ref, _testSessionAspects, (b) => b.testSession),
+);
 
 /// The slice of [testSessionProvider] the Proxies cards actually render.
 ///
@@ -305,72 +321,89 @@ final testSessionProvider = Provider<Json>(
 /// for the page. Nodes' delays still come from `groupsProvider`, never here.
 typedef ProxyTestSessionView = ({bool running, String phases});
 
-final proxyTestSessionViewProvider = Provider<ProxyTestSessionView>((ref) =>
-    _readField(ref, _testSessionAspects, (b) {
-      final session = b.testSession;
-      final phases = <String>[
-        for (final row in rows(session['rows']))
-          if ((row['id'] as num?)?.toInt() case final int id)
-            '$id:${row['phase'] ?? ''}',
-      ]..sort();
-      return (
-        running: session['running'] == true,
-        phases: phases.join('\u0000'),
-      );
-    }));
+final proxyTestSessionViewProvider = Provider<ProxyTestSessionView>(
+  (ref) => _readField(ref, _testSessionAspects, (b) {
+    final session = b.testSession;
+    final phases = <String>[
+      for (final row in rows(session['rows']))
+        if ((row['id'] as num?)?.toInt() case final int id)
+          '$id:${row['phase'] ?? ''}',
+    ]..sort();
+    return (running: session['running'] == true, phases: phases.join('\u0000'));
+  }),
+);
+
 /// Last rule-set update status pushed by the kernel worker. Replaced only on
 /// [BoxAspect.ruleSetsStatus], so the routing caption stays out of the 1 Hz ticks.
 final ruleSetsProvider = Provider<Json>(
-    (ref) => _readField(ref, _ruleSetsAspects, (b) => b.ruleSetsStatus));
+  (ref) => _readField(ref, _ruleSetsAspects, (b) => b.ruleSetsStatus),
+);
 final memoryProvider = Provider<Json>(
-    (ref) => _readField(ref, _memoryAspects, (b) => b.memory));
-final lanProvider = Provider<Json>(
-    (ref) => _readStateField(ref, (b) => b.lan));
+  (ref) => _readField(ref, _memoryAspects, (b) => b.memory),
+);
+final lanProvider = Provider<Json>((ref) => _readStateField(ref, (b) => b.lan));
 final capabilitiesProvider = Provider<BoxCapabilities>(
-    (ref) => _readField(ref, _stateAspects, (b) => b.capabilities));
+  (ref) => _readField(ref, _stateAspects, (b) => b.capabilities),
+);
 final applyRequiredProvider = Provider<String?>(
-    (ref) => _readField(ref, _stateAspects, (b) => b.applyRequired));
+  (ref) => _readField(ref, _stateAspects, (b) => b.applyRequired),
+);
 
 /// Derived connection state, computed from the fresh dashboard snapshot.
 /// These read dashboard fields, but `box.dart` only changes them under
 /// [BoxAspect.state] (a traffic-only dashboard push leaves them untouched).
 final runningProvider = Provider<bool>(
-    (ref) => _readStateField(ref, (b) => b.running));
+  (ref) => _readStateField(ref, (b) => b.running),
+);
 final remoteProvider = Provider<bool>(
-    (ref) => _readStateField(ref, (b) => b.remote));
+  (ref) => _readStateField(ref, (b) => b.remote),
+);
 final transitioningProvider = Provider<bool>(
-    (ref) => _readStateField(ref, (b) => b.transitioning));
+  (ref) => _readStateField(ref, (b) => b.transitioning),
+);
 final serviceSettingsChangingProvider = Provider<bool>(
-    (ref) => _readStateField(ref, (b) => b.serviceSettingsChanging));
+  (ref) => _readStateField(ref, (b) => b.serviceSettingsChanging),
+);
 
 /// The selected profile id, derived from the dashboard (state-only fields).
 final selectedConfigurationIdProvider = Provider<int>(
-    (ref) => _readStateField(ref, (b) => b.selectedConfigurationId));
+  (ref) => _readStateField(ref, (b) => b.selectedConfigurationId),
+);
 
 /// The selected profile row, derived from the fresh profiles + dashboard.
 final selectedProfileProvider = Provider<Json?>(
-    (ref) => _readStateField(ref, (b) => b.selectedConfiguration));
+  (ref) => _readStateField(ref, (b) => b.selectedConfiguration),
+);
 
 /// Version / core identity strings, populated on `ready`.
 final versionProvider = Provider<String>(
-    (ref) => _readStateField(ref, (b) => b.version));
+  (ref) => _readStateField(ref, (b) => b.version),
+);
 final coreVersionProvider = Provider<String>(
-    (ref) => _readStateField(ref, (b) => b.coreVersion));
+  (ref) => _readStateField(ref, (b) => b.coreVersion),
+);
 final coreRefShortProvider = Provider<String>(
-    (ref) => _readStateField(ref, (b) => b.coreRefShort));
+  (ref) => _readStateField(ref, (b) => b.coreRefShort),
+);
+
 /// The accent event changes this under `appearance`; preference writes also
 /// notify `state`+`appearance`, so listening to appearance alone covers both.
 final systemAccentColorProvider = Provider<int>(
-    (ref) => _readField(ref, _appearanceAspects, (b) => b.systemAccentColor));
+  (ref) => _readField(ref, _appearanceAspects, (b) => b.systemAccentColor),
+);
 
 /// Traffic snapshot: the histories are mutated in place, so the revision is
 /// part of the value (a record, so it has structural equality) to make
 /// Riverpod's comparison notice new samples.
 typedef TrafficSnapshot = ({Json rates, Json dashboard, int revision});
 
-final trafficProvider = Provider<TrafficSnapshot>((ref) =>
-    _readField(ref, _trafficAspects, (b) =>
-        (rates: b.rates, dashboard: b.dashboard, revision: b.sampleRevision)));
+final trafficProvider = Provider<TrafficSnapshot>(
+  (ref) => _readField(
+    ref,
+    _trafficAspects,
+    (b) => (rates: b.rates, dashboard: b.dashboard, revision: b.sampleRevision),
+  ),
+);
 
 // ---------------------------------------------------------------------------
 // P14-B: component-layer derived providers.
@@ -392,8 +425,18 @@ final trafficProvider = Provider<TrafficSnapshot>((ref) =>
 /// rebuild every consumer on each traffic/log tick while it renders nothing
 /// new. The state bridge carries the same controller notification, so no update
 /// is lost.
-final lanAddressesProvider = Provider<List<String>>((ref) => _readStateField(ref, (b) => b.lanAddresses));
-final lanCopyTextProvider = Provider<String?>((ref) => _readStateField(ref, (b) => b.lanCopyText));
-final lanProxyEndpointsProvider = Provider<List<String>>((ref) => _readStateField(ref, (b) => b.lanProxyEndpoints));
-final canSetLanProxyProvider = Provider<bool>((ref) => _readStateField(ref, (b) => b.canSetLanProxy));
-final lanChangingProvider = Provider<bool>((ref) => _readStateField(ref, (b) => b.lanChanging));
+final lanAddressesProvider = Provider<List<String>>(
+  (ref) => _readStateField(ref, (b) => b.lanAddresses),
+);
+final lanCopyTextProvider = Provider<String?>(
+  (ref) => _readStateField(ref, (b) => b.lanCopyText),
+);
+final lanProxyEndpointsProvider = Provider<List<String>>(
+  (ref) => _readStateField(ref, (b) => b.lanProxyEndpoints),
+);
+final canSetLanProxyProvider = Provider<bool>(
+  (ref) => _readStateField(ref, (b) => b.canSetLanProxy),
+);
+final lanChangingProvider = Provider<bool>(
+  (ref) => _readStateField(ref, (b) => b.lanChanging),
+);

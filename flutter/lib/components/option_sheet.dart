@@ -38,7 +38,12 @@ Future<T?> showOptionSheet<T>({
 }
 
 class _OptionSheet<T> extends StatelessWidget {
-  const _OptionSheet({required this.title, required this.options, this.selected, this.note});
+  const _OptionSheet({
+    required this.title,
+    required this.options,
+    this.selected,
+    this.note,
+  });
 
   final String title;
   final List<(T, String)> options;
@@ -50,13 +55,22 @@ class _OptionSheet<T> extends StatelessWidget {
     final note = this.note;
     return ListView(
       shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(16, context.sectionsTopPadding, 16, 24 + context.bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.sectionsTopPadding,
+        16,
+        24 + context.bottomInset,
+      ),
       children: [
         if (note != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: Text(note,
-              style: AppTextStyle.footnote.of(context).copyWith(color: context.colorScheme.onSurfaceVariant)),
+            child: Text(
+              note,
+              style: AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: context.colorScheme.onSurfaceVariant),
+            ),
           ),
         generateSection(
           title: title,

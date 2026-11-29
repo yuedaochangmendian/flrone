@@ -7,8 +7,10 @@ import '../components/proxy_list.dart';
 import '../components/proxy_motion.dart';
 import '../components/proxies_setting.dart';
 import '../core/proxy_memory.dart';
-import 'test_panel.dart';
+import 'test_panel_page.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 class ProxiesPage extends ConsumerStatefulWidget {
@@ -25,6 +27,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
   // FlClash runs a batch as a queue: groups waiting their turn show a clock,
   // the one under test a spinner, and finished groups their delays.
   final _queued = <String>{};
+
   /// The only session fields the cards render. Previously the whole session map
   /// was watched, so a progress-only relay (~200 ms) rebuilt the page even when
   /// no phase moved. The provider emits a structural summary of `running` and
@@ -140,7 +143,9 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // Nothing to measure: every row is REJECT/PASS/a selector, or the search and the
     // hide-timed-out filter left none. Returning silently left the button looking broken.
     if (ids.isEmpty) {
-      ref.read(boxControllerProvider).showMessage(context.tr('No testable nodes here'));
+      ref
+          .read(boxControllerProvider)
+          .showMessage(context.tr('No testable nodes here'));
       return;
     }
     if (_queued.contains(tag)) return;
@@ -156,7 +161,10 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     final perNode = (box.settings['urlTestTimeoutMs'] as num?)?.toInt() ?? 0;
     final budgetMs = (perNode > 0 ? perNode : 8000) * ids.length + 15000;
     final timeout = Duration(
-      milliseconds: budgetMs.clamp(15000, const Duration(minutes: 5).inMilliseconds),
+      milliseconds: budgetMs.clamp(
+        15000,
+        const Duration(minutes: 5).inMilliseconds,
+      ),
     );
     setState(() {
       _testing.addAll(ids);
@@ -167,8 +175,12 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
       // another session was still winding down. It used to be dropped on the floor: the
       // spinner cleared and nothing had been measured, which reads as "the button does
       // nothing".
-      final ran = await box.groupTest(tag, profileIds: profileIds).timeout(timeout);
-      if (!ran && mounted) box.showMessage(context.tr('The test did not finish'));
+      final ran = await box
+          .groupTest(tag, profileIds: profileIds)
+          .timeout(timeout);
+      if (!ran && mounted) {
+        box.showMessage(context.tr('The test did not finish'));
+      }
     } catch (error) {
       if (mounted) box.report(error);
     } finally {
@@ -197,14 +209,18 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
   ];
 
   List<int> _visibleIds(String tag) {
-    final group = ref.read(boxControllerProvider).groups
+    final group = ref
+        .read(boxControllerProvider)
+        .groups
         .where((item) => item['tag'].toString() == tag)
         .firstOrNull;
     return group == null ? const [] : _nodeIds(_nodes(group));
   }
 
   List<int> _allIds(String tag) {
-    final group = ref.read(boxControllerProvider).groups
+    final group = ref
+        .read(boxControllerProvider)
+        .groups
         .where((item) => item['tag'].toString() == tag)
         .firstOrNull;
     return group == null ? const [] : _nodeIds(rows(group['items']));
@@ -283,19 +299,19 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
   /// became active. The host has a single global slot and selects the target
   /// group's first member on a switch, so without this an A -> B -> A trip
   /// forgets the node A was using.
-  Future<void> _maybeRestore(
-    BoxController box,
-    List<Json> groups,
-  ) async {
-    if (box.remote || box.selectedConfigurationId <= 0 || box.transitioning) return;
+  Future<void> _maybeRestore(BoxController box, List<Json> groups) async {
+    if (box.remote || box.selectedConfigurationId <= 0 || box.transitioning) {
+      return;
+    }
     final key = _profileKey(box);
     if (_restoredFor == key) return;
     // The page passes exactly the visible configuration's group. Leave the
     // attempt open when it is not selectable yet: a counts-only catalog
     // generation can arrive first.
-    final group = groups
-        .cast<Json?>()
-        .firstWhere((group) => group?['selectable'] == true, orElse: () => null);
+    final group = groups.cast<Json?>().firstWhere(
+      (group) => group?['selectable'] == true,
+      orElse: () => null,
+    );
     if (group == null) return;
     final nodes = rows(group['items']);
     final nativeSelectedId = (group['selectedId'] as num?)?.toInt() ?? 0;
@@ -311,13 +327,14 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     if (nativeSelectedId > 0 && nativeSelectedId != firstId) {
       _restoredFor = key;
       final selectedNode = nodes.cast<Json?>().firstWhere(
-            (node) => (node?['id'] as num?)?.toInt() == nativeSelectedId,
-            orElse: () => null,
-          );
+        (node) => (node?['id'] as num?)?.toInt() == nativeSelectedId,
+        orElse: () => null,
+      );
       if (selectedNode != null) {
         final memory = json(box.preferences[proxySelectedKey])[key];
-        final rememberedId =
-            memory is Map ? (memory['id'] as num?)?.toInt() : null;
+        final rememberedId = memory is Map
+            ? (memory['id'] as num?)?.toInt()
+            : null;
         if (rememberedId != nativeSelectedId) {
           await rememberProxySelection(
             box,
@@ -347,13 +364,14 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     final rememberedId = (memory['id'] as num?)?.toInt();
     final rememberedTag = memory['tag'];
     final node = nodes.cast<Json?>().firstWhere(
-          (node) => rememberedId != null &&
-              (node?['id'] as num?)?.toInt() == rememberedId,
-          orElse: () => nodes.cast<Json?>().firstWhere(
-                (node) => node?['tag'] == rememberedTag,
-                orElse: () => null,
-              ),
-        );
+      (node) =>
+          rememberedId != null &&
+          (node?['id'] as num?)?.toInt() == rememberedId,
+      orElse: () => nodes.cast<Json?>().firstWhere(
+        (node) => node?['tag'] == rememberedTag,
+        orElse: () => null,
+      ),
+    );
     if (node == null) {
       // A subscription refresh or rename removed this node; nothing to restore.
       _restoredFor = key;
@@ -382,13 +400,27 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
   /// identity: `groupsWire` rebuilds that list only when the catalog revision
   /// moves, so an unchanged list means the same rows came in.
   /// (`rows()` allocates a new list each call, so comparing *its* result would never hit.)
-  final _nodesCache = <String, ({Object? source, String query, String sort, bool hide, List<Json> rows})>{};
+  final _nodesCache =
+      <
+        String,
+        ({
+          Object? source,
+          String query,
+          String sort,
+          bool hide,
+          List<Json> rows,
+        })
+      >{};
 
   List<Json> _nodes(Json group) {
     final tag = group['tag'].toString();
     final source = group['items'];
-    final sort = ref.read(boxControllerProvider).preferences['proxySort'] as String? ?? 'Default';
-    final hide = ref.read(boxControllerProvider).preferences['hideTimeoutProxies'] == true;
+    final sort =
+        ref.read(boxControllerProvider).preferences['proxySort'] as String? ??
+        'Default';
+    final hide =
+        ref.read(boxControllerProvider).preferences['hideTimeoutProxies'] ==
+        true;
     final cached = _nodesCache[tag];
     if (cached != null &&
         identical(cached.source, source) &&
@@ -399,16 +431,21 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     }
     final words = _query.toLowerCase().trim().split(RegExp(r'\s+'));
     final matched = rows(source)
-        .where((node) => words.every(node['tag'].toString().toLowerCase().contains))
+        .where(
+          (node) => words.every(node['tag'].toString().toLowerCase().contains),
+        )
         .toList();
     // Hiding timed-out nodes must never turn a healthy list into the empty
     // screen: when every matched node failed, show them with their -1 delays
     // instead of pretending the configuration or the search matched nothing.
     var nodes = hide
         ? matched
-            .where((node) =>
-                !((node['testedAt'] as num? ?? 0) > 0 && (node['delay'] as num? ?? 0) <= 0))
-            .toList()
+              .where(
+                (node) =>
+                    !((node['testedAt'] as num? ?? 0) > 0 &&
+                        (node['delay'] as num? ?? 0) <= 0),
+              )
+              .toList()
         : matched;
     if (nodes.isEmpty && matched.isNotEmpty) nodes = matched;
     if (sort == 'Name') {
@@ -421,7 +458,13 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
       nodes.sort((a, b) => delay(a).compareTo(delay(b)));
     }
     // Replaced (not merged) so a group that disappears cannot keep a stale entry alive.
-    _nodesCache[tag] = (source: source, query: _query, sort: sort, hide: hide, rows: nodes);
+    _nodesCache[tag] = (
+      source: source,
+      query: _query,
+      sort: sort,
+      hide: hide,
+      rows: nodes,
+    );
     return nodes;
   }
 
@@ -439,42 +482,45 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // The dashboard lane can arrive before the bulk groups lane. In that gap the
     // new selectedConfigurationId matches no group yet; showing "No proxy groups"
     // read as an empty configuration. Treat it as loading instead.
-    final selectionPending = !noSelection &&
+    final selectionPending =
+        !noSelection &&
         box.selectedConfigurationId > 0 &&
         (!box.groupsReceived || box.groups.isNotEmpty);
     final profileKey = box.remote
         ? 'remote:${box.dashboard['remote']}'
         : 'local:${box.selectedConfigurationId}';
     return groups.isEmpty
-      ? NullStatus(
-          label: context.tr(
-            noSelection
-                ? 'No profile selected'
-                : selectionPending
-                    ? 'Loading'
-                    : box.running
-                        ? 'No proxy groups in this configuration'
-                        : 'Start the service to view proxy groups',
-          ),
-          description: noSelection
-              ? context.tr('Pick a profile on the Profiles page to show its nodes here.')
-              : null,
-          illustration: NullStatusIllustration.proxies,
-        )
-      : list
-      ? ProxyListView(
-          key: ValueKey(profileKey),
-          profileKey: profileKey,
-          groups: [
-            for (final group in groups) ProxyListGroup(group, _nodes(group)),
-          ],
-          cardBuilder: _card,
-          onTest: _testGroup,
-        )
-      : Padding(
-          padding: EdgeInsets.only(top: context.contentTopPadding),
-          child: _grid(groups.first),
-        );
+        ? NullStatus(
+            label: context.tr(
+              noSelection
+                  ? 'No profile selected'
+                  : selectionPending
+                  ? 'Loading'
+                  : box.running
+                  ? 'No proxy groups in this configuration'
+                  : 'Start the service to view proxy groups',
+            ),
+            description: noSelection
+                ? context.tr(
+                    'Pick a profile on the Profiles page to show its nodes here.',
+                  )
+                : null,
+            illustration: NullStatusIllustration.proxies,
+          )
+        : list
+        ? ProxyListView(
+            key: ValueKey(profileKey),
+            profileKey: profileKey,
+            groups: [
+              for (final group in groups) ProxyListGroup(group, _nodes(group)),
+            ],
+            cardBuilder: _card,
+            onTest: _testGroup,
+          )
+        : Padding(
+            padding: EdgeInsets.only(top: context.contentTopPadding),
+            child: _grid(groups.first),
+          );
   }
 
   /// FlClash's DelayTestButton: the current group's latency run, over the list.
@@ -587,15 +633,15 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
       // The counts-only payload carries nodeCount but no rows: that is a frame
       // before the bulk groups event, not an empty configuration or a search
       // miss. A genuine empty group and a filtered-out search read differently.
-      final pending = (group['nodeCount'] as num? ?? 0) > 0 &&
-          rows(group['items']).isEmpty;
+      final pending =
+          (group['nodeCount'] as num? ?? 0) > 0 && rows(group['items']).isEmpty;
       return NullStatus(
         label: context.tr(
           pending
               ? 'Loading'
               : _query.trim().isNotEmpty
-                  ? 'No results'
-                  : 'No nodes',
+              ? 'No results'
+              : 'No nodes',
         ),
         illustration: NullStatusIllustration.proxies,
       );
@@ -606,7 +652,10 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
           constraints.maxWidth - 32,
           ref.read(boxControllerProvider).preferences,
         );
-        final metrics = ProxyCardMetrics.of(context, ref.read(boxControllerProvider).preferences);
+        final metrics = ProxyCardMetrics.of(
+          context,
+          ref.read(boxControllerProvider).preferences,
+        );
         final selectedId = (group['selectedId'] as num?)?.toInt();
         final selected = nodes.indexWhere(
           (node) => selectedId != null
@@ -652,7 +701,9 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // subscribes only to `running` + phase changes, so a progress-only relay
     // does not rebuild the page but a phase change always sees current data.
     _sessionRowsById = {
-      for (final row in rows(ref.read(boxControllerProvider).testSession['rows']))
+      for (final row in rows(
+        ref.read(boxControllerProvider).testSession['rows'],
+      ))
         if ((row['id'] as num?)?.toInt() case final int id) id: row,
     };
     // One screen, one configuration. The Proxies screen draws exactly the
@@ -776,9 +827,12 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
                 : () async {
                     final id = (groups.first['id'] as num?)?.toInt() ?? 0;
                     if (id <= 0) return;
-                    if (!await confirm(context, context.tr('Clear test results'),
-                        action: context.tr('Clear'),
-                        message: context.tr('This cannot be undone.'))) {
+                    if (!await confirm(
+                      context,
+                      context.tr('Clear test results'),
+                      action: context.tr('Clear'),
+                      message: context.tr('This cannot be undone.'),
+                    )) {
                       return;
                     }
                     try {

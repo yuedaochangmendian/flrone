@@ -56,9 +56,9 @@ class KernelProxy implements KernelControl {
     this.retryCount = 0,
     this.reconnectDelay = const Duration(seconds: 2),
     this.requestTimeoutOverride,
-  })  : _lookup = lookup ?? IsolateNameServer.lookupPortByName,
-        _register = register ?? IsolateNameServer.registerPortWithName,
-        _remove = remove ?? IsolateNameServer.removePortNameMapping;
+  }) : _lookup = lookup ?? IsolateNameServer.lookupPortByName,
+       _register = register ?? IsolateNameServer.registerPortWithName,
+       _remove = remove ?? IsolateNameServer.removePortNameMapping;
 
   final PortLookup _lookup;
   final PortRegister _register;
@@ -99,7 +99,8 @@ class KernelProxy implements KernelControl {
   /// strand the first caller until its timeout. A monotonic counter plus a per-engine nonce
   /// cannot collide.
   int _actionSeq = 0;
-  final String _actionNonce = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+  final String _actionNonce = DateTime.now().microsecondsSinceEpoch
+      .toRadixString(36);
 
   /// The id of one action on the wire: unique within this engine and across engines.
   String nextActionId(String method) => '$method#$_actionNonce#${_actionSeq++}';
@@ -235,7 +236,9 @@ class KernelProxy implements KernelControl {
   }
 
   Future<void> _connectLink(Duration timeout) async {
-    final deadline = timeout > Duration.zero ? DateTime.now().add(timeout) : null;
+    final deadline = timeout > Duration.zero
+        ? DateTime.now().add(timeout)
+        : null;
     SendPort? found;
     var attempt = 0;
     while (true) {
@@ -263,9 +266,14 @@ class KernelProxy implements KernelControl {
     // The wire carries the *native* port number, so make it resolvable by the
     // peer through the same name server. Register before sending `hello`.
     _register(replies.sendPort, uiPortName(replies.sendPort.nativePort));
-    _replySub ??= replies.listen(_onReply, onError: (error) {
-      if (!_disposed) _events.add({'type': 'error', 'value': error.toString()});
-    });
+    _replySub ??= replies.listen(
+      _onReply,
+      onError: (error) {
+        if (!_disposed) {
+          _events.add({'type': 'error', 'value': error.toString()});
+        }
+      },
+    );
     // A failure here leaves `_connected` false, so all calls keep throwing.
     // The reply marks the link up and carries the engine's current status so a
     // (re)connect resyncs `_status` instead of trusting the last event of a
@@ -293,10 +301,7 @@ class KernelProxy implements KernelControl {
           'type': 'dashboard',
           'value': dashboard,
         });
-        _events.add(<String, dynamic>{
-          'type': 'dashboard',
-          'value': dashboard,
-        });
+        _events.add(<String, dynamic>{'type': 'dashboard', 'value': dashboard});
       }
     }
     _reconnectAttempts = 0;
@@ -440,37 +445,42 @@ class KernelProxy implements KernelControl {
         ),
       );
     }
-    return completer.future.timeout(timeout, onTimeout: () {
-      _pending.remove(id);
-      if (!markLinkDown) {
-        throw KernelProxyException(
-          'the kernel service did not answer "$method" within '
-          '${timeout.inSeconds}s',
-          unanswered: true,
-        );
-      }
-      // The engine stopped draining its port without any other signal. Mark the
-      // link down regardless of a name-server hit: the new engine may have
-      // re-registered the same name while this request still targets the dead
-      // SendPort. A reconnect schedule re-resolves it.
-      //
-      // Keep driver ownership through the outage: 'Starting' is the transitional
-      // state that holds `active` (and therefore box.dart's arbitration) while
-      // the service engine is re-appearing — exactly the window the channel's
-      // 1 Hz dashboard used to steal with its 'Started'. The hello on reconnect
-      // resyncs the real status; giving up releases ownership (see
-      // [_scheduleReconnect]).
-      _connected = false;
-      _service = null;
-      _linkDown = true;
-      _status = 'Starting';
-      _scheduleReconnect();
-      throw KernelProxyException(
-        'the kernel service did not answer "$method" within '
-        '${timeout.inSeconds}s',
-        unanswered: true,
-      );
-    }).then((value) => value as T);
+    return completer.future
+        .timeout(
+          timeout,
+          onTimeout: () {
+            _pending.remove(id);
+            if (!markLinkDown) {
+              throw KernelProxyException(
+                'the kernel service did not answer "$method" within '
+                '${timeout.inSeconds}s',
+                unanswered: true,
+              );
+            }
+            // The engine stopped draining its port without any other signal. Mark the
+            // link down regardless of a name-server hit: the new engine may have
+            // re-registered the same name while this request still targets the dead
+            // SendPort. A reconnect schedule re-resolves it.
+            //
+            // Keep driver ownership through the outage: 'Starting' is the transitional
+            // state that holds `active` (and therefore box.dart's arbitration) while
+            // the service engine is re-appearing — exactly the window the channel's
+            // 1 Hz dashboard used to steal with its 'Started'. The hello on reconnect
+            // resyncs the real status; giving up releases ownership (see
+            // [_scheduleReconnect]).
+            _connected = false;
+            _service = null;
+            _linkDown = true;
+            _status = 'Starting';
+            _scheduleReconnect();
+            throw KernelProxyException(
+              'the kernel service did not answer "$method" within '
+              '${timeout.inSeconds}s',
+              unanswered: true,
+            );
+          },
+        )
+        .then((value) => value as T);
   }
 
   // --- KernelControl ------------------------------------------------------
@@ -492,6 +502,7 @@ class KernelProxy implements KernelControl {
     }
     return _request<void>('start', null, timeout: const Duration(minutes: 2));
   }
+
   @override
   Future<void> stopService() =>
       _request<void>('stop', null, timeout: const Duration(minutes: 1));
@@ -499,22 +510,26 @@ class KernelProxy implements KernelControl {
   Future<void> setMode(String mode) =>
       _request<void>('setMode', <String, dynamic>{'mode': mode});
   @override
-  Future<void> onSelectionChanged() => _request<void>('onSelectionChanged', null);
+  Future<void> onSelectionChanged() =>
+      _request<void>('onSelectionChanged', null);
 
   /// Settings/profile edits ask the service engine to rebuild the core. The
   /// in-process driver did this locally; across engines it is one request.
   @override
   Future<void> reloadService({String reason = 'reload'}) => _request<void>(
-        'reload',
-        <String, dynamic>{'reason': reason},
-        timeout: const Duration(minutes: 1),
-      );
+    'reload',
+    <String, dynamic>{'reason': reason},
+    timeout: const Duration(minutes: 1),
+  );
   @override
   Future<void> stopCoreFromHost() =>
       _request<void>('stopCore', null, timeout: const Duration(seconds: 30));
   @override
-  Future<void> updateWifiState() =>
-      _request<void>('updateWifiState', null, timeout: const Duration(seconds: 30));
+  Future<void> updateWifiState() => _request<void>(
+    'updateWifiState',
+    null,
+    timeout: const Duration(seconds: 30),
+  );
 
   /// The manual rule-set refetch (the routing screen's "Update resources").
   ///
@@ -533,7 +548,9 @@ class KernelProxy implements KernelControl {
       markLinkDown: false,
     );
     if (answer is! Map) {
-      throw const KernelProxyException('the kernel service answered no rule-set result');
+      throw const KernelProxyException(
+        'the kernel service answered no rule-set result',
+      );
     }
     return <String, dynamic>{
       for (final entry in answer.entries) '${entry.key}': entry.value,

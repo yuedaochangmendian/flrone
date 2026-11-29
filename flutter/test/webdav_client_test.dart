@@ -50,22 +50,25 @@ void main() {
         requestTimeout: requestTimeout,
       );
 
-  test('check: PROPFIND 2xx means connected, with Basic auth and Depth 0', () async {
-    String? authorization;
-    String? depth;
-    await dav!.start((request) async {
-      authorization = request.headers.value(HttpHeaders.authorizationHeader);
-      depth = request.headers.value('Depth');
-      request.response.statusCode = HttpStatus.multiStatus;
-      await request.response.close();
-    });
+  test(
+    'check: PROPFIND 2xx means connected, with Basic auth and Depth 0',
+    () async {
+      String? authorization;
+      String? depth;
+      await dav!.start((request) async {
+        authorization = request.headers.value(HttpHeaders.authorizationHeader);
+        depth = request.headers.value('Depth');
+        request.response.statusCode = HttpStatus.multiStatus;
+        await request.response.close();
+      });
 
-    expect(await client().check(), isTrue);
-    expect(dav!.methods, ['PROPFIND']);
-    expect(dav!.paths, ['/Backups/']);
-    expect(depth, '0');
-    expect(authorization, 'Basic ${base64Encode(utf8.encode('u:p'))}');
-  });
+      expect(await client().check(), isTrue);
+      expect(dav!.methods, ['PROPFIND']);
+      expect(dav!.paths, ['/Backups/']);
+      expect(depth, '0');
+      expect(authorization, 'Basic ${base64Encode(utf8.encode('u:p'))}');
+    },
+  );
 
   test('check: 404 then MKCOL creates each segment and succeeds', () async {
     var propfindSeen = false;
@@ -94,8 +97,13 @@ void main() {
 
     expect(
       () => client().check(),
-      throwsA(isA<WebDavException>().having(
-        (e) => e.statusCode, 'statusCode', HttpStatus.unauthorized)),
+      throwsA(
+        isA<WebDavException>().having(
+          (e) => e.statusCode,
+          'statusCode',
+          HttpStatus.unauthorized,
+        ),
+      ),
     );
   });
 
@@ -112,21 +120,26 @@ void main() {
     );
   });
 
-  test('downloadToFile: missing remote file throws before touching the target', () async {
-    final temp = await Directory.systemTemp.createTemp('webdav-test-');
-    addTearDown(() => temp.delete(recursive: true));
-    await dav!.start((request) async {
-      request.response.statusCode = HttpStatus.notFound;
-      await request.response.close();
-    });
+  test(
+    'downloadToFile: missing remote file throws before touching the target',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('webdav-test-');
+      addTearDown(() => temp.delete(recursive: true));
+      await dav!.start((request) async {
+        request.response.statusCode = HttpStatus.notFound;
+        await request.response.close();
+      });
 
-    final target = File('${temp.path}/backup.bin');
-    expect(
-      () => client().downloadToFile('missing.thrbackup', target),
-      throwsA(isA<WebDavException>().having((e) => e.statusCode, 'statusCode', 404)),
-    );
-    expect(await target.exists(), isFalse);
-  });
+      final target = File('${temp.path}/backup.bin');
+      expect(
+        () => client().downloadToFile('missing.thrbackup', target),
+        throwsA(
+          isA<WebDavException>().having((e) => e.statusCode, 'statusCode', 404),
+        ),
+      );
+      expect(await target.exists(), isFalse);
+    },
+  );
 
   test('downloadToFile: bytes are written to a nested temp path', () async {
     final temp = await Directory.systemTemp.createTemp('webdav-test-');
@@ -144,18 +157,21 @@ void main() {
     expect(dav!.paths, ['/Backups/b.thrbackup']);
   });
 
-  test('uploadFromFile: a missing local file throws without any HTTP request', () async {
-    await dav!.start((request) async {
-      request.response.statusCode = HttpStatus.ok;
-      await request.response.close();
-    });
+  test(
+    'uploadFromFile: a missing local file throws without any HTTP request',
+    () async {
+      await dav!.start((request) async {
+        request.response.statusCode = HttpStatus.ok;
+        await request.response.close();
+      });
 
-    expect(
-      () => client().uploadFromFile('b.thrbackup', File('/no/such/file')),
-      throwsA(isA<WebDavException>()),
-    );
-    expect(dav!.methods, isEmpty);
-  });
+      expect(
+        () => client().uploadFromFile('b.thrbackup', File('/no/such/file')),
+        throwsA(isA<WebDavException>()),
+      );
+      expect(dav!.methods, isEmpty);
+    },
+  );
 
   test('uploadBytes: PUT carries the bytes and requires 2xx', () async {
     final received = <int>[];
@@ -170,22 +186,25 @@ void main() {
     expect(utf8.decode(received), 'container');
   });
 
-  test('defaultWebDavCheck: null account and auth failure answer false', () async {
-    expect(await defaultWebDavCheck(null), isFalse);
-    expect(await defaultWebDavCheck(<String, dynamic>{}), isFalse);
+  test(
+    'defaultWebDavCheck: null account and auth failure answer false',
+    () async {
+      expect(await defaultWebDavCheck(null), isFalse);
+      expect(await defaultWebDavCheck(<String, dynamic>{}), isFalse);
 
-    await dav!.start((request) async {
-      request.response.statusCode = HttpStatus.unauthorized;
-      await request.response.close();
-    });
-    final account = <String, dynamic>{
-      'uri': dav!.url,
-      'user': 'u',
-      'password': 'p',
-      'fileName': 'Backups',
-    };
-    expect(await defaultWebDavCheck(account), isFalse);
-  });
+      await dav!.start((request) async {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await request.response.close();
+      });
+      final account = <String, dynamic>{
+        'uri': dav!.url,
+        'user': 'u',
+        'password': 'p',
+        'fileName': 'Backups',
+      };
+      expect(await defaultWebDavCheck(account), isFalse);
+    },
+  );
 
   test('WebDavClient: an invalid URI is rejected up front', () {
     expect(

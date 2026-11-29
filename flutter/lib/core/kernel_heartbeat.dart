@@ -55,7 +55,9 @@ class KernelHeartbeatPolicy {
     final startedAt = _startedAtMs!;
     if (nowMs - startedAt < grace.inMilliseconds) return false;
     final since = _lastBeatAtMs ?? startedAt;
-    if (nowMs - since < giveUpAfter.inMilliseconds || _lostReported) return false;
+    if (nowMs - since < giveUpAfter.inMilliseconds || _lostReported) {
+      return false;
+    }
     _lostReported = true;
     return true;
   }

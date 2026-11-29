@@ -13,7 +13,9 @@
 import 'dart:async';
 
 import '../widgets.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// A rule's stable id from the kernel, or null for a rule added locally. The
@@ -97,18 +99,24 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
         .where((word) => word.isNotEmpty)
         .toList();
     if (words.isEmpty) {
-      return [for (var index = 0; index < _rules.length; index++) (index, _rules[index])];
+      return [
+        for (var index = 0; index < _rules.length; index++)
+          (index, _rules[index]),
+      ];
     }
     return [
       for (var index = 0; index < _rules.length; index++)
-        if (words.every((word) => _haystack(_rules[index], index).contains(word)))
+        if (words.every(
+          (word) => _haystack(_rules[index], index).contains(word),
+        ))
           (index, _rules[index]),
     ];
   }
 
-  String _haystack(Json rule, int index) => '${ruleTypeLabel(rule)} '
-      '${ruleName(rule, index)} ${ruleActionText(rule)} '
-      '${ruleTargetLabel(rule)} ${ruleConditions(context, rule)}'
+  String _haystack(Json rule, int index) =>
+      '${ruleTypeLabel(rule)} '
+              '${ruleName(rule, index)} ${ruleActionText(rule)} '
+              '${ruleTargetLabel(rule)} ${ruleConditions(context, rule)}'
           .toLowerCase();
 
   void _toggleSelected(Json rule) {
@@ -133,12 +141,21 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
   /// single-row delete shows.
   Future<void> _deleteSelected() async {
     if (_selected.isEmpty || _busy) return;
-    if (!await confirm(context, 'Delete the selected rules?', action: 'Delete')) return;
+    if (!await confirm(
+      context,
+      'Delete the selected rules?',
+      action: 'Delete',
+    )) {
+      return;
+    }
     if (!mounted) return;
     final removed = Set<Json>.of(_selected);
     final previous = [..._rules];
     _changed(() {
-      _rules = [for (final rule in _rules) if (!removed.contains(rule)) rule];
+      _rules = [
+        for (final rule in _rules)
+          if (!removed.contains(rule)) rule,
+      ];
       _selected.clear();
     });
     BannerHost.maybeOf(context)?.show(
@@ -200,7 +217,9 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       // No snapshot yet: nothing can be committed against a base version.
       return const RouteRulesPatch(baseVersion: 0);
     }
-    final before = {for (final rule in _baseRules) ruleId(rule): ruleToWire(rule)};
+    final before = {
+      for (final rule in _baseRules) ruleId(rule): ruleToWire(rule),
+    };
     final afterIds = <int>{};
     final added = <Json>[];
     final updated = <Json>[];
@@ -211,7 +230,9 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       final wire = ruleToWire(rule);
       if (id == null) {
         added.add(wire);
-        order.add(0); // Go assigns an id and resolves placeholders left to right.
+        order.add(
+          0,
+        ); // Go assigns an id and resolves placeholders left to right.
       } else {
         afterIds.add(id);
         if (before[id] != null && !_sameWire(before[id]!, wire)) {
@@ -221,7 +242,10 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       }
     }
     final beforeIds = before.keys.whereType<int>().toSet();
-    final deleted = [for (final id in beforeIds) if (!afterIds.contains(id)) id];
+    final deleted = [
+      for (final id in beforeIds)
+        if (!afterIds.contains(id)) id,
+    ];
     return RouteRulesPatch(
       baseVersion: base.version,
       added: added,
@@ -291,11 +315,16 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       _saveQueued = false;
       setState(() {
         _saving = false;
-        _formError = '${context.tr('Rules changed elsewhere; external changes were merged — review your edit')} '
+        _formError =
+            '${context.tr('Rules changed elsewhere; external changes were merged — review your edit')} '
             '(version ${stale.currentVersion}).';
       });
       unawaited(_refreshAfterStale());
-      showAppBanner(context, context.tr('Save failed: rules changed elsewhere'), level: BannerLevel.error);
+      showAppBanner(
+        context,
+        context.tr('Save failed: rules changed elsewhere'),
+        level: BannerLevel.error,
+      );
       return;
     } catch (error) {
       if (!mounted) return;
@@ -306,7 +335,11 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
         _saving = false;
         _formError = BoxController.describe(error);
       });
-      showAppBanner(context, context.tr('Save failed'), level: BannerLevel.error);
+      showAppBanner(
+        context,
+        context.tr('Save failed'),
+        level: BannerLevel.error,
+      );
       return;
     }
     if (!mounted) return;
@@ -324,7 +357,9 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
   /// wins (they were editing it). The draft is otherwise left in place.
   Future<void> _refreshAfterStale() async {
     try {
-      final snapshot = await ref.read(boxControllerProvider).routeGlobalRulesSnapshot();
+      final snapshot = await ref
+          .read(boxControllerProvider)
+          .routeGlobalRulesSnapshot();
       if (!mounted) return;
       final incoming = [for (final rule in snapshot.rules) ruleFromWire(rule)];
       final draftIds = _rules.map(ruleId).whereType<int>().toSet();
@@ -334,7 +369,8 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
           // Keep local additions (no id yet) and every row the store still has;
           // a row deleted elsewhere disappears from the draft.
           for (final rule in _rules)
-            if (ruleId(rule) == null || incomingIds.contains(ruleId(rule))) rule,
+            if (ruleId(rule) == null || incomingIds.contains(ruleId(rule)))
+              rule,
           // Surface external additions the draft never saw.
           for (final rule in incoming)
             if (!draftIds.contains(ruleId(rule))) rule,
@@ -353,7 +389,11 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
     final result = await openPage<RouteRuleEditorResult>(
       context,
       RouteRuleEditorPage(
-        initial: ruleFromWire(const {'action': 'route', 'outbound_id': -1, 'type': 'custom'}),
+        initial: ruleFromWire(const {
+          'action': 'route',
+          'outbound_id': -1,
+          'type': 'custom',
+        }),
         isNew: true,
       ),
     );
@@ -409,26 +449,42 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
   /// profile-scoped batch-add action is gone with the profiles; a bulk add now
   /// appends to the one in-memory list and rides the ordinary whole-table save.
   Future<void> _batchAdd() async {
-    final text = await showAppDialog<String>(context, child: const _BatchAddDialog());
+    final text = await showAppDialog<String>(
+      context,
+      child: const _BatchAddDialog(),
+    );
     if (text == null || text.trim().isEmpty || !mounted) return;
     final added = _parseBatch(text);
     if (added.isEmpty) {
       if (mounted) {
-        showAppBanner(context, context.tr('No rules were added'), level: BannerLevel.warning);
+        showAppBanner(
+          context,
+          context.tr('No rules were added'),
+          level: BannerLevel.warning,
+        );
       }
       return;
     }
     _changed(() => _rules = [..._rules, ...added]);
-    if (mounted) showAppBanner(context, '${context.tr('Rules added')}: ${added.length}');
+    if (mounted) {
+      showAppBanner(context, '${context.tr('Rules added')}: ${added.length}');
+    }
   }
 
   /// The short-name aliases the dialog's prefixes stand for; `ruleFromWire`
   /// canonicalises them into the `_json` columns on the way in.
   static const _batchFields = <String, String>{
-    'suffix': 'domain_suffix', 'domain': 'domain', 'keyword': 'domain_keyword',
-    'regex': 'domain_regex', 'ip': 'ip_cidr', 'ip-cidr': 'ip_cidr',
-    'port': 'port', 'process': 'process_name', 'app': 'package_name',
-    'rule-set': 'rule_set', 'inbound': 'inbound',
+    'suffix': 'domain_suffix',
+    'domain': 'domain',
+    'keyword': 'domain_keyword',
+    'regex': 'domain_regex',
+    'ip': 'ip_cidr',
+    'ip-cidr': 'ip_cidr',
+    'port': 'port',
+    'process': 'process_name',
+    'app': 'package_name',
+    'rule-set': 'rule_set',
+    'inbound': 'inbound',
   };
 
   List<Json> _parseBatch(String text) {
@@ -442,7 +498,8 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       final target = line.substring(arrow + 2).trim();
       final colon = match.indexOf(':');
       if (colon <= 0) continue;
-      final field = _batchFields[match.substring(0, colon).trim().toLowerCase()];
+      final field =
+          _batchFields[match.substring(0, colon).trim().toLowerCase()];
       final value = match.substring(colon + 1).trim();
       if (field == null || value.isEmpty) continue;
       final id = switch (target.toLowerCase()) {
@@ -452,13 +509,15 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
         'warp-bypass' => -5,
         _ => int.tryParse(target) ?? -2,
       };
-      out.add(ruleFromWire(<String, dynamic>{
-        'name': '$field:$value',
-        'type': 'custom',
-        'action': 'route',
-        'outbound_id': id,
-        field: <String>[value],
-      }));
+      out.add(
+        ruleFromWire(<String, dynamic>{
+          'name': '$field:$value',
+          'type': 'custom',
+          'action': 'route',
+          'outbound_id': id,
+          field: <String>[value],
+        }),
+      );
     }
     return out;
   }
@@ -474,7 +533,9 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       final lines = <String>[
         '${context.tr('Rule sets')}: ${report.ruleSetsUpdated}',
         if (report.ruleSetsSkipped)
-          context.tr('The core is not running; rule sets can only be updated while the tunnel is up.'),
+          context.tr(
+            'The core is not running; rule sets can only be updated while the tunnel is up.',
+          ),
         if (report.ruleSetsFailure != null)
           '${context.tr('Rule sets')}: ${report.ruleSetsFailure}',
         if (report.ruleSetsError.isNotEmpty)
@@ -552,64 +613,88 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
     if (_error != null) return ErrorState(_error!, retry: _load);
     final visible = _visibleRules;
     final searching = _query.trim().isNotEmpty;
-    return Column(children: [
-      if (_saving) const LinearProgressIndicator(minHeight: 3),
-      if (_formError != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(_formError!,
-              style: context.listCaptionStyle.copyWith(color: context.colorScheme.error)),
-        ),
-      Expanded(
-        child: _rules.isEmpty
-            ? NullStatus(
-                label: context.tr('No rules yet'),
-                description: context.tr('Rules run top to bottom; the first match wins.'),
-                illustration: NullStatusIllustration.rules,
-                action: TonalButton(
-                  size: TonalButtonSize.bar,
-                  glyph: AppGlyphs.add,
-                  label: context.tr('Add rule'),
-                  onPressed: _busy ? null : _addRule,
-                ),
-              )
-            : visible.isEmpty
-                ? NullStatus(
-                    label: context.tr('No search results'),
-                    illustration: NullStatusIllustration.rules,
-                  )
-                : searching
-                    // A filtered list is a reading aid, not a reordering surface:
-                    // dragging while half the rows are hidden would be ambiguous.
-                    ? ListView.builder(
-                        padding: EdgeInsets.fromLTRB(
-                            16, context.contentTopPadding, 16, 16 + context.bottomInset),
-                        itemCount: visible.length,
-                        itemBuilder: (_, position) {
-                          final (index, rule) = visible[position];
-                          // The filtered list is its own group: its first and last
-                          // visible row carry the group's rounded corners.
-                          return _ruleCard(context, rule, index,
-                              position: ItemPosition.get(position, visible.length));
-                        },
-                      )
-                    : ReorderableListView.builder(
-                        buildDefaultDragHandles: false,
-                        padding: EdgeInsets.fromLTRB(
-                            16, context.contentTopPadding, 16, 16 + context.bottomInset),
-                        itemCount: _rules.length,
-                        proxyDecorator: (_, index, animation) => commonProxyDecorator(
-                            _ruleCard(context, _rules[index], index), index, animation),
-                        onReorderItem: _reorder,
-                        itemBuilder: (_, index) => ReorderableDelayedDragStartListener(
-                          key: ObjectKey(_rules[index]),
-                          index: index,
-                          child: _ruleCard(context, _rules[index], index),
-                        ),
+    return Column(
+      children: [
+        if (_saving) const LinearProgressIndicator(minHeight: 3),
+        if (_formError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              _formError!,
+              style: context.listCaptionStyle.copyWith(
+                color: context.colorScheme.error,
+              ),
+            ),
+          ),
+        Expanded(
+          child: _rules.isEmpty
+              ? NullStatus(
+                  label: context.tr('No rules yet'),
+                  description: context.tr(
+                    'Rules run top to bottom; the first match wins.',
+                  ),
+                  illustration: NullStatusIllustration.rules,
+                  action: TonalButton(
+                    size: TonalButtonSize.bar,
+                    glyph: AppGlyphs.add,
+                    label: context.tr('Add rule'),
+                    onPressed: _busy ? null : _addRule,
+                  ),
+                )
+              : visible.isEmpty
+              ? NullStatus(
+                  label: context.tr('No search results'),
+                  illustration: NullStatusIllustration.rules,
+                )
+              : searching
+              // A filtered list is a reading aid, not a reordering surface:
+              // dragging while half the rows are hidden would be ambiguous.
+              ? ListView.builder(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    context.contentTopPadding,
+                    16,
+                    16 + context.bottomInset,
+                  ),
+                  itemCount: visible.length,
+                  itemBuilder: (_, position) {
+                    final (index, rule) = visible[position];
+                    // The filtered list is its own group: its first and last
+                    // visible row carry the group's rounded corners.
+                    return _ruleCard(
+                      context,
+                      rule,
+                      index,
+                      position: ItemPosition.get(position, visible.length),
+                    );
+                  },
+                )
+              : ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    context.contentTopPadding,
+                    16,
+                    16 + context.bottomInset,
+                  ),
+                  itemCount: _rules.length,
+                  proxyDecorator: (_, index, animation) => commonProxyDecorator(
+                    _ruleCard(context, _rules[index], index),
+                    index,
+                    animation,
+                  ),
+                  onReorderItem: _reorder,
+                  itemBuilder: (_, index) =>
+                      ReorderableDelayedDragStartListener(
+                        key: ObjectKey(_rules[index]),
+                        index: index,
+                        child: _ruleCard(context, _rules[index], index),
                       ),
-      ),
-      _searchBar(context),
-    ]);
+                ),
+        ),
+        _searchBar(context),
+      ],
+    );
   }
 
   /// FlClash's bottom search pill: filters by the type, value, target and
@@ -619,35 +704,44 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + context.bottomInset),
       child: DecoratedBox(
-        decoration: ShapeDecoration(color: scheme.surfaceContainerHigh, shape: const StadiumBorder()),
+        decoration: ShapeDecoration(
+          color: scheme.surfaceContainerHigh,
+          shape: const StadiumBorder(),
+        ),
         child: Padding(
           padding: const EdgeInsets.only(left: 16, right: 4),
-          child: Row(children: [
-            GlyphIcon(AppGlyphs.search, size: 20, color: scheme.onSurfaceVariant),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                key: const Key('route-rule-search'),
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: context.tr('Search'),
-                  border: const NoInputBorder(),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(
+            children: [
+              GlyphIcon(
+                AppGlyphs.search,
+                size: 20,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  key: const Key('route-rule-search'),
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: context.tr('Search'),
+                    border: const NoInputBorder(),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onChanged: (value) => setState(() => _query = value),
                 ),
-                onChanged: (value) => setState(() => _query = value),
               ),
-            ),
-            if (_query.isNotEmpty)
-              IconButton(
-                tooltip: context.tr('Clear search'),
-                icon: const GlyphIcon(AppGlyphs.close, size: 18),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _query = '');
-                },
-              ),
-          ]),
+              if (_query.isNotEmpty)
+                IconButton(
+                  tooltip: context.tr('Clear search'),
+                  icon: const GlyphIcon(AppGlyphs.close, size: 18),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _query = '');
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -661,7 +755,12 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
   /// contiguous surface whose first and last rows carry the rounded corners
   /// (`ItemPositionProvider` is what `DecorationListItem` reads; without it every
   /// corner is square).
-  Widget _ruleCard(BuildContext context, Json rule, int index, {ItemPosition? position}) {
+  Widget _ruleCard(
+    BuildContext context,
+    Json rule,
+    int index, {
+    ItemPosition? position,
+  }) {
     final enabled = rule['disabled'] != true;
     final action = rule['action']?.toString() ?? 'route';
     final outbound = (rule['outbound_id'] as num?)?.toInt() ?? 0;
@@ -678,28 +777,40 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
           onPressed: () {
             if (!_busy) _editRule(_rules.indexOf(rule));
           },
-          title: Row(children: [
-            Expanded(
-              child: Text(
-                ruleTypeLabel(rule),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ruleTypeLabel(rule),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: mono.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                ruleTargetLabel(rule),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: mono.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+                style: mono.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: targetColor,
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              ruleTargetLabel(rule),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: mono.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600, color: targetColor),
-            ),
-          ]),
+            ],
+          ),
           subtitle: Text(
             '${ruleName(rule, index)}${enabled ? '' : ' · ${context.tr('Disabled')}'}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: mono.copyWith(fontSize: 12, color: context.listSubtitleStyle.color),
+            style: mono.copyWith(
+              fontSize: 12,
+              color: context.listSubtitleStyle.color,
+            ),
           ),
         ),
       ),
@@ -726,30 +837,44 @@ class _BatchAddDialogState extends State<_BatchAddDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        hasFields: true,
-        title: context.tr('Bulk add'),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              context.tr('One rule per line: suffix:example.com -> proxy, ip:10.0.0.0/8 -> direct.'),
-              style: AppTextStyle.caption1.of(context),
+    hasFields: true,
+    title: context.tr('Bulk add'),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(
+            context.tr(
+              'One rule per line: suffix:example.com -> proxy, ip:10.0.0.0/8 -> direct.',
             ),
+            style: AppTextStyle.caption1.of(context),
           ),
-          TextField(
-            key: const Key('route-batch-add-field'),
-            controller: _controller,
-            minLines: 5,
-            maxLines: 10,
-            autocorrect: false,
-            keyboardType: TextInputType.multiline,
-            style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
-            decoration: const InputDecoration(hintText: 'suffix:example.com -> proxy'),
+        ),
+        TextField(
+          key: const Key('route-batch-add-field'),
+          controller: _controller,
+          minLines: 5,
+          maxLines: 10,
+          autocorrect: false,
+          keyboardType: TextInputType.multiline,
+          style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
+          decoration: const InputDecoration(
+            hintText: 'suffix:example.com -> proxy',
           ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('Cancel'))),
-          TextButton(onPressed: () => Navigator.pop(context, _controller.text), child: Text(context.tr('Add'))),
-        ],
-      );
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(context.tr('Cancel')),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _controller.text),
+        child: Text(context.tr('Add')),
+      ),
+    ],
+  );
 }

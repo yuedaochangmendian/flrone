@@ -2,6 +2,7 @@
 import 'package:flrone/common/ip_probe.dart';
 import 'package:flrone/common/ip_quality.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/ip_probe.dart';
 
 const _ip = '203.0.113.9';
@@ -33,8 +34,13 @@ _Reply _status(int status) =>
   addTearDown(adapter.close);
   return (
     adapter: adapter,
-    result: lookupIpQuality(adapter, _ip,
-        timeout: timeout, hedge: hedge, onAnswer: onAnswer),
+    result: lookupIpQuality(
+      adapter,
+      _ip,
+      timeout: timeout,
+      hedge: hedge,
+      onAnswer: onAnswer,
+    ),
   );
 }
 
@@ -199,20 +205,28 @@ void main() {
     expect(lookup.adapter.timeouts, everyElement(const Duration(seconds: 8)));
   });
 
-  test('user cancellation stops the lookup without launching later waves', () async {
-    final lookup = _lookup({
-      'ident.me': _ok({'ip': _ip, 'type': 'isp'}, const Duration(seconds: 2)),
-    });
-    final assertion = expectLater(lookup.result, throwsA(isA<IpProbeCancelled>()));
-    lookup.adapter.cancel();
-    await assertion;
-    expect(lookup.adapter.requested, hasLength(3));
-    expect(lookup.adapter.cancelledHosts, contains('ident.me'));
-  });
+  test(
+    'user cancellation stops the lookup without launching later waves',
+    () async {
+      final lookup = _lookup({
+        'ident.me': _ok({'ip': _ip, 'type': 'isp'}, const Duration(seconds: 2)),
+      });
+      final assertion = expectLater(
+        lookup.result,
+        throwsA(isA<IpProbeCancelled>()),
+      );
+      lookup.adapter.cancel();
+      await assertion;
+      expect(lookup.adapter.requested, hasLength(3));
+      expect(lookup.adapter.cancelledHosts, contains('ident.me'));
+    },
+  );
 
   test('a string flag is not treated as a declared hosting type', () async {
     final lookup = _lookup({
-      'api.ipquery.io': _ok({'risk': {'is_datacenter': 'true', 'is_tor': 'true'}}),
+      'api.ipquery.io': _ok({
+        'risk': {'is_datacenter': 'true', 'is_tor': 'true'},
+      }),
     });
     final quality = await lookup.result;
     expect(quality.type, IpType.residential);
@@ -222,11 +236,19 @@ void main() {
 
   test('malformed JSON remains a failed source', () async {
     final lookup = _lookup({'ident.me': _ok('<html>captcha</html>')});
-    await expectLater(lookup.result, throwsA(isA<IpQualityLookupException>().having(
-      (error) => error.failures.first,
-      'first failure',
-      (source: IpQualitySource.identMe, status: IpQualitySourceStatus.failed),
-    )));
+    await expectLater(
+      lookup.result,
+      throwsA(
+        isA<IpQualityLookupException>().having(
+          (error) => error.failures.first,
+          'first failure',
+          (
+            source: IpQualitySource.identMe,
+            status: IpQualitySourceStatus.failed,
+          ),
+        ),
+      ),
+    );
   });
 
   for (final (type, tor, abuser, expected) in [
@@ -237,12 +259,25 @@ void main() {
     (IpType.residential, true, false, IpQualityLevel.risky),
     (IpType.hosting, false, true, IpQualityLevel.risky),
   ]) {
-    test('quality rules and serialization: $type, tor=$tor, abuser=$abuser', () {
-      final quality = IpQuality(ip: _ip, source: IpQualitySource.ipLocate,
-        type: type, isVpn: true, isTor: tor, isAbuser: abuser);
-      expect(quality.level, expected, reason: 'A VPN flag alone does not mean risky.');
-      expect(IpQuality.fromJson(quality.toJson()), quality);
-    });
+    test(
+      'quality rules and serialization: $type, tor=$tor, abuser=$abuser',
+      () {
+        final quality = IpQuality(
+          ip: _ip,
+          source: IpQualitySource.ipLocate,
+          type: type,
+          isVpn: true,
+          isTor: tor,
+          isAbuser: abuser,
+        );
+        expect(
+          quality.level,
+          expected,
+          reason: 'A VPN flag alone does not mean risky.',
+        );
+        expect(IpQuality.fromJson(quality.toJson()), quality);
+      },
+    );
   }
 
   test(
@@ -276,33 +311,39 @@ void main() {
     },
   );
 
-  test('reports an inferred answer before the chain settles and replaces it',
-      () async {
-    final answers = <IpQuality>[];
-    final lookup = _lookup({
-      'api.ipquery.io': _status(500),
-      'ip-api.com': _ok({
-        'status': 'success',
-        'isp': 'Example Broadband',
-        'hosting': false,
-        'mobile': false,
-      }, const Duration(milliseconds: 10)),
-      'ident.me': _ok({
-        'ip': _ip,
-        'type': 'business',
-      }, const Duration(milliseconds: 200)),
-    }, hedge: const Duration(seconds: 8), onAnswer: answers.add);
+  test(
+    'reports an inferred answer before the chain settles and replaces it',
+    () async {
+      final answers = <IpQuality>[];
+      final lookup = _lookup(
+        {
+          'api.ipquery.io': _status(500),
+          'ip-api.com': _ok({
+            'status': 'success',
+            'isp': 'Example Broadband',
+            'hosting': false,
+            'mobile': false,
+          }, const Duration(milliseconds: 10)),
+          'ident.me': _ok({
+            'ip': _ip,
+            'type': 'business',
+          }, const Duration(milliseconds: 200)),
+        },
+        hedge: const Duration(seconds: 8),
+        onAnswer: answers.add,
+      );
 
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-    expect(answers, hasLength(1));
-    expect(answers.single.source, IpQualitySource.ipApiCom);
-    expect(answers.single.type, IpType.residential);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(answers, hasLength(1));
+      expect(answers.single.source, IpQualitySource.ipApiCom);
+      expect(answers.single.type, IpType.residential);
 
-    final quality = await lookup.result;
-    expect(quality.source, IpQualitySource.identMe);
-    expect(answers, hasLength(2));
-    expect(answers.last.type, IpType.business);
-  });
+      final quality = await lookup.result;
+      expect(quality.source, IpQualitySource.identMe);
+      expect(answers, hasLength(2));
+      expect(answers.last.type, IpType.business);
+    },
+  );
 
   test('asks the later waves only while the earlier ones fail', () async {
     final lookup = _lookup({
@@ -392,33 +433,36 @@ void main() {
     await expectLater(
       lookup.result,
       throwsA(
-        isA<IpQualityLookupException>()
-            .having((error) => error.failures, 'failures', [
-              (
-                source: IpQualitySource.identMe,
-                status: IpQualitySourceStatus.ipMismatch,
-              ),
-              (
-                source: IpQualitySource.ipApiCom,
-                status: IpQualitySourceStatus.failed,
-              ),
-              (
-                source: IpQualitySource.ipQuery,
-                status: IpQualitySourceStatus.rateLimited,
-              ),
-              (
-                source: IpQualitySource.ipLocate,
-                status: IpQualitySourceStatus.noType,
-              ),
-              (
-                source: IpQualitySource.proxyCheck,
-                status: IpQualitySourceStatus.rateLimited,
-              ),
-              (
-                source: IpQualitySource.ipApiIs,
-                status: IpQualitySourceStatus.timeout,
-              ),
-            ]),
+        isA<IpQualityLookupException>().having(
+          (error) => error.failures,
+          'failures',
+          [
+            (
+              source: IpQualitySource.identMe,
+              status: IpQualitySourceStatus.ipMismatch,
+            ),
+            (
+              source: IpQualitySource.ipApiCom,
+              status: IpQualitySourceStatus.failed,
+            ),
+            (
+              source: IpQualitySource.ipQuery,
+              status: IpQualitySourceStatus.rateLimited,
+            ),
+            (
+              source: IpQualitySource.ipLocate,
+              status: IpQualitySourceStatus.noType,
+            ),
+            (
+              source: IpQualitySource.proxyCheck,
+              status: IpQualitySourceStatus.rateLimited,
+            ),
+            (
+              source: IpQualitySource.ipApiIs,
+              status: IpQualitySourceStatus.timeout,
+            ),
+          ],
+        ),
       ),
     );
   });

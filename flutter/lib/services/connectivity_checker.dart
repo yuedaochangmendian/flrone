@@ -41,19 +41,80 @@ class MediaUnlockResult {
 /// The unsupported-region sets Bettbox ships; a Cloudflare-trace answer whose
 /// `loc` is in the set is "blocked" even though the trace itself succeeded.
 const _openaiUnsupportedRegions = {
-  'CN', 'HK', 'MO', 'RU', 'IR', 'KP', 'SY', 'CU', 'VE', 'BY',
-  'AF', 'SS', 'YE', 'ZW', 'MM', 'SD', 'SO', 'CF',
+  'CN',
+  'HK',
+  'MO',
+  'RU',
+  'IR',
+  'KP',
+  'SY',
+  'CU',
+  'VE',
+  'BY',
+  'AF',
+  'SS',
+  'YE',
+  'ZW',
+  'MM',
+  'SD',
+  'SO',
+  'CF',
 };
 
 const _claudeUnsupportedRegions = {
-  'CN', 'HK', 'MO', 'RU', 'IR', 'KP', 'SY', 'CU', 'BY', 'VN', 'TR',
-  'AF', 'SS', 'YE', 'ZW', 'MM', 'SD', 'SO', 'CF', 'VE',
+  'CN',
+  'HK',
+  'MO',
+  'RU',
+  'IR',
+  'KP',
+  'SY',
+  'CU',
+  'BY',
+  'VN',
+  'TR',
+  'AF',
+  'SS',
+  'YE',
+  'ZW',
+  'MM',
+  'SD',
+  'SO',
+  'CF',
+  'VE',
 };
 
 const _geminiUnsupportedRegions = {
-  'CN', 'CHN', 'MO', 'MAC', 'RU', 'RUS', 'BY', 'BLR', 'IR', 'IRN',
-  'KP', 'PRK', 'SY', 'SYR', 'CU', 'CUB', 'VE', 'VEN', 'MM', 'MMR',
-  'SD', 'SDN', 'AF', 'AFG', 'SS', 'SSD', 'YE', 'YEM', 'ZW', 'ZWE',
+  'CN',
+  'CHN',
+  'MO',
+  'MAC',
+  'RU',
+  'RUS',
+  'BY',
+  'BLR',
+  'IR',
+  'IRN',
+  'KP',
+  'PRK',
+  'SY',
+  'SYR',
+  'CU',
+  'CUB',
+  'VE',
+  'VEN',
+  'MM',
+  'MMR',
+  'SD',
+  'SDN',
+  'AF',
+  'AFG',
+  'SS',
+  'SSD',
+  'YE',
+  'YEM',
+  'ZW',
+  'ZWE',
 };
 
 /// `1,2,3` -> `1.2.3`-style three-letter codes normalised to ISO-2 where the
@@ -64,12 +125,36 @@ String? normalizeRegion(String? raw) {
   if (code.isEmpty) return null;
   if (code.length == 2) return code;
   const map = {
-    'CHN': 'CN', 'MAC': 'MO', 'RUS': 'RU', 'BLR': 'BY', 'IRN': 'IR',
-    'PRK': 'KP', 'SYR': 'SY', 'CUB': 'CU', 'VEN': 'VE', 'MMR': 'MM',
-    'SDN': 'SD', 'AFG': 'AF', 'SSD': 'SS', 'YEM': 'YE', 'ZWE': 'ZW',
-    'USA': 'US', 'GBR': 'GB', 'JPN': 'JP', 'KOR': 'KR', 'SGP': 'SG',
-    'HKG': 'HK', 'TWN': 'TW', 'DEU': 'DE', 'FRA': 'FR', 'NLD': 'NL',
-    'CAN': 'CA', 'AUS': 'AU', 'IND': 'IN', 'BRA': 'BR', 'TUR': 'TR',
+    'CHN': 'CN',
+    'MAC': 'MO',
+    'RUS': 'RU',
+    'BLR': 'BY',
+    'IRN': 'IR',
+    'PRK': 'KP',
+    'SYR': 'SY',
+    'CUB': 'CU',
+    'VEN': 'VE',
+    'MMR': 'MM',
+    'SDN': 'SD',
+    'AFG': 'AF',
+    'SSD': 'SS',
+    'YEM': 'YE',
+    'ZWE': 'ZW',
+    'USA': 'US',
+    'GBR': 'GB',
+    'JPN': 'JP',
+    'KOR': 'KR',
+    'SGP': 'SG',
+    'HKG': 'HK',
+    'TWN': 'TW',
+    'DEU': 'DE',
+    'FRA': 'FR',
+    'NLD': 'NL',
+    'CAN': 'CA',
+    'AUS': 'AU',
+    'IND': 'IN',
+    'BRA': 'BR',
+    'TUR': 'TR',
   };
   return map[code] ?? (code.length == 3 ? code : null);
 }
@@ -92,7 +177,9 @@ class _Probe {
       ..idleTimeout = timeout;
     try {
       final watch = Stopwatch()..start();
-      final request = await client.openUrl(head ? 'HEAD' : 'GET', Uri.parse(url)).timeout(timeout);
+      final request = await client
+          .openUrl(head ? 'HEAD' : 'GET', Uri.parse(url))
+          .timeout(timeout);
       request.followRedirects = followRedirects;
       request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
       request.headers.set(HttpHeaders.acceptLanguageHeader, 'en-US,en;q=0.9');
@@ -140,10 +227,13 @@ class _Probe {
       },
       cancelOnError: false,
     );
-    return completer.future.timeout(timeout, onTimeout: () {
-      unawaited(subscription.cancel());
-      return utf8.decode(bytes, allowMalformed: true);
-    });
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        unawaited(subscription.cancel());
+        return utf8.decode(bytes, allowMalformed: true);
+      },
+    );
   }
 
   static const _userAgent =
@@ -181,8 +271,14 @@ class ConnectivityChecker {
 
   Future<MediaUnlockResult> check(String id) {
     final future = switch (id) {
-      'openai' => _cloudflareTrace('chatgpt.com', unsupported: _openaiUnsupportedRegions),
-      'claude' => _cloudflareTrace('api.anthropic.com', unsupported: _claudeUnsupportedRegions),
+      'openai' => _cloudflareTrace(
+        'chatgpt.com',
+        unsupported: _openaiUnsupportedRegions,
+      ),
+      'claude' => _cloudflareTrace(
+        'api.anthropic.com',
+        unsupported: _claudeUnsupportedRegions,
+      ),
       'gemini' => _gemini(),
       'grok' => _cloudflareTrace('api.x.ai'),
       'openrouter' => _cloudflareTrace('openrouter.ai'),
@@ -199,7 +295,10 @@ class ConnectivityChecker {
       'bilibili' => _bilibili(),
       'iqiyi' => _iqiyi(),
       'crunchyroll' => _cloudflareTrace('crunchyroll.com'),
-      'missav' => _cloudflareTrace('missav.ws', fallbackDomains: const ['missav.ai']),
+      'missav' => _cloudflareTrace(
+        'missav.ws',
+        fallbackDomains: const ['missav.ai'],
+      ),
       'ehentai' => _cloudflareTrace('e-hentai.org'),
       'tencent' => _tencent(),
       'alibaba' => _alibaba(),
@@ -237,14 +336,22 @@ class ConnectivityChecker {
       'viutv' => _viutv(),
       'hoytv' => _hoytv(),
       'rthk' => _rthk(),
-      _ => Future.value(const MediaUnlockResult(
-        MediaUnlockStatus.failed,
-        error: 'unknown service',
-      )),
+      _ => Future.value(
+        const MediaUnlockResult(
+          MediaUnlockStatus.failed,
+          error: 'unknown service',
+        ),
+      ),
     };
-    return future.timeout(timeout, onTimeout: () {
-      return const MediaUnlockResult(MediaUnlockStatus.failed, error: 'timeout');
-    });
+    return future.timeout(
+      timeout,
+      onTimeout: () {
+        return const MediaUnlockResult(
+          MediaUnlockStatus.failed,
+          error: 'timeout',
+        );
+      },
+    );
   }
 
   // --- Cloudflare trace (the reference's default probe) ----------------------
@@ -264,7 +371,8 @@ class ConnectivityChecker {
 
     for (final candidate in [domain, ...fallbackDomains]) {
       try {
-        final res = await ( _Probe(url: 'https://$candidate/cdn-cgi/trace') ).send(timeout: timeout);
+        final res = await (_Probe(url: 'https://$candidate/cdn-cgi/trace'))
+            .send(timeout: timeout);
         gotResponse = true;
         String? ip, loc, colo;
         var warp = false;
@@ -283,8 +391,13 @@ class ConnectivityChecker {
         colo ??= _extractColo(res.header('cf-ray'));
         final region = loc?.toUpperCase();
         if (ip != null && ip.isNotEmpty) {
-          final blocked = unsupported != null && region != null && unsupported.contains(region);
-          detected = blocked ? MediaUnlockStatus.blocked : MediaUnlockStatus.unlocked;
+          final blocked =
+              unsupported != null &&
+              region != null &&
+              unsupported.contains(region);
+          detected = blocked
+              ? MediaUnlockStatus.blocked
+              : MediaUnlockStatus.unlocked;
           detectedRegion = region;
           detectedColo = colo?.toUpperCase();
           detectedIp = ip;
@@ -331,7 +444,10 @@ class ConnectivityChecker {
       status = MediaUnlockStatus.blocked;
     }
 
-    final latency = await _measureLatency(activeDomain, watch.elapsedMilliseconds);
+    final latency = await _measureLatency(
+      activeDomain,
+      watch.elapsedMilliseconds,
+    );
     return MediaUnlockResult(
       status,
       region: detectedRegion,
@@ -346,9 +462,10 @@ class ConnectivityChecker {
   /// the service root; falls back to the trace's own timing.
   Future<int> _measureLatency(String domain, int fallback) async {
     try {
-      final res = await (_Probe(url: 'https://$domain/', head: true)).send(
-        timeout: const Duration(seconds: 3),
-      );
+      final res = await (_Probe(
+        url: 'https://$domain/',
+        head: true,
+      )).send(timeout: const Duration(seconds: 3));
       return res.latencyMs > 0 ? res.latencyMs : fallback;
     } catch (_) {
       return fallback;
@@ -400,28 +517,39 @@ class ConnectivityChecker {
         )).send(timeout: const Duration(seconds: 4));
         final loc2 = second.header('location') ?? '';
         region = _netflixRegion(loc2) ?? region;
-        status = (second.statusCode == 301 || second.statusCode == 302) &&
+        status =
+            (second.statusCode == 301 || second.statusCode == 302) &&
                 loc2.contains('/title/81280792')
             ? MediaUnlockStatus.limited
             : MediaUnlockStatus.blocked;
       }
-      return MediaUnlockResult(status, region: region, latencyMs: watch.elapsedMilliseconds);
+      return MediaUnlockResult(
+        status,
+        region: region,
+        latencyMs: watch.elapsedMilliseconds,
+      );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
   String? _netflixRegion(String location) {
-    final match = RegExp(r'netflix\.com/([a-z]{2})(?:-[a-z]{2})?/title/').firstMatch(location);
+    final match = RegExp(r'netflix\.com/([a-z]{2})(?:-[a-z]{2})?/title/')
+        .firstMatch(location);
     return match?.group(1)?.toUpperCase();
   }
 
   Future<MediaUnlockResult> _disney() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://www.disneyplus.com/', head: true))
-          .send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(
+        url: 'https://www.disneyplus.com/',
+        head: true,
+      )).send(timeout: const Duration(seconds: 4));
       final loc = res.header('physical-location') ?? res.header('region');
       final region = (loc != null && loc.isNotEmpty) ? loc.toUpperCase() : null;
       MediaUnlockStatus status;
@@ -432,32 +560,58 @@ class ConnectivityChecker {
       } else {
         status = MediaUnlockStatus.blocked;
       }
-      return MediaUnlockResult(status, region: region, latencyMs: watch.elapsedMilliseconds);
+      return MediaUnlockResult(
+        status,
+        region: region,
+        latencyMs: watch.elapsedMilliseconds,
+      );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
   Future<MediaUnlockResult> _youtube({required bool premium}) async {
     final watch = Stopwatch()..start();
-    final url = premium ? 'https://www.youtube.com/premium' : 'https://music.youtube.com/';
+    final url = premium
+        ? 'https://www.youtube.com/premium'
+        : 'https://music.youtube.com/';
     try {
-      final res = await (_Probe(url: url)).send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(url: url))
+          .send(timeout: const Duration(seconds: 4));
       if (res.finalUrl.contains('sorry.google.com')) {
-        return MediaUnlockResult(MediaUnlockStatus.blocked, latencyMs: watch.elapsedMilliseconds);
+        return MediaUnlockResult(
+          MediaUnlockStatus.blocked,
+          latencyMs: watch.elapsedMilliseconds,
+        );
       }
       if (!premium && res.finalUrl.contains('unavailable')) {
-        return MediaUnlockResult(MediaUnlockStatus.blocked, latencyMs: watch.elapsedMilliseconds);
+        return MediaUnlockResult(
+          MediaUnlockStatus.blocked,
+          latencyMs: watch.elapsedMilliseconds,
+        );
       }
       if (res.statusCode != 200) {
-        return MediaUnlockResult(MediaUnlockStatus.blocked, latencyMs: watch.elapsedMilliseconds);
+        return MediaUnlockResult(
+          MediaUnlockStatus.blocked,
+          latencyMs: watch.elapsedMilliseconds,
+        );
       }
-      final gl = RegExp(r'"INNERTUBE_CONTEXT_GL"\s*:\s*"([A-Z]{2})"').firstMatch(res.body);
-      final cc = RegExp(r'"countryCode"\s*:\s*"([A-Z]{2})"').firstMatch(res.body);
-      final requestDomain = RegExp(r'"REQUEST_DOMAIN"\s*:\s*"([a-zA-Z]{2})"').firstMatch(res.body);
-      final region = gl?.group(1) ?? cc?.group(1) ?? requestDomain?.group(1)?.toUpperCase();
-      final unavailable = res.body.contains('Premium is not available in your country') ||
+      final gl = RegExp(r'"INNERTUBE_CONTEXT_GL"\s*:\s*"([A-Z]{2})"')
+          .firstMatch(res.body);
+      final cc = RegExp(r'"countryCode"\s*:\s*"([A-Z]{2})"')
+          .firstMatch(res.body);
+      final requestDomain = RegExp(r'"REQUEST_DOMAIN"\s*:\s*"([a-zA-Z]{2})"')
+          .firstMatch(res.body);
+      final region =
+          gl?.group(1) ??
+          cc?.group(1) ??
+          requestDomain?.group(1)?.toUpperCase();
+      final unavailable =
+          res.body.contains('Premium is not available in your country') ||
           res.body.contains('unavailable in your country') ||
           res.body.contains('not available in your area') ||
           res.body.contains('not available in your country');
@@ -475,8 +629,11 @@ class ConnectivityChecker {
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -485,10 +642,12 @@ class ConnectivityChecker {
     try {
       final res = await (_Probe(url: 'https://www.spotify.com/signup'))
           .send(timeout: const Duration(seconds: 4));
-      final pathMatch = RegExp(r'spotify\.com/([a-z]{2})(?:-[a-z]{2})?/').firstMatch(res.finalUrl);
+      final pathMatch = RegExp(r'spotify\.com/([a-z]{2})(?:-[a-z]{2})?/')
+          .firstMatch(res.finalUrl);
       String? rawRegion = pathMatch?.group(1)?.toUpperCase();
       if (rawRegion == null) {
-        final geo = RegExp(r'geoCountry"?\s*:\s*"([A-Z]{2})"').firstMatch(res.body);
+        final geo = RegExp(r'geoCountry"?\s*:\s*"([A-Z]{2})"')
+            .firstMatch(res.body);
         rawRegion = geo?.group(1);
       }
       final region = normalizeRegion(rawRegion);
@@ -500,12 +659,21 @@ class ConnectivityChecker {
       } else if (res.statusCode == 403 || res.statusCode == 429) {
         status = MediaUnlockStatus.blocked;
       } else {
-        status = res.statusCode < 400 ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked;
+        status = res.statusCode < 400
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.blocked;
       }
-      return MediaUnlockResult(status, region: region, latencyMs: watch.elapsedMilliseconds);
+      return MediaUnlockResult(
+        status,
+        region: region,
+        latencyMs: watch.elapsedMilliseconds,
+      );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -515,8 +683,10 @@ class ConnectivityChecker {
       _ProbeResponse? res;
       for (final host in ['perfops1.byteperf.com', 'perfops2.byteperf.com']) {
         try {
-          final candidate = await (_Probe(url: 'https://$host/500b-bench.jpg', head: true))
-              .send(timeout: timeout);
+          final candidate = await (_Probe(
+            url: 'https://$host/500b-bench.jpg',
+            head: true,
+          )).send(timeout: timeout);
           if (candidate.statusCode == 200) {
             res = candidate;
             break;
@@ -527,22 +697,33 @@ class ConnectivityChecker {
         }
       }
       if (res == null) {
-        return MediaUnlockResult(MediaUnlockStatus.failed, latencyMs: watch.elapsedMilliseconds);
+        return MediaUnlockResult(
+          MediaUnlockStatus.failed,
+          latencyMs: watch.elapsedMilliseconds,
+        );
       }
-      final viaMatch = RegExp(r'oversea-([A-Z]{2})-', caseSensitive: false)
-          .firstMatch(res.header('via') ?? '');
-      final cinfo = (res.header('x-response-cinfo') ?? res.header('x-request-ip') ?? '')
-          .replaceAll(RegExp(r'\d+\.\d+\.\d+\.\d+'), '');
+      final viaMatch = RegExp(
+        r'oversea-([A-Z]{2})-',
+        caseSensitive: false,
+      ).firstMatch(res.header('via') ?? '');
+      final cinfo =
+          (res.header('x-response-cinfo') ?? res.header('x-request-ip') ?? '')
+              .replaceAll(RegExp(r'\d+\.\d+\.\d+\.\d+'), '');
       final cinfoMatch = RegExp(r'\b([A-Z]{2})\b').firstMatch(cinfo);
-      final region = normalizeRegion(viaMatch?.group(1) ?? cinfoMatch?.group(1));
+      final region = normalizeRegion(
+        viaMatch?.group(1) ?? cinfoMatch?.group(1),
+      );
       return MediaUnlockResult(
         res.ok ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked,
         region: region,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -551,8 +732,9 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _tencent() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://r.inews.qq.com/api/ip2city?otype=jsonp'))
-          .send(timeout: timeout);
+      final res = await (_Probe(
+        url: 'https://r.inews.qq.com/api/ip2city?otype=jsonp',
+      )).send(timeout: timeout);
       final start = res.body.indexOf('{');
       final end = res.body.lastIndexOf('}');
       String? ip, desc;
@@ -571,15 +753,20 @@ class ConnectivityChecker {
         }
       }
       return MediaUnlockResult(
-        (ip != null && ip.isNotEmpty) ? MediaUnlockStatus.unlocked : MediaUnlockStatus.failed,
+        (ip != null && ip.isNotEmpty)
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.failed,
         region: region,
         colo: desc,
         ip: ip,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -589,7 +776,8 @@ class ConnectivityChecker {
       final ts = DateTime.now().millisecondsSinceEpoch;
       final rand = List.generate(16, (_) => (ts % 16).toRadixString(16)).join();
       final res = await (_Probe(
-        url: 'https://$ts-$rand.dns-detect.alicdn.com/api/detect/DescribeDNSLookup?cb=cb',
+        url:
+            'https://$ts-$rand.dns-detect.alicdn.com/api/detect/DescribeDNSLookup?cb=cb',
       )).send(timeout: timeout);
       final start = res.body.indexOf('{');
       final end = res.body.lastIndexOf('}');
@@ -605,15 +793,20 @@ class ConnectivityChecker {
         }
       }
       return MediaUnlockResult(
-        (ip != null && ip.isNotEmpty) ? MediaUnlockStatus.unlocked : MediaUnlockStatus.failed,
+        (ip != null && ip.isNotEmpty)
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.failed,
         region: 'CN',
         colo: dns == null ? null : 'DNS: $dns',
         ip: ip,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -634,8 +827,11 @@ class ConnectivityChecker {
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -656,8 +852,11 @@ class ConnectivityChecker {
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -666,8 +865,9 @@ class ConnectivityChecker {
     try {
       String? region;
       var status = MediaUnlockStatus.blocked;
-      final zone = await (_Probe(url: 'https://api.bilibili.com/x/web-interface/zone'))
-          .send(timeout: timeout);
+      final zone = await (_Probe(
+        url: 'https://api.bilibili.com/x/web-interface/zone',
+      )).send(timeout: timeout);
       final zoneData = _decodeJson(zone.body);
       if (zoneData != null && zoneData['code'] == 0) {
         final data = zoneData['data'];
@@ -690,7 +890,8 @@ class ConnectivityChecker {
         }
       }
       final play = await (_Probe(
-        url: 'https://api.bilibili.com/pgc/player/web/playurl?avid=82846771&qn=0'
+        url:
+            'https://api.bilibili.com/pgc/player/web/playurl?avid=82846771&qn=0'
             '&type=&otype=json&ep_id=307247&fourk=1&fnver=0&fnval=16&module=bangumi',
       )).send(timeout: timeout);
       if (_decodeJson(play.body)?['code'] == 0) {
@@ -698,7 +899,8 @@ class ConnectivityChecker {
         region ??= 'CN';
       } else {
         final tw = await (_Probe(
-          url: 'https://api.bilibili.com/pgc/player/web/playurl?avid=18281381&cid=29892777'
+          url:
+              'https://api.bilibili.com/pgc/player/web/playurl?avid=18281381&cid=29892777'
               '&qn=0&type=&otype=json&ep_id=183799&fourk=1&fnver=0&fnval=16&module=bangumi',
         )).send(timeout: timeout);
         if (_decodeJson(tw.body)?['code'] == 0) {
@@ -708,30 +910,44 @@ class ConnectivityChecker {
           status = MediaUnlockStatus.limited;
         }
       }
-      return MediaUnlockResult(status, region: region, latencyMs: watch.elapsedMilliseconds);
+      return MediaUnlockResult(
+        status,
+        region: region,
+        latencyMs: watch.elapsedMilliseconds,
+      );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
   Future<MediaUnlockResult> _iqiyi() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://www.iq.com/', head: true))
-          .send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(
+        url: 'https://www.iq.com/',
+        head: true,
+      )).send(timeout: const Duration(seconds: 4));
       final cookies = res.headerList('set-cookie');
       final customIp = res.header('x-custom-client-ip') ?? '';
       final mod = RegExp(r'mod=([a-zA-Z]+)').firstMatch('$cookies $customIp');
       final region = normalizeRegion(mod?.group(1));
       return MediaUnlockResult(
-        res.statusCode == 200 ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked,
+        res.statusCode == 200
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.blocked,
         region: region,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -740,39 +956,58 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _reddit() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://www.reddit.com/', head: true))
-          .send(timeout: const Duration(seconds: 4));
-      final pop = RegExp(r'p=([A-Z]{3})').firstMatch(res.header('server-timing') ?? '');
+      final res = await (_Probe(
+        url: 'https://www.reddit.com/',
+        head: true,
+      )).send(timeout: const Duration(seconds: 4));
+      final pop = RegExp(r'p=([A-Z]{3})')
+          .firstMatch(res.header('server-timing') ?? '');
       final region = normalizeRegion(pop?.group(1));
       final status = res.statusCode == 200
           ? MediaUnlockStatus.unlocked
           : res.statusCode == 403
-              ? MediaUnlockStatus.blocked
-              : res.ok
-                  ? MediaUnlockStatus.unlocked
-                  : MediaUnlockStatus.blocked;
-      return MediaUnlockResult(status, region: region, latencyMs: watch.elapsedMilliseconds);
+          ? MediaUnlockStatus.blocked
+          : res.ok
+          ? MediaUnlockStatus.unlocked
+          : MediaUnlockStatus.blocked;
+      return MediaUnlockResult(
+        status,
+        region: region,
+        latencyMs: watch.elapsedMilliseconds,
+      );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
   Future<MediaUnlockResult> _github() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://github.com/', head: true))
-          .send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(
+        url: 'https://github.com/',
+        head: true,
+      )).send(timeout: const Duration(seconds: 4));
       final region = normalizeRegion(res.header('x-github-edge-region'));
       final status = res.statusCode == 200
           ? MediaUnlockStatus.unlocked
           : res.statusCode == 403
-              ? MediaUnlockStatus.blocked
-              : MediaUnlockStatus.failed;
-      return MediaUnlockResult(status, region: region, latencyMs: watch.elapsedMilliseconds);
+          ? MediaUnlockStatus.blocked
+          : MediaUnlockStatus.failed;
+      return MediaUnlockResult(
+        status,
+        region: region,
+        latencyMs: watch.elapsedMilliseconds,
+      );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -781,15 +1016,21 @@ class ConnectivityChecker {
     try {
       final res = await (_Probe(url: 'https://www.wikipedia.org/'))
           .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
-      final geo = RegExp(r'GeoIP=([A-Z]{2}):').firstMatch(res.headerList('set-cookie'));
+      final geo = RegExp(r'GeoIP=([A-Z]{2}):')
+          .firstMatch(res.headerList('set-cookie'));
       return MediaUnlockResult(
-        res.statusCode == 200 ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked,
+        res.statusCode == 200
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.blocked,
         region: geo?.group(1),
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -802,13 +1043,18 @@ class ConnectivityChecker {
         r'(?:COUNTRY|country_code|countrycode)(?:&quot;|"):\s*(?:&quot;|")([A-Z]{2})',
       ).firstMatch(res.body);
       return MediaUnlockResult(
-        res.statusCode == 200 ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked,
+        res.statusCode == 200
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.blocked,
         region: match?.group(1),
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -818,13 +1064,18 @@ class ConnectivityChecker {
       final res = await (_Probe(url: 'https://gemini.google.com/'))
           .send(timeout: const Duration(seconds: 4));
       if (res.finalUrl.contains('sorry.google.com')) {
-        return MediaUnlockResult(MediaUnlockStatus.blocked, latencyMs: watch.elapsedMilliseconds);
+        return MediaUnlockResult(
+          MediaUnlockStatus.blocked,
+          latencyMs: watch.elapsedMilliseconds,
+        );
       }
       final reg = RegExp(r',2,1,200,"([A-Z]{3})"').firstMatch(res.body);
-      final alt = RegExp(r'\[1,null,null,\d+,\d+,"([A-Z]{3})"').firstMatch(res.body);
+      final alt = RegExp(r'\[1,null,null,\d+,\d+,"([A-Z]{3})"')
+          .firstMatch(res.body);
       final rawRegion = reg?.group(1) ?? alt?.group(1);
       final region = normalizeRegion(rawRegion);
-      final unavailable = res.statusCode != 200 ||
+      final unavailable =
+          res.statusCode != 200 ||
           res.finalUrl.contains('unavailable') ||
           res.body.contains('is not supported in your country') ||
           res.body.contains("isn't supported in your country") ||
@@ -832,16 +1083,22 @@ class ConnectivityChecker {
           res.body.contains('unavailable in your country') ||
           res.body.contains('is not currently supported') ||
           res.body.contains("isn't currently supported");
-      final blockedRegion = (region != null && _geminiUnsupportedRegions.contains(region)) ||
+      final blockedRegion =
+          (region != null && _geminiUnsupportedRegions.contains(region)) ||
           (rawRegion != null && _geminiUnsupportedRegions.contains(rawRegion));
       return MediaUnlockResult(
-        unavailable || blockedRegion ? MediaUnlockStatus.blocked : MediaUnlockStatus.unlocked,
+        unavailable || blockedRegion
+            ? MediaUnlockStatus.blocked
+            : MediaUnlockStatus.unlocked,
         region: region,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -859,8 +1116,11 @@ class ConnectivityChecker {
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -868,7 +1128,8 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
-        url: 'https://geolocation.onetrust.com/cookieconsentpub/v1/geo/location',
+        url:
+            'https://geolocation.onetrust.com/cookieconsentpub/v1/geo/location',
       )).send(timeout: const Duration(seconds: 4), bodyLimit: 32 * 1024);
       final match = RegExp(r'"country":\s*"([A-Z]{2})"').firstMatch(res.body);
       final region = match?.group(1);
@@ -880,18 +1141,27 @@ class ConnectivityChecker {
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
   Future<MediaUnlockResult> _paypal() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://www.paypal.com/', head: true, followRedirects: false))
-          .send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(
+        url: 'https://www.paypal.com/',
+        head: true,
+        followRedirects: false,
+      )).send(timeout: const Duration(seconds: 4));
       if (res.statusCode == 403) {
-        return MediaUnlockResult(MediaUnlockStatus.blocked, latencyMs: watch.elapsedMilliseconds);
+        return MediaUnlockResult(
+          MediaUnlockStatus.blocked,
+          latencyMs: watch.elapsedMilliseconds,
+        );
       }
       final uri = Uri.tryParse(res.header('location') ?? '');
       String? region;
@@ -909,8 +1179,11 @@ class ConnectivityChecker {
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -920,22 +1193,34 @@ class ConnectivityChecker {
       final res = await (_Probe(url: 'http://91.108.56.100/'))
           .send(timeout: const Duration(seconds: 4), bodyLimit: 1);
       if (res.statusCode > 0) {
-        return const MediaUnlockResult(MediaUnlockStatus.unlocked, region: 'SG', colo: 'DC5')
-            .copyWithLatency(watch.elapsedMilliseconds);
+        return const MediaUnlockResult(
+          MediaUnlockStatus.unlocked,
+          region: 'SG',
+          colo: 'DC5',
+        ).copyWithLatency(watch.elapsedMilliseconds);
       }
     } catch (_) {
       // Fall through to a raw TCP connect, as the reference does when cleartext
       // HTTP is blocked.
     }
     try {
-      final socket = await Socket.connect('91.108.56.100', 80,
-          timeout: const Duration(seconds: 3));
+      final socket = await Socket.connect(
+        '91.108.56.100',
+        80,
+        timeout: const Duration(seconds: 3),
+      );
       final rtt = watch.elapsedMilliseconds;
       socket.destroy();
-      return const MediaUnlockResult(MediaUnlockStatus.unlocked, region: 'SG', colo: 'DC5')
-          .copyWithLatency(rtt > 0 ? rtt : 1);
+      return const MediaUnlockResult(
+        MediaUnlockStatus.unlocked,
+        region: 'SG',
+        colo: 'DC5',
+      ).copyWithLatency(rtt > 0 ? rtt : 1);
     } catch (_) {
-      return MediaUnlockResult(MediaUnlockStatus.failed, latencyMs: watch.elapsedMilliseconds);
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+      );
     }
   }
 
@@ -957,8 +1242,11 @@ class ConnectivityChecker {
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -968,13 +1256,18 @@ class ConnectivityChecker {
       final res = await (_Probe(url: 'https://www.viu.com/ott/hk/en/'))
           .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
       return MediaUnlockResult(
-        res.statusCode == 200 ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked,
+        res.statusCode == 200
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.blocked,
         region: res.statusCode == 200 ? 'HK' : null,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -984,13 +1277,18 @@ class ConnectivityChecker {
       final res = await (_Probe(url: 'https://hoy.tv/'))
           .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
       return MediaUnlockResult(
-        res.statusCode == 200 ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked,
+        res.statusCode == 200
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.blocked,
         region: res.statusCode == 200 ? 'HK' : null,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -1000,13 +1298,18 @@ class ConnectivityChecker {
       final res = await (_Probe(url: 'https://www.rthk.hk/'))
           .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
       return MediaUnlockResult(
-        res.statusCode == 200 ? MediaUnlockStatus.unlocked : MediaUnlockStatus.blocked,
+        res.statusCode == 200
+            ? MediaUnlockStatus.unlocked
+            : MediaUnlockStatus.blocked,
         region: res.statusCode == 200 ? 'HK' : null,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
-      return MediaUnlockResult(MediaUnlockStatus.failed,
-          latencyMs: watch.elapsedMilliseconds, error: '$error');
+      return MediaUnlockResult(
+        MediaUnlockStatus.failed,
+        latencyMs: watch.elapsedMilliseconds,
+        error: '$error',
+      );
     }
   }
 
@@ -1025,12 +1328,12 @@ class ConnectivityChecker {
 
 extension on MediaUnlockResult {
   MediaUnlockResult copyWithLatency(int latency) => MediaUnlockResult(
-        status,
-        region: region,
-        latencyMs: latency,
-        colo: colo,
-        ip: ip,
-        isWarp: isWarp,
-        error: error,
-      );
+    status,
+    region: region,
+    latencyMs: latency,
+    colo: colo,
+    ip: ip,
+    isWarp: isWarp,
+    error: error,
+  );
 }

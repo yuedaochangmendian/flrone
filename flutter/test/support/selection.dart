@@ -23,22 +23,24 @@ Future<ConfigurationStoreSource> memorySelectionSource(
     path: '/doc/profiles.json',
     fs: MemoryConfigurationStoreFs(),
   );
-  await store.replaceAll(ProfilesDocument(
-    groups: <ConfigurationRow>[
-      for (final entry in groups.entries)
-        ConfigurationRow(id: entry.key, name: entry.value),
-    ],
-    profiles: <NodeRow>[
-      for (final group in members.entries)
-        for (final node in group.value.entries)
-          NodeRow(
-            id: node.key,
-            type: 'direct',
-            name: node.value,
-            gid: group.key,
-          ),
-    ],
-  ));
+  await store.replaceAll(
+    ProfilesDocument(
+      groups: <ConfigurationRow>[
+        for (final entry in groups.entries)
+          ConfigurationRow(id: entry.key, name: entry.value),
+      ],
+      profiles: <NodeRow>[
+        for (final group in members.entries)
+          for (final node in group.value.entries)
+            NodeRow(
+              id: node.key,
+              type: 'direct',
+              name: node.value,
+              gid: group.key,
+            ),
+      ],
+    ),
+  );
   return ConfigurationStoreSource(
     resolvePath: () async => {'path': '/app/databases/sager_net.db'},
     store: store,

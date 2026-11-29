@@ -131,14 +131,19 @@ class ThrnContainer {
   ThrnParts get parts => thrnPartsFromMeta(version, meta, keys);
 
   static String _string(Object? value) => value is String ? value : '';
-  static Map<String, Object?> _objectOrEmpty(Object? value) =>
-      value is Map ? value.map((k, v) => MapEntry<String, Object?>('$k', v)) : <String, Object?>{};
+  static Map<String, Object?> _objectOrEmpty(Object? value) => value is Map
+      ? value.map((k, v) => MapEntry<String, Object?>('$k', v))
+      : <String, Object?>{};
 }
 
 /// `BackupPartsFromMeta` (dialog_basic_settings.cpp:496-515): for v2 only a
 /// `parts` object is consulted and only JSON `true` counts. Without it (or for
 /// v1) every database part is available whenever a `database` entry exists.
-ThrnParts thrnPartsFromMeta(int version, Map<String, Object?> meta, Iterable<String> keys) {
+ThrnParts thrnPartsFromMeta(
+  int version,
+  Map<String, Object?> meta,
+  Iterable<String> keys,
+) {
   final hasDatabase = keys.contains(thrnDatabase);
   final hasIcons = keys.any((key) => key.startsWith(thrnDesktopIcons));
   // Kotlin checks key presence (`meta.contains("parts")`), then reads through
@@ -146,7 +151,9 @@ ThrnParts thrnPartsFromMeta(int version, Map<String, Object?> meta, Iterable<Str
   // A present-but-wrong-typed parts value therefore means "no parts", not the
   // v1 fallback — match that exactly (ThrBackupTest.partsFromMeta).
   if (version >= 2 && meta.containsKey('parts')) {
-    final parts = meta['parts'] is Map ? meta['parts'] as Map : const <Object?, Object?>{};
+    final parts = meta['parts'] is Map
+        ? meta['parts'] as Map
+        : const <Object?, Object?>{};
     bool flag(String key) => parts[key] == true;
     return ThrnParts(
       profiles: flag('profiles') && hasDatabase,
@@ -177,7 +184,11 @@ bool thrnHasMagic(List<int> bytes) {
 /// Encodes format 2 with [files] in QMap order (ascending UTF-16 code units).
 /// The meta is written with Qt's compact JSON ordering so a Dart-produced
 /// container is byte-identical to the Kotlin one for the same input.
-Uint8List thrnEncode(Map<String, Object?> meta, Map<String, List<int>> files, {int version = thrnFormatVersion}) {
+Uint8List thrnEncode(
+  Map<String, Object?> meta,
+  Map<String, List<int>> files, {
+  int version = thrnFormatVersion,
+}) {
   final out = BytesBuilder(copy: false)
     ..add(_magic)
     ..add(_u32(version));
@@ -208,7 +219,10 @@ Uint8List thrnEncode(Map<String, Object?> meta, Map<String, List<int>> files, {i
 /// the Kotlin reader, so callers can distinguish a shared document from damage.
 ThrnContainer thrnDecode(List<int> bytes) {
   if (!thrnHasMagic(bytes)) {
-    throw const ThrnFormatException(ThrnFailure.notBackup, 'Not a valid Throne backup file.');
+    throw const ThrnFormatException(
+      ThrnFailure.notBackup,
+      'Not a valid Throne backup file.',
+    );
   }
   final r = _Reader(bytes, offset: _magic.length);
   final version = r.u32();
@@ -255,11 +269,11 @@ Map<String, Object?> _parseObjectOrEmpty(String text) {
 // bytes
 
 Uint8List _u32(int v) => Uint8List.fromList([
-      v & 0xFF,
-      (v >> 8) & 0xFF,
-      (v >> 16) & 0xFF,
-      (v >> 24) & 0xFF,
-    ]);
+  v & 0xFF,
+  (v >> 8) & 0xFF,
+  (v >> 16) & 0xFF,
+  (v >> 24) & 0xFF,
+]);
 
 void _writeQString(BytesBuilder out, String s) {
   final units = s.length;
@@ -298,7 +312,8 @@ class _Reader {
 
   int u32() {
     _need(4);
-    final v = _bytes[_offset] |
+    final v =
+        _bytes[_offset] |
         (_bytes[_offset + 1] << 8) |
         (_bytes[_offset + 2] << 16) |
         (_bytes[_offset + 3] << 24);
@@ -320,14 +335,19 @@ class _Reader {
     if (n.isOdd) throw _corrupt('odd string length');
     if (n > _maxText) throw _corrupt('string too long');
     final data = bytes(n);
-    final units = List<int>.generate(n ~/ 2, (i) => data[2 * i] | (data[2 * i + 1] << 8));
+    final units = List<int>.generate(
+      n ~/ 2,
+      (i) => data[2 * i] | (data[2 * i + 1] << 8),
+    );
     try {
       return String.fromCharCodes(units);
     } catch (_) {
       // A lone surrogate cannot be represented in a Dart String; Qt keeps it.
       // Replace it rather than losing the whole container (the keys that carry
       // such data are icons, which the restore never consumes).
-      return String.fromCharCodes(units.map((u) => u >= 0xD800 && u <= 0xDFFF ? 0xFFFD : u));
+      return String.fromCharCodes(
+        units.map((u) => u >= 0xD800 && u <= 0xDFFF ? 0xFFFD : u),
+      );
     }
   }
 
@@ -413,7 +433,8 @@ void _appendJsonString(StringBuffer sb, String s) {
         default:
           sb.write('\\u00${_hex[c >> 4]}${_hex[c & 0xF]}');
       }
-    } else if (c >= 0xD800 && c <= 0xDBFF &&
+    } else if (c >= 0xD800 &&
+        c <= 0xDBFF &&
         i + 1 < s.length &&
         s.codeUnitAt(i + 1) >= 0xDC00 &&
         s.codeUnitAt(i + 1) <= 0xDFFF) {
@@ -421,7 +442,9 @@ void _appendJsonString(StringBuffer sb, String s) {
       sb.write(String.fromCharCodes([c, s.codeUnitAt(i + 1)]));
       i++;
     } else if (c >= 0xD800 && c <= 0xDFFF) {
-      sb.write('\\u${_hex[(c >> 12) & 0xF]}${_hex[(c >> 8) & 0xF]}${_hex[(c >> 4) & 0xF]}${_hex[c & 0xF]}');
+      sb.write(
+        '\\u${_hex[(c >> 12) & 0xF]}${_hex[(c >> 8) & 0xF]}${_hex[(c >> 4) & 0xF]}${_hex[c & 0xF]}',
+      );
     } else {
       sb.writeCharCode(c);
     }
@@ -450,30 +473,44 @@ Map<String, Object?> thrnAndroidMeta({
   required String deviceId,
   required String deviceName,
   required String createdAt,
-}) =>
-    <String, Object?>{
-      'android': <String, Object?>{
-        'app_version': appVersion,
-        'icons': false,
-      },
-      'app_version': appVersion,
-      'backup_version': thrnContentVersion,
-      'created_at': createdAt,
-      'device': <String, Object?>{'id': deviceId, 'name': deviceName},
-      'parts': <String, Object?>{
-        'icons': false,
-        'otp': parts.otp,
-        'profiles': parts.profiles,
-        'routes': parts.routes,
-        'settings': parts.settings,
-      },
-      'platform': thrnPlatformAndroid,
-    };
+}) => <String, Object?>{
+  'android': <String, Object?>{'app_version': appVersion, 'icons': false},
+  'app_version': appVersion,
+  'backup_version': thrnContentVersion,
+  'created_at': createdAt,
+  'device': <String, Object?>{'id': deviceId, 'name': deviceName},
+  'parts': <String, Object?>{
+    'icons': false,
+    'otp': parts.otp,
+    'profiles': parts.profiles,
+    'routes': parts.routes,
+    'settings': parts.settings,
+  },
+  'platform': thrnPlatformAndroid,
+};
 
-const List<String> _weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const List<String> _weekdays = [
+  'Sun',
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+];
 const List<String> _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// `ThrBackup.textDate`: `SimpleDateFormat("EEE MMM d HH:mm:ss yyyy", Locale.US)`
@@ -505,21 +542,84 @@ class ThrnSha256 {
 
   static const int _mask = 0xFFFFFFFF;
   static const List<int> _initial = [
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    0x6a09e667,
+    0xbb67ae85,
+    0x3c6ef372,
+    0xa54ff53a,
+    0x510e527f,
+    0x9b05688c,
+    0x1f83d9ab,
+    0x5be0cd19,
   ];
   static const List<int> _k = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    0x428a2f98,
+    0x71374491,
+    0xb5c0fbcf,
+    0xe9b5dba5,
+    0x3956c25b,
+    0x59f111f1,
+    0x923f82a4,
+    0xab1c5ed5,
+    0xd807aa98,
+    0x12835b01,
+    0x243185be,
+    0x550c7dc3,
+    0x72be5d74,
+    0x80deb1fe,
+    0x9bdc06a7,
+    0xc19bf174,
+    0xe49b69c1,
+    0xefbe4786,
+    0x0fc19dc6,
+    0x240ca1cc,
+    0x2de92c6f,
+    0x4a7484aa,
+    0x5cb0a9dc,
+    0x76f988da,
+    0x983e5152,
+    0xa831c66d,
+    0xb00327c8,
+    0xbf597fc7,
+    0xc6e00bf3,
+    0xd5a79147,
+    0x06ca6351,
+    0x14292967,
+    0x27b70a85,
+    0x2e1b2138,
+    0x4d2c6dfc,
+    0x53380d13,
+    0x650a7354,
+    0x766a0abb,
+    0x81c2c92e,
+    0x92722c85,
+    0xa2bfe8a1,
+    0xa81a664b,
+    0xc24b8b70,
+    0xc76c51a3,
+    0xd192e819,
+    0xd6990624,
+    0xf40e3585,
+    0x106aa070,
+    0x19a4c116,
+    0x1e376c08,
+    0x2748774c,
+    0x34b0bcb5,
+    0x391c0cb3,
+    0x4ed8aa4a,
+    0x5b9cca4f,
+    0x682e6ff3,
+    0x748f82ee,
+    0x78a5636f,
+    0x84c87814,
+    0x8cc70208,
+    0x90befffa,
+    0xa4506ceb,
+    0xbef9a3f7,
+    0xc67178f2,
   ];
 
   final List<int> _state;
+
   /// The tail shorter than one block, carried between [update] calls.
   final List<int> _buffer = <int>[];
   int _length = 0;
@@ -583,7 +683,8 @@ class ThrnSha256 {
     final w = List<int>.filled(64, 0);
     for (var i = 0; i < 16; i++) {
       final j = offset + 4 * i;
-      w[i] = (chunk[j] << 24) |
+      w[i] =
+          (chunk[j] << 24) |
           (chunk[j + 1] << 16) |
           (chunk[j + 2] << 8) |
           chunk[j + 3];
@@ -602,8 +703,14 @@ class ThrnSha256 {
       final s0 = _ror(a, 2) ^ _ror(a, 13) ^ _ror(a, 22);
       final maj = (a & b) ^ (a & c) ^ (b & c);
       final t2 = (s0 + maj) & _mask;
-      h = g; g = f; f = e; e = (d + t1) & _mask;
-      d = c; c = b; b = a; a = (t1 + t2) & _mask;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + t1) & _mask;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) & _mask;
     }
     _state[0] = (_state[0] + a) & _mask;
     _state[1] = (_state[1] + b) & _mask;

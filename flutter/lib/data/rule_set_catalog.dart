@@ -87,7 +87,7 @@ typedef RuleSetTextReader = Future<String?> Function();
 /// without a restart; the file is small and the parse cheap.
 class RuleSetCatalogSource {
   RuleSetCatalogSource({required RuleSetTextReader readText})
-      : _readText = readText;
+    : _readText = readText;
 
   final RuleSetTextReader _readText;
 
@@ -96,7 +96,11 @@ class RuleSetCatalogSource {
     return parseRuleSetCatalog(text ?? '');
   }
 
-  Future<Map<String, Object?>> search(String query, int limit, {int offset = 0}) async {
+  Future<Map<String, Object?>> search(
+    String query,
+    int limit, {
+    int offset = 0,
+  }) async {
     final entries = await load();
     final found = searchRuleSetCatalog(entries, query, entries.length);
     final page = found.skip(offset < 0 ? 0 : offset).take(limit).toList();
@@ -113,7 +117,9 @@ class RuleSetCatalogSource {
 /// directory, located from the database path the host publishes through
 /// `data.path`. The path's parent is the `databases` dir; one above that is
 /// the app dir, whose `files/routeprofiles/srslist.h` is `RouteRepo.srsListFile()`.
-Future<String?> readRuleSetCatalogText(Future<dynamic> Function() resolvePath) async {
+Future<String?> readRuleSetCatalogText(
+  Future<dynamic> Function() resolvePath,
+) async {
   final path = databaseLocationPath(await resolvePath());
   if (path == null) return null;
   final appDir = File(path).parent.parent;

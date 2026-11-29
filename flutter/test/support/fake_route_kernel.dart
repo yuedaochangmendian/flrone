@@ -27,7 +27,9 @@ class FakeRouteKernel implements ThroneKernel {
 
   @override
   Future<dynamic> invokeWire(String wire, {Duration timeout = actionTimeout}) =>
-      throw UnimplementedError('the route tests never invoke a raw action wire');
+      throw UnimplementedError(
+        'the route tests never invoke a raw action wire',
+      );
 
   @override
   Map<String, dynamic> get lastSpeedTestState => const {};

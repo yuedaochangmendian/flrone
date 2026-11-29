@@ -50,38 +50,40 @@ void main() {
     expect(controller.isAnimating, isFalse);
   });
 
-  testWidgets('removing a group while it unfolds drops its controller cleanly', (
-    tester,
-  ) async {
-    Future<void> pumpGroups(List<String> labels) => tester.pumpWidget(
-      TestApp(
-        child: Surface(
-          child: CustomScrollView(
-            slivers: [
-              SliverCollapsibleGroups(
-                groups: [
-                  for (final label in labels)
-                    CollapsibleGroup(key: label, label: label, itemCount: 2),
-                ],
-                itemBuilder: (_, group, index) => Text('${labels[group]}$index'),
-              ),
-            ],
+  testWidgets(
+    'removing a group while it unfolds drops its controller cleanly',
+    (tester) async {
+      Future<void> pumpGroups(List<String> labels) => tester.pumpWidget(
+        TestApp(
+          child: Surface(
+            child: CustomScrollView(
+              slivers: [
+                SliverCollapsibleGroups(
+                  groups: [
+                    for (final label in labels)
+                      CollapsibleGroup(key: label, label: label, itemCount: 2),
+                  ],
+                  itemBuilder: (_, group, index) =>
+                      Text('${labels[group]}$index'),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    await pumpGroups(['a', 'b']);
-    await tester.tap(find.text('b 2'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(tester.hasRunningAnimations, isTrue);
+      await pumpGroups(['a', 'b']);
+      await tester.tap(find.text('b 2'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.hasRunningAnimations, isTrue);
 
-    await pumpGroups(['a']);
-    await tester.pump();
-    expect(tester.hasRunningAnimations, isFalse);
-    expect(find.text('b0'), findsNothing);
-  });
+      await pumpGroups(['a']);
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(find.text('b0'), findsNothing);
+    },
+  );
 
   testWidgets('RouteMotionHoldMixin replays each held key independently', (
     tester,

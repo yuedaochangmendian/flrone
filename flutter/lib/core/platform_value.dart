@@ -41,7 +41,10 @@ Object? normalizePlatformValue(Object? value) {
 /// A checked version of `value as Map<String, dynamic>` for values that did
 /// *not* go through [normalizePlatformValue]. Throws a readable error instead
 /// of a bare type-cast exception when the wire shape changes.
-Map<String, dynamic> asStringKeyedMap(Object? value, {String context = 'value'}) {
+Map<String, dynamic> asStringKeyedMap(
+  Object? value, {
+  String context = 'value',
+}) {
   final normalized = normalizePlatformValue(value);
   if (normalized is Map<String, dynamic>) return normalized;
   throw FormatException(

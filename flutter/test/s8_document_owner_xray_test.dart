@@ -22,7 +22,8 @@ const _migratedJson =
     '{"type":"vless","tag":"legacy-node","server":"vless.example.com",'
     '"server_port":443,"uuid":"$_uuid","encryption":"none"}';
 
-String _document(List<Map<String, dynamic>> rows) => jsonEncode(<String, dynamic>{
+String _document(List<Map<String, dynamic>> rows) =>
+    jsonEncode(<String, dynamic>{
       'version': 1,
       'name': 'profiles',
       'nextProfileId': rows.length + 1,
@@ -31,7 +32,8 @@ String _document(List<Map<String, dynamic>> rows) => jsonEncode(<String, dynamic
       'groups': <dynamic>[],
     });
 
-Map<String, dynamic> _row(int id, String type, String json) => <String, dynamic>{
+Map<String, dynamic> _row(int id, String type, String json) =>
+    <String, dynamic>{
       'id': id,
       'type': type,
       'name': 'legacy-node',
@@ -64,15 +66,16 @@ class _FakeHost implements KernelHost {
   Map<String, dynamic> get dashboard => <String, dynamic>{};
 
   @override
-  List<Map<String, dynamic>> get configurations => const <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> get configurations =>
+      const <Map<String, dynamic>>[];
 }
 
 LegacyXrayMigrationReply _migrated() => const LegacyXrayMigrationReply(
-      migrated: true,
-      type: 'vless',
-      name: 'legacy-node',
-      json: _migratedJson,
-    );
+  migrated: true,
+  type: 'vless',
+  name: 'legacy-node',
+  json: _migratedJson,
+);
 
 void main() {
   late Directory directory;
@@ -85,47 +88,51 @@ void main() {
     if (directory.existsSync()) directory.deleteSync(recursive: true);
   });
 
-  File profilesFile() => File(
-        '${directory.path}${Platform.pathSeparator}profiles.json',
+  File profilesFile() =>
+      File('${directory.path}${Platform.pathSeparator}profiles.json');
+
+  test(
+    'resolving the owner store migrates the document before it is read',
+    () async {
+      profilesFile().writeAsStringSync(
+        _document(<Map<String, dynamic>>[_row(1, 'xrayvless', _legacyJson)]),
       );
+      final host = _FakeHost(directory);
+      final owner = DocumentOwner(
+        host,
+        migrateLegacyXrayRow: (type, json) async {
+          expect(type, 'xrayvless');
+          expect(json, _legacyJson);
+          return _migrated();
+        },
+      );
+      addTearDown(owner.dispose);
 
-  test('resolving the owner store migrates the document before it is read', () async {
-    profilesFile().writeAsStringSync(_document(<Map<String, dynamic>>[
-      _row(1, 'xrayvless', _legacyJson),
-    ]));
-    final host = _FakeHost(directory);
-    final owner = DocumentOwner(
-      host,
-      migrateLegacyXrayRow: (type, json) async {
-        expect(type, 'xrayvless');
-        expect(json, _legacyJson);
-        return _migrated();
-      },
-    );
-    addTearDown(owner.dispose);
+      final store = await owner.store;
 
-    final store = await owner.store;
+      final doc = await store.document;
+      expect(doc.profiles.single.type, 'vless');
+      expect(doc.profiles.single.outboundJson, _migratedJson);
+      expect(doc.legacyXrayMigration, legacyXrayMigrationVersion);
+      expect(host.calls, contains('data.refresh'));
 
-    final doc = await store.document;
-    expect(doc.profiles.single.type, 'vless');
-    expect(doc.profiles.single.outboundJson, _migratedJson);
-    expect(doc.legacyXrayMigration, legacyXrayMigrationVersion);
-    expect(host.calls, contains('data.refresh'));
-
-    final again = await owner.ensureLegacyXrayMigration(force: true);
-    expect(again.alreadyDone, isTrue);
-  });
+      final again = await owner.ensureLegacyXrayMigration(force: true);
+      expect(again.alreadyDone, isTrue);
+    },
+  );
 
   test('a scan that found no action bus is retried after initialize', () async {
-    profilesFile().writeAsStringSync(_document(<Map<String, dynamic>>[
-      _row(1, 'xrayvless', _legacyJson),
-    ]));
+    profilesFile().writeAsStringSync(
+      _document(<Map<String, dynamic>>[_row(1, 'xrayvless', _legacyJson)]),
+    );
     final host = _FakeHost(directory);
     var attached = false;
     final owner = DocumentOwner(
       host,
       migrateLegacyXrayRow: (type, json) async {
-        if (!attached) throw StateError('the kernel action bus is not attached yet');
+        if (!attached) {
+          throw StateError('the kernel action bus is not attached yet');
+        }
         return _migrated();
       },
     );

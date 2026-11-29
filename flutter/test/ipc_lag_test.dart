@@ -16,15 +16,18 @@ void main() {
     expect(lagMillis(1500, 1000), 500);
   });
 
-  test('the reporting threshold stays 100 ms and a negative delta is silent', () {
-    expect(KernelProxy.lagReportMs, 100);
-    // A -2 s clock step must not cross the threshold (it used to produce a
-    // negative lag that failed `> 100` silently — clamping makes the intent
-    // explicit rather than relying on the comparison).
-    expect(lagMillis(1000, 3000) > KernelProxy.lagReportMs, isFalse);
-    // A genuine 250 ms stall still crosses it.
-    expect(lagMillis(1250, 1000) > KernelProxy.lagReportMs, isTrue);
-    // Exactly at the threshold is not reported (strict >).
-    expect(lagMillis(1100, 1000) > KernelProxy.lagReportMs, isFalse);
-  });
+  test(
+    'the reporting threshold stays 100 ms and a negative delta is silent',
+    () {
+      expect(KernelProxy.lagReportMs, 100);
+      // A -2 s clock step must not cross the threshold (it used to produce a
+      // negative lag that failed `> 100` silently — clamping makes the intent
+      // explicit rather than relying on the comparison).
+      expect(lagMillis(1000, 3000) > KernelProxy.lagReportMs, isFalse);
+      // A genuine 250 ms stall still crosses it.
+      expect(lagMillis(1250, 1000) > KernelProxy.lagReportMs, isTrue);
+      // Exactly at the threshold is not reported (strict >).
+      expect(lagMillis(1100, 1000) > KernelProxy.lagReportMs, isFalse);
+    },
+  );
 }

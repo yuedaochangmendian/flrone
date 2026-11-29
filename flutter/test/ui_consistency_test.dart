@@ -89,8 +89,10 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(SurfaceScope.of(tester.element(find.text('Body'))),
-        SurfaceLevel.floatingOf(tester.element(find.text('Body')).colorScheme));
+    expect(
+      SurfaceScope.of(tester.element(find.text('Body'))),
+      SurfaceLevel.floatingOf(tester.element(find.text('Body')).colorScheme),
+    );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(result, 'saved');

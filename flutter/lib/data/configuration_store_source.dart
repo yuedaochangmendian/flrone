@@ -9,6 +9,7 @@
 
 import 'dart:convert';
 import 'dart:io' show FileSystemException;
+
 import 'configuration_document_status.dart';
 import 'configuration_store.dart';
 
@@ -40,16 +41,20 @@ class AppliedProfilesDocument {
   final int? nextGroupId;
   final List<int> deleteNodeIds;
   final List<int> deleteGroupIds;
+
   /// Room-column patches keyed by row id (traffic, latency, group moves...).
   final Map<int, Map<String, dynamic>> patchProfiles;
   final Map<int, Map<String, dynamic>> patchGroups;
+
   /// When true, rows whose id <= 0 are assigned a real id by Dart; the reply's
   /// `allocatedIds` maps the caller's negative id to the assigned one.
   final bool allocateIds;
+
   /// Ordering operations performed after the row upserts in the same document.
   final int? reorderGroupId;
   final List<int>? reorderNodeIds;
   final bool reorderGroups;
+
   /// Atomic traffic increments keyed by profile id: {id: [rx, tx]}.
   final Map<int, List<int>> trafficDeltas;
 
@@ -74,10 +79,12 @@ class AppliedProfilesDocument {
     Map<int, Map<String, dynamic>> patches(String key) {
       final value = m[key];
       if (value is! Map) return const {};
-      return value.map((key, patch) => MapEntry(
-            (key is num) ? key.toInt() : int.tryParse('$key') ?? 0,
-            patch is Map ? Map<String, dynamic>.from(patch) : <String, dynamic>{},
-          ));
+      return value.map(
+        (key, patch) => MapEntry(
+          (key is num) ? key.toInt() : int.tryParse('$key') ?? 0,
+          patch is Map ? Map<String, dynamic>.from(patch) : <String, dynamic>{},
+        ),
+      );
     }
 
     return AppliedProfilesDocument(
@@ -99,12 +106,14 @@ class AppliedProfilesDocument {
       trafficDeltas: (() {
         final value = m['trafficDeltas'];
         if (value is! Map) return const <int, List<int>>{};
-        return value.map((key, delta) => MapEntry(
-              (key is num) ? key.toInt() : int.tryParse('$key') ?? 0,
-              delta is List
-                  ? delta.map((v) => (v as num).toInt()).toList()
-                  : <int>[0, 0],
-            ));
+        return value.map(
+          (key, delta) => MapEntry(
+            (key is num) ? key.toInt() : int.tryParse('$key') ?? 0,
+            delta is List
+                ? delta.map((v) => (v as num).toInt()).toList()
+                : <int>[0, 0],
+          ),
+        );
       })(),
     );
   }
@@ -146,7 +155,8 @@ class ConfigurationStoreSource {
       throw StateError('profiles store needs data.path from the host');
     }
     final dir = documentsDirFromDatabasePath(location);
-    final created = _store ??
+    final created =
+        _store ??
         ConfigurationStore(path: '$dir/$profilesFileName', readOnly: readOnly);
     _resolved = created;
     return created;
@@ -202,7 +212,10 @@ class ConfigurationStoreSource {
       deleteGroupIds: doc.deleteGroupIds,
       patches: doc.patchProfiles,
       traffic: doc.trafficDeltas.map(
-        (id, d) => MapEntry(id, (rx: d.isNotEmpty ? d[0] : 0, tx: d.length > 1 ? d[1] : 0)),
+        (id, d) => MapEntry(id, (
+          rx: d.isNotEmpty ? d[0] : 0,
+          tx: d.length > 1 ? d[1] : 0,
+        )),
       ),
       groupPatches: doc.patchGroups,
       reorderGroupId: doc.reorderGroupId,

@@ -18,7 +18,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/errors.dart';
 
 void main() {
-  testWidgets('the status clock pauses while its tab is covered', (tester) async {
+  testWidgets('the status clock pauses while its tab is covered', (
+    tester,
+  ) async {
     reportFlutterErrors();
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
@@ -51,9 +53,11 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(BoxApp(
-      controller: BoxController(channel: channel, events: events.stream),
-    ));
+    await tester.pumpWidget(
+      BoxApp(
+        controller: BoxController(channel: channel, events: events.stream),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Run time'), findsOneWidget);
@@ -70,23 +74,32 @@ void main() {
       return count;
     }
 
-    expect(await ticks(), greaterThan(0),
-        reason: 'the visible card must keep its second-by-second clock');
+    expect(
+      await ticks(),
+      greaterThan(0),
+      reason: 'the visible card must keep its second-by-second clock',
+    );
 
     // Switch tabs: PageSwitcher keeps the dashboard mounted but offstage, and
     // wraps it in TickerMode(enabled: false). The clock must read that signal.
     await tester.tap(find.text('Tools').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(await ticks(), 0,
-        reason: 'a tab covered by PageSwitcher must not tick its invisible clock');
+    expect(
+      await ticks(),
+      0,
+      reason: 'a tab covered by PageSwitcher must not tick its invisible clock',
+    );
 
     // Coming back restarts the timer and catches the clock up to wall time.
     await tester.tap(find.text('Dashboard').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(await ticks(), greaterThan(0),
-        reason: 'returning to the tab resumes the clock');
+    expect(
+      await ticks(),
+      greaterThan(0),
+      reason: 'returning to the tab resumes the clock',
+    );
     expect(tester.takeException(), isNull);
   });
 }

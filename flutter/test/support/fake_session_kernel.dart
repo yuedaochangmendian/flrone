@@ -35,7 +35,11 @@ String sessionWireName(ActionMethod method) => switch (method) {
 /// [nodes] is the catalog `groupNodes` payload (the speed screen resolves a
 /// named node's id from it once the kernel is attached).
 class FakeSessionKernel implements ThroneKernel {
-  FakeSessionKernel(this.calls, {this.startReply = true, this.nodes = const []});
+  FakeSessionKernel(
+    this.calls, {
+    this.startReply = true,
+    this.nodes = const [],
+  });
 
   final List<MethodCall> calls;
 

@@ -10,6 +10,7 @@ import 'package:flrone/pages/protocol_form.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/errors.dart';
 import 'support/profile_duty.dart';
 import 'support/test_app.dart';
@@ -29,7 +30,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     const channel = MethodChannel('test.maintenance-pages');
     final events = StreamController<dynamic>.broadcast();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'ready') {
         return {
@@ -55,7 +57,9 @@ void main() {
     });
   }
 
-  testWidgets('typed protocol form renders a loaded protocol document', (tester) async {
+  testWidgets('typed protocol form renders a loaded protocol document', (
+    tester,
+  ) async {
     await mount(tester, (call) async {
       if (dutyOp(call) == 'nodeConfig') {
         return {
@@ -72,7 +76,10 @@ void main() {
       }
       return null;
     });
-    openPage(tester.element(find.byType(HomePage)), const ProtocolFormPage(id: 1));
+    openPage(
+      tester.element(find.byType(HomePage)),
+      const ProtocolFormPage(id: 1),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Edit settings'), findsWidgets);
     expect(find.text('Node A'), findsWidgets);
@@ -80,7 +87,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('auto selector renders idle status and its filters', (tester) async {
+  testWidgets('auto selector renders idle status and its filters', (
+    tester,
+  ) async {
     // S7: the seed is the Dart-owned profiles document, not a profiles.platform
     // reply. Seed one selector row plus the group the picker ticks.
     final fs = MemoryConfigurationStoreFs();
@@ -88,21 +97,24 @@ void main() {
       path: '/app/files/documents/profiles.json',
       fs: fs,
     );
-    await store.replaceAll(ProfilesDocument(
-      groups: const [ConfigurationRow(id: 1, name: 'Source')],
-      profiles: [
-        NodeRow(
-          id: 9,
-          type: autoSelectorType,
-          name: 'Auto',
-          gid: 1,
-          outboundJson: (AutoSelectorDocument.defaults()
-                ..gids = <int>[1]
-                ..name = 'Auto')
-              .encode(),
-        ),
-      ],
-    ));
+    await store.replaceAll(
+      ProfilesDocument(
+        groups: const [ConfigurationRow(id: 1, name: 'Source')],
+        profiles: [
+          NodeRow(
+            id: 9,
+            type: autoSelectorType,
+            name: 'Auto',
+            gid: 1,
+            outboundJson:
+                (AutoSelectorDocument.defaults()
+                      ..gids = <int>[1]
+                      ..name = 'Auto')
+                    .encode(),
+          ),
+        ],
+      ),
+    );
     await mount(
       tester,
       (call) async {
@@ -116,7 +128,10 @@ void main() {
         store: store,
       ),
     );
-    openPage(tester.element(find.byType(HomePage)), const AutoSelectorPage(id: 9));
+    openPage(
+      tester.element(find.byType(HomePage)),
+      const AutoSelectorPage(id: 9),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Auto selector'), findsWidgets);
     expect(find.text('Filters'), findsWidgets);
@@ -124,7 +139,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('typed protocol form shows the XHTTP transport fields', (tester) async {
+  testWidgets('typed protocol form shows the XHTTP transport fields', (
+    tester,
+  ) async {
     await mount(tester, (call) async {
       if (dutyOp(call) == 'nodeConfig') {
         return {
@@ -150,7 +167,10 @@ void main() {
       }
       return null;
     });
-    openPage(tester.element(find.byType(HomePage)), const ProtocolFormPage(id: 2));
+    openPage(
+      tester.element(find.byType(HomePage)),
+      const ProtocolFormPage(id: 2),
+    );
     await tester.pumpAndSettle();
     expect(find.text('X-Padding bytes'), findsOneWidget);
     expect(find.text('No gRPC header'), findsOneWidget);
@@ -162,7 +182,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('typed protocol form shows the mKCP transport fields', (tester) async {
+  testWidgets('typed protocol form shows the mKCP transport fields', (
+    tester,
+  ) async {
     await mount(tester, (call) async {
       if (dutyOp(call) == 'nodeConfig') {
         return {
@@ -188,7 +210,10 @@ void main() {
       }
       return null;
     });
-    openPage(tester.element(find.byType(HomePage)), const ProtocolFormPage(id: 3));
+    openPage(
+      tester.element(find.byType(HomePage)),
+      const ProtocolFormPage(id: 3),
+    );
     await tester.pumpAndSettle();
     expect(find.text('MTU'), findsOneWidget);
     expect(find.text('TTI'), findsOneWidget);
@@ -212,16 +237,21 @@ void main() {
   testWidgets('an Xray-shaped document has no typed form', (tester) async {
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(TestApp(
-      child: ProtocolFormPage(id: 4, draft: {
-        'name': 'Xray',
-        'json': jsonEncode({
-          'protocol': 'vless',
-          'settings': {'address': 'example.com', 'port': 443, 'id': 'uuid'},
-          'streamSettings': {'network': 'xhttp'},
-        }),
-      }),
-    ));
+    await tester.pumpWidget(
+      TestApp(
+        child: ProtocolFormPage(
+          id: 4,
+          draft: {
+            'name': 'Xray',
+            'json': jsonEncode({
+              'protocol': 'vless',
+              'settings': {'address': 'example.com', 'port': 443, 'id': 'uuid'},
+              'streamSettings': {'network': 'xhttp'},
+            }),
+          },
+        ),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('No typed form for this protocol'), findsOneWidget);

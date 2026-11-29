@@ -95,7 +95,9 @@ class RecordingWorker implements KernelWorker {
     calls.add('createInstance');
     sequence.add('createInstance');
     this.built.add(built);
-    if (refuse?.call(built) ?? false) throw StateError('the kernel refused the config');
+    if (refuse?.call(built) ?? false) {
+      throw StateError('the kernel refused the config');
+    }
     return built.length;
   }
 
@@ -124,7 +126,8 @@ class RecordingWorker implements KernelWorker {
   Future<void> dispose() async {}
 
   /// The configs this worker's core was actually given, as coreConfig strings.
-  List<String> get applied => built.map((config) => config['coreConfig'] as String).toList();
+  List<String> get applied =>
+      built.map((config) => config['coreConfig'] as String).toList();
 }
 
 /// The host side: a mock channel plus the persisted record the real `AppliedConfigStore`
@@ -155,7 +158,8 @@ class Host {
 
   int buildCount = 0;
 
-  Map<String, dynamic> buildFor(int index) => builds[index.clamp(0, builds.length - 1)];
+  Map<String, dynamic> buildFor(int index) =>
+      builds[index.clamp(0, builds.length - 1)];
 
   void install() {
     final messenger =
@@ -198,42 +202,69 @@ class Host {
 }
 
 Map<String, dynamic> build(String coreConfig) => <String, dynamic>{
-      'coreConfig': coreConfig,
-      'involvedProfileIds': <int>[1],
-      'routeId': 0,
-    };
+  'coreConfig': coreConfig,
+  'involvedProfileIds': <int>[1],
+  'routeId': 0,
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('A15: the accepted build is reused while the inputs hold', () {
-    test('a relaunch with an unchanged fingerprint skips config.build', () async {
-      final sequence = <String>[];
-      final host = Host('test.applied.reuse', sequence)..builds.add(build('{"a":1}'));
-      host.install();
-      addTearDown(host.tearDown);
+    test(
+      'a relaunch with an unchanged fingerprint skips config.build',
+      () async {
+        final sequence = <String>[];
+        final host = Host('test.applied.reuse', sequence)
+          ..builds.add(build('{"a":1}'));
+        host.install();
+        addTearDown(host.tearDown);
 
-      final first = KernelService(host.box);
-      addTearDown(first.dispose);
-      first.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), RecordingWorker(sequence));
-      await first.startService();
-      expect(host.buildCount, 1);
-      expect(host.storedFingerprint, 'fp-1',
-          reason: 'the accepted build must be recorded after worker.start()');
+        final first = KernelService(host.box);
+        addTearDown(first.dispose);
+        first.debugAttach(
+          FakeKernel(
+            const Stream.empty(),
+            () => host.buildFor(host.buildCount++),
+          ),
+          RecordingWorker(sequence),
+        );
+        await first.startService();
+        expect(host.buildCount, 1);
+        expect(
+          host.storedFingerprint,
+          'fp-1',
+          reason: 'the accepted build must be recorded after worker.start()',
+        );
 
-      // A relaunch: same host record, a fresh driver.
-      final second = KernelService(host.box);
-      addTearDown(second.dispose);
-      final worker = RecordingWorker(sequence);
-      second.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), worker);
-      await second.startService();
+        // A relaunch: same host record, a fresh driver.
+        final second = KernelService(host.box);
+        addTearDown(second.dispose);
+        final worker = RecordingWorker(sequence);
+        second.debugAttach(
+          FakeKernel(
+            const Stream.empty(),
+            () => host.buildFor(host.buildCount++),
+          ),
+          worker,
+        );
+        await second.startService();
 
-      expect(host.buildCount, 1, reason: 'the unchanged inputs must not be rebuilt');
-      expect(worker.applied, ['{"a":1}'],
-          reason: 'the recorded build is what the core is given');
-      expect(second.active, isTrue,
-          reason: 'A15 skips the build, never the start');
-    });
+        expect(
+          host.buildCount,
+          1,
+          reason: 'the unchanged inputs must not be rebuilt',
+        );
+        expect(worker.applied, [
+          '{"a":1}',
+        ], reason: 'the recorded build is what the core is given');
+        expect(
+          second.active,
+          isTrue,
+          reason: 'A15 skips the build, never the start',
+        );
+      },
+    );
 
     test('a changed fingerprint rebuilds', () async {
       final sequence = <String>[];
@@ -244,27 +275,44 @@ void main() {
 
       final first = KernelService(host.box);
       addTearDown(first.dispose);
-      first.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), RecordingWorker(sequence));
+      first.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        RecordingWorker(sequence),
+      );
       await first.startService();
 
       host.fingerprint = 'fp-2';
       final second = KernelService(host.box);
       addTearDown(second.dispose);
       final worker = RecordingWorker(sequence);
-      second.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), worker);
+      second.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        worker,
+      );
       await second.startService();
 
       expect(host.buildCount, 2, reason: 'moved inputs must be rebuilt');
       expect(worker.applied, ['{"a":2}']);
-      expect(host.storedFingerprint, 'fp-2',
-          reason: 'the record follows the fingerprint it was built from');
+      expect(
+        host.storedFingerprint,
+        'fp-2',
+        reason: 'the record follows the fingerprint it was built from',
+      );
     });
 
     test('the prepared selection is projected before config.build', () async {
       // ADR 0008 S4: platform-only selection changes reach this engine through
       // settings; the start must persist them into profile_selection.json
       // before Go reads it.
-      final directory = Directory.systemTemp.createTempSync('flrone-selection-');
+      final directory = Directory.systemTemp.createTempSync(
+        'flrone-selection-',
+      );
       addTearDown(() => directory.deleteSync(recursive: true));
       final sequence = <String>[];
       final host = Host('test.selection.projection', sequence)
@@ -281,14 +329,20 @@ void main() {
       final service = KernelService(host.box);
       addTearDown(service.dispose);
       service.debugAttach(
-        FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)),
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
         RecordingWorker(sequence),
       );
       await service.startService();
 
       final file = File('${directory.path}/profile_selection.json');
-      expect(file.existsSync(), isTrue,
-          reason: 'the start build must project the prepared selection');
+      expect(
+        file.existsSync(),
+        isTrue,
+        reason: 'the start build must project the prepared selection',
+      );
       final decoded = jsonDecode(file.readAsStringSync()) as Map;
       expect(decoded['version'], 1);
       expect(decoded['selectedProfileId'], 1);
@@ -298,7 +352,8 @@ void main() {
 
     test('an incomplete record is never handed to the core', () async {
       final sequence = <String>[];
-      final host = Host('test.applied.incomplete', sequence)..builds.add(build('{"a":1}'));
+      final host = Host('test.applied.incomplete', sequence)
+        ..builds.add(build('{"a":1}'));
       host.install();
       addTearDown(host.tearDown);
       // Matching stamp, but the stored build lost the profile ids (an older writer, a truncation).
@@ -308,7 +363,13 @@ void main() {
       final service = KernelService(host.box);
       addTearDown(service.dispose);
       final worker = RecordingWorker(sequence);
-      service.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), worker);
+      service.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        worker,
+      );
       await service.startService();
 
       expect(host.buildCount, 1);
@@ -324,7 +385,13 @@ void main() {
 
       final first = KernelService(host.box);
       addTearDown(first.dispose);
-      first.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), RecordingWorker(sequence));
+      first.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        RecordingWorker(sequence),
+      );
       await first.startService();
       expect(host.storedOptions, isNotNull);
 
@@ -335,7 +402,13 @@ void main() {
       final second = KernelService(host.box);
       addTearDown(second.dispose);
       final worker = RecordingWorker(sequence);
-      second.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), worker);
+      second.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        worker,
+      );
       await second.startService();
 
       expect(host.buildCount, 2);
@@ -344,19 +417,28 @@ void main() {
 
     test('the record is cleared before the config is pushed, never after a failure', () async {
       final sequence = <String>[];
-      final host = Host('test.applied.failed-start', sequence)..builds.add(build('{"a":1}'));
+      final host = Host('test.applied.failed-start', sequence)
+        ..builds.add(build('{"a":1}'));
       host.install();
       addTearDown(host.tearDown);
 
       final service = KernelService(host.box);
       addTearDown(service.dispose);
       final worker = RecordingWorker(sequence)..refuse = (_) => true;
-      service.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), worker);
+      service.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        worker,
+      );
       await service.startService();
 
-      expect(sequence.indexOf('config.appliedClear'),
-          lessThan(sequence.indexOf('createInstance')),
-          reason: 'a start that dies must not leave a record claiming its config');
+      expect(
+        sequence.indexOf('config.appliedClear'),
+        lessThan(sequence.indexOf('createInstance')),
+        reason: 'a start that dies must not leave a record claiming its config',
+      );
       expect(sequence, isNot(contains('config.appliedSet')));
       expect(host.storedFingerprint, isNull);
       expect(service.active, isFalse);
@@ -381,7 +463,13 @@ void main() {
         if (event['type'] == 'applyFailed') applyFailures.add(event);
       });
       addTearDown(sub.cancel);
-      service.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), worker);
+      service.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        worker,
+      );
       await service.startService();
       expect(worker.applied, ['{"a":1}']);
 
@@ -389,25 +477,36 @@ void main() {
       worker.refuse = (config) => config['coreConfig'] == '{"a":2}';
       await service.reloadService(reason: 'test');
 
-      expect(worker.built.map((config) => config['coreConfig']),
-          ['{"a":1}', '{"a":2}', '{"a":1}'],
-          reason: 'one attempt at the new config, then the previous one');
+      expect(worker.built.map((config) => config['coreConfig']), [
+        '{"a":1}',
+        '{"a":2}',
+        '{"a":1}',
+      ], reason: 'one attempt at the new config, then the previous one');
       expect(service.active, isTrue);
       // The restore notice is the last thing the op emits: let the broadcast stream deliver it.
       await pumpEventQueue();
-      expect(messages.any((message) => message.contains('previous')), isTrue,
-          reason: 'the user must be told the previous config is back');
+      expect(
+        messages.any((message) => message.contains('previous')),
+        isTrue,
+        reason: 'the user must be told the previous config is back',
+      );
       // A fallback that keeps a tunnel up looks like a completed reload to the caller,
       // so the unapplied change needs its own signal for the UI's manual badge.
-      expect(applyFailures, hasLength(1),
-          reason: 'the fallback must tell the UI the change is still pending');
-      expect(applyFailures.single['value'],
-          containsPair('reason', contains('previous')));
+      expect(
+        applyFailures,
+        hasLength(1),
+        reason: 'the fallback must tell the UI the change is still pending',
+      );
+      expect(
+        applyFailures.single['value'],
+        containsPair('reason', contains('previous')),
+      );
     });
 
     test('a first start that fails is not retried', () async {
       final sequence = <String>[];
-      final host = Host('test.reload.no-previous', sequence)..builds.add(build('{"a":1}'));
+      final host = Host('test.reload.no-previous', sequence)
+        ..builds.add(build('{"a":1}'));
       host.install();
       addTearDown(host.tearDown);
 
@@ -419,30 +518,49 @@ void main() {
         if (event['type'] == 'error') messages.add(event['value'].toString());
       });
       addTearDown(sub.cancel);
-      service.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), worker);
+      service.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        worker,
+      );
       await service.startService();
 
-      expect(worker.calls.where((call) => call == 'createInstance').length, 1,
-          reason: 'nothing was ever accepted, so there is nothing to restore');
+      expect(
+        worker.calls.where((call) => call == 'createInstance').length,
+        1,
+        reason: 'nothing was ever accepted, so there is nothing to restore',
+      );
       expect(messages.any((message) => message.contains('previous')), isFalse);
       expect(service.debugLastAcceptedBuild, isNull);
     });
 
     test('a user stop drops the accepted config', () async {
       final sequence = <String>[];
-      final host = Host('test.reload.stopped', sequence)..builds.add(build('{"a":1}'));
+      final host = Host('test.reload.stopped', sequence)
+        ..builds.add(build('{"a":1}'));
       host.install();
       addTearDown(host.tearDown);
 
       final service = KernelService(host.box);
       addTearDown(service.dispose);
-      service.debugAttach(FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++)), RecordingWorker(sequence));
+      service.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        RecordingWorker(sequence),
+      );
       await service.startService();
       expect(service.debugLastAcceptedBuild, isNotNull);
 
       await service.stopService();
-      expect(service.debugLastAcceptedBuild, isNull,
-          reason: 'a later reload must not resurrect a config the user stopped');
+      expect(
+        service.debugLastAcceptedBuild,
+        isNull,
+        reason: 'a later reload must not resurrect a config the user stopped',
+      );
     });
   });
 
@@ -450,30 +568,62 @@ void main() {
     final sequence = <String>[];
     final host = Host('test.prepare.defer', sequence)
       ..builds.add(build('{"a":1}'))
-      ..prepared = <String, dynamic>{'selectedProfileId': 1, 'deferRuleSets': true};
+      ..prepared = <String, dynamic>{
+        'selectedProfileId': 1,
+        'deferRuleSets': true,
+      };
     host.install();
     addTearDown(host.tearDown);
 
-    final kernel = FakeKernel(const Stream.empty(), () => host.buildFor(host.buildCount++));
+    final kernel = FakeKernel(
+      const Stream.empty(),
+      () => host.buildFor(host.buildCount++),
+    );
     final service = KernelService(host.box);
     addTearDown(service.dispose);
     service.debugAttach(kernel, RecordingWorker(sequence));
     await service.startService();
 
-    expect(kernel.lastData, <String, dynamic>{'deferRuleSets': true},
-        reason: 'the consent was spent by prepare; the build must not re-read the cleared timestamp');
+    expect(
+      kernel.lastData,
+      <String, dynamic>{'deferRuleSets': true},
+      reason: 'the consent was spent by prepare; the build must not re-read the cleared timestamp',
+    );
   });
 
   group('the persisted build is only reusable when it is complete', () {
-    test('coreConfig and the profiles are required, the retired routeId is not', () {
-      final complete = build('{"a":1}');
-      expect(isCompleteAppliedOptions(complete), isTrue);
-      expect(isCompleteAppliedOptions(Map<String, dynamic>.from(complete)..remove('coreConfig')), isFalse);
-      expect(isCompleteAppliedOptions(Map<String, dynamic>.from(complete)..['coreConfig'] = ''), isFalse);
-      expect(isCompleteAppliedOptions(Map<String, dynamic>.from(complete)..remove('routeId')), isTrue,
-          reason: 'current config.build replies carry no routeId; requiring it disabled A15 reuse');
-      expect(isCompleteAppliedOptions(Map<String, dynamic>.from(complete)..['involvedProfileIds'] = 'x'), isFalse);
-    });
+    test(
+      'coreConfig and the profiles are required, the retired routeId is not',
+      () {
+        final complete = build('{"a":1}');
+        expect(isCompleteAppliedOptions(complete), isTrue);
+        expect(
+          isCompleteAppliedOptions(
+            Map<String, dynamic>.from(complete)..remove('coreConfig'),
+          ),
+          isFalse,
+        );
+        expect(
+          isCompleteAppliedOptions(
+            Map<String, dynamic>.from(complete)..['coreConfig'] = '',
+          ),
+          isFalse,
+        );
+        expect(
+          isCompleteAppliedOptions(
+            Map<String, dynamic>.from(complete)..remove('routeId'),
+          ),
+          isTrue,
+          reason: 'current config.build replies carry no routeId; requiring it disabled A15 reuse',
+        );
+        expect(
+          isCompleteAppliedOptions(
+            Map<String, dynamic>.from(complete)..['involvedProfileIds'] = 'x',
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('Go message-port events reach the UI engine', () {
@@ -481,7 +631,8 @@ void main() {
       final controller = StreamController<BridgeEvent>.broadcast();
       addTearDown(controller.close);
       final sequence = <String>[];
-      final host = Host('test.kernel.vpn-push', sequence)..builds.add(build('{"a":1}'));
+      final host = Host('test.kernel.vpn-push', sequence)
+        ..builds.add(build('{"a":1}'));
       host.install();
       addTearDown(host.tearDown);
 
@@ -490,10 +641,17 @@ void main() {
       final seen = <Map<String, dynamic>>[];
       final sub = service.events.listen(seen.add);
       addTearDown(sub.cancel);
-      service.debugAttach(FakeKernel(controller.stream, () => host.buildFor(host.buildCount++)), RecordingWorker(sequence));
+      service.debugAttach(
+        FakeKernel(controller.stream, () => host.buildFor(host.buildCount++)),
+        RecordingWorker(sequence),
+      );
 
       const statuses = [
-        {'tag': 'office', 'state': 'needs_input', 'challenge': {'id': 'c1', 'kind': 'credentials'}},
+        {
+          'tag': 'office',
+          'state': 'needs_input',
+          'challenge': {'id': 'c1', 'kind': 'credentials'},
+        },
       ];
       controller.add({'method': 'vpnStatus', 'data': statuses});
       await pumpEventQueue();
@@ -502,34 +660,46 @@ void main() {
       ]);
     });
 
-    test('connection rows and attribution deltas become channel-shaped events', () async {
-      final controller = StreamController<BridgeEvent>.broadcast();
-      addTearDown(controller.close);
-      final sequence = <String>[];
-      final host = Host('test.kernel.connections-push', sequence)..builds.add(build('{"a":1}'));
-      host.install();
-      addTearDown(host.tearDown);
+    test(
+      'connection rows and attribution deltas become channel-shaped events',
+      () async {
+        final controller = StreamController<BridgeEvent>.broadcast();
+        addTearDown(controller.close);
+        final sequence = <String>[];
+        final host = Host('test.kernel.connections-push', sequence)
+          ..builds.add(build('{"a":1}'));
+        host.install();
+        addTearDown(host.tearDown);
 
-      final service = KernelService(host.box);
-      addTearDown(service.dispose);
-      final seen = <Map<String, dynamic>>[];
-      final sub = service.events.listen(seen.add);
-      addTearDown(sub.cancel);
-      service.debugAttach(FakeKernel(controller.stream, () => host.buildFor(host.buildCount++)), RecordingWorker(sequence));
+        final service = KernelService(host.box);
+        addTearDown(service.dispose);
+        final seen = <Map<String, dynamic>>[];
+        final sub = service.events.listen(seen.add);
+        addTearDown(sub.cancel);
+        service.debugAttach(
+          FakeKernel(controller.stream, () => host.buildFor(host.buildCount++)),
+          RecordingWorker(sequence),
+        );
 
-      const rows = [
-        {'id': 'a', 'destination': 'example.com:443', 'closedAt': 0},
-      ];
-      const deltas = {'totalUp': 10, 'totalDown': 20, 'proxyUp': 10, 'proxyDown': 20};
-      controller.add({'method': 'connections', 'data': rows});
-      controller.add({'method': 'trafficDeltas', 'data': deltas});
-      await pumpEventQueue();
-      expect(seen.where((event) => event['type'] == 'connections'), [
-        {'type': 'connections', 'value': rows},
-      ]);
-      expect(seen.where((event) => event['type'] == 'trafficDeltas'), [
-        {'type': 'trafficDeltas', 'value': deltas},
-      ]);
-    });
+        const rows = [
+          {'id': 'a', 'destination': 'example.com:443', 'closedAt': 0},
+        ];
+        const deltas = {
+          'totalUp': 10,
+          'totalDown': 20,
+          'proxyUp': 10,
+          'proxyDown': 20,
+        };
+        controller.add({'method': 'connections', 'data': rows});
+        controller.add({'method': 'trafficDeltas', 'data': deltas});
+        await pumpEventQueue();
+        expect(seen.where((event) => event['type'] == 'connections'), [
+          {'type': 'connections', 'value': rows},
+        ]);
+        expect(seen.where((event) => event['type'] == 'trafficDeltas'), [
+          {'type': 'trafficDeltas', 'value': deltas},
+        ]);
+      },
+    );
   });
 }

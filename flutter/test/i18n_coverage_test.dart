@@ -12,37 +12,60 @@ void main() {
     final mapEnd = zh.indexOf('};', mapStart);
     final region = zh.substring(mapStart, mapEnd);
     final keys = <String>{
-      ...RegExp(r"'((?:[^'\\]|\\.)*)':").allMatches(region).map((m) => m.group(1)!),
-      ...RegExp(r'"((?:[^"\\]|\\.)*)":').allMatches(region).map((m) => m.group(1)!),
+      ...RegExp(r"'((?:[^'\\]|\\.)*)':")
+          .allMatches(region)
+          .map((m) => m.group(1)!),
+      ...RegExp(r'"((?:[^"\\]|\\.)*)":')
+          .allMatches(region)
+          .map((m) => m.group(1)!),
     };
 
     final missing = <String, List<String>>{};
     final lib = Directory('lib');
     for (final file in lib.listSync(recursive: true).whereType<File>()) {
-      if (!file.path.endsWith('.dart') || file.path.replaceAll('\\', '/').contains('/generated/')) continue;
+      if (!file.path.endsWith('.dart') ||
+          file.path.replaceAll('\\', '/').contains('/generated/')) {
+        continue;
+      }
       final source = file.readAsStringSync();
       final used = <String>{};
 
       // The direct literal form tr('...'): the deterministic key set. Dynamic lookups
       // (map-key passthroughs, ternary expressions) keep the runtime English fallback and
       // are not enforceable here.
-      used.addAll(RegExp(r"\btr\(\s*'((?:[^'\\]|\\.)*)'\s*[,)]")
-          .allMatches(source)
-          .map((m) => m.group(1)!));
+      used.addAll(
+        RegExp(r"\btr\(\s*'((?:[^'\\]|\\.)*)'\s*[,)]")
+            .allMatches(source)
+            .map((m) => m.group(1)!),
+      );
 
       // The form labels and section titles the schema pages pass dynamically.
       if (file.path.endsWith('protocol_form.dart')) {
-        used.addAll(RegExp(r"_Field\('[^']+', '([^']+)'").allMatches(source).map((m) => m.group(1)!));
-        used.addAll(RegExp(r"_Section\('([^']+)'").allMatches(source).map((m) => m.group(1)!));
+        used.addAll(
+          RegExp(r"_Field\('[^']+', '([^']+)'")
+              .allMatches(source)
+              .map((m) => m.group(1)!),
+        );
+        used.addAll(
+          RegExp(r"_Section\('([^']+)'")
+              .allMatches(source)
+              .map((m) => m.group(1)!),
+        );
       }
 
       for (final key in used) {
-        if (!keys.contains(key)) missing.putIfAbsent(key, () => []).add(file.path);
+        if (!keys.contains(key)) {
+          missing.putIfAbsent(key, () => []).add(file.path);
+        }
       }
     }
 
-    expect(missing, isEmpty,
-        reason: 'keys without zh entries:\n${[for (final entry in missing.entries) '${entry.key}  (${entry.value.join(', ')})'].join('\n')}');
+    expect(
+      missing,
+      isEmpty,
+      reason:
+          'keys without zh entries:\n${[for (final entry in missing.entries) '${entry.key}  (${entry.value.join(', ')})'].join('\n')}',
+    );
   });
 
   test('no unused zh keys remain in the dictionary', () {
@@ -51,8 +74,12 @@ void main() {
     final mapEnd = zh.indexOf('};', mapStart);
     final region = zh.substring(mapStart, mapEnd);
     final keys = <String>{
-      ...RegExp(r"'((?:[^'\\]|\\.)*)':").allMatches(region).map((m) => m.group(1)!),
-      ...RegExp(r'"((?:[^"\\]|\\.)*)":').allMatches(region).map((m) => m.group(1)!),
+      ...RegExp(r"'((?:[^'\\]|\\.)*)':")
+          .allMatches(region)
+          .map((m) => m.group(1)!),
+      ...RegExp(r'"((?:[^"\\]|\\.)*)":')
+          .allMatches(region)
+          .map((m) => m.group(1)!),
     };
 
     // Everything outside the dictionary counts as a use: direct tr() literals,
@@ -73,7 +100,11 @@ void main() {
     final text = corpus.toString();
     final unused = keys.where((key) => !text.contains(key)).toList()..sort();
 
-    expect(unused, isEmpty,
-        reason: 'zh keys with no literal outside the dictionary:\n${unused.join('\n')}');
+    expect(
+      unused,
+      isEmpty,
+      reason:
+          'zh keys with no literal outside the dictionary:\n${unused.join('\n')}',
+    );
   });
 }

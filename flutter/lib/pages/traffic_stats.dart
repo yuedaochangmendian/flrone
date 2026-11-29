@@ -16,7 +16,8 @@ class TrafficStatsPage extends StatefulWidget {
   /// Test seam; the app uses the store's live ledger.
   final TrafficLedger? ledger;
 
-  @override State<TrafficStatsPage> createState() => _TrafficStatsPageState();
+  @override
+  State<TrafficStatsPage> createState() => _TrafficStatsPageState();
 }
 
 class _TrafficStatsPageState extends State<TrafficStatsPage> {
@@ -37,21 +38,23 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
     return switch (_period) {
       _Period.day => (anchor, anchor),
       _Period.week => (
-          anchor.subtract(Duration(days: anchor.weekday - 1)),
-          anchor.add(Duration(days: 7 - anchor.weekday)),
-        ),
+        anchor.subtract(Duration(days: anchor.weekday - 1)),
+        anchor.add(Duration(days: 7 - anchor.weekday)),
+      ),
       _Period.month => (
-          DateTime(anchor.year, anchor.month, 1),
-          DateTime(anchor.year, anchor.month + 1, 0),
-        ),
+        DateTime(anchor.year, anchor.month, 1),
+        DateTime(anchor.year, anchor.month + 1, 0),
+      ),
     };
   }
 
   String get _title => switch (_period) {
-        _Period.day => '${_anchor.year}-${_two(_anchor.month)}-${_two(_anchor.day)}',
-        _Period.week => '${_two(_range.$1.month)}-${_two(_range.$1.day)} ~ ${_two(_range.$2.month)}-${_two(_range.$2.day)}',
-        _Period.month => '${_anchor.year}-${_two(_anchor.month)}',
-      };
+    _Period.day =>
+      '${_anchor.year}-${_two(_anchor.month)}-${_two(_anchor.day)}',
+    _Period.week =>
+      '${_two(_range.$1.month)}-${_two(_range.$1.day)} ~ ${_two(_range.$2.month)}-${_two(_range.$2.day)}',
+    _Period.month => '${_anchor.year}-${_two(_anchor.month)}',
+  };
 
   static String _two(int value) => value.toString().padLeft(2, '0');
 
@@ -70,7 +73,11 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
   _Totals _totals() {
     final (from, to) = _range;
     final totals = _Totals();
-    for (var day = from; !day.isAfter(to); day = day.add(const Duration(days: 1))) {
+    for (
+      var day = from;
+      !day.isAfter(to);
+      day = day.add(const Duration(days: 1))
+    ) {
       final traffic = _ledger.day(day);
       if (traffic == null) continue;
       totals
@@ -97,11 +104,17 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
       builder: (context, _) {
         final totals = _totals();
         final rules = totals.sorted(totals.rules);
-        final ranking = totals.sorted(_rankingNodes ? totals.nodes : totals.hosts);
+        final ranking = totals.sorted(
+          _rankingNodes ? totals.nodes : totals.hosts,
+        );
         return BoxPage(
           title: 'Traffic statistics',
           actions: [
-            IconButtonData(glyph: AppGlyphs.settings, tooltip: context.tr('Settings'), onPressed: _openToolbox),
+            IconButtonData(
+              glyph: AppGlyphs.settings,
+              tooltip: context.tr('Settings'),
+              onPressed: _openToolbox,
+            ),
           ],
           children: [
             const SizedBox(height: 8),
@@ -135,7 +148,11 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
             _RankingCard(
               entries: rules,
               empty: context.tr('No data'),
-              icon: (_) => GlyphIcon(AppGlyphs.rules, size: 22, color: context.colorScheme.onSurfaceVariant),
+              icon: (_) => GlyphIcon(
+                AppGlyphs.rules,
+                size: 22,
+                color: context.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 20),
             Text(context.tr('Ranking'), style: context.listTitleStyle),
@@ -153,7 +170,11 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
               entries: ranking,
               empty: context.tr('No data'),
               icon: (name) => _rankingNodes
-                  ? GlyphIcon(AppGlyphs.proxies, size: 22, color: context.colorScheme.onSurfaceVariant)
+                  ? GlyphIcon(
+                      AppGlyphs.proxies,
+                      size: 22,
+                      color: context.colorScheme.onSurfaceVariant,
+                    )
                   : _DomainIcon(domain: name, enabled: _store.webIcons),
             ),
           ],
@@ -178,14 +199,20 @@ class _Totals {
   int get proxy => proxyUp + proxyDown;
   int get direct => directUp + directDown;
 
-  void merge(Map<String, TrafficSlice> target, Map<String, TrafficSlice> source) {
+  void merge(
+    Map<String, TrafficSlice> target,
+    Map<String, TrafficSlice> source,
+  ) {
     for (final entry in source.entries) {
-      target.putIfAbsent(entry.key, TrafficSlice.new).add(entry.value.up, entry.value.down);
+      target
+          .putIfAbsent(entry.key, TrafficSlice.new)
+          .add(entry.value.up, entry.value.down);
     }
   }
 
   List<MapEntry<String, TrafficSlice>> sorted(Map<String, TrafficSlice> map) =>
-      map.entries.toList()..sort((a, b) => b.value.total.compareTo(a.value.total));
+      map.entries.toList()
+        ..sort((a, b) => b.value.total.compareTo(a.value.total));
 }
 
 /// Recording is off: there is nothing to chart yet, and the switch that turns it on (with the
@@ -194,77 +221,126 @@ class _DisabledCard extends StatelessWidget {
   const _DisabledCard({required this.onOpen});
   final VoidCallback onOpen;
 
-  @override Widget build(BuildContext context) => BoxPanel(
-        child: ListItem(
-          leading: const GlyphIcon(AppGlyphs.dataUsage, size: 22),
-          title: Text(context.tr('Traffic statistics is off')),
-          subtitle: Text(context.tr('Off by default; recording starts when enabled and stays on this device')),
-          trailing: Text(
-            context.tr('Open network toolbox'),
-            style: AppTextStyle.footnote.of(context).copyWith(color: context.colorScheme.primary),
-          ),
-          onTap: onOpen,
+  @override
+  Widget build(BuildContext context) => BoxPanel(
+    child: ListItem(
+      leading: const GlyphIcon(AppGlyphs.dataUsage, size: 22),
+      title: Text(context.tr('Traffic statistics is off')),
+      subtitle: Text(
+        context.tr(
+          'Off by default; recording starts when enabled and stays on this device',
         ),
-      );
+      ),
+      trailing: Text(
+        context.tr('Open network toolbox'),
+        style: AppTextStyle.footnote
+            .of(context)
+            .copyWith(color: context.colorScheme.primary),
+      ),
+      onTap: onOpen,
+    ),
+  );
 }
 
 class _DateNav extends StatelessWidget {
-  const _DateNav({required this.title, required this.onPrevious, required this.onNext});
+  const _DateNav({
+    required this.title,
+    required this.onPrevious,
+    required this.onNext,
+  });
   final String title;
   final VoidCallback onPrevious;
   final VoidCallback? onNext;
 
-  @override Widget build(BuildContext context) => Row(children: [
-        IconButton(
-          tooltip: context.tr('Previous'),
-          icon: const GlyphIcon(AppGlyphs.chevronBack, size: 20),
-          onPressed: onPrevious,
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      IconButton(
+        tooltip: context.tr('Previous'),
+        icon: const GlyphIcon(AppGlyphs.chevronBack, size: 20),
+        onPressed: onPrevious,
+      ),
+      Expanded(
+        child: Text(
+          title,
+          textAlign: TextAlign.center,
+          style: AppTextStyle.headline.of(context, emphasized: true).toTabular,
         ),
-        Expanded(child: Text(title, textAlign: TextAlign.center, style: AppTextStyle.headline.of(context, emphasized: true).toTabular)),
-        IconButton(
-          tooltip: context.tr('Next'),
-          icon: const GlyphIcon(AppGlyphs.chevronForward, size: 20),
-          onPressed: onNext,
-        ),
-      ]);
+      ),
+      IconButton(
+        tooltip: context.tr('Next'),
+        icon: const GlyphIcon(AppGlyphs.chevronForward, size: 20),
+        onPressed: onNext,
+      ),
+    ],
+  );
 }
 
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.totals});
   final _Totals totals;
 
-  @override Widget build(BuildContext context) {
-    return BoxPanel(child: Row(children: [
-      _TotalRing(proxy: totals.proxy, direct: totals.direct),
-      const SizedBox(width: 20),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _SummaryRow(label: context.tr('Upload'), value: totals.up, color: secondSeriesColor(context)),
-          const SizedBox(height: 10),
-          _SummaryRow(label: context.tr('Download'), value: totals.down, color: context.colorScheme.primary),
-          const SizedBox(height: 14),
-          Text(
-            '${context.tr('Proxy')} ${bytes(totals.proxy)} · ${context.tr('Direct')} ${bytes(totals.direct)}',
-            style: context.listCaptionStyle,
+  @override
+  Widget build(BuildContext context) {
+    return BoxPanel(
+      child: Row(
+        children: [
+          _TotalRing(proxy: totals.proxy, direct: totals.direct),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SummaryRow(
+                  label: context.tr('Upload'),
+                  value: totals.up,
+                  color: secondSeriesColor(context),
+                ),
+                const SizedBox(height: 10),
+                _SummaryRow(
+                  label: context.tr('Download'),
+                  value: totals.down,
+                  color: context.colorScheme.primary,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  '${context.tr('Proxy')} ${bytes(totals.proxy)} · ${context.tr('Direct')} ${bytes(totals.direct)}',
+                  style: context.listCaptionStyle,
+                ),
+              ],
+            ),
           ),
-        ]),
+        ],
       ),
-    ]));
+    );
   }
 }
 
 class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({required this.label, required this.value, required this.color});
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
   final String label;
   final int value;
   final Color color;
 
-  @override Widget build(BuildContext context) => Row(children: [
-        DecoratedBox(decoration: ShapeDecoration(color: color, shape: AppShape.circle), child: const SizedBox.square(dimension: 8)),
-        const SizedBox(width: 8),
-        Expanded(child: Text(label, style: context.listSubtitleStyle)),
-        Text(bytes(value), style: AppTextStyle.footnote.of(context, emphasized: true).toTabular),
-      ]);
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      DecoratedBox(
+        decoration: ShapeDecoration(color: color, shape: AppShape.circle),
+        child: const SizedBox.square(dimension: 8),
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: Text(label, style: context.listSubtitleStyle)),
+      Text(
+        bytes(value),
+        style: AppTextStyle.footnote.of(context, emphasized: true).toTabular,
+      ),
+    ],
+  );
 }
 
 class _TotalRing extends StatelessWidget {
@@ -272,28 +348,45 @@ class _TotalRing extends StatelessWidget {
   final int proxy;
   final int direct;
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final total = proxy + direct;
     final value = bytes(total).split(' ');
     final size = 132.0;
     return SizedBox.square(
       dimension: size,
-      child: Stack(alignment: Alignment.center, children: [
-        CustomPaint(
-          size: Size.square(size),
-          painter: _RingPainter(
-            track: SurfaceLevel.inset.colorOf(context.colorScheme),
-            primary: context.colorScheme.primary,
-            secondary: secondSeriesColor(context),
-            proxyFraction: total == 0 ? 0 : proxy / total,
-            directFraction: total == 0 ? 0 : direct / total,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: Size.square(size),
+            painter: _RingPainter(
+              track: SurfaceLevel.inset.colorOf(context.colorScheme),
+              primary: context.colorScheme.primary,
+              secondary: secondSeriesColor(context),
+              proxyFraction: total == 0 ? 0 : proxy / total,
+              directFraction: total == 0 ? 0 : direct / total,
+            ),
           ),
-        ),
-        Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(value.first, style: AppTextStyle.title1.of(context, emphasized: true).toTabular),
-          Text(value.last, style: AppTextStyle.footnote.of(context).copyWith(color: context.colorScheme.onSurfaceVariant)),
-        ]),
-      ]),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                value.first,
+                style: AppTextStyle.title1
+                    .of(context, emphasized: true)
+                    .toTabular,
+              ),
+              Text(
+                value.last,
+                style: AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: context.colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -317,7 +410,10 @@ class _RingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final stroke = size.width / 16;
     final center = Offset(size.width / 2, size.height / 2);
-    final rect = Rect.fromCircle(center: center, radius: size.width / 2 - stroke / 2);
+    final rect = Rect.fromCircle(
+      center: center,
+      radius: size.width / 2 - stroke / 2,
+    );
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
@@ -329,7 +425,13 @@ class _RingPainter extends CustomPainter {
     final proxySweep = math.pi * 2 * proxyFraction;
     final directSweep = math.pi * 2 * directFraction;
     canvas.drawArc(rect, start, proxySweep, false, paint..color = primary);
-    canvas.drawArc(rect, start + proxySweep, directSweep, false, paint..color = secondary);
+    canvas.drawArc(
+      rect,
+      start + proxySweep,
+      directSweep,
+      false,
+      paint..color = secondary,
+    );
   }
 
   @override
@@ -342,25 +444,39 @@ class _RingPainter extends CustomPainter {
 }
 
 class _RankingCard extends StatelessWidget {
-  const _RankingCard({required this.entries, required this.empty, required this.icon});
+  const _RankingCard({
+    required this.entries,
+    required this.empty,
+    required this.icon,
+  });
   final List<MapEntry<String, TrafficSlice>> entries;
   final String empty;
   final Widget Function(String name) icon;
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     if (entries.isEmpty) {
-      return BoxPanel(child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        child: Center(child: Text(empty, style: context.listCaptionStyle)),
-      ));
+      return BoxPanel(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          child: Center(child: Text(empty, style: context.listCaptionStyle)),
+        ),
+      );
     }
     return generateSection(
       items: [
         for (final entry in entries.take(10))
           ListItem(
             leading: icon(entry.key),
-            title: Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: Text(bytes(entry.value.total), style: context.listValueStyle.toTabular),
+            title: Text(
+              entry.key,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Text(
+              bytes(entry.value.total),
+              style: context.listValueStyle.toTabular,
+            ),
           ),
       ],
     );
@@ -372,7 +488,8 @@ class _DomainIcon extends StatelessWidget {
   final String domain;
   final bool enabled;
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     // 6dp on a 24px favicon sits between AppCorner.xs/sm; kept so the icon and its
     // fallback stay visually matched, not an intended new token.
     final fallback = ClipRRect(
@@ -381,7 +498,12 @@ class _DomainIcon extends StatelessWidget {
         color: SurfaceLevel.inset.colorOf(context.colorScheme),
         child: SizedBox.square(
           dimension: 24,
-          child: Center(child: Text(domain.isEmpty ? '?' : domain.characters.first.toUpperCase(), style: context.listCaptionStyle)),
+          child: Center(
+            child: Text(
+              domain.isEmpty ? '?' : domain.characters.first.toUpperCase(),
+              style: context.listCaptionStyle,
+            ),
+          ),
         ),
       ),
     );

@@ -36,7 +36,10 @@ void main() {
     });
 
     test('takes the message from a structured payload', () {
-      final payload = {'message': 'the profile document is unreadable', 'path': '/x'};
+      final payload = {
+        'message': 'the profile document is unreadable',
+        'path': '/x',
+      };
       final error = KernelProxyException.fromActionResult(_result(3, payload));
 
       expect(error.code, 'core_3');
@@ -73,8 +76,15 @@ void main() {
     });
 
     test('an action-bus timeout is unanswered, a refusal is not', () {
-      const timedOut = ActionException('speedTestOutbounds', 'timed out', timedOut: true);
-      const refused = ActionException('speedTestOutbounds', 'instance is not running');
+      const timedOut = ActionException(
+        'speedTestOutbounds',
+        'timed out',
+        timedOut: true,
+      );
+      const refused = ActionException(
+        'speedTestOutbounds',
+        'instance is not running',
+      );
       expect(isUnansweredCoreError(timedOut), isTrue);
       expect(isUnansweredCoreError(refused), isFalse);
     });
@@ -89,19 +99,28 @@ void main() {
   // string alone cannot. One helper builds it, so these assertions are the
   // contract the UI's KernelProxyException reconstruction reads.
   group('the engine error envelope', () {
-    test('a refusal keeps the kernel code and payload, and is not unanswered', () {
-      final refusal = KernelProxyException.fromActionResult(
-        _result(-3, {'message': 'instance is not running', 'attempt': 2}),
-      );
+    test(
+      'a refusal keeps the kernel code and payload, and is not unanswered',
+      () {
+        final refusal = KernelProxyException.fromActionResult(
+          _result(-3, {'message': 'instance is not running', 'attempt': 2}),
+        );
 
-      final envelope = coreErrorEnvelope(refusal);
+        final envelope = coreErrorEnvelope(refusal);
 
-      expect(envelope['error'], 'instance is not running');
-      expect(envelope['code'], 'core_-3');
-      expect(envelope['details'], {'message': 'instance is not running', 'attempt': 2});
-      expect(envelope.containsKey('kind'), isFalse,
-          reason: 'an absent kind is a refusal; a timeout would have said so');
-    });
+        expect(envelope['error'], 'instance is not running');
+        expect(envelope['code'], 'core_-3');
+        expect(envelope['details'], {
+          'message': 'instance is not running',
+          'attempt': 2,
+        });
+        expect(
+          envelope.containsKey('kind'),
+          isFalse,
+          reason: 'an absent kind is a refusal; a timeout would have said so',
+        );
+      },
+    );
 
     test('a timeout is unanswered, with no code and no payload', () {
       final envelope = coreErrorEnvelope(TimeoutException('no answer'));
@@ -154,12 +173,17 @@ void main() {
         _result(2, {'error': 'bad config', 'line': 4, 'strict': true}),
       );
 
-      final decoded =
-          jsonDecode(jsonEncode(coreErrorEnvelope(refusal))) as Map<String, dynamic>;
+      final decoded = jsonDecode(
+        jsonEncode(coreErrorEnvelope(refusal)),
+      ) as Map<String, dynamic>;
 
       expect(decoded['error'], 'bad config');
       expect(decoded['code'], 'core_2');
-      expect(decoded['details'], {'error': 'bad config', 'line': 4, 'strict': true});
+      expect(decoded['details'], {
+        'error': 'bad config',
+        'line': 4,
+        'strict': true,
+      });
       expect(decoded.containsKey('kind'), isFalse);
     });
   });

@@ -269,10 +269,7 @@ void main() {
     tester,
   ) async {
     reportFlutterErrors();
-    final harness = await _boot(
-      tester,
-      channelName: 'test.speed-feed-honest',
-    );
+    final harness = await _boot(tester, channelName: 'test.speed-feed-honest');
     openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
     await tester.pumpAndSettle();
 
@@ -454,11 +451,7 @@ void main() {
     final first = DateTime.now().millisecondsSinceEpoch;
     harness.events.add({
       'type': 'testSession',
-      'value': _snapshot(
-        stage: 'complete',
-        finished: true,
-        startedAt: first,
-      ),
+      'value': _snapshot(stage: 'complete', finished: true, startedAt: first),
     });
     await tester.pumpAndSettle();
     expect(find.text('Complete'), findsOneWidget);
@@ -550,11 +543,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     harness.events.add({
       'type': 'testSession',
-      'value': _snapshot(
-        stage: 'error',
-        finished: true,
-        error: 'timeout',
-      ),
+      'value': _snapshot(stage: 'error', finished: true, error: 'timeout'),
     });
     await tester.pumpAndSettle();
     expect(find.text('The test timed out'), findsOneWidget);
@@ -587,7 +576,9 @@ void main() {
     await harness.events.close();
   });
 
-  testWidgets('the card stops saying "core stopped" once the core starts', (tester) async {
+  testWidgets('the card stops saying "core stopped" once the core starts', (
+    tester,
+  ) async {
     reportFlutterErrors();
     final harness = await _boot(
       tester,
@@ -601,7 +592,10 @@ void main() {
 
     // The core starts with the sheet still open; the card must follow the box, not the
     // status it read once in _load.
-    harness.events.add({'type': 'dashboard', 'value': {'status': 'Started'}});
+    harness.events.add({
+      'type': 'dashboard',
+      'value': {'status': 'Started'},
+    });
     await tester.pumpAndSettle();
     expect(find.text('Core stopped'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -609,17 +603,24 @@ void main() {
     await harness.events.close();
   });
 
-  testWidgets('the card returns to "core stopped" when the core stops', (tester) async {
+  testWidgets('the card returns to "core stopped" when the core stops', (
+    tester,
+  ) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-live-down');
     openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
     await tester.pumpAndSettle();
     expect(find.text('Core stopped'), findsNothing);
 
-    harness.events.add({'type': 'dashboard', 'value': {'status': 'Stopped'}});
+    harness.events.add({
+      'type': 'dashboard',
+      'value': {'status': 'Stopped'},
+    });
     await tester.pumpAndSettle();
     expect(find.text('Core stopped'), findsOneWidget);
-    final start = tester.widget<TonalButton>(find.widgetWithText(TonalButton, 'Start'));
+    final start = tester.widget<TonalButton>(
+      find.widgetWithText(TonalButton, 'Start'),
+    );
     expect(start.onPressed, isNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

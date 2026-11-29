@@ -91,50 +91,63 @@ void main() {
     expect(runner.finished, <int>[1, 2, 3]);
   });
 
-  test('per-gid dedupe: a queued or running gid is not enqueued twice', () async {
-    final gate = _Gate();
-    final runner = _RecordingRunner();
-    final queue = SubscriptionQueue(runner: runner.call);
-    expect(queue.refreshGroup(7, foreground: false, task: gate.call), isTrue);
-    expect(queue.refreshGroup(7, foreground: false), isFalse);
-    expect(runner.started, <int>[7]);
-    gate.release();
-    await queue.awaitIdle();
-    // Once idle the gid is free again.
-    expect(queue.refreshGroup(7, foreground: false), isTrue);
-    await queue.awaitIdle();
-  });
+  test(
+    'per-gid dedupe: a queued or running gid is not enqueued twice',
+    () async {
+      final gate = _Gate();
+      final runner = _RecordingRunner();
+      final queue = SubscriptionQueue(runner: runner.call);
+      expect(queue.refreshGroup(7, foreground: false, task: gate.call), isTrue);
+      expect(queue.refreshGroup(7, foreground: false), isFalse);
+      expect(runner.started, <int>[7]);
+      gate.release();
+      await queue.awaitIdle();
+      // Once idle the gid is free again.
+      expect(queue.refreshGroup(7, foreground: false), isTrue);
+      await queue.awaitIdle();
+    },
+  );
 
-  test('batch refusal: concurrent batch errors with gid -1 and skips duplicates', () async {
-    final gate1 = _Gate();
-    final gate2 = _Gate();
-    final runner = _RecordingRunner();
-    final recorder = _Recorder();
-    final queue = SubscriptionQueue(runner: runner.call);
-    queue.register(recorder);
+  test(
+    'batch refusal: concurrent batch errors with gid -1 and skips duplicates',
+    () async {
+      final gate1 = _Gate();
+      final gate2 = _Gate();
+      final runner = _RecordingRunner();
+      final recorder = _Recorder();
+      final queue = SubscriptionQueue(runner: runner.call);
+      queue.register(recorder);
 
-    expect(
-      queue.refreshAll(const <int>[1, 2, 2], foreground: false, task: (gid) {
-        return (gid == 1 ? gate1 : gate2).call();
-      }),
-      isTrue,
-    );
-    expect(queue.pendingGids, <int>{1, 2});
-    expect(runner.started, <int>[1]);
+      expect(
+        queue.refreshAll(
+          const <int>[1, 2, 2],
+          foreground: false,
+          task: (gid) {
+            return (gid == 1 ? gate1 : gate2).call();
+          },
+        ),
+        isTrue,
+      );
+      expect(queue.pendingGids, <int>{1, 2});
+      expect(runner.started, <int>[1]);
 
-    recorder.events.clear();
-    expect(queue.refreshAll(const <int>[3, 4]), isFalse);
-    expect(recorder.events, contains('error:-1:Batch refresh already running'));
+      recorder.events.clear();
+      expect(queue.refreshAll(const <int>[3, 4]), isFalse);
+      expect(
+        recorder.events,
+        contains('error:-1:Batch refresh already running'),
+      );
 
-    gate1.release();
-    await _yield();
-    expect(runner.started, <int>[1, 2]);
-    gate2.release();
-    await queue.awaitIdle();
-    expect(queue.pendingBatch, 0);
-    expect(queue.refreshAll(const <int>[3], foreground: false), isTrue);
-    await queue.awaitIdle();
-  });
+      gate1.release();
+      await _yield();
+      expect(runner.started, <int>[1, 2]);
+      gate2.release();
+      await queue.awaitIdle();
+      expect(queue.pendingBatch, 0);
+      expect(queue.refreshAll(const <int>[3], foreground: false), isTrue);
+      await queue.awaitIdle();
+    },
+  );
 
   test('state/report order: queued, running, reports, idle per job', () async {
     final recorder = _Recorder();
@@ -157,28 +170,35 @@ void main() {
     ]);
   });
 
-  test('awaitIdle spans URL-test follow-up and survives a failed test', () async {
-    final testGate = _Gate();
-    final followGate = _Gate();
-    final runner = _RecordingRunner();
-    final queue = SubscriptionQueue(runner: runner.call);
+  test(
+    'awaitIdle spans URL-test follow-up and survives a failed test',
+    () async {
+      final testGate = _Gate();
+      final followGate = _Gate();
+      final runner = _RecordingRunner();
+      final queue = SubscriptionQueue(runner: runner.call);
 
-    queue.requestUrlTest(9, urlTest: testGate.call, followUp: followGate.call);
-    expect(queue.outstanding, 1);
-    var idle = false;
-    queue.awaitIdle().then((_) => idle = true);
-    await _yield();
-    expect(idle, isFalse);
+      queue.requestUrlTest(
+        9,
+        urlTest: testGate.call,
+        followUp: followGate.call,
+      );
+      expect(queue.outstanding, 1);
+      var idle = false;
+      queue.awaitIdle().then((_) => idle = true);
+      await _yield();
+      expect(idle, isFalse);
 
-    testGate.release();
-    await _yield();
-    expect(runner.started, <int>[subscriptionNoGid]);
-    expect(idle, isFalse); // follow-up still running
+      testGate.release();
+      await _yield();
+      expect(runner.started, <int>[subscriptionNoGid]);
+      expect(idle, isFalse); // follow-up still running
 
-    followGate.release();
-    await queue.awaitIdle();
-    expect(idle, isTrue);
-  });
+      followGate.release();
+      await queue.awaitIdle();
+      expect(idle, isTrue);
+    },
+  );
 
   test('awaitIdle completes immediately when already idle', () async {
     final queue = SubscriptionQueue();
@@ -188,40 +208,46 @@ void main() {
     expect(completed, isTrue);
   });
 
-  test('replay: a new listener sees running/queued state of pending groups', () async {
-    final gate = _Gate();
-    final runner = _RecordingRunner();
-    final queue = SubscriptionQueue(runner: runner.call);
-    queue.refreshGroup(11, foreground: false, task: gate.call); // running
-    queue.refreshGroup(12, foreground: false); // queued
-    final replayed = _Recorder();
-    queue.register(replayed);
-    expect(replayed.events, <String>['state:11:2', 'state:12:1']);
+  test(
+    'replay: a new listener sees running/queued state of pending groups',
+    () async {
+      final gate = _Gate();
+      final runner = _RecordingRunner();
+      final queue = SubscriptionQueue(runner: runner.call);
+      queue.refreshGroup(11, foreground: false, task: gate.call); // running
+      queue.refreshGroup(12, foreground: false); // queued
+      final replayed = _Recorder();
+      queue.register(replayed);
+      expect(replayed.events, <String>['state:11:2', 'state:12:1']);
 
-    // A second registration does not replay again.
-    replayed.events.clear();
-    queue.register(replayed);
-    expect(replayed.events, isEmpty);
-    gate.release();
-    await queue.awaitIdle();
-  });
+      // A second registration does not replay again.
+      replayed.events.clear();
+      queue.register(replayed);
+      expect(replayed.events, isEmpty);
+      gate.release();
+      await queue.awaitIdle();
+    },
+  );
 
-  test('listener isolation: a throwing listener does not block others', () async {
-    final errors = <Object>[];
-    final bad = _Recorder(throwOnState: true);
-    final good = _Recorder();
-    final queue = SubscriptionQueue(
-      onListenerError: (error, stack) => errors.add(error),
-    );
-    queue.register(bad);
-    queue.register(good);
-    queue.refreshGroup(3, foreground: false);
-    await queue.awaitIdle();
-    expect(good.events, <String>['state:3:1', 'state:3:2', 'state:3:0']);
-    expect(bad.events, <String>['state:3:1', 'state:3:2', 'state:3:0']);
-    expect(errors, hasLength(3));
-    expect(errors.first, isA<StateError>());
-  });
+  test(
+    'listener isolation: a throwing listener does not block others',
+    () async {
+      final errors = <Object>[];
+      final bad = _Recorder(throwOnState: true);
+      final good = _Recorder();
+      final queue = SubscriptionQueue(
+        onListenerError: (error, stack) => errors.add(error),
+      );
+      queue.register(bad);
+      queue.register(good);
+      queue.refreshGroup(3, foreground: false);
+      await queue.awaitIdle();
+      expect(good.events, <String>['state:3:1', 'state:3:2', 'state:3:0']);
+      expect(bad.events, <String>['state:3:1', 'state:3:2', 'state:3:0']);
+      expect(errors, hasLength(3));
+      expect(errors.first, isA<StateError>());
+    },
+  );
 
   test('foreground callback counts match job foreground flags', () async {
     var acquired = 0;
@@ -243,92 +269,101 @@ void main() {
     expect(released, 1);
   });
 
-  test('task failure is isolated and reported only for foreground jobs', () async {
-    final errors = <Object>[];
-    final recorder = _Recorder();
-    final queue = SubscriptionQueue(
-      onListenerError: (error, stack) => errors.add(error),
-    );
-    queue.register(recorder);
-    queue.refreshGroup(
-      1,
-      foreground: false,
-      task: () async => throw StateError('background boom'),
-    );
-    await queue.awaitIdle();
-    expect(recorder.events.where((e) => e.startsWith('error:')), isEmpty);
-    expect(errors, isEmpty);
+  test(
+    'task failure is isolated and reported only for foreground jobs',
+    () async {
+      final errors = <Object>[];
+      final recorder = _Recorder();
+      final queue = SubscriptionQueue(
+        onListenerError: (error, stack) => errors.add(error),
+      );
+      queue.register(recorder);
+      queue.refreshGroup(
+        1,
+        foreground: false,
+        task: () async => throw StateError('background boom'),
+      );
+      await queue.awaitIdle();
+      expect(recorder.events.where((e) => e.startsWith('error:')), isEmpty);
+      expect(errors, isEmpty);
 
-    queue.refreshGroup(
-      2,
-      task: () async => throw StateError('foreground boom'),
-    );
-    await queue.awaitIdle();
-    expect(
-      recorder.events.any((e) => e.startsWith('error:2:Subscription task failed:')),
-      isTrue,
-    );
-    expect(errors, hasLength(1));
-  });
+      queue.refreshGroup(
+        2,
+        task: () async => throw StateError('foreground boom'),
+      );
+      await queue.awaitIdle();
+      expect(
+        recorder.events.any(
+          (e) => e.startsWith('error:2:Subscription task failed:'),
+        ),
+        isTrue,
+      );
+      expect(errors, hasLength(1));
+    },
+  );
 
-  test('SubscriptionClient maps events to wire shapes and replays state', () async {
-    final gate = _Gate();
-    final runner = _RecordingRunner();
-    final queue = SubscriptionQueue(runner: runner.call);
-    final client = SubscriptionClient(queue)
-      ..groupNameOf = (gid) => 'Group $gid';
-    final reports = <SubscriptionReportEvent>[];
-    final states = <Map<String, dynamic>>[];
-    final reportSub = client.reports.listen(reports.add);
-    final stateSub = client.stateEvents.listen((e) => states.add(e.toWire()));
-    addTearDown(() async {
-      await reportSub.cancel();
-      await stateSub.cancel();
-      await client.close();
-    });
+  test(
+    'SubscriptionClient maps events to wire shapes and replays state',
+    () async {
+      final gate = _Gate();
+      final runner = _RecordingRunner();
+      final queue = SubscriptionQueue(runner: runner.call);
+      final client = SubscriptionClient(queue)
+        ..groupNameOf = (gid) => 'Group $gid';
+      final reports = <SubscriptionReportEvent>[];
+      final states = <Map<String, dynamic>>[];
+      final reportSub = client.reports.listen(reports.add);
+      final stateSub = client.stateEvents.listen((e) => states.add(e.toWire()));
+      addTearDown(() async {
+        await reportSub.cancel();
+        await stateSub.cancel();
+        await client.close();
+      });
 
-    client.attach();
-    queue.refreshGroup(42, foreground: false, task: gate.call);
-    await _yield(); // broadcast streams deliver asynchronously
-    await _yield(); // second event (running) needs its own delivery turn
-    // States are synchronous: queued then running at enqueue time.
-    expect(client.states, <int, int>{42: 2});
-    expect(states, <Map<String, dynamic>>[
-      <String, dynamic>{'gid': 42, 'state': 1},
-      <String, dynamic>{'gid': 42, 'state': 2},
-    ]);
-    gate.release();
-    await queue.awaitIdle();
-    expect(client.states, isEmpty);
-    expect(states.last, <String, dynamic>{'gid': 42, 'state': 0});
+      client.attach();
+      queue.refreshGroup(42, foreground: false, task: gate.call);
+      await _yield(); // broadcast streams deliver asynchronously
+      await _yield(); // second event (running) needs its own delivery turn
+      // States are synchronous: queued then running at enqueue time.
+      expect(client.states, <int, int>{42: 2});
+      expect(states, <Map<String, dynamic>>[
+        <String, dynamic>{'gid': 42, 'state': 1},
+        <String, dynamic>{'gid': 42, 'state': 2},
+      ]);
+      gate.release();
+      await queue.awaitIdle();
+      expect(client.states, isEmpty);
+      expect(states.last, <String, dynamic>{'gid': 42, 'state': 0});
 
-    // A fresh client attaches mid-flight: register-time replay rebuilds it.
-    final lateQueue = SubscriptionQueue(runner: runner.call);
-    final lateClient = SubscriptionClient(lateQueue);
-    final lateGate = _Gate();
-    lateQueue.refreshGroup(8, foreground: false, task: lateGate.call);
-    lateQueue.refreshGroup(9, foreground: false);
-    lateClient.attach(); // replay sees running/queued snapshot
-    expect(lateClient.states, <int, int>{8: 2, 9: 1});
-    await lateClient.close();
-    lateGate.release();
-    await lateQueue.awaitIdle();
+      // A fresh client attaches mid-flight: register-time replay rebuilds it.
+      final lateQueue = SubscriptionQueue(runner: runner.call);
+      final lateClient = SubscriptionClient(lateQueue);
+      final lateGate = _Gate();
+      lateQueue.refreshGroup(8, foreground: false, task: lateGate.call);
+      lateQueue.refreshGroup(9, foreground: false);
+      lateClient.attach(); // replay sees running/queued snapshot
+      expect(lateClient.states, <int, int>{8: 2, 9: 1});
+      await lateClient.close();
+      lateGate.release();
+      await lateQueue.awaitIdle();
 
-    queue.report(42, 'Title', 'body', false);
-    queue.emitError(-1, 'oops');
-    queue.reloadNeeded(42);
-    await _yield();
-    await _yield();
-    await _yield(); // broadcast stream delivers one event per microtask turn
-    expect(reports.map((r) => r.kind), <String>['status', 'error', 'reload']);
-    // BoxController consumes toWire() maps; verify the subset it reads.
-    expect(
-      reports.map((r) => r.toWire()),
-      <Map<String, dynamic>>[
+      queue.report(42, 'Title', 'body', false);
+      queue.emitError(-1, 'oops');
+      queue.reloadNeeded(42);
+      await _yield();
+      await _yield();
+      await _yield(); // broadcast stream delivers one event per microtask turn
+      expect(reports.map((r) => r.kind), <String>['status', 'error', 'reload']);
+      // BoxController consumes toWire() maps; verify the subset it reads.
+      expect(reports.map((r) => r.toWire()), <Map<String, dynamic>>[
         <String, dynamic>{'kind': 'status', 'text': 'body'},
         <String, dynamic>{'kind': 'error', 'groupName': '', 'text': 'oops'},
-        <String, dynamic>{'kind': 'reload', 'groupName': 'Group 42', 'text': ''},
-      ],
-    );
-  });
+        <String, dynamic>{
+          'kind': 'reload',
+          'groupName': 'Group 42',
+          'text': '',
+        },
+      ]);
+    },
+  );
 }

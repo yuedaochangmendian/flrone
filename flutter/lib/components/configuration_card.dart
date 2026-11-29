@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../widgets.dart';
 
 // FlClash v0.9.3/0.9.4 profile rows, using only the metadata the host puts on
@@ -6,8 +7,10 @@ import '../widgets.dart';
 // chip and a `used / total` subtitle.
 double configurationCardHeight(BuildContext context) {
   final measure = MeasureScope.of(context);
-  return measure.textHeight(AppTextStyle.headline) + 4 +
-      measure.textHeight(AppTextStyle.footnote) + 2 * listRowVerticalPadding;
+  return measure.textHeight(AppTextStyle.headline) +
+      4 +
+      measure.textHeight(AppTextStyle.footnote) +
+      2 * listRowVerticalPadding;
 }
 
 /// FlClash's traffic label: one decimal, no trailing `.0`, no space before the
@@ -77,7 +80,8 @@ class SubscriptionQuota {
         traffic: traffic,
         expires: expiry?.toLocal().toString().substring(0, 10),
         expired: expiry != null && expiry.isBefore(DateTime.now()),
-        permanent: profile['remote'] == true && expiry == null && traffic != null,
+        permanent:
+            profile['remote'] == true && expiry == null && traffic != null,
       );
     }
     final expiry = _expiry(profile['expiry']);
@@ -90,14 +94,17 @@ class SubscriptionQuota {
     );
   }
 
-  static int? _int(Object? raw) => raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
+  static int? _int(Object? raw) =>
+      raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
 
   /// The details row keeps the space before the unit (`87.7 GB`), while the
   /// card's FlClash line does not (`87.7GB`).
   static String _spacedTraffic(int bytes) {
     final text = trafficText(bytes);
     final unit = text.indexOf(RegExp(r'[A-Za-z]'));
-    return unit <= 0 ? text : '${text.substring(0, unit)} ${text.substring(unit)}';
+    return unit <= 0
+        ? text
+        : '${text.substring(0, unit)} ${text.substring(unit)}';
   }
 
   static String? _traffic(Object? raw) {
@@ -158,7 +165,8 @@ class SubscriptionQuotaLine extends StatelessWidget {
   final SubscriptionQuota quota;
   final TextStyle? style;
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final text = [
       if (quota.traffic != null)
         '${context.tr('Remaining')} ${context.tr(quota.traffic!)}',
@@ -170,10 +178,17 @@ class SubscriptionQuotaLine extends StatelessWidget {
     if (text.isEmpty) return const SizedBox.shrink();
     // The card keeps one line at every text scale: the whole line shrinks to
     // fit instead of clipping the trailing date on a narrow grid cell.
-    return FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart,
-      child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: style ?? AppTextStyle.footnote.of(context).toLighter,
-        textWidthBasis: TextWidthBasis.longestLine));
+        textWidthBasis: TextWidthBasis.longestLine,
+      ),
+    );
   }
 }
 
@@ -185,14 +200,18 @@ class ExpireChip extends StatelessWidget {
 
   static const _padding = EdgeInsets.symmetric(horizontal: 8, vertical: 2);
 
-  static String labelOf(DateTime expire) => expire.toLocal().toString().substring(0, 10);
+  static String labelOf(DateTime expire) =>
+      expire.toLocal().toString().substring(0, 10);
 
   /// FlClash's `ExpireChip.widthOf`: the title row uses this to decide whether
   /// the chip would squeeze the title below half the row.
   static double widthOf(BuildContext context, DateTime expire) =>
       MeasureScope.of(context)
           .computeTextSize(
-            Text(labelOf(expire), style: AppTextStyle.caption1.of(context, emphasized: true)),
+            Text(
+              labelOf(expire),
+              style: AppTextStyle.caption1.of(context, emphasized: true),
+            ),
           )
           .width +
       _padding.horizontal;
@@ -205,13 +224,18 @@ class ExpireChip extends StatelessWidget {
     return Tooltip(
       message: context.tr('Expire time'),
       child: DecoratedBox(
-        decoration: ShapeDecoration(color: color.opacity15, shape: AppShape.full),
+        decoration: ShapeDecoration(
+          color: color.opacity15,
+          shape: AppShape.full,
+        ),
         child: Padding(
           padding: _padding,
           child: Text(
             labelOf(expire),
             maxLines: 1,
-            style: AppTextStyle.caption1.of(context, emphasized: true).copyWith(color: color),
+            style: AppTextStyle.caption1
+                .of(context, emphasized: true)
+                .copyWith(color: color),
           ),
         ),
       ),
@@ -232,7 +256,10 @@ bool _fitsExpire(
   if (!maxWidth.isFinite) return true;
   final titleWidth = MeasureScope.of(context)
       .computeTextSize(
-        Text(title, style: DefaultTextStyle.of(context).style.merge(titleStyle)),
+        Text(
+          title,
+          style: DefaultTextStyle.of(context).style.merge(titleStyle),
+        ),
       )
       .width;
   const gap = 8.0;
@@ -241,14 +268,21 @@ bool _fitsExpire(
 }
 
 class ConfigurationCard extends StatelessWidget {
-  const ConfigurationCard({super.key, required this.profile, required this.selected,
-    required this.updating, required this.onPressed, required this.menuItems});
+  const ConfigurationCard({
+    super.key,
+    required this.profile,
+    required this.selected,
+    required this.updating,
+    required this.onPressed,
+    required this.menuItems,
+  });
   final Json profile;
   final bool selected, updating;
   final VoidCallback? onPressed;
   final List<PopupMenuItem> menuItems;
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final titleStyle = AppTextStyle.headline.of(context);
     final remote = profile['remote'] == true;
     final used = (profile['trafficUsed'] as num?)?.toInt() ?? 0;
@@ -259,44 +293,94 @@ class ConfigurationCard extends StatelessWidget {
         : context.tr(remote ? 'Remote' : 'Local');
     return ContextMenuRegion(
       menuItems: updating ? null : menuItems,
-      child: Card(radius: AppCorner.xl, isSelected: selected, enterActionsOnRight: true,
+      child: Card(
+        radius: AppCorner.xl,
+        isSelected: selected,
+        enterActionsOnRight: true,
         onPressed: onPressed,
         child: ListItem(
-          minTileHeight: configurationCardHeight(context), minVerticalPadding: listRowVerticalPadding,
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            LayoutBuilder(builder: (context, constraints) {
-              final title = profile['name'].toString();
-              final expire = expiryAt > 0
-                  ? DateTime.fromMillisecondsSinceEpoch(expiryAt * 1000)
-                  : null;
-              // FlClash's ChipTitle: the expiry chip gives way before it would
-              // squeeze the title below half the row.
-              final showExpire = expire != null &&
-                  _fitsExpire(context, constraints.maxWidth, title, titleStyle, expire);
-              return Row(spacing: 8, children: [
-                Flexible(child: Text(title, style: titleStyle,
-                  strutStyle: StrutStyle.fromTextStyle(DefaultTextStyle.of(context).style.merge(titleStyle), forceStrutHeight: true),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, textWidthBasis: TextWidthBasis.longestLine)),
-                if (showExpire) ExpireChip(expire: expire),
-              ]);
-            }),
-            const SizedBox(height: 4),
-            Text(subtitle,
-              style: AppTextStyle.footnote.of(context).toLighter, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ]),
-          trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-            // The row caps the trailing slot at half the card; without a
-            // flexible child a large text scale overflowed it (the update age
-            // is the one part that can ellipsize here).
-            Flexible(child: AnimatedSwitcher(
-              duration: context.motionDuration(commonDuration),
-              layoutBuilder: (currentChild, previousChildren) => Stack(
-                alignment: AlignmentDirectional.centerEnd, children: [...previousChildren, ?currentChild]),
-              child: updating ? const ActivityIndicator(key: ValueKey('updating'), size: 24)
-                : ConfigurationUpdateTime(key: const ValueKey('lastUpdate'), milliseconds: (profile['updatedAt'] as num?)?.toInt()),
-            )),
-            if (selected) const SelectionBadge(size: 24),
-          ]),
+          minTileHeight: configurationCardHeight(context),
+          minVerticalPadding: listRowVerticalPadding,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final title = profile['name'].toString();
+                  final expire = expiryAt > 0
+                      ? DateTime.fromMillisecondsSinceEpoch(expiryAt * 1000)
+                      : null;
+                  // FlClash's ChipTitle: the expiry chip gives way before it would
+                  // squeeze the title below half the row.
+                  final showExpire =
+                      expire != null &&
+                      _fitsExpire(
+                        context,
+                        constraints.maxWidth,
+                        title,
+                        titleStyle,
+                        expire,
+                      );
+                  return Row(
+                    spacing: 8,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: titleStyle,
+                          strutStyle: StrutStyle.fromTextStyle(
+                            DefaultTextStyle.of(context).style
+                                .merge(titleStyle),
+                            forceStrutHeight: true,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textWidthBasis: TextWidthBasis.longestLine,
+                        ),
+                      ),
+                      if (showExpire) ExpireChip(expire: expire),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: AppTextStyle.footnote.of(context).toLighter,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              // The row caps the trailing slot at half the card; without a
+              // flexible child a large text scale overflowed it (the update age
+              // is the one part that can ellipsize here).
+              Flexible(
+                child: AnimatedSwitcher(
+                  duration: context.motionDuration(commonDuration),
+                  layoutBuilder: (currentChild, previousChildren) => Stack(
+                    alignment: AlignmentDirectional.centerEnd,
+                    children: [...previousChildren, ?currentChild],
+                  ),
+                  child: updating
+                      ? const ActivityIndicator(
+                          key: ValueKey('updating'),
+                          size: 24,
+                        )
+                      : ConfigurationUpdateTime(
+                          key: const ValueKey('lastUpdate'),
+                          milliseconds: (profile['updatedAt'] as num?)?.toInt(),
+                        ),
+                ),
+              ),
+              if (selected) const SelectionBadge(size: 24),
+            ],
+          ),
         ),
       ),
     );
@@ -304,12 +388,23 @@ class ConfigurationCard extends StatelessWidget {
 }
 
 /// Uses the reference's 365-day years and 30-day months for compact ages.
-String configurationUpdateLabel(int? milliseconds, DateTime now, {required bool chinese}) {
-  if (milliseconds == null || milliseconds <= 0) return chinese ? '未知' : 'Unknown';
-  final elapsed = now.difference(DateTime.fromMillisecondsSinceEpoch(milliseconds));
+String configurationUpdateLabel(
+  int? milliseconds,
+  DateTime now, {
+  required bool chinese,
+}) {
+  if (milliseconds == null || milliseconds <= 0) {
+    return chinese ? '未知' : 'Unknown';
+  }
+  final elapsed = now.difference(
+    DateTime.fromMillisecondsSinceEpoch(milliseconds),
+  );
   for (final (count, en, zh) in [
-    (elapsed.inDays ~/ 365, 'y', '年'), (elapsed.inDays ~/ 30, 'mo', '个月'),
-    (elapsed.inDays, 'd', '天'), (elapsed.inHours, 'h', '小时'), (elapsed.inMinutes, 'm', '分钟'),
+    (elapsed.inDays ~/ 365, 'y', '年'),
+    (elapsed.inDays ~/ 30, 'mo', '个月'),
+    (elapsed.inDays, 'd', '天'),
+    (elapsed.inHours, 'h', '小时'),
+    (elapsed.inMinutes, 'm', '分钟'),
   ]) {
     if (count > 0) return chinese ? '$count $zh前' : '$count$en ago';
   }
@@ -317,47 +412,82 @@ String configurationUpdateLabel(int? milliseconds, DateTime now, {required bool 
 }
 
 class ConfigurationUpdateTime extends StatefulWidget {
-  const ConfigurationUpdateTime({super.key, required this.milliseconds, this.style, this.showLabel = false});
+  const ConfigurationUpdateTime({
+    super.key,
+    required this.milliseconds,
+    this.style,
+    this.showLabel = false,
+  });
   final int? milliseconds;
   final TextStyle? style;
   final bool showLabel;
-  @override State<ConfigurationUpdateTime> createState() => _ConfigurationUpdateTimeState();
+  @override
+  State<ConfigurationUpdateTime> createState() =>
+      _ConfigurationUpdateTimeState();
 }
 
-class _ConfigurationUpdateTimeState extends State<ConfigurationUpdateTime> with WidgetsBindingObserver {
+class _ConfigurationUpdateTimeState extends State<ConfigurationUpdateTime>
+    with WidgetsBindingObserver {
   Timer? _timer;
   bool _active = false;
-  @override void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); }
-  @override void didChangeDependencies() {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
     super.didChangeDependencies();
-    _active = PageActivityScope.isActiveOf(context) && TickerMode.valuesOf(context).enabled;
+    _active =
+        PageActivityScope.isActiveOf(context) &&
+        TickerMode.valuesOf(context).enabled;
     _schedule();
   }
+
   void _schedule() {
     _timer?.cancel();
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (_active && (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
-      _timer = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+    if (_active &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
+      _timer = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => setState(() {}),
+      );
     }
   }
-  @override void didChangeAppLifecycleState(AppLifecycleState state) {
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
     _schedule();
     if (state == AppLifecycleState.resumed && _active) setState(() {});
   }
-  @override void dispose() {
+
+  @override
+  void dispose() {
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
-  @override Widget build(BuildContext context) {
-    final age = configurationUpdateLabel(widget.milliseconds, DateTime.now(),
-      chinese: Localizations.localeOf(context).languageCode == 'zh');
-    final date = (widget.milliseconds ?? 0) <= 0 ? context.tr('Unknown') : localDate(widget.milliseconds);
+
+  @override
+  Widget build(BuildContext context) {
+    final age = configurationUpdateLabel(
+      widget.milliseconds,
+      DateTime.now(),
+      chinese: Localizations.localeOf(context).languageCode == 'zh',
+    );
+    final date = (widget.milliseconds ?? 0) <= 0
+        ? context.tr('Unknown')
+        : localDate(widget.milliseconds);
     return Tooltip(
       message: '${context.tr('Last updated')}: $date',
-      child: Text(widget.showLabel ? '${context.tr('Last updated')} $age' : age,
-        maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: widget.style ?? AppTextStyle.footnote.of(context).toLighter),
+      child: Text(
+        widget.showLabel ? '${context.tr('Last updated')} $age' : age,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: widget.style ?? AppTextStyle.footnote.of(context).toLighter,
+      ),
     );
   }
 }

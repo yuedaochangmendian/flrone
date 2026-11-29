@@ -47,29 +47,28 @@ WebDavAccountStore _store(
   bool sealFails = false,
   List<String>? sealCalls,
   List<String>? openCalls,
-}) =>
-    WebDavAccountStore(
-      readPreferences: () => prefs,
-      writePreferences: (values) async {
-        writes.add(values);
-        values.forEach((key, value) {
-          if (value == null) {
-            prefs.remove(key);
-          } else {
-            prefs[key] = value;
-          }
-        });
-      },
-      seal: (plaintext) async {
-        sealCalls?.add(plaintext);
-        if (sealFails) throw const WebDavSecretException('the keystore is locked');
-        return _fakeSeal(plaintext);
-      },
-      open: (token) async {
-        openCalls?.add(token);
-        return _fakeOpen(token);
-      },
-    );
+}) => WebDavAccountStore(
+  readPreferences: () => prefs,
+  writePreferences: (values) async {
+    writes.add(values);
+    values.forEach((key, value) {
+      if (value == null) {
+        prefs.remove(key);
+      } else {
+        prefs[key] = value;
+      }
+    });
+  },
+  seal: (plaintext) async {
+    sealCalls?.add(plaintext);
+    if (sealFails) throw const WebDavSecretException('the keystore is locked');
+    return _fakeSeal(plaintext);
+  },
+  open: (token) async {
+    openCalls?.add(token);
+    return _fakeOpen(token);
+  },
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -89,38 +88,50 @@ void main() {
       store = _store(prefs, writes, sealCalls: sealCalls, openCalls: openCalls);
     });
 
-    test('save seals the password; a fresh store reads the account back', () async {
-      final saved = await store.save(_legacy);
-      // The reply is what the form shows: the plaintext account, as `webdav.set` did.
-      expect(saved, _legacy);
-      final stored = prefs[webdavAccountKey] as Map<String, dynamic>;
-      expect(stored['password'], '${_fakeMarker}old-secret');
-      expect(stored['password'], isNot('old-secret'));
+    test(
+      'save seals the password; a fresh store reads the account back',
+      () async {
+        final saved = await store.save(_legacy);
+        // The reply is what the form shows: the plaintext account, as `webdav.set` did.
+        expect(saved, _legacy);
+        final stored = prefs[webdavAccountKey] as Map<String, dynamic>;
+        expect(stored['password'], '${_fakeMarker}old-secret');
+        expect(stored['password'], isNot('old-secret'));
 
-      final cold = _store(Map<String, dynamic>.from(prefs), <Map<String, dynamic>>[]);
-      expect(await cold.read(), _legacy);
-    });
+        final cold = _store(
+          Map<String, dynamic>.from(prefs),
+          <Map<String, dynamic>>[],
+        );
+        expect(await cold.read(), _legacy);
+      },
+    );
 
-    test('a legacy plaintext account reads as-is and nothing is written', () async {
-      prefs[webdavAccountKey] = Map<String, dynamic>.from(_legacy);
-      expect(await store.read(), _legacy);
-      // Migration is lazy: a pure read mutates nothing, so an upgrade keeps
-      // working even when a write would fail.
-      expect(writes, isEmpty);
-      expect(sealCalls, isEmpty);
-      // No envelope, so there is nothing to open either.
-      expect(openCalls, isEmpty);
-      expect(store.lastDiagnostic, isNull);
-    });
+    test(
+      'a legacy plaintext account reads as-is and nothing is written',
+      () async {
+        prefs[webdavAccountKey] = Map<String, dynamic>.from(_legacy);
+        expect(await store.read(), _legacy);
+        // Migration is lazy: a pure read mutates nothing, so an upgrade keeps
+        // working even when a write would fail.
+        expect(writes, isEmpty);
+        expect(sealCalls, isEmpty);
+        // No envelope, so there is nothing to open either.
+        expect(openCalls, isEmpty);
+        expect(store.lastDiagnostic, isNull);
+      },
+    );
 
-    test('the first save after a legacy read migrates it to ciphertext', () async {
-      prefs[webdavAccountKey] = Map<String, dynamic>.from(_legacy);
-      final account = await store.read();
-      await store.save(account);
-      final stored = prefs[webdavAccountKey] as Map<String, dynamic>;
-      expect(stored['password'], '${_fakeMarker}old-secret');
-      expect(await store.read(), _legacy);
-    });
+    test(
+      'the first save after a legacy read migrates it to ciphertext',
+      () async {
+        prefs[webdavAccountKey] = Map<String, dynamic>.from(_legacy);
+        final account = await store.read();
+        await store.save(account);
+        final stored = prefs[webdavAccountKey] as Map<String, dynamic>;
+        expect(stored['password'], '${_fakeMarker}old-secret');
+        expect(await store.read(), _legacy);
+      },
+    );
 
     test('unbind removes the value and a fresh store reads null', () async {
       await store.save(_legacy);
@@ -129,26 +140,34 @@ void main() {
       expect(await store.read(), isNull);
     });
 
-    test('an unbind writes only the key removal, and rebinding writes the account', () async {
-      await store.save(_legacy);
-      writes.clear();
-      await store.save(null);
-      expect(writes.single, <String, dynamic>{webdavAccountKey: null});
-      expect(prefs.containsKey(webdavAccountKey), isFalse);
+    test(
+      'an unbind writes only the key removal, and rebinding writes the account',
+      () async {
+        await store.save(_legacy);
+        writes.clear();
+        await store.save(null);
+        expect(writes.single, <String, dynamic>{webdavAccountKey: null});
+        expect(prefs.containsKey(webdavAccountKey), isFalse);
 
-      writes.clear();
-      await store.save(_legacy);
-      expect(writes.single.keys, <String>{webdavAccountKey});
-      expect(writes.single[webdavAccountKey], isA<Map<String, dynamic>>());
-      expect(await store.read(), _legacy);
-    });
+        writes.clear();
+        await store.save(_legacy);
+        expect(writes.single.keys, <String>{webdavAccountKey});
+        expect(writes.single[webdavAccountKey], isA<Map<String, dynamic>>());
+        expect(await store.read(), _legacy);
+      },
+    );
 
     test('a corrupt or partial value never produces a half-account', () async {
       prefs[webdavAccountKey] = 'not-a-map';
       expect(await store.read(), isNull);
-      prefs[webdavAccountKey] = <String, dynamic>{'uri': 'https://only-uri.test'};
+      prefs[webdavAccountKey] = <String, dynamic>{
+        'uri': 'https://only-uri.test',
+      };
       expect(await store.read(), <String, dynamic>{
-        'uri': 'https://only-uri.test', 'user': '', 'password': '', 'fileName': '',
+        'uri': 'https://only-uri.test',
+        'user': '',
+        'password': '',
+        'fileName': '',
       });
     });
 
@@ -174,16 +193,26 @@ void main() {
       expect(store.lastDiagnostic, isNull);
     });
 
-    test('re-saving an already sealed password does not seal it twice', () async {
-      await store.save(_legacy);
-      final sealedToken = (prefs[webdavAccountKey] as Map<String, dynamic>)['password'];
-      sealCalls.clear();
-      final answered = await store.save({..._legacy, 'password': sealedToken});
-      expect(sealCalls, isEmpty);
-      expect((prefs[webdavAccountKey] as Map<String, dynamic>)['password'], sealedToken);
-      // The reply is the plaintext again, never the envelope.
-      expect(answered!['password'], 'old-secret');
-    });
+    test(
+      're-saving an already sealed password does not seal it twice',
+      () async {
+        await store.save(_legacy);
+        final sealedToken =
+            (prefs[webdavAccountKey] as Map<String, dynamic>)['password'];
+        sealCalls.clear();
+        final answered = await store.save({
+          ..._legacy,
+          'password': sealedToken,
+        });
+        expect(sealCalls, isEmpty);
+        expect(
+          (prefs[webdavAccountKey] as Map<String, dynamic>)['password'],
+          sealedToken,
+        );
+        // The reply is the plaintext again, never the envelope.
+        expect(answered!['password'], 'old-secret');
+      },
+    );
 
     test('an empty password is stored as empty, not sealed', () async {
       await store.save({..._legacy, 'password': ''});
@@ -204,7 +233,8 @@ void main() {
 
   group('platform keystore defaults', () {
     const secure = MethodChannel(secureChannelName);
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
     tearDown(() => messenger.setMockMethodCallHandler(secure, null));
 
@@ -221,21 +251,29 @@ void main() {
         readPreferences: () => prefs,
         writePreferences: (values) async => prefs.addAll(values),
       );
-      await expectLater(store.save(_legacy), throwsA(isA<WebDavSecretException>()));
+      await expectLater(
+        store.save(_legacy),
+        throwsA(isA<WebDavSecretException>()),
+      );
       expect(prefs, isEmpty);
     });
 
     test('a host refusal surfaces its message', () async {
       messenger.setMockMethodCallHandler(secure, (call) async {
-        throw PlatformException(code: 'seal_failed', message: 'KeyStoreException');
+        throw PlatformException(
+          code: 'seal_failed',
+          message: 'KeyStoreException',
+        );
       });
       await expectLater(
         sealWithPlatformKeystore('secret'),
-        throwsA(isA<WebDavSecretException>().having(
-          (error) => error.toString(),
-          'message',
-          contains('KeyStoreException'),
-        )),
+        throwsA(
+          isA<WebDavSecretException>().having(
+            (error) => error.toString(),
+            'message',
+            contains('KeyStoreException'),
+          ),
+        ),
       );
     });
 
@@ -247,17 +285,20 @@ void main() {
       );
     });
 
-    test('open answers null when the host is absent, refuses or says null', () async {
-      expect(await openWithPlatformKeystore('enc:v1:abc'), isNull);
+    test(
+      'open answers null when the host is absent, refuses or says null',
+      () async {
+        expect(await openWithPlatformKeystore('enc:v1:abc'), isNull);
 
-      messenger.setMockMethodCallHandler(secure, (call) async {
-        throw PlatformException(code: 'open_failed');
-      });
-      expect(await openWithPlatformKeystore('enc:v1:abc'), isNull);
+        messenger.setMockMethodCallHandler(secure, (call) async {
+          throw PlatformException(code: 'open_failed');
+        });
+        expect(await openWithPlatformKeystore('enc:v1:abc'), isNull);
 
-      messenger.setMockMethodCallHandler(secure, (call) async => null);
-      expect(await openWithPlatformKeystore('enc:v1:abc'), isNull);
-    });
+        messenger.setMockMethodCallHandler(secure, (call) async => null);
+        expect(await openWithPlatformKeystore('enc:v1:abc'), isNull);
+      },
+    );
 
     test('the default save writes the envelope the host answered', () async {
       final prefs = <String, dynamic>{};
@@ -275,8 +316,10 @@ void main() {
       );
       final answered = await store.save(_legacy);
       expect(answered, _legacy);
-      expect((prefs[webdavAccountKey] as Map<String, dynamic>)['password'],
-          '${_fakeMarker}old-secret');
+      expect(
+        (prefs[webdavAccountKey] as Map<String, dynamic>)['password'],
+        '${_fakeMarker}old-secret',
+      );
       expect(await store.read(), _legacy);
     });
   });
@@ -284,7 +327,8 @@ void main() {
   group('BoxController WebDAV account integration', () {
     const channel = MethodChannel('test.webdav-account');
     const secure = MethodChannel(secureChannelName);
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late StreamController<dynamic> events;
     late BoxController box;
     late Map<String, dynamic> prefs;
@@ -306,7 +350,8 @@ void main() {
         calls.add(call);
         switch (call.method) {
           case 'preferences.set':
-            final values = json(call.arguments)['value'] as Map<String, dynamic>;
+            final values =
+                json(call.arguments)['value'] as Map<String, dynamic>;
             values.forEach((key, value) {
               if (value == null) {
                 prefs.remove(key);
@@ -354,51 +399,68 @@ void main() {
       expect(calls.where((c) => c.method == 'open'), hasLength(1));
     });
 
-    test('webdavSet seals through the secure channel and echoes the plaintext', () async {
-      box.preferences = Map<String, dynamic>.from(prefs);
-      final updated = <String, dynamic>{..._legacy, 'password': 'new-secret'};
-      final result = await box.webdavSet(updated);
-      expect(result, updated);
-      final write = calls.firstWhere((c) => c.method == 'preferences.set');
-      final value = json(write.arguments)['value'] as Map<String, dynamic>;
-      expect((value[webdavAccountKey] as Map<String, dynamic>)['password'],
-          '${_fakeMarker}new-secret');
-      // The controller's map refreshes from the channel reply, and reading it
-      // back opens the envelope.
-      expect(await box.webDavAccount.read(), updated);
-    });
+    test(
+      'webdavSet seals through the secure channel and echoes the plaintext',
+      () async {
+        box.preferences = Map<String, dynamic>.from(prefs);
+        final updated = <String, dynamic>{..._legacy, 'password': 'new-secret'};
+        final result = await box.webdavSet(updated);
+        expect(result, updated);
+        final write = calls.firstWhere((c) => c.method == 'preferences.set');
+        final value = json(write.arguments)['value'] as Map<String, dynamic>;
+        expect(
+          (value[webdavAccountKey] as Map<String, dynamic>)['password'],
+          '${_fakeMarker}new-secret',
+        );
+        // The controller's map refreshes from the channel reply, and reading it
+        // back opens the envelope.
+        expect(await box.webDavAccount.read(), updated);
+      },
+    );
 
-    test('webdavCheck probes the decrypted account and reports a bad envelope', () async {
-      box.preferences = Map<String, dynamic>.from(prefs);
-      expect(await box.webdavCheck(), isTrue);
-      expect(probedAccount, _legacy);
-      expect(calls.where((c) => c.method == 'webdav.check'), isEmpty);
+    test(
+      'webdavCheck probes the decrypted account and reports a bad envelope',
+      () async {
+        box.preferences = Map<String, dynamic>.from(prefs);
+        expect(await box.webdavCheck(), isTrue);
+        expect(probedAccount, _legacy);
+        expect(calls.where((c) => c.method == 'webdav.check'), isEmpty);
 
-      // A document sealed by another device: the probe still runs, with an empty
-      // password, and the reason is surfaced where the user asked to connect.
-      prefs[webdavAccountKey] = <String, dynamic>{
-        ..._legacy,
-        'password': 'enc:v1:from-another-install',
-      };
-      box.preferences = Map<String, dynamic>.from(prefs);
-      final message = box.messages.first;
-      expect(await box.webdavCheck(), isTrue);
-      expect(probedAccount!['password'], '');
-      expect(await message, contains('cannot be decrypted'));
-    });
+        // A document sealed by another device: the probe still runs, with an empty
+        // password, and the reason is surfaced where the user asked to connect.
+        prefs[webdavAccountKey] = <String, dynamic>{
+          ..._legacy,
+          'password': 'enc:v1:from-another-install',
+        };
+        box.preferences = Map<String, dynamic>.from(prefs);
+        final message = box.messages.first;
+        expect(await box.webdavCheck(), isTrue);
+        expect(probedAccount!['password'], '');
+        expect(await message, contains('cannot be decrypted'));
+      },
+    );
 
-    test('a failed seal surfaces from webdavSet and leaves the document alone', () async {
-      box.preferences = Map<String, dynamic>.from(prefs);
-      messenger.setMockMethodCallHandler(secure, (call) async {
-        calls.add(call);
-        throw PlatformException(code: 'seal_failed', message: 'KeyStoreException');
-      });
-      await expectLater(
-        box.webdavSet(<String, dynamic>{..._legacy, 'password': 'new-secret'}),
-        throwsA(isA<WebDavSecretException>()),
-      );
-      expect(calls.where((c) => c.method == 'preferences.set'), isEmpty);
-      expect(box.preferences[webdavAccountKey], prefs[webdavAccountKey]);
-    });
+    test(
+      'a failed seal surfaces from webdavSet and leaves the document alone',
+      () async {
+        box.preferences = Map<String, dynamic>.from(prefs);
+        messenger.setMockMethodCallHandler(secure, (call) async {
+          calls.add(call);
+          throw PlatformException(
+            code: 'seal_failed',
+            message: 'KeyStoreException',
+          );
+        });
+        await expectLater(
+          box.webdavSet(<String, dynamic>{
+            ..._legacy,
+            'password': 'new-secret',
+          }),
+          throwsA(isA<WebDavSecretException>()),
+        );
+        expect(calls.where((c) => c.method == 'preferences.set'), isEmpty);
+        expect(box.preferences[webdavAccountKey], prefs[webdavAccountKey]);
+      },
+    );
   });
 }

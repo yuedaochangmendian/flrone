@@ -102,7 +102,8 @@ class _Host implements KernelHost {
   ];
 
   @override
-  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async => null;
+  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async =>
+      null;
 }
 
 void main() {
@@ -123,9 +124,13 @@ void main() {
         .toList();
     expect(dashboards, isNotEmpty);
     for (final value in dashboards) {
-      expect(value.keys.where((key) => !BoxController.driverOwnedDashboard.contains(key)),
-          isEmpty,
-          reason: 'driver event $value leaked a channel-owned field');
+      expect(
+        value.keys.where(
+          (key) => !BoxController.driverOwnedDashboard.contains(key),
+        ),
+        isEmpty,
+        reason: 'driver event $value leaked a channel-owned field',
+      );
       expect(value['status'], isNotEmpty);
       expect(value['startedAt'], isA<int>());
       // A snapshot with no connection counters must not invent a zero that
@@ -134,53 +139,66 @@ void main() {
     }
   });
 
-  test('a dashboard event from the driver cannot overwrite channel mode/name', () async {
-    const channel = MethodChannel('test.kernel-dashboard-emitter');
-    final events = StreamController<dynamic>.broadcast();
-    final box = BoxController(channel: channel, events: events.stream);
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (_) async => <String, dynamic>{
-      'version': 'test',
-      'coreVersion': 'test',
-      'dashboard': <String, dynamic>{'status': 'Stopped'},
-    });
-    addTearDown(() async {
-      box.dispose();
-      await events.close();
-      messenger.setMockMethodCallHandler(channel, null);
-    });
-    await box.initialize();
+  test(
+    'a dashboard event from the driver cannot overwrite channel mode/name',
+    () async {
+      const channel = MethodChannel('test.kernel-dashboard-emitter');
+      final events = StreamController<dynamic>.broadcast();
+      final box = BoxController(channel: channel, events: events.stream);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => <String, dynamic>{
+          'version': 'test',
+          'coreVersion': 'test',
+          'dashboard': <String, dynamic>{'status': 'Stopped'},
+        },
+      );
+      addTearDown(() async {
+        box.dispose();
+        await events.close();
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      await box.initialize();
 
-    // This is the channel-owned side, as the host's 1 Hz wire delivers it.
-    box.handleEvent(<String, dynamic>{
-      'type': 'dashboard',
-      'value': <String, dynamic>{
-        'status': 'Started',
-        'mode': 'global',
-        'modes': ['rule', 'global', 'direct'],
-        'selectedProfileId': 7,
-        'selectedProfileName': 'Channel profile',
-        'connections': 9,
-      },
-    });
+      // This is the channel-owned side, as the host's 1 Hz wire delivers it.
+      box.handleEvent(<String, dynamic>{
+        'type': 'dashboard',
+        'value': <String, dynamic>{
+          'status': 'Started',
+          'mode': 'global',
+          'modes': ['rule', 'global', 'direct'],
+          'selectedProfileId': 7,
+          'selectedProfileName': 'Channel profile',
+          'connections': 9,
+        },
+      });
 
-    final emitted = <Map<String, dynamic>>[];
-    final service = KernelService(_Host(), sink: emitted.add);
-    addTearDown(service.dispose);
-    service.debugAttach(_Kernel(), _Worker());
-    await service.onSelectionChanged();
-    final value = emitted
-        .where((event) => event['type'] == 'dashboard')
-        .map((event) => event['value'] as Map<String, dynamic>)
-        .last;
+      final emitted = <Map<String, dynamic>>[];
+      final service = KernelService(_Host(), sink: emitted.add);
+      addTearDown(service.dispose);
+      service.debugAttach(_Kernel(), _Worker());
+      await service.onSelectionChanged();
+      final value = emitted
+          .where((event) => event['type'] == 'dashboard')
+          .map((event) => event['value'] as Map<String, dynamic>)
+          .last;
 
-    box.handleEvent(<String, dynamic>{'type': 'dashboard', 'value': value}, fromDriver: true);
+      box.handleEvent(<String, dynamic>{
+        'type': 'dashboard',
+        'value': value,
+      }, fromDriver: true);
 
-    expect(box.dashboard['mode'], 'global');
-    expect(box.dashboard['selectedProfileName'], 'Channel profile');
-    expect(box.dashboard['selectedProfileId'], 7);
-    expect(box.dashboard['status'], value['status']);
-    expect(box.dashboard['connections'], 9,
-        reason: 'no connection counters in the driver event -> keep the channel count');
-  });
+      expect(box.dashboard['mode'], 'global');
+      expect(box.dashboard['selectedProfileName'], 'Channel profile');
+      expect(box.dashboard['selectedProfileId'], 7);
+      expect(box.dashboard['status'], value['status']);
+      expect(
+        box.dashboard['connections'],
+        9,
+        reason: 'no connection counters in the driver event -> keep the channel count',
+      );
+    },
+  );
 }

@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import '../widgets.dart';
 import '../components/form.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// The auto-selector editor: a `type=autoselector` node that keeps probing the nodes of its source
@@ -118,10 +120,12 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
   Future<void> _draftSave() async {
     setState(() => _saving = true);
     try {
-      await ref.read(boxControllerProvider).autoSelectorCreate(
-        ref.read(boxControllerProvider).selectedConfigurationId,
-        name: _info['name']?.toString().trim(),
-      );
+      await ref
+          .read(boxControllerProvider)
+          .autoSelectorCreate(
+            ref.read(boxControllerProvider).selectedConfigurationId,
+            name: _info['name']?.toString().trim(),
+          );
       if (mounted) context.safeNestedPop();
     } catch (error) {
       if (mounted) {
@@ -140,10 +144,7 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
     });
     final box = ref.read(boxControllerProvider);
     try {
-      await box.autoSelectorSave(widget.id, {
-        ..._info,
-        'gids': _gids.toList(),
-      });
+      await box.autoSelectorSave(widget.id, {..._info, 'gids': _gids.toList()});
       if (mounted) context.safeNestedPop();
     } catch (error) {
       if (!mounted) return;
@@ -161,12 +162,17 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
   Widget build(BuildContext context) {
     if (widget.id == 0) {
       return BoxPage(
-      title: 'Auto selector',
-      confirmationAction: IconButtonData(glyph: AppGlyphs.check, tooltip: context.tr('Save'), isLoading: _saving, onPressed: _saving ? null : _draftSave),
-      error: _error,
-      loading: _saving,
-      absorbing: _saving,
-      children: [
+        title: 'Auto selector',
+        confirmationAction: IconButtonData(
+          glyph: AppGlyphs.check,
+          tooltip: context.tr('Save'),
+          isLoading: _saving,
+          onPressed: _saving ? null : _draftSave,
+        ),
+        error: _error,
+        loading: _saving,
+        absorbing: _saving,
+        children: [
           generateSection(
             title: context.tr('Name'),
             items: [
@@ -182,23 +188,33 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
             footer: context.tr('The selector is created only when you save.'),
           ),
         ],
-    );
+      );
     }
     if (_loading) {
       return BoxPage(
-      title: 'Auto selector',
-      confirmationAction: IconButtonData(glyph: AppGlyphs.check, tooltip: context.tr('Save'), isLoading: true, onPressed: null),
-      loading: true,
-      absorbing: true,
-      children: const [],
-    );
+        title: 'Auto selector',
+        confirmationAction: IconButtonData(
+          glyph: AppGlyphs.check,
+          tooltip: context.tr('Save'),
+          isLoading: true,
+          onPressed: null,
+        ),
+        loading: true,
+        absorbing: true,
+        children: const [],
+      );
     }
     final groups = (_info['groups'] as List? ?? const [])
         .map((e) => json(e))
         .toList();
     return BoxPage(
       title: 'Auto selector',
-      confirmationAction: IconButtonData(glyph: AppGlyphs.check, tooltip: context.tr('Save'), isLoading: _saving, onPressed: _saving ? null : _save),
+      confirmationAction: IconButtonData(
+        glyph: AppGlyphs.check,
+        tooltip: context.tr('Save'),
+        isLoading: _saving,
+        onPressed: _saving ? null : _save,
+      ),
       actions: [
         IconButtonData(
           glyph: AppGlyphs.refresh,
@@ -476,14 +492,16 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
     final raw = (_status['last_switch_ms'] as num?)?.toInt() ?? 0;
     final reason = _status['last_switch_reason']?.toString().trim() ?? '';
     if (raw <= 0) return context.tr('No switch yet');
-    final elapsed = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(raw));
+    final elapsed = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(raw),
+    );
     final ago = elapsed.inDays > 0
         ? '${elapsed.inDays}d'
         : elapsed.inHours > 0
-            ? '${elapsed.inHours}h'
-            : elapsed.inMinutes > 0
-                ? '${elapsed.inMinutes}m'
-                : '${elapsed.inSeconds}s';
+        ? '${elapsed.inHours}h'
+        : elapsed.inMinutes > 0
+        ? '${elapsed.inMinutes}m'
+        : '${elapsed.inSeconds}s';
     return reason.isEmpty ? '$ago ago' : '$ago ago · $reason';
   }
 

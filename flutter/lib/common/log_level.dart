@@ -1,6 +1,14 @@
 /// The levels the core accepts for its `logLevel` setting, quietest last. The host maps the
 /// same names onto logcat's filter spec, so one choice means one level for both tails.
-const coreLogLevels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'panic'];
+const coreLogLevels = [
+  'trace',
+  'debug',
+  'info',
+  'warn',
+  'error',
+  'fatal',
+  'panic',
+];
 
 /// A record's level as one of [coreLogLevels], normalised for display and ranking.
 ///

@@ -72,7 +72,10 @@ extension ConfigurationsApi on BoxController {
 
   /// One duty op folded into [act]'s bool semantics: a failure is reported and
   /// answered false, never mistaken for success.
-  Future<bool> _configurationDutyAct(String op, [Json payload = const {}]) async {
+  Future<bool> _configurationDutyAct(
+    String op, [
+    Json payload = const {},
+  ]) async {
     try {
       await configurationPlatform(op, payload);
       // A successful profile/group write invalidates the picker's cached node
@@ -129,11 +132,10 @@ extension ConfigurationsApi on BoxController {
   Future<dynamic> autoSelectorRecheck() =>
       configurationPlatform('autoSelectorRecheck');
 
-  Future<dynamic> autoSelectorSave(dynamic id, Json value) =>
-      relayDocument('autoSelectorSave', <String, dynamic>{
-        'id': _idOf(id),
-        'value': value,
-      });
+  Future<dynamic> autoSelectorSave(dynamic id, Json value) => relayDocument(
+    'autoSelectorSave',
+    <String, dynamic>{'id': _idOf(id), 'value': value},
+  );
 
   Future<dynamic> autoSelectorCreate(dynamic groupId, {String? name}) =>
       relayDocument('autoSelectorCreate', <String, dynamic>{
@@ -159,7 +161,9 @@ extension ConfigurationsApi on BoxController {
   /// The enqueue half of [configurationUpdate] without the snackbar: the host's
   /// refusal is answered to the caller, which is what lets "Update all" collect
   /// per-profile outcomes into one result instead of N transient messages.
-  Future<ConfigurationUpdateResult> configurationUpdateOutcome(dynamic id) async {
+  Future<ConfigurationUpdateResult> configurationUpdateOutcome(
+    dynamic id,
+  ) async {
     try {
       await configurationPlatform('update', {'id': id});
       return const ConfigurationUpdateResult();
@@ -205,8 +209,8 @@ extension ConfigurationsApi on BoxController {
             final link = nodeJson == true
                 ? reply['jsonLink']
                 : (reply['link']?.toString().contains('://') == true
-                    ? reply['link']
-                    : reply['jsonLink']);
+                      ? reply['link']
+                      : reply['jsonLink']);
             if (link is String && link.isNotEmpty) return link;
           }
         } catch (_) {
@@ -222,8 +226,10 @@ extension ConfigurationsApi on BoxController {
       'json': nodeJson,
     });
   }
+
   Future<dynamic> nodeDelete(dynamic id) =>
       _nodeWrite('nodeDelete', {'id': id});
+
   /// The node's canonical stored document. [stripUnsupported] asks the host for
   /// the lossy view (unknown fields removed) that a confirmed strip-save writes;
   /// the default view stays strict.
@@ -232,21 +238,26 @@ extension ConfigurationsApi on BoxController {
         'id': id,
         if (stripUnsupported) 'stripUnsupported': true,
       });
+
   /// Saves one node document. [stripUnsupported] is the editor's explicit,
   /// user-confirmed lossy retry: the host removes the fields this build does not
   /// model before saving. The default save path stays strict.
-  Future<dynamic> nodeUpdate(dynamic id, String name, String content,
-          {bool stripUnsupported = false}) =>
-      _nodeWrite('nodeUpdate', {
-        'id': id,
-        'name': name,
-        'content': content,
-        if (stripUnsupported) 'stripUnsupported': true,
-      });
+  Future<dynamic> nodeUpdate(
+    dynamic id,
+    String name,
+    String content, {
+    bool stripUnsupported = false,
+  }) => _nodeWrite('nodeUpdate', {
+    'id': id,
+    'name': name,
+    'content': content,
+    if (stripUnsupported) 'stripUnsupported': true,
+  });
   Future<dynamic> nodeTuningInfo(dynamic id) =>
       configurationPlatform('nodeTuningInfo', {'id': id});
   Future<dynamic> nodeTuningSave(dynamic id, Json value) =>
       _nodeWrite('nodeTuningSave', {'id': id, 'value': value});
+
   /// The configuration editor's manifest: the group row as its JSON document,
   /// the optimistic-lock revision, the pretty text the details page parses and
   /// the card's stats. Dart-owned now ([ProfileDocumentService.config]) — no
@@ -264,7 +275,11 @@ extension ConfigurationsApi on BoxController {
   /// the `revision.edit` intent bump before the edit, the poller re-plan on a
   /// URL edit, and the catalog push. The UI never splits this into a local
   /// read-then-row-upsert; one relay op carries the exact document op.
-  Future<Json> configurationWrite(dynamic id, String content, dynamic revision) async {
+  Future<Json> configurationWrite(
+    dynamic id,
+    String content,
+    dynamic revision,
+  ) async {
     final reply = await relayDocument('configurationWrite', <String, dynamic>{
       'id': _idOf(id),
       'content': content,
@@ -277,10 +292,11 @@ extension ConfigurationsApi on BoxController {
   /// Clears the group's stored test results in the owner's document; the narrow
   /// Kotlin `sort.reposition` duty runs inside the owner's write path too.
   Future<bool> configurationClearTestResults(dynamic id) async =>
-      _profileDocumentWrite(() => relayDocument(
-        'configurationClearTestResults',
-        <String, dynamic>{'id': _idOf(id)},
-      ));
+      _profileDocumentWrite(
+        () => relayDocument('configurationClearTestResults', <String, dynamic>{
+          'id': _idOf(id),
+        }),
+      );
   Future<bool> configurationDelete(dynamic id) =>
       _configurationDutyAct('delete', {'id': id});
 
@@ -337,10 +353,7 @@ extension ConfigurationsApi on BoxController {
   /// `_buildConfig` even if this write is missed.
   Future<bool> _applySelectionTarget(ProfileSelectionTarget target) async {
     if (!await _mirrorSelection(target)) return false;
-    await recordSelection(
-      profileId: target.profileId,
-      groupId: target.groupId,
-    );
+    await recordSelection(profileId: target.profileId, groupId: target.groupId);
     if (kernel.ffiMode) {
       await kernel.onSelectionChanged();
     } else if (running) {
@@ -353,8 +366,8 @@ extension ConfigurationsApi on BoxController {
   Future<dynamic> configurationImportFile() => call('files.pickProfile');
   Future<dynamic> createNode(dynamic type) =>
       _nodeWrite('createNode', {'type': type});
-  Future<dynamic> nodeCreate(Json value) =>
-      _nodeWrite('nodeCreate', value);
+  Future<dynamic> nodeCreate(Json value) => _nodeWrite('nodeCreate', value);
+
   /// Adds many nodes in one document edit (one MethodChannel call + one file
   /// write); the answer carries `{added, failures}`.
   Future<dynamic> nodeCreateBatch(List<Json> nodes) =>
@@ -364,7 +377,8 @@ extension ConfigurationsApi on BoxController {
   /// S6: `nodeList` PRUNES empty containers, so it is a write and runs in the
   /// owner; the reply keeps the old `{groupId, groupName, nodes}` shape. The
   /// editor reads the full document locally through [configurationConfig].
-  Future<Json> nodeList() async => json(await relayDocument('configurationNodeList'));
+  Future<Json> nodeList() async =>
+      json(await relayDocument('configurationNodeList'));
 
   /// Reorders the node page's list to [ids] (the container group's member order
   /// in the profiles document). S6: the serialized document edit runs in the
@@ -386,11 +400,12 @@ extension ConfigurationsApi on BoxController {
     invalidateGroupNodesCache();
     return result;
   }
+
   Future<bool> configurationReorder(List<dynamic> ids) => _profileDocumentWrite(
-        () => relayDocument('configurationReorder', <String, dynamic>{
-          'ids': [for (final id in ids) _idOf(id)],
-        }),
-      );
+    () => relayDocument('configurationReorder', <String, dynamic>{
+      'ids': [for (final id in ids) _idOf(id)],
+    }),
+  );
 }
 
 /// The global rule table as one consistent snapshot: the rules plus the
@@ -433,12 +448,12 @@ class RouteRulesPatch {
   final List<int> order;
 
   Json toWire() => <String, dynamic>{
-        'baseVersion': baseVersion,
-        'added': added,
-        'updated': updated,
-        'deleted': deleted,
-        'order': order,
-      };
+    'baseVersion': baseVersion,
+    'added': added,
+    'updated': updated,
+    'deleted': deleted,
+    'order': order,
+  };
 }
 
 /// The result of an accepted patch: the new revision and digest, plus counts.
@@ -471,7 +486,10 @@ class RouteRulesPatchResult {
       updated: (answer['updated'] as num?)?.toInt() ?? 0,
       deleted: (answer['deleted'] as num?)?.toInt() ?? 0,
       ids: [
-        for (final id in answer['ids'] is List ? answer['ids'] as List : const <Object?>[])
+        for (final id
+            in answer['ids'] is List
+                ? answer['ids'] as List
+                : const <Object?>[])
           (id as num).toInt(),
       ],
     );
@@ -503,7 +521,8 @@ class RouteRulesStale implements Exception {
   }
 
   @override
-  String toString() => 'RouteRulesStale(version=$currentVersion, etag=$etag): $message';
+  String toString() =>
+      'RouteRulesStale(version=$currentVersion, etag=$etag): $message';
 }
 
 extension RoutesApi on BoxController {
@@ -551,13 +570,17 @@ extension RoutesApi on BoxController {
   /// Applies one incremental edit under a revision guard. A stale base is a
   /// typed [RouteRulesStale] refusal: the caller reloads and reapplies, rather
   /// than merging into a table it has not seen.
-  Future<RouteRulesPatchResult> routeSaveGlobalRulesPatch(RouteRulesPatch patch) async {
+  Future<RouteRulesPatchResult> routeSaveGlobalRulesPatch(
+    RouteRulesPatch patch,
+  ) async {
     final kernel = await _routeKernel();
     try {
-      return RouteRulesPatchResult.fromWire(await kernel.invoke<Object?>(
-        ActionMethod.saveGlobalRulesPatch,
-        data: patch.toWire(),
-      ));
+      return RouteRulesPatchResult.fromWire(
+        await kernel.invoke<Object?>(
+          ActionMethod.saveGlobalRulesPatch,
+          data: patch.toWire(),
+        ),
+      );
     } on KernelProxyException catch (error) {
       final stale = RouteRulesStale.fromError(error);
       if (stale != null) throw stale;
@@ -579,10 +602,15 @@ extension RoutesApi on BoxController {
 // bus-first arm here silently swallowed every write once the FFI driver attached,
 // so the authoritative domain stays channel-only.
 extension SettingsApi on BoxController {
-  Future<dynamic> settingsSet(String key, dynamic value, {bool restart = false}) =>
-      call('settings.set', {
-        'key': key, 'value': value, if (restart) 'restart': true,
-      });
+  Future<dynamic> settingsSet(
+    String key,
+    dynamic value, {
+    bool restart = false,
+  }) => call('settings.set', {
+    'key': key,
+    'value': value,
+    if (restart) 'restart': true,
+  });
 
   Future<dynamic> settingsPatch(Map<String, dynamic> values) =>
       call('settings.patch', {'value': values});
@@ -606,9 +634,8 @@ extension DataApi on BoxController {
     final ui = reply['backupUi'] is Map
         ? json(reply['backupUi'])
         : <String, dynamic>{};
-    Map<String, Object?> doc(String key) => ui[key] is Map
-        ? json(ui[key])
-        : <String, Object>{};
+    Map<String, Object?> doc(String key) =>
+        ui[key] is Map ? json(ui[key]) : <String, Object>{};
 
     return BackupEnvironment(
       databasePath: '${reply['path']}',
@@ -616,9 +643,11 @@ extension DataApi on BoxController {
       deviceId: '${reply['deviceId'] ?? ''}',
       deviceName: '${reply['deviceName'] ?? ''}',
       defaultGroupName: '${reply['defaultGroupName'] ?? 'Default'}',
-      preferences: ui['preferences'] is Map
-          ? json(ui['preferences'])
-          : <String, Object?>{...preferences}..remove('webdavAccount'),
+      preferences:
+          ui['preferences'] is Map
+                ? json(ui['preferences'])
+                : <String, Object?>{...preferences}
+            ..remove('webdavAccount'),
       settingsDocument: doc('settings'),
       qualityDocument: doc('quality'),
       // ADR 0005: profiles/groups are Dart-owned; backups must export the
@@ -698,8 +727,6 @@ extension LogsApi on BoxController {
 
   Future<bool> logcatClear() => act('logs.logcat.clear');
 }
-
-
 
 extension GroupsApi on BoxController {
   Future<bool> groupTest(dynamic tag, {List<int>? profileIds}) {
@@ -806,11 +833,8 @@ extension GroupsApi on BoxController {
       _sessionAct(ActionMethod.speedTestSessionStop);
   Future<bool> groupTestSessionSort(dynamic groupId) =>
       _sessionAct(ActionMethod.speedTestSessionSort, {'groupId': groupId});
-  Future<dynamic> groupTestSessionRemove(List<dynamic> ids) =>
-      _sessionKernel.invoke<Object?>(
-        ActionMethod.speedTestSessionRemove,
-        data: {'ids': ids},
-      );
+  Future<dynamic> groupTestSessionRemove(List<dynamic> ids) => _sessionKernel
+      .invoke<Object?>(ActionMethod.speedTestSessionRemove, data: {'ids': ids});
   Future<bool> groupTestSessionDismiss() =>
       _sessionAct(ActionMethod.speedTestSessionDismiss);
 }
@@ -861,8 +885,10 @@ extension WebdavApi on BoxController {
       final bytes = tolerantBase64Decode(encoded);
       final parts = <String>{
         if (envelope['scope'] != 'profiles') ...{
-          partProfiles, partRoutes, partSettings,
-        }
+          partProfiles,
+          partRoutes,
+          partSettings,
+        },
       };
       // `scope == profiles` still exports profiles (BackupExport.Selection always
       // has profiles = true); mirror that for the index metadata.
@@ -901,7 +927,10 @@ extension WebdavApi on BoxController {
         // reader where available and falls back to the host's SQL handle on a
         // stock device (where an empty preview used to reject every
         // profiles-only restore as "holds no profiles").
-        'profiles': await previewProfileNames(roomSnapshotHost, container.database),
+        'profiles': await previewProfileNames(
+          roomSnapshotHost,
+          container.database,
+        ),
         'thr': base64Encode(bytes),
         'ui': container.flroneUi,
       };
@@ -911,8 +940,6 @@ extension WebdavApi on BoxController {
     }
   }
 }
-
-
 
 extension ConnectionsApi on BoxController {
   /// Starts (`visible`), parks (`visible: false, pause: true`) or closes the core feed.
@@ -986,8 +1013,11 @@ extension GroupCatalogApi on BoxController {
     final cached = groupNodesCache;
     if (cached != null && groupNodesCacheRevision == revision) return cached;
 
-    final nodes =
-        rows(json(await (await _catalogKernel()).invoke<Object?>(ActionMethod.groupNodes))['nodes']);
+    final nodes = rows(
+      json(
+        await (await _catalogKernel()).invoke<Object?>(ActionMethod.groupNodes),
+      )['nodes'],
+    );
     // Only non-empty results are worth caching; an empty catalog keeps trying
     // the bus so a newly written profile set is picked up immediately.
     if (nodes.isNotEmpty) {
@@ -1063,7 +1093,6 @@ extension BridgePerformanceApi on BoxController {
     );
     return reply is bool ? reply : true;
   }
-
 }
 
 /// Go runtime memory accounting on the JSON action bus.
@@ -1159,8 +1188,11 @@ extension ServiceApi on BoxController {
   /// A deliberate restart is not a failed launch, so the next boot guard decision stays clean.
   Future<bool> restartApp() async {
     try {
-      final previous = BootRecord.fromJson(preferences[BootGuard.preferenceKey]);
-      final profileId = previous?.profileId ??
+      final previous = BootRecord.fromJson(
+        preferences[BootGuard.preferenceKey],
+      );
+      final profileId =
+          previous?.profileId ??
           (selectedConfigurationId > 0 ? selectedConfigurationId : null);
       await setPreferences({
         BootGuard.preferenceKey: BootRecord(
@@ -1225,9 +1257,6 @@ extension ServiceApi on BoxController {
     return act('service.stop');
   }
 }
-
-
-
 
 extension DashboardApi on BoxController {
   /// ART / decoded-image trim only. The host handler (FlronePlatformBridge's
@@ -1310,6 +1339,7 @@ extension BackupApi on BoxController {
     return result;
   }
 }
+
 extension MiscApi on BoxController {
   Future<dynamic> updatesCheck() => call('updates.check');
   Future<bool> systemProxySet(bool enabled) =>
@@ -1357,10 +1387,15 @@ extension VpnAuthApi on BoxController {
   Future<List<Json>> vpnStatus({int timeoutMs = 0}) async {
     final raw = await (await _vpnKernel()).invoke<Object?>(
       ActionMethod.vpnStatus,
-      data: timeoutMs > 0 ? {'timeoutMs': timeoutMs} : const <String, dynamic>{},
+      data: timeoutMs > 0
+          ? {'timeoutMs': timeoutMs}
+          : const <String, dynamic>{},
     );
     if (raw is List) {
-      return [for (final item in raw) if (item is Map) json(item)];
+      return [
+        for (final item in raw)
+          if (item is Map) json(item),
+      ];
     }
     return const <Json>[];
   }
@@ -1368,9 +1403,9 @@ extension VpnAuthApi on BoxController {
   /// Installs the Go watcher. The first call posts one status push immediately;
   /// every later endpoint change is pushed as another `vpnStatus` event.
   Future<bool> vpnWatchStatus() async {
-    final reply = json(await (await _vpnKernel()).invoke<Object?>(
-      ActionMethod.vpnWatchStatus,
-    ));
+    final reply = json(
+      await (await _vpnKernel()).invoke<Object?>(ActionMethod.vpnWatchStatus),
+    );
     return reply['watching'] == true;
   }
 
@@ -1463,12 +1498,14 @@ ResourceUpdateReport foldResourceUpdate({
   final rulesAnswer = ruleSets ?? const <String, dynamic>{};
   return ResourceUpdateReport(
     coreRunning: coreRunning,
-    ruleSetsUpdated:
-        coreRunning && ruleSetsFailure == null ? (rulesAnswer['updated'] as num?)?.toInt() ?? 0 : 0,
+    ruleSetsUpdated: coreRunning && ruleSetsFailure == null
+        ? (rulesAnswer['updated'] as num?)?.toInt() ?? 0
+        : 0,
     ruleSetsError: coreRunning && ruleSetsFailure == null
         ? rulesAnswer['error']?.toString() ?? ''
         : '',
-    ruleSetsFailure: ruleSetsFailure == null ? null : BoxController.describe(ruleSetsFailure),
+    ruleSetsFailure: ruleSetsFailure == null
+        ? null
+        : BoxController.describe(ruleSetsFailure),
   );
 }
-

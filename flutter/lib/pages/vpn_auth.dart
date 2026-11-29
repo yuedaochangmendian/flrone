@@ -35,17 +35,25 @@ final vpnAuthHostProvider = Provider<VpnAuthHost>((ref) {
 
 /// The six kinds the core emits, plus an unknown fallback so a new upstream
 /// kind renders a safe acknowledgement instead of crashing the sheet.
-enum VpnChallengeKind { credentials, secret, message, openUrl, form, browser, unknown }
+enum VpnChallengeKind {
+  credentials,
+  secret,
+  message,
+  openUrl,
+  form,
+  browser,
+  unknown,
+}
 
 VpnChallengeKind vpnChallengeKindOf(String kind) => switch (kind) {
-      'credentials' => VpnChallengeKind.credentials,
-      'secret' => VpnChallengeKind.secret,
-      'message' => VpnChallengeKind.message,
-      'open-url' => VpnChallengeKind.openUrl,
-      'form' => VpnChallengeKind.form,
-      'browser' => VpnChallengeKind.browser,
-      _ => VpnChallengeKind.unknown,
-    };
+  'credentials' => VpnChallengeKind.credentials,
+  'secret' => VpnChallengeKind.secret,
+  'message' => VpnChallengeKind.message,
+  'open-url' => VpnChallengeKind.openUrl,
+  'form' => VpnChallengeKind.form,
+  'browser' => VpnChallengeKind.browser,
+  _ => VpnChallengeKind.unknown,
+};
 
 class VpnChoice {
   const VpnChoice({required this.value, required this.label});
@@ -53,9 +61,9 @@ class VpnChoice {
   final String label;
 
   static VpnChoice fromJson(Map<String, dynamic> item) => VpnChoice(
-        value: '${item['value'] ?? ''}',
-        label: '${item['label'] ?? ''}',
-      );
+    value: '${item['value'] ?? ''}',
+    label: '${item['label'] ?? ''}',
+  );
 }
 
 class VpnField {
@@ -82,16 +90,17 @@ class VpnField {
   }
 
   static VpnField fromJson(Map<String, dynamic> item) => VpnField(
-        submissionKey: '${item['submission_key'] ?? ''}',
-        name: '${item['name'] ?? ''}',
-        label: '${item['label'] ?? ''}',
-        kind: '${item['kind'] ?? ''}',
-        value: '${item['value'] ?? ''}',
-        options: [
-          for (final option in item['options'] is List ? item['options'] as List : const [])
-            if (option is Map) VpnChoice.fromJson(json(option)),
-        ],
-      );
+    submissionKey: '${item['submission_key'] ?? ''}',
+    name: '${item['name'] ?? ''}',
+    label: '${item['label'] ?? ''}',
+    kind: '${item['kind'] ?? ''}',
+    value: '${item['value'] ?? ''}',
+    options: [
+      for (final option
+          in item['options'] is List ? item['options'] as List : const [])
+        if (option is Map) VpnChoice.fromJson(json(option)),
+    ],
+  );
 }
 
 class VpnChallenge {
@@ -126,21 +135,22 @@ class VpnChallenge {
   int remainingAt(int nowSeconds) => deadline > 0 ? deadline - nowSeconds : 0;
 
   static VpnChallenge fromJson(Map<String, dynamic> item) => VpnChallenge(
-        endpointTag: '${item['endpoint_tag'] ?? ''}',
-        id: '${item['id'] ?? ''}',
-        kind: '${item['kind'] ?? ''}',
-        username: '${item['username'] ?? ''}',
-        message: '${item['message'] ?? ''}',
-        banner: '${item['banner'] ?? ''}',
-        error: '${item['error'] ?? ''}',
-        url: '${item['url'] ?? ''}',
-        echo: item['echo'] == true,
-        deadline: (item['deadline'] as num?)?.toInt() ?? 0,
-        fields: [
-          for (final field in item['fields'] is List ? item['fields'] as List : const [])
-            if (field is Map) VpnField.fromJson(json(field)),
-        ],
-      );
+    endpointTag: '${item['endpoint_tag'] ?? ''}',
+    id: '${item['id'] ?? ''}',
+    kind: '${item['kind'] ?? ''}',
+    username: '${item['username'] ?? ''}',
+    message: '${item['message'] ?? ''}',
+    banner: '${item['banner'] ?? ''}',
+    error: '${item['error'] ?? ''}',
+    url: '${item['url'] ?? ''}',
+    echo: item['echo'] == true,
+    deadline: (item['deadline'] as num?)?.toInt() ?? 0,
+    fields: [
+      for (final field
+          in item['fields'] is List ? item['fields'] as List : const [])
+        if (field is Map) VpnField.fromJson(json(field)),
+    ],
+  );
 }
 
 class VpnEndpointStatus {
@@ -173,8 +183,8 @@ class VpnEndpointStatus {
 }
 
 List<VpnEndpointStatus> parseVpnStatuses(List<Json> statuses) => [
-      for (final item in statuses) VpnEndpointStatus.fromJson(item),
-    ];
+  for (final item in statuses) VpnEndpointStatus.fromJson(item),
+];
 
 /// The first endpoint parked on a human, or null. The coordinator and the
 /// dashboard hint both use this so they cannot disagree about what "needs
@@ -190,13 +200,16 @@ VpnChallenge? pendingVpnChallenge(List<Json> statuses) {
 /// form_values (keyed by submission_key) for OpenConnect; anything else is
 /// dropped at the Go boundary, so building only these keys is both correct and
 /// the simplest way to keep secrets out of logs and persistence.
-Json credentialsAnswer(String username, String password) =>
-    <String, dynamic>{'username': username, 'password': password};
+Json credentialsAnswer(String username, String password) => <String, dynamic>{
+  'username': username,
+  'password': password,
+};
 
 Json secretAnswer(String secret) => <String, dynamic>{'secret': secret};
 
-Json formAnswer(Map<String, String> values) =>
-    <String, dynamic>{'form_values': Map<String, String>.from(values)};
+Json formAnswer(Map<String, String> values) => <String, dynamic>{
+  'form_values': Map<String, String>.from(values),
+};
 
 const Json vpnAckAnswer = <String, dynamic>{};
 
@@ -219,7 +232,8 @@ class VpnChallengeDialog extends StatefulWidget {
   final void Function(String url)? onOpenUrl;
   final int Function()? _now;
 
-  int get nowSeconds => (_now ?? () => DateTime.now().millisecondsSinceEpoch ~/ 1000)();
+  int get nowSeconds =>
+      (_now ?? () => DateTime.now().millisecondsSinceEpoch ~/ 1000)();
 
   @override
   State<VpnChallengeDialog> createState() => _VpnChallengeDialogState();
@@ -278,14 +292,14 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
   }
 
   String _kindTitle(VpnChallengeKind kind) => switch (kind) {
-        VpnChallengeKind.credentials => 'Credentials',
-        VpnChallengeKind.secret => 'Verification code',
-        VpnChallengeKind.message => 'Message',
-        VpnChallengeKind.openUrl => 'Open link',
-        VpnChallengeKind.form => 'Sign in',
-        VpnChallengeKind.browser => 'Browser sign-in',
-        VpnChallengeKind.unknown => 'Sign in',
-      };
+    VpnChallengeKind.credentials => 'Credentials',
+    VpnChallengeKind.secret => 'Verification code',
+    VpnChallengeKind.message => 'Message',
+    VpnChallengeKind.openUrl => 'Open link',
+    VpnChallengeKind.form => 'Sign in',
+    VpnChallengeKind.browser => 'Browser sign-in',
+    VpnChallengeKind.unknown => 'Sign in',
+  };
 
   Future<void> _submit(Json answer) async {
     if (_busy || _expired) return;
@@ -318,7 +332,9 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
     final picked = await showOptionSheet<String>(
       context: context,
       title: field.displayLabel,
-      options: [for (final choice in field.options) (choice.value, choice.label)],
+      options: [
+        for (final choice in field.options) (choice.value, choice.label),
+      ],
       selected: _formValues[index],
     );
     if (picked == null || !mounted) return;
@@ -333,66 +349,90 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
     required TextEditingController controller,
     bool masked = false,
     String? hint,
-  }) =>
-      FormRow(
-        title: label,
-        trailing: masked
-            ? FormRowSecretTextField(controller: controller, hintText: hint)
-            : FormRowTextField(controller: controller, hintText: hint),
-      );
+  }) => FormRow(
+    title: label,
+    trailing: masked
+        ? FormRowSecretTextField(controller: controller, hintText: hint)
+        : FormRowTextField(controller: controller, hintText: hint),
+  );
 
   List<Widget> _fields() {
     final challenge = widget.challenge;
     final body = <Widget>[];
     final banner = challenge.banner;
     if (banner.isNotEmpty) {
-      body.add(Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(banner, style: context.listCaptionStyle),
-      ));
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(banner, style: context.listCaptionStyle),
+        ),
+      );
     }
     if (challenge.hasError) {
-      body.add(Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(challenge.error,
-            style: context.listCaptionStyle.copyWith(color: context.colorScheme.error)),
-      ));
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            challenge.error,
+            style: context.listCaptionStyle.copyWith(
+              color: context.colorScheme.error,
+            ),
+          ),
+        ),
+      );
     }
     if (_error != null) {
-      body.add(Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(_error!,
-            style: context.listCaptionStyle.copyWith(color: context.colorScheme.error)),
-      ));
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            _error!,
+            style: context.listCaptionStyle.copyWith(
+              color: context.colorScheme.error,
+            ),
+          ),
+        ),
+      );
     }
     final message = challenge.message;
     if (message.isNotEmpty) {
-      body.add(Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(message),
-      ));
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(message),
+        ),
+      );
     }
     switch (challenge.type) {
       case VpnChallengeKind.credentials:
-        body.add(_textRow(
+        body.add(
+          _textRow(
             label: context.tr('Username'),
             controller: _username,
-            hint: context.tr('Username')));
+            hint: context.tr('Username'),
+          ),
+        );
         // A password field is always masked, regardless of the challenge's
         // echo flag — echo only governs the single-field `secret` kind.
-        body.add(_textRow(
+        body.add(
+          _textRow(
             label: context.tr('Password'),
             controller: _password,
             masked: true,
-            hint: context.tr('Password')));
+            hint: context.tr('Password'),
+          ),
+        );
       case VpnChallengeKind.secret:
-        body.add(_textRow(
+        body.add(
+          _textRow(
             label: context.tr('Verification code'),
             // echo=false means the answer is a secret: mask it. echo=true is a
             // visible one-time code the user must read back, so leave it open.
             controller: _secret,
             masked: !challenge.echo,
-            hint: context.tr('Verification code')));
+            hint: context.tr('Verification code'),
+          ),
+        );
       case VpnChallengeKind.form:
         for (var i = 0; i < challenge.fields.length; i++) {
           final field = challenge.fields[i];
@@ -402,46 +442,65 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
             continue;
           }
           if (field.kind == 'select' && field.options.isNotEmpty) {
-            body.add(FormRow(
-              title: field.displayLabel,
-              trailing: Text(_formValues[i]),
-              onPressed: () => _pick(i, field),
-            ));
+            body.add(
+              FormRow(
+                title: field.displayLabel,
+                trailing: Text(_formValues[i]),
+                onPressed: () => _pick(i, field),
+              ),
+            );
           } else {
-            body.add(_textRow(
+            body.add(
+              _textRow(
                 label: field.displayLabel,
                 controller: _formControllers[i],
                 masked: field.masked,
-                hint: field.displayLabel));
+                hint: field.displayLabel,
+              ),
+            );
           }
         }
       case VpnChallengeKind.openUrl:
       case VpnChallengeKind.browser:
-        body.add(Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(challenge.url.isNotEmpty
-              ? challenge.url
-              : context.tr('No link was provided')),
-        ));
-        body.add(Text(context.tr('Complete the sign-in in the browser, then return here.'),
-            style: context.listCaptionStyle));
+        body.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              challenge.url.isNotEmpty
+                  ? challenge.url
+                  : context.tr('No link was provided'),
+            ),
+          ),
+        );
+        body.add(
+          Text(
+            context.tr(
+              'Complete the sign-in in the browser, then return here.',
+            ),
+            style: context.listCaptionStyle,
+          ),
+        );
       case VpnChallengeKind.message:
       case VpnChallengeKind.unknown:
         break;
     }
     if (challenge.deadline > 0) {
       final remaining = challenge.remainingAt(widget.nowSeconds);
-      body.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          _expired
-              ? context.tr('This sign-in request has expired.')
-              : context.tr('Expires in {seconds} s').replaceAll('{seconds}', '$remaining'),
-          style: context.listCaptionStyle.copyWith(
-            color: _expired ? context.colorScheme.error : null,
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            _expired
+                ? context.tr('This sign-in request has expired.')
+                : context
+                      .tr('Expires in {seconds} s')
+                      .replaceAll('{seconds}', '$remaining'),
+            style: context.listCaptionStyle.copyWith(
+              color: _expired ? context.colorScheme.error : null,
+            ),
           ),
         ),
-      ));
+      );
     }
     return body;
   }
@@ -462,8 +521,8 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
           // keeps both in one place and avoids a stale value after typing.
           values[field.submissionKey] =
               field.kind == 'select' || field.kind == 'hidden'
-                  ? _formValues[i]
-                  : _formControllers[i].text;
+              ? _formValues[i]
+              : _formControllers[i].text;
         }
         return formAnswer(values);
       default:
@@ -488,29 +547,30 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
         unawaited(_cancel());
       },
       child: AlertDialog(
-      title: '${challenge.endpointTag} · ${context.tr(_kindTitle(challenge.type))}',
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _fields(),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : _cancel,
-          child: Text(context.tr('Cancel')),
-        ),
-        if (_hasUrl && widget.onOpenUrl != null)
-          TextButton(
-            onPressed: () => widget.onOpenUrl!(challenge.url),
-            child: Text(context.tr('Open link')),
+        title:
+            '${challenge.endpointTag} · ${context.tr(_kindTitle(challenge.type))}',
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _fields(),
           ),
-        FilledButton(
-          onPressed: canSubmit ? () => _submit(_answer()) : null,
-          child: Text(context.tr(_expired ? 'Expired' : 'Submit')),
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : _cancel,
+            child: Text(context.tr('Cancel')),
+          ),
+          if (_hasUrl && widget.onOpenUrl != null)
+            TextButton(
+              onPressed: () => widget.onOpenUrl!(challenge.url),
+              child: Text(context.tr('Open link')),
+            ),
+          FilledButton(
+            onPressed: canSubmit ? () => _submit(_answer()) : null,
+            child: Text(context.tr(_expired ? 'Expired' : 'Submit')),
+          ),
+        ],
       ),
     );
   }
@@ -549,10 +609,7 @@ Future<void> showVpnChallengeDialog(
 /// wins (an OTP supersedes the challenge it replaced). [present] is injected
 /// so the queue semantics are unit-testable without Flutter navigation.
 class VpnAuthCoordinator {
-  VpnAuthCoordinator({
-    required this.present,
-    int Function()? now,
-  }) : _now = now;
+  VpnAuthCoordinator({required this.present, int Function()? now}) : _now = now;
 
   final Future<void> Function(VpnChallenge challenge) present;
   final int Function()? _now;
@@ -561,7 +618,8 @@ class VpnAuthCoordinator {
   VpnChallenge? _pending;
   String? _handledId;
 
-  int get _nowSeconds => (_now ?? () => DateTime.now().millisecondsSinceEpoch ~/ 1000)();
+  int get _nowSeconds =>
+      (_now ?? () => DateTime.now().millisecondsSinceEpoch ~/ 1000)();
 
   /// Starts listening. Idempotent: a second start cannot double-subscribe.
   void start(Stream<List<Json>> statuses) {

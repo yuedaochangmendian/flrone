@@ -60,7 +60,8 @@ class ProbeFreshness {
   /// caller to retry once.
   bool failure(int? routeVersion, {bool timeout = false}) {
     if (timeout) return true;
-    final repeated = _failed &&
+    final repeated =
+        _failed &&
         (_failedVersion == null ||
             routeVersion == null ||
             routeVersion == _failedVersion);
@@ -110,6 +111,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   RoutedIpProbe? _probe;
   Timer? _qualityExpiry, _cooldown, _settle;
   Timer? _routeSync;
+
   /// S7: the version a probe started under and the unconfirmed-failure state it carries.
   final _freshness = ProbeFreshness();
   Timer? _failureRetry;
@@ -350,7 +352,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         switch (cache.read(key)) {
           case EgressHit(:final answer):
             remembered = answer;
-          case EgressFailed(:final message, :final retryAfter) when _error == null:
+          case EgressFailed(:final message, :final retryAfter)
+              when _error == null:
             // A previous State confirmed this failure under the same route. Paint it here
             // and keep the remainder of its cooldown; the due probe waits it out, exactly as
             // the cooldown set by a live failure holds its own retry back.
@@ -536,7 +539,10 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         // the new selection, so the first ordinary failure is held back and retried once after
         // a second; only a second failure under the same version is painted. A timeout that
         // spent its whole budget is already a measured answer and is painted at once.
-        if (!_freshness.failure(currentVersion, timeout: _probeTimedOut(error))) {
+        if (!_freshness.failure(
+          currentVersion,
+          timeout: _probeTimedOut(error),
+        )) {
           _failureRetry?.cancel();
           _failureRetry = Timer(const Duration(seconds: 1), () {
             _failureRetry = null;
@@ -591,7 +597,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
 
   Future<void> _toggle() async {
     final box = ref.read(boxControllerProvider);
-    if (!box.running && box.selectedConfiguration == null && _tapIntent != true) {
+    if (!box.running &&
+        box.selectedConfiguration == null &&
+        _tapIntent != true) {
       await openForm(context, const AddConfigurationPage());
       return;
     }
@@ -602,7 +610,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // The old `_busy`/`transitioning` lock made the button look alive but
     // swallow every tap for seconds.
     final seq = ++_toggleSeq;
-    final current = _tapIntent ??
+    final current =
+        _tapIntent ??
         (box.running ||
             (box.transitioning && box.dashboard['status'] == 'Starting'));
     final wantRun = !current;
@@ -652,8 +661,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final selectedConfiguration = ref.watch(selectedProfileProvider);
     // FlClash flips `isStart` on the tap frame; the tap intent rides over the
     // box state until the two converge (a failed op drops it in _toggle).
-    final boxRun =
-        running || (transitioning && dashboard.status == 'Starting');
+    final boxRun = running || (transitioning && dashboard.status == 'Starting');
     if (_tapIntent == boxRun) _tapIntent = null;
     final runTarget = _tapIntent ?? boxRun;
     final status = transitioning
@@ -1017,7 +1025,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                             .kernel
                                             .uptime
                                       : null,
-                                  startedAt: running ? dashboard.startedAt : null,
+                                  startedAt: running
+                                      ? dashboard.startedAt
+                                      : null,
                                 ),
                               ),
                             ),
@@ -1069,7 +1079,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                 child: StartToggle(
                                   key: const ValueKey('toggle'),
                                   size: 88,
-                                  enabled: running || selectedConfiguration != null,
+                                  enabled:
+                                      running || selectedConfiguration != null,
                                   running: runTarget,
                                   suspended: false,
                                   onTap: _toggle,
@@ -1424,55 +1435,55 @@ class EgressDetails extends StatelessWidget {
   Widget _page(BuildContext context) {
     final info = read?.call() ?? this.info;
     return BoxPage(
-    title: 'Outbound IP',
-    actions: [
-      IconButtonData(
-        glyph: AppGlyphs.copy,
-        tooltip: context.tr('Copy'),
-        onPressed: () =>
-            Clipboard.setData(ClipboardData(text: info['ip'] as String)),
-      ),
-    ],
-    children: [
-      DetailRows({
-        'IP': info['ip'], 'Country': info['countryName'] ?? info['country'],
-        if (info['city'] != null) 'City': info['city'],
-        if (info['region'] != null) 'Region': info['region'],
-        'Organization': info['organization'],
-        if (info['isp'] != null) 'ISP': info['isp'],
-        'ASN': info['asn'],
-        'Type': context.tr(info['type'] as String? ?? 'Unknown type'),
-        if (info['quality'] != null)
-          'Quality': context.tr(info['quality'] as String),
-        // One row, not two: show the source that actually answered (the quality lookup
-        // when it ran, otherwise the egress probe), never both side by side.
-        'IP source': info['source'] ?? info['ipSource'],
-        'Last checked': localDate(_latestCheckTimestamp(info)),
-      }),
-      if (info['qualityError'] != null)
-        generateSection(
-          title: context.tr('IP quality unavailable'),
-          items: [
-            for (final failure in rows(info['qualityFailures']))
-              ListItem(
-                title: Text(failure['source'].toString()),
-                trailing: Text(
-                  context.tr(
-                    {
-                          'noType': 'No type data',
-                          'timeout': 'Timeout',
-                          'rateLimited': 'Rate limited',
-                          'failed': 'Unavailable',
-                          'ipMismatch': 'IP mismatch',
-                        }[failure['status']] ??
-                        'Unavailable',
-                  ),
-                  style: context.listValueStyle,
-                ),
-              ),
-          ],
+      title: 'Outbound IP',
+      actions: [
+        IconButtonData(
+          glyph: AppGlyphs.copy,
+          tooltip: context.tr('Copy'),
+          onPressed: () =>
+              Clipboard.setData(ClipboardData(text: info['ip'] as String)),
         ),
-    ],
+      ],
+      children: [
+        DetailRows({
+          'IP': info['ip'], 'Country': info['countryName'] ?? info['country'],
+          if (info['city'] != null) 'City': info['city'],
+          if (info['region'] != null) 'Region': info['region'],
+          'Organization': info['organization'],
+          if (info['isp'] != null) 'ISP': info['isp'],
+          'ASN': info['asn'],
+          'Type': context.tr(info['type'] as String? ?? 'Unknown type'),
+          if (info['quality'] != null)
+            'Quality': context.tr(info['quality'] as String),
+          // One row, not two: show the source that actually answered (the quality lookup
+          // when it ran, otherwise the egress probe), never both side by side.
+          'IP source': info['source'] ?? info['ipSource'],
+          'Last checked': localDate(_latestCheckTimestamp(info)),
+        }),
+        if (info['qualityError'] != null)
+          generateSection(
+            title: context.tr('IP quality unavailable'),
+            items: [
+              for (final failure in rows(info['qualityFailures']))
+                ListItem(
+                  title: Text(failure['source'].toString()),
+                  trailing: Text(
+                    context.tr(
+                      {
+                            'noType': 'No type data',
+                            'timeout': 'Timeout',
+                            'rateLimited': 'Rate limited',
+                            'failed': 'Unavailable',
+                            'ipMismatch': 'IP mismatch',
+                          }[failure['status']] ??
+                          'Unavailable',
+                    ),
+                    style: context.listValueStyle,
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

@@ -62,8 +62,9 @@ typedef ProfileSubscriptionReschedule = Future<void> Function();
 
 /// Reads `global_route_rules.json`'s rows, or null when the document is
 /// missing/unreadable. Injected by tests; the default reads the file.
-typedef ProfileRouteRulesReader =
-    Future<List<Map<String, Object?>>?> Function(String documentsDir);
+typedef ProfileRouteRulesReader = Future<List<Map<String, Object?>>?> Function(
+  String documentsDir,
+);
 
 /// The localized default group name (`data.path`'s `defaultGroupName`).
 typedef ProfileDefaultGroupNameReader = Future<String> Function();
@@ -120,14 +121,15 @@ class ProfileSelectionState {
 /// `profiles.json`, so readers never see a half-written selection.
 class ProfileSelectionDocument {
   ProfileSelectionDocument(this.documentsDir, {ConfigurationStoreFs? fs})
-      : _fs = fs ?? const IoConfigurationStoreFs();
+    : _fs = fs ?? const IoConfigurationStoreFs();
 
   final String documentsDir;
   final ConfigurationStoreFs _fs;
 
   /// `<filesDir>/documents/profile_selection.json` — the same directory
   /// [ConfigurationStoreSource.store] resolves for `profiles.json`.
-  String get path => '$documentsDir${Platform.pathSeparator}'
+  String get path =>
+      '$documentsDir${Platform.pathSeparator}'
       '$profileSelectionFileName';
 
   /// Reads the current selection document, or null when it is absent or
@@ -220,8 +222,7 @@ class SelectionDocumentPublisher {
     void Function(Object error)? onError,
   }) async {
     await hydrate();
-    if (profileId <= 0 ||
-        (profileId == _profileId && groupId == _groupId)) {
+    if (profileId <= 0 || (profileId == _profileId && groupId == _groupId)) {
       return false;
     }
     _profileId = profileId;
@@ -253,7 +254,10 @@ class SelectionDocumentPublisher {
 /// the host only mirrors the answer into settings and the selection document
 /// (Dart's projection) is written before the next build.
 class ProfileSelectionTarget {
-  const ProfileSelectionTarget({required this.profileId, required this.groupId});
+  const ProfileSelectionTarget({
+    required this.profileId,
+    required this.groupId,
+  });
 
   final int profileId;
   final int groupId;
@@ -269,8 +273,9 @@ class ProfileDocumentService {
     required this.rescheduleSubscriptions,
     ProfileRouteRulesReader? readRouteRules,
     ProfileDefaultGroupNameReader? readDefaultGroupName,
-  })  : _readRouteRules = readRouteRules ?? _readRouteRulesFromDisk,
-        _readDefaultGroupName = readDefaultGroupName ?? _defaultGroupNameFallback;
+  }) : _readRouteRules = readRouteRules ?? _readRouteRulesFromDisk,
+       _readDefaultGroupName =
+           readDefaultGroupName ?? _defaultGroupNameFallback;
 
   final ConfigurationStoreSource storeSource;
   final ProfileDocumentRefresh refreshCatalog;
@@ -335,7 +340,9 @@ class ProfileDocumentService {
   Future<void> clearTestResults(int groupId) async {
     final store = await storeSource.store();
     final document = await store.document;
-    final hasMembers = document.profiles.any((profile) => profile.gid == groupId);
+    final hasMembers = document.profiles.any(
+      (profile) => profile.gid == groupId,
+    );
     if (hasMembers) {
       // The document edit is the whole write; `clearedTestResults()` mirrors
       // ProxyEntity.clearTestResults (traffic and outbound data survive).
@@ -583,7 +590,9 @@ class ProfileDocumentService {
   /// The member a profile-id selection names (the speed panel's ranking rows pass
   /// member ids, while a profile card passes a group id). Resolves the member's
   /// own group; null when the row vanished.
-  Future<ProfileSelectionTarget?> selectionTargetForProfile(int profileId) async {
+  Future<ProfileSelectionTarget?> selectionTargetForProfile(
+    int profileId,
+  ) async {
     if (profileId <= 0) return null;
     final store = await storeSource.store();
     final document = await store.document;
@@ -772,7 +781,8 @@ class ProfileDocumentService {
         next = next.copyWith(name: name);
       }
       if (parsed.containsKey('url')) {
-        final url = (parsed['url'] is String ? parsed['url'] as String : '').trim();
+        final url = (parsed['url'] is String ? parsed['url'] as String : '')
+            .trim();
         if (url != next.url) {
           // dialog_edit_group.cpp accept: what the old URL's server said no
           // longer applies.
@@ -786,7 +796,9 @@ class ProfileDocumentService {
         }
       }
       if (parsed.containsKey('autoUpdate')) {
-        next = next.copyWith(skipAutoUpdate: !_optBoolean(parsed['autoUpdate']));
+        next = next.copyWith(
+          skipAutoUpdate: !_optBoolean(parsed['autoUpdate']),
+        );
       }
       if (parsed.containsKey('updateIntervalMinutes')) {
         final minutes = _asInt(parsed['updateIntervalMinutes']);
@@ -852,13 +864,13 @@ class ProfileDocumentService {
   /// [config] handed to the editor always compares equal here; only a real edit
   /// trips the check.
   static List<Object?> _expectedNodes(List<NodeRow> members) => <Object?>[
-        for (final node in members)
-          <String, Object?>{
-            'tag': _nodeName(node),
-            'type': _nodeType(node),
-            'delay': node.latency,
-          },
-      ];
+    for (final node in members)
+      <String, Object?>{
+        'tag': _nodeName(node),
+        'type': _nodeType(node),
+        'delay': node.latency,
+      },
+  ];
 
   /// Parses the editor's manifest text. `JSONObject(content)` used to throw on
   /// anything that is not one JSON object; the refusals carry their own text.
@@ -927,14 +939,10 @@ class ProfileDocumentService {
     if (value == null) return 'null';
     if (value is Map) {
       final keys = <String>[for (final key in value.keys) '$key']..sort();
-      return '{${[
-        for (final key in keys) '${jsonEncode(key)}:${_canonicalJson(value[key])}',
-      ].join(',')}}';
+      return '{${[for (final key in keys) '${jsonEncode(key)}:${_canonicalJson(value[key])}'].join(',')}}';
     }
     if (value is List) {
-      return '[${[
-        for (final item in value) _canonicalJson(item),
-      ].join(',')}]';
+      return '[${[for (final item in value) _canonicalJson(item)].join(',')}]';
     }
     if (value is bool) return value ? 'true' : 'false';
     if (value is num) {
@@ -950,14 +958,10 @@ class ProfileDocumentService {
   static String _compactJson(Object? value) {
     if (value is Map) {
       final keys = <String>[for (final key in value.keys) '$key']..sort();
-      return '{${[
-        for (final key in keys) '${jsonEncode(key)}:${_compactJson(value[key])}',
-      ].join(',')}}';
+      return '{${[for (final key in keys) '${jsonEncode(key)}:${_compactJson(value[key])}'].join(',')}}';
     }
     if (value is List) {
-      return '[${[
-        for (final item in value) _compactJson(item),
-      ].join(',')}]';
+      return '[${[for (final item in value) _compactJson(item)].join(',')}]';
     }
     return jsonEncode(value);
   }
@@ -986,7 +990,8 @@ class ProfileDocumentService {
     ProfilesDocument document,
   ) async {
     final rows =
-        await _readRouteRules(_documentsDir(store.path)) ?? const <Map<String, Object?>>[];
+        await _readRouteRules(_documentsDir(store.path)) ??
+        const <Map<String, Object?>>[];
     if (rows.isEmpty) return 0;
     final ids = <int>{for (final profile in document.profiles) profile.id};
     var count = 0;
@@ -1056,10 +1061,7 @@ class ProfileDocumentService {
 
   /// `ProxyGroup.isSingleNodeGroup()`: the flagged document row, or a row that
   /// predates the flag and still carries a blank/default name.
-  static bool _isSingleNodeGroup(
-    ConfigurationRow group,
-    String defaultName,
-  ) {
+  static bool _isSingleNodeGroup(ConfigurationRow group, String defaultName) {
     if (group.isSubscription) return false;
     return group.single ||
         group.name.trim().isEmpty ||
@@ -1069,11 +1071,10 @@ class ProfileDocumentService {
   static List<ConfigurationRow> _containers(
     List<ConfigurationRow> groups,
     String defaultName,
-  ) =>
-      <ConfigurationRow>[
-        for (final group in _tabOrder(groups))
-          if (_isSingleNodeGroup(group, defaultName)) group,
-      ];
+  ) => <ConfigurationRow>[
+    for (final group in _tabOrder(groups))
+      if (_isSingleNodeGroup(group, defaultName)) group,
+  ];
 
   /// `DartProfileStore.groups()` order: display order, document order on ties.
   static List<ConfigurationRow> _tabOrder(List<ConfigurationRow> groups) {
@@ -1172,8 +1173,7 @@ class ProfileDocumentService {
     if (subtype == 'fullconfig') return 'Custom Config';
     if (subtype == 'outbound') {
       final config = document?['config'];
-      final configDocument =
-          config is String ? _decodeObject(config) : null;
+      final configDocument = config is String ? _decodeObject(config) : null;
       final customType = configDocument?['type'];
       final label = customType is String && customType.isNotEmpty
           ? '${customType[0].toUpperCase()}${customType.substring(1)}'

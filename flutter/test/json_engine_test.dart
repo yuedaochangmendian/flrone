@@ -26,7 +26,9 @@ JsonParseResult parse(String text) => JsonTree.parse(text);
 void main() {
   group('JsonTree', () {
     test('parses scalars with spans', () {
-      final result = parse(' { "a" : true , "n": -1.5e2, "s": "x\\u0041", "nil": null } ');
+      final result = parse(
+        ' { "a" : true , "n": -1.5e2, "s": "x\\u0041", "nil": null } ',
+      );
       expect(result.ok, isTrue);
       final root = result.root!;
       expect(root.type, JsonType.object_);
@@ -68,7 +70,10 @@ void main() {
       expect(unterminated.errorSpan.offset, 6);
 
       final trailing = parse('{} extra');
-      expect(trailing.error, 'Unexpected content after the end of the document');
+      expect(
+        trailing.error,
+        'Unexpected content after the end of the document',
+      );
     });
 
     test('depth limit', () {
@@ -88,7 +93,9 @@ void main() {
     });
 
     test('toPlain mirrors the source order', () {
-      final plain = JsonTree.toPlain(parse('{"b": [true, null], "a": 2.5}').root!);
+      final plain = JsonTree.toPlain(
+        parse('{"b": [true, null], "a": 2.5}').root!,
+      );
       final map = plain as Map<String, Object?>;
       expect(map.keys.toList(), ['b', 'a']);
       expect((map['b'] as List<Object?>)[0], isTrue);
@@ -199,7 +206,9 @@ void main() {
 
   group('SchemaValidator (real schema)', () {
     SchemaValidator outboundValidator(JsonRelaxations relaxations) {
-      final validator = SchemaStore.validator(schema(), [SchemaStore.outbound])!;
+      final validator = SchemaStore.validator(schema(), [
+        SchemaStore.outbound,
+      ])!;
       relaxations.applyTo(validator);
       return validator;
     }
@@ -212,47 +221,74 @@ void main() {
 
     test('a valid shadowsocks outbound passes', () {
       final validator = outboundValidator(const JsonRelaxations());
-      final issues = validator.validate(parseValue('''
+      final issues = validator.validate(
+        parseValue('''
         {"type": "shadowsocks", "tag": "ss", "server": "example.com",
          "server_port": 8388, "method": "aes-128-gcm", "password": "pw"}
-      '''));
-      expect(issues.where((issue) => issue.severity == Severity.error), isEmpty);
+      '''),
+      );
+      expect(
+        issues.where((issue) => issue.severity == Severity.error),
+        isEmpty,
+      );
     });
 
     test('a wrong variant is named, not a field error', () {
       final validator = outboundValidator(const JsonRelaxations());
-      final issues = validator.validate(parseValue('{"type": "no-such-protocol"}'));
+      final issues = validator.validate(
+        parseValue('{"type": "no-such-protocol"}'),
+      );
       expect(issues, isNotEmpty);
       expect(issues.first.variantMismatch, isTrue);
       expect(issues.first.message, startsWith('Unknown type'));
     });
 
-    test('the schema only requires the type; a wrong field type is an error', () {
-      final validator = outboundValidator(const JsonRelaxations());
-      // The sing-box schema's outbound branches require only "type" (the core checks the rest).
-      expect(
-        validator.validate(parseValue('{"type": "shadowsocks"}')),
-        isEmpty,
-      );
-      final issues = validator.validate(parseValue('{"type": "shadowsocks", "server": 5}'));
-      expect(
-        issues.any((issue) => issue.severity == Severity.error && issue.message.contains('Expected string')),
-        isTrue,
-        reason: issues.map((issue) => issue.message).join('\n'),
-      );
-    });
+    test(
+      'the schema only requires the type; a wrong field type is an error',
+      () {
+        final validator = outboundValidator(const JsonRelaxations());
+        // The sing-box schema's outbound branches require only "type" (the core checks the rest).
+        expect(
+          validator.validate(parseValue('{"type": "shadowsocks"}')),
+          isEmpty,
+        );
+        final issues = validator.validate(
+          parseValue('{"type": "shadowsocks", "server": 5}'),
+        );
+        expect(
+          issues.any(
+            (issue) =>
+                issue.severity == Severity.error &&
+                issue.message.contains('Expected string'),
+          ),
+          isTrue,
+          reason: issues.map((issue) => issue.message).join('\n'),
+        );
+      },
+    );
 
     test('Throne-only keys relax to warnings, unknown keys as warnings', () {
-      final validator = outboundValidator(ProfileJsonTables.relaxations('hysteria'));
-      final issues = validator.validate(parseValue('''
+      final validator = outboundValidator(
+        ProfileJsonTables.relaxations('hysteria'),
+      );
+      final issues = validator.validate(
+        parseValue('''
         {"type": "hysteria", "server": "s", "server_port": 1, "recv_window": 100,
          "definitely_not_a_field": true, "auth_str": "x",
          "tls": {"enabled": true, "spoof_enabled": false}}
-      '''));
-      expect(issues.where((issue) => issue.severity == Severity.error), isEmpty,
-          reason: issues.map((issue) => issue.message).join('\n'));
+      '''),
+      );
       expect(
-        issues.any((issue) => issue.severity == Severity.warning && issue.message.contains('definitely_not_a_field')),
+        issues.where((issue) => issue.severity == Severity.error),
+        isEmpty,
+        reason: issues.map((issue) => issue.message).join('\n'),
+      );
+      expect(
+        issues.any(
+          (issue) =>
+              issue.severity == Severity.warning &&
+              issue.message.contains('definitely_not_a_field'),
+        ),
         isTrue,
         reason: issues.map((issue) => issue.message).join('\n'),
       );
@@ -260,10 +296,12 @@ void main() {
 
     test('issues come back in source order', () {
       final validator = outboundValidator(const JsonRelaxations());
-      final issues = validator.validate(parseValue('''
+      final issues = validator.validate(
+        parseValue('''
         {"type": "shadowsocks", "server": "s", "server_port": 8388, "method": "aes-128-gcm",
          "password": "pw", "extra_one": 1, "extra_two": 2}
-      '''));
+      '''),
+      );
       final offsets = issues.map((issue) => issue.span.offset).toList();
       expect(offsets, orderedEquals(offsets.toList()..sort()));
     });
@@ -314,7 +352,8 @@ void main() {
     });
 
     test('tags of sibling outbounds answer an x-tag-reference', () {
-      const text = '{"outbounds": [{"type": "direct", "tag": "my-direct"}, '
+      const text =
+          '{"outbounds": [{"type": "direct", "tag": "my-direct"}, '
           '{"type": "selector", "outbounds": ["';
       final suggestions = configCompletion.suggest(text, text.length);
       final labels = suggestions.map((suggestion) => suggestion.label).toSet();

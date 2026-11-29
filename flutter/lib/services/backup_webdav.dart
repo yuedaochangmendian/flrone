@@ -14,7 +14,8 @@
 
 import 'dart:convert';
 
-import '../services/backup_store.dart' show thrnSha256Hex, thrnDecode, ThrnFormatException;
+import '../services/backup_store.dart'
+    show thrnSha256Hex, thrnDecode, ThrnFormatException;
 import 'webdav_client.dart' show WebDavClient, WebDavException, WebDavResponse;
 
 const String backupExtension = '.thrbackup';
@@ -42,10 +43,14 @@ final RegExp _unsafeVersion = RegExp(r'[^A-Za-z0-9._-]');
 String webdavPlain(String text) {
   final out = StringBuffer();
   for (final rune in text.runes) {
-    out.writeCharCode((rune < 0x20 || (rune >= 0x7f && rune <= 0x9f)) ? 0x20 : rune);
+    out.writeCharCode(
+      (rune < 0x20 || (rune >= 0x7f && rune <= 0x9f)) ? 0x20 : rune,
+    );
   }
   final trimmed = out.toString().trim();
-  return trimmed.length > _displayMax ? trimmed.substring(0, _displayMax) : trimmed;
+  return trimmed.length > _displayMax
+      ? trimmed.substring(0, _displayMax)
+      : trimmed;
 }
 
 /// A backup in the WebDAV folder, matching Kotlin `WebDavBackup.Entry`.
@@ -105,7 +110,12 @@ abstract class WebDavBackupTransport {
 
 /// The WebDAV backup folder: listing, index and integrity checks.
 class WebDavBackupService implements WebDavBackupTransport {
-  WebDavBackupService(this._client, {this.deviceId = '', this.deviceName = '', this.appVersion = ''});
+  WebDavBackupService(
+    this._client, {
+    this.deviceId = '',
+    this.deviceName = '',
+    this.appVersion = '',
+  });
 
   final WebDavClient _client;
   final String deviceId;
@@ -126,8 +136,12 @@ class WebDavBackupService implements WebDavBackupTransport {
       WebDavClient(
         uri: uri,
         user: account?['user'] is String ? account!['user'] as String : '',
-        password: account?['password'] is String ? account!['password'] as String : '',
-        directory: account?['fileName'] is String ? account!['fileName'] as String : '',
+        password: account?['password'] is String
+            ? account!['password'] as String
+            : '',
+        directory: account?['fileName'] is String
+            ? account!['fileName'] as String
+            : '',
       ),
       deviceId: deviceId,
       deviceName: deviceName,
@@ -182,16 +196,16 @@ class WebDavBackupService implements WebDavBackupTransport {
       if (name is String) byFile.putIfAbsent(name, () => entry);
     }
     final self = deviceId;
-    final out = listed.map((remote) {
-      final indexedEntry = byFile[remote.name];
-      return indexedEntry == null
-          ? _synthesized(remote)
-          : _indexed(indexedEntry, remote, self);
-    }).toList()
-      ..sort((a, b) {
-        final byDate = b.createdAt.compareTo(a.createdAt);
-        return byDate != 0 ? byDate : b.file.compareTo(a.file);
-      });
+    final out =
+        listed.map((remote) {
+          final indexedEntry = byFile[remote.name];
+          return indexedEntry == null
+              ? _synthesized(remote)
+              : _indexed(indexedEntry, remote, self);
+        }).toList()..sort((a, b) {
+          final byDate = b.createdAt.compareTo(a.createdAt);
+          return byDate != 0 ? byDate : b.file.compareTo(a.file);
+        });
     return out;
   }
 
@@ -202,8 +216,10 @@ class WebDavBackupService implements WebDavBackupTransport {
   Future<List<int>> download(WebDavBackupEntry entry) async {
     final bytes = await _client.downloadBytes(entry.file);
     if (entry.expectedSize >= 0 || entry.expectedSha256.isNotEmpty) {
-      final sizeOk = entry.expectedSize < 0 || entry.expectedSize == bytes.length;
-      final shaOk = entry.expectedSha256.isEmpty ||
+      final sizeOk =
+          entry.expectedSize < 0 || entry.expectedSize == bytes.length;
+      final shaOk =
+          entry.expectedSha256.isEmpty ||
           thrnSha256Hex(bytes) == entry.expectedSha256;
       if (!sizeOk || !shaOk) {
         throw const WebDavException('The remote backup was changed or damaged');
@@ -228,7 +244,10 @@ class WebDavBackupService implements WebDavBackupTransport {
 
   // ---------------------------------------------------------------------- index
 
-  Future<String?> _updateSafely(void Function(List<Map<String, Object?>>) change, {required String? keep}) async {
+  Future<String?> _updateSafely(
+    void Function(List<Map<String, Object?>>) change, {
+    required String? keep,
+  }) async {
     try {
       await _updateIndex(change, keep: keep);
       return null;
@@ -237,7 +256,10 @@ class WebDavBackupService implements WebDavBackupTransport {
     }
   }
 
-  Future<void> _updateIndex(void Function(List<Map<String, Object?>>) change, {required String? keep}) async {
+  Future<void> _updateIndex(
+    void Function(List<Map<String, Object?>>) change, {
+    required String? keep,
+  }) async {
     for (var round = 1; round <= _indexRounds; round++) {
       final index = await _readIndex();
       if (index.format > _indexFormat) return; // newer writer; leave untouched
@@ -252,8 +274,13 @@ class WebDavBackupService implements WebDavBackupTransport {
       });
       change(entries);
       final ordered = <Map<String, Object?>>[...entries]
-        ..sort((a, b) => _parseIso(b['created_at']).compareTo(_parseIso(a['created_at'])));
-      if (ordered.length > _maxEntries) ordered.removeRange(_maxEntries, ordered.length);
+        ..sort(
+          (a, b) =>
+              _parseIso(b['created_at']).compareTo(_parseIso(a['created_at'])),
+        );
+      if (ordered.length > _maxEntries) {
+        ordered.removeRange(_maxEntries, ordered.length);
+      }
       index.root['format'] = _indexFormat;
       index.root['backups'] = ordered;
       final body = utf8.encode(qtIndexJson(index.root));
@@ -281,11 +308,23 @@ class WebDavBackupService implements WebDavBackupTransport {
   Future<_Index> _readIndex() async {
     final response = await _client.send('GET', backupIndexFile);
     if (response.statusCode == 404) {
-      return _Index(<String, Object?>{}, <Map<String, Object?>>[], _indexFormat, null, false);
+      return _Index(
+        <String, Object?>{},
+        <Map<String, Object?>>[],
+        _indexFormat,
+        null,
+        false,
+      );
     }
     _requireOk(response);
     if (response.body.length > _maxIndexBytes) {
-      return _Index(<String, Object?>{}, <Map<String, Object?>>[], _indexFormat, response.etag, true);
+      return _Index(
+        <String, Object?>{},
+        <Map<String, Object?>>[],
+        _indexFormat,
+        response.etag,
+        true,
+      );
     }
     Map<String, Object?> root;
     try {
@@ -307,7 +346,9 @@ class WebDavBackupService implements WebDavBackupTransport {
         if (item is! Map) continue;
         final entry = item.map((k, v) => MapEntry<String, Object?>('$k', v));
         final name = entry['file'];
-        if (name is String && _isSafeName(name) && seen.add(name)) entries.add(entry);
+        if (name is String && _isSafeName(name) && seen.add(name)) {
+          entries.add(entry);
+        }
       }
     }
     return _Index(root, entries, format, response.etag, true);
@@ -327,23 +368,42 @@ class WebDavBackupService implements WebDavBackupTransport {
     // namespace. Each <response> contributes one file when it is not a
     // collection and its href ends in .thrbackup.
     final out = <_Listed>[];
-    for (final responseMatch in RegExp(r'<(?:[A-Za-z0-9_-]+:)?response\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?response>', dotAll: true).allMatches(xml)) {
+    for (final responseMatch in RegExp(
+      r'<(?:[A-Za-z0-9_-]+:)?response\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?response>',
+      dotAll: true,
+    ).allMatches(xml)) {
       final block = responseMatch.group(1) ?? '';
-      final isCollection = RegExp(r'<(?:[A-Za-z0-9_-]+:)?collection\s*/>').hasMatch(block);
-      final hrefMatch = RegExp(r'<(?:[A-Za-z0-9_-]+:)?href\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?href>', dotAll: true).firstMatch(block);
+      final isCollection = RegExp(r'<(?:[A-Za-z0-9_-]+:)?collection\s*/>')
+          .hasMatch(block);
+      final hrefMatch = RegExp(
+        r'<(?:[A-Za-z0-9_-]+:)?href\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?href>',
+        dotAll: true,
+      ).firstMatch(block);
       if (hrefMatch == null || isCollection) continue;
       var href = hrefMatch.group(1)!.trim();
       try {
         href = Uri.decodeFull(href);
       } catch (_) {}
       final name = href.split('/').where((s) => s.isNotEmpty).lastOrNull;
-      if (name == null || !name.toLowerCase().endsWith(backupExtension)) continue;
+      if (name == null || !name.toLowerCase().endsWith(backupExtension)) {
+        continue;
+      }
       int size = -1;
-      final sizeMatch = RegExp(r'<(?:[A-Za-z0-9_-]+:)?getcontentlength\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?getcontentlength>', dotAll: true).firstMatch(block);
-      if (sizeMatch != null) size = int.tryParse(sizeMatch.group(1)!.trim()) ?? -1;
+      final sizeMatch = RegExp(
+        r'<(?:[A-Za-z0-9_-]+:)?getcontentlength\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?getcontentlength>',
+        dotAll: true,
+      ).firstMatch(block);
+      if (sizeMatch != null) {
+        size = int.tryParse(sizeMatch.group(1)!.trim()) ?? -1;
+      }
       int modified = 0;
-      final modifiedMatch = RegExp(r'<(?:[A-Za-z0-9_-]+:)?getlastmodified\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?getlastmodified>', dotAll: true).firstMatch(block);
-      if (modifiedMatch != null) modified = _parseHttpDate(modifiedMatch.group(1)!.trim());
+      final modifiedMatch = RegExp(
+        r'<(?:[A-Za-z0-9_-]+:)?getlastmodified\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?getlastmodified>',
+        dotAll: true,
+      ).firstMatch(block);
+      if (modifiedMatch != null) {
+        modified = _parseHttpDate(modifiedMatch.group(1)!.trim());
+      }
       out.add(_Listed(name, size, modified));
     }
     // Distinct by name, first wins (Kotlin distinctBy).
@@ -351,18 +411,32 @@ class WebDavBackupService implements WebDavBackupTransport {
     return out.where((e) => seen.add(e.name)).toList();
   }
 
-  WebDavBackupEntry _indexed(Map<String, Object?> o, _Listed listed, String self) {
-    final expectedSize = o['size'] is int && (o['size'] as int) >= 0 ? o['size'] as int : -1;
+  WebDavBackupEntry _indexed(
+    Map<String, Object?> o,
+    _Listed listed,
+    String self,
+  ) {
+    final expectedSize = o['size'] is int && (o['size'] as int) >= 0
+        ? o['size'] as int
+        : -1;
     final device = o['device_id'];
     final sha = o['sha256'];
     final shaText = sha is String ? sha.toLowerCase() : '';
     return WebDavBackupEntry(
       file: listed.name,
-      createdAt: _parseIso(o['created_at']) > 0 ? _parseIso(o['created_at']) : listed.modified,
+      createdAt: _parseIso(o['created_at']) > 0
+          ? _parseIso(o['created_at'])
+          : listed.modified,
       size: expectedSize >= 0 ? expectedSize : listed.size,
-      deviceName: webdavPlain(o['device_name'] is String ? o['device_name'] as String : ''),
-      platform: webdavPlain(o['platform'] is String ? o['platform'] as String : ''),
-      appVersion: webdavPlain(o['app_version'] is String ? o['app_version'] as String : ''),
+      deviceName: webdavPlain(
+        o['device_name'] is String ? o['device_name'] as String : '',
+      ),
+      platform: webdavPlain(
+        o['platform'] is String ? o['platform'] as String : '',
+      ),
+      appVersion: webdavPlain(
+        o['app_version'] is String ? o['app_version'] as String : '',
+      ),
       parts: (o['parts'] is List)
           ? (o['parts'] as List).whereType<String>().map(webdavPlain).toList()
           : <String>[],
@@ -374,16 +448,16 @@ class WebDavBackupService implements WebDavBackupTransport {
   }
 
   WebDavBackupEntry _synthesized(_Listed listed) => WebDavBackupEntry(
-        file: listed.name,
-        createdAt: listed.modified > 0 ? listed.modified : _stampTime(listed.name),
-        size: listed.size,
-        deviceName: '',
-        platform: '',
-        appVersion: '',
-        parts: const <String>[],
-        indexed: false,
-        thisDevice: false,
-      );
+    file: listed.name,
+    createdAt: listed.modified > 0 ? listed.modified : _stampTime(listed.name),
+    size: listed.size,
+    deviceName: '',
+    platform: '',
+    appVersion: '',
+    parts: const <String>[],
+    indexed: false,
+    thisDevice: false,
+  );
 
   // ---------------------------------------------------------------------- folder
 
@@ -404,7 +478,9 @@ class WebDavBackupService implements WebDavBackupTransport {
   }
 
   static String _describeStatus(int code, String? location) {
-    if (code >= 300 && code <= 399) return 'The WebDAV server redirected to $location';
+    if (code >= 300 && code <= 399) {
+      return 'The WebDAV server redirected to $location';
+    }
     switch (code) {
       case 401:
         return 'WebDAV authentication failed';
@@ -438,14 +514,14 @@ typedef WebDavBackupFactory = WebDavBackupTransport? Function(
 WebDavBackupService? defaultWebDavBackupFactory(
   Map<String, dynamic>? account, {
   String appVersion = '',
-}) =>
-    WebDavBackupService.fromAccount(account, appVersion: appVersion);
+}) => WebDavBackupService.fromAccount(account, appVersion: appVersion);
 
 /// `throne_backup_<version>_<UTC yyyyMMdd_HHmmss>_<4 hex>.thrbackup` — the
 /// random suffix lets two devices upload in the same second.
 String backupFileName(String version, DateTime utc) {
   final safe = version.replaceAll(_unsafeVersion, '-');
-  final stamp = '${_four(utc.year)}${_two(utc.month)}${_two(utc.day)}_'
+  final stamp =
+      '${_four(utc.year)}${_two(utc.month)}${_two(utc.day)}_'
       '${_two(utc.hour)}${_two(utc.minute)}${_two(utc.second)}';
   // No dart:math: derive 4 hex digits from the name and clock, deterministic
   // enough to avoid a dependency while still separating same-second uploads.
@@ -473,14 +549,33 @@ int _parseIso(Object? value) {
 
 int _parseHttpDate(String text) {
   // RFC 1123: "EEE, dd MMM yyyy HH:mm:ss zzz".
-  final match = RegExp(r'^\w+,\s*(\d{1,2})\s+(\w+)\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})').firstMatch(text);
+  final match = RegExp(
+    r'^\w+,\s*(\d{1,2})\s+(\w+)\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})',
+  ).firstMatch(text);
   if (match == null) return 0;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   final month = months.indexOf(match.group(2)!);
   if (month < 0) return 0;
   return DateTime.utc(
-    int.parse(match.group(3)!), month + 1, int.parse(match.group(1)!),
-    int.parse(match.group(4)!), int.parse(match.group(5)!), int.parse(match.group(6)!),
+    int.parse(match.group(3)!),
+    month + 1,
+    int.parse(match.group(1)!),
+    int.parse(match.group(4)!),
+    int.parse(match.group(5)!),
+    int.parse(match.group(6)!),
   ).millisecondsSinceEpoch;
 }
 
@@ -489,8 +584,12 @@ int _stampTime(String name) {
   if (match == null) return 0;
   final stamp = match.group(0)!;
   return DateTime.utc(
-    int.parse(stamp.substring(0, 4)), int.parse(stamp.substring(4, 6)), int.parse(stamp.substring(6, 8)),
-    int.parse(stamp.substring(9, 11)), int.parse(stamp.substring(11, 13)), int.parse(stamp.substring(13, 15)),
+    int.parse(stamp.substring(0, 4)),
+    int.parse(stamp.substring(4, 6)),
+    int.parse(stamp.substring(6, 8)),
+    int.parse(stamp.substring(9, 11)),
+    int.parse(stamp.substring(11, 13)),
+    int.parse(stamp.substring(13, 15)),
   ).millisecondsSinceEpoch;
 }
 

@@ -59,34 +59,39 @@ void main() {
       expect(isBridgeStatusFrame(utf8.encode('{"method":"status"}')), isFalse);
       expect(isBridgeStatusFrame(null), isFalse);
       // FLB1 log frames are a different binary kind; the log listener handles them.
-      final logFrame = Uint8List.fromList([
-        ...utf8.encode('FLB1'),
-        0, 0, 0, 0,
-      ]);
+      final logFrame = Uint8List.fromList([...utf8.encode('FLB1'), 0, 0, 0, 0]);
       expect(decodeBridgeLogFrame(logFrame), isEmpty);
       expect(isBridgeStatusFrame(logFrame), isFalse);
     });
 
-    test('a foreign magic, wrong version or truncated frame is not a status frame', () {
-      final wrongMagic = encodeStatusFrame(sample);
-      wrongMagic[0] = 0;
-      expect(decodeBridgeStatusFrame(wrongMagic), isNull);
-      expect(isBridgeStatusFrame(wrongMagic), isFalse);
-      expect(
-        decodeBridgeStatusFrame(encodeStatusFrame(sample, version: 2)),
-        isNull,
-      );
-      expect(
-        decodeBridgeStatusFrame(Uint8List.sublistView(encodeStatusFrame(sample), 0, 40)),
-        isNull,
-      );
-    });
+    test(
+      'a foreign magic, wrong version or truncated frame is not a status frame',
+      () {
+        final wrongMagic = encodeStatusFrame(sample);
+        wrongMagic[0] = 0;
+        expect(decodeBridgeStatusFrame(wrongMagic), isNull);
+        expect(isBridgeStatusFrame(wrongMagic), isFalse);
+        expect(
+          decodeBridgeStatusFrame(encodeStatusFrame(sample, version: 2)),
+          isNull,
+        );
+        expect(
+          decodeBridgeStatusFrame(
+            Uint8List.sublistView(encodeStatusFrame(sample), 0, 40),
+          ),
+          isNull,
+        );
+      },
+    );
 
-    test('reserved flag bits are rejected instead of decoding a foreign frame', () {
-      final frame = encodeStatusFrame(sample);
-      final data = ByteData.sublistView(frame);
-      data.setUint32(81 - 4, 0x2, Endian.little);
-      expect(decodeBridgeStatusFrame(frame), isNull);
-    });
+    test(
+      'reserved flag bits are rejected instead of decoding a foreign frame',
+      () {
+        final frame = encodeStatusFrame(sample);
+        final data = ByteData.sublistView(frame);
+        data.setUint32(81 - 4, 0x2, Endian.little);
+        expect(decodeBridgeStatusFrame(frame), isNull);
+      },
+    );
   });
 }

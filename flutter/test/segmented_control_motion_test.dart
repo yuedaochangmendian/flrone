@@ -26,7 +26,9 @@ Widget _control({required String value, required bool reduceMotion}) {
 }
 
 void main() {
-  testWidgets('segmented selection animates with motion allowed', (tester) async {
+  testWidgets('segmented selection animates with motion allowed', (
+    tester,
+  ) async {
     await tester.pumpWidget(_control(value: 'a', reduceMotion: false));
     await tester.pumpAndSettle();
 
@@ -41,8 +43,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('segmented selection collapses under reduce motion',
-      (tester) async {
+  testWidgets('segmented selection collapses under reduce motion', (
+    tester,
+  ) async {
     await tester.pumpWidget(_control(value: 'a', reduceMotion: true));
     await tester.pumpAndSettle();
 

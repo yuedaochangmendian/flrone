@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:isolate';
+
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
 import 'capabilities.dart';
 import 'common/async_gate.dart';
 import 'common/egress_cache.dart';
@@ -19,12 +21,14 @@ import 'core/kernel_worker.dart';
 import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
-import 'data/rule_set_catalog.dart' show RuleSetCatalogSource, readRuleSetCatalogText;
+import 'data/rule_set_catalog.dart'
+    show RuleSetCatalogSource, readRuleSetCatalogText;
 import 'data/configuration_store.dart'
     show ConfigurationRow, NodeRow, ProfilesDocument, profilesFileName;
 import 'data/configuration_store_source.dart'
     show AppliedProfilesDocument, ConfigurationStoreSource;
-import 'data/configuration_document_status.dart' show ConfigurationDocumentStatus;
+import 'data/configuration_document_status.dart'
+    show ConfigurationDocumentStatus;
 import 'data/profile_document_service.dart'
     show
         ProfileDocumentService,
@@ -50,8 +54,14 @@ import 'services/backup_webdav.dart'
 import 'services/backup_store.dart' show thrnDecode;
 import 'services/backup_profile_names.dart' show previewProfileNames;
 import 'services/backup_write.dart'
-    show BackupEnvironment, BackupEnvironmentFactory, createBackup, restoreBackup;
-import 'services/room_snapshot_host.dart' show RoomSnapshotHost, tolerantBase64Decode;
+    show
+        BackupEnvironment,
+        BackupEnvironmentFactory,
+        createBackup,
+        restoreBackup;
+import 'services/room_snapshot_host.dart'
+    show RoomSnapshotHost, tolerantBase64Decode;
+
 import 'dart:convert' show base64Encode;
 
 part 'box_api.dart';
@@ -119,7 +129,18 @@ List<Json> rows(Object? value) {
   return out;
 }
 
-enum BoxAspect { state, appearance, traffic, memory, connections, logs, logcat, testSession, ruleSetsStatus }
+enum BoxAspect {
+  state,
+  appearance,
+  traffic,
+  memory,
+  connections,
+  logs,
+  logcat,
+  testSession,
+  ruleSetsStatus,
+}
+
 enum BoxData { memory, logs, logcat, testSession }
 
 /// A single event flowing from the backend / core to the UI, mirroring Bettbox's
@@ -187,6 +208,7 @@ class BoxEventBus {
     if (_closed) return;
     _controller.add(event);
   }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -206,39 +228,48 @@ class BoxController extends ChangeNotifier implements KernelHost {
     WebDavBackupFactory? webDavBackupFactory,
     BackupEnvironmentFactory? backupEnvironmentFactory,
     Future<dynamic> Function(String scope)? backupCreator,
-    Future<List<String>> Function(dynamic backup, String scope, String strategy)?
-        backupRestorer,
-    Future<ConfigurationDocumentStatus> Function()? configurationDocumentStatusFn,
+    Future<List<String>> Function(
+      dynamic backup,
+      String scope,
+      String strategy,
+    )?
+    backupRestorer,
+    Future<ConfigurationDocumentStatus> Function()?
+    configurationDocumentStatusFn,
     Future<Json> Function()? profileDocumentKotlinViewFn,
-    Future<Object?> Function(ActionMethod method, Json? data)? connectionActionOverride,
+    Future<Object?> Function(ActionMethod method, Json? data)?
+    connectionActionOverride,
     ConfigurationStoreSource? configurationStoreSource,
     this.documentRelay,
-  })  : _channel = channel ?? const MethodChannel('io.flrone/box'),
-        // EventChannel uses the same codec as MethodChannel, so its payloads
-        // arrive as `_Map<Object?, Object?>` too.
-        _events = (events ?? const EventChannel('io.flrone/events').receiveBroadcastStream())
-            .map<dynamic>(normalizePlatformValue),
-        // WebDAV connectivity is pure HTTP now (data-authority phase 1). Injectable
-        // so widget tests exercise the page without opening a socket.
-        webDavCheck = webDavChecker ?? defaultWebDavCheck,
-        // ADR 0005 phase 4: the WebDAV backup transport is Dart-owned. Inject the
-        // service factory so widget tests need no HTTP server or Room.
-        webDavBackup = webDavBackupFactory ?? defaultWebDavBackupFactory,
-        // ADR 0005 phase 4: the backup write path is Dart-owned. The environment
-        // factory resolves the Room path and host facts; tests inject a synthetic
-        // one so they need no device or native sqlite. Null means "resolve from
-        // data.path on this controller" (see BackupApi.resolveEnvironment).
-        backupEnvironment = backupEnvironmentFactory,
-        backupCreateFn = backupCreator,
-        backupRestoreFn = backupRestorer,
-        // Diagnostics seam: tests inject a fake document status without touching
-        // the real filesystem.
-        configurationDocumentStatusFn = configurationDocumentStatusFn,
-        profileDocumentKotlinViewFn = profileDocumentKotlinViewFn,
-        _connectionActionOverride = connectionActionOverride,
-        // Test seam: a memory-backed document store keeps the Dart-owned
-        // profile ops (stats/nodeList/reorder) off the real filesystem.
-        _configurationStoreOverride = configurationStoreSource {
+  }) : _channel = channel ?? const MethodChannel('io.flrone/box'),
+       // EventChannel uses the same codec as MethodChannel, so its payloads
+       // arrive as `_Map<Object?, Object?>` too.
+       _events =
+           (events ??
+                   const EventChannel('io.flrone/events')
+                       .receiveBroadcastStream())
+               .map<dynamic>(normalizePlatformValue),
+       // WebDAV connectivity is pure HTTP now (data-authority phase 1). Injectable
+       // so widget tests exercise the page without opening a socket.
+       webDavCheck = webDavChecker ?? defaultWebDavCheck,
+       // ADR 0005 phase 4: the WebDAV backup transport is Dart-owned. Inject the
+       // service factory so widget tests need no HTTP server or Room.
+       webDavBackup = webDavBackupFactory ?? defaultWebDavBackupFactory,
+       // ADR 0005 phase 4: the backup write path is Dart-owned. The environment
+       // factory resolves the Room path and host facts; tests inject a synthetic
+       // one so they need no device or native sqlite. Null means "resolve from
+       // data.path on this controller" (see BackupApi.resolveEnvironment).
+       backupEnvironment = backupEnvironmentFactory,
+       backupCreateFn = backupCreator,
+       backupRestoreFn = backupRestorer,
+       // Diagnostics seam: tests inject a fake document status without touching
+       // the real filesystem.
+       configurationDocumentStatusFn = configurationDocumentStatusFn,
+       profileDocumentKotlinViewFn = profileDocumentKotlinViewFn,
+       _connectionActionOverride = connectionActionOverride,
+       // Test seam: a memory-backed document store keeps the Dart-owned
+       // profile ops (stats/nodeList/reorder) off the real filesystem.
+       _configurationStoreOverride = configurationStoreSource {
     // In-process by default: a widget test (and the service engine itself) gets
     // the local driver. Production passes a KernelProxy explicitly in main().
     kernel = kernelControl ?? KernelService(this);
@@ -255,11 +286,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Host seams route back through this controller so a test still observes
   /// data.refresh / revision.edit / sort.reposition / subscription.schedule.
   Future<dynamic> Function(String method, Map<String, dynamic> args)
-      _loopbackDocumentRelay(ConfigurationStoreSource source) {
+  _loopbackDocumentRelay(ConfigurationStoreSource source) {
     final owner = ProfileDocumentService(
       storeSource: source,
       refreshCatalog: () async {
-        try { await call('data.refresh'); } catch (_) {}
+        try {
+          await call('data.refresh');
+        } catch (_) {}
       },
       repositionTestResults: (groupId) async =>
           configurationPlatform('sort.reposition', {'id': groupId}),
@@ -281,14 +314,15 @@ class BoxController extends ChangeNotifier implements KernelHost {
           await owner.clearTestResults((args['id'] as num?)?.toInt() ?? 0);
           return true;
         case 'nodeReorder':
-          await owner.reorderNodes(
-            (args['groupId'] as num?)?.toInt() ?? 0,
-            [for (final id in (args['ids'] as List? ?? const [])) (id as num).toInt()],
-          );
+          await owner.reorderNodes((args['groupId'] as num?)?.toInt() ?? 0, [
+            for (final id in (args['ids'] as List? ?? const []))
+              (id as num).toInt(),
+          ]);
           return true;
         case 'configurationReorder':
           await owner.reorderGroups([
-            for (final id in (args['ids'] as List? ?? const [])) (id as num).toInt()
+            for (final id in (args['ids'] as List? ?? const []))
+              (id as num).toInt(),
           ]);
           return true;
         case 'configurationNodeList':
@@ -313,12 +347,18 @@ class BoxController extends ChangeNotifier implements KernelHost {
           );
         case 'applyRestoredProfiles':
           final doc = AppliedProfilesDocument.parse(args['document'])!;
-          await (await source.store()).replaceAll(ProfilesDocument(
-            profiles: (doc.profiles ?? const []).map(NodeRow.fromJson).toList(),
-            groups: (doc.groups ?? const []).map(ConfigurationRow.fromJson).toList(),
-            nextProfileId: doc.nextProfileId ?? 1,
-            nextGroupId: doc.nextGroupId ?? 1,
-          ));
+          await (await source.store()).replaceAll(
+            ProfilesDocument(
+              profiles: (doc.profiles ?? const [])
+                  .map(NodeRow.fromJson)
+                  .toList(),
+              groups: (doc.groups ?? const [])
+                  .map(ConfigurationRow.fromJson)
+                  .toList(),
+              nextProfileId: doc.nextProfileId ?? 1,
+              nextGroupId: doc.nextGroupId ?? 1,
+            ),
+          );
           return true;
         default:
           throw UnsupportedError('loopback document relay has no op $method');
@@ -328,26 +368,40 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   final MethodChannel _channel;
   final Stream<dynamic> _events;
+
   /// Test seam for the core connection feed: a widget test has no service
   /// engine, so it records/answers the watch and close actions directly.
-  final Future<Object?> Function(ActionMethod method, Json? data)? _connectionActionOverride;
+  final Future<Object?> Function(ActionMethod method, Json? data)?
+  _connectionActionOverride;
+
   /// Runs the WebDAV connectivity probe in pure Dart. See `services/webdav_client.dart`.
   final WebDavChecker webDavCheck;
+
   /// Builds the WebDAV backup service for the current account (ADR 0005 phase 4).
   final WebDavBackupFactory webDavBackup;
+
   /// Resolves the host facts the Dart backup writer needs (ADR 0005 phase 4).
   /// Null means resolve from `data.path` on this controller.
   final BackupEnvironmentFactory? backupEnvironment;
+
   /// Test seams for the two backup write operations; null uses the Dart
   /// implementation in `box_api.dart` (ADR 0005 phase 4).
   final Future<dynamic> Function(String scope)? backupCreateFn;
-  final Future<List<String>> Function(dynamic backup, String scope, String strategy)?
-      backupRestoreFn;
+  final Future<List<String>> Function(
+    dynamic backup,
+    String scope,
+    String strategy,
+  )?
+  backupRestoreFn;
+
   /// Test seam for the configuration-document diagnostics; null uses the real
   /// document store (see [profileDocumentStatus]).
-  final Future<ConfigurationDocumentStatus> Function()? configurationDocumentStatusFn;
+  final Future<ConfigurationDocumentStatus> Function()?
+  configurationDocumentStatusFn;
+
   /// Test seam for [profileDocumentKotlinView]; null reads the host's own view.
   final Future<Json> Function()? profileDocumentKotlinViewFn;
+
   /// Test seam for the Dart-owned profile document ops: a memory-backed source
   /// keeps widget tests off the real filesystem. Null resolves `data.path`.
   final ConfigurationStoreSource? _configurationStoreOverride;
@@ -358,11 +412,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// from this controller's channel; a single stateless instance serves all
   /// backups. Tests inject their own into create/restore.
   RoomSnapshotHost? _roomSnapshotHost;
-  RoomSnapshotHost get roomSnapshotHost => _roomSnapshotHost ??= RoomSnapshotHost(
-        call: (method, [args]) => call(
-          method,
-          args is Map ? Map<String, dynamic>.from(args) : null,
-        ),
+  RoomSnapshotHost get roomSnapshotHost =>
+      _roomSnapshotHost ??= RoomSnapshotHost(
+        call: (method, [args]) =>
+            call(method, args is Map ? Map<String, dynamic>.from(args) : null),
       );
 
   /// Exposed so `box_api` can resolve the concrete type from the factory. The
@@ -370,6 +423,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// envelope and opening it crosses the `io.flrone/secure` channel.
   Future<WebDavBackupTransport?> newWebDavBackup() async =>
       webDavBackup(await webDavAccount.read(), appVersion: version);
+
   /// The WebDAV account is a value in the preferences document, owned by Dart
   /// (ADR 0005 phase 1). Reads consult [preferences]; writes go through the
   /// existing `preferences.set` channel, which the host mirrors to Room for the
@@ -384,21 +438,32 @@ class BoxController extends ChangeNotifier implements KernelHost {
       _notify([BoxAspect.state, BoxAspect.appearance]);
     },
   );
+
   /// Unified event bus (Bettbox `ClashMessage`-style): the single one-way stream between
   /// backend and UI. Consumers subscribe to the slice they need with `where((event) => event is X)`.
   /// The derived streams are cached so repeated access yields the same broadcast stream, the
   /// way `StreamController.stream` did.
   final eventBus = BoxEventBus();
-  Stream<T> _eventsOf<T extends BoxEvent>() => eventBus.stream.where((event) => event is T).cast<T>();
-  late final Stream<String> messages = _eventsOf<BoxMessageEvent>().map((event) => event.text);
-  late final Stream<Json> subscriptionReports = _eventsOf<SubscriptionReportEvent>().map((event) => event.report);
-  late final Stream<Json> trafficDeltas = _eventsOf<BoxTrafficDeltaEvent>().map((event) => event.payload);
-  late final Stream<List<Json>> vpnStatuses = _eventsOf<VpnStatusEvent>().map((event) => event.statuses);
-  late final Stream<IntentAvailableEvent> intents = _eventsOf<IntentAvailableEvent>();
+  Stream<T> _eventsOf<T extends BoxEvent>() =>
+      eventBus.stream.where((event) => event is T).cast<T>();
+  late final Stream<String> messages = _eventsOf<BoxMessageEvent>().map(
+    (event) => event.text,
+  );
+  late final Stream<Json> subscriptionReports =
+      _eventsOf<SubscriptionReportEvent>().map((event) => event.report);
+  late final Stream<Json> trafficDeltas = _eventsOf<BoxTrafficDeltaEvent>().map(
+    (event) => event.payload,
+  );
+  late final Stream<List<Json>> vpnStatuses = _eventsOf<VpnStatusEvent>().map(
+    (event) => event.statuses,
+  );
+  late final Stream<IntentAvailableEvent> intents =
+      _eventsOf<IntentAvailableEvent>();
   StreamSubscription<dynamic>? _subscription;
   StreamSubscription<Map<String, dynamic>>? _kernelEvents;
   int _kernelLogId = 0;
   int _nextLogSeq = 1;
+
   /// Kernel lines arrive one IPC message at a time. Appending to the public
   /// list per line copied the whole 512-row window for every line and handed
   /// the UI a new identity mid-start; this buffer lets one short timer merge a
@@ -406,6 +471,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   static const kernelLogBatchWindow = logBatchWindow;
   final _pendingKernelLogs = <Json>[];
   Timer? _kernelLogTimer;
+
   /// In production a KernelProxy that talks to the service engine; tests and the
   /// service engine itself get an in-process KernelService.
   late KernelControl kernel;
@@ -421,6 +487,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     service.debugAttach(attached, worker);
     return service;
   }
+
   final _revisions = List<int>.filled(BoxAspect.values.length, 0);
 
   /// One notifier per aspect. `_notify` fires exactly the notifiers whose
@@ -455,7 +522,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// `notifyListeners()` — this is an additional, narrower fan-out.
   Listenable changesFor(Set<BoxAspect> aspects) {
     if (aspects.isEmpty) return _noAspectsChanges;
-    final mask = aspects.fold<int>(0, (value, aspect) => value | (1 << aspect.index));
+    final mask = aspects.fold<int>(
+      0,
+      (value, aspect) => value | (1 << aspect.index),
+    );
     return _aspectSetChanges.putIfAbsent(
       mask,
       () => _AspectSetChanges(this, Set<BoxAspect>.unmodifiable(aspects)),
@@ -492,7 +562,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// service's, so both report zeros. Letting those land on the dashboard flipped every
   /// figure between the two sources once a second.
   static const driverOwnedDashboard = {
-    'status', 'startedAt', 'uploadTotal', 'downloadTotal', 'connections', 'memory', 'goroutines',
+    'status',
+    'startedAt',
+    'uploadTotal',
+    'downloadTotal',
+    'connections',
+    'memory',
+    'goroutines',
     'trafficAvailable',
   };
 
@@ -500,7 +576,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// the service side has no box in FFI mode, so its copy of these is a row of zeros.
   /// Everything else — the mode, the selected profile, the system proxy — still comes from
   /// the channel, which is the side that persists it.
-  static Json mergeDashboard(Json current, Json incoming, {required bool channelIsStale}) {
+  static Json mergeDashboard(
+    Json current,
+    Json incoming, {
+    required bool channelIsStale,
+  }) {
     if (!channelIsStale) return incoming;
     final merged = Map<String, dynamic>.of(incoming);
     for (final key in driverOwnedDashboard) {
@@ -532,6 +612,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   bool get _driverActive => debugDriverActive ?? kernel.active;
 
   BoxCapabilities capabilities = BoxCapabilities.empty;
+
   /// Latest pushed VPN endpoint statuses (empty before the first watch/push).
   /// Kept so a sheet opened after a challenge arrived can render at once; it
   /// never holds submitted answers or credentials.
@@ -540,6 +621,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   @override
   List<Json> configurations = [];
   List<Json> groups = [];
+
   /// Whether a groups event (or the `ready` snapshot) has landed at least once.
   /// The Proxies page distinguishes "catalog not delivered yet" from a genuinely
   /// empty catalog with this, instead of showing a false empty state.
@@ -556,27 +638,33 @@ class BoxController extends ChangeNotifier implements KernelHost {
   // as the one read contract here, and its cap is only a ceiling against a
   // pathological live count — retaining the newest rows.
   final _connections = FixedList<Json>(capacity: maxConnectionRows);
+
   /// The last demand sent for each core feed (`rows` / `attribution`). Kept
   /// across an engine reconnect so [attachKernel] can re-arm a watch the new
   /// service engine never saw.
   final Map<String, Json> _connectionFeedWatches = {};
+
   /// The last demand acknowledged per feed; unchanged feeds are not re-sent
   /// (a repeated rows watch would reset the core's rate window).
   final Map<String, Json> _connectionFeedSent = {};
+
   /// Set before a queued send that must bypass the acknowledged-demand cache
   /// (a new service engine has none of the old watches).
   bool _connectionFeedForce = false;
+
   /// Serializes feed-demand action sends; see [_sendConnectionFeedWatches].
   Future<void> _connectionFeedChain = Future<void>.value();
   List<Json> get logs => _logs.list;
   List<Json> get logcat => _logcat.list;
   List<Json> get connections => _connections.list;
   Json testSession = {};
+
   /// Last rule-set update reported by the kernel worker. Wire shape
   /// `{updated: int, error: String, at: epochMs}`; empty until the first
   /// automatic update, which is the only one this build runs. Sent under
   /// [BoxAspect.ruleSetsStatus] so only the routing caption watches it.
   Json ruleSetsStatus = {};
+
   /// Live subscription queue state by group id (0 idle / 1 queued / 2 running), pushed by
   /// `subscriptionState` events. The profile page ORs this into its own spinner set so a
   /// refresh stays "updating" for the whole download, not just the enqueue round-trip.
@@ -592,6 +680,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   String? defaultLogLevel;
   final uploadHistory = <double>[];
   final downloadHistory = <double>[];
+
   /// Bettbox keeps a 30 point window sampled once a second, so the chart spans half a minute.
   static const trafficWindow = 30;
   static const trafficSampleGap = Duration(milliseconds: 700);
@@ -605,7 +694,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
   DateTime? lastDriverEventAt;
   DateTime? lastDriverRateAt;
   Json? lastDriverDashboard;
-
 
   /// Whether the FFI driver owns the core for this UI (the channel's rates are
   /// discarded while it does).
@@ -650,11 +738,15 @@ class BoxController extends ChangeNotifier implements KernelHost {
     if (uploadHistory.length > trafficWindow) uploadHistory.removeAt(0);
     if (downloadHistory.length > trafficWindow) downloadHistory.removeAt(0);
   }
+
   String version = '', coreVersion = '';
+
   /// The upstream commit the core was built from (`BuildConfig.THRONE_CORE_REF`).
   String coreRef = '';
+
   /// The ref shortened for a subtitle; empty when the host did not send one.
-  String get coreRefShort => coreRef.length > 7 ? coreRef.substring(0, 7) : coreRef;
+  String get coreRefShort =>
+      coreRef.length > 7 ? coreRef.substring(0, 7) : coreRef;
   int systemAccentColor = 0xff007aff;
   int sampleRevision = 0;
   bool _disposed = false;
@@ -688,6 +780,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// cleared entry is simply re-fetched the next time a row needs it.
   static const maxCachedAppIcons = 96;
   final appIcons = <String, Future<Uint8List?>>{};
+
   /// Connection process paths -> {package,label,icon}, one row avatar per distinct path.
   /// Bounded oldest-first like `appIcons`; a path identifies one install (its directory
   /// changes on update), so the lookup is repeated only when a genuinely new path appears.
@@ -708,7 +801,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// from pre-document installs are no longer supported, so there is no legacy
   /// migration source: the document is seeded by first use (or a backup restore)
   /// and is the only catalog this side reads.
-  late final ConfigurationStoreSource configurationStore = _configurationStoreOverride ??
+  late final ConfigurationStoreSource configurationStore =
+      _configurationStoreOverride ??
       ConfigurationStoreSource(
         resolvePath: () => dataPath(),
         // S6: the service engine is the only writer; this view reparses on an
@@ -839,7 +933,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   late final ipQualities = IpQualityCache(
     read: (ip) => call('dashboard.qualityCache.get', {'ip': ip}),
-    write: (ip, record) async { await call('dashboard.qualityCache.put', {'ip': ip, 'value': record}); },
+    write: (ip, record) async {
+      await call('dashboard.qualityCache.put', {'ip': ip, 'value': record});
+    },
     onCacheError: (error) => debugPrint('IP quality cache: ${describe(error)}'),
   );
 
@@ -870,8 +966,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// data the Kotlin side pushes, only when the UI reacts to it.
   final RefreshGate refreshGate = RefreshGate();
   static const _deferrableAspects = <BoxAspect>{
-    BoxAspect.traffic, BoxAspect.connections, BoxAspect.logs,
-    BoxAspect.logcat, BoxAspect.memory, BoxAspect.testSession,
+    BoxAspect.traffic,
+    BoxAspect.connections,
+    BoxAspect.logs,
+    BoxAspect.logcat,
+    BoxAspect.memory,
+    BoxAspect.testSession,
   };
   final _deferredAspects = <BoxAspect>{};
 
@@ -897,12 +997,15 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// lifecycle callback must not wait on a channel round trip, and the host
   /// defaults to visible, so a lost call costs one ignored sample at most.
   void setUiVisible(bool visible) {
-    unawaited(call('ui.visible', {'visible': visible}).catchError((Object _) {}));
+    unawaited(
+      call('ui.visible', {'visible': visible}).catchError((Object _) {}),
+    );
   }
 
   /// Routes an event's aspects through the visibility gate.
   void _dispatch(Iterable<BoxAspect> aspects, bool batched) {
-    if (!refreshGate.shouldRebuild && aspects.every(_deferrableAspects.contains)) {
+    if (!refreshGate.shouldRebuild &&
+        aspects.every(_deferrableAspects.contains)) {
       _deferredAspects.addAll(aspects);
       return;
     }
@@ -928,7 +1031,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
       _revisions[aspect.index]++;
       _aspectChanges[aspect.index].notifyListeners();
     }
-    if (mask & (1 << BoxAspect.state.index) != 0) _stateChanges.notifyListeners();
+    if (mask & (1 << BoxAspect.state.index) != 0) {
+      _stateChanges.notifyListeners();
+    }
     super.notifyListeners();
   }
 
@@ -949,13 +1054,18 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   // Preserve explicit notifications for callers that mutate several fields.
-  @override void notifyListeners() => _notify(BoxAspect.values);
+  @override
+  void notifyListeners() => _notify(BoxAspect.values);
 
   void setDataVisible(BoxData data, Object owner, bool visible) {
     if (_disposed) return;
     final owners = _dataOwners.putIfAbsent(data, () => <Object>{});
     final wasVisible = owners.isNotEmpty;
-    if (visible) { owners.add(owner); } else { owners.remove(owner); }
+    if (visible) {
+      owners.add(owner);
+    } else {
+      owners.remove(owner);
+    }
     if (ready && wasVisible != owners.isNotEmpty) _syncData(data);
   }
 
@@ -964,7 +1074,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
   void setGroupsVisible(Object owner, bool visible) {
     if (_disposed) return;
     final wasVisible = _groupOwners.isNotEmpty;
-    if (visible) { _groupOwners.add(owner); } else { _groupOwners.remove(owner); }
+    if (visible) {
+      _groupOwners.add(owner);
+    } else {
+      _groupOwners.remove(owner);
+    }
     if (ready && wasVisible != _groupOwners.isNotEmpty) {
       unawaited(act('groups.visible', {'visible': _groupOwners.isNotEmpty}));
     }
@@ -975,21 +1089,31 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // bridge call per visibility change, and its tests assert the exact order.
     // The debouncer is for user-driven bursts (see BoxController.debouncer),
     // not for this negotiated subscription state.
-    unawaited(act(switch (data) {
-      BoxData.memory => 'dashboard.memory.visible',
-      BoxData.logcat => 'logs.logcat.visible',
-      BoxData.testSession => 'groups.testSession.visible',
-      _ => 'logs.visible',
-    }, {
-      'visible': _dataOwners[data]?.isNotEmpty == true,
-      // One recording level for both tails: the host log level setting becomes
-      // logcat's filter spec, so the ring records at the floor the settings show.
-      if (data == BoxData.logcat) 'level': _hostSettings['logLevel'] ?? defaultLogLevel,
-    }));
+    unawaited(
+      act(
+        switch (data) {
+          BoxData.memory => 'dashboard.memory.visible',
+          BoxData.logcat => 'logs.logcat.visible',
+          BoxData.testSession => 'groups.testSession.visible',
+          _ => 'logs.visible',
+        },
+        {
+          'visible': _dataOwners[data]?.isNotEmpty == true,
+          // One recording level for both tails: the host log level setting becomes
+          // logcat's filter spec, so the ring records at the floor the settings show.
+          if (data == BoxData.logcat)
+            'level': _hostSettings['logLevel'] ?? defaultLogLevel,
+        },
+      ),
+    );
     // The kernel's tail is a separate producer (the service engine's worker isolate); tell
     // it whether anybody is looking, so an unopened log screen costs the UI isolate nothing.
     if (data == BoxData.logs) {
-      unawaited(kernel.setKernelLogsVisible(_dataOwners[data]?.isNotEmpty == true).catchError((Object _) {}));
+      unawaited(
+        kernel
+            .setKernelLogsVisible(_dataOwners[data]?.isNotEmpty == true)
+            .catchError((Object _) {}),
+      );
     }
   }
 
@@ -1006,10 +1130,15 @@ class BoxController extends ChangeNotifier implements KernelHost {
     final completer = Completer<Json>();
     final future = completer.future;
     _profileStats[id] = future;
-    unawaited(_readProfileStats(id).then(completer.complete, onError: (Object error, StackTrace stack) {
-      if (identical(_profileStats[id], future)) _profileStats.remove(id);
-      completer.completeError(error, stack);
-    }));
+    unawaited(
+      _readProfileStats(id).then(
+        completer.complete,
+        onError: (Object error, StackTrace stack) {
+          if (identical(_profileStats[id], future)) _profileStats.remove(id);
+          completer.completeError(error, stack);
+        },
+      ),
+    );
     return future;
   }
 
@@ -1017,22 +1146,32 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // Oldest-first eviction: insertion order is the closest thing this map has to an LRU, and
     // the screen scrolls forward, so the entries dropped are the ones least likely to be asked
     // for again. A re-fetch is one channel round trip and the icon decodes from bytes anyway.
-    if (appIcons.length >= maxCachedAppIcons && !appIcons.containsKey(package)) {
+    if (appIcons.length >= maxCachedAppIcons &&
+        !appIcons.containsKey(package)) {
       appIcons.remove(appIcons.keys.first);
     }
     return appIcons.putIfAbsent(package, () async {
-      try { return await call('apps.icon', {'package': package}) as Uint8List?; }
-      catch (_) { return null; }
+      try {
+        return await call('apps.icon', {'package': package}) as Uint8List?;
+      } catch (_) {
+        return null;
+      }
     });
   }
 
   Future<Json> processInfoFor(String path) {
-    if (processInfo.length >= maxCachedProcesses && !processInfo.containsKey(path)) {
+    if (processInfo.length >= maxCachedProcesses &&
+        !processInfo.containsKey(path)) {
       processInfo.remove(processInfo.keys.first);
     }
     return processInfo.putIfAbsent(path, () async {
-      try { return json(await _processGate.run(() => call('apps.process', {'path': path}))); }
-      catch (_) { return <String, dynamic>{}; }
+      try {
+        return json(
+          await _processGate.run(() => call('apps.process', {'path': path})),
+        );
+      } catch (_) {
+        return <String, dynamic>{};
+      }
     });
   }
 
@@ -1040,8 +1179,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   bool get running => remote
       ? dashboard['remoteConnected'] == true
       : dashboard['status'] == 'Started';
-  bool get transitioning => ['Starting', 'Stopping'].contains(dashboard['status']);
-  int get selectedConfigurationId => (dashboard['selectedProfileId'] as num?)?.toInt() ?? -1;
+  bool get transitioning =>
+      ['Starting', 'Stopping'].contains(dashboard['status']);
+  int get selectedConfigurationId =>
+      (dashboard['selectedProfileId'] as num?)?.toInt() ?? -1;
 
   /// The member inside the selected group, as the groups wire reports it. This
   /// is the id the selection document and the host settings name; 0 when the
@@ -1119,7 +1260,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
     }
     // The catalog has not arrived yet: profiles is empty, not "the id is gone".
     if (configurations.isEmpty) return;
-    if (configurations.every((profile) => (profile['id'] as num?)?.toInt() != saved)) {
+    if (configurations.every(
+      (profile) => (profile['id'] as num?)?.toInt() != saved,
+    )) {
       _selectionRestored = true;
       return;
     }
@@ -1138,7 +1281,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   bool _isSingleNodeContainer(int id) => configurations.any(
-    (profile) => (profile['id'] as num?)?.toInt() == id && profile['single'] == true,
+    (profile) =>
+        (profile['id'] as num?)?.toInt() == id && profile['single'] == true,
   );
 
   Future<bool> _selectConfigurationQuietly(int id) async {
@@ -1148,31 +1292,60 @@ class BoxController extends ChangeNotifier implements KernelHost {
     return configurationSelect(id);
   }
 
-  List<String> get lanAddresses => (lan['addresses'] as List? ?? []).whereType<String>().toList();
-  bool get canSetLanProxy => !remote && !transitioning && !lanChanging &&
-      lan['canToggle'] == true && lan['profileId'] == selectedConfigurationId;
-  List<String> get lanProxyEndpoints => remote || !running || lan['running'] != true ? [] :
-      rows(lan['activeBindings']).expand((binding) =>
-          (binding['endpoints'] as List? ?? []).whereType<String>()).toSet().toList();
+  List<String> get lanAddresses =>
+      (lan['addresses'] as List? ?? []).whereType<String>().toList();
+  bool get canSetLanProxy =>
+      !remote &&
+      !transitioning &&
+      !lanChanging &&
+      lan['canToggle'] == true &&
+      lan['profileId'] == selectedConfigurationId;
+  List<String> get lanProxyEndpoints =>
+      remote || !running || lan['running'] != true
+      ? []
+      : rows(lan['activeBindings'])
+            .expand(
+              (binding) =>
+                  (binding['endpoints'] as List? ?? []).whereType<String>(),
+            )
+            .toSet()
+            .toList();
 
   String? get lanCopyText {
     final addresses = lanAddresses, endpoints = lanProxyEndpoints;
     for (final address in addresses) {
       for (final endpoint in endpoints) {
-        if (endpoint.startsWith('$address:') || endpoint.startsWith('[$address]:')) return endpoint;
+        if (endpoint.startsWith('$address:') ||
+            endpoint.startsWith('[$address]:')) {
+          return endpoint;
+        }
       }
     }
-    return endpoints.isNotEmpty ? endpoints.first : addresses.isNotEmpty ? addresses.first : null;
+    return endpoints.isNotEmpty
+        ? endpoints.first
+        : addresses.isNotEmpty
+        ? addresses.first
+        : null;
   }
 
   Future<void> refreshLan() async {
     try {
       final value = await call('dashboard.lan.refresh');
-      if (!_disposed && value is Map) { lan = json(value); _notify([BoxAspect.state]); }
-    } catch (error) { report(error); }
+      if (!_disposed && value is Map) {
+        lan = json(value);
+        _notify([BoxAspect.state]);
+      }
+    } catch (error) {
+      report(error);
+    }
   }
 
-  Future<bool> setLanProxy(bool enabled, {int? port, int? profileId, String? revision}) async {
+  Future<bool> setLanProxy(
+    bool enabled, {
+    int? port,
+    int? profileId,
+    String? revision,
+  }) async {
     if (!canSetLanProxy) return false;
     final target = profileId ?? selectedConfigurationId;
     if (target != selectedConfigurationId) {
@@ -1182,11 +1355,17 @@ class BoxController extends ChangeNotifier implements KernelHost {
     lanChanging = true;
     _notify([BoxAspect.state]);
     try {
-      final value = json(await call('dashboard.lan.set', {
-        'profileId': target, 'revision': revision ?? lan['revision'], 'enabled': enabled,
-        'port': ?port,
-      }));
-      if (!_disposed && !remote && selectedConfigurationId == target) lan = value;
+      final value = json(
+        await call('dashboard.lan.set', {
+          'profileId': target,
+          'revision': revision ?? lan['revision'],
+          'enabled': enabled,
+          'port': ?port,
+        }),
+      );
+      if (!_disposed && !remote && selectedConfigurationId == target) {
+        lan = value;
+      }
       return true;
     } catch (error) {
       report(error);
@@ -1240,7 +1419,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
       version = result['version'] as String? ?? '';
       coreVersion = result['coreVersion'] as String? ?? '';
       coreRef = result['coreRef'] as String? ?? '';
-      systemAccentColor = (result['systemAccentColor'] as num?)?.toInt() ?? 0xff007aff;
+      systemAccentColor =
+          (result['systemAccentColor'] as num?)?.toInt() ?? 0xff007aff;
       dashboard = json(result['dashboard']);
       configurations = rows(result['profiles']);
       // `ready` already carries the catalog's group rows and the host baselines
@@ -1272,7 +1452,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
       } catch (error) {
         report(error);
       }
-      for (final data in _dataOwners.keys) { _syncData(data); }
+      for (final data in _dataOwners.keys) {
+        _syncData(data);
+      }
       // A Proxies page can mount before `ready` completes; its first
       // setGroupsVisible saw ready=false and sent nothing. Re-assert the
       // negotiated state now that the bridge is attached.
@@ -1300,7 +1482,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
         final value = event['value'];
         if (value is Map) {
           final payload = value['payload'];
-          if (payload is String) _onKernelLogsPayload(payload, reset: value['reset'] == true);
+          if (payload is String) {
+            _onKernelLogsPayload(payload, reset: value['reset'] == true);
+          }
           return;
         }
         // The list shape is what older peers sent (and what the handshake tests feed).
@@ -1357,11 +1541,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // the sends; each queued send re-reads the latest demand map, so the last
     // request the user's page made is the one the core ends with.
     final result = Completer<bool>();
-    _connectionFeedChain = _connectionFeedChain.then((_) async {
-      result.complete(await _sendConnectionFeedWatchesNow());
-    }).catchError((Object error) {
-      if (!result.isCompleted) result.complete(false);
-    });
+    _connectionFeedChain = _connectionFeedChain
+        .then((_) async {
+          result.complete(await _sendConnectionFeedWatchesNow());
+        })
+        .catchError((Object error) {
+          if (!result.isCompleted) result.complete(false);
+        });
     return result.future;
   }
 
@@ -1374,14 +1560,21 @@ class BoxController extends ChangeNotifier implements KernelHost {
     var sent = true;
     for (final request in _connectionFeedWatches.values) {
       final feed = '${request['feed']}';
-      if (!force && const DeepCollectionEquality().equals(_connectionFeedSent[feed], request)) {
+      if (!force &&
+          const DeepCollectionEquality().equals(
+            _connectionFeedSent[feed],
+            request,
+          )) {
         continue;
       }
       try {
         if (override != null) {
           await override(ActionMethod.connectionsWatch, request);
         } else {
-          await attached!.invoke<Object?>(ActionMethod.connectionsWatch, data: request);
+          await attached!.invoke<Object?>(
+            ActionMethod.connectionsWatch,
+            data: request,
+          );
         }
         _connectionFeedSent[feed] = request;
       } catch (_) {
@@ -1409,10 +1602,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
     }
     final attached = kernel.attached;
     if (attached == null) {
-      report(const KernelProxyException(
-        'The core is still starting. Try again in a moment.',
-        unanswered: true,
-      ));
+      report(
+        const KernelProxyException(
+          'The core is still starting. Try again in a moment.',
+          unanswered: true,
+        ),
+      );
       return false;
     }
     try {
@@ -1499,7 +1694,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// `type '_Map<Object?, Object?>' is not a subtype of type 'Map<String, dynamic>'`.
   @override
   Future<dynamic> call(String method, [Json? args]) async =>
-      normalizePlatformValue(await _channel.invokeMethod<dynamic>(method, args));
+      normalizePlatformValue(
+        await _channel.invokeMethod<dynamic>(method, args),
+      );
 
   /// S6: relay one structural document op to the owner (the service engine's
   /// kernelWorker). Kotlin's `DartProfileWriter` forwards this envelope over
@@ -1508,7 +1705,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// silent null for a structural write. After a successful reply the local
   /// read-only view is invalidated so the next read reparses the owner's bytes.
   Future<dynamic> Function(String method, Map<String, dynamic> args)?
-      documentRelay;
+  documentRelay;
 
   Future<dynamic> relayDocument(String method, [Json args = const {}]) async {
     final relay = documentRelay;
@@ -1536,7 +1733,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
       profileDocumentKotlinViewFn?.call() ??
       json(await call('data.profilesView'));
 
-  void clearApplyRequired() { applyRequired = null; _notify([BoxAspect.state]); }
+  void clearApplyRequired() {
+    applyRequired = null;
+    _notify([BoxAspect.state]);
+  }
 
   /// A refresh re-pointed only the running config's content (its rules or the node
   /// rows of the profiles it already selected): the host's `configChanged` event,
@@ -1557,7 +1757,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
     }
     _autoApplyPending = false;
     _autoApplyTimer?.cancel();
-    _autoApplyTimer = Timer(autoApplyDebounce, () => unawaited(_applyChangedConfig()));
+    _autoApplyTimer = Timer(
+      autoApplyDebounce,
+      () => unawaited(_applyChangedConfig()),
+    );
   }
 
   /// The debounce window's one reload. The world is re-checked when it fires: a
@@ -1567,7 +1770,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
     _autoApplyTimer = null;
     if (_disposed || remote || !running) return;
     final applied = kernel.ffiMode
-        ? await _kernelOp(this, () => kernel.reloadService(reason: 'refresh changed the running config'))
+        ? await _kernelOp(
+            this,
+            () => kernel.reloadService(
+              reason: 'refresh changed the running config',
+            ),
+          )
         : await act('service.reload');
     if (_disposed) return;
     if (applied) {
@@ -1612,7 +1820,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
     }
   }
 
-  Future<bool> setPreference(String key, dynamic value) => setPreferences({key: value});
+  Future<bool> setPreference(String key, dynamic value) =>
+      setPreferences({key: value});
 
   Future<bool> setPreferences(Json values) async {
     try {
@@ -1625,26 +1834,37 @@ class BoxController extends ChangeNotifier implements KernelHost {
     }
   }
 
-  Future<void> setSetting(String key, dynamic value, {bool restart = true, bool autoRestart = false}) async {
+  Future<void> setSetting(
+    String key,
+    dynamic value, {
+    bool restart = true,
+    bool autoRestart = false,
+  }) async {
     // ADR 0005 phase 2: UI-only keys are Dart-owned; they never touch the channel
     // and never raise a reload/restart badge (there is no service input behind them).
     if (uiOnlyKeys.contains(key)) {
       await setPreference(key, value);
       return;
     }
-    if (serviceSettingsChanging || autoRestart && transitioning && !remote) return;
+    if (serviceSettingsChanging || autoRestart && transitioning && !remote) {
+      return;
+    }
     final restartService = autoRestart && running && !remote;
     if (autoRestart) {
       serviceSettingsChanging = true;
       _notify([BoxAspect.state]);
     }
     try {
-      final saved = json(await settingsSet(key, value, restart: restartService));
+      final saved = json(
+        await settingsSet(key, value, restart: restartService),
+      );
       if (!_disposed) {
         _hostSettings = saved;
         if (restartService) {
           applyRequired = null;
-        } else if (restart && !autoRestart && running && !remote) { applyRequired = 'Restart'; }
+        } else if (restart && !autoRestart && running && !remote) {
+          applyRequired = 'Restart';
+        }
         _notify([BoxAspect.state]);
       }
     } catch (error) {
@@ -1663,13 +1883,18 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // a restart, so a pure-UI batch never raises the badge.
     final parts = splitSettings(values);
     var ok = true;
-    if (parts.overlay.isNotEmpty) ok = await setPreferences(parts.overlay) && ok;
+    if (parts.overlay.isNotEmpty) {
+      ok = await setPreferences(parts.overlay) && ok;
+    }
     if (parts.authoritative.isNotEmpty) {
       try {
         _hostSettings = json(await settingsPatch(parts.authoritative));
         if (restart && running && !remote) applyRequired = 'Restart';
         _notify([BoxAspect.state]);
-      } catch (error) { report(error); ok = false; }
+      } catch (error) {
+        report(error);
+        ok = false;
+      }
     }
     return ok;
   }
@@ -1680,10 +1905,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// UI-only keys are dropped from the Dart overlay instead of crossing the channel.
   Future<bool> resetSettings(List<String> keys) async {
     final overlayKeys = keys.where(uiOnlyKeys.contains).toList();
-    final authoritativeKeys = keys.where((key) => !uiOnlyKeys.contains(key)).toList();
+    final authoritativeKeys = keys
+        .where((key) => !uiOnlyKeys.contains(key))
+        .toList();
     var ok = true;
     if (overlayKeys.isNotEmpty) {
-      final cleared = <String, dynamic>{for (final key in overlayKeys) key: null};
+      final cleared = <String, dynamic>{
+        for (final key in overlayKeys) key: null,
+      };
       ok = await setPreferences(cleared) && ok;
     }
     if (authoritativeKeys.isNotEmpty || keys.isEmpty) {
@@ -1691,15 +1920,22 @@ class BoxController extends ChangeNotifier implements KernelHost {
       try {
         _hostSettings = json(await settingsReset(authoritativeKeys));
         _notify([BoxAspect.state]);
-      } catch (error) { report(error); ok = false; }
+      } catch (error) {
+        report(error);
+        ok = false;
+      }
     }
     return ok;
   }
 
-  void report(Object error) { if (!_disposed) eventBus.emit(BoxMessageEvent(describe(error))); }
+  void report(Object error) {
+    if (!_disposed) eventBus.emit(BoxMessageEvent(describe(error)));
+  }
 
   /// UI-initiated banner message (previously written directly into `messages`).
-  void showMessage(String text) { if (!_disposed) eventBus.emit(BoxMessageEvent(text)); }
+  void showMessage(String text) {
+    if (!_disposed) eventBus.emit(BoxMessageEvent(text));
+  }
 
   /// A user-facing one-liner for [error].
   ///
@@ -1709,16 +1945,17 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// refusal keeps the kernel's code for a report, since the text alone cannot
   /// be matched back to the Go handler.
   static String describe(Object error) => switch (error) {
-        PlatformException() => error.message ?? error.code,
-        KernelProxyException(:final message, :final code) =>
-          code == null ? message : '$message ($code)',
-        ActionException(:final message) => message,
-        _ => error.toString(),
-      };
+    PlatformException() => error.message ?? error.code,
+    KernelProxyException(:final message, :final code) =>
+      code == null ? message : '$message ($code)',
+    ActionException(:final message) => message,
+    _ => error.toString(),
+  };
 
   /// [event] from the driver's own status feed, as opposed to the channel.
   @visibleForTesting
-  void handleEvent(dynamic event, {bool fromDriver = false}) => _onEvent(event, fromDriver: fromDriver);
+  void handleEvent(dynamic event, {bool fromDriver = false}) =>
+      _onEvent(event, fromDriver: fromDriver);
 
   /// Times one event's synchronous handling. The turn profiler showed the
   /// start freeze sits on the UI isolate (`ui drift` ≈ frame gap); a line here
@@ -1749,8 +1986,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
     final size = value is Map
         ? value.length
         : value is List
-            ? value.length
-            : 0;
+        ? value.length
+        : 0;
     // Enough to tell a small live-fields dashboard from one carrying a catalog;
     // the field list is only built on this slow path.
     final keys = value is Map && value.length > 12
@@ -1796,7 +2033,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
         if (const DeepCollectionEquality().equals(memory, nextMemory)) return;
         memory = nextMemory;
         aspects = const [BoxAspect.memory];
-      case 'lan': lan = json(value);
+      case 'lan':
+        lan = json(value);
       // The system is short of memory: ART's gc/trimHeap cannot touch the Dart heap, so the
       // decoded images (the largest thing the UI keeps) are dropped here instead.
       case 'memoryTrim':
@@ -1811,13 +2049,18 @@ class BoxController extends ChangeNotifier implements KernelHost {
       // never an answer or a secret.
       case 'vpnStatus':
         final statuses = value is List
-            ? [for (final item in value) if (item is Map) json(item)]
+            ? [
+                for (final item in value)
+                  if (item is Map) json(item),
+              ]
             : <Json>[];
         vpnStatusSnapshot = List<Json>.unmodifiable(statuses);
         eventBus.emit(VpnStatusEvent(vpnStatusSnapshot));
         return;
       // The host's traffic poller: one attributed delta per tick (hosts/nodes/rules/apps).
-      case 'trafficDeltas': eventBus.emit(BoxTrafficDeltaEvent(json(value))); return;
+      case 'trafficDeltas':
+        eventBus.emit(BoxTrafficDeltaEvent(json(value)));
+        return;
       case 'dashboard':
         // The two feeds differ in shape: the channel wire is the full map, the
         // driver's carries only its live fields. A driver event merges those
@@ -1825,12 +2068,31 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // staleness merge.
         final nextDashboard = fromDriver
             ? mergeDriverDashboard(dashboard, json(value))
-            : mergeDashboard(dashboard, json(value), channelIsStale: channelIsStale);
-        if (const DeepCollectionEquality().equals(dashboard, nextDashboard)) return;
-        const counters = {'memory', 'goroutines', 'uploadTotal', 'downloadTotal', 'connections'};
-        Json state(Json data) => Map.fromEntries(data.entries.where((entry) => !counters.contains(entry.key)));
-        aspects = const DeepCollectionEquality().equals(state(dashboard), state(nextDashboard))
-          ? const [BoxAspect.traffic] : const [BoxAspect.state, BoxAspect.traffic];
+            : mergeDashboard(
+                dashboard,
+                json(value),
+                channelIsStale: channelIsStale,
+              );
+        if (const DeepCollectionEquality().equals(dashboard, nextDashboard)) {
+          return;
+        }
+        const counters = {
+          'memory',
+          'goroutines',
+          'uploadTotal',
+          'downloadTotal',
+          'connections',
+        };
+        Json state(Json data) => Map.fromEntries(
+          data.entries.where((entry) => !counters.contains(entry.key)),
+        );
+        aspects =
+            const DeepCollectionEquality().equals(
+              state(dashboard),
+              state(nextDashboard),
+            )
+            ? const [BoxAspect.traffic]
+            : const [BoxAspect.state, BoxAspect.traffic];
         final wasRunning = running;
         dashboard = nextDashboard;
         _dashboardSeen = true;
@@ -1878,7 +2140,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
         _profileStats.clear();
         configurations = rows(value);
         _restoreSelectionOnce();
-      case 'groups': _applyGroups(value); return;
+      case 'groups':
+        _applyGroups(value);
+        return;
       case 'subscriptionState':
         // Queue state of one subscription group (gid -> 0 idle / 1 queued / 2 running).
         // Idle removes the entry; queued/running keep the profile card's spinner alive
@@ -1901,16 +2165,24 @@ class BoxController extends ChangeNotifier implements KernelHost {
       case 'logcat':
         _applyLogcat(value);
         return;
-      case 'testSession': testSession = json(value); aspects = const [BoxAspect.testSession];
+      case 'testSession':
+        testSession = json(value);
+        aspects = const [BoxAspect.testSession];
       case 'ruleSets':
         // Kernel's post-start rule-set update result: {updated, error, at}.
         // A dedicated aspect keeps the caption out of the 1 Hz traffic rebuilds.
         ruleSetsStatus = json(value);
         aspects = const [BoxAspect.ruleSetsStatus];
-      case 'settings': _hostSettings = json(value);
+      case 'settings':
+        _hostSettings = json(value);
       case 'preferences':
         final nextPreferences = json(value);
-        if (const DeepCollectionEquality().equals(preferences, nextPreferences)) return;
+        if (const DeepCollectionEquality().equals(
+          preferences,
+          nextPreferences,
+        )) {
+          return;
+        }
         preferences = nextPreferences;
         aspects = const [BoxAspect.state, BoxAspect.appearance];
       case 'rates':
@@ -1923,13 +2195,16 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // both report the same second, and a doubled sample would halve the window's span. The
         // revision tracks the append, so the chart's own delta stays one value per increment.
         final now = DateTime.now();
-        if (_lastSample == null || now.difference(_lastSample!) >= trafficSampleGap) {
+        if (_lastSample == null ||
+            now.difference(_lastSample!) >= trafficSampleGap) {
           _lastSample = now;
           _sampleTraffic();
           sampleRevision++;
         }
         aspects = const [BoxAspect.traffic];
-      case 'error': eventBus.emit(BoxMessageEvent(value.toString())); return;
+      case 'error':
+        eventBus.emit(BoxMessageEvent(value.toString()));
+        return;
       case 'applyRequired':
         // An explicit notice supersedes a rules-only reload still waiting in the
         // window: that reload would build the config the explicit path is about
@@ -1950,21 +2225,27 @@ class BoxController extends ChangeNotifier implements KernelHost {
         return;
       case 'serviceReload':
         // A widget/tile/notification reload reached the FFI driver (FlroneKernel.onReloadWanted).
-        unawaited(kernel.reloadService(reason: 'widget/tile/notification reload'));
+        unawaited(
+          kernel.reloadService(reason: 'widget/tile/notification reload'),
+        );
         return;
       case 'serviceStop':
         // A widget/tile/notification stop in ffiMode: the service is already
         // stopping, so the driver only closes the core it owns.
-        unawaited(kernel.stopCoreFromHost().catchError((Object error) {
-          report(error);
-        }));
+        unawaited(
+          kernel.stopCoreFromHost().catchError((Object error) {
+            report(error);
+          }),
+        );
         return;
       case 'wifi.state':
         // The Android monitor saw the SSID/BSSID change (FlroneKernel.onWifiChanged); the core
         // that owns the routing rules is Dart's, so the re-read happens here.
-        unawaited(kernel.updateWifiState().catchError((Object error) {
-          report(error);
-        }));
+        unawaited(
+          kernel.updateWifiState().catchError((Object error) {
+            report(error);
+          }),
+        );
         return;
       case 'subscriptionReport':
         // Errors and untitled status lines are snackbars; a popup report opens the change window
@@ -1980,13 +2261,27 @@ class BoxController extends ChangeNotifier implements KernelHost {
           eventBus.emit(SubscriptionReportEvent(report));
         } else {
           final group = report['groupName']?.toString() ?? '';
-          eventBus.emit(BoxMessageEvent(group.isEmpty ? report['text'].toString() : '$group: ${report['text']}'));
+          eventBus.emit(
+            BoxMessageEvent(
+              group.isEmpty
+                  ? report['text'].toString()
+                  : '$group: ${report['text']}',
+            ),
+          );
         }
         return;
       case 'intentAvailable':
-        call('intent.take').then((uri) { if (uri is String) { pendingIntents.add(uri); eventBus.emit(const IntentAvailableEvent()); } }).catchError(report);
+        call('intent.take')
+            .then((uri) {
+              if (uri is String) {
+                pendingIntents.add(uri);
+                eventBus.emit(const IntentAvailableEvent());
+              }
+            })
+            .catchError(report);
         return;
-      default: return;
+      default:
+        return;
     }
     // A burst of list events shares one rebuild; everything else notifies as it
     // lands. While hidden, high-frequency aspects are held for the resume flush.
@@ -2055,7 +2350,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
       final first = line.indexOf('\t');
       final second = first < 0 ? -1 : line.indexOf('\t', first + 1);
       final at = first < 0 ? 0 : int.tryParse(line.substring(0, first)) ?? 0;
-      final level = logLevelName(second < 0 ? '' : line.substring(first + 1, second));
+      final level = logLevelName(
+        second < 0 ? '' : line.substring(first + 1, second),
+      );
       if (floor != null && !logLevelAllowed(level, floor)) continue;
       rows.add({
         'id': _kernelLogIdBase + _kernelLogId++,
@@ -2090,36 +2387,42 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Decodes one encoded bulk payload and applies it — inline below [bulkDecodeBytes], on a
   /// background isolate above it. From `FlronePlatformBridge.emitBulk`.
   void _enqueueBulk(String type, Uint8List bytes) {
-    _bulkQueue = _bulkQueue.then((_) async {
-      if (_disposed) return;
-      Object? value;
-      try {
-        value = bytes.length < bulkDecodeBytes
-            ? decodeBulkPayload(bytes)
-            : await decodeBulkPayloadIsolated(bytes);
-      } catch (error) {
-        // A frame that does not decode is dropped, not surfaced as a bare "Message corrupted":
-        // the next tick sends the whole list again, so one bad frame costs one refresh. The try
-        // covers the decode alone, so anything caught here is a malformed payload — a bad type
-        // byte (FormatException) or a truncated one (RangeError). The diagnostic keeps the first
-        // occurrence (and its size) visible in the log page.
-        if (_bulkFailures.add(type)) {
-          report(FormatException('$type payload dropped (${bytes.length} B): $error'));
-        }
-        return;
-      }
-      if (_disposed || value == null) return;
-      switch (type) {
-        case 'connections':
-          _applyConnections(value);
-        case 'groups':
-          _applyGroups(value);
-        case 'logs':
-          _applyLogs(value);
-        case 'logcat':
-          _applyLogcat(value);
-      }
-    }).catchError(report);
+    _bulkQueue = _bulkQueue
+        .then((_) async {
+          if (_disposed) return;
+          Object? value;
+          try {
+            value = bytes.length < bulkDecodeBytes
+                ? decodeBulkPayload(bytes)
+                : await decodeBulkPayloadIsolated(bytes);
+          } catch (error) {
+            // A frame that does not decode is dropped, not surfaced as a bare "Message corrupted":
+            // the next tick sends the whole list again, so one bad frame costs one refresh. The try
+            // covers the decode alone, so anything caught here is a malformed payload — a bad type
+            // byte (FormatException) or a truncated one (RangeError). The diagnostic keeps the first
+            // occurrence (and its size) visible in the log page.
+            if (_bulkFailures.add(type)) {
+              report(
+                FormatException(
+                  '$type payload dropped (${bytes.length} B): $error',
+                ),
+              );
+            }
+            return;
+          }
+          if (_disposed || value == null) return;
+          switch (type) {
+            case 'connections':
+              _applyConnections(value);
+            case 'groups':
+              _applyGroups(value);
+            case 'logs':
+              _applyLogs(value);
+            case 'logcat':
+              _applyLogcat(value);
+          }
+        })
+        .catchError(report);
   }
 
   /// One page of connections, whole. Split out of the event switch so the encoded bulk path
@@ -2141,7 +2444,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // it came back to the foreground. Keep the previous rows only while the
     // count still describes them: a changed node count (a refresh) has no valid
     // rows to keep and must wait for the bulk frame instead.
-    final previous = {for (final group in groups) group['tag']?.toString(): group};
+    final previous = {
+      for (final group in groups) group['tag']?.toString(): group,
+    };
     final next = <Json>[];
     for (final group in incoming) {
       final tag = group['tag']?.toString();
@@ -2232,9 +2537,20 @@ class BoxController extends ChangeNotifier implements KernelHost {
     if (logState['reset'] == false) {
       final firstId = (logState['firstId'] as num?)?.toInt();
       final window = logcat;
-      final retained = firstId == null ? <Json>[] : window.where((entry) => ((entry['id'] as num?)?.toInt() ?? -1) >= firstId);
-      final lastId = window.isEmpty ? -1 : ((window.last['id'] as num?)?.toInt() ?? -1);
-      _logcat.replaceAll([...retained, ...entries.where((entry) => ((entry['id'] as num?)?.toInt() ?? -1) > lastId)]);
+      final retained = firstId == null
+          ? <Json>[]
+          : window.where(
+              (entry) => ((entry['id'] as num?)?.toInt() ?? -1) >= firstId,
+            );
+      final lastId = window.isEmpty
+          ? -1
+          : ((window.last['id'] as num?)?.toInt() ?? -1);
+      _logcat.replaceAll([
+        ...retained,
+        ...entries.where(
+          (entry) => ((entry['id'] as num?)?.toInt() ?? -1) > lastId,
+        ),
+      ]);
     } else {
       _logcat.replaceAll(entries);
     }
@@ -2274,9 +2590,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
     eventBus.close();
     // Views first: their dispose removes listeners from the per-aspect
     // notifiers, which must still be alive to accept removeListener.
-    for (final view in _aspectSetChanges.values) { view.dispose(); }
+    for (final view in _aspectSetChanges.values) {
+      view.dispose();
+    }
     _aspectSetChanges.clear();
-    for (final notifier in _aspectChanges) { notifier.dispose(); }
+    for (final notifier in _aspectChanges) {
+      notifier.dispose();
+    }
     _noAspectsChanges.dispose();
     _stateChanges.dispose();
     super.dispose();
@@ -2321,24 +2641,47 @@ class BoxScope extends StatelessWidget {
   const BoxScope({super.key, required this.controller, required this.child});
   final BoxController controller;
   final Widget child;
-  @override Widget build(BuildContext context) => ListenableBuilder(
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     child: child,
-    builder: (_, child) => _BoxState(controller: controller,
-      revisions: List<int>.of(controller._revisions), child: child!),
+    builder: (_, child) => _BoxState(
+      controller: controller,
+      revisions: List<int>.of(controller._revisions),
+      child: child!,
+    ),
   );
-  static BoxController of(BuildContext context, {BoxAspect aspect = BoxAspect.state}) =>
-    InheritedModel.inheritFrom<_BoxState>(context, aspect: aspect)!.controller;
+  static BoxController of(
+    BuildContext context, {
+    BoxAspect aspect = BoxAspect.state,
+  }) => InheritedModel.inheritFrom<_BoxState>(
+    context,
+    aspect: aspect,
+  )!.controller;
 }
 
 class _BoxState extends InheritedModel<BoxAspect> {
-  const _BoxState({required this.controller, required this.revisions, required super.child});
+  const _BoxState({
+    required this.controller,
+    required this.revisions,
+    required super.child,
+  });
   final BoxController controller;
   final List<int> revisions;
-  @override bool updateShouldNotify(_BoxState oldWidget) =>
-    controller != oldWidget.controller || !listEquals(revisions, oldWidget.revisions);
-  @override bool updateShouldNotifyDependent(_BoxState oldWidget, Set<BoxAspect> dependencies) =>
-    controller != oldWidget.controller || dependencies.any((aspect) => revisions[aspect.index] != oldWidget.revisions[aspect.index]);
+  @override
+  bool updateShouldNotify(_BoxState oldWidget) =>
+      controller != oldWidget.controller ||
+      !listEquals(revisions, oldWidget.revisions);
+  @override
+  bool updateShouldNotifyDependent(
+    _BoxState oldWidget,
+    Set<BoxAspect> dependencies,
+  ) =>
+      controller != oldWidget.controller ||
+      dependencies.any(
+        (aspect) =>
+            revisions[aspect.index] != oldWidget.revisions[aspect.index],
+      );
 }
 
 extension BoxContext on BuildContext {
@@ -2360,6 +2703,9 @@ String bytes(num value) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   var size = value.toDouble();
   var unit = 0;
-  while (size.abs() >= 1024 && unit < units.length - 1) { size /= 1024; unit++; }
+  while (size.abs() >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit++;
+  }
   return '${size.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
 }

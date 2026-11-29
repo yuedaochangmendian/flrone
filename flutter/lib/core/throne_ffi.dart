@@ -16,175 +16,247 @@ class ThroneFFI {
   ThroneFFI(DynamicLibrary lib) : _lookup = lib.lookup;
 
   late final _throne_ExchangeContext_errnoCode =
-      _lookup<NativeFunction<Void Function(Int64, Int32)>>('throne_ExchangeContext_errnoCode').asFunction<void Function(int handle, int code)>();
+      _lookup<NativeFunction<Void Function(Int64, Int32)>>(
+        'throne_ExchangeContext_errnoCode',
+      ).asFunction<void Function(int handle, int code)>();
   void throne_ExchangeContext_errnoCode(int handle, int code) =>
       _throne_ExchangeContext_errnoCode(handle, code);
 
   late final _throne_ExchangeContext_errorCode =
-      _lookup<NativeFunction<Void Function(Int64, Int32)>>('throne_ExchangeContext_errorCode').asFunction<void Function(int handle, int code)>();
+      _lookup<NativeFunction<Void Function(Int64, Int32)>>(
+        'throne_ExchangeContext_errorCode',
+      ).asFunction<void Function(int handle, int code)>();
   void throne_ExchangeContext_errorCode(int handle, int code) =>
       _throne_ExchangeContext_errorCode(handle, code);
 
   late final _throne_ExchangeContext_onCancel =
-      _lookup<NativeFunction<Void Function(Int64)>>('throne_ExchangeContext_onCancel').asFunction<void Function(int handle)>();
+      _lookup<NativeFunction<Void Function(Int64)>>(
+        'throne_ExchangeContext_onCancel',
+      ).asFunction<void Function(int handle)>();
   void throne_ExchangeContext_onCancel(int handle) =>
       _throne_ExchangeContext_onCancel(handle);
 
   late final _throne_ExchangeContext_rawSuccess =
-      _lookup<NativeFunction<Void Function(Int64, Pointer<Uint8>, Int32)>>('throne_ExchangeContext_rawSuccess').asFunction<void Function(int handle, Pointer<Uint8> result, int result_len)>();
-  void throne_ExchangeContext_rawSuccess(int handle, Pointer<Uint8> result, int result_len) =>
-      _throne_ExchangeContext_rawSuccess(handle, result, result_len);
+      _lookup<NativeFunction<Void Function(Int64, Pointer<Uint8>, Int32)>>(
+            'throne_ExchangeContext_rawSuccess',
+          )
+          .asFunction<
+            void Function(int handle, Pointer<Uint8> result, int result_len)
+          >();
+  void throne_ExchangeContext_rawSuccess(
+    int handle,
+    Pointer<Uint8> result,
+    int result_len,
+  ) => _throne_ExchangeContext_rawSuccess(handle, result, result_len);
 
   late final _throne_ExchangeContext_success =
-      _lookup<NativeFunction<Void Function(Int64, Pointer<Utf8>)>>('throne_ExchangeContext_success').asFunction<void Function(int handle, Pointer<Utf8> result)>();
+      _lookup<NativeFunction<Void Function(Int64, Pointer<Utf8>)>>(
+        'throne_ExchangeContext_success',
+      ).asFunction<void Function(int handle, Pointer<Utf8> result)>();
   void throne_ExchangeContext_success(int handle, Pointer<Utf8> result) =>
       _throne_ExchangeContext_success(handle, result);
 
   late final _throne_Instance_close =
-      _lookup<NativeFunction<Void Function(Int64)>>('throne_Instance_close').asFunction<void Function(int handle)>();
-  void throne_Instance_close(int handle) =>
-      _throne_Instance_close(handle);
+      _lookup<NativeFunction<Void Function(Int64)>>('throne_Instance_close')
+          .asFunction<void Function(int handle)>();
+  void throne_Instance_close(int handle) => _throne_Instance_close(handle);
 
   late final _throne_Instance_needWIFIState =
-      _lookup<NativeFunction<Int8 Function(Int64)>>('throne_Instance_needWIFIState').asFunction<int Function(int handle)>();
+      _lookup<NativeFunction<Int8 Function(Int64)>>(
+        'throne_Instance_needWIFIState',
+      ).asFunction<int Function(int handle)>();
   int throne_Instance_needWIFIState(int handle) =>
       _throne_Instance_needWIFIState(handle);
 
   late final _throne_Instance_start =
-      _lookup<NativeFunction<Void Function(Int64)>>('throne_Instance_start').asFunction<void Function(int handle)>();
-  void throne_Instance_start(int handle) =>
-      _throne_Instance_start(handle);
+      _lookup<NativeFunction<Void Function(Int64)>>('throne_Instance_start')
+          .asFunction<void Function(int handle)>();
+  void throne_Instance_start(int handle) => _throne_Instance_start(handle);
 
   // Hand-written: the bridge's own liveness probe, outside gomobile's generated surface.
   late final _throne_Instance_alive =
-      _lookup<NativeFunction<Int32 Function(Int64)>>('throne_Instance_alive').asFunction<int Function(int handle)>();
+      _lookup<NativeFunction<Int32 Function(Int64)>>('throne_Instance_alive')
+          .asFunction<int Function(int handle)>();
   int throne_Instance_alive(int handle) => _throne_Instance_alive(handle);
 
   late final _throne_Instance_updateRuleSets =
-      _lookup<NativeFunction<Int64 Function(Int64)>>('throne_Instance_updateRuleSets').asFunction<int Function(int handle)>();
+      _lookup<NativeFunction<Int64 Function(Int64)>>(
+        'throne_Instance_updateRuleSets',
+      ).asFunction<int Function(int handle)>();
   int throne_Instance_updateRuleSets(int handle) =>
       _throne_Instance_updateRuleSets(handle);
 
   late final _throne_Instance_updateWIFIState =
-      _lookup<NativeFunction<Void Function(Int64)>>('throne_Instance_updateWIFIState').asFunction<void Function(int handle)>();
+      _lookup<NativeFunction<Void Function(Int64)>>(
+        'throne_Instance_updateWIFIState',
+      ).asFunction<void Function(int handle)>();
   void throne_Instance_updateWIFIState(int handle) =>
       _throne_Instance_updateWIFIState(handle);
 
   late final _throne_Mobile_newInstance =
-      _lookup<NativeFunction<Int64 Function(Int64)>>('throne_Mobile_newInstance').asFunction<int Function(int options)>();
+      _lookup<NativeFunction<Int64 Function(Int64)>>(
+        'throne_Mobile_newInstance',
+      ).asFunction<int Function(int options)>();
   int throne_Mobile_newInstance(int options) =>
       _throne_Mobile_newInstance(options);
 
   late final _throne_Mobile_setLogSink =
-      _lookup<NativeFunction<Void Function()>>('throne_Mobile_setLogSink').asFunction<void Function()>();
-  void throne_Mobile_setLogSink() =>
-      _throne_Mobile_setLogSink();
+      _lookup<NativeFunction<Void Function()>>('throne_Mobile_setLogSink')
+          .asFunction<void Function()>();
+  void throne_Mobile_setLogSink() => _throne_Mobile_setLogSink();
 
   late final _throne_Mobile_setup =
-      _lookup<NativeFunction<Void Function(Int64)>>('throne_Mobile_setup').asFunction<void Function(int options)>();
-  void throne_Mobile_setup(int options) =>
-      _throne_Mobile_setup(options);
+      _lookup<NativeFunction<Void Function(Int64)>>('throne_Mobile_setup')
+          .asFunction<void Function(int options)>();
+  void throne_Mobile_setup(int options) => _throne_Mobile_setup(options);
 
   late final _throne_RuleSetUpdateResult_getUpdated =
-      _lookup<NativeFunction<Int32 Function(Int64)>>('throne_RuleSetUpdateResult_getUpdated').asFunction<int Function(int handle)>();
+      _lookup<NativeFunction<Int32 Function(Int64)>>(
+        'throne_RuleSetUpdateResult_getUpdated',
+      ).asFunction<int Function(int handle)>();
   int throne_RuleSetUpdateResult_getUpdated(int handle) =>
       _throne_RuleSetUpdateResult_getUpdated(handle);
 
   late final _throne_RuleSetUpdateResult_getError =
-      _lookup<NativeFunction<Pointer<Utf8> Function(Int64)>>('throne_RuleSetUpdateResult_getError').asFunction<Pointer<Utf8> Function(int handle)>();
+      _lookup<NativeFunction<Pointer<Utf8> Function(Int64)>>(
+        'throne_RuleSetUpdateResult_getError',
+      ).asFunction<Pointer<Utf8> Function(int handle)>();
   Pointer<Utf8> throne_RuleSetUpdateResult_getError(int handle) =>
       _throne_RuleSetUpdateResult_getError(handle);
 
   late final _throne_StartOptions_setCoreConfig =
-      _lookup<NativeFunction<Void Function(Int64, Pointer<Utf8>)>>('throne_StartOptions_setCoreConfig').asFunction<void Function(int handle, Pointer<Utf8> v)>();
+      _lookup<NativeFunction<Void Function(Int64, Pointer<Utf8>)>>(
+        'throne_StartOptions_setCoreConfig',
+      ).asFunction<void Function(int handle, Pointer<Utf8> v)>();
   void throne_StartOptions_setCoreConfig(int handle, Pointer<Utf8> v) =>
       _throne_StartOptions_setCoreConfig(handle, v);
 
   late final _throne_StartOptions_new =
-      _lookup<NativeFunction<Int64 Function()>>('throne_StartOptions_new').asFunction<int Function()>();
-  int throne_StartOptions_new() =>
-      _throne_StartOptions_new();
+      _lookup<NativeFunction<Int64 Function()>>('throne_StartOptions_new')
+          .asFunction<int Function()>();
+  int throne_StartOptions_new() => _throne_StartOptions_new();
 
   late final _throne_InterfaceUpdateListener_updateDefaultInterface =
-      _lookup<NativeFunction<Void Function(Int64, Pointer<Utf8>, Int32, Int8, Int8)>>('throne_InterfaceUpdateListener_updateDefaultInterface').asFunction<void Function(int handle, Pointer<Utf8> interfaceName, int interfaceIndex, int isExpensive, int isConstrained)>();
-  void throne_InterfaceUpdateListener_updateDefaultInterface(int handle, Pointer<Utf8> interfaceName, int interfaceIndex, int isExpensive, int isConstrained) =>
-      _throne_InterfaceUpdateListener_updateDefaultInterface(handle, interfaceName, interfaceIndex, isExpensive, isConstrained);
+      _lookup<
+            NativeFunction<
+              Void Function(Int64, Pointer<Utf8>, Int32, Int8, Int8)
+            >
+          >('throne_InterfaceUpdateListener_updateDefaultInterface')
+          .asFunction<
+            void Function(
+              int handle,
+              Pointer<Utf8> interfaceName,
+              int interfaceIndex,
+              int isExpensive,
+              int isConstrained,
+            )
+          >();
+  void throne_InterfaceUpdateListener_updateDefaultInterface(
+    int handle,
+    Pointer<Utf8> interfaceName,
+    int interfaceIndex,
+    int isExpensive,
+    int isConstrained,
+  ) => _throne_InterfaceUpdateListener_updateDefaultInterface(
+    handle,
+    interfaceName,
+    interfaceIndex,
+    isExpensive,
+    isConstrained,
+  );
 
   late final _throne_init_dart_api =
-      _lookup<NativeFunction<Void Function(Pointer<Void>)>>('throne_init_dart_api').asFunction<void Function(Pointer<Void> api)>();
-  void throne_init_dart_api(Pointer<Void> api) =>
-      _throne_init_dart_api(api);
+      _lookup<NativeFunction<Void Function(Pointer<Void>)>>(
+        'throne_init_dart_api',
+      ).asFunction<void Function(Pointer<Void> api)>();
+  void throne_init_dart_api(Pointer<Void> api) => _throne_init_dart_api(api);
 
   late final _throne_attach_message_port =
-      _lookup<NativeFunction<Void Function(Int64)>>('throne_attach_message_port').asFunction<void Function(int port)>();
+      _lookup<NativeFunction<Void Function(Int64)>>(
+        'throne_attach_message_port',
+      ).asFunction<void Function(int port)>();
   void throne_attach_message_port(int port) =>
       _throne_attach_message_port(port);
 
   late final _throne_free =
-      _lookup<NativeFunction<Void Function(Pointer<Utf8>)>>('throne_free').asFunction<void Function(Pointer<Utf8> p)>();
-  void throne_free(Pointer<Utf8> p) =>
-      _throne_free(p);
+      _lookup<NativeFunction<Void Function(Pointer<Utf8>)>>('throne_free')
+          .asFunction<void Function(Pointer<Utf8> p)>();
+  void throne_free(Pointer<Utf8> p) => _throne_free(p);
 
   late final _throne_last_error =
-      _lookup<NativeFunction<Pointer<Utf8> Function()>>('throne_last_error').asFunction<Pointer<Utf8> Function()>();
-  Pointer<Utf8> throne_last_error() =>
-      _throne_last_error();
+      _lookup<NativeFunction<Pointer<Utf8> Function()>>('throne_last_error')
+          .asFunction<Pointer<Utf8> Function()>();
+  Pointer<Utf8> throne_last_error() => _throne_last_error();
 
   late final _throne_handle_release =
-      _lookup<NativeFunction<Void Function(Int64)>>('throne_handle_release').asFunction<void Function(int h)>();
-  void throne_handle_release(int h) =>
-      _throne_handle_release(h);
+      _lookup<NativeFunction<Void Function(Int64)>>('throne_handle_release')
+          .asFunction<void Function(int h)>();
+  void throne_handle_release(int h) => _throne_handle_release(h);
 
   late final _throne_handle_stats =
-      _lookup<NativeFunction<Pointer<Utf8> Function()>>('throne_handle_stats').asFunction<Pointer<Utf8> Function()>();
-  Pointer<Utf8> throne_handle_stats() =>
-      _throne_handle_stats();
+      _lookup<NativeFunction<Pointer<Utf8> Function()>>('throne_handle_stats')
+          .asFunction<Pointer<Utf8> Function()>();
+  Pointer<Utf8> throne_handle_stats() => _throne_handle_stats();
 
   late final _throne_status_snapshot =
-      _lookup<NativeFunction<Pointer<Utf8> Function(Int64)>>('throne_status_snapshot').asFunction<Pointer<Utf8> Function(int handle)>();
+      _lookup<NativeFunction<Pointer<Utf8> Function(Int64)>>(
+        'throne_status_snapshot',
+      ).asFunction<Pointer<Utf8> Function(int handle)>();
   Pointer<Utf8> throne_status_snapshot(int handle) =>
       _throne_status_snapshot(handle);
 
   late final _throne_invoke_action =
-      _lookup<NativeFunction<Void Function(Pointer<Utf8>, Int64)>>('throne_invoke_action').asFunction<void Function(Pointer<Utf8> actionJson, int replyPort)>();
+      _lookup<NativeFunction<Void Function(Pointer<Utf8>, Int64)>>(
+        'throne_invoke_action',
+      ).asFunction<void Function(Pointer<Utf8> actionJson, int replyPort)>();
   void throne_invoke_action(Pointer<Utf8> actionJson, int replyPort) =>
       _throne_invoke_action(actionJson, replyPort);
 
   late final _throne_run_action =
-      _lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>('throne_run_action').asFunction<Pointer<Utf8> Function(Pointer<Utf8> actionJson)>();
+      _lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>(
+        'throne_run_action',
+      ).asFunction<Pointer<Utf8> Function(Pointer<Utf8> actionJson)>();
   Pointer<Utf8> throne_run_action(Pointer<Utf8> actionJson) =>
       _throne_run_action(actionJson);
 
   late final _throne_host_call =
-      _lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>('throne_host_call').asFunction<Pointer<Utf8> Function(Pointer<Utf8> requestJson)>();
+      _lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>(
+        'throne_host_call',
+      ).asFunction<Pointer<Utf8> Function(Pointer<Utf8> requestJson)>();
   Pointer<Utf8> throne_host_call(Pointer<Utf8> requestJson) =>
       _throne_host_call(requestJson);
 
   late final _throne_start_tun =
-      _lookup<NativeFunction<Int32 Function(Int32, Pointer<Void>)>>('throne_start_tun').asFunction<int Function(int fd, Pointer<Void> tun)>();
-  int throne_start_tun(int fd, Pointer<Void> tun) =>
-      _throne_start_tun(fd, tun);
+      _lookup<NativeFunction<Int32 Function(Int32, Pointer<Void>)>>(
+        'throne_start_tun',
+      ).asFunction<int Function(int fd, Pointer<Void> tun)>();
+  int throne_start_tun(int fd, Pointer<Void> tun) => _throne_start_tun(fd, tun);
 
-  late final _throne_stop_tun =
-      _lookup<NativeFunction<Void Function()>>('throne_stop_tun').asFunction<void Function()>();
-  void throne_stop_tun() =>
-      _throne_stop_tun();
+  late final _throne_stop_tun = _lookup<NativeFunction<Void Function()>>(
+    'throne_stop_tun',
+  ).asFunction<void Function()>();
+  void throne_stop_tun() => _throne_stop_tun();
 
   late final _throne_register_callbacks =
-      _lookup<NativeFunction<Void Function(Pointer<Void>)>>('throne_register_callbacks').asFunction<void Function(Pointer<Void> table)>();
+      _lookup<NativeFunction<Void Function(Pointer<Void>)>>(
+        'throne_register_callbacks',
+      ).asFunction<void Function(Pointer<Void> table)>();
   void throne_register_callbacks(Pointer<Void> table) =>
       _throne_register_callbacks(table);
 
   late final _throne_getAndroidVpnOptions =
-      _lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>('throne_getAndroidVpnOptions').asFunction<Pointer<Utf8> Function(Pointer<Utf8> coreConfig)>();
+      _lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>(
+        'throne_getAndroidVpnOptions',
+      ).asFunction<Pointer<Utf8> Function(Pointer<Utf8> coreConfig)>();
   Pointer<Utf8> throne_getAndroidVpnOptions(Pointer<Utf8> coreConfig) =>
       _throne_getAndroidVpnOptions(coreConfig);
 
   late final _throne_TunOptions_toJSON =
-      _lookup<NativeFunction<Pointer<Utf8> Function(Int64)>>('throne_TunOptions_toJSON').asFunction<Pointer<Utf8> Function(int options)>();
+      _lookup<NativeFunction<Pointer<Utf8> Function(Int64)>>(
+        'throne_TunOptions_toJSON',
+      ).asFunction<Pointer<Utf8> Function(int options)>();
   Pointer<Utf8> throne_TunOptions_toJSON(int options) =>
       _throne_TunOptions_toJSON(options);
-
 }
 
 String _cstr(Pointer<Utf8> p, ThroneFFI ffi) {
@@ -297,7 +369,6 @@ class ThroneExchangeContext {
       malloc.free(_a_result);
     }
   }
-
 }
 
 class ThroneInstance {
@@ -334,7 +405,6 @@ class ThroneInstance {
   void updateWIFIState() {
     _ffi.throne_Instance_updateWIFIState(handle);
   }
-
 }
 
 class ThroneInterfaceUpdateListener {
@@ -347,15 +417,25 @@ class ThroneInterfaceUpdateListener {
   /// Release this handle now; the finalizer is only a fallback.
   void release() => detachHandle(this, _ffi, handle);
 
-  void updateDefaultInterface(String interfaceName, int interfaceIndex, bool isExpensive, bool isConstrained) {
+  void updateDefaultInterface(
+    String interfaceName,
+    int interfaceIndex,
+    bool isExpensive,
+    bool isConstrained,
+  ) {
     final _a_interfaceName = interfaceName.toNativeUtf8();
     try {
-      _ffi.throne_InterfaceUpdateListener_updateDefaultInterface(handle, _a_interfaceName, interfaceIndex, isExpensive ? 1 : 0, isConstrained ? 1 : 0);
+      _ffi.throne_InterfaceUpdateListener_updateDefaultInterface(
+        handle,
+        _a_interfaceName,
+        interfaceIndex,
+        isExpensive ? 1 : 0,
+        isConstrained ? 1 : 0,
+      );
     } finally {
       malloc.free(_a_interfaceName);
     }
   }
-
 }
 
 class ThroneMobile {
@@ -374,7 +454,7 @@ class ThroneMobile {
     return r == 0 ? null : ThroneInstance(_ffi, r);
   }
 
-  static void setLogSink(ThroneFFI _ffi, ) {
+  static void setLogSink(ThroneFFI _ffi) {
     _ffi.throne_Mobile_setLogSink();
   }
 
@@ -382,7 +462,6 @@ class ThroneMobile {
     _ffi.throne_Mobile_setup(options);
     _checkErr(_ffi);
   }
-
 }
 
 class ThroneRuleSetUpdateResult {
@@ -404,7 +483,6 @@ class ThroneRuleSetUpdateResult {
     final r = _cstr(_ffi.throne_RuleSetUpdateResult_getError(handle), _ffi);
     return r;
   }
-
 }
 
 class ThroneStartOptions {
@@ -417,7 +495,7 @@ class ThroneStartOptions {
   /// Release this handle now; the finalizer is only a fallback.
   void release() => detachHandle(this, _ffi, handle);
 
-  static ThroneStartOptions create(ThroneFFI _ffi, ) {
+  static ThroneStartOptions create(ThroneFFI _ffi) {
     final h = _ffi.throne_StartOptions_new();
     return ThroneStartOptions(_ffi, h);
   }
@@ -430,7 +508,6 @@ class ThroneStartOptions {
       malloc.free(_a_v);
     }
   }
-
 }
 
 // Parse one JSON event posted by the Go side (sendEvent/postTo).

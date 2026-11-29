@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+
 import '../widgets.dart';
 import '../components/profile_panel.dart';
 import '../components/configuration_card.dart';
 import 'configuration_editor.dart';
-import 'configuration.dart';
+import 'profile_configuration.dart';
 import '../components/form.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// The configuration's own page. Every field the old pencil form edited is
@@ -17,10 +20,12 @@ class ConfigurationDetailsPage extends ConsumerStatefulWidget {
   const ConfigurationDetailsPage({super.key, this.profile});
   final Json? profile;
   @override
-  ConsumerState<ConfigurationDetailsPage> createState() => _ConfigurationDetailsPageState();
+  ConsumerState<ConfigurationDetailsPage> createState() =>
+      _ConfigurationDetailsPageState();
 }
 
-class _ConfigurationDetailsPageState extends ConsumerState<ConfigurationDetailsPage> {
+class _ConfigurationDetailsPageState
+    extends ConsumerState<ConfigurationDetailsPage> {
   final _name = TextEditingController();
   final _url = TextEditingController();
   final _interval = TextEditingController();
@@ -56,11 +61,16 @@ class _ConfigurationDetailsPageState extends ConsumerState<ConfigurationDetailsP
 
   ({String? field, String? message})? get _issue {
     if (!_remote && _name.text.trim().isEmpty) {
-      return (field: 'name', message: '${context.tr('Name')}: ${context.tr('Required')}');
+      return (
+        field: 'name',
+        message: '${context.tr('Name')}: ${context.tr('Required')}',
+      );
     }
     if (_remote) {
       final uri = Uri.tryParse(_url.text.trim());
-      if (uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) {
+      if (uri == null ||
+          !['http', 'https'].contains(uri.scheme) ||
+          uri.host.isEmpty) {
         return (field: 'url', message: context.tr('sing-box JSON URL'));
       }
       if (_auto && (int.tryParse(_interval.text) ?? 0) < 15) {
@@ -122,7 +132,9 @@ class _ConfigurationDetailsPageState extends ConsumerState<ConfigurationDetailsP
     if (box.remote) return null;
     final profile = widget.profile;
     if (profile == null) return box.selectedConfiguration;
-    return box.configurations.where((p) => p['id'] == profile['id']).firstOrNull;
+    return box.configurations
+        .where((p) => p['id'] == profile['id'])
+        .firstOrNull;
   }
 
   @override
@@ -130,13 +142,22 @@ class _ConfigurationDetailsPageState extends ConsumerState<ConfigurationDetailsP
     final box = ref.watchBoxState();
     final p = _profile(box);
     if (!box.remote && widget.profile != null && p == null) {
-      return const BoxPage(title: 'Edit', children: [EmptyState('Profile no longer exists')]);
+      return const BoxPage(
+        title: 'Edit',
+        children: [EmptyState('Profile no longer exists')],
+      );
     }
     if (p == null) {
-      return BoxPage(title: 'Edit', children: [DetailRows({
-        'Name': '—', 'Remote control': box.dashboard['remote'] ?? '—',
-        'Proxy groups': box.groups.length,
-      })]);
+      return BoxPage(
+        title: 'Edit',
+        children: [
+          DetailRows({
+            'Name': '—',
+            'Remote control': box.dashboard['remote'] ?? '—',
+            'Proxy groups': box.groups.length,
+          }),
+        ],
+      );
     }
     _load(p);
     final remote = _remote;
@@ -157,58 +178,144 @@ class _ConfigurationDetailsPageState extends ConsumerState<ConfigurationDetailsP
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
-            EmojiText(_name.text.trim().isEmpty ? p['name'].toString() : _name.text.trim(),
-                style: AppTextStyle.title2.of(context, emphasized: true)),
-            ProfileStats(profile: p),
-          ]),
-        ),
-        generateSection(items: [
-          FormRow(title: context.tr('Name'), invalid: issue?.field == 'name',
-            trailing: FormRowTextField(controller: _name,
-              hintText: context.tr(remote ? 'Optional' : 'Required'),
-              textInputAction: TextInputAction.next, onChanged: _changed)),
-          if (remote) FormRow(title: context.tr('URL'), invalid: issue?.field == 'url',
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: FormRowTextField(controller: _url,
-                hintText: context.tr('Required'), keyboardType: TextInputType.text,
-                textInputAction: TextInputAction.next, autocorrect: false, onChanged: _changed)),
-              IconButton(
-                icon: const GlyphIcon(AppGlyphs.copy),
-                tooltip: context.tr('Copy'),
-                onPressed: () => Clipboard.setData(ClipboardData(text: _url.text)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              EmojiText(
+                _name.text.trim().isEmpty
+                    ? p['name'].toString()
+                    : _name.text.trim(),
+                style: AppTextStyle.title2.of(context, emphasized: true),
               ),
-            ])),
-          // The subscription's own figures, read from the host's preformatted
-          // `traffic`/`expiry` fields; a segment with nothing behind it is absent.
-          if (quota.traffic != null) ListItem(title: Text(context.tr('Remaining')), subtitle: Text(context.tr(quota.traffic!))),
-          if (quota.expires != null) ListItem(title: Text(context.tr(quota.expired ? 'Expired' : 'Expires')), subtitle: Text(quota.expires!)),
-          if (quota.permanent) ListItem(title: Text(context.tr('Expires')), subtitle: Text(context.tr('Permanent'))),
-          ListItem(title: Text(context.tr('Last updated')), subtitle: Text(
-            (p['updatedAt'] as num? ?? 0) <= 0 ? context.tr('Unknown') : localDate(p['updatedAt']))),
-          if (remote) ...[
-            FormRow(title: context.tr('Auto update'),
-              onPressed: () => setState(() { _auto = !_auto; _changed(''); }),
-              trailing: Switch(value: _auto, onChanged: (value) {
-                setState(() => _auto = value);
-                _changed('');
-                _debounce?.cancel();
-                _save();
-              })),
-            if (_auto) FormRow(title: context.tr('Update interval'), invalid: issue?.field == 'interval',
-              trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                Flexible(child: FormRowTextField(controller: _interval,
-                  hintText: context.tr('Required'), keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly], onChanged: _changed)),
-                Text(context.tr('minutes'), style: AppTextStyle.subheadline.of(context)),
-              ])),
+              ProfileStats(profile: p),
+            ],
+          ),
+        ),
+        generateSection(
+          items: [
+            FormRow(
+              title: context.tr('Name'),
+              invalid: issue?.field == 'name',
+              trailing: FormRowTextField(
+                controller: _name,
+                hintText: context.tr(remote ? 'Optional' : 'Required'),
+                textInputAction: TextInputAction.next,
+                onChanged: _changed,
+              ),
+            ),
+            if (remote)
+              FormRow(
+                title: context.tr('URL'),
+                invalid: issue?.field == 'url',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: FormRowTextField(
+                        controller: _url,
+                        hintText: context.tr('Required'),
+                        keyboardType: TextInputType.text,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        onChanged: _changed,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const GlyphIcon(AppGlyphs.copy),
+                      tooltip: context.tr('Copy'),
+                      onPressed: () =>
+                          Clipboard.setData(ClipboardData(text: _url.text)),
+                    ),
+                  ],
+                ),
+              ),
+            // The subscription's own figures, read from the host's preformatted
+            // `traffic`/`expiry` fields; a segment with nothing behind it is absent.
+            if (quota.traffic != null)
+              ListItem(
+                title: Text(context.tr('Remaining')),
+                subtitle: Text(context.tr(quota.traffic!)),
+              ),
+            if (quota.expires != null)
+              ListItem(
+                title: Text(context.tr(quota.expired ? 'Expired' : 'Expires')),
+                subtitle: Text(quota.expires!),
+              ),
+            if (quota.permanent)
+              ListItem(
+                title: Text(context.tr('Expires')),
+                subtitle: Text(context.tr('Permanent')),
+              ),
+            ListItem(
+              title: Text(context.tr('Last updated')),
+              subtitle: Text(
+                (p['updatedAt'] as num? ?? 0) <= 0
+                    ? context.tr('Unknown')
+                    : localDate(p['updatedAt']),
+              ),
+            ),
+            if (remote) ...[
+              FormRow(
+                title: context.tr('Auto update'),
+                onPressed: () => setState(() {
+                  _auto = !_auto;
+                  _changed('');
+                }),
+                trailing: Switch(
+                  value: _auto,
+                  onChanged: (value) {
+                    setState(() => _auto = value);
+                    _changed('');
+                    _debounce?.cancel();
+                    _save();
+                  },
+                ),
+              ),
+              if (_auto)
+                FormRow(
+                  title: context.tr('Update interval'),
+                  invalid: issue?.field == 'interval',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Flexible(
+                        child: FormRowTextField(
+                          controller: _interval,
+                          hintText: context.tr('Required'),
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          onChanged: _changed,
+                        ),
+                      ),
+                      Text(
+                        context.tr('minutes'),
+                        style: AppTextStyle.subheadline.of(context),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ],
-        ]),
-        generateSection(items: [
-          ListItem.open(leading: const GlyphIcon(AppGlyphs.customize), title: Text(context.tr('Advanced configuration')), widget: ProfileConfigurationPage(profile: p)),
-          ListItem.open(leading: const GlyphIcon(AppGlyphs.code), title: Text(context.tr('Open configuration')), widget: ConfigurationEditor(profile: p)),
-        ]),
+        ),
+        generateSection(
+          items: [
+            ListItem.open(
+              leading: const GlyphIcon(AppGlyphs.customize),
+              title: Text(context.tr('Advanced configuration')),
+              widget: ProfileConfigurationPage(profile: p),
+            ),
+            ListItem.open(
+              leading: const GlyphIcon(AppGlyphs.code),
+              title: Text(context.tr('Open configuration')),
+              widget: ConfigurationEditor(profile: p),
+            ),
+          ],
+        ),
       ],
     );
   }

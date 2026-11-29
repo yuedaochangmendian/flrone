@@ -13,17 +13,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/test_app.dart';
 
 Widget _withActions({bool confirmation = true}) => Scaffold(
-      title: 'Route profile',
-      body: const SizedBox.expand(),
-      confirmationAction: confirmation
-          ? IconButtonData(
-              glyph: AppGlyphs.check, tooltip: 'Save', onPressed: () {})
-          : null,
-      iconActions: [
-        IconButtonData(glyph: AppGlyphs.add, tooltip: 'New', onPressed: () {}),
-        IconButtonData(glyph: AppGlyphs.refresh, tooltip: 'Refresh', onPressed: () {}),
-      ],
-    );
+  title: 'Route profile',
+  body: const SizedBox.expand(),
+  confirmationAction: confirmation
+      ? IconButtonData(
+          glyph: AppGlyphs.check,
+          tooltip: 'Save',
+          onPressed: () {},
+        )
+      : null,
+  iconActions: [
+    IconButtonData(glyph: AppGlyphs.add, tooltip: 'New', onPressed: () {}),
+    IconButtonData(
+      glyph: AppGlyphs.refresh,
+      tooltip: 'Refresh',
+      onPressed: () {},
+    ),
+  ],
+);
 
 Widget _plain() => const Scaffold(title: 'Appearance', body: SizedBox.expand());
 
@@ -35,13 +42,19 @@ Widget _plain() => const Scaffold(title: 'Appearance', body: SizedBox.expand());
 /// covering page, and a painted item is onstage by definition. Searching offstage as
 /// well would match the covered page's own buttons and turn a clean build red.
 void _expectGone(WidgetTester tester, String tooltip) {
-  expect(find.byTooltip(tooltip), findsNothing,
-      reason: 'the "$tooltip" action outlived its page');
+  expect(
+    find.byTooltip(tooltip),
+    findsNothing,
+    reason: 'the "$tooltip" action outlived its page',
+  );
 }
 
 void _expectShown(WidgetTester tester, String tooltip) {
-  expect(find.byTooltip(tooltip), findsOneWidget,
-      reason: 'the "$tooltip" action should be present on its own page');
+  expect(
+    find.byTooltip(tooltip),
+    findsOneWidget,
+    reason: 'the "$tooltip" action should be present on its own page',
+  );
 }
 
 void main() {
@@ -56,19 +69,21 @@ void main() {
 
   testWidgets('push: covered actions do not leak forward', (tester) async {
     sizePhone(tester);
-    await tester.pumpWidget(HostApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          title: 'Home',
-          body: Center(
-            child: TextButton(
-              onPressed: () => openPage(context, _withActions()),
-              child: const Text('open-form'),
+    await tester.pumpWidget(
+      HostApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            title: 'Home',
+            body: Center(
+              child: TextButton(
+                onPressed: () => openPage(context, _withActions()),
+                child: const Text('open-form'),
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('open-form'));
     await tester.pumpAndSettle();
@@ -83,19 +98,21 @@ void main() {
 
   testWidgets('pop: dismissed actions do not leak backward', (tester) async {
     sizePhone(tester);
-    await tester.pumpWidget(HostApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          title: 'Home',
-          body: Center(
-            child: TextButton(
-              onPressed: () => openPage(context, _withActions()),
-              child: const Text('open-form'),
+    await tester.pumpWidget(
+      HostApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            title: 'Home',
+            body: Center(
+              child: TextButton(
+                onPressed: () => openPage(context, _withActions()),
+                child: const Text('open-form'),
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('open-form'));
     await tester.pumpAndSettle();
@@ -114,19 +131,21 @@ void main() {
 
   testWidgets('push then push a third page', (tester) async {
     sizePhone(tester);
-    await tester.pumpWidget(HostApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          title: 'Home',
-          body: Center(
-            child: TextButton(
-              onPressed: () => openPage(context, _withActions()),
-              child: const Text('open-form'),
+    await tester.pumpWidget(
+      HostApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            title: 'Home',
+            body: Center(
+              child: TextButton(
+                onPressed: () => openPage(context, _withActions()),
+                child: const Text('open-form'),
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('open-form'));
     await tester.pumpAndSettle();
@@ -145,19 +164,21 @@ void main() {
     // painted at the top of the second one (a lifted overlay item that never
     // settled).
     sizePhone(tester);
-    await tester.pumpWidget(HostApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          title: 'Home',
-          body: Center(
-            child: TextButton(
-              onPressed: () => openPage(context, _withActions()),
-              child: const Text('open-form'),
+    await tester.pumpWidget(
+      HostApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            title: 'Home',
+            body: Center(
+              child: TextButton(
+                onPressed: () => openPage(context, _withActions()),
+                child: const Text('open-form'),
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('open-form'));
     await tester.pumpAndSettle();

@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'ip_probe.dart';
 import 'ip_quality_models.dart';
 
@@ -17,7 +18,8 @@ typedef IpQualityFailure = ({
 class IpQualityLookupException implements Exception {
   const IpQualityLookupException(this.failures);
   final List<IpQualityFailure> failures;
-  @override String toString() => 'IP quality unavailable';
+  @override
+  String toString() => 'IP quality unavailable';
 }
 
 class _SourceFailure implements Exception {
@@ -65,26 +67,43 @@ class _Lookup {
   void _launch() {
     _timer?.cancel();
     if (_completer.isCompleted) return;
-    if (transport.cancelled) { _cancel(); return; }
-    if (_wave == _waves.length) { _settle(); return; }
+    if (transport.cancelled) {
+      _cancel();
+      return;
+    }
+    if (_wave == _waves.length) {
+      _settle();
+      return;
+    }
     final sources = _waves[_wave++];
     _inFlight += sources.length;
     for (final source in sources) {
-      unawaited(_query(transport, source, ip, timeout)
-        .then(_onAnswer, onError: (Object error) => _onError(source, error)));
+      unawaited(
+        _query(
+          transport,
+          source,
+          ip,
+          timeout,
+        ).then(_onAnswer, onError: (Object error) => _onError(source, error)),
+      );
     }
     if (_wave < _waves.length) _timer = Timer(hedge, _launch);
   }
 
   void _cancel() {
     _timer?.cancel();
-    if (!_completer.isCompleted) _completer.completeError(const IpProbeCancelled());
+    if (!_completer.isCompleted) {
+      _completer.completeError(const IpProbeCancelled());
+    }
   }
 
   void _onAnswer(_Answer answer) {
     _inFlight--;
     if (_completer.isCompleted) return;
-    if (transport.cancelled) { _cancel(); return; }
+    if (transport.cancelled) {
+      _cancel();
+      return;
+    }
     if (answer.inferred) {
       if (_fallback == null) {
         _fallback = answer.quality;
@@ -102,12 +121,17 @@ class _Lookup {
   void _onError(IpQualitySource source, Object error) {
     _inFlight--;
     if (_completer.isCompleted) return;
-    if (transport.cancelled) { _cancel(); return; }
+    if (transport.cancelled) {
+      _cancel();
+      return;
+    }
     _failures.add((source: source, status: _statusOf(error)));
     _advance();
   }
 
-  void _advance() { if (_inFlight == 0) _launch(); }
+  void _advance() {
+    if (_inFlight == 0) _launch();
+  }
 
   void _settle() {
     if (_inFlight > 0) return;
@@ -128,7 +152,9 @@ Future<_Answer> _query(
   String ip,
   Duration timeout,
 ) async {
-  final response = await transport.get(_urlOf(source, ip), timeout).timeout(timeout);
+  final response = await transport
+      .get(_urlOf(source, ip), timeout)
+      .timeout(timeout);
   if (response.status == HttpStatus.tooManyRequests) {
     throw const _SourceFailure(IpQualitySourceStatus.rateLimited);
   }

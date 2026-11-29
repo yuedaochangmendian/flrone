@@ -102,20 +102,25 @@ Json ruleEnumApply(Json rule, String key, String value) {
 /// domain matches — the example that makes the difference between them clear.
 const ruleFieldHints = <String, String>{
   'domain': 'One domain per line; only that exact host matches.',
-  'domain_suffix': 'One suffix per line; google.com matches google.com and its subdomains.',
+  'domain_suffix':
+      'One suffix per line; google.com matches google.com and its subdomains.',
   'domain_keyword': 'One keyword per line; the host has to contain it.',
-  'domain_regex': 'One Go regular expression per line, matched against the host.',
+  'domain_regex':
+      'One Go regular expression per line, matched against the host.',
   'ip_cidr': 'One CIDR per line, for example 10.0.0.0/8 or 2001:db8::/32.',
-  'source_ip_cidr': 'One CIDR per line; the connection\'s own address has to fall inside it.',
+  'source_ip_cidr':
+      'One CIDR per line; the connection\'s own address has to fall inside it.',
   'port': 'One port per line.',
   'port_range': 'One range per line, for example 1000:2000.',
   'source_port': 'One port per line; the connection\'s own source port.',
   'source_port_range': 'One range per line, for example 1000:2000.',
   'process_name': 'One process name per line.',
   'process_path': 'One absolute process path per line.',
-  'process_path_regex': 'One Go regular expression per line, matched against the path.',
+  'process_path_regex':
+      'One Go regular expression per line, matched against the path.',
   'package_name': 'One Android package per line, for example com.example.app.',
-  'package_name_regex': 'One regular expression per line, matched against the package name.',
+  'package_name_regex':
+      'One regular expression per line, matched against the package name.',
   'inbound': 'One inbound tag per line.',
   'wifi_ssid': 'One network name per line.',
   'wifi_bssid': 'One access point address per line.',
@@ -157,7 +162,10 @@ const ruleFieldLabelKeys = <String, String>{
 const _cidrFields = ['ip_cidr', 'source_ip_cidr'];
 const _portFields = ['port', 'source_port', 'port_range', 'source_port_range'];
 const _regexFields = [
-  'domain_regex', 'package_name_regex', 'process_name_regex', 'process_path_regex',
+  'domain_regex',
+  'package_name_regex',
+  'process_name_regex',
+  'process_path_regex',
 ];
 
 /// One field-level failure. [detail] is the offending value, appended verbatim
@@ -172,10 +180,13 @@ class RuleFieldIssue {
 
   /// The rule-map key that failed validation.
   final String field;
+
   /// English source key for the field name, passed through `tr()`.
   final String labelKey;
+
   /// English source key for the failure reason, passed through `tr()`.
   final String reasonKey;
+
   /// The offending value (usually one line), shown in parentheses.
   final String detail;
 
@@ -197,7 +208,9 @@ List<String> _fieldValues(Object? value) {
   }
   final text = value?.toString().trim() ?? '';
   if (text.isEmpty) return const <String>[];
-  return text.split(RegExp(r'[\n,]')).map((item) => item.trim())
+  return text
+      .split(RegExp(r'[\n,]'))
+      .map((item) => item.trim())
       .where((item) => item.isNotEmpty)
       .toList();
 }
@@ -296,7 +309,8 @@ RuleFieldIssue? validateRuleFields(Json rule) {
     }
   }
 
-  final delayText = rule['tls_fragment_fallback_delay']?.toString().trim() ?? '';
+  final delayText =
+      rule['tls_fragment_fallback_delay']?.toString().trim() ?? '';
   if (delayText.isNotEmpty && !_isValidFallbackDelay(delayText)) {
     return issue('tls_fragment_fallback_delay', 'Invalid value', delayText);
   }
@@ -307,7 +321,14 @@ RuleFieldIssue? validateRuleFields(Json rule) {
 String ruleName(Json rule, int index) {
   final name = rule['name']?.toString() ?? '';
   if (name.isNotEmpty) return name;
-  for (final key in const ['domain', 'domain_suffix', 'ip_cidr', 'port', 'rule_set', 'package_name']) {
+  for (final key in const [
+    'domain',
+    'domain_suffix',
+    'ip_cidr',
+    'port',
+    'rule_set',
+    'package_name',
+  ]) {
     // The wire carries every list column as `<key>_json`; only five also have a short alias.
     final list = rule['${key}_json'] ?? rule[key];
     if (list is List && list.isNotEmpty) return '${list.first}';
@@ -394,7 +415,8 @@ String ruleTypeLabel(Json rule) {
   final used = <String>[
     for (final entry in kinds.entries)
       if (filled(entry.key)) entry.value,
-    if (rule['ip_is_private'] == true || rule['source_ip_is_private'] == true) 'PRIVATE-IP',
+    if (rule['ip_is_private'] == true || rule['source_ip_is_private'] == true)
+      'PRIVATE-IP',
     if (rule['network_is_expensive'] == true) 'METERED',
   ];
   if (used.isEmpty) return 'MATCH';
@@ -409,16 +431,17 @@ String ruleTargetLabel(Json rule) {
   final outbound = (rule['outbound_id'] as num?)?.toInt() ?? 0;
   return switch (action) {
     'route' || 'bypass' => switch (outbound) {
-        -1 => 'PROXY',
-        -2 => 'DIRECT',
-        -3 => 'REJECT',
-        -5 => 'WARP-BYPASS',
-        > 0 => 'NODE #$outbound',
-        _ => 'OUT $outbound',
-      },
-    'reject' => rule['reject_method']?.toString().trim() == 'drop'
-        ? 'REJECT-DROP'
-        : 'REJECT',
+      -1 => 'PROXY',
+      -2 => 'DIRECT',
+      -3 => 'REJECT',
+      -5 => 'WARP-BYPASS',
+      > 0 => 'NODE #$outbound',
+      _ => 'OUT $outbound',
+    },
+    'reject' =>
+      rule['reject_method']?.toString().trim() == 'drop'
+          ? 'REJECT-DROP'
+          : 'REJECT',
     'hijack-dns' => 'HIJACK-DNS',
     'sniff' => 'SNIFF',
     'resolve' => 'RESOLVE',
@@ -439,7 +462,10 @@ String ruleConditions(BuildContext context, Json rule) {
     final raw = rule['${key}_json'] ?? rule[key];
     final List<String> items;
     if (raw is List) {
-      items = raw.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      items = raw
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     } else {
       final value = raw?.toString().trim() ?? '';
       items = value.isEmpty ? const <String>[] : [value];
@@ -493,19 +519,31 @@ String ruleConditions(BuildContext context, Json rule) {
 Widget ruleRowSubtitle(BuildContext context, Json rule) {
   final action = rule['action']?.toString() ?? 'route';
   final actionColor = routeActionColor(
-      context, action, (rule['outbound_id'] as num?)?.toInt() ?? 0);
+    context,
+    action,
+    (rule['outbound_id'] as num?)?.toInt() ?? 0,
+  );
   final base = context.listSubtitleStyle;
   final colorScheme = Theme.of(context).colorScheme;
   final state = context.tr(rule['disabled'] == true ? 'Disabled' : 'Enabled');
   return Text.rich(
-    TextSpan(children: [
-      TextSpan(text: '$state · ', style: base.copyWith(color: rule['disabled'] == true ? colorScheme.error : null)),
-      TextSpan(
+    TextSpan(
+      children: [
+        TextSpan(
+          text: '$state · ',
+          style: base.copyWith(
+            color: rule['disabled'] == true ? colorScheme.error : null,
+          ),
+        ),
+        TextSpan(
           text: ruleActionText(rule),
-          style: base.copyWith(color: actionColor, fontWeight: FontWeight.w500)),
-      TextSpan(
+          style: base.copyWith(color: actionColor, fontWeight: FontWeight.w500),
+        ),
+        TextSpan(
           text: '\n${ruleConditions(context, rule)}',
-          style: base.copyWith(fontWeight: FontWeight.normal)),
-    ]),
+          style: base.copyWith(fontWeight: FontWeight.normal),
+        ),
+      ],
+    ),
   );
 }

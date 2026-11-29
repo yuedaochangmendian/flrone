@@ -222,10 +222,7 @@ class _HistorySheetState extends State<_HistorySheet> {
               ),
             ),
             if (_records.isNotEmpty)
-              TextButton(
-                onPressed: _clear,
-                child: Text(context.tr('Clear')),
-              ),
+              TextButton(onPressed: _clear, child: Text(context.tr('Clear'))),
             IconButton(
               tooltip: context.tr('Close'),
               onPressed: () => Navigator.pop(context),
@@ -283,12 +280,11 @@ class _HistoryItem extends StatelessWidget {
                       : '↓ ${speedRateText(record.download)}   ↑ ${speedRateText(record.upload)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.subheadline.of(
-                    context,
-                    emphasized: true,
-                  ).copyWith(
-                    color: record.failed ? scheme.error : scheme.onSurface,
-                  ),
+                  style: AppTextStyle.subheadline
+                      .of(context, emphasized: true)
+                      .copyWith(
+                        color: record.failed ? scheme.error : scheme.onSurface,
+                      ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -299,9 +295,9 @@ class _HistoryItem extends StatelessWidget {
                   ].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.caption1.of(context).copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ],
             ),

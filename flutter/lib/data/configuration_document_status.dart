@@ -32,8 +32,10 @@ class ConfigurationDocumentOk extends ConfigurationDocumentStatus {
 
   /// Number of proxy groups in the document.
   final int groups;
+
   /// Number of profiles (nodes) in the document.
   final int profiles;
+
   /// Byte size of profiles.json on disk, when the filesystem can report it.
   final int? bytes;
 }

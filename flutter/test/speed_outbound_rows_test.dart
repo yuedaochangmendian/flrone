@@ -30,16 +30,19 @@ void main() {
     expect(rows.server, '—');
   });
 
-  test('a running core with no route yet shows a dash, not the stopped text', () {
-    final rows = SpeedOutboundRows.of(
-      const {},
-      coreRunning: true,
-      pinnedOutbound: '',
-      unavailable: 'Core stopped',
-    );
-    expect(rows.node, '—');
-    expect(rows.route, '—');
-  });
+  test(
+    'a running core with no route yet shows a dash, not the stopped text',
+    () {
+      final rows = SpeedOutboundRows.of(
+        const {},
+        coreRunning: true,
+        pinnedOutbound: '',
+        unavailable: 'Core stopped',
+      );
+      expect(rows.node, '—');
+      expect(rows.route, '—');
+    },
+  );
 
   test('a running core names the pinned outbound when no chain is known', () {
     final rows = SpeedOutboundRows.of(
@@ -52,18 +55,21 @@ void main() {
     expect(rows.route, 'Node A');
   });
 
-  test('a route chain is shown in full while the pinned node names the node', () {
-    final rows = SpeedOutboundRows.of(
-      const {
-        'route': {
-          'chains': ['Group', 'Node B'],
+  test(
+    'a route chain is shown in full while the pinned node names the node',
+    () {
+      final rows = SpeedOutboundRows.of(
+        const {
+          'route': {
+            'chains': ['Group', 'Node B'],
+          },
         },
-      },
-      coreRunning: true,
-      pinnedOutbound: 'Node A',
-      unavailable: 'Core stopped',
-    );
-    expect(rows.node, 'Node A');
-    expect(rows.route, 'Group › Node B');
-  });
+        coreRunning: true,
+        pinnedOutbound: 'Node A',
+        unavailable: 'Core stopped',
+      );
+      expect(rows.node, 'Node A');
+      expect(rows.route, 'Group › Node B');
+    },
+  );
 }

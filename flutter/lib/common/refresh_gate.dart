@@ -18,7 +18,7 @@ import 'package:flutter/foundation.dart';
 /// which is all any caller ever used.
 class RefreshGate extends ChangeNotifier {
   RefreshGate({bool Function()? pageIsDashboard})
-      : pageIsDashboard = pageIsDashboard ?? _alwaysDashboard;
+    : pageIsDashboard = pageIsDashboard ?? _alwaysDashboard;
 
   static bool _alwaysDashboard() => true;
 

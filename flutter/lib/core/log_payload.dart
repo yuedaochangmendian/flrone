@@ -36,9 +36,7 @@ final _routePattern = RegExp(
 );
 
 final _dialPattern = RegExp(
-  r'^dial (.+?) (?:\(match (.+?)\) )?' +
-      _endpoint +
-      r' --> (\S+) error: (.+)$',
+  r'^dial (.+?) (?:\(match (.+?)\) )?' + _endpoint + r' --> (\S+) error: (.+)$',
   dotAll: true,
 );
 

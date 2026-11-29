@@ -30,12 +30,14 @@ class ShapeBadge extends StatelessWidget {
         rotation: rotation,
       ),
       // An opaque child (such as a flag) must not cover the focus ring.
-      foregroundPainter: ring == null ? null : ShapePainter(
-        path: shapePathOf(shape),
-        color: null,
-        rotation: rotation,
-        ring: ring,
-      ),
+      foregroundPainter: ring == null
+          ? null
+          : ShapePainter(
+              path: shapePathOf(shape),
+              color: null,
+              rotation: rotation,
+              ring: ring,
+            ),
       child: SizedBox.square(
         dimension: size,
         child: child == null ? null : Center(child: child),
@@ -100,4 +102,3 @@ void strokeUnitShape(Canvas canvas, Path path, double extent, BorderSide side) {
     ..drawPath(path, side.toPaint()..strokeWidth = side.width / extent / scale)
     ..restore();
 }
-

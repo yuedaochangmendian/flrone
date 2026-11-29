@@ -112,7 +112,9 @@ class RoomSnapshotHost {
       'restoredProfileIds': ?profileIds,
     });
     final warnings = reply is Map ? reply['warnings'] : null;
-    return warnings is List ? [for (final w in warnings) '$w'] : const <String>[];
+    return warnings is List
+        ? [for (final w in warnings) '$w']
+        : const <String>[];
   }
 
   /// Replaces the host's markers document in one write.
@@ -141,13 +143,20 @@ class RoomSnapshotHost {
   }
 
   Future<void> closeSql(HostSqlHandle handle) async {
-    await call('backup.container', <String, Object?>{'op': 'close', 'handle': handle.id});
+    await call('backup.container', <String, Object?>{
+      'op': 'close',
+      'handle': handle.id,
+    });
   }
 
   /// Executes a Dart-authored, parameterized statement. [sql] uses only `?`
   /// placeholders; [params] are bound by the host. Returns the affected-row
   /// count for DML (or 0 for DDL).
-  Future<int> sqlExec(HostSqlHandle handle, String sql, [List<Object?> params = const []]) async {
+  Future<int> sqlExec(
+    HostSqlHandle handle,
+    String sql, [
+    List<Object?> params = const [],
+  ]) async {
     final reply = await call('backup.container', <String, Object?>{
       'op': 'exec',
       'handle': handle.id,
@@ -158,7 +167,11 @@ class RoomSnapshotHost {
   }
 
   /// Runs a Dart-authored, parameterized query and returns column-keyed rows.
-  Future<List<SqlRow>> sqlQuery(HostSqlHandle handle, String sql, [List<Object?> params = const []]) async {
+  Future<List<SqlRow>> sqlQuery(
+    HostSqlHandle handle,
+    String sql, [
+    List<Object?> params = const [],
+  ]) async {
     final reply = await call('backup.container', <String, Object?>{
       'op': 'query',
       'handle': handle.id,
@@ -175,9 +188,14 @@ class RoomSnapshotHost {
   /// Reads a container file's bytes through the host (for the embedded
   /// `database` entry).
   Future<Uint8List> readBytes(String path) async {
-    final reply = await call('backup.container', <String, Object?>{'op': 'readBytes', 'path': path});
+    final reply = await call('backup.container', <String, Object?>{
+      'op': 'readBytes',
+      'path': path,
+    });
     final text = reply is Map ? reply['bytes'] : reply;
-    if (text is! String) throw const FormatException('host did not read the file');
+    if (text is! String) {
+      throw const FormatException('host did not read the file');
+    }
     return Uint8List.fromList(decode(text));
   }
 

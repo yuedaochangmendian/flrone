@@ -1,28 +1,64 @@
 import 'dart:async';
+
 import 'package:flrone/core/action.dart';
 import 'package:flrone/main.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/errors.dart';
 import 'support/fake_route_kernel.dart';
 
 /// A rule as FlroneRoutes.ruleToMap emits it: metadata, the string fields, every list field and the booleans.
-Map<String, Object?> rule({String name = '', String type = 'custom', String action = 'route'}) => {
-  'name': name, 'type': type, 'disabled': false, 'action': action, 'outbound_id': -1,
-  'ip_version': '', 'network': '', 'protocol': '', 'reject_method': '', 'override_address': '',
-  'override_port': '', 'tls_fragment_fallback_delay': '', 'tls_spoof': '', 'tls_spoof_method': '',
+Map<String, Object?> rule({
+  String name = '',
+  String type = 'custom',
+  String action = 'route',
+}) => {
+  'name': name,
+  'type': type,
+  'disabled': false,
+  'action': action,
+  'outbound_id': -1,
+  'ip_version': '',
+  'network': '',
+  'protocol': '',
+  'reject_method': '',
+  'override_address': '',
+  'override_port': '',
+  'tls_fragment_fallback_delay': '',
+  'tls_spoof': '',
+  'tls_spoof_method': '',
   'strategy': '',
-  'inbound': <String>[], 'domain': <String>[], 'domain_suffix': <String>[],
-  'domain_keyword': <String>[], 'domain_regex': <String>[], 'source_ip_cidr': <String>[],
-  'ip_cidr': <String>[], 'source_port': <String>[], 'source_port_range': <String>[], 'port': <String>[],
-  'port_range': <String>[], 'process_name': <String>[], 'process_path': <String>[],
-  'process_path_regex': <String>[], 'package_name': <String>[], 'package_name_regex': <String>[],
-  'network_type': <String>[], 'wifi_ssid': <String>[], 'wifi_bssid': <String>[],
-  'rule_set': <String>[], 'sniffers': <String>[],
-  'source_ip_is_private': false, 'ip_is_private': false, 'invert': false, 'no_drop': false,
-  'sniff_override_dest': false, 'network_is_expensive': false, 'tls_fragment': false,
+  'inbound': <String>[],
+  'domain': <String>[],
+  'domain_suffix': <String>[],
+  'domain_keyword': <String>[],
+  'domain_regex': <String>[],
+  'source_ip_cidr': <String>[],
+  'ip_cidr': <String>[],
+  'source_port': <String>[],
+  'source_port_range': <String>[],
+  'port': <String>[],
+  'port_range': <String>[],
+  'process_name': <String>[],
+  'process_path': <String>[],
+  'process_path_regex': <String>[],
+  'package_name': <String>[],
+  'package_name_regex': <String>[],
+  'network_type': <String>[],
+  'wifi_ssid': <String>[],
+  'wifi_bssid': <String>[],
+  'rule_set': <String>[],
+  'sniffers': <String>[],
+  'source_ip_is_private': false,
+  'ip_is_private': false,
+  'invert': false,
+  'no_drop': false,
+  'sniff_override_dest': false,
+  'network_is_expensive': false,
+  'tls_fragment': false,
   'tls_record_fragment': false,
 };
 
@@ -31,16 +67,35 @@ Map<String, Object?> rule({String name = '', String type = 'custom', String acti
 /// hand the field to a specialised IME layout that drops the clipboard strip on some ROMs, so the app's ordinary
 /// fields ask for neither.
 void expectOrdinaryKeyboard(WidgetTester tester, String where) {
-  final fields = tester.widgetList<EditableText>(find.byType(EditableText)).toList();
-  expect(fields, isNotEmpty, reason: '$where: expected at least one text field');
+  final fields = tester
+      .widgetList<EditableText>(find.byType(EditableText))
+      .toList();
+  expect(
+    fields,
+    isNotEmpty,
+    reason: '$where: expected at least one text field',
+  );
   for (final field in fields) {
-    if (field.obscureText) continue; // A real secret may take the password keyboard.
-    expect(field.enableSuggestions, isTrue,
-      reason: '$where: enableSuggestions false reads as a password field on Android and blocks paste');
-    expect(field.keyboardType, isNot(TextInputType.visiblePassword),
-      reason: '$where: a visible-password keyboard is the password IME');
-    expect(field.keyboardType, isNot(TextInputType.url),
-      reason: '$where: the URI variation is handed to a URL-only IME layout, which cannot paste on some ROMs');
+    if (field.obscureText) {
+      continue; // A real secret may take the password keyboard.
+    }
+    expect(
+      field.enableSuggestions,
+      isTrue,
+      reason:
+          '$where: enableSuggestions false reads as a password field on Android and blocks paste',
+    );
+    expect(
+      field.keyboardType,
+      isNot(TextInputType.visiblePassword),
+      reason: '$where: a visible-password keyboard is the password IME',
+    );
+    expect(
+      field.keyboardType,
+      isNot(TextInputType.url),
+      reason:
+          '$where: the URI variation is handed to a URL-only IME layout, which cannot paste on some ROMs',
+    );
   }
 }
 
@@ -57,12 +112,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     const channel = MethodChannel('test.input-keyboard');
     events = StreamController<dynamic>.broadcast();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'ready':
           return {
-            'version': 'test', 'coreVersion': 'test', 'preferences': {'locale': 'en'},
+            'version': 'test',
+            'coreVersion': 'test',
+            'preferences': {'locale': 'en'},
             'dashboard': {'status': 'Stopped'},
           };
       }
@@ -71,15 +129,23 @@ void main() {
     final box = BoxController(channel: channel, events: events.stream);
     // ADR 0002 phase 3c: the route surface is answered by the action bus.
     box.debugAttach(
-      FakeRouteKernel((method, data) => switch (method) {
-        ActionMethod.getGlobalRules => {
+      FakeRouteKernel(
+        (method, data) => switch (method) {
+          ActionMethod.getGlobalRules => {
             'rules': [
-              {'id': 1, 'name': 'Direct LAN', 'type': 'custom', 'disabled': false,
-                'action': 'route', 'outbound_id': -2},
+              {
+                'id': 1,
+                'name': 'Direct LAN',
+                'type': 'custom',
+                'disabled': false,
+                'action': 'route',
+                'outbound_id': -2,
+              },
             ],
           },
-        _ => null,
-      }),
+          _ => null,
+        },
+      ),
       NoopKernelWorker(),
     );
     await tester.pumpWidget(BoxApp(controller: box));
@@ -91,28 +157,43 @@ void main() {
     });
   }
 
-  testWidgets('the remote link field keeps a keyboard that can paste', (tester) async {
+  testWidgets('the remote link field keeps a keyboard that can paste', (
+    tester,
+  ) async {
     await mount(tester);
-    openPage(tester.element(find.byType(HomePage)),
-      const ConfigurationForm(initial: {'remote': true, 'url': 'https://example.com/sub'}));
+    openPage(
+      tester.element(find.byType(HomePage)),
+      const ConfigurationForm(
+        initial: {'remote': true, 'url': 'https://example.com/sub'},
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('URL'), findsOneWidget);
-    final link = tester.widgetList<EditableText>(find.byType(EditableText))
-      .firstWhere((field) => field.controller.text.startsWith('http'));
-    expect(link.keyboardType, TextInputType.text,
-      reason: 'A pasted subscription link needs the ordinary text keyboard, not the URL-only one');
+    final link = tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .firstWhere((field) => field.controller.text.startsWith('http'));
+    expect(
+      link.keyboardType,
+      TextInputType.text,
+      reason: 'A pasted subscription link needs the ordinary text keyboard, not the URL-only one',
+    );
     expectOrdinaryKeyboard(tester, 'profile remote URL');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the add-rule fields keep a keyboard that can paste', (tester) async {
+  testWidgets('the add-rule fields keep a keyboard that can paste', (
+    tester,
+  ) async {
     await mount(tester);
     // The rule editor is the Routing screen's own page now: the profile card's
     // pencil opens the profile, and a list field opens the one-value-per-line
     // editor this asserts on.
     openPage(
       tester.element(find.byType(HomePage)),
-      const RouteRuleEditorPage(initial: {'action': 'route', 'outbound_id': -2}, isNew: true),
+      const RouteRuleEditorPage(
+        initial: {'action': 'route', 'outbound_id': -2},
+        isNew: true,
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Domain suffix'), findsOneWidget);
@@ -124,7 +205,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the bulk-add field keeps a keyboard that can paste', (tester) async {
+  testWidgets('the bulk-add field keeps a keyboard that can paste', (
+    tester,
+  ) async {
     await mount(tester);
     openPage(tester.element(find.byType(HomePage)), const RoutingPage());
     await tester.pumpAndSettle();

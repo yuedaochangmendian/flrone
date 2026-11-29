@@ -22,13 +22,7 @@ ConfigurationRow _group(
   String name = '',
   int order = 0,
   bool single = false,
-}) =>
-    ConfigurationRow(
-      id: id,
-      name: name,
-      displayOrder: order,
-      single: single,
-    );
+}) => ConfigurationRow(id: id, name: name, displayOrder: order, single: single);
 
 NodeRow _selectorRow(
   int id, {
@@ -103,8 +97,9 @@ void main() {
     });
 
     test('a legacy gid becomes the first tracked group', () {
-      final selector =
-          AutoSelectorDocument.fromJson(<String, dynamic>{'gid': 7});
+      final selector = AutoSelectorDocument.fromJson(<String, dynamic>{
+        'gid': 7,
+      });
       expect(selector.gids, <int>[7]);
       expect(selector.toJson()['gid'], 7);
     });
@@ -154,24 +149,26 @@ void main() {
   group('ProfileDocumentService auto-selector', () {
     test('info is the editor seed with groups in tab order', () async {
       final harness = _Harness();
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[
-          _group(2, name: 'Zeta', order: 2),
-          _group(1, name: '', order: 1),
-        ],
-        profiles: <NodeRow>[
-          _selectorRow(
-            9,
-            gid: 2,
-            name: 'Auto',
-            document: AutoSelectorDocument.defaults()
-              ..gids = <int>[2]
-              ..name = 'Auto'
-              ..pinnedId = 5
-              ..pool = <int>[5, 6],
-          ),
-        ],
-      ));
+      await harness.seed(
+        ProfilesDocument(
+          groups: <ConfigurationRow>[
+            _group(2, name: 'Zeta', order: 2),
+            _group(1, name: '', order: 1),
+          ],
+          profiles: <NodeRow>[
+            _selectorRow(
+              9,
+              gid: 2,
+              name: 'Auto',
+              document: AutoSelectorDocument.defaults()
+                ..gids = <int>[2]
+                ..name = 'Auto'
+                ..pinnedId = 5
+                ..pool = <int>[5, 6],
+            ),
+          ],
+        ),
+      );
 
       final info = await harness.service.autoSelectorInfo(9);
 
@@ -191,18 +188,20 @@ void main() {
 
     test('info normalises the stored document like the Kotlin parse', () async {
       final harness = _Harness();
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[_group(1, name: 'G')],
-        profiles: <NodeRow>[
-          _selectorRow(
-            9,
-            gid: 1,
-            document: AutoSelectorDocument.defaults()
-              ..gids = <int>[1]
-              ..intervalSec = 1,
-          ),
-        ],
-      ));
+      await harness.seed(
+        ProfilesDocument(
+          groups: <ConfigurationRow>[_group(1, name: 'G')],
+          profiles: <NodeRow>[
+            _selectorRow(
+              9,
+              gid: 1,
+              document: AutoSelectorDocument.defaults()
+                ..gids = <int>[1]
+                ..intervalSec = 1,
+            ),
+          ],
+        ),
+      );
 
       final info = await harness.service.autoSelectorInfo(9);
       expect(info['intervalSec'], 10);
@@ -210,12 +209,14 @@ void main() {
 
     test('info refuses a missing row and a non-selector row', () async {
       final harness = _Harness();
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[_group(1, name: 'G')],
-        profiles: <NodeRow>[
-          NodeRow(id: 7, type: 'vmess', name: 'node', gid: 1),
-        ],
-      ));
+      await harness.seed(
+        ProfilesDocument(
+          groups: <ConfigurationRow>[_group(1, name: 'G')],
+          profiles: <NodeRow>[
+            NodeRow(id: 7, type: 'vmess', name: 'node', gid: 1),
+          ],
+        ),
+      );
 
       await expectLater(
         harness.service.autoSelectorInfo(9),
@@ -238,10 +239,12 @@ void main() {
         ..history = <Object?>[
           <String, Object?>{'id': 5, 'builds': 3},
         ];
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[_group(1, name: 'G')],
-        profiles: <NodeRow>[_selectorRow(9, gid: 1, document: seed)],
-      ));
+      await harness.seed(
+        ProfilesDocument(
+          groups: <ConfigurationRow>[_group(1, name: 'G')],
+          profiles: <NodeRow>[_selectorRow(9, gid: 1, document: seed)],
+        ),
+      );
 
       final info = await harness.service.autoSelectorInfo(9);
       final saved = await harness.service.autoSelectorSave(9, <String, dynamic>{
@@ -264,7 +267,11 @@ void main() {
 
       final row = (await harness.store.profile(9))!;
       expect(row.type, autoSelectorType);
-      expect(row.name, 'Renamed', reason: 'the profile column follows the document name');
+      expect(
+        row.name,
+        'Renamed',
+        reason: 'the profile column follows the document name',
+      );
       final stored = AutoSelectorDocument.fromJson(
         Map<String, dynamic>.from(jsonDecode(row.outboundJson) as Map),
       );
@@ -277,20 +284,22 @@ void main() {
 
     test('save keeps absent keys and refuses a foreign row', () async {
       final harness = _Harness();
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[_group(1, name: 'G')],
-        profiles: <NodeRow>[
-          _selectorRow(
-            9,
-            gid: 1,
-            document: AutoSelectorDocument.defaults()
-              ..gids = <int>[1]
-              ..name = 'Keep'
-              ..countryFilter = 'HK',
-          ),
-          NodeRow(id: 8, type: 'vmess', name: 'node', gid: 1),
-        ],
-      ));
+      await harness.seed(
+        ProfilesDocument(
+          groups: <ConfigurationRow>[_group(1, name: 'G')],
+          profiles: <NodeRow>[
+            _selectorRow(
+              9,
+              gid: 1,
+              document: AutoSelectorDocument.defaults()
+                ..gids = <int>[1]
+                ..name = 'Keep'
+                ..countryFilter = 'HK',
+            ),
+            NodeRow(id: 8, type: 'vmess', name: 'node', gid: 1),
+          ],
+        ),
+      );
 
       final saved = await harness.service.autoSelectorSave(9, <String, dynamic>{
         'balance': true,
@@ -307,18 +316,20 @@ void main() {
 
     test('pin stores the member id and returns to automatic with -1', () async {
       final harness = _Harness();
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[_group(1, name: 'G')],
-        profiles: <NodeRow>[
-          _selectorRow(
-            9,
-            gid: 1,
-            document: AutoSelectorDocument.defaults()
-              ..gids = <int>[1]
-              ..pool = <int>[3, 4],
-          ),
-        ],
-      ));
+      await harness.seed(
+        ProfilesDocument(
+          groups: <ConfigurationRow>[_group(1, name: 'G')],
+          profiles: <NodeRow>[
+            _selectorRow(
+              9,
+              gid: 1,
+              document: AutoSelectorDocument.defaults()
+                ..gids = <int>[1]
+                ..pool = <int>[3, 4],
+            ),
+          ],
+        ),
+      );
 
       final pinned = await harness.service.autoSelectorPin(9, 4);
       expect(pinned['pinnedId'], 4);
@@ -343,12 +354,14 @@ void main() {
 
     test('create uses the first group in tab order', () async {
       final harness = _Harness();
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[
-          _group(2, name: 'Late', order: 5),
-          _group(3, name: 'First', order: 1),
-        ],
-      ));
+      await harness.seed(
+        ProfilesDocument(
+          groups: <ConfigurationRow>[
+            _group(2, name: 'Late', order: 5),
+            _group(3, name: 'First', order: 1),
+          ],
+        ),
+      );
 
       final info = await harness.service.autoSelectorCreate(0, '  Fresh  ');
       expect(info['name'], 'Fresh');
@@ -362,9 +375,9 @@ void main() {
 
     test('create defaults the name and the group id', () async {
       final harness = _Harness();
-      await harness.seed(ProfilesDocument(
-        groups: <ConfigurationRow>[_group(1, name: 'G')],
-      ));
+      await harness.seed(
+        ProfilesDocument(groups: <ConfigurationRow>[_group(1, name: 'G')]),
+      );
 
       final info = await harness.service.autoSelectorCreate(null, null);
       expect(info['name'], autoSelectorDefaultName);

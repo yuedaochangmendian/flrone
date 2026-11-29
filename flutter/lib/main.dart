@@ -1,8 +1,15 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
-import 'package:flutter/foundation.dart' show FlutterError, LicenseRegistry, LicenseEntryWithLineBreaks, defaultTargetPlatform;
+
+import 'package:flutter/foundation.dart'
+    show
+        FlutterError,
+        LicenseRegistry,
+        LicenseEntryWithLineBreaks,
+        defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'core/kernel_proxy.dart';
 import 'common/refresh_gate.dart';
 import 'common/vpn_watch_armer.dart';
@@ -31,8 +38,15 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   LicenseRegistry.addLicense(() async* {
-    for (final entry in const {'FlClash': 'LICENSE', 'cilium/ebpf': 'cilium-ebpf-LICENSE', 'ulikunitz/xz': 'xz-LICENSE', 'JetBrains Mono': 'JetBrainsMono-OFL.txt'}.entries) {
-      yield LicenseEntryWithLineBreaks([entry.key], await rootBundle.loadString('assets/licenses/${entry.value}'));
+    for (final entry in const {
+      'FlClash': 'LICENSE',
+      'cilium/ebpf': 'cilium-ebpf-LICENSE',
+      'ulikunitz/xz': 'xz-LICENSE',
+      'JetBrains Mono': 'JetBrainsMono-OFL.txt',
+    }.entries) {
+      yield LicenseEntryWithLineBreaks([
+        entry.key,
+      ], await rootBundle.loadString('assets/licenses/${entry.value}'));
     }
   });
   // Cap the decoded-image cache so a long session cannot grow it without bound.
@@ -78,7 +92,8 @@ void main() {
 class BoxApp extends StatefulWidget {
   const BoxApp({super.key, required this.controller});
   final BoxController controller;
-  @override State<BoxApp> createState() => _BoxAppState();
+  @override
+  State<BoxApp> createState() => _BoxAppState();
 }
 
 class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
@@ -131,7 +146,9 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     store: PreferencesBootRecordStore(
       readValue: () => widget.controller.preferences[BootGuard.preferenceKey],
       writeValue: (value) async {
-        await widget.controller.setPreferences({BootGuard.preferenceKey: value});
+        await widget.controller.setPreferences({
+          BootGuard.preferenceKey: value,
+        });
       },
     ),
   );
@@ -154,7 +171,11 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
         outerContext,
         challenge: challenge,
         onSubmit: (answer) async {
-          await box.vpnSubmitChallenge(challenge.endpointTag, challenge.id, answer);
+          await box.vpnSubmitChallenge(
+            challenge.endpointTag,
+            challenge.id,
+            answer,
+          );
           settled = true;
           // ignore: use_build_context_synchronously
           if (outerContext.mounted) Navigator.pop(outerContext);
@@ -174,7 +195,8 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     }
   }
 
-  @override void initState() {
+  @override
+  void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // The traffic ledger samples the core's cumulative totals; attaching before the controller
@@ -182,26 +204,39 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     TrafficStatsStore.instance.attach(widget.controller);
     _messages = widget.controller.messages.listen((message) {
       _banner.currentState?.show(message);
-    });    // A subscription update's change window (SubscriptionReportDialog): the report body selectable,
+    }); // A subscription update's change window (SubscriptionReportDialog): the report body selectable,
     // a copy action beside OK.
     _reports = widget.controller.subscriptionReports.listen((report) {
       final context = _banner.currentState?.context;
-      if (context == null) return;
+      if (context == null || !mounted) return;
       final text = report['text']?.toString() ?? '';
       // The listener captures its context synchronously; the dialog owns the
       // context used by its deferred builder and actions.
-      // ignore: use_build_context_synchronously
-      showAppDialog<void>(context, child: Builder(builder: (dialogContext) => AlertDialog(
-        title: report['title']?.toString() ?? dialogContext.tr('Change of configuration'),
-        child: SelectableText(
-          text.trim().isEmpty ? dialogContext.tr('Nothing changed') : text,
+      showAppDialog<void>(
+        // ignore: use_build_context_synchronously
+        context,
+        child: Builder(
+          builder: (dialogContext) => AlertDialog(
+            title:
+                report['title']?.toString() ??
+                dialogContext.tr('Change of configuration'),
+            child: SelectableText(
+              text.trim().isEmpty ? dialogContext.tr('Nothing changed') : text,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Clipboard.setData(ClipboardData(text: text.trim())),
+                child: Text(dialogContext.tr('Copy')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(dialogContext.tr('OK')),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: text.trim())),
-            child: Text(dialogContext.tr('Copy'))),
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(dialogContext.tr('OK'))),
-        ],
-      )));
+      );
     });
     // A pushed challenge must be queued app-wide, not just on the dashboard.
     // The Go watcher is armed once the tunnel is up (see _maybeArmVpnWatch);
@@ -227,7 +262,9 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
 
   Future<void> _runBootGuard() async {
     final box = widget.controller;
-    final profileId = box.selectedConfigurationId > 0 ? box.selectedConfigurationId : null;
+    final profileId = box.selectedConfigurationId > 0
+        ? box.selectedConfigurationId
+        : null;
     BootDecision decision;
     try {
       decision = await _bootGuard.evaluate(profileId: profileId);
@@ -308,14 +345,20 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     }
     state.show(
       decision.recovery == BootRecovery.clearProfile
-          ? context.tr('The previous launch kept failing, so the remembered profile was cleared. Start the tunnel when you are ready.')
-          : context.tr('The previous launch was interrupted before the app was ready. Nothing was started automatically this time.'),
+          ? context.tr(
+              'The previous launch kept failing, so the remembered profile was cleared. Start the tunnel when you are ready.',
+            )
+          : context.tr(
+              'The previous launch was interrupted before the app was ready. Nothing was started automatically this time.',
+            ),
       level: decision.recovery == BootRecovery.clearProfile
           ? BannerLevel.error
           : BannerLevel.warning,
     );
   }
-  @override void dispose() {
+
+  @override
+  void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _messages?.cancel();
     _reports?.cancel();
@@ -328,7 +371,8 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
 
   final _themes = <String, ThemeData>{};
 
-  @override void didChangeLocales(List<Locale>? locales) => setState(_themes.clear);
+  @override
+  void didChangeLocales(List<Locale>? locales) => setState(_themes.clear);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -378,13 +422,22 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     final scheme = appColorScheme(widget.controller, brightness);
     final family = prefs['fontFamily'] as String?;
     final key = "$brightness:${scheme.hashCode}:$family";
-    final fallback = appFontFamilyFallback(platform: defaultTargetPlatform, locales: WidgetsBinding.instance.platformDispatcher.locales, fontFamily: family);
-    return _themes.putIfAbsent(key, () => ThemeData(
-      colorScheme: scheme,
+    final fallback = appFontFamilyFallback(
+      platform: defaultTargetPlatform,
+      locales: WidgetsBinding.instance.platformDispatcher.locales,
       fontFamily: family,
-      fontFamilyFallback: fallback,
-      elevatedColorScheme: brightness == Brightness.dark ? scheme.elevated : null,
-    ));
+    );
+    return _themes.putIfAbsent(
+      key,
+      () => ThemeData(
+        colorScheme: scheme,
+        fontFamily: family,
+        fontFamilyFallback: fallback,
+        elevatedColorScheme: brightness == Brightness.dark
+            ? scheme.elevated
+            : null,
+      ),
+    );
   }
 
   @override
@@ -397,34 +450,57 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
       controller: widget.controller,
       child: Builder(
         builder: (context) {
-          final prefs = BoxScope.of(context, aspect: BoxAspect.appearance).preferences;
+          final prefs = BoxScope.of(
+            context,
+            aspect: BoxAspect.appearance,
+          ).preferences;
           final media = MediaQuery.of(context);
-          final scale = appTextScale(prefs, media.textScaler.scale(1)).clamp(.8, 1.4);
+          final scale = appTextScale(
+            prefs,
+            media.textScaler.scale(1),
+          ).clamp(.8, 1.4);
           final glass = (prefs['liquidGlass'] ?? 'none');
           return PrismApp(
             title: 'Flrone',
             debugShowCheckedModeBanner: false,
             theme: _theme(Brightness.light),
             darkTheme: _theme(Brightness.dark),
-            themeMode: ThemeMode.values.firstWhere((mode) => mode.name == prefs['theme'], orElse: () => ThemeMode.system),
+            themeMode: ThemeMode.values.firstWhere(
+              (mode) => mode.name == prefs['theme'],
+              orElse: () => ThemeMode.system,
+            ),
             supportedLocales: const [Locale('en'), Locale('zh')],
             localizationsDelegates: const [
-              BoxUiDelegate(), ...GlobalMaterialLocalizations.delegates,
+              BoxUiDelegate(),
+              ...GlobalMaterialLocalizations.delegates,
             ],
             textScale: scale,
             minTextScale: .8,
             maxTextScale: 1.4,
-            liquidGlass: glass == 'none' ? null : (glass == 'ultra' ? LiquidGlassQuality.ultra : LiquidGlassQuality.standard),
+            liquidGlass: glass == 'none'
+                ? null
+                : (glass == 'ultra'
+                      ? LiquidGlassQuality.ultra
+                      : LiquidGlassQuality.standard),
             stackedBanners: media.size.width >= 600,
             // Banners hang below the page bar so they never cover its buttons.
             bannerTopInset: media.padding.top + pageToolbarHeight,
             bannerKey: _banner,
-            home: widget.controller.ready ? const HomePage() : Surface(
-              color: context.colorScheme.surface,
-              child: SafeArea(child: Center(child: widget.controller.startupError == null
-                  ? const ActivityIndicator()
-                  : ErrorState(widget.controller.startupError!, retry: widget.controller.initialize))),
-            ),
+            home: widget.controller.ready
+                ? const HomePage()
+                : Surface(
+                    color: context.colorScheme.surface,
+                    child: SafeArea(
+                      child: Center(
+                        child: widget.controller.startupError == null
+                            ? const ActivityIndicator()
+                            : ErrorState(
+                                widget.controller.startupError!,
+                                retry: widget.controller.initialize,
+                              ),
+                      ),
+                    ),
+                  ),
           );
         },
       ),
@@ -434,7 +510,8 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
-  @override ConsumerState<HomePage> createState() => _HomePageState();
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
@@ -447,7 +524,8 @@ class _HomePageState extends ConsumerState<HomePage> {
   BoxController? _box;
   bool _handlingIntent = false;
 
-  @override void didChangeDependencies() {
+  @override
+  void didChangeDependencies() {
     super.didChangeDependencies();
     if (_box != null) return;
     _box = ref.read(boxControllerProvider);
@@ -462,7 +540,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       while (mounted && _box!.pendingIntents.isNotEmpty) {
         await _import(_box!.pendingIntents.removeAt(0));
       }
-    } finally { _handlingIntent = false; }
+    } finally {
+      _handlingIntent = false;
+    }
   }
 
   Future<void> _import(String uri) async {
@@ -481,18 +561,27 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
       final data = json(await _box!.configurationDecodeIntent(uri));
       if (mounted) await openForm(context, ConfigurationForm(initial: data));
-    } catch (error) { _box!.report(error); }
+    } catch (error) {
+      _box!.report(error);
+    }
   }
 
-  @override void dispose() { _intents?.cancel(); super.dispose(); }
+  @override
+  void dispose() {
+    _intents?.cancel();
+    super.dispose();
+  }
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final mobile = context.isMobileView;
     // Watch the two preference values the shell actually renders. Watching the
     // whole provider would rebuild the navigation and page host for unrelated
     // preferences (proxy selection, log level) as well as a start/stop.
     final floating = ref.watch(
-      preferencesProvider.select((prefs) => prefs['floatingNavigation'] != false),
+      preferencesProvider.select(
+        (prefs) => prefs['floatingNavigation'] != false,
+      ),
     );
     final tabAnimation = ref.watch(preferencesProvider.select(tabAnimationOf));
     // A tab exists only when the host answers for it; the Proxies tab needs selector groups.
@@ -515,47 +604,96 @@ class _HomePageState extends ConsumerState<HomePage> {
       index: index,
       animation: tabAnimation,
       onSelected: (index) => setState(() => _index = index),
-      children: [for (var i = 0; i < pages.length; i++)
-        TickerMode(enabled: i == index, child: PageActivityScope(isActive: i == index, child: pages[i])),
+      children: [
+        for (var i = 0; i < pages.length; i++)
+          TickerMode(
+            enabled: i == index,
+            child: PageActivityScope(isActive: i == index, child: pages[i]),
+          ),
       ],
     );
     // The shell is a bare surface: every page brings its own prism bar.
     return Surface(
       color: context.colorScheme.surface,
-      child: Row(children: [
-          if (!mobile) NavigationSidebar(
-            selectedIndex: index,
-            expanded: _sidebarExpanded,
-            onSelected: (index) => setState(() => _index = index),
-            onToggle: () => setState(() => _sidebarExpanded = !_sidebarExpanded),
-            destinations: [for (final item in items) SidebarDestination(
-              glyph: item.$2, label: context.tr(item.$1),
-            )],
-          ),
-          Expanded(child: Column(children: [
-            Expanded(child: Stack(children: [
-              Positioned.fill(child: BottomInsetScope(
-                inset: mobile && floating ? NavigationDock.insetOf(context) : 0,
-                child: MediaQuery.removePadding(context: context, removeBottom: mobile, removeLeft: mobile, removeRight: mobile, child: content),
-              )),
-              if (mobile && floating) PositionedDirectional(
-                start: 0, end: 0, bottom: 0,
-                child: NavigationDock(
-                  selectedIndex: index,
-                  onSelected: (index) => setState(() => _index = index),
-                  destinations: [for (final item in items) NavigationDockDestination(glyph: item.$2, label: context.tr(item.$1))],
-                ),
-              ),
-            ])),
-            if (mobile && !floating) NavigationBar(
+      child: Row(
+        children: [
+          if (!mobile)
+            NavigationSidebar(
               selectedIndex: index,
-              onDestinationSelected: (index) => setState(() => _index = index),
-              destinations: [for (final (i, item) in items.indexed)
-                NavigationDestination(icon: AnimatedGlyph(glyph: item.$2, filled: i == index), label: context.tr(item.$1)),
+              expanded: _sidebarExpanded,
+              onSelected: (index) => setState(() => _index = index),
+              onToggle: () =>
+                  setState(() => _sidebarExpanded = !_sidebarExpanded),
+              destinations: [
+                for (final item in items)
+                  SidebarDestination(
+                    glyph: item.$2,
+                    label: context.tr(item.$1),
+                  ),
               ],
             ),
-          ])),
-      ]),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: BottomInsetScope(
+                          inset: mobile && floating
+                              ? NavigationDock.insetOf(context)
+                              : 0,
+                          child: MediaQuery.removePadding(
+                            context: context,
+                            removeBottom: mobile,
+                            removeLeft: mobile,
+                            removeRight: mobile,
+                            child: content,
+                          ),
+                        ),
+                      ),
+                      if (mobile && floating)
+                        PositionedDirectional(
+                          start: 0,
+                          end: 0,
+                          bottom: 0,
+                          child: NavigationDock(
+                            selectedIndex: index,
+                            onSelected: (index) =>
+                                setState(() => _index = index),
+                            destinations: [
+                              for (final item in items)
+                                NavigationDockDestination(
+                                  glyph: item.$2,
+                                  label: context.tr(item.$1),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (mobile && !floating)
+                  NavigationBar(
+                    selectedIndex: index,
+                    onDestinationSelected: (index) =>
+                        setState(() => _index = index),
+                    destinations: [
+                      for (final (i, item) in items.indexed)
+                        NavigationDestination(
+                          icon: AnimatedGlyph(
+                            glyph: item.$2,
+                            filled: i == index,
+                          ),
+                          label: context.tr(item.$1),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -51,9 +51,9 @@ class KernelService implements KernelControl, ActionInvoker {
     KernelEventSink? sink,
     DateTime Function()? clock,
     Future<KernelMemoryStats> Function()? memoryStatsReader,
-  })  : _ownsEvents = sink == null,
-        _clock = clock,
-        _memoryStatsReader = memoryStatsReader {
+  }) : _ownsEvents = sink == null,
+       _clock = clock,
+       _memoryStatsReader = memoryStatsReader {
     _eventSink = sink ?? _localEvents.add;
   }
 
@@ -154,6 +154,7 @@ class KernelService implements KernelControl, ActionInvoker {
   /// that landed behind a start still wins, and a reload behind a stop does
   /// not pull the tunnel back up.
   Future<void>? _lifecycle;
+
   /// A start call already owns the lifecycle queue. A second caller (the
   /// service engine's 300 ms auto-start and the UI's explicit start are the
   /// normal pair) waits for the same work instead of queuing a redundant
@@ -183,6 +184,7 @@ class KernelService implements KernelControl, ActionInvoker {
 
   DateTime? _lastAutoTrimAt;
   DateTime? _lastAutoTrimCheckAt;
+
   /// Guards against overlapping checks (an action bus reply can be slow).
   bool _autoTrimInFlight = false;
 
@@ -192,7 +194,9 @@ class KernelService implements KernelControl, ActionInvoker {
     final reader = _memoryStatsReader;
     if (reader != null) return reader();
     final kernel = _kernel;
-    if (kernel == null) throw StateError('the kernel action bus is not attached');
+    if (kernel == null) {
+      throw StateError('the kernel action bus is not attached');
+    }
     return kernel
         .invoke<Object?>(ActionMethod.runtimeMemory)
         .then(KernelMemoryStats.fromJson);
@@ -233,9 +237,11 @@ class KernelService implements KernelControl, ActionInvoker {
   void _requestAutoTrim(String reason) {
     if (_disposed || _kernel == null || _autoTrimInFlight) return;
     _autoTrimInFlight = true;
-    unawaited(_autoTrimGoHeap(reason).whenComplete(() {
-      _autoTrimInFlight = false;
-    }));
+    unawaited(
+      _autoTrimGoHeap(reason).whenComplete(() {
+        _autoTrimInFlight = false;
+      }),
+    );
   }
 
   /// Piggybacks the 1 Hz status feed, throttled to [kAutoTrimCooldown] so at
@@ -277,9 +283,8 @@ class KernelService implements KernelControl, ActionInvoker {
     // A lost core reports 'Starting': a recovery is pending, and saying
     // 'Stopped' here opened the arbitration window that let the channel
     // resurrect 'Started'.
-    _Transition.idle => active
-        ? (_instanceLost ? 'Starting' : 'Started')
-        : 'Stopped',
+    _Transition.idle =>
+      active ? (_instanceLost ? 'Starting' : 'Started') : 'Stopped',
   };
 
   /// The single readiness answer: recovery → transition → instance fact.
@@ -289,9 +294,10 @@ class KernelService implements KernelControl, ActionInvoker {
     return switch (_transition) {
       _Transition.starting => KernelPhase.starting,
       _Transition.stopping => KernelPhase.stopping,
-      _Transition.idle => _instanceLost
-          ? KernelPhase.lost
-          : (active ? KernelPhase.running : KernelPhase.idle),
+      _Transition.idle =>
+        _instanceLost
+            ? KernelPhase.lost
+            : (active ? KernelPhase.running : KernelPhase.idle),
     };
   }
 
@@ -332,7 +338,9 @@ class KernelService implements KernelControl, ActionInvoker {
   }) {
     final kernel = _kernel;
     if (kernel == null) {
-      throw StateError('the kernel action bus is not attached; start the VPN first');
+      throw StateError(
+        'the kernel action bus is not attached; start the VPN first',
+      );
     }
     return kernel.invoke<T>(method, data: data, timeout: timeout);
   }
@@ -342,10 +350,15 @@ class KernelService implements KernelControl, ActionInvoker {
   ///
   /// [timeout] is the UI caller's budget, carried over the IPC envelope: the
   /// service engine must not cut a long action short at its own default.
-  Future<dynamic> invokeActionWire(String wire, {Duration timeout = actionTimeout}) {
+  Future<dynamic> invokeActionWire(
+    String wire, {
+    Duration timeout = actionTimeout,
+  }) {
     final kernel = _kernel;
     if (kernel == null) {
-      throw StateError('the kernel action bus is not attached; start the VPN first');
+      throw StateError(
+        'the kernel action bus is not attached; start the VPN first',
+      );
     }
     return kernel.invokeWire(wire, timeout: timeout);
   }
@@ -355,7 +368,8 @@ class KernelService implements KernelControl, ActionInvoker {
   /// Test-only: reaches the state [initialize] would leave after a successful
   /// attach without a native library or a worker. The tests pass signature-level
   /// fakes; only channel calls and the worker's lifecycle methods are exercised.
-  void debugAttach(ThroneKernel kernel, KernelWorker worker) => _attach(kernel, worker);
+  void debugAttach(ThroneKernel kernel, KernelWorker worker) =>
+      _attach(kernel, worker);
 
   /// Wires the worker's event stream and the kernel's status feed to this
   /// driver. Both entry points — [initialize] and the tests' [debugAttach] —
@@ -478,6 +492,7 @@ class KernelService implements KernelControl, ActionInvoker {
       if (_disposed || _kernel == null) return;
       await op();
     }
+
     final future = run();
     _lifecycle = future;
     // Keep an observed copy so a rejected op never surfaces as an unhandled
@@ -499,7 +514,9 @@ class KernelService implements KernelControl, ActionInvoker {
 
   @override
   Future<void> startService({int? revision}) async {
-    if (revision != null && revision > _commandRevision) _commandRevision = revision;
+    if (revision != null && revision > _commandRevision) {
+      _commandRevision = revision;
+    }
     final pending = _startRequest;
     if (pending != null) {
       note('start: a start is already in progress');
@@ -588,7 +605,9 @@ class KernelService implements KernelControl, ActionInvoker {
     if (revision != null && revision < _commandRevision) {
       // A stale stop: the start that claimed this revision ran after the stop
       // was commanded. Killing it now would flip a fresh tunnel back off.
-      note('stop: ignoring a stale host stop (revision $revision < $_commandRevision)');
+      note(
+        'stop: ignoring a stale host stop (revision $revision < $_commandRevision)',
+      );
       return;
     }
     note('stop: host asked the driver to close the core');
@@ -653,16 +672,23 @@ class KernelService implements KernelControl, ActionInvoker {
       );
       if (started) return;
       if (previous == null) return;
-      note('reload: the rebuilt config did not start; restoring the previous one');
+      note(
+        'reload: the rebuilt config did not start; restoring the previous one',
+      );
       if (await _startCore(prebuilt: previous)) {
-        report('The new config did not start. The previously applied config was restored.');
+        report(
+          'The new config did not start. The previously applied config was restored.',
+        );
         // The fallback keeps a tunnel up, so the caller sees a completed reload while the
         // change it asked for is still unapplied. Say so on the event pipe: the UI raises
         // the manual apply badge again (the auto-apply path would otherwise leave the
         // running config silently stale).
         _emitEvent({
           'type': 'applyFailed',
-          'value': {'reason': 'the new config did not start; the previous one was restored'},
+          'value': {
+            'reason':
+                'the new config did not start; the previous one was restored',
+          },
         });
       }
       // A restore that fails too leaves the start-failure behaviour in place: the service is
@@ -681,7 +707,8 @@ class KernelService implements KernelControl, ActionInvoker {
         ? raw.whereType<num>().map((value) => value.toInt()).toList()
         : <int>[];
     try {
-      await host.call('state.markRunning', {'involvedProfileIds': ids})
+      await host
+          .call('state.markRunning', {'involvedProfileIds': ids})
           .timeout(_hostStopTimeout);
     } catch (error) {
       note('running state: $error');
@@ -713,7 +740,9 @@ class KernelService implements KernelControl, ActionInvoker {
     await _projectPreparedSelection(prepared);
     final reply = await invoke<dynamic>(
       ActionMethod.configBuild,
-      data: <String, dynamic>{'deferRuleSets': prepared['deferRuleSets'] == true},
+      data: <String, dynamic>{
+        'deferRuleSets': prepared['deferRuleSets'] == true,
+      },
       timeout: _hostOpTimeout,
     );
     return asStringKeyedMap(reply, context: 'configBuild');
@@ -758,7 +787,9 @@ class KernelService implements KernelControl, ActionInvoker {
   /// answer (an older bridge, a test host) — which just means "build as before".
   Future<String?> _appliedFingerprint() async {
     try {
-      final value = await host.call('config.fingerprint').timeout(_hostStopTimeout);
+      final value = await host
+          .call('config.fingerprint')
+          .timeout(_hostStopTimeout);
       return value is String && value.isNotEmpty ? value : null;
     } catch (error) {
       note('applied config: no fingerprint: $error');
@@ -770,16 +801,23 @@ class KernelService implements KernelControl, ActionInvoker {
   /// inputs, or it is too incomplete to hand to `createInstance`.
   Future<Map<String, dynamic>?> _acceptedOptions(String fingerprint) async {
     try {
-      final raw = await host.call('config.appliedGet').timeout(_hostStopTimeout);
+      final raw = await host
+          .call('config.appliedGet')
+          .timeout(_hostStopTimeout);
       if (raw == null) return null;
       final record = asStringKeyedMap(raw, context: 'config.appliedGet');
       if (record['fingerprint'] != fingerprint) return null;
-      final options = asStringKeyedMap(record['options'], context: 'config.appliedOptions');
+      final options = asStringKeyedMap(
+        record['options'],
+        context: 'config.appliedOptions',
+      );
       if (!isCompleteAppliedOptions(options)) {
         note('applied config: the stored options are incomplete; rebuilding');
         return null;
       }
-      note('applied config: the inputs are unchanged; reusing the accepted build');
+      note(
+        'applied config: the inputs are unchanged; reusing the accepted build',
+      );
       return options;
     } catch (error) {
       note('applied config: no record: $error');
@@ -798,12 +836,17 @@ class KernelService implements KernelControl, ActionInvoker {
   }
 
   /// Writes the record — only ever called after `worker.start()` succeeded.
-  Future<void> _storeApplied(String fingerprint, Map<String, dynamic> options) async {
+  Future<void> _storeApplied(
+    String fingerprint,
+    Map<String, dynamic> options,
+  ) async {
     try {
-      await host.call(
-        'config.appliedSet',
-        {'fingerprint': fingerprint, 'options': options},
-      ).timeout(_hostStopTimeout);
+      await host
+          .call('config.appliedSet', {
+            'fingerprint': fingerprint,
+            'options': options,
+          })
+          .timeout(_hostStopTimeout);
     } catch (error) {
       note('applied config: the record was not written: $error');
     }
@@ -869,7 +912,9 @@ class KernelService implements KernelControl, ActionInvoker {
       note('wifi rules: $error');
     }
     try {
-      await host.call('wifi.watch', {'enabled': needed}).timeout(_hostStopTimeout);
+      await host
+          .call('wifi.watch', {'enabled': needed})
+          .timeout(_hostStopTimeout);
     } catch (error) {
       note('wifi rules: $error');
     }
@@ -982,14 +1027,17 @@ class KernelService implements KernelControl, ActionInvoker {
       // send 0 here and fail every start with "profile 0 is gone". A reload that
       // already built its config passes it in [prebuilt] and skips the channel.
       final Future<dynamic>? build = prebuilt == null && recorded == null
-          ? _buildConfig().whenComplete(() => configMs = clock.elapsedMilliseconds)
+          ? _buildConfig().whenComplete(
+              () => configMs = clock.elapsedMilliseconds,
+            )
           : null;
       // Android's half runs alongside the build above: in ffiMode the service owns the
       // VpnService the core asks for a tun, and nothing in the config depends on it.
       final serviceUp = bringUpService
-          ? host.call('service.start')
-              .timeout(_hostStartTimeout)
-              .whenComplete(() => serviceMs = clock.elapsedMilliseconds)
+          ? host
+                .call('service.start')
+                .timeout(_hostStartTimeout)
+                .whenComplete(() => serviceMs = clock.elapsedMilliseconds)
           : null;
       // Both are already in flight. Await the service half first: when Android refuses
       // the VPN (no permission, always-on conflict) there is no reason to make the
@@ -1015,7 +1063,8 @@ class KernelService implements KernelControl, ActionInvoker {
       // The channel reply is a `Map<String, dynamic>` after BoxController.call
       // normalizes it. Use a checked conversion so a future codec change fails
       // with a readable message instead of a bare type-cast exception.
-      final built = prebuilt ??
+      final built =
+          prebuilt ??
           recorded ??
           asStringKeyedMap(await build, context: 'configBuild');
       final readyMs = clock.elapsedMilliseconds;
@@ -1043,11 +1092,15 @@ class KernelService implements KernelControl, ActionInvoker {
         'instance ${instanceMs - readyMs}',
         'start ${startMs - instanceMs}',
       ].join(', ');
-      note('core started in ${DateTime.now().difference(beganAt).inMilliseconds}ms ($phases)');
+      note(
+        'core started in ${DateTime.now().difference(beganAt).inMilliseconds}ms ($phases)',
+      );
       _emitDashboard('Started');
       // The accepted config, now that the start held (A15's second rule). The stamp is the one
       // sampled before the build, so inputs that moved meanwhile miss on the next launch.
-      if (fingerprint != null && !reused) await _storeApplied(fingerprint, built);
+      if (fingerprint != null && !reused) {
+        await _storeApplied(fingerprint, built);
+      }
       // What the service used to write right after proxy.init(). Running a chain is not only the
       // box's business: ProfileManager.runningUses refuses to delete a node a running config still
       // uses, and RouteManager.runningRouteId decides whether a group's routing change needs a
@@ -1073,7 +1126,11 @@ class KernelService implements KernelControl, ActionInvoker {
       report(error);
       // Release the instance that may have been partially started so the next
       // createInstance does not silently orphan it inside the worker.
-      try { await worker.stop(); } catch (_) { /* Already stopped or never started. */ }
+      try {
+        await worker.stop();
+      } catch (_) {
+        /* Already stopped or never started. */
+      }
       _instanceHandle = null;
       // A failed start leaves nothing running, and a reload that kept the old facts
       // would otherwise describe a core that is not there. This also takes a service
@@ -1121,7 +1178,9 @@ class KernelService implements KernelControl, ActionInvoker {
       _lastAcceptedBuild = null;
       await _clearRunning();
       try {
-        await host.call('wifi.watch', {'enabled': false}).timeout(_hostStopTimeout);
+        await host
+            .call('wifi.watch', {'enabled': false})
+            .timeout(_hostStopTimeout);
       } catch (error) {
         note('wifi rules: $error');
       }
@@ -1270,9 +1329,10 @@ class KernelService implements KernelControl, ActionInvoker {
           elapsed > 0 &&
           upTotal >= _lastUpTotal &&
           downTotal >= _lastDownTotal) {
-        snapshot['uplink'] = ((upTotal - _lastUpTotal) * 1000 / elapsed).round();
-        snapshot['downlink'] =
-            ((downTotal - _lastDownTotal) * 1000 / elapsed).round();
+        snapshot['uplink'] = ((upTotal - _lastUpTotal) * 1000 / elapsed)
+            .round();
+        snapshot['downlink'] = ((downTotal - _lastDownTotal) * 1000 / elapsed)
+            .round();
       }
       _lastUpTotal = upTotal;
       _lastDownTotal = downTotal;
@@ -1320,9 +1380,13 @@ class KernelService implements KernelControl, ActionInvoker {
   void _onWorkerEvent(WorkerEvent event) {
     if (event['type'] != 'lost') return;
     final reason = event['error'];
-    report(StateError(reason is String && reason.isNotEmpty
-        ? 'the kernel stopped responding: $reason'
-        : 'the kernel stopped responding'));
+    report(
+      StateError(
+        reason is String && reason.isNotEmpty
+            ? 'the kernel stopped responding: $reason'
+            : 'the kernel stopped responding',
+      ),
+    );
     _instanceLost = true;
     // A lost core is a pending recovery, not a terminal state: say 'Starting'
     // so the driver keeps dashboard ownership while the Android side still
@@ -1339,11 +1403,18 @@ class KernelService implements KernelControl, ActionInvoker {
   Future<void> _recoverOnce() async {
     if (_recovering) return;
     // A run that held for a while is a new incident, not a repeat of the last one.
-    final ranFor = _startedAt == null ? null : DateTime.now().difference(_startedAt!);
-    if (ranFor != null && ranFor >= const Duration(minutes: 1)) _recoveryAttempts = 0;
+    final ranFor = _startedAt == null
+        ? null
+        : DateTime.now().difference(_startedAt!);
+    if (ranFor != null && ranFor >= const Duration(minutes: 1)) {
+      _recoveryAttempts = 0;
+    }
     if (_recoveryAttempts >= _maxRecoveries) {
-      report(StateError(
-          'the kernel cannot stay up; automatic recovery stopped after $_maxRecoveries attempts'));
+      report(
+        StateError(
+          'the kernel cannot stay up; automatic recovery stopped after $_maxRecoveries attempts',
+        ),
+      );
       // The world ends here: without a terminal event the UI would keep
       // showing the 'Starting' the loss announced.
       _emitDashboard('Stopped');
@@ -1382,8 +1453,10 @@ class KernelService implements KernelControl, ActionInvoker {
   /// widget tests exercise the backoff window without real seconds.
   static Duration recoveryBackoff(int attempt) =>
       recoveryBackoffOverride != Duration.zero
-          ? recoveryBackoffOverride
-          : (attempt == 1 ? const Duration(seconds: 10) : const Duration(seconds: 30));
+      ? recoveryBackoffOverride
+      : (attempt == 1
+            ? const Duration(seconds: 10)
+            : const Duration(seconds: 30));
 
   /// Test-only: when non-zero, replaces the recovery backoff entirely.
   @visibleForTesting
@@ -1400,14 +1473,11 @@ class KernelService implements KernelControl, ActionInvoker {
         },
       });
     }
-    _emitDashboard(
-      switch (_transition) {
-        _Transition.stopping => 'Stopping',
-        _Transition.starting => 'Starting',
-        _Transition.idle => 'Started',
-      },
-      snapshot: snapshot,
-    );
+    _emitDashboard(switch (_transition) {
+      _Transition.stopping => 'Stopping',
+      _Transition.starting => 'Starting',
+      _Transition.idle => 'Started',
+    }, snapshot: snapshot);
   }
 
   /// Emits the *driver-owned slice* of the dashboard wire — never a whole snapshot.
@@ -1443,7 +1513,9 @@ class KernelService implements KernelControl, ActionInvoker {
       'startedAt': startedAt,
       'uploadTotal': snapshot?['uplinkTotal'] ?? 0,
       'downloadTotal': snapshot?['downlinkTotal'] ?? 0,
-      ...(connections == null ? const <String, dynamic>{} : {'connections': connections}),
+      ...(connections == null
+          ? const <String, dynamic>{}
+          : {'connections': connections}),
       'memory': snapshot?['memory'] ?? 0,
       'goroutines': snapshot?['goroutines'] ?? 0,
       // Forwarded for the speed card's diagnostic panel: whether the core

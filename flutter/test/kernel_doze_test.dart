@@ -28,7 +28,7 @@ class _RecordingKernel implements ThroneKernel {
   bool attached = false;
 
   _RecordingKernel({Completer<void>? firstLog})
-      : firstLog = firstLog ?? Completer<void>();
+    : firstLog = firstLog ?? Completer<void>();
 
   @override
   Stream<BridgeEvent> get events => const Stream.empty();
@@ -71,7 +71,8 @@ class _RecordingKernel implements ThroneKernel {
 
 class _Host implements KernelHost {
   @override
-  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async => null;
+  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async =>
+      null;
   @override
   Map<String, dynamic> get dashboard => const {};
   @override

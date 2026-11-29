@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flrone/common/ip_probe.dart';
 
 typedef ProbeReply = ({int status, Object? body, Duration delay});
@@ -19,9 +20,11 @@ class FakeIpProbe implements IpProbeTransport {
   final cancelledHosts = <String>{};
   final _pending = <Completer<IpProbeResponse>, ({String host, Timer timer})>{};
   bool _closed = false;
-  @override bool cancelled = false;
+  @override
+  bool cancelled = false;
 
-  @override Future<IpProbeResponse> get(String url, Duration timeout) {
+  @override
+  Future<IpProbeResponse> get(String url, Duration timeout) {
     if (cancelled || _closed) return Future.error(const IpProbeCancelled());
     final uri = Uri.parse(url);
     requested.add(uri);
@@ -30,16 +33,28 @@ class FakeIpProbe implements IpProbeTransport {
     final completer = Completer<IpProbeResponse>();
     final timer = Timer(reply.delay, () {
       _pending.remove(completer);
-      completer.complete(IpProbeResponse(status: reply.status, body: reply.body == null ? ''
-        : reply.body is String ? reply.body as String : jsonEncode(reply.body)));
+      completer.complete(
+        IpProbeResponse(
+          status: reply.status,
+          body: reply.body == null
+              ? ''
+              : reply.body is String
+              ? reply.body as String
+              : jsonEncode(reply.body),
+        ),
+      );
     });
     _pending[completer] = (host: uri.host, timer: timer);
     return completer.future;
   }
 
-  void cancel() { cancelled = true; unawaited(close()); }
+  void cancel() {
+    cancelled = true;
+    unawaited(close());
+  }
 
-  @override Future<void> close() async {
+  @override
+  Future<void> close() async {
     if (_closed) return;
     _closed = true;
     for (final entry in _pending.entries) {

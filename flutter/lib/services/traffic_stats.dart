@@ -7,7 +7,9 @@ import '../box.dart';
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
-int _at(Object? value) => value is num ? value.toInt() : (value is String ? int.tryParse(value) ?? 0 : 0);
+int _at(Object? value) => value is num
+    ? value.toInt()
+    : (value is String ? int.tryParse(value) ?? 0 : 0);
 
 /// One bucket of attributed traffic (a host, node, rule or app).
 class TrafficSlice {
@@ -27,7 +29,9 @@ class TrafficSlice {
     if (value is List && value.length >= 2) {
       return TrafficSlice(up: _at(value[0]), down: _at(value[1]));
     }
-    if (value is Map) return TrafficSlice(up: _at(value['up']), down: _at(value['down']));
+    if (value is Map) {
+      return TrafficSlice(up: _at(value['up']), down: _at(value['down']));
+    }
     return TrafficSlice();
   }
 }
@@ -78,7 +82,13 @@ class DayTraffic {
 
   int get total => up + down;
 
-  DayTraffic add(int upDelta, int downDelta, DateTime at, {String? profileId, String? profileName}) {
+  DayTraffic add(
+    int upDelta,
+    int downDelta,
+    DateTime at, {
+    String? profileId,
+    String? profileName,
+  }) {
     final hour = at.hour;
     up += upDelta;
     down += downDelta;
@@ -107,7 +117,11 @@ class DayTraffic {
     _mergeSlices(processes, payload['processes'], maxProcesses);
   }
 
-  static void _mergeSlices(Map<String, TrafficSlice> target, Object? value, int cap) {
+  static void _mergeSlices(
+    Map<String, TrafficSlice> target,
+    Object? value,
+    int cap,
+  ) {
     if (value is! Map) return;
     for (final entry in value.entries) {
       final key = entry.key.toString();
@@ -122,30 +136,40 @@ class DayTraffic {
   static void _trim<T extends Object>(Map<String, T> target, int cap) {
     if (target.length <= cap) return;
     int totalOf(T value) => switch (value) {
-          TrafficSlice slice => slice.total,
-          ProfileTraffic profile => profile.total,
-          _ => 0,
-        };
-    final keep = target.entries.toList()..sort((a, b) => totalOf(b.value).compareTo(totalOf(a.value)));
+      TrafficSlice slice => slice.total,
+      ProfileTraffic profile => profile.total,
+      _ => 0,
+    };
+    final keep = target.entries.toList()
+      ..sort((a, b) => totalOf(b.value).compareTo(totalOf(a.value)));
     final kept = keep.take(cap).map((entry) => entry.key).toSet();
     target.removeWhere((key, _) => !kept.contains(key));
   }
 
   Json toJson() => {
-        'up': up,
-        'down': down,
-        'hu': hourUp,
-        'hd': hourDown,
-        'pu': proxyUp,
-        'pd': proxyDown,
-        'du': directUp,
-        'dd': directDown,
-        if (hosts.isNotEmpty) 'h': {for (final entry in hosts.entries) entry.key: entry.value.toJson()},
-        if (nodes.isNotEmpty) 'n': {for (final entry in nodes.entries) entry.key: entry.value.toJson()},
-        if (rules.isNotEmpty) 'r': {for (final entry in rules.entries) entry.key: entry.value.toJson()},
-        if (processes.isNotEmpty) 'a': {for (final entry in processes.entries) entry.key: entry.value.toJson()},
-        if (profiles.isNotEmpty) 'p': {for (final entry in profiles.entries) entry.key: entry.value.toJson()},
-      };
+    'up': up,
+    'down': down,
+    'hu': hourUp,
+    'hd': hourDown,
+    'pu': proxyUp,
+    'pd': proxyDown,
+    'du': directUp,
+    'dd': directDown,
+    if (hosts.isNotEmpty)
+      'h': {for (final entry in hosts.entries) entry.key: entry.value.toJson()},
+    if (nodes.isNotEmpty)
+      'n': {for (final entry in nodes.entries) entry.key: entry.value.toJson()},
+    if (rules.isNotEmpty)
+      'r': {for (final entry in rules.entries) entry.key: entry.value.toJson()},
+    if (processes.isNotEmpty)
+      'a': {
+        for (final entry in processes.entries) entry.key: entry.value.toJson(),
+      },
+    if (profiles.isNotEmpty)
+      'p': {
+        for (final entry in profiles.entries) entry.key: entry.value.toJson(),
+      },
+  };
 
   static DayTraffic fromJson(Json data) {
     final day = DayTraffic()
@@ -191,24 +215,36 @@ class DayTraffic {
 
 /// The pure traffic ledger: local-date keyed days, with a retention window.
 class TrafficLedger {
-  TrafficLedger({DateTime Function()? clock, this.retentionDays = 7}) : _clock = clock ?? DateTime.now;
+  TrafficLedger({DateTime Function()? clock, this.retentionDays = 7})
+    : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
   int retentionDays;
   final Map<String, DayTraffic> days = {};
   String? _sessionDay;
 
-  static String keyOf(DateTime at) => '${at.year}-${_two(at.month)}-${_two(at.day)}';
+  static String keyOf(DateTime at) =>
+      '${at.year}-${_two(at.month)}-${_two(at.day)}';
 
   DateTime today() => _clock();
 
-  void record(int upDelta, int downDelta, {String? profileId, String? profileName}) {
+  void record(
+    int upDelta,
+    int downDelta, {
+    String? profileId,
+    String? profileName,
+  }) {
     if (upDelta <= 0 && downDelta <= 0) return;
     final at = _clock();
     final key = keyOf(at);
     final day = days.putIfAbsent(key, DayTraffic.new);
-    day.add(upDelta < 0 ? 0 : upDelta, downDelta < 0 ? 0 : downDelta, at,
-        profileId: profileId, profileName: profileName);
+    day.add(
+      upDelta < 0 ? 0 : upDelta,
+      downDelta < 0 ? 0 : downDelta,
+      at,
+      profileId: profileId,
+      profileName: profileName,
+    );
     if (_sessionDay != key) {
       _sessionDay = key;
       prune(at);
@@ -223,7 +259,11 @@ class TrafficLedger {
 
   void prune(DateTime now, {int? retentionDays}) {
     final daysToKeep = retentionDays ?? this.retentionDays;
-    final cutoff = DateTime(now.year, now.month, now.day).subtract(Duration(days: daysToKeep - 1));
+    final cutoff = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: daysToKeep - 1));
     days.removeWhere((key, _) => key.compareTo(keyOf(cutoff)) < 0);
   }
 
@@ -232,7 +272,8 @@ class TrafficLedger {
   int totalBetween(DateTime from, DateTime to) {
     var total = 0;
     for (final entry in days.entries) {
-      if (entry.key.compareTo(keyOf(from)) >= 0 && entry.key.compareTo(keyOf(to)) <= 0) {
+      if (entry.key.compareTo(keyOf(from)) >= 0 &&
+          entry.key.compareTo(keyOf(to)) <= 0) {
         total += entry.value.total;
       }
     }
@@ -240,9 +281,9 @@ class TrafficLedger {
   }
 
   Json toJson() => {
-        'v': 2,
-        'days': {for (final entry in days.entries) entry.key: entry.value.toJson()},
-      };
+    'v': 2,
+    'days': {for (final entry in days.entries) entry.key: entry.value.toJson()},
+  };
 
   void load(Json data) {
     final stored = data['days'];
@@ -250,7 +291,9 @@ class TrafficLedger {
     days.clear();
     for (final entry in stored.entries) {
       final value = entry.value;
-      if (value is Map) days[entry.key.toString()] = DayTraffic.fromJson(json(value));
+      if (value is Map) {
+        days[entry.key.toString()] = DayTraffic.fromJson(json(value));
+      }
     }
     prune(_clock());
   }
@@ -315,7 +358,9 @@ class TrafficStatsStore extends ChangeNotifier {
     _armHost();
   }
 
-  static int _at(Object? value) => value is num ? value.toInt() : (value is String ? int.tryParse(value) ?? 0 : 0);
+  static int _at(Object? value) => value is num
+      ? value.toInt()
+      : (value is String ? int.tryParse(value) ?? 0 : 0);
 
   /// Starts or stops the core's attribution feed to match the settings. Safe to call often.
   ///
@@ -330,12 +375,14 @@ class TrafficStatsStore extends ChangeNotifier {
     // A demand signal, not a transaction: a send that is queued behind the
     // engine handshake must not make a settings toggle (or its teardown) wait
     // for a microtask the test/route may never pump.
-    unawaited(box.watchConnectionFeed(
-      'attribution',
-      enabled,
-      intervalMs: 5000,
-      details: details,
-    ));
+    unawaited(
+      box.watchConnectionFeed(
+        'attribution',
+        enabled,
+        intervalMs: 5000,
+        details: details,
+      ),
+    );
   }
 
   void _sample() {
@@ -348,7 +395,9 @@ class TrafficStatsStore extends ChangeNotifier {
     _lastUp = up;
     _lastDown = down;
     if (previousUp == null || previousDown == null) return;
-    if (up < previousUp || down < previousDown) return; // core restart: baseline moved
+    if (up < previousUp || down < previousDown) {
+      return; // core restart: baseline moved
+    }
     final deltaUp = up - previousUp;
     final deltaDown = down - previousDown;
     if (deltaUp == 0 && deltaDown == 0) return;
@@ -356,9 +405,12 @@ class TrafficStatsStore extends ChangeNotifier {
     // enabling mid-session does not back-fill the earlier traffic.
     if (!enabled) return;
     final profileId = _at(box.dashboard['selectedProfileId']);
-    ledger.record(deltaUp, deltaDown,
-        profileId: profileId > 0 ? '$profileId' : null,
-        profileName: box.dashboard['selectedProfileName']?.toString());
+    ledger.record(
+      deltaUp,
+      deltaDown,
+      profileId: profileId > 0 ? '$profileId' : null,
+      profileName: box.dashboard['selectedProfileName']?.toString(),
+    );
     notifyListeners();
     _maybeFlush();
   }
@@ -429,7 +481,11 @@ class TrafficStatsStore extends ChangeNotifier {
     final box = _box;
     if (box == null || !_loaded) return false;
     final now = DateTime.now();
-    if (!force && _lastFlush != null && now.difference(_lastFlush!) < flushEvery) return false;
+    if (!force &&
+        _lastFlush != null &&
+        now.difference(_lastFlush!) < flushEvery) {
+      return false;
+    }
     _lastFlush = now;
     final encoded = jsonEncode(ledger.toJson());
     if (encoded == _persisted) return false;

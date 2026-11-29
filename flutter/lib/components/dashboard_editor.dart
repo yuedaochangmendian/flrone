@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+
 import '../widgets.dart';
 import 'system_proxy_glyph.dart';
 
@@ -21,23 +23,41 @@ const _appearScale = .92;
 const _liftGrowth = .03;
 
 const dashboardGlyphs = <String, Glyph>{
-  'Status': AppGlyphs.status, 'Network speed': AppGlyphs.speed, 'Connectivity': AppGlyphs.link,
+  'Status': AppGlyphs.status,
+  'Network speed': AppGlyphs.speed,
+  'Connectivity': AppGlyphs.link,
   'Outbound mode': AppGlyphs.split,
-  'Current profile': AppGlyphs.profiles, 'Proxy groups': AppGlyphs.layers,
-  'Memory': AppGlyphs.cpu, 'Intranet IP': AppGlyphs.devices, 'Network takeover': systemProxyGlyph,
+  'Current profile': AppGlyphs.profiles,
+  'Proxy groups': AppGlyphs.layers,
+  'Memory': AppGlyphs.cpu,
+  'Intranet IP': AppGlyphs.devices,
+  'Network takeover': systemProxyGlyph,
   'Connections': AppGlyphs.connections,
 };
 const _descriptions = <String, String>{
-  'Memory': 'App and core memory', 'Intranet IP': 'Device network addresses',
-  'Network speed': 'Upload and download traffic', 'Connectivity': 'Service reachability and latency',
-  'Current profile': 'Selected sing-box configuration', 'Proxy groups': 'Groups and selected nodes',
-  'Outbound mode': 'Available routing modes', 'Connections': 'Active and closed connections',
+  'Memory': 'App and core memory',
+  'Intranet IP': 'Device network addresses',
+  'Network speed': 'Upload and download traffic',
+  'Connectivity': 'Service reachability and latency',
+  'Current profile': 'Selected sing-box configuration',
+  'Proxy groups': 'Groups and selected nodes',
+  'Outbound mode': 'Available routing modes',
+  'Connections': 'Active and closed connections',
 };
 
 class DashboardEditor extends StatefulWidget {
-  const DashboardEditor({super.key, required this.shown, required this.available, required this.cardKeyOf,
-    required this.cardBuilder, required this.padding, required this.gap,
-    required this.onChanged, required this.onBusyChanged, required this.onDone});
+  const DashboardEditor({
+    super.key,
+    required this.shown,
+    required this.available,
+    required this.cardKeyOf,
+    required this.cardBuilder,
+    required this.padding,
+    required this.gap,
+    required this.onChanged,
+    required this.onBusyChanged,
+    required this.onDone,
+  });
   final List<String> shown, available;
   final GlobalKey Function(String) cardKeyOf;
   final Widget Function(String) cardBuilder;
@@ -46,23 +66,33 @@ class DashboardEditor extends StatefulWidget {
   final Future<bool> Function(List<String>) onChanged;
   final ValueChanged<bool> onBusyChanged;
   final VoidCallback onDone;
-  @override DashboardEditorState createState() => DashboardEditorState();
+  @override
+  DashboardEditorState createState() => DashboardEditorState();
 }
 
-class DashboardEditorState extends State<DashboardEditor> with SingleTickerProviderStateMixin {
+class DashboardEditorState extends State<DashboardEditor>
+    with SingleTickerProviderStateMixin {
   late final _sway = AnimationController(vsync: this, duration: _swayLoop);
   late var _cards = List<String>.of(widget.shown);
   final _leaving = <String>{}, _entering = <String>{};
   bool _saving = false, _dirty = false;
-  List<String> get _shown => [for (final card in _cards) if (!_leaving.contains(card)) card];
+  List<String> get _shown => [
+    for (final card in _cards)
+      if (!_leaving.contains(card)) card,
+  ];
 
-  @override void didChangeDependencies() {
+  @override
+  void didChangeDependencies() {
     super.didChangeDependencies();
     if (context.disableAnimations) {
       _sway.stop();
-    } else if (!_sway.isAnimating) { _sway.repeat(); }
+    } else if (!_sway.isAnimating) {
+      _sway.repeat();
+    }
   }
-  @override void didUpdateWidget(DashboardEditor oldWidget) {
+
+  @override
+  void didUpdateWidget(DashboardEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!listEquals(widget.available, oldWidget.available)) {
       _cards.removeWhere((card) => !widget.available.contains(card));
@@ -70,10 +100,17 @@ class DashboardEditorState extends State<DashboardEditor> with SingleTickerProvi
       _entering.removeWhere((card) => !widget.available.contains(card));
     }
     if (!_saving && !_dirty && !listEquals(widget.shown, _shown)) {
-      _cards = List.of(widget.shown); _leaving.clear(); _entering.clear();
+      _cards = List.of(widget.shown);
+      _leaving.clear();
+      _entering.clear();
     }
   }
-  @override void dispose() { _sway.dispose(); super.dispose(); }
+
+  @override
+  void dispose() {
+    _sway.dispose();
+    super.dispose();
+  }
 
   Future<bool> _save() async {
     if (_saving) return false;
@@ -81,67 +118,144 @@ class DashboardEditorState extends State<DashboardEditor> with SingleTickerProvi
     widget.onBusyChanged(true);
     final success = await widget.onChanged(_shown);
     if (!mounted) return success;
-    setState(() { _saving = false; if (success) _dirty = false; });
+    setState(() {
+      _saving = false;
+      if (success) _dirty = false;
+    });
     widget.onBusyChanged(false);
     return success;
   }
+
   Future<void> finish() async {
     if (_saving) return;
     if (_dirty && !await _save()) return;
     if (mounted) widget.onDone();
   }
+
   void _remove(String card) {
     if (_saving || card == 'Status') return;
-    setState(() { _leaving.add(card); _dirty = true; });
-    unawaited(_save());
-  }
-  void _add(String card) {
-    if (_saving) return;
     setState(() {
-      if (!_leaving.remove(card)) { _entering.add(card); _cards = [..._cards, card]; }
+      _leaving.add(card);
       _dirty = true;
     });
     unawaited(_save());
   }
+
+  void _add(String card) {
+    if (_saving) return;
+    setState(() {
+      if (!_leaving.remove(card)) {
+        _entering.add(card);
+        _cards = [..._cards, card];
+      }
+      _dirty = true;
+    });
+    unawaited(_save());
+  }
+
   void _reorder(int from, int to) {
     if (_saving) return;
     setState(() {
       final reordered = List<String>.of(_cards);
       reordered.insert(to, reordered.removeAt(from));
-      _cards = reordered; _dirty = true;
+      _cards = reordered;
+      _dirty = true;
     });
     unawaited(_save());
   }
+
   void _settle(String card) {
     _entering.remove(card);
-    if (mounted && _leaving.remove(card)) setState(() => _cards = [..._cards]..remove(card));
+    if (mounted && _leaving.remove(card)) {
+      setState(() => _cards = [..._cards]..remove(card));
+    }
   }
 
-  @override Widget build(BuildContext context) {
-    final addable = [for (final card in widget.available) if (!_shown.contains(card)) card];
+  @override
+  Widget build(BuildContext context) {
+    final addable = [
+      for (final card in widget.available)
+        if (!_shown.contains(card)) card,
+    ];
     final sway = context.disableAnimations ? null : _sway;
-    final revealPadding = EdgeInsets.only(top: widget.padding.top, bottom: widget.padding.bottom);
-    Widget spaced(Widget child) => Padding(padding: EdgeInsets.only(bottom: widget.gap), child: child);
-    return BackLayerScope(onBack: finish, child: SliverPadding(padding: widget.padding, sliver: SliverMainAxisGroup(slivers: [
-      SliverReorderableList(itemCount: _cards.length, itemBuilder: (context, index) {
-        final card = _cards[index];
-        return _Presence(key: ValueKey(card), entering: _entering.contains(card), leaving: _leaving.contains(card),
-          revealPadding: revealPadding, onSettled: () => _settle(card), child: spaced(_EditableCard(
-            name: card, card: widget.cardBuilder(card), cardKey: widget.cardKeyOf(card), index: index,
-            seed: dashboardGlyphs.keys.toList().indexOf(card), sway: sway,
-            onRemove: _saving || card == 'Status' ? null : () => _remove(card),
-          )));
-      }, proxyDecorator: (child, index, animation) => spaced(_LiftedCard(key: const ValueKey('dashboard-drag-proxy'), animation: animation,
-        child: AbsorbPointer(child: RepaintBoundary(key: widget.cardKeyOf(_cards[index]), child: widget.cardBuilder(_cards[index]))))),
-        onReorderItem: _reorder,
+    final revealPadding = EdgeInsets.only(
+      top: widget.padding.top,
+      bottom: widget.padding.bottom,
+    );
+    Widget spaced(Widget child) => Padding(
+      padding: EdgeInsets.only(bottom: widget.gap),
+      child: child,
+    );
+    return BackLayerScope(
+      onBack: finish,
+      child: SliverPadding(
+        padding: widget.padding,
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverReorderableList(
+              itemCount: _cards.length,
+              itemBuilder: (context, index) {
+                final card = _cards[index];
+                return _Presence(
+                  key: ValueKey(card),
+                  entering: _entering.contains(card),
+                  leaving: _leaving.contains(card),
+                  revealPadding: revealPadding,
+                  onSettled: () => _settle(card),
+                  child: spaced(
+                    _EditableCard(
+                      name: card,
+                      card: widget.cardBuilder(card),
+                      cardKey: widget.cardKeyOf(card),
+                      index: index,
+                      seed: dashboardGlyphs.keys.toList().indexOf(card),
+                      sway: sway,
+                      onRemove: _saving || card == 'Status'
+                          ? null
+                          : () => _remove(card),
+                    ),
+                  ),
+                );
+              },
+              proxyDecorator: (child, index, animation) => spaced(
+                _LiftedCard(
+                  key: const ValueKey('dashboard-drag-proxy'),
+                  animation: animation,
+                  child: AbsorbPointer(
+                    child: RepaintBoundary(
+                      key: widget.cardKeyOf(_cards[index]),
+                      child: widget.cardBuilder(_cards[index]),
+                    ),
+                  ),
+                ),
+              ),
+              onReorderItem: _reorder,
+            ),
+            if (addable.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.only(top: _addableTop),
+                sliver: SliverList.list(
+                  children: [
+                    _SectionLabel(context.tr('Available cards')),
+                    for (final card in addable)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: _rowGap),
+                        child: _AddRow(
+                          name: card,
+                          glyph: dashboardGlyphs[card]!,
+                          description: _descriptions[card] == null
+                              ? null
+                              : context.tr(_descriptions[card]!),
+                          onAdd: _saving ? null : () => _add(card),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
-      if (addable.isNotEmpty) SliverPadding(padding: const EdgeInsets.only(top: _addableTop), sliver: SliverList.list(children: [
-        _SectionLabel(context.tr('Available cards')),
-        for (final card in addable) Padding(padding: const EdgeInsets.only(bottom: _rowGap), child: _AddRow(
-          name: card, glyph: dashboardGlyphs[card]!, description: _descriptions[card] == null ? null : context.tr(_descriptions[card]!),
-          onAdd: _saving ? null : () => _add(card))),
-      ])),
-    ])));
+    );
   }
 }
 
@@ -336,8 +450,7 @@ class _EditableCard extends StatelessWidget {
             end: 0,
             child: _RoundButton(
               glyph: AppGlyphs.remove,
-              tooltip:
-                  '${context.tr('Remove')} ${context.tr(name)}',
+              tooltip: '${context.tr('Remove')} ${context.tr(name)}',
               background: colorScheme.errorContainer,
               foreground: colorScheme.onErrorContainer,
               onPressed: onRemove,
@@ -436,7 +549,12 @@ class _SectionLabel extends StatelessWidget {
 }
 
 class _AddRow extends StatelessWidget {
-  const _AddRow({required this.name, required this.glyph, required this.description, required this.onAdd});
+  const _AddRow({
+    required this.name,
+    required this.glyph,
+    required this.description,
+    required this.onAdd,
+  });
 
   final String name;
   final Glyph glyph;
@@ -497,7 +615,10 @@ class _AddRow extends StatelessWidget {
                     description,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.caption1.of(context).toTabular.copyWith(color: colorScheme.onSurfaceVariant),
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .toTabular
+                        .copyWith(color: colorScheme.onSurfaceVariant),
                   ),
               ],
             ),
@@ -582,4 +703,3 @@ abstract final class DashboardShadows {
 
   static final _e2Dark = [_shadow(0x80, 2, 6), _shadow(0xB3, 32, 64, -12)];
 }
-

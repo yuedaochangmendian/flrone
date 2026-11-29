@@ -28,6 +28,7 @@ class _Dashboard {
   String? country = 'GB';
   String status = 'Started';
   DateTime? cachedQualityAt;
+
   /// S7: the host's route version, stamped into the dashboard and every egress answer. A
   /// probe records the value at its start and discards an answer stamped with a newer one.
   int routeVersion = 1;
@@ -403,56 +404,71 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the toggle follows FlClash: live through the transition, tap flips the shape', (tester) async {
-    // FlClash's `_StartToggle` gets `enabled: hasProfile` and flips `isStart`
-    // on the tap frame (`_setLocalRunning`): the morph is the feedback and the
-    // button never greys out. The old card locked the button for the whole
-    // transition and morphed only after the event arrived.
-    final dashboard = _Dashboard()
-      ..status = 'Started'
-      ..autoQuality = true;
-    await dashboard.mount(tester);
-    dashboard.events.add({
-      'type': 'profiles',
-      'value': [
-        {'id': 1, 'name': 'Profile'},
-      ],
-    });
-    dashboard.events.add({
-      'type': 'dashboard',
-      'value': {'status': 'Started', 'selectedProfileId': 1},
-    });
-    await tester.pumpAndSettle();
-    StartToggle button() => tester.widget<StartToggle>(find.byType(StartToggle));
-    expect(button().running, isTrue);
-    expect(button().enabled, isTrue);
+  testWidgets(
+    'the toggle follows FlClash: live through the transition, tap flips the shape',
+    (tester) async {
+      // FlClash's `_StartToggle` gets `enabled: hasProfile` and flips `isStart`
+      // on the tap frame (`_setLocalRunning`): the morph is the feedback and the
+      // button never greys out. The old card locked the button for the whole
+      // transition and morphed only after the event arrived.
+      final dashboard = _Dashboard()
+        ..status = 'Started'
+        ..autoQuality = true;
+      await dashboard.mount(tester);
+      dashboard.events.add({
+        'type': 'profiles',
+        'value': [
+          {'id': 1, 'name': 'Profile'},
+        ],
+      });
+      dashboard.events.add({
+        'type': 'dashboard',
+        'value': {'status': 'Started', 'selectedProfileId': 1},
+      });
+      await tester.pumpAndSettle();
+      StartToggle button() =>
+          tester.widget<StartToggle>(find.byType(StartToggle));
+      expect(button().running, isTrue);
+      expect(button().enabled, isTrue);
 
-    // Tap to stop: the shape flips on the tap frame — before any service
-    // event has arrived — and the button stays enabled.
-    await tester.tap(find.byType(StartToggle));
-    await tester.pump();
-    expect(button().running, isFalse, reason: 'the tap frame owns the morph');
-    expect(button().enabled, isTrue, reason: 'no grey-out during the transition');
+      // Tap to stop: the shape flips on the tap frame — before any service
+      // event has arrived — and the button stays enabled.
+      await tester.tap(find.byType(StartToggle));
+      await tester.pump();
+      expect(button().running, isFalse, reason: 'the tap frame owns the morph');
+      expect(
+        button().enabled,
+        isTrue,
+        reason: 'no grey-out during the transition',
+      );
 
-    // The chain reports Stopping; a tap during the transition is a cancel
-    // (asks to run again) instead of being swallowed. The wire carries the
-    // full dashboard map (as the host's dashboardWire does) — a partial map
-    // would replace the whole dashboard, dropping the selection.
-    dashboard.events.add({
-      'type': 'dashboard',
-      'value': {'status': 'Stopping', 'selectedProfileId': 1},
-    });
-    await tester.pump();
-    expect(button().enabled, isTrue);
-    await tester.tap(find.byType(StartToggle));
-    await tester.pump();
-    expect(button().running, isTrue, reason: 'the second tap flips the intent again');
-    await tester.pumpAndSettle();
-    final methods = dashboard.calls.map((call) => call.method).toList();
-    expect(methods.where((method) => method == 'service.stop'), hasLength(1));
-    expect(methods.where((method) => method == 'service.start'), hasLength(1));
-    expect(tester.takeException(), isNull);
-  });
+      // The chain reports Stopping; a tap during the transition is a cancel
+      // (asks to run again) instead of being swallowed. The wire carries the
+      // full dashboard map (as the host's dashboardWire does) — a partial map
+      // would replace the whole dashboard, dropping the selection.
+      dashboard.events.add({
+        'type': 'dashboard',
+        'value': {'status': 'Stopping', 'selectedProfileId': 1},
+      });
+      await tester.pump();
+      expect(button().enabled, isTrue);
+      await tester.tap(find.byType(StartToggle));
+      await tester.pump();
+      expect(
+        button().running,
+        isTrue,
+        reason: 'the second tap flips the intent again',
+      );
+      await tester.pumpAndSettle();
+      final methods = dashboard.calls.map((call) => call.method).toList();
+      expect(methods.where((method) => method == 'service.stop'), hasLength(1));
+      expect(
+        methods.where((method) => method == 'service.start'),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'a fresh-IP quality lookup opens its probe session before the first get',
@@ -1256,17 +1272,24 @@ void main() {
 
     test('one failure under a version is held; the second is painted', () {
       final freshness = ProbeFreshness()..begin(5);
-      expect(freshness.failure(5), isFalse, reason: 'the first attempt asks for a retry');
+      expect(
+        freshness.failure(5),
+        isFalse,
+        reason: 'the first attempt asks for a retry',
+      );
       expect(freshness.failure(5), isTrue, reason: 'the retry confirms it');
     });
 
-    test('a failure under a different route version starts a fresh confirmation', () {
-      final freshness = ProbeFreshness()..begin(5);
-      expect(freshness.failure(5), isFalse);
-      // The route moved before the retry: the old failure says nothing about this one.
-      expect(freshness.failure(6), isFalse);
-      expect(freshness.failure(6), isTrue);
-    });
+    test(
+      'a failure under a different route version starts a fresh confirmation',
+      () {
+        final freshness = ProbeFreshness()..begin(5);
+        expect(freshness.failure(5), isFalse);
+        // The route moved before the retry: the old failure says nothing about this one.
+        expect(freshness.failure(6), isFalse);
+        expect(freshness.failure(6), isTrue);
+      },
+    );
 
     test('a timeout that spent its budget paints at once', () {
       final freshness = ProbeFreshness()..begin(5);
@@ -1277,7 +1300,11 @@ void main() {
       final freshness = ProbeFreshness()..begin(5);
       expect(freshness.failure(5), isFalse);
       freshness.success();
-      expect(freshness.failure(5), isFalse, reason: 'the first failure after a success retries');
+      expect(
+        freshness.failure(5),
+        isFalse,
+        reason: 'the first failure after a success retries',
+      );
       expect(freshness.failure(5), isTrue);
     });
   });
@@ -1297,7 +1324,11 @@ void main() {
       dashboard.pendingIP[old]!.complete(dashboard.ipInfo(old));
       // The retry is held too, so pump fixed frames instead of settling (the skeleton animates).
       await _advance(tester);
-      expect(dashboard.ids, hasLength(2), reason: 'the stale answer asks for a new probe');
+      expect(
+        dashboard.ids,
+        hasLength(2),
+        reason: 'the stale answer asks for a new probe',
+      );
       expect(find.text('203.0.113.9'), findsNothing);
       final current = dashboard.ids.last;
       dashboard.pendingIP[current]!.complete(dashboard.ipInfo(current));
@@ -1308,48 +1339,50 @@ void main() {
     },
   );
 
-  testWidgets('a route-version push re-probes with no other route field changed', (
-    tester,
-  ) async {
-    final dashboard = _Dashboard()..autoQuality = true;
-    await dashboard.mount(tester);
-    await tester.pumpAndSettle();
-    expect(dashboard.ids, hasLength(1));
-    dashboard.ip = '198.51.100.2';
-    dashboard.routeVersion = 2;
-    dashboard.events.add({
-      'type': 'dashboard',
-      'value': {'status': 'Started', 'mode': 'rule', 'routeVersion': 2},
-    });
-    await tester.pumpAndSettle();
-    expect(dashboard.ids, hasLength(2));
-    expect(find.text('198.51.100.2'), findsOneWidget);
-    expect(find.text('203.0.113.9'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'a route-version push re-probes with no other route field changed',
+    (tester) async {
+      final dashboard = _Dashboard()..autoQuality = true;
+      await dashboard.mount(tester);
+      await tester.pumpAndSettle();
+      expect(dashboard.ids, hasLength(1));
+      dashboard.ip = '198.51.100.2';
+      dashboard.routeVersion = 2;
+      dashboard.events.add({
+        'type': 'dashboard',
+        'value': {'status': 'Started', 'mode': 'rule', 'routeVersion': 2},
+      });
+      await tester.pumpAndSettle();
+      expect(dashboard.ids, hasLength(2));
+      expect(find.text('198.51.100.2'), findsOneWidget);
+      expect(find.text('203.0.113.9'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('one failure under a route version is confirmed before it is painted', (
-    tester,
-  ) async {
-    final dashboard = _Dashboard()..failIP = true;
-    await dashboard.mount(tester);
-    await tester.pumpAndSettle();
-    expect(dashboard.ids, hasLength(1));
-    expect(find.text('Check failed'), findsNothing);
-    // The confirmation retry runs about a second later; its failure is painted.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(dashboard.ids, hasLength(2));
-    expect(find.text('Check failed'), findsOneWidget);
-    // A success replaces the painted failure immediately.
-    dashboard.failIP = false;
-    dashboard.autoQuality = true;
-    await tester.tap(find.byTooltip('Retry'));
-    await tester.pumpAndSettle();
-    expect(find.text('Check failed'), findsNothing);
-    expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'one failure under a route version is confirmed before it is painted',
+    (tester) async {
+      final dashboard = _Dashboard()..failIP = true;
+      await dashboard.mount(tester);
+      await tester.pumpAndSettle();
+      expect(dashboard.ids, hasLength(1));
+      expect(find.text('Check failed'), findsNothing);
+      // The confirmation retry runs about a second later; its failure is painted.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(dashboard.ids, hasLength(2));
+      expect(find.text('Check failed'), findsOneWidget);
+      // A success replaces the painted failure immediately.
+      dashboard.failIP = false;
+      dashboard.autoQuality = true;
+      await tester.tap(find.byTooltip('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Check failed'), findsNothing);
+      expect(find.text('203.0.113.9'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a timeout paints on the first attempt', (tester) async {
     final dashboard = _Dashboard()
@@ -1361,7 +1394,11 @@ void main() {
     expect(find.text('Check failed'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
-    expect(dashboard.ids, hasLength(1), reason: 'a measured timeout is not retried');
+    expect(
+      dashboard.ids,
+      hasLength(1),
+      reason: 'a measured timeout is not retried',
+    );
     expect(tester.takeException(), isNull);
   });
 

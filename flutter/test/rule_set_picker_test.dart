@@ -20,7 +20,11 @@ Object? routeFixtures(ActionMethod method, Object? data) {
     case ActionMethod.getGlobalRules:
       return {'rules': const <Object?>[], 'version': 0, 'etag': 'e' * 64};
     case ActionMethod.saveGlobalRules:
-      return {'rules': data is Map ? data['rules'] ?? const [] : const [], 'version': 1, 'etag': 'e' * 64};
+      return {
+        'rules': data is Map ? data['rules'] ?? const [] : const [],
+        'version': 1,
+        'etag': 'e' * 64,
+      };
     case ActionMethod.saveGlobalRulesPatch:
       return {'version': 1, 'etag': 'e' * 64, 'ids': const []};
     default:
@@ -38,13 +42,17 @@ Future<void> settle(WidgetTester tester) async {
   // turn to let file I/O finish.
   for (var i = 0; i < 4; i++) {
     await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 60)),
+    );
   }
   await tester.pump(const Duration(milliseconds: 250));
 }
 
 void main() {
-  testWidgets('the picker shows the selected sets first and pages the catalog', (tester) async {
+  testWidgets('the picker shows the selected sets first and pages the catalog', (
+    tester,
+  ) async {
     reportFlutterErrors();
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
@@ -58,13 +66,16 @@ void main() {
     // purpose: awaiting real I/O inside testWidgets deadlocks fake time.
     final root = Directory.systemTemp.createTempSync('rule_set_picker');
     addTearDown(() => root.deleteSync(recursive: true));
-    final database = Directory('${root.path}/databases')..createSync(recursive: true);
+    final database = Directory('${root.path}/databases')
+      ..createSync(recursive: true);
     File('${root.path}/files/routeprofiles/srslist.h')
       ..createSync(recursive: true)
-      ..writeAsStringSync([
-        for (var index = 0; index < 120; index++)
-          '{"set-${index.toString().padLeft(3, '0')}", "https://example.test/s$index.srs"}',
-      ].join('\n'));
+      ..writeAsStringSync(
+        [
+          for (var index = 0; index < 120; index++)
+            '{"set-${index.toString().padLeft(3, '0')}", "https://example.test/s$index.srs"}',
+        ].join('\n'),
+      );
 
     // The app resolves `data.path` at startup for the profiles store; handing
     // it a real path there starts document file I/O that never completes under
@@ -72,7 +83,8 @@ void main() {
     // itself asks.
     String? exposedPath;
     const channel = MethodChannel('test.rule-set-picker');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'ready':
@@ -122,7 +134,10 @@ void main() {
     // The editor behind the sheet also shows `set-100` in its summary row, so
     // every picker assertion is scoped to the picker's own scroll view.
     final list = find.byType(CustomScrollView).last;
-    final selectedRow = find.descendant(of: list, matching: find.text('set-100'));
+    final selectedRow = find.descendant(
+      of: list,
+      matching: find.text('set-100'),
+    );
     expect(find.text('Selected'), findsOneWidget);
     expect(find.text('All rule sets'), findsOneWidget);
     expect(selectedRow, findsOneWidget);
@@ -139,7 +154,11 @@ void main() {
       await tester.drag(list, const Offset(0, -800));
       await settle(tester);
     }
-    expect(find.text('set-119'), findsOneWidget, reason: 'the third page loaded');
+    expect(
+      find.text('set-119'),
+      findsOneWidget,
+      reason: 'the third page loaded',
+    );
     expect(tester.takeException(), isNull);
   });
 }

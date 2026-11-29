@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:math' as math;
+
 // ignore: unnecessary_import — widgets.dart only re-exports ScrollCacheExtent on newer SDKs.
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../widgets.dart';
 import '../providers/box_providers.dart';
 import '../components/dashboard_editor.dart';
@@ -18,22 +20,44 @@ import '../components/intranet_panel.dart';
 import '../components/profile_panel.dart';
 import '../components/proxy_groups_panel.dart';
 import '../components/system_proxy_panel.dart';
-import '../components/connectivity/connectivity_panel.dart';
+import 'connectivity/connectivity_panel.dart';
 
 export '../components/dashboard_editor.dart' show DashboardEditor;
 
-const dashboardCards = ['Status', 'Network speed', 'Connectivity', 'Outbound mode', 'Current profile', 'Proxy groups', 'Memory', 'Intranet IP', 'Network takeover', 'Connections'];
-const defaultDashboardCards = ['Status', 'Network speed', 'Connectivity', 'Outbound mode', 'Current profile', 'Proxy groups'];
+const dashboardCards = [
+  'Status',
+  'Network speed',
+  'Connectivity',
+  'Outbound mode',
+  'Current profile',
+  'Proxy groups',
+  'Memory',
+  'Intranet IP',
+  'Network takeover',
+  'Connections',
+];
+const defaultDashboardCards = [
+  'Status',
+  'Network speed',
+  'Connectivity',
+  'Outbound mode',
+  'Current profile',
+  'Proxy groups',
+];
 const defaultHiddenCards = ['Memory', 'Intranet IP', 'Connections'];
 
 List<String> dashboardOrder(Json prefs) {
-  final saved = (prefs['dashboardCards'] as List? ?? defaultDashboardCards).whereType<String>().where(dashboardCards.contains).toList();
+  final saved = (prefs['dashboardCards'] as List? ?? defaultDashboardCards)
+      .whereType<String>()
+      .where(dashboardCards.contains)
+      .toList();
   return {...saved, ...dashboardCards}.toList();
 }
 
 class DashboardPage extends ConsumerStatefulWidget {
   const DashboardPage({super.key});
-  @override ConsumerState<DashboardPage> createState() => _DashboardPageState();
+  @override
+  ConsumerState<DashboardPage> createState() => _DashboardPageState();
 }
 
 class _DashboardPageState extends ConsumerState<DashboardPage> {
@@ -43,10 +67,15 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   bool _editing = false, _saving = false;
   GlobalKey _keyOf(String card) => _cardKeys.putIfAbsent(card, GlobalKey.new);
 
-  @override void dispose() { _scroll.dispose(); super.dispose(); }
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Map<String, Widget> _cards(List<String> modes, {required bool systemProxy}) {
-    final prefs = ref.read(preferencesProvider), caps = ref.read(capabilitiesProvider);
+    final prefs = ref.read(preferencesProvider),
+        caps = ref.read(capabilitiesProvider);
     // "Service status" used to be a second exit-IP card here, and it ran its own
     // RoutedIpProbe.egress() + ipQualities.lookup alongside StatusPanel's — two
     // probe sessions and duplicate lookups for the same data on every dashboard
@@ -56,7 +85,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       'Status': const StatusPanel(),
       if (caps.of('lanProxy')) 'Intranet IP': const IntranetPanel(),
       'Network speed': const _SpeedPanel(),
-      if (prefs['connectivityCard'] != false) 'Connectivity': const ConnectivityPanel(),
+      if (prefs['connectivityCard'] != false)
+        'Connectivity': const ConnectivityPanel(),
       if (modes.isNotEmpty) 'Outbound mode': const _ModePanel(),
       'Current profile': const ProfilePanel(),
       // Throne keeps groups in its own list, there is no Clash-mode selector to render here.
@@ -69,67 +99,156 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
 
   Future<bool> _saveLayout(List<String> shown) async {
     final layout = ref.read(dashboardLayoutProvider);
-    final modes = layout.modes.isEmpty ? const <String>[] : layout.modes.split('\u0000');
+    final modes = layout.modes.isEmpty
+        ? const <String>[]
+        : layout.modes.split('\u0000');
     final box = ref.read(boxControllerProvider);
-    final available = _cards(modes, systemProxy: layout.systemProxy).keys.toSet();
+    final available = _cards(
+      modes,
+      systemProxy: layout.systemProxy,
+    ).keys.toSet();
     final prefs = ref.read(preferencesProvider);
     final order = dashboardOrder(prefs), result = List<String>.of(shown);
     final hidden = (prefs['hiddenCards'] as List? ?? defaultHiddenCards)
-      .whereType<String>().where(dashboardCards.contains).toSet();
+        .whereType<String>()
+        .where(dashboardCards.contains)
+        .toSet();
     var at = 0;
     for (final card in order) {
       if (available.contains(card)) {
         final index = result.indexOf(card);
         if (index >= 0) at = index + 1;
-      } else { result.insert(at++, card); }
+      } else {
+        result.insert(at++, card);
+      }
     }
-    for (final card in order) { if (!result.contains(card)) result.add(card); }
+    for (final card in order) {
+      if (!result.contains(card)) result.add(card);
+    }
     for (final card in available) {
       shown.contains(card) ? hidden.remove(card) : hidden.add(card);
     }
     hidden.remove('Status');
-    return box.setPreferences({'dashboardCards': result, 'hiddenCards': hidden.toList()});
+    return box.setPreferences({
+      'dashboardCards': result,
+      'hiddenCards': hidden.toList(),
+    });
   }
 
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final box = ref.read(boxControllerProvider);
     // Watch the fields that decide which cards appear and how they are laid out.
     final layout = ref.watch(dashboardLayoutProvider);
-    final modes = layout.modes.isEmpty ? const <String>[] : layout.modes.split('\u0000');
+    final modes = layout.modes.isEmpty
+        ? const <String>[]
+        : layout.modes.split('\u0000');
     final cards = _cards(modes, systemProxy: layout.systemProxy);
     final prefs = ref.watch(preferencesProvider);
     final hidden = prefs['hiddenCards'] as List? ?? defaultHiddenCards;
-    final shown = [for (final card in dashboardOrder(prefs))
-      if (cards.containsKey(card) && (card == 'Status' || !hidden.contains(card))) card];
-    return _UpdateChecker(child: Scaffold(title: context.tr(_editing ? 'Edit dashboard' : 'Dashboard'),
-      isLoading: _saving, backgroundColor: SurfaceLevel.page.colorOf(context.colorScheme),
-      confirmationAction: _editing ? IconButtonData(glyph: AppGlyphs.check, tooltip: context.tr('Done'),
-        onPressed: _saving ? null : () { _editor.currentState?.finish(); }) : null,
-      iconActions: [if (!_editing) IconButtonData(glyph: AppGlyphs.edit, tooltip: context.tr('Dashboard cards'),
-        onPressed: () => setState(() => _editing = true))],
-      body: LayoutBuilder(builder: (context, constraints) {
-        final side = math.max(16.0, (constraints.maxWidth - 560) / 2), gap = context.isMobileView ? 8.0 : 12.0;
-        final padding = EdgeInsets.fromLTRB(side, context.contentTopPadding, side, 16 + context.bottomInset);
-        return CustomScrollView(key: const PageStorageKey('dashboard'), controller: _scroll,
-          scrollCacheExtent: _editing ? ScrollCacheExtent.viewport(dashboardCards.length.toDouble()) : null,
-          slivers: [
-            if (_editing) DashboardEditor(key: _editor, shown: shown,
-              available: [for (final card in dashboardCards) if (cards.containsKey(card)) card],
-              cardKeyOf: _keyOf, cardBuilder: (card) => cards[card]!, padding: padding, gap: gap,
-              onChanged: _saveLayout, onBusyChanged: (busy) { if (mounted) setState(() => _saving = busy); },
-              onDone: () { if (mounted) setState(() => _editing = false); })
-            else SliverPadding(padding: padding, sliver: SliverToBoxAdapter(child: Column(children: [
-              _DashboardNotices(gap: gap),
-              Column(spacing: gap, children: [
-                for (final card in shown) RepaintBoundary(key: _keyOf(card), child: cards[card]),
-                for (final note in _deprecatedNotes(layout.deprecated))
-                  ListItem(title: Text(note.$1), onTap: note.$2.isEmpty ? null : () => box.openUrl(note.$2)),
-              ]),
-            ]))),
-          ],
-        );
-      }),
-    ));
+    final shown = [
+      for (final card in dashboardOrder(prefs))
+        if (cards.containsKey(card) &&
+            (card == 'Status' || !hidden.contains(card)))
+          card,
+    ];
+    return _UpdateChecker(
+      child: Scaffold(
+        title: context.tr(_editing ? 'Edit dashboard' : 'Dashboard'),
+        isLoading: _saving,
+        backgroundColor: SurfaceLevel.page.colorOf(context.colorScheme),
+        confirmationAction: _editing
+            ? IconButtonData(
+                glyph: AppGlyphs.check,
+                tooltip: context.tr('Done'),
+                onPressed: _saving
+                    ? null
+                    : () {
+                        _editor.currentState?.finish();
+                      },
+              )
+            : null,
+        iconActions: [
+          if (!_editing)
+            IconButtonData(
+              glyph: AppGlyphs.edit,
+              tooltip: context.tr('Dashboard cards'),
+              onPressed: () => setState(() => _editing = true),
+            ),
+        ],
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final side = math.max(16.0, (constraints.maxWidth - 560) / 2),
+                gap = context.isMobileView ? 8.0 : 12.0;
+            final padding = EdgeInsets.fromLTRB(
+              side,
+              context.contentTopPadding,
+              side,
+              16 + context.bottomInset,
+            );
+            return CustomScrollView(
+              key: const PageStorageKey('dashboard'),
+              controller: _scroll,
+              scrollCacheExtent: _editing
+                  ? ScrollCacheExtent.viewport(dashboardCards.length.toDouble())
+                  : null,
+              slivers: [
+                if (_editing)
+                  DashboardEditor(
+                    key: _editor,
+                    shown: shown,
+                    available: [
+                      for (final card in dashboardCards)
+                        if (cards.containsKey(card)) card,
+                    ],
+                    cardKeyOf: _keyOf,
+                    cardBuilder: (card) => cards[card]!,
+                    padding: padding,
+                    gap: gap,
+                    onChanged: _saveLayout,
+                    onBusyChanged: (busy) {
+                      if (mounted) setState(() => _saving = busy);
+                    },
+                    onDone: () {
+                      if (mounted) setState(() => _editing = false);
+                    },
+                  )
+                else
+                  SliverPadding(
+                    padding: padding,
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          _DashboardNotices(gap: gap),
+                          Column(
+                            spacing: gap,
+                            children: [
+                              for (final card in shown)
+                                RepaintBoundary(
+                                  key: _keyOf(card),
+                                  child: cards[card],
+                                ),
+                              for (final note in _deprecatedNotes(
+                                layout.deprecated,
+                              ))
+                                ListItem(
+                                  title: Text(note.$1),
+                                  onTap: note.$2.isEmpty
+                                      ? null
+                                      : () => box.openUrl(note.$2),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
 
   /// The `deprecated` dashboard rows encoded by [dashboardLayoutProvider].
@@ -137,8 +256,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     if (encoded.isEmpty) return const [];
     return [
       for (final item in encoded.split('\u0000'))
-        (item.substring(0, item.indexOf('|')),
-            item.substring(item.indexOf('|') + 1)),
+        (
+          item.substring(0, item.indexOf('|')),
+          item.substring(item.indexOf('|') + 1),
+        ),
     ];
   }
 }
@@ -158,14 +279,21 @@ class _DashboardNotices extends ConsumerWidget {
     final update = ref.watch(_updateOfferProvider);
     final vpnHost = ref.watch(vpnAuthHostProvider);
     final vpnChallenge = vpnHost.pending.value;
-    if (!(running && applyRequired != null) && update == null && vpnChallenge == null) {
+    if (!(running && applyRequired != null) &&
+        update == null &&
+        vpnChallenge == null) {
       return const SizedBox.shrink();
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: [
-      const VpnAuthNotice(),
-      if (update != null) _UpdateNotice(offer: update),
-      if (running && applyRequired != null) _RestartHint(key: ValueKey(applyRequired)),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: gap,
+      children: [
+        const VpnAuthNotice(),
+        if (update != null) _UpdateNotice(offer: update),
+        if (running && applyRequired != null)
+          _RestartHint(key: ValueKey(applyRequired)),
+      ],
+    );
   }
 }
 
@@ -185,7 +313,9 @@ class VpnAuthNotice extends ConsumerWidget {
         if (challenge == null) return const SizedBox.shrink();
         final box = ref.read(boxControllerProvider);
         return ListItem(
-          title: Text('${context.tr('Sign-in required')}: ${challenge.endpointTag}'),
+          title: Text(
+            '${context.tr('Sign-in required')}: ${challenge.endpointTag}',
+          ),
           subtitle: Text(context.tr('needs input')),
           trailing: Text(context.tr('Open link')),
           onTap: () => host.coordinator.openNow(box.vpnStatusSnapshot),
@@ -208,7 +338,9 @@ final _updateOfferProvider = Provider<Json?>((ref) {
   try {
     final offer = json(jsonDecode(encoded));
     return offer['version'] is String ? offer : null;
-  } catch (_) { return null; }
+  } catch (_) {
+    return null;
+  }
 });
 
 /// On first mount, asks the host to check once a day (when the auto setting is
@@ -218,11 +350,13 @@ final _updateOfferProvider = Provider<Json?>((ref) {
 class _UpdateChecker extends ConsumerStatefulWidget {
   const _UpdateChecker({required this.child});
   final Widget child;
-  @override ConsumerState<_UpdateChecker> createState() => _UpdateCheckerState();
+  @override
+  ConsumerState<_UpdateChecker> createState() => _UpdateCheckerState();
 }
 
 class _UpdateCheckerState extends ConsumerState<_UpdateChecker> {
-  @override void initState() {
+  @override
+  void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeCheck());
   }
@@ -256,10 +390,13 @@ class _UpdateCheckerState extends ConsumerState<_UpdateChecker> {
         // the notes and download link too.
         await box.setPreferences({_updateOfferKey: jsonEncode(result)});
       }
-    } catch (_) { /* silent: no network, no metadata, no UI change */ }
+    } catch (_) {
+      /* silent: no network, no metadata, no UI change */
+    }
   }
 
-  @override Widget build(BuildContext context) => widget.child;
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// A dismissible "Update available" chip. Tapping it opens the same release
@@ -267,7 +404,8 @@ class _UpdateCheckerState extends ConsumerState<_UpdateChecker> {
 class _UpdateNotice extends ConsumerWidget {
   const _UpdateNotice({required this.offer});
   final Json offer;
-  @override Widget build(BuildContext context, WidgetRef ref) {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final box = ref.read(boxControllerProvider);
     return ListItem(
       leading: const GlyphIcon(AppGlyphs.sync),
@@ -288,7 +426,8 @@ class _UpdateNotice extends ConsumerWidget {
 /// keeps an explicit Apply entry even after the hint disappears.
 class _RestartHint extends ConsumerStatefulWidget {
   const _RestartHint({super.key});
-  @override ConsumerState<_RestartHint> createState() => _RestartHintState();
+  @override
+  ConsumerState<_RestartHint> createState() => _RestartHintState();
 }
 
 class _RestartHintState extends ConsumerState<_RestartHint> {
@@ -373,7 +512,10 @@ class _SpeedPanel extends ConsumerWidget {
       child: Builder(
         builder: (dialogContext) => AlertDialog(
           title: dialogContext.tr('Network speed diagnostics'),
-          child: Text(lines.join('\n'), style: AppTextStyle.footnote.of(dialogContext)),
+          child: Text(
+            lines.join('\n'),
+            style: AppTextStyle.footnote.of(dialogContext),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
@@ -392,11 +534,19 @@ class _SpeedPanel extends ConsumerWidget {
       onLongPress: () => _showDiagnostics(context, box),
       child: BoxPanel(
         onTap: () => openForm(context, const SpeedTestPage()),
-        child: Column(children: [
-          const PanelTitle('Network speed', AppGlyphs.speed),
-          const SizedBox(height: 12),
-          Row(spacing: 10, children: [for (final upload in [true, false]) Expanded(child: _SpeedTile(upload: upload))]),
-        ]),
+        child: Column(
+          children: [
+            const PanelTitle('Network speed', AppGlyphs.speed),
+            const SizedBox(height: 12),
+            Row(
+              spacing: 10,
+              children: [
+                for (final upload in [true, false])
+                  Expanded(child: _SpeedTile(upload: upload)),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -413,7 +563,8 @@ class _SpeedTile extends ConsumerWidget {
   static const _titleGap = 4.0;
   static const _bleed = 2.0;
 
-  @override Widget build(BuildContext context, WidgetRef ref) {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colorScheme;
     final box = ref.watch(boxControllerProvider);
     final traffic = ref.watch(trafficProvider);
@@ -428,83 +579,199 @@ class _SpeedTile extends ConsumerWidget {
     final raw = traffic.dashboard[upload ? 'uploadTotal' : 'downloadTotal'];
     final total = raw is num ? bytes(raw) : (raw?.toString() ?? '0 B');
     final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
-    final chartTop = _padding.top + _titleGap + AppTextStyle.footnote.leading * scale;
-    return LayoutBuilder(builder: (context, constraints) {
-      return Container(
-        constraints: BoxConstraints(minHeight: constraints.maxWidth / _aspectRatio),
-        clipBehavior: Clip.antiAlias,
-        decoration: ShapeDecoration(color: SurfaceLevel.block.colorOf(colors), shape: AppShape.all(22)),
-        child: Stack(children: [
-          Positioned(
-            left: -_bleed, right: -_bleed, top: chartTop, bottom: -_bleed,
-            child: RepaintBoundary(child: LineChart(
-              values: List.of(upload ? box.uploadHistory : box.downloadHistory), revision: box.sampleRevision,
-              capacity: BoxController.trafficWindow, minScale: 8 * 1024, baselineRatio: 1,
-              color: color,
-            )),
+    final chartTop =
+        _padding.top + _titleGap + AppTextStyle.footnote.leading * scale;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Container(
+          constraints: BoxConstraints(
+            minHeight: constraints.maxWidth / _aspectRatio,
           ),
-          Padding(padding: _padding, child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(spacing: 4, children: [
-                GlyphIcon(upload ? AppGlyphs.arrowUp : AppGlyphs.arrowDown, size: 16, color: color),
-                Flexible(child: Text(context.tr(upload ? 'Upload' : 'Download'), maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.footnote.of(context, emphasized: true).copyWith(color: colors.onSurfaceVariant))),
-              ]),
-              const SizedBox(height: _titleGap),
-              // Scale the figure down instead of clipping it: at the app's
-              // largest text scale a value like `123.45 Mbps/s` is wider than
-              // the phone's half-width tile, and a hard clip ate the last
-              // digits (no ellipsis made it look like a rendering bug).
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text.rich(TextSpan(children: [
-                  TextSpan(text: show?.first ?? '--', style: AppTextStyle.title1.of(context, emphasized: true).toTabular.copyWith(letterSpacing: -.02 * AppTextStyle.title1.size)),
-                  if (show != null)
-                    TextSpan(text: ' ${show.last}/s', style: AppTextStyle.footnote.of(context, emphasized: true).copyWith(color: colors.onSurfaceVariant)),
-                ]), maxLines: 1),
+          clipBehavior: Clip.antiAlias,
+          decoration: ShapeDecoration(
+            color: SurfaceLevel.block.colorOf(colors),
+            shape: AppShape.all(22),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                left: -_bleed,
+                right: -_bleed,
+                top: chartTop,
+                bottom: -_bleed,
+                child: RepaintBoundary(
+                  child: LineChart(
+                    values: List.of(
+                      upload ? box.uploadHistory : box.downloadHistory,
+                    ),
+                    revision: box.sampleRevision,
+                    capacity: BoxController.trafficWindow,
+                    minScale: 8 * 1024,
+                    baselineRatio: 1,
+                    color: color,
+                  ),
+                ),
               ),
-              Text('${context.tr('Total')} $total',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.caption1.of(context).toTabular.copyWith(color: colors.onSurfaceVariant)),
+              Padding(
+                padding: _padding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      spacing: 4,
+                      children: [
+                        GlyphIcon(
+                          upload ? AppGlyphs.arrowUp : AppGlyphs.arrowDown,
+                          size: 16,
+                          color: color,
+                        ),
+                        Flexible(
+                          child: Text(
+                            context.tr(upload ? 'Upload' : 'Download'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.footnote
+                                .of(context, emphasized: true)
+                                .copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: _titleGap),
+                    // Scale the figure down instead of clipping it: at the app's
+                    // largest text scale a value like `123.45 Mbps/s` is wider than
+                    // the phone's half-width tile, and a hard clip ate the last
+                    // digits (no ellipsis made it look like a rendering bug).
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: show?.first ?? '--',
+                              style: AppTextStyle.title1
+                                  .of(context, emphasized: true)
+                                  .toTabular
+                                  .copyWith(
+                                    letterSpacing:
+                                        -.02 * AppTextStyle.title1.size,
+                                  ),
+                            ),
+                            if (show != null)
+                              TextSpan(
+                                text: ' ${show.last}/s',
+                                style: AppTextStyle.footnote
+                                    .of(context, emphasized: true)
+                                    .copyWith(color: colors.onSurfaceVariant),
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                      ),
+                    ),
+                    Text(
+                      '${context.tr('Total')} $total',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .toTabular
+                          .copyWith(color: colors.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
             ],
-          )),
-        ]),
-      );
-    });
+          ),
+        );
+      },
+    );
   }
 }
 
 // FlClash Android's outbound_mode.dart, using sing-box's case-insensitive modes.
 class _ModePanel extends ConsumerWidget {
   const _ModePanel();
-  @override Widget build(BuildContext context, WidgetRef ref) {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final box = ref.watch(boxControllerProvider);
     final layout = ref.watch(dashboardLayoutProvider);
     // The dashboard map comes off the channel: a half-written or hostile payload used to
     // throw on the cast and take the whole home screen down with it.
-    final modes = layout.modes.isEmpty ? const <String>[] : layout.modes.split('\u0000');
+    final modes = layout.modes.isEmpty
+        ? const <String>[]
+        : layout.modes.split('\u0000');
     if (modes.isEmpty) return const SizedBox.shrink();
     final selected = layout.mode;
-    return BoxPanel(child: Column(children: [
-      const PanelTitle('Outbound', AppGlyphs.split),
-      const SizedBox(height: 12),
-      ConnectedButtonGroup(children: [
-        for (final (index, mode) in modes.indexed) Expanded(key: ValueKey(mode), child: ConnectedButton(
-          selected: mode.toLowerCase() == selected, first: index == 0, last: index == modes.length - 1,
-          outer: 26, inner: 12, background: SurfaceLevel.block.colorOf(context.colorScheme),
-          semanticLabel: context.tr({'rule': 'Rule', 'global': 'Global', 'direct': 'Direct'}[mode.toLowerCase()] ?? mode),
-          onTap: () { if (mode.toLowerCase() != selected) box.modeSet(mode); },
-          builder: (foreground) => SizedBox(height: 52, child: Column(
-            mainAxisAlignment: MainAxisAlignment.center, spacing: 2, children: [
-              GlyphIcon({'rule': AppGlyphs.rules, 'global': AppGlyphs.proxies, 'direct': AppGlyphs.target}[mode.toLowerCase()] ?? AppGlyphs.split, size: 18, color: foreground),
-              Text(context.tr({'rule': 'Rule', 'global': 'Global', 'direct': 'Direct'}[mode.toLowerCase()] ?? mode),
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.footnote.of(context, emphasized: true).copyWith(color: foreground)),
+    return BoxPanel(
+      child: Column(
+        children: [
+          const PanelTitle('Outbound', AppGlyphs.split),
+          const SizedBox(height: 12),
+          ConnectedButtonGroup(
+            children: [
+              for (final (index, mode) in modes.indexed)
+                Expanded(
+                  key: ValueKey(mode),
+                  child: ConnectedButton(
+                    selected: mode.toLowerCase() == selected,
+                    first: index == 0,
+                    last: index == modes.length - 1,
+                    outer: 26,
+                    inner: 12,
+                    background: SurfaceLevel.block.colorOf(context.colorScheme),
+                    semanticLabel: context.tr(
+                      {
+                            'rule': 'Rule',
+                            'global': 'Global',
+                            'direct': 'Direct',
+                          }[mode.toLowerCase()] ??
+                          mode,
+                    ),
+                    onTap: () {
+                      if (mode.toLowerCase() != selected) box.modeSet(mode);
+                    },
+                    builder: (foreground) => SizedBox(
+                      height: 52,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 2,
+                        children: [
+                          GlyphIcon(
+                            {
+                                  'rule': AppGlyphs.rules,
+                                  'global': AppGlyphs.proxies,
+                                  'direct': AppGlyphs.target,
+                                }[mode.toLowerCase()] ??
+                                AppGlyphs.split,
+                            size: 18,
+                            color: foreground,
+                          ),
+                          Text(
+                            context.tr(
+                              {
+                                    'rule': 'Rule',
+                                    'global': 'Global',
+                                    'direct': 'Direct',
+                                  }[mode.toLowerCase()] ??
+                                  mode,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.footnote
+                                .of(context, emphasized: true)
+                                .copyWith(color: foreground),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
-          )),
-        )),
-      ]),
-    ]));
+          ),
+        ],
+      ),
+    );
   }
 }

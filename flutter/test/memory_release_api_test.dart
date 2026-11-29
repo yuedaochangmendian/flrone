@@ -41,7 +41,10 @@ class _Control implements KernelControl {
   @override
   Future<void> setKernelLogsVisible(bool visible) async {}
   @override
-  Future<Map<String, dynamic>> updateRuleSets() async => const {'updated': 0, 'error': ''};
+  Future<Map<String, dynamic>> updateRuleSets() async => const {
+    'updated': 0,
+    'error': '',
+  };
   @override
   KernelPhase get kernelPhase => KernelPhase.idle;
   @override
@@ -55,7 +58,11 @@ class _Control implements KernelControl {
   @override
   Future<void> stopService() async {}
   @override
-  Future<void> reloadService({String reason = 'reload', bool Function()? skipIf, bool force = false}) async {}
+  Future<void> reloadService({
+    String reason = 'reload',
+    bool Function()? skipIf,
+    bool force = false,
+  }) async {}
   @override
   Future<void> stopCoreFromHost({int? revision}) async {}
   @override
@@ -80,18 +87,25 @@ void main() {
   test('dashboardTrimArtMemory calls the ART-only host wire', () async {
     const channel = MethodChannel('test.memory-release.api');
     final methods = <String>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       methods.add(call.method);
       return true;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final box = BoxController(channel: channel, kernelControl: _Control(_Bus()));
+    final box = BoxController(
+      channel: channel,
+      kernelControl: _Control(_Bus()),
+    );
     addTearDown(box.dispose);
 
     expect(await box.dashboardTrimArtMemory(), isTrue);
-    expect(methods, ['dashboard.releaseMemory'],
-        reason: 'the wire name is fixed by the bridge handler even though the Dart API is ART-specific');
+    expect(
+      methods,
+      ['dashboard.releaseMemory'],
+      reason: 'the wire name is fixed by the bridge handler even though the Dart API is ART-specific',
+    );
   });
 
   test('forceGc goes to the core action bus with the full flag', () async {
@@ -101,13 +115,25 @@ void main() {
       kernelControl: _Control(bus),
     );
     addTearDown(box.dispose);
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(const MethodChannel('test.memory-release.gc'), (_) async => null);
-    addTearDown(() => messenger.setMockMethodCallHandler(const MethodChannel('test.memory-release.gc'), null));
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('test.memory-release.gc'),
+      (_) async => null,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        const MethodChannel('test.memory-release.gc'),
+        null,
+      ),
+    );
 
     expect(await box.forceGc(full: true), isTrue);
     expect(bus.calls.single.method, ActionMethod.forceGC);
-    expect(bus.calls.single.data, {'full': true},
-        reason: 'the user-facing release asks for the full trim; the flag is required by the Go handler');
+    expect(
+      bus.calls.single.data,
+      {'full': true},
+      reason: 'the user-facing release asks for the full trim; the flag is required by the Go handler',
+    );
   });
 }

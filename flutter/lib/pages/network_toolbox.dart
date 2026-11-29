@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../components/connectivity/connectivity_page.dart';
+import 'connectivity/connectivity_page.dart';
 import '../components/tool_icon.dart';
 import '../providers/box_providers.dart';
 import '../services/traffic_stats.dart';
@@ -15,14 +15,22 @@ import 'traffic_stats.dart';
 // watermark, the foreground glyph and the title all ease to the entry's colour
 // over 180 ms. The card paints no wash of its own.
 //
-// The speed-test modes belong to the control built here; test_panel.dart reaches
+// The speed-test modes belong to the control built here; test_panel_page.dart reaches
 // them through widgets.dart -> settings_pages.dart.
 
-const exitLookupProviders = ['auto', 'ip-api', 'ipwho', 'ipinfo', 'ipapi-co', 'freeipapi'];
+const exitLookupProviders = [
+  'auto',
+  'ip-api',
+  'ipwho',
+  'ipinfo',
+  'ipapi-co',
+  'freeipapi',
+];
 
 /// ip-api's free endpoint is plain HTTP: name that in the picker instead of letting the choice
 /// look like it did nothing (it falls back to the default order).
-String exitLookupProviderName(String value) => value == 'ip-api' ? 'Lookup provider cleartext' : value;
+String exitLookupProviderName(String value) =>
+    value == 'ip-api' ? 'Lookup provider cleartext' : value;
 
 enum _TileSize { small, wide, tall }
 
@@ -39,7 +47,9 @@ class NetworkToolboxPage extends ConsumerWidget {
 
     void openRetention() => showAppDialog<void>(
       context,
-      child: Builder(builder: (dialogContext) => _RetentionDialog(store: store)),
+      child: Builder(
+        builder: (dialogContext) => _RetentionDialog(store: store),
+      ),
     );
 
     void openTrafficSettings() => openForm<void>(
@@ -79,16 +89,22 @@ class NetworkToolboxPage extends ConsumerWidget {
         description: 'Test parameters, traffic retention and exit lookup',
         glyph: AppGlyphs.sliders,
         color: ToolColors.purple,
-        onTap: () => openPage(context, ToolSettingsPage(
-          openTrafficSettings: openTrafficSettings,
-        )),
+        onTap: () => openPage(
+          context,
+          ToolSettingsPage(openTrafficSettings: openTrafficSettings),
+        ),
       ),
     ];
 
     return BoxPage(
       title: 'Network toolbox',
       body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, context.contentTopPadding, 16, 24 + context.bottomInset),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          context.contentTopPadding,
+          16,
+          24 + context.bottomInset,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -98,23 +114,37 @@ class NetworkToolboxPage extends ConsumerWidget {
             // Tall connectivity card on the left, two small cards stacked right.
             SizedBox(
               height: _unitHeight * 2 + _spacing,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: cards[1]),
-                const SizedBox(width: _spacing),
-                Expanded(child: Column(children: [
-                  SizedBox(height: _unitHeight, child: cards[2]),
-                  const SizedBox(height: _spacing),
-                  SizedBox(height: _unitHeight, child: cards[3]),
-                ])),
-              ]),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cards[1]),
+                  const SizedBox(width: _spacing),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        SizedBox(height: _unitHeight, child: cards[2]),
+                        const SizedBox(height: _spacing),
+                        SizedBox(height: _unitHeight, child: cards[3]),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
       actions: [
         restoreDefaultsAction(context, const [
-          'testUrl', 'urlTestTimeoutMs', 'testConcurrent', 'directTestUrl', 'speedTestMode',
-          'speedTestTimeoutMs', 'simpleDlUrl', 'exitCountryLookup', 'exitLookupProvider',
+          'testUrl',
+          'urlTestTimeoutMs',
+          'testConcurrent',
+          'directTestUrl',
+          'speedTestMode',
+          'speedTestTimeoutMs',
+          'simpleDlUrl',
+          'exitCountryLookup',
+          'exitLookupProvider',
         ]),
       ],
     );
@@ -138,35 +168,79 @@ class ToolSettingsPage extends ConsumerWidget {
       title: 'Tool settings',
       actions: [
         restoreDefaultsAction(context, const [
-          'testUrl', 'urlTestTimeoutMs', 'testConcurrent', 'directTestUrl', 'speedTestMode',
-          'speedTestTimeoutMs', 'simpleDlUrl', 'exitCountryLookup', 'exitLookupProvider',
+          'testUrl',
+          'urlTestTimeoutMs',
+          'testConcurrent',
+          'directTestUrl',
+          'speedTestMode',
+          'speedTestTimeoutMs',
+          'simpleDlUrl',
+          'exitCountryLookup',
+          'exitLookupProvider',
         ]),
       ],
       children: [
-        generateSection(title: context.tr('Node tests'), items: [
-          SettingText('Test URL', 'testUrl'),
-          SettingNumber('Test timeout', 'urlTestTimeoutMs', min: 1, unit: 'ms'),
-          SettingNumber('Concurrent tests', 'testConcurrent', min: 1, max: 499),
-          SettingText('Direct test URL', 'directTestUrl'),
-        ]),
-        generateSection(title: context.tr('Speed test settings'), items: [
-          SettingChoice<int>('Speed test mode', 'speedTestMode', options: speedTestModes, text: speedTestModeName),
-          SettingNumber('Speed test timeout', 'speedTestTimeoutMs', min: 1, unit: 'ms'),
-          // Consumer-aware so the row appears the moment mode 3 is picked.
-          const _SimpleDownloadRow(),
-        ]),
-        generateSection(title: context.tr('Traffic statistics settings'), items: [
-          ListItem(
-            leading: const GlyphIcon(AppGlyphs.sliders),
-            title: Text(context.tr('Traffic statistics settings')),
-            trailing: const GlyphIcon(AppGlyphs.chevronForward, size: 18),
-            onTap: openTrafficSettings,
-          ),
-        ]),
-        generateSection(title: context.tr('Exit detection'), items: [
-          SettingToggle('Look up exit country', 'exitCountryLookup'),
-          SettingChoice<String>('Lookup provider', 'exitLookupProvider', options: exitLookupProviders, text: exitLookupProviderName),
-        ]),
+        generateSection(
+          title: context.tr('Node tests'),
+          items: [
+            SettingText('Test URL', 'testUrl'),
+            SettingNumber(
+              'Test timeout',
+              'urlTestTimeoutMs',
+              min: 1,
+              unit: 'ms',
+            ),
+            SettingNumber(
+              'Concurrent tests',
+              'testConcurrent',
+              min: 1,
+              max: 499,
+            ),
+            SettingText('Direct test URL', 'directTestUrl'),
+          ],
+        ),
+        generateSection(
+          title: context.tr('Speed test settings'),
+          items: [
+            SettingChoice<int>(
+              'Speed test mode',
+              'speedTestMode',
+              options: speedTestModes,
+              text: speedTestModeName,
+            ),
+            SettingNumber(
+              'Speed test timeout',
+              'speedTestTimeoutMs',
+              min: 1,
+              unit: 'ms',
+            ),
+            // Consumer-aware so the row appears the moment mode 3 is picked.
+            const _SimpleDownloadRow(),
+          ],
+        ),
+        generateSection(
+          title: context.tr('Traffic statistics settings'),
+          items: [
+            ListItem(
+              leading: const GlyphIcon(AppGlyphs.sliders),
+              title: Text(context.tr('Traffic statistics settings')),
+              trailing: const GlyphIcon(AppGlyphs.chevronForward, size: 18),
+              onTap: openTrafficSettings,
+            ),
+          ],
+        ),
+        generateSection(
+          title: context.tr('Exit detection'),
+          items: [
+            SettingToggle('Look up exit country', 'exitCountryLookup'),
+            SettingChoice<String>(
+              'Lookup provider',
+              'exitLookupProvider',
+              options: exitLookupProviders,
+              text: exitLookupProviderName,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -176,7 +250,10 @@ class ToolSettingsPage extends ConsumerWidget {
 /// follows the recording switch immediately. Building the toggles inside the
 /// builder keeps each onChanged bound to the store's current state.
 class _TrafficSettingsSheet extends StatelessWidget {
-  const _TrafficSettingsSheet({required this.store, required this.openRetention});
+  const _TrafficSettingsSheet({
+    required this.store,
+    required this.openRetention,
+  });
   final TrafficStatsStore store;
   final VoidCallback openRetention;
 
@@ -186,39 +263,63 @@ class _TrafficSettingsSheet extends StatelessWidget {
     children: [
       AnimatedBuilder(
         animation: store,
-        builder: (sheetContext, _) => generateSection(items: [
-          ListItem.toggle(
-            title: Text(sheetContext.tr('Enable traffic statistics')),
-            subtitle: Text(sheetContext.tr('Off by default; recording starts when enabled and stays on this device')),
-            value: store.enabled,
-            onChanged: store.setEnabled,
-          ),
-          ListItem.toggle(
-            title: Text(sheetContext.tr('Record details')),
-            subtitle: Text(sheetContext.tr('Record the destination, app, node and rule of the traffic; off records totals only')),
-            value: store.details,
-            onChanged: store.enabled ? store.setDetails : null,
-          ),
-          ListItem.toggle(
-            title: Text(sheetContext.tr('Show website icons')),
-            subtitle: Text(sheetContext.tr('Fetch the site icon first, fall back to the Google icon service and cache it locally')),
-            value: store.webIcons,
-            onChanged: store.setWebIcons,
-          ),
-          ListItem(
-            title: Text(sheetContext.tr('Data retention')),
-            subtitle: Text('${store.retentionDays} ${sheetContext.tr('days')}'),
-            onTap: openRetention,
-          ),
-          ListItem(
-            title: Text(sheetContext.tr('Clear data'), style: TextStyle(color: sheetContext.colorScheme.error)),
-            onTap: () async {
-              if (await confirm(sheetContext, 'Clear all traffic statistics?', action: 'Clear') && sheetContext.mounted) {
-                await store.clear();
-              }
-            },
-          ),
-        ]),
+        builder: (sheetContext, _) => generateSection(
+          items: [
+            ListItem.toggle(
+              title: Text(sheetContext.tr('Enable traffic statistics')),
+              subtitle: Text(
+                sheetContext.tr(
+                  'Off by default; recording starts when enabled and stays on this device',
+                ),
+              ),
+              value: store.enabled,
+              onChanged: store.setEnabled,
+            ),
+            ListItem.toggle(
+              title: Text(sheetContext.tr('Record details')),
+              subtitle: Text(
+                sheetContext.tr(
+                  'Record the destination, app, node and rule of the traffic; off records totals only',
+                ),
+              ),
+              value: store.details,
+              onChanged: store.enabled ? store.setDetails : null,
+            ),
+            ListItem.toggle(
+              title: Text(sheetContext.tr('Show website icons')),
+              subtitle: Text(
+                sheetContext.tr(
+                  'Fetch the site icon first, fall back to the Google icon service and cache it locally',
+                ),
+              ),
+              value: store.webIcons,
+              onChanged: store.setWebIcons,
+            ),
+            ListItem(
+              title: Text(sheetContext.tr('Data retention')),
+              subtitle: Text(
+                '${store.retentionDays} ${sheetContext.tr('days')}',
+              ),
+              onTap: openRetention,
+            ),
+            ListItem(
+              title: Text(
+                sheetContext.tr('Clear data'),
+                style: TextStyle(color: sheetContext.colorScheme.error),
+              ),
+              onTap: () async {
+                if (await confirm(
+                      sheetContext,
+                      'Clear all traffic statistics?',
+                      action: 'Clear',
+                    ) &&
+                    sheetContext.mounted) {
+                  await store.clear();
+                }
+              },
+            ),
+          ],
+        ),
       ),
     ],
   );
@@ -233,7 +334,11 @@ class _SimpleDownloadRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(settingsProvider.select((s) => s['speedTestMode']));
     return mode == 3
-        ? SettingText('Simple download URL', 'simpleDlUrl', hint: 'A file of known size used to measure throughput')
+        ? SettingText(
+            'Simple download URL',
+            'simpleDlUrl',
+            hint: 'A file of known size used to measure throughput',
+          )
         : const SizedBox.shrink();
   }
 }
@@ -288,7 +393,8 @@ class _ToolCardState extends State<_ToolCard> {
     super.dispose();
   }
 
-  bool get _active => _states.value.contains(WidgetState.pressed) ||
+  bool get _active =>
+      _states.value.contains(WidgetState.pressed) ||
       _states.value.contains(WidgetState.hovered);
 
   @override
@@ -309,16 +415,19 @@ class _ToolCardState extends State<_ToolCard> {
     // colour is computed inside the listenable builder: the card's own
     // ListenableBuilder only rebuilds the Card, so a colour captured in build()
     // would never see the press state.
-    Widget animatedColor(Color idle, Color active, Widget Function(Color color) builder) =>
-        ListenableBuilder(
-          listenable: _states,
-          builder: (context, _) => TweenAnimationBuilder<Color?>(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            tween: ColorTween(end: _active ? active : idle),
-            builder: (_, color, _) => builder(color ?? idle),
-          ),
-        );
+    Widget animatedColor(
+      Color idle,
+      Color active,
+      Widget Function(Color color) builder,
+    ) => ListenableBuilder(
+      listenable: _states,
+      builder: (context, _) => TweenAnimationBuilder<Color?>(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        tween: ColorTween(end: _active ? active : idle),
+        builder: (_, color, _) => builder(color ?? idle),
+      ),
+    );
     Widget glyphIcon(double size) => animatedColor(
       scheme.onSurfaceVariant,
       resolved,
@@ -335,59 +444,94 @@ class _ToolCardState extends State<_ToolCard> {
       ),
     );
 
-    final titleStyle = (wide || tall ? AppTextStyle.subheadline : AppTextStyle.body)
-        .of(context, emphasized: true)
-        .copyWith(color: scheme.onSurface);
-    final descStyle = (wide || tall ? AppTextStyle.footnote : AppTextStyle.caption1)
-        .of(context)
-        .copyWith(color: scheme.onSurfaceVariant, height: 1.3);
+    final titleStyle =
+        (wide || tall ? AppTextStyle.subheadline : AppTextStyle.body)
+            .of(context, emphasized: true)
+            .copyWith(color: scheme.onSurface);
+    final descStyle =
+        (wide || tall ? AppTextStyle.footnote : AppTextStyle.caption1)
+            .of(context)
+            .copyWith(color: scheme.onSurfaceVariant, height: 1.3);
 
     Widget content;
     if (wide) {
       content = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(children: [
-          glyphIcon(28),
-          const SizedBox(width: 14),
-          Expanded(child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              titleText(titleStyle),
-              const SizedBox(height: 4),
-              Text(context.tr(widget.description), maxLines: 2, overflow: TextOverflow.ellipsis, style: descStyle),
-            ],
-          )),
-          const SizedBox(width: 24),
-        ]),
+        child: Row(
+          children: [
+            glyphIcon(28),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  titleText(titleStyle),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.tr(widget.description),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: descStyle,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 24),
+          ],
+        ),
       );
     } else if (tall) {
       content = Padding(
         padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          glyphIcon(26),
-          Expanded(child: Align(
-            alignment: AlignmentDirectional.bottomStart,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              titleText(titleStyle),
-              const SizedBox(height: 6),
-              Text(context.tr(widget.description), maxLines: 3, overflow: TextOverflow.ellipsis, style: descStyle),
-            ]),
-          )),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            glyphIcon(26),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    titleText(titleStyle),
+                    const SizedBox(height: 6),
+                    Text(
+                      context.tr(widget.description),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: descStyle,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       );
     } else {
       content = Padding(
         padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            glyphIcon(20),
-            const SizedBox(width: 10),
-            Expanded(child: titleText(titleStyle)),
-          ]),
-          const Spacer(),
-          Text(context.tr(widget.description), maxLines: 2, overflow: TextOverflow.ellipsis, style: descStyle),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                glyphIcon(20),
+                const SizedBox(width: 10),
+                Expanded(child: titleText(titleStyle)),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              context.tr(widget.description),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: descStyle,
+            ),
+          ],
+        ),
       );
     }
 
@@ -408,7 +552,11 @@ class _ToolCardState extends State<_ToolCard> {
                 child: animatedColor(
                   resolved.withValues(alpha: 0.10),
                   resolved.withValues(alpha: 0.24),
-                  (color) => GlyphIcon(widget.glyph, size: watermarkSize, color: color),
+                  (color) => GlyphIcon(
+                    widget.glyph,
+                    size: watermarkSize,
+                    color: color,
+                  ),
                 ),
               ),
             ),
@@ -448,18 +596,24 @@ class _RetentionDialog extends StatelessWidget {
   const _RetentionDialog({required this.store});
   final TrafficStatsStore store;
 
-  @override Widget build(BuildContext context) => AlertDialog(
+  @override
+  Widget build(BuildContext context) => AlertDialog(
     title: context.tr('Data retention'),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      for (final days in [7, 30, 90])
-        ListItem(
-          title: Text('$days ${context.tr('days')}'),
-          trailing: store.retentionDays == days ? const GlyphIcon(AppGlyphs.check, size: 18) : null,
-          onTap: () {
-            store.setRetention(days);
-            Navigator.pop(context);
-          },
-        ),
-    ]),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final days in [7, 30, 90])
+          ListItem(
+            title: Text('$days ${context.tr('days')}'),
+            trailing: store.retentionDays == days
+                ? const GlyphIcon(AppGlyphs.check, size: 18)
+                : null,
+            onTap: () {
+              store.setRetention(days);
+              Navigator.pop(context);
+            },
+          ),
+      ],
+    ),
   );
 }

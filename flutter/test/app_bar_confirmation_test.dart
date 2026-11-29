@@ -13,26 +13,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/test_app.dart';
 
-Widget _bar({IconButtonData? confirmation, List<IconButtonData> icons = const []}) =>
-    TestApp(
-      child: Scaffold(
-        title: 'Edit',
-        body: const SizedBox.expand(),
-        confirmationAction: confirmation,
-        iconActions: icons,
-      ),
-    );
+Widget _bar({
+  IconButtonData? confirmation,
+  List<IconButtonData> icons = const [],
+}) => TestApp(
+  child: Scaffold(
+    title: 'Edit',
+    body: const SizedBox.expand(),
+    confirmationAction: confirmation,
+    iconActions: icons,
+  ),
+);
 
-IconButtonData _action(String tooltip, Glyph glyph) => IconButtonData(
-      glyph: glyph,
-      tooltip: tooltip,
-      onPressed: () {},
-    );
+IconButtonData _action(String tooltip, Glyph glyph) =>
+    IconButtonData(glyph: glyph, tooltip: tooltip, onPressed: () {});
 
-Finder _saveButton(WidgetTester tester) => find.ancestor(
+Finder _saveButton(WidgetTester tester) => find
+    .ancestor(
       of: find.byTooltip('Save'),
       matching: find.byType(AppBarActionButton),
-    ).first;
+    )
+    .first;
 
 void main() {
   testWidgets('a confirmation is an independent whole button', (tester) async {
@@ -41,14 +42,16 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(_bar(
-      confirmation: _action('Save', AppGlyphs.check),
-      icons: [
-        _action('Add rule', AppGlyphs.add),
-        _action('Reset rules', AppGlyphs.reset),
-        _action('Refresh', AppGlyphs.refresh),
-      ],
-    ));
+    await tester.pumpWidget(
+      _bar(
+        confirmation: _action('Save', AppGlyphs.check),
+        icons: [
+          _action('Add rule', AppGlyphs.add),
+          _action('Reset rules', AppGlyphs.reset),
+          _action('Refresh', AppGlyphs.refresh),
+        ],
+      ),
+    );
     await tester.pump();
 
     expect(find.byTooltip('Save'), findsOneWidget);
@@ -77,25 +80,30 @@ void main() {
       reason: 'no overlay materialization may cover the confirmation',
     );
     // A normal AppBarActionButton, no special filled style.
-    expect(tester.widget<AppBarActionButton>(_saveButton(tester)).data.tooltip,
-        'Save');
+    expect(
+      tester.widget<AppBarActionButton>(_saveButton(tester)).data.tooltip,
+      'Save',
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the confirmation never overlaps a neighbouring group',
-      (tester) async {
+  testWidgets('the confirmation never overlaps a neighbouring group', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(_bar(
-      confirmation: _action('Save', AppGlyphs.check),
-      icons: [
-        _action('Add rule', AppGlyphs.add),
-        _action('Reset rules', AppGlyphs.reset),
-      ],
-    ));
+    await tester.pumpWidget(
+      _bar(
+        confirmation: _action('Save', AppGlyphs.check),
+        icons: [
+          _action('Add rule', AppGlyphs.add),
+          _action('Reset rules', AppGlyphs.reset),
+        ],
+      ),
+    );
     await tester.pump();
 
     final save = tester.getRect(find.byTooltip('Save'));
@@ -108,13 +116,18 @@ void main() {
         .evaluate()
         .where((e) => (e.widget as AppBarActionButton).data.tooltip != 'Save')
         .toList();
-    expect(siblings.length, 2, reason: 'both icon actions must be laid out in the bar');
+    expect(
+      siblings.length,
+      2,
+      reason: 'both icon actions must be laid out in the bar',
+    );
     for (final element in siblings) {
       final rect = tester.getRect(find.byWidget(element.widget));
       expect(
         save.overlaps(rect),
         isFalse,
-        reason: 'the confirmation ($save) must not sit under another action ($rect)',
+        reason:
+            'the confirmation ($save) must not sit under another action ($rect)',
       );
     }
     for (final group in find.byType(TonalButtonGroup).evaluate()) {
@@ -132,7 +145,8 @@ void main() {
     expect(
       find.byType(TonalButtonGroup),
       findsNothing,
-      reason: 'the bar renders standalone buttons; a group would be the clipped shape '
+      reason:
+          'the bar renders standalone buttons; a group would be the clipped shape '
           'this test exists to rule out',
     );
     expect(tester.takeException(), isNull);
@@ -144,11 +158,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(_bar(icons: [
-      _action('Add rule', AppGlyphs.add),
-      _action('Reset rules', AppGlyphs.reset),
-      _action('Refresh', AppGlyphs.refresh),
-    ]));
+    await tester.pumpWidget(
+      _bar(
+        icons: [
+          _action('Add rule', AppGlyphs.add),
+          _action('Reset rules', AppGlyphs.reset),
+          _action('Refresh', AppGlyphs.refresh),
+        ],
+      ),
+    );
     await tester.pump();
 
     // Each action is its own round button; the old capsule group made the last
@@ -160,16 +178,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a lone confirmation stays a single independent button',
-      (tester) async {
+  testWidgets('a lone confirmation stays a single independent button', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(_bar(
-      confirmation: _action('Save', AppGlyphs.check),
-    ));
+    await tester.pumpWidget(
+      _bar(confirmation: _action('Save', AppGlyphs.check)),
+    );
     await tester.pump();
 
     expect(find.byType(TonalButtonGroup), findsNothing);
@@ -180,8 +199,10 @@ void main() {
       ),
       findsNothing,
     );
-    expect(tester.widget<AppBarActionButton>(_saveButton(tester)).data.tooltip,
-        'Save');
+    expect(
+      tester.widget<AppBarActionButton>(_saveButton(tester)).data.tooltip,
+      'Save',
+    );
     expect(tester.takeException(), isNull);
   });
 }

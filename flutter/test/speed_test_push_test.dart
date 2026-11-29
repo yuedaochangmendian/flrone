@@ -32,9 +32,7 @@ void main() {
   group('speedTestRowReason', () {
     test('the engine\'s own cause is the reason', () {
       expect(
-        speedTestRowReason(
-          _session(['aborted: instance is not running']),
-        ),
+        speedTestRowReason(_session(['aborted: instance is not running'])),
         'aborted: instance is not running',
       );
     });

@@ -50,7 +50,9 @@ Widget _toggle({
 }
 
 void main() {
-  testWidgets('the shape morphs continuously instead of cutting', (tester) async {
+  testWidgets('the shape morphs continuously instead of cutting', (
+    tester,
+  ) async {
     await tester.pumpWidget(_toggle(running: false, onTap: () {}));
     await tester.pumpAndSettle();
     expect(_morphProgress(tester), 0);
@@ -67,7 +69,9 @@ void main() {
     expect(_morphProgress(tester), 1);
   });
 
-  testWidgets('reduce motion leaves the FlClash timeline intact', (tester) async {
+  testWidgets('reduce motion leaves the FlClash timeline intact', (
+    tester,
+  ) async {
     // Verbatim parity: FlClash's `_StartToggle` morphs on its 450 ms timeline
     // regardless of `disableAnimations` (the state layer is the only part
     // behind motionDuration upstream). The button is aligned code-for-code,
@@ -89,7 +93,9 @@ void main() {
     expect(_morphProgress(tester), 1);
   });
 
-  testWidgets('rapid taps all reach the card (no debounce lock)', (tester) async {
+  testWidgets('rapid taps all reach the card (no debounce lock)', (
+    tester,
+  ) async {
     var taps = 0;
     await tester.pumpWidget(_toggle(running: false, onTap: () => taps++));
 

@@ -24,7 +24,8 @@
 /// (`BoxController._dispatch`). A notifier here would fire per event, before
 /// that window, which is exactly the once-per-row rebuild the batching avoids.
 class FixedList<T> {
-  FixedList({required this.capacity}) : assert(capacity > 0, 'a zero window is not a feed');
+  FixedList({required this.capacity})
+    : assert(capacity > 0, 'a zero window is not a feed');
 
   /// The largest [length] the list keeps; older rows fall off the front.
   final int capacity;
@@ -48,7 +49,9 @@ class FixedList<T> {
 
   /// Appends [entries], trimming the oldest rows when the window overflows.
   void appendAll(Iterable<T> entries) {
-    final added = entries is List<T> ? entries : entries.toList(growable: false);
+    final added = entries is List<T>
+        ? entries
+        : entries.toList(growable: false);
     if (added.isEmpty) return;
     if (added.length >= capacity) {
       // The batch alone fills the window: the retained tail would be trimmed
@@ -69,7 +72,9 @@ class FixedList<T> {
     final next = entries is List<T> ? entries : entries.toList(growable: false);
     _buffer
       ..clear()
-      ..addAll(next.length > capacity ? next.skip(next.length - capacity) : next);
+      ..addAll(
+        next.length > capacity ? next.skip(next.length - capacity) : next,
+      );
     _changed();
   }
 

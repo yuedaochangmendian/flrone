@@ -43,13 +43,15 @@ List<BridgeLogEntry>? decodeBridgeLogFrame(Object? raw) {
     final length = data.getUint32(offset + 4, Endian.little);
     offset += _entryHeaderBytes;
     if (length > raw.length - offset) return null;
-    entries.add(BridgeLogEntry(
-      level,
-      utf8.decode(
-        Uint8List.sublistView(raw, offset, offset + length),
-        allowMalformed: true,
+    entries.add(
+      BridgeLogEntry(
+        level,
+        utf8.decode(
+          Uint8List.sublistView(raw, offset, offset + length),
+          allowMalformed: true,
+        ),
       ),
-    ));
+    );
     offset += length;
   }
   return entries;

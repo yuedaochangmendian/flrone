@@ -16,6 +16,7 @@ const int kAutoTrimHighWaterBytes = 512 * 1024 * 1024; // 512 MiB
 /// A trim is only worth its stop-the-world pause when at least this share of
 /// what the Go runtime retains is idle heap it can hand back to the OS.
 const double kAutoTrimIdleShare = 0.25;
+
 /// Minimum gap between automatic trims, and the cadence of the periodic check.
 /// The status feed is 1 Hz; checking the action bus every tick would be waste.
 const Duration kAutoTrimCooldown = Duration(seconds: 60);

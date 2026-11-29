@@ -7,7 +7,9 @@ import '../components/speed_gauge.dart';
 import '../components/speed_outbound_card.dart';
 import '../components/speed_test_settings.dart';
 import '../services/speed_test_history.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// The kernel's speed test, laid out the way Bettbox's screen lays it out: the
@@ -72,18 +74,22 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
   SpeedTestSettings _settings = const SpeedTestSettings();
   String _outbound = '';
   List<String> _outbounds = const [];
+
   /// The outbound picker's list with the ids that go on the wire: the `groupNodes`
   /// action answers `{id, tag}` per node, and the engine needs the ProxyEntity id —
   /// the dashboard's `selectedConfigurationId` is a *group* id and measures nothing.
   List<Json> _nodes = const [];
   bool _savedRecord = false;
+
   /// The finished session's stamp seen when this run began. The host re-emits the
   /// last session when the feed subscribes, so a wire stamped at or before this
   /// still describes the previous run and must be ignored.
   int _startedFrom = 0;
+
   /// This run's wall-clock start, for a replay that arrives after the start call
   /// returned without the host having published the old session first.
   int _startWall = 0;
+
   /// The session the box already held at [_start]: the feed replaying exactly
   /// that wire is never this run, even when it carries no stamp.
   String _baseline = '';
@@ -92,10 +98,12 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
   bool _running = false;
   bool _starting = false;
   String? _error;
+
   /// The one-wire wait for the row that names a failed run (see [_awaitReason]).
   Timer? _reasonWait;
   VoidCallback? _reasonCheck;
   BoxController? _reasonBox;
+
   /// The box this page subscribed to, kept for dispose() (see _pollSession).
   BoxController? _box;
   StreamSubscription<Map<String, dynamic>>? _pushSub;
@@ -122,7 +130,8 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
     final stored = box.preferences;
     setState(() {
       _settings = SpeedTestSettings.fromJson(stored);
-      _outbound = widget.outbound ?? stored['speedTestOutbound']?.toString() ?? '';
+      _outbound =
+          widget.outbound ?? stored['speedTestOutbound']?.toString() ?? '';
     });
     try {
       // The node list comes from the same catalog the rule editor's outbound
@@ -275,7 +284,9 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
       // Throne's own test session: TestEngine runs SpeedTestRunner against the
       // started profile, and the progress arrives as the same `testSession`
       // event the batch panel draws.
-      final started = await ref.read(boxControllerProvider).groupTestSessionStartChecked(_sessionArgs());
+      final started = await ref
+          .read(boxControllerProvider)
+          .groupTestSessionStartChecked(_sessionArgs());
       if (!mounted) return;
       if (!started) {
         // `act` answers the host's boolean verdict as-is, and reports the exception
@@ -336,7 +347,8 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
 
   void _onBoxChanged() {
     if (!mounted) return;
-    final session = _box?.testSession ?? ref.read(boxControllerProvider).testSession;
+    final session =
+        _box?.testSession ?? ref.read(boxControllerProvider).testSession;
     // `box.addListener` fires for every aspect — the 1 Hz rates push, the 300 ms log and
     // connection batches, memory trims. Only `testSession` matters here, and the controller
     // replaces that map on every session event while other events leave it identical, so an
@@ -416,7 +428,8 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
         stage == 'cancelled' ||
         (closed && session['cancelled'] == true);
     final failed = stage == 'error' || failure.isNotEmpty;
-    final finished = speed['finished'] == true || stopped || failed || stage == 'complete';
+    final finished =
+        speed['finished'] == true || stopped || failed || stage == 'complete';
     // The row is where a profile the engine never measured says why
     // (`TestSession.notMeasured` prefixes its reason). It outranks the page's own
     // "cancelled" verdict: "aborted: instance is not running" names what happened,
@@ -432,9 +445,12 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
       'downloadCurve': _curveOf(speed['samples'], upload: false),
       'uploadCurve': _curveOf(speed['samples'], upload: true),
       // `cancelled` is the page's own verdict code; the build translates it.
-      if (stopped) 'error': reason ?? 'cancelled'
-      else if (failure.isNotEmpty) 'error': failure
-      else if (failed && reason != null) 'error': reason,
+      if (stopped)
+        'error': reason ?? 'cancelled'
+      else if (failure.isNotEmpty)
+        'error': failure
+      else if (failed && reason != null)
+        'error': reason,
     };
     setState(() {
       _state = mapped;
@@ -469,10 +485,7 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
       // A closed envelope whose frame never said finished had no result to keep
       // (`TestSessionModel.finish` marks the live state finished, so this is a
       // run that died mid-way). It ends the spinner without a record.
-      _failSession(
-        failure,
-        text: reason ?? _failureText(failure, session),
-      );
+      _failSession(failure, text: reason ?? _failureText(failure, session));
       if (_needsReason(session)) _awaitReason();
     }
   }
@@ -485,8 +498,7 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
       speedTestRowReason(session) == null;
 
   /// The session's failure verdict (`TestFailure`), `NONE` when it ended clean.
-  String _sessionFailure(Json session) =>
-      '${session['failure'] ?? 'NONE'}';
+  String _sessionFailure(Json session) => '${session['failure'] ?? 'NONE'}';
 
   /// The message for a run that ended without a measurement.
   ///
@@ -536,11 +548,7 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
     // Nothing was measured, so the tiles go back to "—" rather than showing the
     // last run's figures under this one's verdict. A stop keeps them: the run it
     // interrupted may still have said something worth reading.
-    _failSession(
-      stopped ? 'cancelled' : '',
-      text: text,
-      reset: !stopped,
-    );
+    _failSession(stopped ? 'cancelled' : '', text: text, reset: !stopped);
     // Neither a row name nor a verdict: the 400 ms relay caught the session
     // between the engine's verdict and the row it writes, so the reason is one
     // tick away. It is picked up rather than left as the generic sentence.
@@ -634,7 +642,9 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
     if (samples is! List) return const [];
     return [
       for (final sample in samples)
-        if (sample is List && sample.length >= 3 && (sample[2] == true) == upload)
+        if (sample is List &&
+            sample.length >= 3 &&
+            (sample[2] == true) == upload)
           (sample[1] as num? ?? 0).toDouble(),
     ];
   }
@@ -748,7 +758,9 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
     // The kernel's snapshot has no single "speed" field: a live run reports
     // dlBps/ulBps and the phase says which one the gauge shows. Reading one
     // shared key here left the needle at 0 for the whole run.
-    if (phase == 'download') return (_state['download'] as num? ?? 0).toDouble();
+    if (phase == 'download') {
+      return (_state['download'] as num? ?? 0).toDouble();
+    }
     if (phase == 'upload') return (_state['upload'] as num? ?? 0).toDouble();
     if (phase == 'done') return (_state['download'] as num? ?? 0).toDouble();
     return 0;
@@ -820,157 +832,161 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
     // without this the page's read of `box.testSession` would never change, no
     // matter how long a run went on. BoxDataSubscription owns the visibility
     // bookkeeping (page activity, app lifecycle), so the page keeps none.
-    return BoxDataSubscription(data: BoxData.testSession, child: Scaffold(
-      title: context.tr('Speed test'),
-      iconActions: [
-        IconButtonData(
-          glyph: AppGlyphs.clock,
-          tooltip: context.tr('Speed test history'),
-          onPressed: _openHistory,
-        ),
-        IconButtonData(
-          glyph: AppGlyphs.settings,
-          tooltip: context.tr('Speed test settings'),
-          onPressed: _running ? null : _openSettings,
-        ),
-      ],
-      body: ListView(
-        padding: boxPagePadding(context),
-        children: [
-          // The outbound card, in Bettbox's three-row shape: the node the run
-          // dialled, the route that sent it there, and the provider's server.
-          SpeedOutboundCard(
-            rows: SpeedOutboundRows.of(
-              _state,
-              coreRunning: coreRunning,
-              pinnedOutbound: _outbound,
-              unavailable: context.tr('Core stopped'),
-            ),
-            coreRunning: coreRunning,
-            onTap: _running ? null : _pickOutbound,
+    return BoxDataSubscription(
+      data: BoxData.testSession,
+      child: Scaffold(
+        title: context.tr('Speed test'),
+        iconActions: [
+          IconButtonData(
+            glyph: AppGlyphs.clock,
+            tooltip: context.tr('Speed test history'),
+            onPressed: _openHistory,
           ),
-          const SizedBox(height: 16),
-          // The gauge and its neighbours, as Bettbox stacks them narrow.
-          BoxPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PanelTitle('Speed test', AppGlyphs.speed),
-                const SizedBox(height: 8),
-                Center(
-                  child: Column(
-                    children: [
-                      // The gauge owns two tickers (needle chase + connecting
-                      // sweep) that repaint it at 60 fps while a test runs. It
-                      // is a fixed-size, visually isolated circle with no child
-                      // that shares its paint, so a boundary keeps those
-                      // repaints inside this box instead of dirtying the whole
-                      // panel column on every animation frame.
-                      RepaintBoundary(
-                        child: SpeedGauge(
-                          size: math.min(
-                            MediaQuery.sizeOf(context).width - 96,
-                            300,
+          IconButtonData(
+            glyph: AppGlyphs.settings,
+            tooltip: context.tr('Speed test settings'),
+            onPressed: _running ? null : _openSettings,
+          ),
+        ],
+        body: ListView(
+          padding: boxPagePadding(context),
+          children: [
+            // The outbound card, in Bettbox's three-row shape: the node the run
+            // dialled, the route that sent it there, and the provider's server.
+            SpeedOutboundCard(
+              rows: SpeedOutboundRows.of(
+                _state,
+                coreRunning: coreRunning,
+                pinnedOutbound: _outbound,
+                unavailable: context.tr('Core stopped'),
+              ),
+              coreRunning: coreRunning,
+              onTap: _running ? null : _pickOutbound,
+            ),
+            const SizedBox(height: 16),
+            // The gauge and its neighbours, as Bettbox stacks them narrow.
+            BoxPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PanelTitle('Speed test', AppGlyphs.speed),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: Column(
+                      children: [
+                        // The gauge owns two tickers (needle chase + connecting
+                        // sweep) that repaint it at 60 fps while a test runs. It
+                        // is a fixed-size, visually isolated circle with no child
+                        // that shares its paint, so a boundary keeps those
+                        // repaints inside this box instead of dirtying the whole
+                        // panel column on every animation frame.
+                        RepaintBoundary(
+                          child: SpeedGauge(
+                            size: math.min(
+                              MediaQuery.sizeOf(context).width - 96,
+                              300,
+                            ),
+                            fraction: _hasValue ? _gaugeValue : 0,
+                            color: gaugeColor,
+                            accentColor: isUpload ? scheme.primary : second,
+                            spinning: _connecting,
+                            showNeedle: _hasValue || _connecting,
                           ),
-                          fraction: _hasValue ? _gaugeValue : 0,
-                          color: gaugeColor,
-                          accentColor: isUpload ? scheme.primary : second,
-                          spinning: _connecting,
-                          showNeedle: _hasValue || _connecting,
                         ),
+                        const SizedBox(height: 4),
+                        _GaugeReadout(
+                          label: _readoutLabel,
+                          value: _hasValue ? speedValueText(_gaugeValue) : '—',
+                          unit: _hasValue ? speedUnitText(_gaugeValue) : '',
+                          color: gaugeColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SpeedPhaseSteps(phase: _phase),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: TonalButton(
+                      size: TonalButtonSize.bar,
+                      glyph: _running ? AppGlyphs.close : AppGlyphs.bolt,
+                      label: context.tr(
+                        _running
+                            ? 'Stop'
+                            : _finished
+                            ? 'Test again'
+                            : 'Start',
                       ),
-                      const SizedBox(height: 4),
-                      _GaugeReadout(
-                        label: _readoutLabel,
-                        value: _hasValue
-                            ? speedValueText(_gaugeValue)
-                            : '—',
-                        unit: _hasValue ? speedUnitText(_gaugeValue) : '',
-                        color: gaugeColor,
+                      onPressed: _starting
+                          ? null
+                          : _running
+                          ? _cancel
+                          : coreRunning
+                          ? _start
+                          : null,
+                    ),
+                  ),
+                  if (!coreRunning && !_running) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      context.tr(
+                        'Start the VPN first: the test measures through the running core.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: context.listCaptionStyle,
+                    ),
+                  ],
+                  if (errorText != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      errorText,
+                      textAlign: TextAlign.center,
+                      style: context.listCaptionStyle.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // The curves, kept after the run so the run can be re-read.
+            BoxPanel(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      _Legend(
+                        label: context.tr('Download'),
+                        color: series.download,
+                      ),
+                      const SizedBox(width: 12),
+                      _Legend(
+                        label: context.tr('Upload'),
+                        color: series.upload,
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                SpeedPhaseSteps(phase: _phase),
-                const SizedBox(height: 14),
-                Center(
-                  child: TonalButton(
-                    size: TonalButtonSize.bar,
-                    glyph: _running ? AppGlyphs.close : AppGlyphs.bolt,
-                    label: context.tr(
-                      _running
-                          ? 'Stop'
-                          : _finished
-                          ? 'Test again'
-                          : 'Start',
-                    ),
-                    onPressed: _starting
-                        ? null
-                        : _running
-                        ? _cancel
-                        : coreRunning
-                        ? _start
-                        : null,
-                  ),
-                ),
-                if (!coreRunning && !_running) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    context.tr(
-                      'Start the VPN first: the test measures through the running core.',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: context.listCaptionStyle,
+                  const SizedBox(height: 8),
+                  SpeedCurves(
+                    download: downloadCurve,
+                    upload: uploadCurve,
+                    height: 120,
+                    revision: downloadCurve.length + uploadCurve.length,
+                    downloadColor: series.download,
+                    uploadColor: series.upload,
                   ),
                 ],
-                if (errorText != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    errorText,
-                    textAlign: TextAlign.center,
-                    style: context.listCaptionStyle.copyWith(
-                      color: scheme.error,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          // The curves, kept after the run so the run can be re-read.
-          BoxPanel(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    _Legend(
-                      label: context.tr('Download'),
-                      color: series.download,
-                    ),
-                    const SizedBox(width: 12),
-                    _Legend(label: context.tr('Upload'), color: series.upload),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SpeedCurves(
-                  download: downloadCurve,
-                  upload: uploadCurve,
-                  height: 120,
-                  revision: downloadCurve.length + uploadCurve.length,
-                  downloadColor: series.download,
-                  uploadColor: series.upload,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _ResultTiles(state: _state),
-        ],
+            const SizedBox(height: 16),
+            _ResultTiles(state: _state),
+          ],
+        ),
       ),
-    ));
+    );
   }
 }
 

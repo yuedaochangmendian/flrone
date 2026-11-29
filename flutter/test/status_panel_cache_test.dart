@@ -171,10 +171,7 @@ class _Harness {
   /// A dashboard push that moves the host's route stamp and nothing else.
   void moveRoute() {
     routeVersion = 2;
-    box.handleEvent({
-      'type': 'dashboard',
-      'value': _dashboard(),
-    });
+    box.handleEvent({'type': 'dashboard', 'value': _dashboard()});
   }
 }
 

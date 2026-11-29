@@ -90,10 +90,9 @@ Future<String> sealWithPlatformKeystore(String plaintext) async {
 /// answer the caller reports, not a crash on a page open.
 Future<String?> openWithPlatformKeystore(String token) async {
   try {
-    return await _secureChannel.invokeMethod<String>(
-      'open',
-      <String, Object?>{'value': token},
-    );
+    return await _secureChannel.invokeMethod<String>('open', <String, Object?>{
+      'value': token,
+    });
   } on MissingPluginException {
     return null;
   } on PlatformException {
@@ -115,9 +114,9 @@ String _field(WebDavAccount account, String key) {
 /// is returned exactly as stored — [WebDavAccountStore.read] opens the envelope.
 WebDavAccount? parseWebDavAccount(Object? raw) {
   if (raw is! Map) return null;
-  final map = WebDavAccount.from(raw.map(
-    (key, value) => MapEntry<String, dynamic>(key.toString(), value),
-  ));
+  final map = WebDavAccount.from(
+    raw.map((key, value) => MapEntry<String, dynamic>(key.toString(), value)),
+  );
   return <String, dynamic>{
     for (final key in webdavAccountFields) key: _field(map, key),
   };
@@ -134,13 +133,14 @@ WebDavAccount? parseWebDavAccount(Object? raw) {
 class WebDavAccountStore {
   WebDavAccountStore({
     required Map<String, dynamic> Function() readPreferences,
-    required Future<void> Function(Map<String, dynamic> values) writePreferences,
+    required Future<void> Function(Map<String, dynamic> values)
+    writePreferences,
     Future<String> Function(String plaintext)? seal,
     Future<String?> Function(String token)? open,
-  })  : _readPreferences = readPreferences,
-        _writePreferences = writePreferences,
-        _seal = seal ?? sealWithPlatformKeystore,
-        _open = open ?? openWithPlatformKeystore;
+  }) : _readPreferences = readPreferences,
+       _writePreferences = writePreferences,
+       _seal = seal ?? sealWithPlatformKeystore,
+       _open = open ?? openWithPlatformKeystore;
 
   final Map<String, dynamic> Function() _readPreferences;
   final Future<void> Function(Map<String, dynamic> values) _writePreferences;
@@ -170,8 +170,7 @@ class WebDavAccountStore {
     if (!isSealedPassword(password)) return account;
     final plaintext = await _open(password);
     if (plaintext == null) {
-      lastDiagnostic =
-          'The stored WebDAV password cannot be decrypted on this device; enter it again.';
+      lastDiagnostic = 'The stored WebDAV password cannot be decrypted on this device; enter it again.';
       return <String, dynamic>{...account, 'password': ''};
     }
     return <String, dynamic>{...account, 'password': plaintext};

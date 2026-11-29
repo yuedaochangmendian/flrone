@@ -25,35 +25,38 @@ VpnChallenge challengeOf(
   bool echo = false,
   int deadline = 0,
   List<Map<String, dynamic>> fields = const [],
-}) =>
-    VpnChallenge(
-      endpointTag: tag,
-      id: id,
-      kind: kind,
-      username: username,
-      message: message,
-      banner: banner,
-      error: error,
-      url: url,
-      echo: echo,
-      deadline: deadline,
-      fields: fields
-          .map((item) => VpnField(
-                submissionKey: '${item['submission_key'] ?? ''}',
-                name: '${item['name'] ?? ''}',
-                label: '${item['label'] ?? ''}',
-                kind: '${item['kind'] ?? ''}',
-                value: '${item['value'] ?? ''}',
-                options: [
-                  for (final option in item['options'] is List ? item['options'] as List : const [])
-                    if (option is Map)
-                      VpnChoice(
-                          value: '${option['value'] ?? ''}',
-                          label: '${option['label'] ?? ''}'),
-                ],
-              ))
-          .toList(),
-    );
+}) => VpnChallenge(
+  endpointTag: tag,
+  id: id,
+  kind: kind,
+  username: username,
+  message: message,
+  banner: banner,
+  error: error,
+  url: url,
+  echo: echo,
+  deadline: deadline,
+  fields: fields
+      .map(
+        (item) => VpnField(
+          submissionKey: '${item['submission_key'] ?? ''}',
+          name: '${item['name'] ?? ''}',
+          label: '${item['label'] ?? ''}',
+          kind: '${item['kind'] ?? ''}',
+          value: '${item['value'] ?? ''}',
+          options: [
+            for (final option
+                in item['options'] is List ? item['options'] as List : const [])
+              if (option is Map)
+                VpnChoice(
+                  value: '${option['value'] ?? ''}',
+                  label: '${option['label'] ?? ''}',
+                ),
+          ],
+        ),
+      )
+      .toList(),
+);
 
 Future<void> pumpDialog(
   WidgetTester tester, {
@@ -63,41 +66,43 @@ Future<void> pumpDialog(
   void Function(String)? onOpenUrl,
   int Function()? now,
 }) async {
-  await tester.pumpWidget(material.MaterialApp(
-    locale: const Locale('en'),
-    localizationsDelegates: const [
-      BoxUiDelegate(),
-      ...GlobalMaterialLocalizations.delegates,
-    ],
-    supportedLocales: const [Locale('en'), Locale('zh')],
-    home: Builder(
-      builder: (appContext) => MeasureScope(
-        measure: Measure.of(appContext, 1),
-        child: ViewScope(
-          size: const Size(360, 800),
-          isMobile: true,
-          child: MediaQuery(
-            data: MediaQuery.of(appContext).copyWith(
-              textScaler: TextScaler.linear(1),
-              disableAnimations: true,
-            ),
-            child: material.Scaffold(
-              // The dialog is mounted directly (not through showFloatingDialog)
-              // so it stays inside this MeasureScope/ViewScope — the floating
-              // overlay route sits at the Navigator root, outside app scopes.
-              body: VpnChallengeDialog(
-                challenge: challenge,
-                onSubmit: onSubmit,
-                onCancel: onCancel,
-                onOpenUrl: onOpenUrl,
-                now: now,
+  await tester.pumpWidget(
+    material.MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: const [
+        BoxUiDelegate(),
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: const [Locale('en'), Locale('zh')],
+      home: Builder(
+        builder: (appContext) => MeasureScope(
+          measure: Measure.of(appContext, 1),
+          child: ViewScope(
+            size: const Size(360, 800),
+            isMobile: true,
+            child: MediaQuery(
+              data: MediaQuery.of(appContext).copyWith(
+                textScaler: TextScaler.linear(1),
+                disableAnimations: true,
+              ),
+              child: material.Scaffold(
+                // The dialog is mounted directly (not through showFloatingDialog)
+                // so it stays inside this MeasureScope/ViewScope — the floating
+                // overlay route sits at the Navigator root, outside app scopes.
+                body: VpnChallengeDialog(
+                  challenge: challenge,
+                  onSubmit: onSubmit,
+                  onCancel: onCancel,
+                  onOpenUrl: onOpenUrl,
+                  now: now,
+                ),
               ),
             ),
           ),
         ),
       ),
     ),
-  ));
+  );
   await tester.pumpAndSettle();
 }
 
@@ -135,14 +140,20 @@ void main() {
       final pending = pendingVpnChallenge([
         {
           'tag': 'vpn0',
-          'challenge': {'endpoint_tag': 'vpn0', 'id': 'c7', 'kind': 'credentials'},
+          'challenge': {
+            'endpoint_tag': 'vpn0',
+            'id': 'c7',
+            'kind': 'credentials',
+          },
         },
       ]);
       expect(pending?.id, 'c7');
       expect(pendingVpnChallenge(const []), isNull);
     });
 
-    testWidgets('credentials renders username and a masked password', (tester) async {
+    testWidgets('credentials renders username and a masked password', (
+      tester,
+    ) async {
       Json? submitted;
       await pumpDialog(
         tester,
@@ -153,7 +164,9 @@ void main() {
       expect(find.text('Username'), findsNWidgets(2)); // label + field hint
       expect(find.text('Password'), findsNWidgets(2)); // label + field hint
       expect(find.byTooltip('Show password'), findsOneWidget);
-      final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .toList();
       // The last field is the password; it is obscured by default.
       expect(fields.last.obscureText, isTrue);
       await tester.enterText(find.byType(TextField).first, 'bob');
@@ -163,7 +176,9 @@ void main() {
       expect(submitted, {'username': 'bob', 'password': 's3cret'});
     });
 
-    testWidgets('secret with echo=false is masked, echo=true is visible', (tester) async {
+    testWidgets('secret with echo=false is masked, echo=true is visible', (
+      tester,
+    ) async {
       Json? submitted;
       await pumpDialog(
         tester,
@@ -210,7 +225,9 @@ void main() {
       expect(find.text('Please wait'), findsOneWidget);
     });
 
-    testWidgets('open-url shows the URL and opens it through the callback', (tester) async {
+    testWidgets('open-url shows the URL and opens it through the callback', (
+      tester,
+    ) async {
       final opened = <String>[];
       await pumpDialog(
         tester,
@@ -229,7 +246,9 @@ void main() {
       expect(opened, ['https://example.com/sso']);
     });
 
-    testWidgets('browser renders URL and status, with open action', (tester) async {
+    testWidgets('browser renders URL and status, with open action', (
+      tester,
+    ) async {
       final opened = <String>[];
       await pumpDialog(
         tester,
@@ -252,7 +271,9 @@ void main() {
       expect(opened, ['https://vpn.example/auth']);
     });
 
-    testWidgets('form builds form_values keyed by submission_key', (tester) async {
+    testWidgets('form builds form_values keyed by submission_key', (
+      tester,
+    ) async {
       Json? submitted;
       await pumpDialog(
         tester,
@@ -287,7 +308,9 @@ void main() {
       expect(find.text('PIN'), findsNWidgets(2)); // label + field hint
       // Hidden field never appears in the UI.
       expect(find.text('Group'), findsNothing);
-      final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .toList();
       expect(fields, hasLength(2));
       expect(fields.last.obscureText, isTrue);
       await tester.enterText(find.byType(TextField).first, 'bob');
@@ -304,7 +327,9 @@ void main() {
       });
     });
 
-    testWidgets('cancel calls the cancel callback with the challenge id', (tester) async {
+    testWidgets('cancel calls the cancel callback with the challenge id', (
+      tester,
+    ) async {
       var cancelled = false;
       await pumpDialog(
         tester,
@@ -317,7 +342,9 @@ void main() {
       expect(cancelled, isTrue);
     });
 
-    testWidgets('deadline expiry shows an error and disables submit', (tester) async {
+    testWidgets('deadline expiry shows an error and disables submit', (
+      tester,
+    ) async {
       var now = 1000;
       var submitted = false;
       await pumpDialog(
@@ -343,7 +370,9 @@ void main() {
       expect(submitted, isFalse);
     });
 
-    testWidgets('submit failure surfaces the error and keeps the form', (tester) async {
+    testWidgets('submit failure surfaces the error and keeps the form', (
+      tester,
+    ) async {
       await pumpDialog(
         tester,
         challenge: challengeOf('secret'),
@@ -355,39 +384,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('network down'), findsOneWidget);
       // The field keeps its value so the user can retry.
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '111');
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '111',
+      );
     });
 
     test('answer builders emit only the documented keys', () {
       expect(credentialsAnswer('a', 'b'), {'username': 'a', 'password': 'b'});
       expect(secretAnswer('s'), {'secret': 's'});
-      expect(formAnswer({'k': 'v'}), {'form_values': {'k': 'v'}});
+      expect(formAnswer({'k': 'v'}), {
+        'form_values': {'k': 'v'},
+      });
       expect(vpnAckAnswer, isEmpty);
     });
   });
 
   group('system back dismissal', () {
-    testWidgets('Android Back cancels once and closes the challenge route', (tester) async {
+    testWidgets('Android Back cancels once and closes the challenge route', (
+      tester,
+    ) async {
       var cancels = 0;
       var submits = 0;
-      await tester.pumpWidget(TestApp(
-        child: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showVpnChallengeDialog(
-              context,
-              challenge: challengeOf('credentials', id: 'back-1'),
-              onSubmit: (_) async => submits++,
-              // The caller owns the route and pops it after the core answered.
-              onCancel: () async {
-                cancels++;
-                // ignore: use_build_context_synchronously
-                if (context.mounted) Navigator.of(context).pop();
-              },
+      await tester.pumpWidget(
+        TestApp(
+          child: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showVpnChallengeDialog(
+                context,
+                challenge: challengeOf('credentials', id: 'back-1'),
+                onSubmit: (_) async => submits++,
+                // The caller owns the route and pops it after the core answered.
+                onCancel: () async {
+                  cancels++;
+                  // ignore: use_build_context_synchronously
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
+              child: const Text('Open'),
             ),
-            child: const Text('Open'),
           ),
         ),
-      ));
+      );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(find.textContaining('vpn0'), findsOneWidget);
@@ -404,25 +442,29 @@ void main() {
       expect(cancels, 1);
     });
 
-    testWidgets('tapping Cancel still works and does not send two cancels', (tester) async {
+    testWidgets('tapping Cancel still works and does not send two cancels', (
+      tester,
+    ) async {
       var cancels = 0;
-      await tester.pumpWidget(TestApp(
-        child: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showVpnChallengeDialog(
-              context,
-              challenge: challengeOf('credentials', id: 'back-2'),
-              onSubmit: (_) async {},
-              onCancel: () async {
-                cancels++;
-                // ignore: use_build_context_synchronously
-                if (context.mounted) Navigator.of(context).pop();
-              },
+      await tester.pumpWidget(
+        TestApp(
+          child: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showVpnChallengeDialog(
+                context,
+                challenge: challengeOf('credentials', id: 'back-2'),
+                onSubmit: (_) async {},
+                onCancel: () async {
+                  cancels++;
+                  // ignore: use_build_context_synchronously
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
+              child: const Text('Open'),
             ),
-            child: const Text('Open'),
           ),
         ),
-      ));
+      );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
@@ -434,85 +476,87 @@ void main() {
   });
 
   group('pushed-event path', () {
-    test('coordinator queues while a sheet is open and shows the newest', () async {
-      final controller = StreamController<List<Json>>.broadcast();
-      final presented = <String>[];
-      final release = Completer<void>();
-      final coordinator = VpnAuthCoordinator(
-        present: (challenge) async {
-          presented.add(challenge.id);
-          if (challenge.id == 'c1') await release.future;
-        },
-      );
-      coordinator.start(controller.stream);
-
-      controller.add([
-        {
-          'tag': 'vpn0',
-          'challenge': {
-            'endpoint_tag': 'vpn0',
-            'id': 'c1',
-            'kind': 'credentials',
+    test(
+      'coordinator queues while a sheet is open and shows the newest',
+      () async {
+        final controller = StreamController<List<Json>>.broadcast();
+        final presented = <String>[];
+        final release = Completer<void>();
+        final coordinator = VpnAuthCoordinator(
+          present: (challenge) async {
+            presented.add(challenge.id);
+            if (challenge.id == 'c1') await release.future;
           },
-        },
-      ]);
-      await testerWaiting();
-      expect(presented, ['c1']);
+        );
+        coordinator.start(controller.stream);
 
-      // Another push while c1 is on screen queues c2.
-      controller.add([
-        {
-          'tag': 'vpn0',
-          'challenge': {
-            'endpoint_tag': 'vpn0',
-            'id': 'c2',
-            'kind': 'secret',
+        controller.add([
+          {
+            'tag': 'vpn0',
+            'challenge': {
+              'endpoint_tag': 'vpn0',
+              'id': 'c1',
+              'kind': 'credentials',
+            },
           },
-        },
-      ]);
-      await testerWaiting();
-      expect(presented, ['c1']);
+        ]);
+        await testerWaiting();
+        expect(presented, ['c1']);
 
-      release.complete();
-      await testerWaiting();
-      await testerWaiting();
-      expect(presented, ['c1', 'c2']);
-      await coordinator.dispose();
-      await controller.close();
-    });
-
-    test('coordinator ignores repeated pushes for the same challenge id', () async {
-      final controller = StreamController<List<Json>>.broadcast();
-      final presented = <String>[];
-      final coordinator = VpnAuthCoordinator(
-        present: (challenge) async => presented.add(challenge.id),
-      );
-      coordinator.start(controller.stream);
-      final status = [
-        {
-          'tag': 'vpn0',
-          'challenge': {
-            'endpoint_tag': 'vpn0',
-            'id': 'c1',
-            'kind': 'credentials',
+        // Another push while c1 is on screen queues c2.
+        controller.add([
+          {
+            'tag': 'vpn0',
+            'challenge': {'endpoint_tag': 'vpn0', 'id': 'c2', 'kind': 'secret'},
           },
-        },
-      ];
-      controller.add(status);
-      await testerWaiting();
-      controller.add(status);
-      await testerWaiting();
-      expect(presented, ['c1']);
-      // A no-challenge push clears the handled id so a new c1 can show again.
-      controller.add(const []);
-      await testerWaiting();
-      controller.add(status);
-      await testerWaiting();
-      await testerWaiting();
-      expect(presented, ['c1', 'c1']);
-      await coordinator.dispose();
-      await controller.close();
-    });
+        ]);
+        await testerWaiting();
+        expect(presented, ['c1']);
+
+        release.complete();
+        await testerWaiting();
+        await testerWaiting();
+        expect(presented, ['c1', 'c2']);
+        await coordinator.dispose();
+        await controller.close();
+      },
+    );
+
+    test(
+      'coordinator ignores repeated pushes for the same challenge id',
+      () async {
+        final controller = StreamController<List<Json>>.broadcast();
+        final presented = <String>[];
+        final coordinator = VpnAuthCoordinator(
+          present: (challenge) async => presented.add(challenge.id),
+        );
+        coordinator.start(controller.stream);
+        final status = [
+          {
+            'tag': 'vpn0',
+            'challenge': {
+              'endpoint_tag': 'vpn0',
+              'id': 'c1',
+              'kind': 'credentials',
+            },
+          },
+        ];
+        controller.add(status);
+        await testerWaiting();
+        controller.add(status);
+        await testerWaiting();
+        expect(presented, ['c1']);
+        // A no-challenge push clears the handled id so a new c1 can show again.
+        controller.add(const []);
+        await testerWaiting();
+        controller.add(status);
+        await testerWaiting();
+        await testerWaiting();
+        expect(presented, ['c1', 'c1']);
+        await coordinator.dispose();
+        await controller.close();
+      },
+    );
 
     test('box event bus fans a vpnStatus push out as a typed stream', () async {
       // BoxController.handleEvent is the exact entry point the service engine's
@@ -525,11 +569,7 @@ void main() {
         'value': [
           {
             'tag': 'vpn0',
-            'challenge': {
-              'endpoint_tag': 'vpn0',
-              'id': 'c1',
-              'kind': 'secret',
-            },
+            'challenge': {'endpoint_tag': 'vpn0', 'id': 'c1', 'kind': 'secret'},
           },
         ],
       });

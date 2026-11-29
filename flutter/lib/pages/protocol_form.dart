@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import '../widgets.dart';
 import '../components/form.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// The typed protocol forms: one schema per protocol, fields at sing-box JSON paths, rendered by a
@@ -315,18 +317,8 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     ),
     // mKCP (sing-box V2RayKCPOptions); zero values are the core defaults, so leaving a field empty
     // omits it from the document.
-    _Field(
-      'transport.mtu',
-      'MTU',
-      'int',
-      showIf: ('transport.type', 'mkcp'),
-    ),
-    _Field(
-      'transport.tti',
-      'TTI',
-      'int',
-      showIf: ('transport.type', 'mkcp'),
-    ),
+    _Field('transport.mtu', 'MTU', 'int', showIf: ('transport.type', 'mkcp')),
+    _Field('transport.tti', 'TTI', 'int', showIf: ('transport.type', 'mkcp')),
     _Field(
       'transport.uplink_capacity',
       'Uplink capacity',
@@ -1191,9 +1183,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
                             ),
                             title: Text(node['tag'].toString()),
                             subtitle:
-                                selected.contains(
-                                  (node['id'] as num?)?.toInt(),
-                                )
+                                selected.contains((node['id'] as num?)?.toInt())
                                 ? Text(
                                     '#${selected.indexOf((node['id'] as num).toInt()) + 1}',
                                   )
@@ -1315,24 +1305,31 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       dirty: _dirty && !_saving,
       busy: _saving,
       child: BoxPage(
-      title: _draft ? 'New node' : 'Edit settings',
-      confirmationAction: IconButtonData(glyph: AppGlyphs.check, tooltip: context.tr('Save'), isLoading: _saving, onPressed: _saving ? null : _save),
-      error: _error ?? issue?.message,
-      loading: _saving,
-      absorbing: _saving,
-      children: [
-        for (final section in schemas) ...[
-          if (section.fields.any(_visible))
-            generateSection(
-              title: section.title == null ? null : context.tr(section.title!),
-              items: [
-                for (final field in section.fields)
-                  if (_visible(field)) _fieldRow(field),
-              ],
-            ),
+        title: _draft ? 'New node' : 'Edit settings',
+        confirmationAction: IconButtonData(
+          glyph: AppGlyphs.check,
+          tooltip: context.tr('Save'),
+          isLoading: _saving,
+          onPressed: _saving ? null : _save,
+        ),
+        error: _error ?? issue?.message,
+        loading: _saving,
+        absorbing: _saving,
+        children: [
+          for (final section in schemas) ...[
+            if (section.fields.any(_visible))
+              generateSection(
+                title: section.title == null
+                    ? null
+                    : context.tr(section.title!),
+                items: [
+                  for (final field in section.fields)
+                    if (_visible(field)) _fieldRow(field),
+                ],
+              ),
+          ],
         ],
-      ],
-    ),
+      ),
     );
   }
 }

@@ -46,9 +46,16 @@ void main() {
 
   test('a read-only store reparses when an external stamp changes', () async {
     final fs = MemoryConfigurationStoreFs();
-    fs.externalWrite(_profilesPath, jsonEncode(_seed),
-        at: DateTime(2026, 1, 1));
-    final store = ConfigurationStore(path: _profilesPath, fs: fs, readOnly: true);
+    fs.externalWrite(
+      _profilesPath,
+      jsonEncode(_seed),
+      at: DateTime(2026, 1, 1),
+    );
+    final store = ConfigurationStore(
+      path: _profilesPath,
+      fs: fs,
+      readOnly: true,
+    );
 
     final first = await store.document;
     expect(first.profiles.single.name, 'node-1');
@@ -62,22 +69,34 @@ void main() {
         'name': 'NODE',
       },
     ];
-    fs.externalWrite(_profilesPath, jsonEncode(renamed),
-        at: DateTime(2026, 1, 2));
+    fs.externalWrite(
+      _profilesPath,
+      jsonEncode(renamed),
+      at: DateTime(2026, 1, 2),
+    );
 
     final second = await store.document;
-    expect(second.profiles.single.name, 'NODE',
-        reason: 'a moved stamp forces a reparse of the owner bytes');
+    expect(
+      second.profiles.single.name,
+      'NODE',
+      reason: 'a moved stamp forces a reparse of the owner bytes',
+    );
   });
 
   test('a read-only store refuses a local edit', () async {
     final fs = MemoryConfigurationStoreFs();
     fs.externalWrite(_profilesPath, jsonEncode(_seed));
-    final store = ConfigurationStore(path: _profilesPath, fs: fs, readOnly: true);
+    final store = ConfigurationStore(
+      path: _profilesPath,
+      fs: fs,
+      readOnly: true,
+    );
 
-    expect(store.createNode(type: 'socks', gid: 1),
-        throwsA(isA<StateError>()),
-        reason: 'the UI view must never race the owner with a local write');
+    expect(
+      store.createNode(type: 'socks', gid: 1),
+      throwsA(isA<StateError>()),
+      reason: 'the UI view must never race the owner with a local write',
+    );
   });
 
   test('relay error text is preserved, not swallowed into a null', () async {
@@ -85,11 +104,16 @@ void main() {
     final calls = <String>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      calls.add(call.method);
-      throw PlatformException(code: 'owner', message: 'revision guard refused');
-    });
-    addTearDown(() => TestDefaultBinaryMessengerBinding.instance
-        .defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+          calls.add(call.method);
+          throw PlatformException(
+            code: 'owner',
+            message: 'revision guard refused',
+          );
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
 
     final fs = MemoryConfigurationStoreFs();
     final box = BoxController(
@@ -107,33 +131,38 @@ void main() {
 
     await expectLater(
       box.configurationWrite(1, '{"name":"X"}', '0'),
-      throwsA(isA<PlatformException>().having(
-        (e) => e.message,
-        'message',
-        'revision guard refused',
-      )),
-    );
-  });
-
-  test('one structural write is one relay op, not a read-then-upsert', () async {
-    final ops = <String>[];
-    final fs = MemoryConfigurationStoreFs();
-    final box = BoxController(
-      channel: const MethodChannel('test.s6.oneop'),
-      configurationStoreSource: ConfigurationStoreSource(
-        resolvePath: () async => {'path': _dbPath},
-        store: ConfigurationStore(path: _profilesPath, fs: fs),
+      throwsA(
+        isA<PlatformException>().having(
+          (e) => e.message,
+          'message',
+          'revision guard refused',
+        ),
       ),
-      documentRelay: (method, args) async {
-        ops.add(method);
-        return <String, dynamic>{'ok': true};
-      },
     );
-    addTearDown(box.dispose);
-
-    await box.configurationWrite(1, '{"name":"X"}', '0');
-    expect(ops, ['configurationWrite']);
   });
+
+  test(
+    'one structural write is one relay op, not a read-then-upsert',
+    () async {
+      final ops = <String>[];
+      final fs = MemoryConfigurationStoreFs();
+      final box = BoxController(
+        channel: const MethodChannel('test.s6.oneop'),
+        configurationStoreSource: ConfigurationStoreSource(
+          resolvePath: () async => {'path': _dbPath},
+          store: ConfigurationStore(path: _profilesPath, fs: fs),
+        ),
+        documentRelay: (method, args) async {
+          ops.add(method);
+          return <String, dynamic>{'ok': true};
+        },
+      );
+      addTearDown(box.dispose);
+
+      await box.configurationWrite(1, '{"name":"X"}', '0');
+      expect(ops, ['configurationWrite']);
+    },
+  );
 
   test('nodeList goes through the owner because it prunes', () async {
     final ops = <String>[];
@@ -167,18 +196,20 @@ void main() {
     const channel = MethodChannel('test.s6.backup');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'data.path') {
-        return <String, dynamic>{
-          'path': _dbPath,
-          'appVersion': 'test',
-          'defaultGroupName': 'Default',
-          'backupUi': <String, dynamic>{},
-        };
-      }
-      return null;
-    });
-    addTearDown(() => TestDefaultBinaryMessengerBinding.instance
-        .defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+          if (call.method == 'data.path') {
+            return <String, dynamic>{
+              'path': _dbPath,
+              'appVersion': 'test',
+              'defaultGroupName': 'Default',
+              'backupUi': <String, dynamic>{},
+            };
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
     final box = BoxController(
       channel: channel,
       configurationStoreSource: ConfigurationStoreSource(
@@ -220,8 +251,11 @@ void main() {
     final allocated = await source.apply(doc);
 
     expect(allocated.profiles, isEmpty);
-    expect(fs.writes, writesBefore + 1,
-        reason: 'one apply is ONE applyCombined/persist');
+    expect(
+      fs.writes,
+      writesBefore + 1,
+      reason: 'one apply is ONE applyCombined/persist',
+    );
     expect((await (await source.store()).profile(1))!.name, 'renamed');
   });
 }

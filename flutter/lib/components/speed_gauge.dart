@@ -6,7 +6,7 @@ import 'package:material_color_utilities/hct/hct.dart' as hct;
 import '../widgets.dart';
 
 // The speed test's parts, shared by the screen (speed_test.dart) and the test
-// panel (test_panel.dart), so the two render one animation instead of two
+// panel (test_panel_page.dart), so the two render one animation instead of two
 // lookalikes. Shapes and timing follow Bettbox's speed-test screen:
 //
 //   * a 270° gauge on a non-linear scale (0,5,10,50,100,250,500,750,1000 Mbps),
@@ -18,17 +18,7 @@ import '../widgets.dart';
 // core/mobile/speedtest.go); nothing here computes a measurement.
 
 /// The gauge's marked values in Mbps, as Bettbox spaces them.
-const speedGaugeMarks = <double>[
-  0,
-  5,
-  10,
-  50,
-  100,
-  250,
-  500,
-  750,
-  1000,
-];
+const speedGaugeMarks = <double>[0, 5, 10, 50, 100, 250, 500, 750, 1000];
 
 /// Where [bps] sits on [speedGaugeMarks], as 0..1. The marks are unevenly
 /// spaced, so each segment interpolates on its own.
@@ -155,8 +145,7 @@ class SpeedGauge extends StatefulWidget {
   State<SpeedGauge> createState() => _SpeedGaugeState();
 }
 
-class _SpeedGaugeState extends State<SpeedGauge>
-    with TickerProviderStateMixin {
+class _SpeedGaugeState extends State<SpeedGauge> with TickerProviderStateMixin {
   late final AnimationController _controller;
   late final AnimationController _spinController;
   late Animation<double> _chase;
@@ -199,9 +188,10 @@ class _SpeedGaugeState extends State<SpeedGauge>
     // `drive(CurveTween(...))` rather than a fresh `CurvedAnimation`: the SDK
     // requires a CurvedAnimation be created once and disposed, and this runs on
     // every sample; a CurveTween needs no disposal.
-    _chase = Tween(begin: _chase.value, end: next).animate(
-      _controller.drive(CurveTween(curve: Curves.easeOutCubic)),
-    );
+    _chase = Tween(
+      begin: _chase.value,
+      end: next,
+    ).animate(_controller.drive(CurveTween(curve: Curves.easeOutCubic)));
     _target = next;
     _controller.forward(from: 0);
   }
@@ -234,11 +224,13 @@ class _SpeedGaugeState extends State<SpeedGauge>
             passedLabelColor: widget.passedLabelColor ?? scheme.onSurface,
             labelStyle:
                 widget.labelStyle ??
-                AppTextStyle.caption2.of(context).copyWith(
-                  fontSize: size / 20,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.outline.withValues(alpha: .75),
-                ),
+                AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(
+                      fontSize: size / 20,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.outline.withValues(alpha: .75),
+                    ),
             spin: widget.spinning ? _spinController.value : null,
             showNeedle: widget.showNeedle,
           ),
@@ -298,6 +290,7 @@ class SpeedGaugePainter extends CustomPainter {
   final Color needleColor;
   final TextStyle labelStyle;
   final Color passedLabelColor;
+
   /// The connecting sweep's 0..1 position from the gauge's own linear
   /// repeating controller, or null when no sweep is drawn.
   final double? spin;
@@ -369,7 +362,8 @@ class SpeedGaugePainter extends CustomPainter {
             ? labelStyle.copyWith(color: passedLabelColor)
             : labelStyle,
       );
-      final labelCenter = center + Offset(math.cos(angle), math.sin(angle)) * labelRadius;
+      final labelCenter =
+          center + Offset(math.cos(angle), math.sin(angle)) * labelRadius;
       painter.paint(
         canvas,
         labelCenter - Offset(painter.width / 2, painter.height / 2),
@@ -520,11 +514,13 @@ class _PhaseDot extends StatelessWidget {
         SizedBox(width: 4 * scale),
         AnimatedDefaultTextStyle(
           duration: const Duration(milliseconds: 300),
-          style: AppTextStyle.caption2.of(context).copyWith(
-            color: color,
-            fontSize: 11 * scale,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-          ),
+          style: AppTextStyle.caption2
+              .of(context)
+              .copyWith(
+                color: color,
+                fontSize: 11 * scale,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              ),
           child: Text(label),
         ),
       ],
@@ -636,11 +632,10 @@ class SpeedCurvesPainter extends CustomPainter {
     canvas.drawPath(
       fill,
       Paint()
-        ..shader = ui.Gradient.linear(
-          Offset.zero,
-          Offset(0, size.height),
-          [color.withValues(alpha: .22), color.withValues(alpha: 0)],
-        ),
+        ..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.height), [
+          color.withValues(alpha: .22),
+          color.withValues(alpha: 0),
+        ]),
     );
   }
 

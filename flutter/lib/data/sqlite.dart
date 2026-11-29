@@ -48,18 +48,36 @@ const _typeBlob = 4;
 final Pointer<NativeFunction<Void Function(Pointer<Void>)>> _transient =
     Pointer<NativeFunction<Void Function(Pointer<Void>)>>.fromAddress(-1);
 
-typedef _OpenC = Int32 Function(Pointer<Utf8> name, Pointer<Pointer<Void>> out,
-    Int32 flags, Pointer<Utf8> vfs);
-typedef _OpenD = int Function(Pointer<Utf8> name, Pointer<Pointer<Void>> out,
-    int flags, Pointer<Utf8> vfs);
+typedef _OpenC = Int32 Function(
+  Pointer<Utf8> name,
+  Pointer<Pointer<Void>> out,
+  Int32 flags,
+  Pointer<Utf8> vfs,
+);
+typedef _OpenD = int Function(
+  Pointer<Utf8> name,
+  Pointer<Pointer<Void>> out,
+  int flags,
+  Pointer<Utf8> vfs,
+);
 
 typedef _CloseC = Int32 Function(Pointer<Void> db);
 typedef _CloseD = int Function(Pointer<Void> db);
 
-typedef _PrepareC = Int32 Function(Pointer<Void> db, Pointer<Utf8> sql, Int32 n,
-    Pointer<Pointer<Void>> stmt, Pointer<Pointer<Utf8>> tail);
-typedef _PrepareD = int Function(Pointer<Void> db, Pointer<Utf8> sql, int n,
-    Pointer<Pointer<Void>> stmt, Pointer<Pointer<Utf8>> tail);
+typedef _PrepareC = Int32 Function(
+  Pointer<Void> db,
+  Pointer<Utf8> sql,
+  Int32 n,
+  Pointer<Pointer<Void>> stmt,
+  Pointer<Pointer<Utf8>> tail,
+);
+typedef _PrepareD = int Function(
+  Pointer<Void> db,
+  Pointer<Utf8> sql,
+  int n,
+  Pointer<Pointer<Void>> stmt,
+  Pointer<Pointer<Utf8>> tail,
+);
 
 typedef _StepC = Int32 Function(Pointer<Void> stmt);
 typedef _StepD = int Function(Pointer<Void> stmt);
@@ -68,39 +86,52 @@ typedef _FinalizeC = Int32 Function(Pointer<Void> stmt);
 typedef _FinalizeD = int Function(Pointer<Void> stmt);
 
 typedef _BindIntC = Int32 Function(
-    Pointer<Void> stmt, Int32 index, Int64 value);
+  Pointer<Void> stmt,
+  Int32 index,
+  Int64 value,
+);
 typedef _BindIntD = int Function(Pointer<Void> stmt, int index, int value);
 
 typedef _BindDoubleC = Int32 Function(
-    Pointer<Void> stmt, Int32 index, Double value);
+  Pointer<Void> stmt,
+  Int32 index,
+  Double value,
+);
 typedef _BindDoubleD = int Function(
-    Pointer<Void> stmt, int index, double value);
+  Pointer<Void> stmt,
+  int index,
+  double value,
+);
 
 typedef _BindTextC = Int32 Function(
-    Pointer<Void> stmt,
-    Int32 index,
-    Pointer<Utf8> value,
-    Int32 length,
-    Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy);
+  Pointer<Void> stmt,
+  Int32 index,
+  Pointer<Utf8> value,
+  Int32 length,
+  Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy,
+);
 typedef _BindTextD = int Function(
-    Pointer<Void> stmt,
-    int index,
-    Pointer<Utf8> value,
-    int length,
-    Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy);
+  Pointer<Void> stmt,
+  int index,
+  Pointer<Utf8> value,
+  int length,
+  Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy,
+);
 
 typedef _BindBlobC = Int32 Function(
-    Pointer<Void> stmt,
-    Int32 index,
-    Pointer<Uint8> value,
-    Int32 length,
-    Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy);
+  Pointer<Void> stmt,
+  Int32 index,
+  Pointer<Uint8> value,
+  Int32 length,
+  Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy,
+);
 typedef _BindBlobD = int Function(
-    Pointer<Void> stmt,
-    int index,
-    Pointer<Uint8> value,
-    int length,
-    Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy);
+  Pointer<Void> stmt,
+  int index,
+  Pointer<Uint8> value,
+  int length,
+  Pointer<NativeFunction<Void Function(Pointer<Void>)>> destroy,
+);
 
 typedef _BindNullC = Int32 Function(Pointer<Void> stmt, Int32 index);
 typedef _BindNullD = int Function(Pointer<Void> stmt, int index);
@@ -262,7 +293,8 @@ class SqliteDatabase {
       // sqlite leaves an unbound slot as NULL, so a missing parameter does not
       // fail: the query just finds nothing. Say which count was wrong instead.
       throw ArgumentError.value(
-        params.length, 'params.length',
+        params.length,
+        'params.length',
         'statement binds $expected parameters',
       );
     }
@@ -335,8 +367,9 @@ class SqliteDatabase {
       _text(_lib._columnName(stmt, index));
 
   String _columnText(Pointer<Void> stmt, int index) => _text(
-      _lib._columnText(stmt, index).cast<Utf8>(),
-      _lib._columnBytes(stmt, index));
+    _lib._columnText(stmt, index).cast<Utf8>(),
+    _lib._columnBytes(stmt, index),
+  );
 
   Uint8List _readBlob(Pointer<Void> stmt, int index) {
     final length = _lib._columnBytes(stmt, index);
@@ -357,34 +390,46 @@ class Sqlite {
     _step = _lib.lookupFunction<_StepC, _StepD>('sqlite3_step');
     _finalize = _lib.lookupFunction<_FinalizeC, _FinalizeD>('sqlite3_finalize');
     _bindInt = _lib.lookupFunction<_BindIntC, _BindIntD>('sqlite3_bind_int64');
-    _bindDouble =
-        _lib.lookupFunction<_BindDoubleC, _BindDoubleD>('sqlite3_bind_double');
-    _bindText =
-        _lib.lookupFunction<_BindTextC, _BindTextD>('sqlite3_bind_text');
-    _bindBlob =
-        _lib.lookupFunction<_BindBlobC, _BindBlobD>('sqlite3_bind_blob');
-    _bindNull =
-        _lib.lookupFunction<_BindNullC, _BindNullD>('sqlite3_bind_null');
+    _bindDouble = _lib.lookupFunction<_BindDoubleC, _BindDoubleD>(
+      'sqlite3_bind_double',
+    );
+    _bindText = _lib.lookupFunction<_BindTextC, _BindTextD>(
+      'sqlite3_bind_text',
+    );
+    _bindBlob = _lib.lookupFunction<_BindBlobC, _BindBlobD>(
+      'sqlite3_bind_blob',
+    );
+    _bindNull = _lib.lookupFunction<_BindNullC, _BindNullD>(
+      'sqlite3_bind_null',
+    );
     _bindParameterCount = _lib.lookupFunction<_CountC, _CountD>(
-        'sqlite3_bind_parameter_count');
-    _columnCount =
-        _lib.lookupFunction<_CountC, _CountD>('sqlite3_column_count');
+      'sqlite3_bind_parameter_count',
+    );
+    _columnCount = _lib.lookupFunction<_CountC, _CountD>(
+      'sqlite3_column_count',
+    );
     _columnName = _lib.lookupFunction<_NameC, _NameD>('sqlite3_column_name');
     _columnType = _lib.lookupFunction<_TypeC, _TypeD>('sqlite3_column_type');
-    _columnInt =
-        _lib.lookupFunction<_ColumnIntC, _ColumnIntD>('sqlite3_column_int64');
+    _columnInt = _lib.lookupFunction<_ColumnIntC, _ColumnIntD>(
+      'sqlite3_column_int64',
+    );
     _columnDouble = _lib.lookupFunction<_ColumnDoubleC, _ColumnDoubleD>(
-        'sqlite3_column_double');
-    _columnText =
-        _lib.lookupFunction<_ColumnTextC, _ColumnTextD>('sqlite3_column_text');
-    _columnBytes = _lib
-        .lookupFunction<_ColumnBytesC, _ColumnBytesD>('sqlite3_column_bytes');
-    _columnBlob =
-        _lib.lookupFunction<_ColumnBlobC, _ColumnBlobD>('sqlite3_column_blob');
+      'sqlite3_column_double',
+    );
+    _columnText = _lib.lookupFunction<_ColumnTextC, _ColumnTextD>(
+      'sqlite3_column_text',
+    );
+    _columnBytes = _lib.lookupFunction<_ColumnBytesC, _ColumnBytesD>(
+      'sqlite3_column_bytes',
+    );
+    _columnBlob = _lib.lookupFunction<_ColumnBlobC, _ColumnBlobD>(
+      'sqlite3_column_blob',
+    );
     _errmsg = _lib.lookupFunction<_ErrMsgC, _ErrMsgD>('sqlite3_errmsg');
     _changes = _lib.lookupFunction<_ChangesC, _ChangesD>('sqlite3_changes');
-    _lastRowId =
-        _lib.lookupFunction<_RowIdC, _RowIdD>('sqlite3_last_insert_rowid');
+    _lastRowId = _lib.lookupFunction<_RowIdC, _RowIdD>(
+      'sqlite3_last_insert_rowid',
+    );
     _busyTimeout = _lib.lookupFunction<_BusyC, _BusyD>('sqlite3_busy_timeout');
   }
 

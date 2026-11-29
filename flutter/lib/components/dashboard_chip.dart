@@ -20,9 +20,18 @@ class DashboardChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final (background, foreground) = switch (tone) {
-      DashboardChipTone.idle => (SurfaceLevel.block.colorOf(colorScheme), colorScheme.onSurfaceVariant),
-      DashboardChipTone.ok => (colorScheme.successContainer, colorScheme.onSuccessContainer),
-      DashboardChipTone.warn => (colorScheme.warningContainer, colorScheme.onWarningContainer),
+      DashboardChipTone.idle => (
+        SurfaceLevel.block.colorOf(colorScheme),
+        colorScheme.onSurfaceVariant,
+      ),
+      DashboardChipTone.ok => (
+        colorScheme.successContainer,
+        colorScheme.onSuccessContainer,
+      ),
+      DashboardChipTone.warn => (
+        colorScheme.warningContainer,
+        colorScheme.onWarningContainer,
+      ),
     };
     // Tone changes (Starting grey -> Running green) fade instead of jumping;
     // the label cross-fades with them.
@@ -47,24 +56,25 @@ class DashboardChip extends StatelessWidget {
               ),
               child: const SizedBox.square(dimension: 6),
             ),
-          Flexible(child: AnimatedSwitcher(
-            duration: duration,
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            child: Text(
-              label,
-              key: ValueKey(label),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.caption1
-                  .of(context, emphasized: true)
-                  .toTabular
-                  .copyWith(color: foreground),
+          Flexible(
+            child: AnimatedSwitcher(
+              duration: duration,
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: Text(
+                label,
+                key: ValueKey(label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.caption1
+                    .of(context, emphasized: true)
+                    .toTabular
+                    .copyWith(color: foreground),
+              ),
             ),
-          )),
+          ),
         ],
       ),
     );
   }
 }
-

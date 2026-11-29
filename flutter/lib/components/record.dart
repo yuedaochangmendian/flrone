@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 import '../widgets.dart';
 
@@ -51,7 +52,10 @@ const recordListGap = 8.0;
 /// height and leaves a blank band above a filtered, short list. That is what happened on the
 /// connections, requests and log screens before they moved the read inside the body.
 EdgeInsets recordListPadding(BuildContext context, {double bottom = 16}) =>
-    EdgeInsets.only(top: context.contentTopPadding, bottom: bottom + context.bottomInset);
+    EdgeInsets.only(
+      top: context.contentTopPadding,
+      bottom: bottom + context.bottomInset,
+    );
 
 class RecordListItem extends StatelessWidget {
   final Widget header;
@@ -191,11 +195,21 @@ class DetailRow extends ConsumerWidget {
   final String? copyText;
   final bool stacked;
 
-  const DetailRow({super.key, required this.title, this.value, this.copyText, this.stacked = false});
+  const DetailRow({
+    super.key,
+    required this.title,
+    this.value,
+    this.copyText,
+    this.stacked = false,
+  });
 
-  DetailRow.text({super.key, required this.title, required String value, this.stacked = false})
-    : value = Text(value),
-      copyText = value;
+  DetailRow.text({
+    super.key,
+    required this.title,
+    required String value,
+    this.stacked = false,
+  }) : value = Text(value),
+       copyText = value;
 
   Future<void> _copy(BuildContext context, WidgetRef ref, String text) async {
     await Clipboard.setData(ClipboardData(text: text));
@@ -212,30 +226,34 @@ class DetailRow extends ConsumerWidget {
       subtitle: stacked ? value : null,
       title: value == null || stacked
           ? Text(title)
-          : LayoutBuilder(builder: (context, constraints) => Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              spacing: 20,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: (constraints.maxWidth - 20) * .45),
-                  child: Text(title),
-                ),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: DefaultTextStyle.merge(
-                      textAlign: TextAlign.end,
-                      style: AppTextStyle.subheadline
-                          .of(context)
-                          .copyWith(
-                            color: context.colorScheme.onSurfaceVariant,
-                          ),
-                      child: value,
+          : LayoutBuilder(
+              builder: (context, constraints) => Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 20,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: (constraints.maxWidth - 20) * .45,
+                    ),
+                    child: Text(title),
+                  ),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: DefaultTextStyle.merge(
+                        textAlign: TextAlign.end,
+                        style: AppTextStyle.subheadline
+                            .of(context)
+                            .copyWith(
+                              color: context.colorScheme.onSurfaceVariant,
+                            ),
+                        child: value,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            )),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -270,4 +288,3 @@ extension RecordToneExt on RecordTone {
     };
   }
 }
-

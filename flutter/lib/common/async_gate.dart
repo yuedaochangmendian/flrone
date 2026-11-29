@@ -13,7 +13,8 @@ import 'dart:collection';
 /// Callers that already have an answer (a cache hit) must not call [run] at all,
 /// so a cached lookup costs no slot.
 class AsyncGate {
-  AsyncGate({this.limit = 8}) : assert(limit > 0, 'a gate with no slots never opens');
+  AsyncGate({this.limit = 8})
+    : assert(limit > 0, 'a gate with no slots never opens');
 
   final int limit;
   int _inFlight = 0;

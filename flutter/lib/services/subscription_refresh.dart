@@ -126,7 +126,9 @@ typedef SubscriptionHostFetcher = Future<SubscriptionFetchResult> Function(
 });
 
 /// Parse seam (Go `profileImport` action via the host bridge).
-typedef SubscriptionBodyParser = Future<ProfileImportResult> Function(String body);
+typedef SubscriptionBodyParser = Future<ProfileImportResult> Function(
+  String body,
+);
 
 /// A single combined edit of the subscription group and its rows.
 ///
@@ -160,9 +162,7 @@ class SubscriptionGatewayApply {
 /// The ids storage assigned to the [SubscriptionGatewayApply.insertNodes]
 /// placeholders, keyed by placeholder id.
 class SubscriptionGatewayApplyResult {
-  const SubscriptionGatewayApplyResult({
-    this.insertedIds = const <int, int>{},
-  });
+  const SubscriptionGatewayApplyResult({this.insertedIds = const <int, int>{}});
 
   final Map<int, int> insertedIds;
 }
@@ -187,7 +187,9 @@ abstract class SubscriptionDocumentGateway {
   Future<String> identityJsonOf(NodeRow row);
 
   /// Applies the whole refresh as one edit; returns allocated ids.
-  Future<SubscriptionGatewayApplyResult> apply(SubscriptionGatewayApply request);
+  Future<SubscriptionGatewayApplyResult> apply(
+    SubscriptionGatewayApply request,
+  );
 
   /// Inserts a NEW subscription group in one combined edit and returns its
   /// store-allocated id. Deliberately a default method: the refresh-only fakes
@@ -222,7 +224,8 @@ const int subscriptionPlaceholderIdBase = 1 << 60;
 /// `outbound_json`, while Kotlin derived the identity from the parsed outbound
 /// model. Until that bridge is wired, returning '' keeps content reuse working
 /// and only disables supersede pairing for old rows.
-class ConfigurationStoreSubscriptionGateway implements SubscriptionDocumentGateway {
+class ConfigurationStoreSubscriptionGateway
+    implements SubscriptionDocumentGateway {
   ConfigurationStoreSubscriptionGateway(this.store, {this.identityResolver});
 
   final ConfigurationStore store;
@@ -239,7 +242,9 @@ class ConfigurationStoreSubscriptionGateway implements SubscriptionDocumentGatew
       (await identityResolver?.call(row)) ?? '';
 
   @override
-  Future<SubscriptionGatewayApplyResult> apply(SubscriptionGatewayApply request) async {
+  Future<SubscriptionGatewayApplyResult> apply(
+    SubscriptionGatewayApply request,
+  ) async {
     // applyCombined allocates only rows with id <= 0, so the placeholder ids
     // used by the plan become temporary negative sentinels here; the returned
     // client->real map is re-keyed from placeholder to sentinel and back.
@@ -313,10 +318,7 @@ class ConfigurationStoreSubscriptionGateway implements SubscriptionDocumentGatew
     // the subsequent node apply fails, remove it so a failed create leaves no
     // empty subscription behind. This is its own serialized edit; the caller
     // only uses it on the failure path.
-    await store.applyCombined(
-      replaceAll: false,
-      deleteGroupIds: <int>[gid],
-    );
+    await store.applyCombined(replaceAll: false, deleteGroupIds: <int>[gid]);
   }
 }
 
@@ -350,14 +352,15 @@ enum SubscriptionUnsupportedFeature {
   http2TlsPinning,
 }
 
-const Set<SubscriptionUnsupportedFeature> s6UnsupportedFeatures = <SubscriptionUnsupportedFeature>{
-  SubscriptionUnsupportedFeature.routeRebinding,
-  SubscriptionUnsupportedFeature.autoSelectorRuntime,
-  SubscriptionUnsupportedFeature.urlTestFollowUp,
-  SubscriptionUnsupportedFeature.multiSelectorStickyRows,
-  SubscriptionUnsupportedFeature.dynamicHwid,
-  SubscriptionUnsupportedFeature.http2TlsPinning,
-};
+const Set<SubscriptionUnsupportedFeature> s6UnsupportedFeatures =
+    <SubscriptionUnsupportedFeature>{
+      SubscriptionUnsupportedFeature.routeRebinding,
+      SubscriptionUnsupportedFeature.autoSelectorRuntime,
+      SubscriptionUnsupportedFeature.urlTestFollowUp,
+      SubscriptionUnsupportedFeature.multiSelectorStickyRows,
+      SubscriptionUnsupportedFeature.dynamicHwid,
+      SubscriptionUnsupportedFeature.http2TlsPinning,
+    };
 
 /// Callback event states. Values match `SubscriptionQueueStates`
 /// (0 idle / 1 queued / 2 running); the constants are repeated here so this
@@ -408,7 +411,8 @@ class SubscriptionRefreshResult {
   final List<String> skippedFeatures;
 
   @override
-  String toString() => 'SubscriptionRefreshResult($gid, $outcome, '
+  String toString() =>
+      'SubscriptionRefreshResult($gid, $outcome, '
       'added=$added updated=$updated deleted=$deleted)';
 }
 
@@ -439,7 +443,8 @@ class SubscriptionCreateResult {
   bool get applied => outcome == SubscriptionRefreshOutcome.applied;
 
   @override
-  String toString() => 'SubscriptionCreateResult($outcome, gid=$gid, '
+  String toString() =>
+      'SubscriptionCreateResult($outcome, gid=$gid, '
       'name=$name, added=$added)';
 }
 
@@ -488,12 +493,12 @@ class SubscriptionRefreshService {
     this.onUnsupportedFeature,
     this.intentTicketOf,
     this.isCurrentIntent,
-  })  : _transport = transport,
-        _fetcher = fetcher,
-        _hostFetcher = hostFetcher,
-        _parser = parser,
-        _nowSeconds = nowSeconds ??
-            (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
+  }) : _transport = transport,
+       _fetcher = fetcher,
+       _hostFetcher = hostFetcher,
+       _parser = parser,
+       _nowSeconds =
+           nowSeconds ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
 
   final SubscriptionDocumentGateway gateway;
   final SubscriptionHttpTransport? _transport;
@@ -541,7 +546,10 @@ class SubscriptionRefreshService {
     try {
       final group = await gateway.groupByGid(gid);
       if (group == null || group.archive || group.url.trim().isEmpty) {
-        return SubscriptionRefreshResult(gid: gid, outcome: SubscriptionRefreshOutcome.noop);
+        return SubscriptionRefreshResult(
+          gid: gid,
+          outcome: SubscriptionRefreshOutcome.noop,
+        );
       }
       final skipped = _skippedFeatures(group);
       for (final feature in skipped) {
@@ -562,7 +570,14 @@ class SubscriptionRefreshService {
         fetched = await _fetchGroup(group);
       } on Object catch (error) {
         final message = SubscriptionHttpTransport.redact('$error');
-        _reportError(gid, group.name, message, surface, notifyErrors, fatal: true);
+        _reportError(
+          gid,
+          group.name,
+          message,
+          surface,
+          notifyErrors,
+          fatal: true,
+        );
         return SubscriptionRefreshResult(
           gid: gid,
           outcome: SubscriptionRefreshOutcome.fetchFailed,
@@ -573,9 +588,12 @@ class SubscriptionRefreshService {
 
       // The group may have been deleted/edited while the body downloaded.
       final current = await gateway.groupByGid(gid);
-      if (current == null || current.archive || current.url.trim() != url ||
+      if (current == null ||
+          current.archive ||
+          current.url.trim() != url ||
           (isCurrentIntent != null &&
-              (intentTicket == null || !await isCurrentIntent!(gid, intentTicket)))) {
+              (intentTicket == null ||
+                  !await isCurrentIntent!(gid, intentTicket)))) {
         return SubscriptionRefreshResult(
           gid: gid,
           outcome: SubscriptionRefreshOutcome.stale,
@@ -603,7 +621,9 @@ class SubscriptionRefreshService {
           gid,
           group,
           SubscriptionRefreshOutcome.parseRefused,
-          parsed.text.isEmpty ? 'Subscription body is not supported by this build' : parsed.text,
+          parsed.text.isEmpty
+              ? 'Subscription body is not supported by this build'
+              : parsed.text,
           surface,
           notifyErrors,
           skipped,
@@ -631,7 +651,10 @@ class SubscriptionRefreshService {
         parsed.nodes,
         group.subOptionsJson,
         onInvalidPattern: (pattern, error) {
-          onUnsupportedFeature?.call(gid, 'invalid name filter "$pattern": $error');
+          onUnsupportedFeature?.call(
+            gid,
+            'invalid name filter "$pattern": $error',
+          );
         },
       );
       if (named.isEmpty) {
@@ -669,7 +692,11 @@ class SubscriptionRefreshService {
         );
       }
 
-      final planned = await _planApply(gid, arrivals, preserveStale: parsed.skipped > 0);
+      final planned = await _planApply(
+        gid,
+        arrivals,
+        preserveStale: parsed.skipped > 0,
+      );
       final metadataJson = subscriptionMetadataJson(fetched.metadata);
       final allocated = await gateway.apply(
         SubscriptionGatewayApply(
@@ -689,7 +716,11 @@ class SubscriptionRefreshService {
       );
 
       final storedIds = _storedIds(planned, allocated);
-      final text = _changeText(planned.reportPlan, parsed.text, parsed.nodes.length - arrivals.length);
+      final text = _changeText(
+        planned.reportPlan,
+        parsed.text,
+        parsed.nodes.length - arrivals.length,
+      );
       onReport?.call(
         gid,
         surface == SubscriptionRefreshSurface.report
@@ -698,15 +729,16 @@ class SubscriptionRefreshService {
         text,
         surface != SubscriptionRefreshSurface.log,
       );
-      onGroupChanged?.call(
-        gid,
-        <int>[...planned.reportPlan.updates, ...planned.applyPlan.deleteIds],
-      );
+      onGroupChanged?.call(gid, <int>[
+        ...planned.reportPlan.updates,
+        ...planned.applyPlan.deleteIds,
+      ]);
       return SubscriptionRefreshResult(
         gid: gid,
         outcome: SubscriptionRefreshOutcome.applied,
         applied: true,
-        changed: planned.reportPlan.added.isNotEmpty ||
+        changed:
+            planned.reportPlan.added.isNotEmpty ||
             planned.reportPlan.updated.isNotEmpty ||
             planned.reportPlan.deleted.isNotEmpty,
         added: planned.reportPlan.added.length,
@@ -746,7 +778,8 @@ class SubscriptionRefreshService {
     final trimmedUrl = url.trim();
     if (trimmedUrl.isEmpty) {
       throw const SubscriptionCreateException(
-        'Subscription URL is required', SubscriptionRefreshOutcome.noop,
+        'Subscription URL is required',
+        SubscriptionRefreshOutcome.noop,
       );
     }
     final lower = trimmedUrl.toLowerCase();
@@ -791,7 +824,9 @@ class SubscriptionRefreshService {
     }
     if (!parsed.supported) {
       throw SubscriptionCreateException(
-        parsed.text.isEmpty ? 'Subscription body is not supported by this build' : parsed.text,
+        parsed.text.isEmpty
+            ? 'Subscription body is not supported by this build'
+            : parsed.text,
         SubscriptionRefreshOutcome.parseRefused,
       );
     }
@@ -801,7 +836,9 @@ class SubscriptionRefreshService {
         webPage
             ? 'Subscription URL returned a web page, not a subscription'
             : 'Subscription is empty',
-        webPage ? SubscriptionRefreshOutcome.webPage : SubscriptionRefreshOutcome.empty,
+        webPage
+            ? SubscriptionRefreshOutcome.webPage
+            : SubscriptionRefreshOutcome.empty,
       );
     }
 
@@ -822,7 +859,9 @@ class SubscriptionRefreshService {
     final arrivals = <ProfileImportNode>[];
     final seen = <String>{};
     for (final node in named) {
-      final key = node.dedupKey.isNotEmpty ? node.dedupKey : '${node.type}|${node.identity}';
+      final key = node.dedupKey.isNotEmpty
+          ? node.dedupKey
+          : '${node.type}|${node.identity}';
       if (!seen.add(key)) continue;
       arrivals.add(node);
     }
@@ -840,7 +879,11 @@ class SubscriptionRefreshService {
       subOptionsJson: subOptionsJson,
       autoUpdate: autoUpdate,
     );
-    final planned = await _planApply(gid, arrivals, preserveStale: parsed.skipped > 0);
+    final planned = await _planApply(
+      gid,
+      arrivals,
+      preserveStale: parsed.skipped > 0,
+    );
     final metadataJson = subscriptionMetadataJson(fetched.metadata);
     try {
       await gateway.apply(
@@ -871,7 +914,11 @@ class SubscriptionRefreshService {
       }
       rethrow;
     }
-    final text = _changeText(planned.reportPlan, parsed.text, parsed.nodes.length - arrivals.length);
+    final text = _changeText(
+      planned.reportPlan,
+      parsed.text,
+      parsed.nodes.length - arrivals.length,
+    );
     onReport?.call(gid, 'New subscription: $resolvedName', text, foreground);
     return SubscriptionCreateResult(
       outcome: SubscriptionRefreshOutcome.applied,
@@ -1025,7 +1072,11 @@ class SubscriptionRefreshService {
     if (fetcher != null) return fetcher(url, headers: _requestHeaders(group));
     final hostFetcher = _hostFetcher;
     if (hostFetcher != null && _hostFetchNeeded(group)) {
-      return hostFetcher(url, subOptionsJson: group.subOptionsJson, gid: group.id);
+      return hostFetcher(
+        url,
+        subOptionsJson: group.subOptionsJson,
+        gid: group.id,
+      );
     }
     return _defaultFetcher(url, headers: _requestHeaders(group));
   }
@@ -1044,7 +1095,10 @@ class SubscriptionRefreshService {
     if (hostFetcher != null && subscriptionUrlNeedsHost(url)) {
       return hostFetcher(url, subOptionsJson: subOptionsJson, gid: 0);
     }
-    return _defaultFetcher(url, headers: _headersFromOptionsJson(subOptionsJson));
+    return _defaultFetcher(
+      url,
+      headers: _headersFromOptionsJson(subOptionsJson),
+    );
   }
 
   /// A group whose one-shot body needs the host reader: `content://` (no
@@ -1212,13 +1266,19 @@ List<ProfileImportNode> filterSubscriptionNodeNames(
   final options = _decodeObject(subOptionsJson);
   final includeText = options?['name_include'];
   final excludeText = options?['name_exclude'];
-  final include = includeText is String ? _compileNamePattern(includeText, onInvalidPattern) : null;
-  final exclude = excludeText is String ? _compileNamePattern(excludeText, onInvalidPattern) : null;
+  final include = includeText is String
+      ? _compileNamePattern(includeText, onInvalidPattern)
+      : null;
+  final exclude = excludeText is String
+      ? _compileNamePattern(excludeText, onInvalidPattern)
+      : null;
   if (include == null && exclude == null) return nodes;
   return <ProfileImportNode>[
     for (final node in nodes)
-      if ((include == null || include.hasMatch(_subscriptionDisplayName(node))) &&
-          (exclude == null || !exclude.hasMatch(_subscriptionDisplayName(node))))
+      if ((include == null ||
+              include.hasMatch(_subscriptionDisplayName(node))) &&
+          (exclude == null ||
+              !exclude.hasMatch(_subscriptionDisplayName(node))))
         node,
   ];
 }

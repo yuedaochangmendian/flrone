@@ -7,6 +7,7 @@
 // behaviour switches as ordinary list rows.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 import '../widgets.dart';
 
@@ -34,7 +35,9 @@ class _SegmentedRow extends StatelessWidget {
           Text(title, style: context.listCaptionStyle),
           const SizedBox(height: 8),
           SegmentedControl<String>(
-            segments: [for (final option in options) (option, context.tr(option))],
+            segments: [
+              for (final option in options) (option, context.tr(option)),
+            ],
             value: value,
             onChanged: onChanged,
           ),
@@ -65,56 +68,63 @@ class ProxiesSettingSheet extends ConsumerWidget {
     return BoxPage(
       title: 'Proxies settings',
       children: [
-        generateSection(title: context.tr('Appearance'), items: [
-          _SegmentedRow(
-            title: context.tr('Style'),
-            value: read('proxyLayout', 'Tabs'),
-            options: const ['Tabs', 'List'],
-            onChanged: (value) => write('proxyLayout', value),
-          ),
-          _SegmentedRow(
-            title: context.tr('Sort'),
-            value: read('proxySort', 'Default'),
-            options: const ['Default', 'Latency', 'Name'],
-            onChanged: (value) => write('proxySort', value),
-          ),
-          _SegmentedRow(
-            title: context.tr('Layout'),
-            value: read('proxyDensity', 'Standard'),
-            options: const ['Tight', 'Standard', 'Loose'],
-            onChanged: (value) => write('proxyDensity', value),
-          ),
-          _SegmentedRow(
-            title: context.tr('Size'),
-            value: read('proxyCardSize', 'Standard'),
-            options: const ['Compact', 'Standard', 'Loose'],
-            onChanged: (value) => write('proxyCardSize', value),
-          ),
-          if (list)
+        generateSection(
+          title: context.tr('Appearance'),
+          items: [
             _SegmentedRow(
-              title: context.tr('Icon style'),
-              value: read('proxyIconStyle', 'Filled'),
-              options: const ['Filled', 'Plain', 'Hidden'],
-              onChanged: (value) => write('proxyIconStyle', value),
+              title: context.tr('Style'),
+              value: read('proxyLayout', 'Tabs'),
+              options: const ['Tabs', 'List'],
+              onChanged: (value) => write('proxyLayout', value),
             ),
-        ]),
-        generateSection(title: context.tr('Behaviour'), items: [
-          ListItem(
-            title: Text(context.tr('Hide timeout proxies')),
-            trailing: Switch(
-              value: prefs['hideTimeoutProxies'] == true,
-              onChanged: (value) => box.setPreference('hideTimeoutProxies', value),
+            _SegmentedRow(
+              title: context.tr('Sort'),
+              value: read('proxySort', 'Default'),
+              options: const ['Default', 'Latency', 'Name'],
+              onChanged: (value) => write('proxySort', value),
             ),
-          ),
-          ListItem(
-            title: Text(context.tr('Close connections after switching')),
-            trailing: Switch(
-              value: prefs['closeConnectionsOnSelect'] == true,
-              onChanged: (value) =>
-                  box.setPreference('closeConnectionsOnSelect', value),
+            _SegmentedRow(
+              title: context.tr('Layout'),
+              value: read('proxyDensity', 'Standard'),
+              options: const ['Tight', 'Standard', 'Loose'],
+              onChanged: (value) => write('proxyDensity', value),
             ),
-          ),
-        ]),
+            _SegmentedRow(
+              title: context.tr('Size'),
+              value: read('proxyCardSize', 'Standard'),
+              options: const ['Compact', 'Standard', 'Loose'],
+              onChanged: (value) => write('proxyCardSize', value),
+            ),
+            if (list)
+              _SegmentedRow(
+                title: context.tr('Icon style'),
+                value: read('proxyIconStyle', 'Filled'),
+                options: const ['Filled', 'Plain', 'Hidden'],
+                onChanged: (value) => write('proxyIconStyle', value),
+              ),
+          ],
+        ),
+        generateSection(
+          title: context.tr('Behaviour'),
+          items: [
+            ListItem(
+              title: Text(context.tr('Hide timeout proxies')),
+              trailing: Switch(
+                value: prefs['hideTimeoutProxies'] == true,
+                onChanged: (value) =>
+                    box.setPreference('hideTimeoutProxies', value),
+              ),
+            ),
+            ListItem(
+              title: Text(context.tr('Close connections after switching')),
+              trailing: Switch(
+                value: prefs['closeConnectionsOnSelect'] == true,
+                onChanged: (value) =>
+                    box.setPreference('closeConnectionsOnSelect', value),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

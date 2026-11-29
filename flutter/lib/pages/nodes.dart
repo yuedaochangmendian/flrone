@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+
 import '../widgets.dart';
 import '../core/proxy_memory.dart';
 import 'node_json_page.dart';
 import 'protocol_form.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// The single-node page that shares the Profiles screen with the profile grid.
@@ -53,7 +56,8 @@ class NodesViewState extends ConsumerState<NodesView> {
   /// Reload after an import or a mutation, or when the page is opened again.
   /// Answers the container's group id, so the mode switch can make it the
   /// current configuration.
-  Future<int> reload() => _inFlight ??= _load().whenComplete(() => _inFlight = null);
+  Future<int> reload() =>
+      _inFlight ??= _load().whenComplete(() => _inFlight = null);
 
   Future<int> _load() async {
     final box = ref.read(boxControllerProvider);
@@ -205,7 +209,11 @@ class _NodeRow extends ConsumerWidget {
   Future<void> _copyLink(BuildContext context, WidgetRef ref) async {
     final box = ref.read(boxControllerProvider);
     try {
-      final link = await box.nodeLink(groupName, node['name'].toString(), false);
+      final link = await box.nodeLink(
+        groupName,
+        node['name'].toString(),
+        false,
+      );
       await Clipboard.setData(ClipboardData(text: link.toString()));
       if (context.mounted) showAppBanner(context, context.tr('Copied'));
     } catch (error) {
@@ -215,8 +223,11 @@ class _NodeRow extends ConsumerWidget {
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     final box = ref.read(boxControllerProvider);
-    if (!await confirm(context, context.tr('Delete node?'),
-        message: node['name'].toString())) {
+    if (!await confirm(
+      context,
+      context.tr('Delete node?'),
+      message: node['name'].toString(),
+    )) {
       return;
     }
     try {
@@ -328,10 +339,9 @@ class _NodeOrderPageState extends ConsumerState<NodeOrderPage> {
     if (_saving) return;
     setState(() => _saving = true);
     final box = ref.read(boxControllerProvider);
-    final saved = await box.nodeReorder(
-      widget.groupId,
-      [for (final node in _nodes) node['id']],
-    );
+    final saved = await box.nodeReorder(widget.groupId, [
+      for (final node in _nodes) node['id'],
+    ]);
     if (!mounted) return;
     if (saved) {
       context.safeNestedPop(true);
@@ -353,10 +363,17 @@ class _NodeOrderPageState extends ConsumerState<NodeOrderPage> {
       absorbing: _saving,
       child: ReorderableListView.builder(
         buildDefaultDragHandles: false,
-        padding: EdgeInsets.fromLTRB(16, context.contentTopPadding, 16, 32 + context.bottomInset),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          context.contentTopPadding,
+          16,
+          32 + context.bottomInset,
+        ),
         itemCount: _nodes.length,
-        proxyDecorator: (child, index, animation) => commonProxyDecorator(_item(index), index, animation),
-        onReorderItem: (old, next) => setState(() => _nodes.insert(next, _nodes.removeAt(old))),
+        proxyDecorator: (child, index, animation) =>
+            commonProxyDecorator(_item(index), index, animation),
+        onReorderItem: (old, next) =>
+            setState(() => _nodes.insert(next, _nodes.removeAt(old))),
         itemBuilder: (_, index) => _item(index),
       ),
     ),

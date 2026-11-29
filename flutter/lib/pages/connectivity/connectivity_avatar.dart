@@ -1,7 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../widgets.dart';
-import 'connectivity_store.dart';
+import '../../services/connectivity_store.dart';
 
 /// Bettbox's platform artwork, rendered at the row's glyph size. The bundled
 /// SVGs keep each service recognisable without a raster asset variant per

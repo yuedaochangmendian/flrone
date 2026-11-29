@@ -32,38 +32,56 @@ void main() {
     });
     tearDown(() => outbox.close());
 
-    test('a host call is one {kind:host} envelope, answered by its id', () async {
-      final request = host.call('config.build', <String, dynamic>{'flags': <String>[]});
-      final envelope = await outbox.first as Map<String, dynamic>;
-      expect(envelope['kind'], 'host');
-      expect(envelope['method'], 'config.build');
-      expect(envelope['args'], <String, dynamic>{'flags': <String>[]});
-      expect(envelope['id'], isA<int>());
-      host.complete(<String, dynamic>{
-        'kind': 'hostResult',
-        'id': envelope['id'],
-        'result': <String, dynamic>{'ok': 1},
-      });
-      expect(await request, <String, dynamic>{'ok': 1});
-    });
+    test(
+      'a host call is one {kind:host} envelope, answered by its id',
+      () async {
+        final request = host.call('config.build', <String, dynamic>{
+          'flags': <String>[],
+        });
+        final envelope = await outbox.first as Map<String, dynamic>;
+        expect(envelope['kind'], 'host');
+        expect(envelope['method'], 'config.build');
+        expect(envelope['args'], <String, dynamic>{'flags': <String>[]});
+        expect(envelope['id'], isA<int>());
+        host.complete(<String, dynamic>{
+          'kind': 'hostResult',
+          'id': envelope['id'],
+          'result': <String, dynamic>{'ok': 1},
+        });
+        expect(await request, <String, dynamic>{'ok': 1});
+      },
+    );
 
-    test('an error reply fails the call instead of leaving it pending', () async {
-      final request = host.call('service.start');
-      final envelope = await outbox.first as Map<String, dynamic>;
-      host.complete(<String, dynamic>{
-        'kind': 'hostResult',
-        'id': envelope['id'],
-        'error': 'boom',
-      });
-      await expectLater(
-        request,
-        throwsA(isA<StateError>().having((error) => error.message, 'message', contains('boom'))),
-      );
-    });
+    test(
+      'an error reply fails the call instead of leaving it pending',
+      () async {
+        final request = host.call('service.start');
+        final envelope = await outbox.first as Map<String, dynamic>;
+        host.complete(<String, dynamic>{
+          'kind': 'hostResult',
+          'id': envelope['id'],
+          'error': 'boom',
+        });
+        await expectLater(
+          request,
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('boom'),
+            ),
+          ),
+        );
+      },
+    );
 
     test('a reply nobody waits for is ignored', () {
       expect(
-        () => host.complete(<String, dynamic>{'kind': 'hostResult', 'id': 999, 'result': 1}),
+        () => host.complete(<String, dynamic>{
+          'kind': 'hostResult',
+          'id': 999,
+          'result': 1,
+        }),
         returnsNormally,
       );
     });
@@ -73,7 +91,8 @@ void main() {
     test('the root serves host calls and the worker answers the UI hello', () async {
       const channel = MethodChannel('io.flrone/service');
       final methods = <String>[];
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
         methods.add(call.method);
         return true;
@@ -88,9 +107,15 @@ void main() {
       SendPort? service;
       for (var attempt = 0; attempt < 100 && service == null; attempt++) {
         service = IsolateNameServer.lookupPortByName(servicePortName);
-        if (service == null) await Future<void>.delayed(const Duration(milliseconds: 20));
+        if (service == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
       }
-      expect(service, isNotNull, reason: 'the kernel worker never registered "$servicePortName"');
+      expect(
+        service,
+        isNotNull,
+        reason: 'the kernel worker never registered "$servicePortName"',
+      );
 
       final ui = ReceivePort();
       addTearDown(ui.close);

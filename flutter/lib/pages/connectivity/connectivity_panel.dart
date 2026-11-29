@@ -1,17 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../providers/box_providers.dart';
 import '../../widgets.dart';
 import 'connectivity_avatar.dart';
 import 'connectivity_page.dart';
-import 'connectivity_store.dart';
-import '../dashboard_chip.dart';
+import '../../services/connectivity_store.dart';
+import '../../components/dashboard_chip.dart';
 
 /// The dashboard's service-status card, in FlClash's layout: a header with the verdict and a
 /// refresh button, then a two-column grid of the pinned services. Each cell carries the
 /// service's own artwork, its name and its latest result (latency, or the limited/failed label).
 class ConnectivityPanel extends ConsumerStatefulWidget {
   const ConnectivityPanel({super.key});
-  @override ConsumerState<ConnectivityPanel> createState() => _ConnectivityPanelState();
+  @override
+  ConsumerState<ConnectivityPanel> createState() => _ConnectivityPanelState();
 }
 
 class _ConnectivityPanelState extends ConsumerState<ConnectivityPanel> {
@@ -27,7 +29,10 @@ class _ConnectivityPanelState extends ConsumerState<ConnectivityPanel> {
         .whereType<ConnectivityService>()
         .toList();
     final list = (saved == null || saved.isEmpty)
-        ? _defaultPinned.map(connectivityService).whereType<ConnectivityService>().toList()
+        ? _defaultPinned
+              .map(connectivityService)
+              .whereType<ConnectivityService>()
+              .toList()
         : saved;
     return list.take(_maxPinned).toList();
   }
@@ -45,54 +50,72 @@ class _ConnectivityPanelState extends ConsumerState<ConnectivityPanel> {
         };
         final ready = results.values
             .whereType<ConnectivityResult>()
-            .where((result) =>
-                result.status != ConnectivityStatus.unknown &&
-                result.status != ConnectivityStatus.testing)
+            .where(
+              (result) =>
+                  result.status != ConnectivityStatus.unknown &&
+                  result.status != ConnectivityStatus.testing,
+            )
             .toList();
-        final problems = ready.where((result) => result.status != ConnectivityStatus.completed).length;
+        final problems = ready
+            .where((result) => result.status != ConnectivityStatus.completed)
+            .length;
         final verdict = problems > 0
             ? DashboardChip(
                 label: '$problems ${context.tr('checks failed')}',
                 tone: DashboardChipTone.warn,
               )
             : services.isNotEmpty && ready.length == services.length
-                ? DashboardChip(label: context.tr('All available'), tone: DashboardChipTone.ok)
-                : null;
+            ? DashboardChip(
+                label: context.tr('All available'),
+                tone: DashboardChipTone.ok,
+              )
+            : null;
         return BoxPanel(
           onTap: () => openPage(context, const ConnectivityPage()),
           radius: AppCorner.lg,
           padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            PanelTitle(
-              'Service status',
-              AppGlyphs.verified,
-              trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: [
-                ?verdict,
-                SizedBox(
-                  width: 30,
-                  height: 26,
-                  child: IconButton(
-                    tooltip: context.tr('Refresh'),
-                    padding: EdgeInsets.zero,
-                    icon: store.running
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const GlyphIcon(AppGlyphs.refresh, size: 19),
-                    onPressed: store.running
-                        ? null
-                        : () => store.runAll(
-                              ids: services.map((service) => service.id).toList(),
-                            ),
-                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PanelTitle(
+                'Service status',
+                AppGlyphs.verified,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
+                    ?verdict,
+                    SizedBox(
+                      width: 30,
+                      height: 26,
+                      child: IconButton(
+                        tooltip: context.tr('Refresh'),
+                        padding: EdgeInsets.zero,
+                        icon: store.running
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const GlyphIcon(AppGlyphs.refresh, size: 19),
+                        onPressed: store.running
+                            ? null
+                            : () => store.runAll(
+                                ids: services
+                                    .map((service) => service.id)
+                                    .toList(),
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            _ServiceGrid(services: services, results: results),
-          ]),
+              ),
+              const SizedBox(height: 12),
+              _ServiceGrid(services: services, results: results),
+            ],
+          ),
         );
       },
     );
@@ -108,15 +131,27 @@ class _ServiceGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const gap = 8.0;
-    return Column(spacing: gap, children: [
-      for (var start = 0; start < services.length; start += 2)
-        Row(spacing: gap, children: [
-          for (final service in services.skip(start).take(2))
-            Expanded(child: _ServiceCell(service: service, result: results[service.id])),
-          // An odd last row keeps its cell at half width, like the grid above it.
-          if (start + 1 >= services.length) const Expanded(child: SizedBox.shrink()),
-        ]),
-    ]);
+    return Column(
+      spacing: gap,
+      children: [
+        for (var start = 0; start < services.length; start += 2)
+          Row(
+            spacing: gap,
+            children: [
+              for (final service in services.skip(start).take(2))
+                Expanded(
+                  child: _ServiceCell(
+                    service: service,
+                    result: results[service.id],
+                  ),
+                ),
+              // An odd last row keeps its cell at half width, like the grid above it.
+              if (start + 1 >= services.length)
+                const Expanded(child: SizedBox.shrink()),
+            ],
+          ),
+      ],
+    );
   }
 }
 
@@ -131,13 +166,25 @@ class _ServiceCell extends StatelessWidget {
     final value = result ?? const ConnectivityResult();
     final (label, color) = switch (value.status) {
       ConnectivityStatus.completed => (
-          value.latencyMs > 0 ? '${value.latencyMs} ms' : context.tr('Completed'),
-          context.colorScheme.onSurfaceVariant,
-        ),
-      ConnectivityStatus.limited => (context.tr('Limited'), context.colorScheme.warning),
-      ConnectivityStatus.flagged => (context.tr('Flagged'), context.colorScheme.warning),
-      ConnectivityStatus.blocked => (context.tr('Not unlocked'), context.colorScheme.error),
-      ConnectivityStatus.failed => (context.tr('Failed'), context.colorScheme.error),
+        value.latencyMs > 0 ? '${value.latencyMs} ms' : context.tr('Completed'),
+        context.colorScheme.onSurfaceVariant,
+      ),
+      ConnectivityStatus.limited => (
+        context.tr('Limited'),
+        context.colorScheme.warning,
+      ),
+      ConnectivityStatus.flagged => (
+        context.tr('Flagged'),
+        context.colorScheme.warning,
+      ),
+      ConnectivityStatus.blocked => (
+        context.tr('Not unlocked'),
+        context.colorScheme.error,
+      ),
+      ConnectivityStatus.failed => (
+        context.tr('Failed'),
+        context.colorScheme.error,
+      ),
       ConnectivityStatus.testing => ('…', context.colorScheme.primary),
       ConnectivityStatus.unknown => ('—', context.colorScheme.onSurfaceVariant),
     };
@@ -150,23 +197,31 @@ class _ServiceCell extends StatelessWidget {
           color: SurfaceLevel.block.colorOf(context.colorScheme),
           shape: AppShape.all(AppCorner.md),
         ),
-        child: Row(spacing: 8, children: [
-          ConnectivityAvatar(service: service, size: 24),
-          Expanded(
-            child: Text(
-              service.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.caption1.of(context).copyWith(color: context.colorScheme.onSurface),
+        child: Row(
+          spacing: 8,
+          children: [
+            ConnectivityAvatar(service: service, size: 24),
+            Expanded(
+              child: Text(
+                service.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: context.colorScheme.onSurface),
+              ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            maxLines: 1,
-            style: AppTextStyle.caption1.of(context, emphasized: true).toTabular.copyWith(color: color),
-          ),
-        ]),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              maxLines: 1,
+              style: AppTextStyle.caption1
+                  .of(context, emphasized: true)
+                  .toTabular
+                  .copyWith(color: color),
+            ),
+          ],
+        ),
       ),
     );
   }

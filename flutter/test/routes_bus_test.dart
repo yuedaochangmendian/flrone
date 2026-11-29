@@ -17,42 +17,60 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('the global rule table attaches on demand without starting the tunnel', (tester) async {
-    const channel = MethodChannel('test.routes-attach');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final hostCalls = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      hostCalls.add(call.method);
-      if (call.method == 'routes.list') fail('routes.list channel fallback must be gone');
-      if (call.method == 'service.start') fail('routing must not start the tunnel');
-      return null;
-    });
+  testWidgets(
+    'the global rule table attaches on demand without starting the tunnel',
+    (tester) async {
+      const channel = MethodChannel('test.routes-attach');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final hostCalls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        hostCalls.add(call.method);
+        if (call.method == 'routes.list') {
+          fail('routes.list channel fallback must be gone');
+        }
+        if (call.method == 'service.start') {
+          fail('routing must not start the tunnel');
+        }
+        return null;
+      });
 
-    final bus = _RecordingBus();
-    final kernel = _AttachOnConnectKernel(() => bus);
-    final box = BoxController(
-      channel: channel,
-      events: Stream<dynamic>.empty(),
-      kernelControl: kernel,
-    );
-    addTearDown(box.dispose);
+      final bus = _RecordingBus();
+      final kernel = _AttachOnConnectKernel(() => bus);
+      final box = BoxController(
+        channel: channel,
+        events: Stream<dynamic>.empty(),
+        kernelControl: kernel,
+      );
+      addTearDown(box.dispose);
 
-    expect(box.kernel.attached, isNull);
-    final rules = await box.routeGlobalRules();
+      expect(box.kernel.attached, isNull);
+      final rules = await box.routeGlobalRules();
 
-    expect(kernel.connectCalls, 1, reason: 'the read attached the bus itself');
-    expect(kernel.lastConnectTimeout, BoxController.kernelAttachTimeout,
-        reason: 'the on-demand attach waits for the engine prewarm window');
-    expect(kernel.startCalls, 0, reason: 'attaching is not starting the box');
-    expect((rules as Map)['rules'], hasLength(1));
-    expect(bus.calls, contains(ActionMethod.getGlobalRules));
-    expect(hostCalls, isNot(contains('service.start')));
-  });
+      expect(
+        kernel.connectCalls,
+        1,
+        reason: 'the read attached the bus itself',
+      );
+      expect(
+        kernel.lastConnectTimeout,
+        BoxController.kernelAttachTimeout,
+        reason: 'the on-demand attach waits for the engine prewarm window',
+      );
+      expect(kernel.startCalls, 0, reason: 'attaching is not starting the box');
+      expect((rules as Map)['rules'], hasLength(1));
+      expect(bus.calls, contains(ActionMethod.getGlobalRules));
+      expect(hostCalls, isNot(contains('service.start')));
+    },
+  );
 
-  testWidgets('an engine that never appears answers a retryable typed error', (tester) async {
+  testWidgets('an engine that never appears answers a retryable typed error', (
+    tester,
+  ) async {
     const channel = MethodChannel('test.routes-noengine');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final hostCalls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -81,8 +99,11 @@ void main() {
 
     expect(caught, isA<KernelProxyException>());
     final refusal = caught! as KernelProxyException;
-    expect(refusal.unanswered, isTrue,
-        reason: 'the engine was not reachable; the caller may retry');
+    expect(
+      refusal.unanswered,
+      isTrue,
+      reason: 'the engine was not reachable; the caller may retry',
+    );
 
     final text = BoxController.describe(refusal);
     expect(text, contains('Try routing again'));
@@ -112,7 +133,8 @@ void main() {
 
   test('no FFI driver: routeGlobalRules surfaces a clear error, never a channel fallback', () async {
     const channel = MethodChannel('test.routes-noffi');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -123,47 +145,57 @@ void main() {
       return null;
     });
 
-    final box = BoxController(channel: channel, events: Stream<dynamic>.empty());
+    final box = BoxController(
+      channel: channel,
+      events: Stream<dynamic>.empty(),
+    );
     addTearDown(box.dispose);
 
     await expectLater(
       box.routeGlobalRules(),
-      throwsA(isA<KernelProxyException>().having(
-        (error) => error.message,
-        'message',
-        contains('Try routing again'),
-      )),
+      throwsA(
+        isA<KernelProxyException>().having(
+          (error) => error.message,
+          'message',
+          contains('Try routing again'),
+        ),
+      ),
     );
     expect(calls, isNot(contains('routes.list')));
   });
 
-  test('the snapshot facade decodes version and etag; a patch uses the new action', () async {
-    final bus = _RecordingBus();
-    final kernel = _AttachOnConnectKernel(null)..attachedBus = bus;
-    final box = BoxController(
-      channel: const MethodChannel('test.routes-snapshot'),
-      events: Stream<dynamic>.empty(),
-      kernelControl: kernel,
-    );
-    addTearDown(box.dispose);
+  test(
+    'the snapshot facade decodes version and etag; a patch uses the new action',
+    () async {
+      final bus = _RecordingBus();
+      final kernel = _AttachOnConnectKernel(null)..attachedBus = bus;
+      final box = BoxController(
+        channel: const MethodChannel('test.routes-snapshot'),
+        events: Stream<dynamic>.empty(),
+        kernelControl: kernel,
+      );
+      addTearDown(box.dispose);
 
-    final snapshot = await box.routeGlobalRulesSnapshot();
-    expect(snapshot.version, 3);
-    expect(snapshot.etag, 'a' * 64);
-    expect(snapshot.rules.single['id'], 1);
+      final snapshot = await box.routeGlobalRulesSnapshot();
+      expect(snapshot.version, 3);
+      expect(snapshot.etag, 'a' * 64);
+      expect(snapshot.rules.single['id'], 1);
 
-    final result = await box.routeSaveGlobalRulesPatch(RouteRulesPatch(
-      baseVersion: 3,
-      added: [
-        {'name': 'New'}
-      ],
-      order: [1, 0],
-    ));
-    expect(bus.calls, contains(ActionMethod.saveGlobalRulesPatch));
-    expect(result.version, 4);
-    expect(result.ids, [2]);
-    expect(result.added, 1);
-  });
+      final result = await box.routeSaveGlobalRulesPatch(
+        RouteRulesPatch(
+          baseVersion: 3,
+          added: [
+            {'name': 'New'},
+          ],
+          order: [1, 0],
+        ),
+      );
+      expect(bus.calls, contains(ActionMethod.saveGlobalRulesPatch));
+      expect(result.version, 4);
+      expect(result.ids, [2]);
+      expect(result.added, 1);
+    },
+  );
 
   test('a typed stale refusal is recognised from a KernelProxyException', () {
     const stale = RouteRulesStale(7, 'abc', 'stale view');
@@ -198,20 +230,20 @@ class _RecordingBus implements ActionInvoker {
     calls.add(method);
     final Object? answer = switch (method) {
       ActionMethod.getGlobalRules => {
-          'rules': [
-            {'id': 1, 'name': 'Default', 'action': 'route'},
-          ],
-          'version': 3,
-          'etag': 'a' * 64,
-        },
+        'rules': [
+          {'id': 1, 'name': 'Default', 'action': 'route'},
+        ],
+        'version': 3,
+        'etag': 'a' * 64,
+      },
       ActionMethod.saveGlobalRulesPatch => {
-          'version': 4,
-          'etag': 'b' * 64,
-          'added': 1,
-          'updated': 0,
-          'deleted': 0,
-          'ids': [2],
-        },
+        'version': 4,
+        'etag': 'b' * 64,
+        'added': 1,
+        'updated': 0,
+        'deleted': 0,
+        'ids': [2],
+      },
       _ => null,
     };
     return answer as T;
@@ -260,6 +292,7 @@ class _AttachOnConnectKernel implements KernelControl {
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('the route tests never ${invocation.memberName}');
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError(
+    'the route tests never ${invocation.memberName}',
+  );
 }

@@ -18,15 +18,15 @@ const longSuffix =
     'a-very-long-domain-suffix-that-cannot-fit-in-a-single-line-of-the-rule-row.example';
 
 Map<String, Object?> rule(String name, {String? domainSuffix}) => {
-      'name': name,
-      'type': 'custom',
-      'disabled': false,
-      'action': 'route',
-      'outbound_id': -2,
-      'domain_suffix_json': <String>[?domainSuffix],
-      'invert': false,
-      'no_drop': false,
-    };
+  'name': name,
+  'type': 'custom',
+  'disabled': false,
+  'action': 'route',
+  'outbound_id': -2,
+  'domain_suffix_json': <String>[?domainSuffix],
+  'invert': false,
+  'no_drop': false,
+};
 
 void main() {
   late StreamController<dynamic> events;
@@ -38,7 +38,11 @@ void main() {
       case ActionMethod.getGlobalRules:
         return {'rules': globalRules, 'version': 1, 'etag': 'e' * 64};
       case ActionMethod.saveGlobalRules:
-        return {'rules': payload['rules'] ?? const [], 'version': 2, 'etag': 'e' * 64};
+        return {
+          'rules': payload['rules'] ?? const [],
+          'version': 2,
+          'etag': 'e' * 64,
+        };
       case ActionMethod.saveGlobalRulesPatch:
         // The layout test only needs the commit to finish; echo a fresh revision.
         return {'version': 2, 'etag': 'e' * 64, 'ids': const []};
@@ -106,20 +110,32 @@ void main() {
     await openRouting(tester);
     final list = tester.widget<ReorderableListView>(
       find
-          .descendant(of: find.byType(GlobalRulesPage), matching: find.byType(ReorderableListView))
+          .descendant(
+            of: find.byType(GlobalRulesPage),
+            matching: find.byType(ReorderableListView),
+          )
           .first,
     );
     final top = (list.padding as EdgeInsets).top;
     expect(top, greaterThan(0), reason: 'the list clears the toolbar');
-    expect(top, lessThan(120), reason: 'the clearance is applied once, not doubled');
+    expect(
+      top,
+      lessThan(120),
+      reason: 'the clearance is applied once, not doubled',
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('scrolling the rule list neither overflows nor throws', (tester) async {
+  testWidgets('scrolling the rule list neither overflows nor throws', (
+    tester,
+  ) async {
     await mount(tester);
     await openRouting(tester);
     final list = find
-        .descendant(of: find.byType(GlobalRulesPage), matching: find.byType(ReorderableListView))
+        .descendant(
+          of: find.byType(GlobalRulesPage),
+          matching: find.byType(ReorderableListView),
+        )
         .first;
     await tester.drag(list, const Offset(0, -400));
     await tester.pumpAndSettle();
@@ -130,7 +146,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a save in flight shows the page progress inline', (tester) async {
+  testWidgets('a save in flight shows the page progress inline', (
+    tester,
+  ) async {
     await mount(tester);
     await openRouting(tester);
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).last);
@@ -138,15 +156,20 @@ void main() {
     // Committing goes through the list's own inline bar, never the scaffold pill.
     await tester.tap(find.text('Bypass China'));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(RouteRuleEditorPage),
-      matching: find.byTooltip('Save'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RouteRuleEditorPage),
+        matching: find.byTooltip('Save'),
+      ),
+    );
     await tester.pumpAndSettle();
     // The fake kernel answers at once, so the inline progress bar is already
     // gone by the time the settled frame is painted — the important contract is
     // that the commit never used the scaffold's pill spinner.
-    expect(tester.widget<Scaffold>(find.byType(Scaffold).last).isLoading, isFalse);
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold).last).isLoading,
+      isFalse,
+    );
     expect(tester.takeException(), isNull);
   });
 }

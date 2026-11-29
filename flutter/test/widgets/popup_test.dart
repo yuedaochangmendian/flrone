@@ -99,7 +99,9 @@ void main() {
     return open;
   }
 
-  testWidgets('an anchor inside a lifted bar item falls back to the end', (tester) async {
+  testWidgets('an anchor inside a lifted bar item falls back to the end', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -107,7 +109,9 @@ void main() {
     late PopupOpen open;
     await tester.pumpWidget(
       TestApp(
-        homeBuilder: (child) => HostScaffold(body: Align(alignment: Alignment.topLeft, child: child)),
+        homeBuilder: (child) => HostScaffold(
+          body: Align(alignment: Alignment.topLeft, child: child),
+        ),
         child: LiftedBarItemScope(
           child: PopupAnchor(
             targetBuilder: (value) {
@@ -124,7 +128,10 @@ void main() {
     await tester.pumpAndSettle();
     // The lifted copy's box is laid out at the overlay origin; the popup uses
     // the end-of-bar fallback instead of opening at the screen's left edge.
-    expect(tester.getRect(find.byKey(const Key('popup'))).right, closeTo(384, 0.5));
+    expect(
+      tester.getRect(find.byKey(const Key('popup'))).right,
+      closeTo(384, 0.5),
+    );
   });
 
   testWidgets('opening pushes the popup above the target', (tester) async {
@@ -1891,9 +1898,8 @@ void main() {
     open();
     await tester.pumpAndSettle();
 
-    final colorScheme = Theme.of(
-      tester.element(find.text('delete')),
-    ).colorScheme;
+    final colorScheme = Theme.of(tester.element(find.text('delete')))
+        .colorScheme;
 
     expect(
       tester.widget<Text>(find.text('delete')).style?.color,

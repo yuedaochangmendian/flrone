@@ -40,22 +40,25 @@ void main() {
     armer.dispose();
   });
 
-  test('a changed key (config reload) arms again even while still running', () async {
-    String? key = '100@1';
-    final arms = <String>[];
-    final armer = VpnWatchArmer(
-      runKey: () => key,
-      arm: () async {
-        arms.add(key!);
-        return true;
-      },
-    );
-    await armer.onState();
-    key = '100@2'; // same startedAt, different route/config version
-    await armer.onState();
-    expect(arms, ['100@1', '100@2']);
-    armer.dispose();
-  });
+  test(
+    'a changed key (config reload) arms again even while still running',
+    () async {
+      String? key = '100@1';
+      final arms = <String>[];
+      final armer = VpnWatchArmer(
+        runKey: () => key,
+        arm: () async {
+          arms.add(key!);
+          return true;
+        },
+      );
+      await armer.onState();
+      key = '100@2'; // same startedAt, different route/config version
+      await armer.onState();
+      expect(arms, ['100@1', '100@2']);
+      armer.dispose();
+    },
+  );
 
   test('false arms retry a bounded number of times then settle', () async {
     final arms = <int>[];

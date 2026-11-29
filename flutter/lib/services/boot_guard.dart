@@ -293,7 +293,8 @@ class BootGuard {
     }
     _lastProfileId = previous.profileId;
     final age = _now() - previous.startedAt;
-    final stale = previous.startedAt <= 0 ||
+    final stale =
+        previous.startedAt <= 0 ||
         age > freshness.inMilliseconds ||
         // A marker dated in the future is a clock change, not a launch.
         age < -const Duration(minutes: 1).inMilliseconds;

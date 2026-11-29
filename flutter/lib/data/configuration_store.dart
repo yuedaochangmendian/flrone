@@ -72,46 +72,58 @@ class NodeRow {
   final String? testError;
 
   static const columns = <String>[
-    'id', 'type', 'name', 'gid', 'user_order', 'latency', 'latency_at',
-    'dl_speed', 'ul_speed', 'test_country', 'ip_out', 'outbound_json',
-    'traffic_dl', 'traffic_up', 'test_error',
+    'id',
+    'type',
+    'name',
+    'gid',
+    'user_order',
+    'latency',
+    'latency_at',
+    'dl_speed',
+    'ul_speed',
+    'test_country',
+    'ip_out',
+    'outbound_json',
+    'traffic_dl',
+    'traffic_up',
+    'test_error',
   ];
 
   factory NodeRow.fromJson(Map<String, dynamic> json) => NodeRow(
-        id: _int(json['id']),
-        type: _string(json['type']),
-        name: _nullableString(json['name']),
-        gid: _int(json['gid']),
-        userOrder: _int(json['user_order']),
-        latency: _int(json['latency']),
-        latencyAt: _int(json['latency_at']),
-        dlSpeed: _nullableString(json['dl_speed']),
-        ulSpeed: _nullableString(json['ul_speed']),
-        testCountry: _nullableString(json['test_country']),
-        ipOut: _nullableString(json['ip_out']),
-        outboundJson: _string(json['outbound_json']),
-        rx: _int(json['traffic_dl']),
-        tx: _int(json['traffic_up']),
-        testError: _nullableString(json['test_error']),
-      );
+    id: _int(json['id']),
+    type: _string(json['type']),
+    name: _nullableString(json['name']),
+    gid: _int(json['gid']),
+    userOrder: _int(json['user_order']),
+    latency: _int(json['latency']),
+    latencyAt: _int(json['latency_at']),
+    dlSpeed: _nullableString(json['dl_speed']),
+    ulSpeed: _nullableString(json['ul_speed']),
+    testCountry: _nullableString(json['test_country']),
+    ipOut: _nullableString(json['ip_out']),
+    outboundJson: _string(json['outbound_json']),
+    rx: _int(json['traffic_dl']),
+    tx: _int(json['traffic_up']),
+    testError: _nullableString(json['test_error']),
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'type': type,
-        'name': name,
-        'gid': gid,
-        'user_order': userOrder,
-        'latency': latency,
-        'latency_at': latencyAt,
-        'dl_speed': dlSpeed,
-        'ul_speed': ulSpeed,
-        'test_country': testCountry,
-        'ip_out': ipOut,
-        'outbound_json': outboundJson,
-        'traffic_dl': rx,
-        'traffic_up': tx,
-        'test_error': testError,
-      };
+    'id': id,
+    'type': type,
+    'name': name,
+    'gid': gid,
+    'user_order': userOrder,
+    'latency': latency,
+    'latency_at': latencyAt,
+    'dl_speed': dlSpeed,
+    'ul_speed': ulSpeed,
+    'test_country': testCountry,
+    'ip_out': ipOut,
+    'outbound_json': outboundJson,
+    'traffic_dl': rx,
+    'traffic_up': tx,
+    'test_error': testError,
+  };
 
   NodeRow copyWith({
     int? id,
@@ -135,24 +147,23 @@ class NodeRow {
     int? tx,
     String? testError,
     bool clearTestError = false,
-  }) =>
-      NodeRow(
-        id: id ?? this.id,
-        type: type ?? this.type,
-        name: clearName ? null : (name ?? this.name),
-        gid: gid ?? this.gid,
-        userOrder: userOrder ?? this.userOrder,
-        latency: latency ?? this.latency,
-        latencyAt: latencyAt ?? this.latencyAt,
-        dlSpeed: clearDlSpeed ? null : (dlSpeed ?? this.dlSpeed),
-        ulSpeed: clearUlSpeed ? null : (ulSpeed ?? this.ulSpeed),
-        testCountry: clearTestCountry ? null : (testCountry ?? this.testCountry),
-        ipOut: clearIpOut ? null : (ipOut ?? this.ipOut),
-        outboundJson: outboundJson ?? this.outboundJson,
-        rx: rx ?? this.rx,
-        tx: tx ?? this.tx,
-        testError: clearTestError ? null : (testError ?? this.testError),
-      );
+  }) => NodeRow(
+    id: id ?? this.id,
+    type: type ?? this.type,
+    name: clearName ? null : (name ?? this.name),
+    gid: gid ?? this.gid,
+    userOrder: userOrder ?? this.userOrder,
+    latency: latency ?? this.latency,
+    latencyAt: latencyAt ?? this.latencyAt,
+    dlSpeed: clearDlSpeed ? null : (dlSpeed ?? this.dlSpeed),
+    ulSpeed: clearUlSpeed ? null : (ulSpeed ?? this.ulSpeed),
+    testCountry: clearTestCountry ? null : (testCountry ?? this.testCountry),
+    ipOut: clearIpOut ? null : (ipOut ?? this.ipOut),
+    outboundJson: outboundJson ?? this.outboundJson,
+    rx: rx ?? this.rx,
+    tx: tx ?? this.tx,
+    testError: clearTestError ? null : (testError ?? this.testError),
+  );
 
   /// Applies a Room-column-keyed **partial** update, leaving every column the
   /// patch does not name untouched. Kotlin's per-column writes (traffic,
@@ -178,28 +189,30 @@ class NodeRow {
       ulSpeed: text('ul_speed', ulSpeed),
       clearUlSpeed: patch.containsKey('ul_speed') && patch['ul_speed'] == null,
       testCountry: text('test_country', testCountry),
-      clearTestCountry: patch.containsKey('test_country') && patch['test_country'] == null,
+      clearTestCountry:
+          patch.containsKey('test_country') && patch['test_country'] == null,
       ipOut: text('ip_out', ipOut),
       clearIpOut: patch.containsKey('ip_out') && patch['ip_out'] == null,
       outboundJson: text('outbound_json', outboundJson) ?? '',
       rx: number('traffic_dl', rx),
       tx: number('traffic_up', tx),
       testError: text('test_error', testError),
-      clearTestError: patch.containsKey('test_error') && patch['test_error'] == null,
+      clearTestError:
+          patch.containsKey('test_error') && patch['test_error'] == null,
     );
   }
 
   /// Mirrors ProxyEntity.clearTestResults(): the test columns revert to their
   /// "untested" defaults while traffic and the outbound data stay.
   NodeRow clearedTestResults() => copyWith(
-        latency: 0,
-        latencyAt: 0,
-        clearDlSpeed: true,
-        clearUlSpeed: true,
-        clearTestCountry: true,
-        clearIpOut: true,
-        clearTestError: true,
-      );
+    latency: 0,
+    latencyAt: 0,
+    clearDlSpeed: true,
+    clearUlSpeed: true,
+    clearTestCountry: true,
+    clearIpOut: true,
+    clearTestError: true,
+  );
 
   @override
   String toString() => 'NodeRow($id, $type, $name, gid=$gid, order=$userOrder)';
@@ -269,17 +282,35 @@ class ConfigurationRow {
   final bool single;
 
   static const columns = <String>[
-    'id', 'archive', 'skip_auto_update', 'name', 'url', 'info',
-    'sub_last_update', 'front_proxy_id', 'landing_proxy_id',
-    'column_width_json', 'scroll_last_profile', 'auto_clear_unavailable',
-    'test_sort_by', 'traffic_sort_by', 'test_items_to_show', 'type_sort_by',
-    'sub_options_json', 'sub_metadata_json', 'sort_method', 'sort_descending',
-    'display_order', 'route_id', 'import_sub_route',
+    'id',
+    'archive',
+    'skip_auto_update',
+    'name',
+    'url',
+    'info',
+    'sub_last_update',
+    'front_proxy_id',
+    'landing_proxy_id',
+    'column_width_json',
+    'scroll_last_profile',
+    'auto_clear_unavailable',
+    'test_sort_by',
+    'traffic_sort_by',
+    'test_items_to_show',
+    'type_sort_by',
+    'sub_options_json',
+    'sub_metadata_json',
+    'sort_method',
+    'sort_descending',
+    'display_order',
+    'route_id',
+    'import_sub_route',
   ];
 
   bool get isSubscription => url.isNotEmpty;
 
-  factory ConfigurationRow.fromJson(Map<String, dynamic> json) => ConfigurationRow(
+  factory ConfigurationRow.fromJson(Map<String, dynamic> json) =>
+      ConfigurationRow(
         id: _int(json['id']),
         archive: _bool(json['archive']),
         skipAutoUpdate: _bool(json['skip_auto_update']),
@@ -307,33 +338,33 @@ class ConfigurationRow {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'archive': archive,
-        'skip_auto_update': skipAutoUpdate,
-        'name': name,
-        'url': url,
-        'info': info,
-        'sub_last_update': subLastUpdate,
-        'front_proxy_id': frontProxyId,
-        'landing_proxy_id': landingProxyId,
-        'column_width_json': columnWidthJson,
-        'scroll_last_profile': scrollLastProfile,
-        'auto_clear_unavailable': autoClearUnavailable,
-        'test_sort_by': testSortBy,
-        'traffic_sort_by': trafficSortBy,
-        'test_items_to_show': testItemsToShow,
-        'type_sort_by': typeSortBy,
-        'sub_options_json': subOptionsJson,
-        'sub_metadata_json': subMetadataJson,
-        'sort_method': sortMethod,
-        'sort_descending': sortDescending,
-        'display_order': displayOrder,
-        'route_id': routeId,
-        'import_sub_route': importSubRoute,
-        // Extension key, emitted only when set so a normal group's row stays
-        // exactly the Room columns.
-        if (single) 'single': true,
-      };
+    'id': id,
+    'archive': archive,
+    'skip_auto_update': skipAutoUpdate,
+    'name': name,
+    'url': url,
+    'info': info,
+    'sub_last_update': subLastUpdate,
+    'front_proxy_id': frontProxyId,
+    'landing_proxy_id': landingProxyId,
+    'column_width_json': columnWidthJson,
+    'scroll_last_profile': scrollLastProfile,
+    'auto_clear_unavailable': autoClearUnavailable,
+    'test_sort_by': testSortBy,
+    'traffic_sort_by': trafficSortBy,
+    'test_items_to_show': testItemsToShow,
+    'type_sort_by': typeSortBy,
+    'sub_options_json': subOptionsJson,
+    'sub_metadata_json': subMetadataJson,
+    'sort_method': sortMethod,
+    'sort_descending': sortDescending,
+    'display_order': displayOrder,
+    'route_id': routeId,
+    'import_sub_route': importSubRoute,
+    // Extension key, emitted only when set so a normal group's row stays
+    // exactly the Room columns.
+    if (single) 'single': true,
+  };
 
   ConfigurationRow copyWith({
     int? id,
@@ -360,33 +391,32 @@ class ConfigurationRow {
     int? routeId,
     bool? importSubRoute,
     bool? single,
-  }) =>
-      ConfigurationRow(
-        id: id ?? this.id,
-        archive: archive ?? this.archive,
-        skipAutoUpdate: skipAutoUpdate ?? this.skipAutoUpdate,
-        name: name ?? this.name,
-        url: url ?? this.url,
-        info: info ?? this.info,
-        subLastUpdate: subLastUpdate ?? this.subLastUpdate,
-        frontProxyId: frontProxyId ?? this.frontProxyId,
-        landingProxyId: landingProxyId ?? this.landingProxyId,
-        columnWidthJson: columnWidthJson ?? this.columnWidthJson,
-        scrollLastProfile: scrollLastProfile ?? this.scrollLastProfile,
-        autoClearUnavailable: autoClearUnavailable ?? this.autoClearUnavailable,
-        testSortBy: testSortBy ?? this.testSortBy,
-        trafficSortBy: trafficSortBy ?? this.trafficSortBy,
-        testItemsToShow: testItemsToShow ?? this.testItemsToShow,
-        typeSortBy: typeSortBy ?? this.typeSortBy,
-        subOptionsJson: subOptionsJson ?? this.subOptionsJson,
-        subMetadataJson: subMetadataJson ?? this.subMetadataJson,
-        sortMethod: sortMethod ?? this.sortMethod,
-        sortDescending: sortDescending ?? this.sortDescending,
-        displayOrder: displayOrder ?? this.displayOrder,
-        routeId: routeId ?? this.routeId,
-        importSubRoute: importSubRoute ?? this.importSubRoute,
-        single: single ?? this.single,
-      );
+  }) => ConfigurationRow(
+    id: id ?? this.id,
+    archive: archive ?? this.archive,
+    skipAutoUpdate: skipAutoUpdate ?? this.skipAutoUpdate,
+    name: name ?? this.name,
+    url: url ?? this.url,
+    info: info ?? this.info,
+    subLastUpdate: subLastUpdate ?? this.subLastUpdate,
+    frontProxyId: frontProxyId ?? this.frontProxyId,
+    landingProxyId: landingProxyId ?? this.landingProxyId,
+    columnWidthJson: columnWidthJson ?? this.columnWidthJson,
+    scrollLastProfile: scrollLastProfile ?? this.scrollLastProfile,
+    autoClearUnavailable: autoClearUnavailable ?? this.autoClearUnavailable,
+    testSortBy: testSortBy ?? this.testSortBy,
+    trafficSortBy: trafficSortBy ?? this.trafficSortBy,
+    testItemsToShow: testItemsToShow ?? this.testItemsToShow,
+    typeSortBy: typeSortBy ?? this.typeSortBy,
+    subOptionsJson: subOptionsJson ?? this.subOptionsJson,
+    subMetadataJson: subMetadataJson ?? this.subMetadataJson,
+    sortMethod: sortMethod ?? this.sortMethod,
+    sortDescending: sortDescending ?? this.sortDescending,
+    displayOrder: displayOrder ?? this.displayOrder,
+    routeId: routeId ?? this.routeId,
+    importSubRoute: importSubRoute ?? this.importSubRoute,
+    single: single ?? this.single,
+  );
 
   /// Room-column-keyed partial update; see [NodeRow.applyPatch]. Null clears
   /// nullable columns; the two opaque codec columns are carried verbatim.
@@ -396,9 +426,8 @@ class ConfigurationRow {
         : current;
     int number(String key, int current, [int fallback = 0]) =>
         patch.containsKey(key) ? _int(patch[key], fallback: fallback) : current;
-    bool flag(String key, bool current) => patch.containsKey(key)
-        ? _bool(patch[key])
-        : current;
+    bool flag(String key, bool current) =>
+        patch.containsKey(key) ? _bool(patch[key]) : current;
     return copyWith(
       archive: flag('archive', archive),
       skipAutoUpdate: flag('skip_auto_update', skipAutoUpdate),
@@ -410,7 +439,10 @@ class ConfigurationRow {
       landingProxyId: number('landing_proxy_id', landingProxyId, -1),
       columnWidthJson: str('column_width_json', columnWidthJson),
       scrollLastProfile: number('scroll_last_profile', scrollLastProfile, -1),
-      autoClearUnavailable: flag('auto_clear_unavailable', autoClearUnavailable),
+      autoClearUnavailable: flag(
+        'auto_clear_unavailable',
+        autoClearUnavailable,
+      ),
       testSortBy: number('test_sort_by', testSortBy),
       trafficSortBy: number('traffic_sort_by', trafficSortBy),
       testItemsToShow: number('test_items_to_show', testItemsToShow),
@@ -426,7 +458,8 @@ class ConfigurationRow {
   }
 
   @override
-  String toString() => 'ConfigurationRow($id, $name, subscription=$isSubscription)';
+  String toString() =>
+      'ConfigurationRow($id, $name, subscription=$isSubscription)';
 }
 
 // --- document --------------------------------------------------------------
@@ -444,8 +477,10 @@ class ProfilesDocument {
     this.legacyXrayMigration = 0,
     List<NodeRow>? profiles,
     List<ConfigurationRow>? groups,
-  })  : profiles = profiles == null ? <NodeRow>[] : List<NodeRow>.of(profiles),
-        groups = groups == null ? <ConfigurationRow>[] : List<ConfigurationRow>.of(groups);
+  }) : profiles = profiles == null ? <NodeRow>[] : List<NodeRow>.of(profiles),
+       groups = groups == null
+           ? <ConfigurationRow>[]
+           : List<ConfigurationRow>.of(groups);
 
   final int version;
   final String name;
@@ -501,15 +536,15 @@ class ProfilesDocument {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'version': version,
-        'name': name,
-        'nextProfileId': nextProfileId,
-        'nextGroupId': nextGroupId,
-        if (legacyXrayMigration > 0)
-          'migrations': <String, dynamic>{'legacyXray': legacyXrayMigration},
-        profilesTable: profiles.map((p) => p.toJson()).toList(),
-        groupsTable: groups.map((g) => g.toJson()).toList(),
-      };
+    'version': version,
+    'name': name,
+    'nextProfileId': nextProfileId,
+    'nextGroupId': nextGroupId,
+    if (legacyXrayMigration > 0)
+      'migrations': <String, dynamic>{'legacyXray': legacyXrayMigration},
+    profilesTable: profiles.map((p) => p.toJson()).toList(),
+    groupsTable: groups.map((g) => g.toJson()).toList(),
+  };
 
   @override
   String toString() =>
@@ -535,11 +570,14 @@ class ConfigurationStoreFormatException implements Exception {
 abstract class ConfigurationStoreFs {
   Future<bool> exists(String path);
   Future<String> read(String path);
+
   /// Atomically replaces [path] with [content] (temp file + rename in prod).
   Future<void> write(String path, String content);
+
   /// Byte length of [path], or null when the filesystem cannot report it.
   /// Diagnostics only: a failure here must never turn a valid document corrupt.
   Future<int?> size(String path) async => null;
+
   /// Last-modified time of [path], or null when the filesystem cannot report
   /// it. Together with [size] this is the stamp a read-only view uses to
   /// notice an external write (the owner engine on the other isolate) and
@@ -717,7 +755,8 @@ class ConfigurationStore {
   /// this against the file's current stamp and reparses when they differ — an
   /// owner write on another isolate changes the file without going through
   /// this store's cache.
-  Future<ConfigurationStoreStamp> _currentStamp() async => ConfigurationStoreStamp(
+  Future<ConfigurationStoreStamp> _currentStamp() async =>
+      ConfigurationStoreStamp(
         (await _fs.modified(path))?.millisecondsSinceEpoch,
         await _fs.size(path),
       );
@@ -731,7 +770,9 @@ class ConfigurationStore {
     // still matches. Owner writes move that stamp, so the next read reparses.
     // The load runs under the same lock as edits so a reload cannot install a
     // pre-edit snapshot into the owner's own write path.
-    return _synchronized(() => _documentLocked(forceCheck: readOnly && cached != null));
+    return _synchronized(
+      () => _documentLocked(forceCheck: readOnly && cached != null),
+    );
   }
 
   /// Cache-miss load without taking the lock, for callers that already hold it.
@@ -760,10 +801,14 @@ class ConfigurationStore {
     try {
       decoded = jsonDecode(text);
     } on FormatException {
-      throw const ConfigurationStoreFormatException('profiles.json is not valid JSON');
+      throw const ConfigurationStoreFormatException(
+        'profiles.json is not valid JSON',
+      );
     }
     if (decoded is! Map) {
-      throw const ConfigurationStoreFormatException('profiles.json is not an object');
+      throw const ConfigurationStoreFormatException(
+        'profiles.json is not an object',
+      );
     }
     return ProfilesDocument.fromJson(Map<String, dynamic>.from(decoded));
   }
@@ -774,10 +819,10 @@ class ConfigurationStore {
   /// persist would install the pre-edit document, and the edit would then
   /// overwrite the newer file with it.
   Future<ProfilesDocument> reload() => _synchronized(() async {
-        _doc = await _load();
-        _stamp = await _currentStamp();
-        return _doc!;
-      });
+    _doc = await _load();
+    _stamp = await _currentStamp();
+    return _doc!;
+  });
 
   /// Drops the cached document so the next read reparses from disk. Called by
   /// the UI after a relay reply or a `profiles` catalog event; the stamp check
@@ -807,7 +852,8 @@ class ConfigurationStore {
   /// S6: the only writer is the owner. A read-only view refuses every local
   /// edit — a structural write that reached here would race the owner. The UI
   /// relays such writes through the owner instead.
-  Future<T> _edit<T>(T Function(ProfilesDocument doc) action) => _synchronized(() async {
+  Future<T> _edit<T>(T Function(ProfilesDocument doc) action) =>
+      _synchronized(() async {
         if (readOnly) {
           throw StateError(
             'profiles document is read-only in the UI engine; relay the write to the owner',
@@ -842,28 +888,28 @@ class ConfigurationStore {
   /// Replaces the whole document atomically (used by backup restores and
   /// `profiles.applyDocument` full rewrites).
   Future<void> replaceAll(ProfilesDocument doc) => _synchronized(() async {
-        if (readOnly) {
-          throw StateError(
-            'profiles document is read-only in the UI engine; relay replaceAll to the owner',
-          );
-        }
-        // Even a caller-built document must not hand out an id that already
-        // exists: normalise the counters past the largest row. A stale counter
-        // is the classic way two writers collide.
-        final maxP = doc.profiles.fold<int>(0, (m, p) => p.id > m ? p.id : m);
-        final maxG = doc.groups.fold<int>(0, (m, g) => g.id > m ? g.id : m);
-        final normalized = ProfilesDocument(
-          version: doc.version,
-          name: doc.name,
-          nextProfileId: _maxNext(doc.nextProfileId, maxP, null),
-          nextGroupId: _maxNext(doc.nextGroupId, maxG, null),
-          legacyXrayMigration: doc.legacyXrayMigration,
-          profiles: doc.profiles,
-          groups: doc.groups,
-        );
-        await _persist(normalized);
-        _doc = normalized;
-      });
+    if (readOnly) {
+      throw StateError(
+        'profiles document is read-only in the UI engine; relay replaceAll to the owner',
+      );
+    }
+    // Even a caller-built document must not hand out an id that already
+    // exists: normalise the counters past the largest row. A stale counter
+    // is the classic way two writers collide.
+    final maxP = doc.profiles.fold<int>(0, (m, p) => p.id > m ? p.id : m);
+    final maxG = doc.groups.fold<int>(0, (m, g) => g.id > m ? g.id : m);
+    final normalized = ProfilesDocument(
+      version: doc.version,
+      name: doc.name,
+      nextProfileId: _maxNext(doc.nextProfileId, maxP, null),
+      nextGroupId: _maxNext(doc.nextGroupId, maxG, null),
+      legacyXrayMigration: doc.legacyXrayMigration,
+      profiles: doc.profiles,
+      groups: doc.groups,
+    );
+    await _persist(normalized);
+    _doc = normalized;
+  });
 
   // --- reads ---------------------------------------------------------------
 
@@ -898,9 +944,11 @@ class ConfigurationStore {
   /// same ordering rule instead of a second filtered copy.
   static List<NodeRow> membersOf(ProfilesDocument doc, int gid) {
     final rows = doc.profiles.where((p) => p.gid == gid).toList();
-    rows.sort((a, b) => a.userOrder.compareTo(b.userOrder) == 0
-        ? a.id.compareTo(b.id)
-        : a.userOrder.compareTo(b.userOrder));
+    rows.sort(
+      (a, b) => a.userOrder.compareTo(b.userOrder) == 0
+          ? a.id.compareTo(b.id)
+          : a.userOrder.compareTo(b.userOrder),
+    );
     return rows;
   }
 
@@ -1101,7 +1149,9 @@ class ConfigurationStore {
       ...current.map((p) => p.id).where((id) => !wanted.contains(id)),
     ];
     final positions = <int, int>{for (final p in current) p.id: p.userOrder};
-    final orderedSet = <int, int>{for (var i = 0; i < ordered.length; i++) ordered[i]: i};
+    final orderedSet = <int, int>{
+      for (var i = 0; i < ordered.length; i++) ordered[i]: i,
+    };
     for (var i = 0; i < doc.profiles.length; i++) {
       final p = doc.profiles[i];
       if (p.gid != gid) continue;
@@ -1164,7 +1214,9 @@ class ConfigurationStore {
     late final ConfigurationRow created;
     await _edit((doc) {
       final maxOrder = doc.groups.fold<int>(
-          0, (m, g) => g.displayOrder > m ? g.displayOrder : m);
+        0,
+        (m, g) => g.displayOrder > m ? g.displayOrder : m,
+      );
       created = ConfigurationRow(
         id: doc.nextGroupId,
         name: name,
@@ -1200,23 +1252,22 @@ class ConfigurationStore {
   Future<ConfigurationRow?> editGroup(
     int id,
     ConfigurationRow? Function(ConfigurationRow group, List<NodeRow> members)
-        edit,
-  ) =>
-      _synchronized(() async {
-        if (readOnly) {
-          throw StateError(
-            'profiles document is read-only in the UI engine; relay the edit to the owner',
-          );
-        }
-        final doc = await _documentLocked();
-        final index = doc.groups.indexWhere((g) => g.id == id);
-        if (index < 0) return null;
-        final updated = edit(doc.groups[index], membersOf(doc, id));
-        if (updated == null) return null;
-        doc.groups[index] = updated;
-        await _persist(doc);
-        return updated;
-      });
+    edit,
+  ) => _synchronized(() async {
+    if (readOnly) {
+      throw StateError(
+        'profiles document is read-only in the UI engine; relay the edit to the owner',
+      );
+    }
+    final doc = await _documentLocked();
+    final index = doc.groups.indexWhere((g) => g.id == id);
+    if (index < 0) return null;
+    final updated = edit(doc.groups[index], membersOf(doc, id));
+    if (updated == null) return null;
+    doc.groups[index] = updated;
+    await _persist(doc);
+    return updated;
+  });
 
   /// One serialized read-modify-write of a profile row.
   ///
@@ -1267,7 +1318,9 @@ class ConfigurationStore {
       ...ids.where(existing.contains),
       ...existing.where((id) => !ids.contains(id)),
     ];
-    final positions = <int, int>{for (var i = 0; i < ordered.length; i++) ordered[i]: i};
+    final positions = <int, int>{
+      for (var i = 0; i < ordered.length; i++) ordered[i]: i,
+    };
     for (var i = 0; i < doc.groups.length; i++) {
       final index = positions[doc.groups[i].id];
       if (index != null) {
@@ -1287,7 +1340,9 @@ class ConfigurationStore {
     int? nextProfileId,
     int? nextGroupId,
   }) async {
-    await _edit((doc) => _importRowsIn(doc, profiles, groups, nextProfileId, nextGroupId));
+    await _edit(
+      (doc) => _importRowsIn(doc, profiles, groups, nextProfileId, nextGroupId),
+    );
   }
 
   void _importRowsIn(
@@ -1298,7 +1353,7 @@ class ConfigurationStore {
     int? nextGroupId,
   ) {
     final pIndex = <int, int>{
-      for (var i = 0; i < doc.profiles.length; i++) doc.profiles[i].id: i
+      for (var i = 0; i < doc.profiles.length; i++) doc.profiles[i].id: i,
     };
     for (final p in profiles) {
       final i = pIndex[p.id];
@@ -1310,7 +1365,7 @@ class ConfigurationStore {
       }
     }
     final gIndex = <int, int>{
-      for (var i = 0; i < doc.groups.length; i++) doc.groups[i].id: i
+      for (var i = 0; i < doc.groups.length; i++) doc.groups[i].id: i,
     };
     for (final g in groups) {
       final i = gIndex[g.id];
@@ -1340,7 +1395,9 @@ class ConfigurationStore {
     final profileIds = <int, int>{};
     final groupIds = <int, int>{};
     await _edit(
-        (doc) => _importRowsAllocatingIn(doc, profiles, groups, profileIds, groupIds));
+      (doc) =>
+          _importRowsAllocatingIn(doc, profiles, groups, profileIds, groupIds),
+    );
     return AllocatedNodeIds(profiles: profileIds, groups: groupIds);
   }
 
@@ -1387,61 +1444,68 @@ class ConfigurationStore {
     List<int>? reorderNodeIds,
     bool reorderGroups = false,
     int? legacyXrayMigration,
-  }) =>
-      _edit((doc) {
-        if (replaceAll) {
-          // The whole document is replaced but version/name survive, and the
-          // counters normalise past the largest row — `replaceAll`'s rules. A
-          // replace is foreign data (a backup restore): the migration marker
-          // resets unless the caller carries one in.
-          if (nextProfileId != null) doc.nextProfileId = nextProfileId;
-          if (nextGroupId != null) doc.nextGroupId = nextGroupId;
-          doc.profiles
-            ..clear()
-            ..addAll(profiles);
-          doc.groups
-            ..clear()
-            ..addAll(groups);
-          doc.legacyXrayMigration = legacyXrayMigration ?? 0;
-          _syncCounters(doc);
-          return const AllocatedNodeIds();
-        }
-        if (deleteNodeIds.isNotEmpty || deleteGroupIds.isNotEmpty) {
-          _deleteIdsIn(doc, deleteNodeIds, deleteGroupIds);
-        }
-        final allocated = <int, int>{};
-        final allocatedGroups = <int, int>{};
-        if (allocateIds) {
-          _importRowsAllocatingIn(doc, profiles, groups, allocated, allocatedGroups);
-        } else if (profiles.isNotEmpty || groups.isNotEmpty) {
-          _importRowsIn(doc, profiles, groups, nextProfileId, nextGroupId);
-        }
-        _patchProfilesIn(doc, patches);
-        _addTrafficIn(doc, traffic);
-        _patchGroupsIn(doc, groupPatches);
-        if (legacyXrayMigration != null) {
-          doc.legacyXrayMigration = legacyXrayMigration;
-        }
-        if (reorderGroupId != null && reorderNodeIds != null) {
-          // A combined request may import rows with client placeholder ids
-          // (<=0) and immediately ask for their display order. `allocated`
-          // maps those placeholders to the ids assigned above; without this
-          // remap the order list would be filtered by `_setOrder` and the new
-          // rows would keep arbitrary insertion order.
-          final reorder = <int>[
-            for (final id in reorderNodeIds) allocated[id] ?? id,
-          ];
-          _setOrder(doc, reorderGroupId, reorder);
-        }
-        if (reorderGroups) {
-          _reorderGroupsIn(doc, doc.groups.map((g) => g.id).toList());
-        }
-        return AllocatedNodeIds(profiles: allocated, groups: allocatedGroups);
-      });
+  }) => _edit((doc) {
+    if (replaceAll) {
+      // The whole document is replaced but version/name survive, and the
+      // counters normalise past the largest row — `replaceAll`'s rules. A
+      // replace is foreign data (a backup restore): the migration marker
+      // resets unless the caller carries one in.
+      if (nextProfileId != null) doc.nextProfileId = nextProfileId;
+      if (nextGroupId != null) doc.nextGroupId = nextGroupId;
+      doc.profiles
+        ..clear()
+        ..addAll(profiles);
+      doc.groups
+        ..clear()
+        ..addAll(groups);
+      doc.legacyXrayMigration = legacyXrayMigration ?? 0;
+      _syncCounters(doc);
+      return const AllocatedNodeIds();
+    }
+    if (deleteNodeIds.isNotEmpty || deleteGroupIds.isNotEmpty) {
+      _deleteIdsIn(doc, deleteNodeIds, deleteGroupIds);
+    }
+    final allocated = <int, int>{};
+    final allocatedGroups = <int, int>{};
+    if (allocateIds) {
+      _importRowsAllocatingIn(
+        doc,
+        profiles,
+        groups,
+        allocated,
+        allocatedGroups,
+      );
+    } else if (profiles.isNotEmpty || groups.isNotEmpty) {
+      _importRowsIn(doc, profiles, groups, nextProfileId, nextGroupId);
+    }
+    _patchProfilesIn(doc, patches);
+    _addTrafficIn(doc, traffic);
+    _patchGroupsIn(doc, groupPatches);
+    if (legacyXrayMigration != null) {
+      doc.legacyXrayMigration = legacyXrayMigration;
+    }
+    if (reorderGroupId != null && reorderNodeIds != null) {
+      // A combined request may import rows with client placeholder ids
+      // (<=0) and immediately ask for their display order. `allocated`
+      // maps those placeholders to the ids assigned above; without this
+      // remap the order list would be filtered by `_setOrder` and the new
+      // rows would keep arbitrary insertion order.
+      final reorder = <int>[
+        for (final id in reorderNodeIds) allocated[id] ?? id,
+      ];
+      _setOrder(doc, reorderGroupId, reorder);
+    }
+    if (reorderGroups) {
+      _reorderGroupsIn(doc, doc.groups.map((g) => g.id).toList());
+    }
+    return AllocatedNodeIds(profiles: allocated, groups: allocatedGroups);
+  });
 
-  NodeRow _allocateProfile(ProfilesDocument doc, NodeRow row) => row.copyWith(id: doc.nextProfileId++);
+  NodeRow _allocateProfile(ProfilesDocument doc, NodeRow row) =>
+      row.copyWith(id: doc.nextProfileId++);
 
-  ConfigurationRow _allocateGroup(ProfilesDocument doc, ConfigurationRow row) => row.copyWith(id: doc.nextGroupId++);
+  ConfigurationRow _allocateGroup(ProfilesDocument doc, ConfigurationRow row) =>
+      row.copyWith(id: doc.nextGroupId++);
 
   void _upsertProfile(ProfilesDocument doc, NodeRow row) {
     final i = doc.profiles.indexWhere((p) => p.id == row.id);
@@ -1478,7 +1542,9 @@ class ConfigurationStore {
   }
 
   void _patchProfilesIn(
-      ProfilesDocument doc, Map<int, Map<String, dynamic>> patches) {
+    ProfilesDocument doc,
+    Map<int, Map<String, dynamic>> patches,
+  ) {
     for (var i = 0; i < doc.profiles.length; i++) {
       final patch = patches[doc.profiles[i].id];
       if (patch != null) doc.profiles[i] = doc.profiles[i].applyPatch(patch);
@@ -1491,7 +1557,9 @@ class ConfigurationStore {
   }
 
   void _patchGroupsIn(
-      ProfilesDocument doc, Map<int, Map<String, dynamic>> patches) {
+    ProfilesDocument doc,
+    Map<int, Map<String, dynamic>> patches,
+  ) {
     for (var i = 0; i < doc.groups.length; i++) {
       final patch = patches[doc.groups[i].id];
       if (patch != null) doc.groups[i] = doc.groups[i].applyPatch(patch);
@@ -1507,7 +1575,9 @@ class ConfigurationStore {
   }
 
   void _addTrafficIn(
-      ProfilesDocument doc, Map<int, ({int rx, int tx})> deltas) {
+    ProfilesDocument doc,
+    Map<int, ({int rx, int tx})> deltas,
+  ) {
     for (var i = 0; i < doc.profiles.length; i++) {
       final delta = deltas[doc.profiles[i].id];
       if (delta != null) {
@@ -1535,9 +1605,11 @@ class ConfigurationStore {
 
   static void _compact(ProfilesDocument doc, int gid) {
     final members = doc.profiles.where((p) => p.gid == gid).toList()
-      ..sort((a, b) => a.userOrder.compareTo(b.userOrder) == 0
-          ? a.id.compareTo(b.id)
-          : a.userOrder.compareTo(b.userOrder));
+      ..sort(
+        (a, b) => a.userOrder.compareTo(b.userOrder) == 0
+            ? a.id.compareTo(b.id)
+            : a.userOrder.compareTo(b.userOrder),
+      );
     for (var i = 0; i < members.length; i++) {
       if (members[i].userOrder != i) {
         final index = doc.profiles.indexOf(members[i]);

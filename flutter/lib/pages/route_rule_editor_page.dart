@@ -20,7 +20,9 @@
 import 'dart:async';
 
 import '../widgets.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 /// One rule from the wire (`routeRules`) into the editor's flat map.
@@ -74,8 +76,10 @@ Json ruleToWire(Json rule) {
     if (rule[key] == true) wire[key] = true;
   }
   for (final entry in rule.entries) {
-    if (wire.containsKey(entry.key) || ruleStringFields.contains(entry.key) ||
-        ruleListFields.contains(entry.key) || ruleBoolFields.contains(entry.key)) {
+    if (wire.containsKey(entry.key) ||
+        ruleStringFields.contains(entry.key) ||
+        ruleListFields.contains(entry.key) ||
+        ruleBoolFields.contains(entry.key)) {
       continue;
     }
     wire[entry.key] = entry.value;
@@ -85,56 +89,101 @@ Json ruleToWire(Json rule) {
 
 /// `RouteRule.STRING_FIELDS`.
 const ruleStringFields = [
-  'ip_version', 'network', 'protocol', 'reject_method', 'override_address',
-  'override_port', 'tls_fragment_fallback_delay', 'tls_spoof', 'tls_spoof_method', 'strategy',
+  'ip_version',
+  'network',
+  'protocol',
+  'reject_method',
+  'override_address',
+  'override_port',
+  'tls_fragment_fallback_delay',
+  'tls_spoof',
+  'tls_spoof_method',
+  'strategy',
 ];
 
 /// `RouteRule.LIST_FIELDS`.
 const ruleListFields = [
-  'inbound', 'domain', 'domain_suffix', 'domain_keyword', 'domain_regex', 'source_ip_cidr',
-  'ip_cidr', 'source_port', 'source_port_range', 'port', 'port_range', 'process_name',
-  'process_path', 'process_path_regex', 'package_name', 'package_name_regex', 'network_type',
-  'wifi_ssid', 'wifi_bssid', 'rule_set', 'sniffers',
+  'inbound',
+  'domain',
+  'domain_suffix',
+  'domain_keyword',
+  'domain_regex',
+  'source_ip_cidr',
+  'ip_cidr',
+  'source_port',
+  'source_port_range',
+  'port',
+  'port_range',
+  'process_name',
+  'process_path',
+  'process_path_regex',
+  'package_name',
+  'package_name_regex',
+  'network_type',
+  'wifi_ssid',
+  'wifi_bssid',
+  'rule_set',
+  'sniffers',
 ];
 
 /// `RouteRule.BOOL_FIELDS`.
 const ruleBoolFields = [
-  'source_ip_is_private', 'ip_is_private', 'tls_fragment', 'tls_record_fragment',
-  'invert', 'no_drop', 'sniff_override_dest', 'network_is_expensive',
+  'source_ip_is_private',
+  'ip_is_private',
+  'tls_fragment',
+  'tls_record_fragment',
+  'invert',
+  'no_drop',
+  'sniff_override_dest',
+  'network_is_expensive',
 ];
 
 List<String> _strings(Object? value) {
   if (value is List) {
-    return [for (final item in value) item.toString().trim()].where((item) => item.isNotEmpty).toList();
+    return [for (final item in value) item.toString().trim()]
+        .where((item) => item.isNotEmpty)
+        .toList();
   }
   final text = value?.toString().trim() ?? '';
   if (text.isEmpty) return <String>[];
   // A hand-typed value may carry one per line or a comma-separated list.
-  return text.split(RegExp(r'[\n,]')).map((item) => item.trim()).where((item) => item.isNotEmpty).toList();
+  return text
+      .split(RegExp(r'[\n,]'))
+      .map((item) => item.trim())
+      .where((item) => item.isNotEmpty)
+      .toList();
 }
 
 /// The fixed match targets (`OutboundIds`): proxy, direct, block, WARP bypass.
-const routeRuleTargets = [(-1, 'Proxy'), (-2, 'Direct'), (-3, 'Block'), (-5, 'WARP bypass')];
+const routeRuleTargets = [
+  (-1, 'Proxy'),
+  (-2, 'Direct'),
+  (-3, 'Block'),
+  (-5, 'WARP bypass'),
+];
 
 /// The rule's own page. [initial] is the editor-shaped rule (see [ruleFromWire]);
 /// the page answers the edited rule, or `null` on dismissal. Delete answers
 /// [RouteRuleEditorResult.deleted] through the same result.
 class RouteRuleEditorPage extends ConsumerStatefulWidget {
-  const RouteRuleEditorPage({super.key, required this.initial, this.isNew = false});
+  const RouteRuleEditorPage({
+    super.key,
+    required this.initial,
+    this.isNew = false,
+  });
 
   final Json initial;
   final bool isNew;
 
   @override
-  ConsumerState<RouteRuleEditorPage> createState() => _RouteRuleEditorPageState();
+  ConsumerState<RouteRuleEditorPage> createState() =>
+      _RouteRuleEditorPageState();
 }
 
 /// What the rule page answers: an edited rule, or the request to delete it.
 class RouteRuleEditorResult {
   const RouteRuleEditorResult.rule(this.rule) : deleted = false;
-  const RouteRuleEditorResult.deleted()
-      : rule = null,
-        deleted = true;
+  const RouteRuleEditorResult.deleted() : rule = null, deleted = true;
 
   final Json? rule;
   final bool deleted;
@@ -162,20 +211,43 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
 
   /// A rule that already fills an advanced field opens with the group expanded:
   /// hiding the value of a rule that carries it would read as a lost edit.
-  bool get _hasAdvancedValues => const [
-        'domain_keyword', 'domain_regex', 'ip_is_private', 'source_ip_cidr',
-        'source_ip_is_private', 'port', 'port_range', 'source_port', 'source_port_range',
-        'invert', 'override_address', 'override_port', 'tls_fragment', 'tls_record_fragment',
-        'no_drop', 'package_name_regex', 'process_name', 'process_path', 'process_path_regex',
-        'network_is_expensive', 'wifi_ssid', 'wifi_bssid', 'tls_spoof', 'sniffers',
+  bool get _hasAdvancedValues =>
+      const [
+        'domain_keyword',
+        'domain_regex',
+        'ip_is_private',
+        'source_ip_cidr',
+        'source_ip_is_private',
+        'port',
+        'port_range',
+        'source_port',
+        'source_port_range',
+        'invert',
+        'override_address',
+        'override_port',
+        'tls_fragment',
+        'tls_record_fragment',
+        'no_drop',
+        'package_name_regex',
+        'process_name',
+        'process_path',
+        'process_path_regex',
+        'network_is_expensive',
+        'wifi_ssid',
+        'wifi_bssid',
+        'tls_spoof',
+        'sniffers',
       ].any((key) {
         final value = _rule[key];
-        return value is List ? value.isNotEmpty : value != null && value != false && '$value'.isNotEmpty;
+        return value is List
+            ? value.isNotEmpty
+            : value != null && value != false && '$value'.isNotEmpty;
       });
 
   String get _action => _rule['action']?.toString() ?? 'route';
 
-  bool get _routes => _action == 'route' || _action == 'bypass' || _action == 'route-options';
+  bool get _routes =>
+      _action == 'route' || _action == 'bypass' || _action == 'route-options';
 
   void _set(String key, Object? value) {
     setState(() {
@@ -195,7 +267,10 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
     final picked = await showOptionSheet<String>(
       context: context,
       title: context.tr(title),
-      options: [for (final option in ruleEnumOptions(key, current)) (option.value, context.tr(option.label))],
+      options: [
+        for (final option in ruleEnumOptions(key, current))
+          (option.value, context.tr(option.label)),
+      ],
       selected: current,
     );
     if (picked == null || !mounted) return;
@@ -233,10 +308,18 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
     final initial = _strings(_rule[key]).join('\n');
     final text = await showAppDialog<String>(
       context,
-      child: _LinesDialog(title: context.tr(title), hint: hint, initial: initial),
+      child: _LinesDialog(
+        title: context.tr(title),
+        hint: hint,
+        initial: initial,
+      ),
     );
     if (text == null || !mounted) return;
-    final values = text.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
+    final values = text
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
     _set(key, values.isEmpty ? null : values);
   }
 
@@ -289,13 +372,15 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
           IconButtonData(
             glyph: AppGlyphs.delete,
             tooltip: context.tr('Delete'),
-            onPressed: () => Navigator.pop(context, const RouteRuleEditorResult.deleted()),
+            onPressed: () =>
+                Navigator.pop(context, const RouteRuleEditorResult.deleted()),
           ),
       ],
       body: ListView(
         // The first child is a titled section, whose header carries its own
         // top gap; sectionsTopPadding keeps that from doubling the page inset.
-        padding: boxPagePadding(context).copyWith(top: context.sectionsTopPadding),
+        padding: boxPagePadding(context)
+            .copyWith(top: context.sectionsTopPadding),
         children: [
           // Kept at a stable index so failing validation never changes the
           // identity of the sections below it (and their scroll position).
@@ -305,194 +390,277 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
               child: Text(
                 _fieldIssue!.describe(context.tr),
                 key: const Key('route-rule-field-error'),
-                style: context.listCaptionStyle.copyWith(color: context.colorScheme.error),
+                style: context.listCaptionStyle.copyWith(
+                  color: context.colorScheme.error,
+                ),
               ),
             ),
-          generateSection(title: context.tr('Rule'), items: [
-            ListItem.toggle(
-              title: Text(context.tr('Enabled')),
-              subtitle: Text(context.tr('A disabled rule stays in the list but does not match.')),
-              value: _rule['disabled'] != true,
-              onChanged: (value) => _set('disabled', value ? null : true),
-            ),
-            ListItem(
-              title: Text(context.tr('Name'), maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .45),
-                child: TooltipText(text: Text(
-                  _rule['name']?.toString() ?? '',
+          generateSection(
+            title: context.tr('Rule'),
+            items: [
+              ListItem.toggle(
+                title: Text(context.tr('Enabled')),
+                subtitle: Text(
+                  context.tr(
+                    'A disabled rule stays in the list but does not match.',
+                  ),
+                ),
+                value: _rule['disabled'] != true,
+                onChanged: (value) => _set('disabled', value ? null : true),
+              ),
+              ListItem(
+                title: Text(
+                  context.tr('Name'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: context.listValueStyle,
-                )),
-              ),
-              onTap: () async {
-                final edited = await showAppDialog<String>(
-                  context,
-                  child: InputDialog(title: context.tr('Name'), value: _rule['name']?.toString() ?? ''),
-                );
-                if (edited != null) _set('name', edited);
-              },
-            ),
-            ListItem(
-              title: Text(context.tr('Action')),
-              trailing: Text(context.tr(ruleEnumLabel('action', _action)), style: context.listValueStyle),
-              onTap: () => _pickEnum('action', 'Action'),
-            ),
-            if (_routes)
-              ListItem(
-                title: Text(context.tr('Outbound')),
-                trailing: Text(_outboundLabel(context), style: context.listValueStyle),
-                onTap: _pickOutbound,
-              ),
-            if (_action == 'reject')
-              ListItem(
-                title: Text(context.tr('Reject method')),
-                trailing: Text(context.tr(ruleEnumLabel('reject_method', _rule['reject_method']?.toString() ?? '')),
-                    style: context.listValueStyle),
-                onTap: () => _pickEnum('reject_method', 'Reject method'),
-              ),
-            if (_action == 'reject')
-              ListItem.toggle(
-                title: Text(context.tr('Keep the connection open')),
-                value: _rule['no_drop'] == true,
-                onChanged: (value) => _set('no_drop', value),
-              ),
-            if (_action == 'resolve')
-              ListItem(
-                title: Text(context.tr('Strategy')),
-                trailing: Text(context.tr(ruleEnumLabel('strategy', _rule['strategy']?.toString() ?? '')),
-                    style: context.listValueStyle),
-                onTap: () => _pickEnum('strategy', 'Strategy'),
-              ),
-            if (_action == 'sniff')
-              ListItem(
-                title: Text(context.tr('Sniffers')),
-                subtitle: Text(_strings(_rule['sniffers']).join(', ')),
-                onTap: () => _editLines('sniffers', 'Sniffers'),
-              ),
-            ListItem.toggle(
-              title: Text(context.tr('Override the destination')),
-              subtitle: Text(context.tr('Use the sniffed host instead of the dialled one.')),
-              value: _rule['sniff_override_dest'] == true,
-              onChanged: (value) => _set('sniff_override_dest', value),
-            ),
-          ]),
-          generateSection(title: context.tr('Match'), items: [
-            _linesRow('domain_suffix', 'Domain suffix'),
-            _linesRow('domain', 'Domain'),
-            _linesRow('ip_cidr', 'IP CIDR'),
-            ListItem(
-              title: Text(context.tr('Rule set')),
-              subtitle: Text(_strings(_rule['rule_set']).join(', ')),
-              onTap: _pickRuleSets,
-            ),
-            _linesRow('package_name', 'Apps'),
-            ListItem(
-              title: Text(context.tr('Network type')),
-              subtitle: Text(_strings(_rule['network_type']).join(', ')),
-              onTap: () => _pickNetworkTypes(),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          generateSection(items: [
-            ListItem(
-              leading: GlyphIcon(_advanced ? AppGlyphs.chevronUp : AppGlyphs.chevronDown),
-              title: Text(context.tr('Advanced')),
-              subtitle: Text(context.tr('Keywords, ports, protocols, TLS options and the WiFi conditions.')),
-              onTap: () => setState(() => _advanced = !_advanced),
-            ),
-          ]),
-          if (_advanced) ...[
-            generateSection(items: [
-              _linesRow('domain_keyword', 'Domain keyword'),
-              _linesRow('domain_regex', 'Domain regex'),
-              ListItem.toggle(
-                title: Text(context.tr('Private IP')),
-                value: _rule['ip_is_private'] == true,
-                onChanged: (value) => _set('ip_is_private', value),
-              ),
-              _linesRow('source_ip_cidr', 'Source IP CIDR'),
-              ListItem.toggle(
-                title: Text(context.tr('Private source IP')),
-                value: _rule['source_ip_is_private'] == true,
-                onChanged: (value) => _set('source_ip_is_private', value),
-              ),
-              _linesRow('port', 'Port'),
-              _linesRow('port_range', 'Port range'),
-              _linesRow('source_port', 'Source port'),
-              _linesRow('source_port_range', 'Source port range'),
-              ListItem(
-                title: Text(context.tr('Network')),
-                trailing: Text(context.tr(ruleEnumLabel('network', _rule['network']?.toString() ?? '')),
-                    style: context.listValueStyle),
-                onTap: () => _pickEnum('network', 'Network'),
-              ),
-              ListItem(
-                title: Text(context.tr('Protocol')),
-                trailing: Text(context.tr(ruleEnumLabel('protocol', _rule['protocol']?.toString() ?? '')),
-                    style: context.listValueStyle),
-                onTap: () => _pickEnum('protocol', 'Protocol'),
-              ),
-              ListItem(
-                title: Text(context.tr('IP version')),
-                trailing: Text(context.tr(ruleEnumLabel('ip_version', _rule['ip_version']?.toString() ?? '')),
-                    style: context.listValueStyle),
-                onTap: () => _pickEnum('ip_version', 'IP version'),
-              ),
-              _linesRow('inbound', 'Inbound'),
-              ListItem.toggle(
-                title: Text(context.tr('Invert')),
-                subtitle: Text(context.tr('Match what the conditions do NOT list.')),
-                value: _rule['invert'] == true,
-                onChanged: (value) => _set('invert', value),
-              ),
-              if (_routes) ...[
-                ListItem.input(
-                  title: Text(context.tr('Override address')),
-                  dialogTitle: context.tr('Override address'),
-                  value: _rule['override_address']?.toString() ?? '',
-                  onChanged: (value) => _set('override_address', value),
                 ),
-                ListItem.input(
-                  title: Text(context.tr('Override port')),
-                  dialogTitle: context.tr('Override port'),
-                  keyboardType: TextInputType.number,
-                  value: _rule['override_port']?.toString() ?? '',
-                  onChanged: (value) => _set('override_port', value),
-                ),
-                ListItem.toggle(
-                  title: Text(context.tr('TLS fragment')),
-                  value: _rule['tls_fragment'] == true,
-                  onChanged: (value) => _set('tls_fragment', value),
-                ),
-                if (_rule['tls_fragment'] == true)
-                  ListItem.input(
-                    title: Text(context.tr('Fragment fallback delay')),
-                    dialogTitle: context.tr('Fragment fallback delay'),
-                    hintText: 'e.g. 500ms',
-                    value: _rule['tls_fragment_fallback_delay']?.toString() ?? '',
-                    onChanged: (value) => _set('tls_fragment_fallback_delay', value),
+                trailing: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .45,
                   ),
-                ListItem.toggle(
-                  title: Text(context.tr('TLS record fragment')),
-                  value: _rule['tls_record_fragment'] == true,
-                  onChanged: (value) => _set('tls_record_fragment', value),
+                  child: TooltipText(
+                    text: Text(
+                      _rule['name']?.toString() ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: context.listValueStyle,
+                    ),
+                  ),
                 ),
-              ],
-              _linesRow('package_name_regex', 'Package name regex'),
-              _linesRow('process_name', 'Process name'),
-              _linesRow('process_path', 'Process path'),
-              _linesRow('process_path_regex', 'Process path regex'),
-              ListItem.toggle(
-                title: Text(context.tr('Metered network')),
-                value: _rule['network_is_expensive'] == true,
-                onChanged: (value) => _set('network_is_expensive', value),
+                onTap: () async {
+                  final edited = await showAppDialog<String>(
+                    context,
+                    child: InputDialog(
+                      title: context.tr('Name'),
+                      value: _rule['name']?.toString() ?? '',
+                    ),
+                  );
+                  if (edited != null) _set('name', edited);
+                },
               ),
-              _linesRow('wifi_ssid', 'WiFi network name'),
-              _linesRow('wifi_bssid', 'WiFi access point'),
-            ]),
+              ListItem(
+                title: Text(context.tr('Action')),
+                trailing: Text(
+                  context.tr(ruleEnumLabel('action', _action)),
+                  style: context.listValueStyle,
+                ),
+                onTap: () => _pickEnum('action', 'Action'),
+              ),
+              if (_routes)
+                ListItem(
+                  title: Text(context.tr('Outbound')),
+                  trailing: Text(
+                    _outboundLabel(context),
+                    style: context.listValueStyle,
+                  ),
+                  onTap: _pickOutbound,
+                ),
+              if (_action == 'reject')
+                ListItem(
+                  title: Text(context.tr('Reject method')),
+                  trailing: Text(
+                    context.tr(
+                      ruleEnumLabel(
+                        'reject_method',
+                        _rule['reject_method']?.toString() ?? '',
+                      ),
+                    ),
+                    style: context.listValueStyle,
+                  ),
+                  onTap: () => _pickEnum('reject_method', 'Reject method'),
+                ),
+              if (_action == 'reject')
+                ListItem.toggle(
+                  title: Text(context.tr('Keep the connection open')),
+                  value: _rule['no_drop'] == true,
+                  onChanged: (value) => _set('no_drop', value),
+                ),
+              if (_action == 'resolve')
+                ListItem(
+                  title: Text(context.tr('Strategy')),
+                  trailing: Text(
+                    context.tr(
+                      ruleEnumLabel(
+                        'strategy',
+                        _rule['strategy']?.toString() ?? '',
+                      ),
+                    ),
+                    style: context.listValueStyle,
+                  ),
+                  onTap: () => _pickEnum('strategy', 'Strategy'),
+                ),
+              if (_action == 'sniff')
+                ListItem(
+                  title: Text(context.tr('Sniffers')),
+                  subtitle: Text(_strings(_rule['sniffers']).join(', ')),
+                  onTap: () => _editLines('sniffers', 'Sniffers'),
+                ),
+              ListItem.toggle(
+                title: Text(context.tr('Override the destination')),
+                subtitle: Text(
+                  context.tr(
+                    'Use the sniffed host instead of the dialled one.',
+                  ),
+                ),
+                value: _rule['sniff_override_dest'] == true,
+                onChanged: (value) => _set('sniff_override_dest', value),
+              ),
+            ],
+          ),
+          generateSection(
+            title: context.tr('Match'),
+            items: [
+              _linesRow('domain_suffix', 'Domain suffix'),
+              _linesRow('domain', 'Domain'),
+              _linesRow('ip_cidr', 'IP CIDR'),
+              ListItem(
+                title: Text(context.tr('Rule set')),
+                subtitle: Text(_strings(_rule['rule_set']).join(', ')),
+                onTap: _pickRuleSets,
+              ),
+              _linesRow('package_name', 'Apps'),
+              ListItem(
+                title: Text(context.tr('Network type')),
+                subtitle: Text(_strings(_rule['network_type']).join(', ')),
+                onTap: () => _pickNetworkTypes(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          generateSection(
+            items: [
+              ListItem(
+                leading: GlyphIcon(
+                  _advanced ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
+                ),
+                title: Text(context.tr('Advanced')),
+                subtitle: Text(
+                  context.tr(
+                    'Keywords, ports, protocols, TLS options and the WiFi conditions.',
+                  ),
+                ),
+                onTap: () => setState(() => _advanced = !_advanced),
+              ),
+            ],
+          ),
+          if (_advanced) ...[
+            generateSection(
+              items: [
+                _linesRow('domain_keyword', 'Domain keyword'),
+                _linesRow('domain_regex', 'Domain regex'),
+                ListItem.toggle(
+                  title: Text(context.tr('Private IP')),
+                  value: _rule['ip_is_private'] == true,
+                  onChanged: (value) => _set('ip_is_private', value),
+                ),
+                _linesRow('source_ip_cidr', 'Source IP CIDR'),
+                ListItem.toggle(
+                  title: Text(context.tr('Private source IP')),
+                  value: _rule['source_ip_is_private'] == true,
+                  onChanged: (value) => _set('source_ip_is_private', value),
+                ),
+                _linesRow('port', 'Port'),
+                _linesRow('port_range', 'Port range'),
+                _linesRow('source_port', 'Source port'),
+                _linesRow('source_port_range', 'Source port range'),
+                ListItem(
+                  title: Text(context.tr('Network')),
+                  trailing: Text(
+                    context.tr(
+                      ruleEnumLabel(
+                        'network',
+                        _rule['network']?.toString() ?? '',
+                      ),
+                    ),
+                    style: context.listValueStyle,
+                  ),
+                  onTap: () => _pickEnum('network', 'Network'),
+                ),
+                ListItem(
+                  title: Text(context.tr('Protocol')),
+                  trailing: Text(
+                    context.tr(
+                      ruleEnumLabel(
+                        'protocol',
+                        _rule['protocol']?.toString() ?? '',
+                      ),
+                    ),
+                    style: context.listValueStyle,
+                  ),
+                  onTap: () => _pickEnum('protocol', 'Protocol'),
+                ),
+                ListItem(
+                  title: Text(context.tr('IP version')),
+                  trailing: Text(
+                    context.tr(
+                      ruleEnumLabel(
+                        'ip_version',
+                        _rule['ip_version']?.toString() ?? '',
+                      ),
+                    ),
+                    style: context.listValueStyle,
+                  ),
+                  onTap: () => _pickEnum('ip_version', 'IP version'),
+                ),
+                _linesRow('inbound', 'Inbound'),
+                ListItem.toggle(
+                  title: Text(context.tr('Invert')),
+                  subtitle: Text(
+                    context.tr('Match what the conditions do NOT list.'),
+                  ),
+                  value: _rule['invert'] == true,
+                  onChanged: (value) => _set('invert', value),
+                ),
+                if (_routes) ...[
+                  ListItem.input(
+                    title: Text(context.tr('Override address')),
+                    dialogTitle: context.tr('Override address'),
+                    value: _rule['override_address']?.toString() ?? '',
+                    onChanged: (value) => _set('override_address', value),
+                  ),
+                  ListItem.input(
+                    title: Text(context.tr('Override port')),
+                    dialogTitle: context.tr('Override port'),
+                    keyboardType: TextInputType.number,
+                    value: _rule['override_port']?.toString() ?? '',
+                    onChanged: (value) => _set('override_port', value),
+                  ),
+                  ListItem.toggle(
+                    title: Text(context.tr('TLS fragment')),
+                    value: _rule['tls_fragment'] == true,
+                    onChanged: (value) => _set('tls_fragment', value),
+                  ),
+                  if (_rule['tls_fragment'] == true)
+                    ListItem.input(
+                      title: Text(context.tr('Fragment fallback delay')),
+                      dialogTitle: context.tr('Fragment fallback delay'),
+                      hintText: 'e.g. 500ms',
+                      value:
+                          _rule['tls_fragment_fallback_delay']?.toString() ??
+                          '',
+                      onChanged: (value) =>
+                          _set('tls_fragment_fallback_delay', value),
+                    ),
+                  ListItem.toggle(
+                    title: Text(context.tr('TLS record fragment')),
+                    value: _rule['tls_record_fragment'] == true,
+                    onChanged: (value) => _set('tls_record_fragment', value),
+                  ),
+                ],
+                _linesRow('package_name_regex', 'Package name regex'),
+                _linesRow('process_name', 'Process name'),
+                _linesRow('process_path', 'Process path'),
+                _linesRow('process_path_regex', 'Process path regex'),
+                ListItem.toggle(
+                  title: Text(context.tr('Metered network')),
+                  value: _rule['network_is_expensive'] == true,
+                  onChanged: (value) => _set('network_is_expensive', value),
+                ),
+                _linesRow('wifi_ssid', 'WiFi network name'),
+                _linesRow('wifi_bssid', 'WiFi access point'),
+              ],
+            ),
           ],
         ],
       ),
@@ -500,15 +668,17 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
   }
 
   ListItem _linesRow(String key, String title) => ListItem(
-        title: Text(context.tr(title)),
-        subtitle: Text(_summaryOf(key)),
-        onTap: () => _editLines(key, title),
-      );
+    title: Text(context.tr(title)),
+    subtitle: Text(_summaryOf(key)),
+    onTap: () => _editLines(key, title),
+  );
 
   String _summaryOf(String key) {
     final values = _strings(_rule[key]);
     if (values.isEmpty) return context.tr('Not set');
-    return values.length == 1 ? values.first : '${values.first} +${values.length - 1}';
+    return values.length == 1
+        ? values.first
+        : '${values.first} +${values.length - 1}';
   }
 
   String _outboundLabel(BuildContext context) {
@@ -524,9 +694,7 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
     final picked = await showOptionSheet<String>(
       context: context,
       title: context.tr('Network type'),
-      options: [
-        for (final value in values) (value, value),
-      ],
+      options: [for (final value in values) (value, value)],
       selected: _strings(_rule['network_type']).firstOrNull,
     );
     if (picked == null || !mounted) return;
@@ -542,7 +710,11 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
 
 /// A multiline value editor: one value per line, monospace, no suggestions.
 class _LinesDialog extends StatefulWidget {
-  const _LinesDialog({required this.title, required this.hint, required this.initial});
+  const _LinesDialog({
+    required this.title,
+    required this.hint,
+    required this.initial,
+  });
 
   final String title, hint, initial;
 
@@ -561,29 +733,39 @@ class _LinesDialogState extends State<_LinesDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        hasFields: true,
-        title: widget.title,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(widget.hint, style: AppTextStyle.caption1.of(context)),
-          ),
-          TextField(
-            key: const Key('route-rule-lines-field'),
-            controller: _controller,
-            minLines: 4,
-            maxLines: 10,
-            autocorrect: false,
-            keyboardType: TextInputType.multiline,
-            style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
-            decoration: const InputDecoration(),
-          ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('Cancel'))),
-          TextButton(onPressed: () => Navigator.pop(context, _controller.text), child: Text(context.tr('Save'))),
-        ],
-      );
+    hasFields: true,
+    title: widget.title,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(widget.hint, style: AppTextStyle.caption1.of(context)),
+        ),
+        TextField(
+          key: const Key('route-rule-lines-field'),
+          controller: _controller,
+          minLines: 4,
+          maxLines: 10,
+          autocorrect: false,
+          keyboardType: TextInputType.multiline,
+          style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
+          decoration: const InputDecoration(),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(context.tr('Cancel')),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _controller.text),
+        child: Text(context.tr('Save')),
+      ),
+    ],
+  );
 }
 
 /// The rule-set catalog picker: search the installed rule-set catalog (now a
@@ -640,7 +822,10 @@ class _RuleSetPickerPageState extends ConsumerState<_RuleSetPickerPage> {
   }
 
   Future<void> _load({required bool reset}) async {
-    if (!reset && (_loading || _loadingMore || !_hasMore || _moreError != null)) return;
+    if (!reset &&
+        (_loading || _loadingMore || !_hasMore || _moreError != null)) {
+      return;
+    }
     final generation = reset ? ++_generation : _generation;
     setState(() {
       if (reset) {
@@ -653,11 +838,15 @@ class _RuleSetPickerPageState extends ConsumerState<_RuleSetPickerPage> {
       }
     });
     try {
-      final answer = json(await ref.read(boxControllerProvider).routeRuleSets(
-        _query,
-        _pageSize,
-        offset: reset ? 0 : _entries.length,
-      ));
+      final answer = json(
+        await ref
+            .read(boxControllerProvider)
+            .routeRuleSets(
+              _query,
+              _pageSize,
+              offset: reset ? 0 : _entries.length,
+            ),
+      );
       if (!mounted || generation != _generation) return;
       final page = rows(answer['entries']);
       setState(() {
@@ -726,57 +915,69 @@ class _RuleSetPickerPageState extends ConsumerState<_RuleSetPickerPage> {
       body: _loading
           ? const Center(child: ActivityIndicator.page())
           : _error != null
-              ? ErrorState(_error!, retry: () => _load(reset: true))
-              : NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (notification.metrics.extentAfter < 400) {
-                      unawaited(_load(reset: false));
-                    }
-                    return false;
-                  },
-                  child: CustomScrollView(
-                    controller: _scroll,
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                            16, context.contentTopPadding, 16, 24 + context.bottomInset),
-                        sliver: SliverMainAxisGroup(slivers: [
-                          if (selected.isNotEmpty) ...[
-                            SliverToBoxAdapter(child: ListHeader(title: context.tr('Selected'))),
-                            SliverPrismList(
-                              itemCount: selected.length,
-                              itemBuilder: (context, index) => _row(
-                                context,
-                                name: selected[index],
-                                url: _knownUrls[selected[index]],
-                                index: index,
-                                count: selected.length,
-                                checked: true,
-                              ),
-                            ),
-                            const SliverToBoxAdapter(child: ListSectionGap()),
-                          ],
-                          SliverToBoxAdapter(child: ListHeader(title: context.tr('All rule sets'))),
-                          SliverPrismList(
-                            itemCount: results.length + 1,
-                            itemBuilder: (context, index) {
-                              if (index == results.length) return _footer(context);
-                              final entry = results[index];
-                              return _row(
-                                context,
-                                name: entry['name']?.toString() ?? '',
-                                url: entry['url']?.toString(),
-                                index: index,
-                                count: results.length,
-                                checked: false,
-                              );
-                            },
+          ? ErrorState(_error!, retry: () => _load(reset: true))
+          : NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.extentAfter < 400) {
+                  unawaited(_load(reset: false));
+                }
+                return false;
+              },
+              child: CustomScrollView(
+                controller: _scroll,
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      context.contentTopPadding,
+                      16,
+                      24 + context.bottomInset,
+                    ),
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        if (selected.isNotEmpty) ...[
+                          SliverToBoxAdapter(
+                            child: ListHeader(title: context.tr('Selected')),
                           ),
-                        ]),
-                      ),
-                    ],
+                          SliverPrismList(
+                            itemCount: selected.length,
+                            itemBuilder: (context, index) => _row(
+                              context,
+                              name: selected[index],
+                              url: _knownUrls[selected[index]],
+                              index: index,
+                              count: selected.length,
+                              checked: true,
+                            ),
+                          ),
+                          const SliverToBoxAdapter(child: ListSectionGap()),
+                        ],
+                        SliverToBoxAdapter(
+                          child: ListHeader(title: context.tr('All rule sets')),
+                        ),
+                        SliverPrismList(
+                          itemCount: results.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == results.length) {
+                              return _footer(context);
+                            }
+                            final entry = results[index];
+                            return _row(
+                              context,
+                              name: entry['name']?.toString() ?? '',
+                              url: entry['url']?.toString(),
+                              index: index,
+                              count: results.length,
+                              checked: false,
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ),
     );
   }
 

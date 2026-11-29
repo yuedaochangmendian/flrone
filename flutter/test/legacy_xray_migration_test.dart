@@ -375,7 +375,9 @@ void main() {
     await store.applyCombined(
       replaceAll: true,
       profiles: <NodeRow>[
-        NodeRow.fromJson(_row(10, 'xrayvless', _legacyVlessJson, name: 'again')),
+        NodeRow.fromJson(
+          _row(10, 'xrayvless', _legacyVlessJson, name: 'again'),
+        ),
       ],
       groups: const <ConfigurationRow>[],
     );

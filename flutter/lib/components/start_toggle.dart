@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_new_shapes/material_new_shapes.dart';
+
 import '../widgets.dart';
 import 'shape_badge.dart';
 
@@ -116,7 +117,8 @@ double _morphTurn(double progress) => progress * 2 * math.pi / 9;
 /// curve, and the state layer tweening its ink alpha (the fill is blended per
 /// frame). Same motion language, byte for byte.
 class StartToggle extends StatefulWidget {
-  const StartToggle({super.key,
+  const StartToggle({
+    super.key,
     required this.size,
     required this.enabled,
     required this.running,
@@ -343,7 +345,9 @@ class _MorphPainter extends CustomPainter {
       // uses the pre-baked sprite, so no rotated blur pass runs mid-turn in
       // either direction.
       final atRest = progress <= 0.001;
-      final sprite = (color == null || atRest) ? null : _ShadowSprites.of(progress);
+      final sprite = (color == null || atRest)
+          ? null
+          : _ShadowSprites.of(progress);
       if (sprite == null) {
         // Glass mode shades outside the shape (an even-odd clip punches the
         // shape out of the shadow — geometry the sprite does not carry), and
@@ -390,7 +394,8 @@ class _MorphPainter extends CustomPainter {
               1 + _ShadowSprites._margin,
               1 + _ShadowSprites._margin,
             ),
-            Paint()..colorFilter = ui.ColorFilter.mode(shadow, ui.BlendMode.srcIn),
+            Paint()
+              ..colorFilter = ui.ColorFilter.mode(shadow, ui.BlendMode.srcIn),
           );
       }
       canvas.restore();

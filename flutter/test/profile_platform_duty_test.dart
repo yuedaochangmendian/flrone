@@ -37,12 +37,15 @@ void main() {
 
   setUp(() {
     calls = <MethodCall>[];
-    reply = (call) async => <String, dynamic>{'source': 'channel', 'op': dutyOp(call)};
+    reply = (call) async => <String, dynamic>{
+      'source': 'channel',
+      'op': dutyOp(call),
+    };
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      calls.add(call);
-      return reply(call);
-    });
+          calls.add(call);
+          return reply(call);
+        });
   });
 
   tearDown(() {
@@ -51,7 +54,9 @@ void main() {
   });
 
   /// A box with a kernel attached; [handler] answers (or throws for) each action.
-  BoxController withKernel(Object? Function(ActionMethod method, Object? data) handler) {
+  BoxController withKernel(
+    Object? Function(ActionMethod method, Object? data) handler,
+  ) {
     final box = BoxController(channel: channel);
     box.debugAttach(FakeRouteKernel(handler), NoopKernelWorker());
     addTearDown(box.dispose);
@@ -78,13 +83,19 @@ void main() {
     final box = BoxController(channel: channel);
     addTearDown(box.dispose);
 
-    const content = '{"type":"socks","server":"h","server_port":1080,"future":1}';
+    const content =
+        '{"type":"socks","server":"h","server_port":1080,"future":1}';
     await box.nodeUpdate(70, 'n', content);
     await box.nodeUpdate(70, 'n', content, stripUnsupported: true);
     await box.nodeConfig(70);
     await box.nodeConfig(70, stripUnsupported: true);
 
-    expect(calls.map(dutyOp), ['nodeUpdate', 'nodeUpdate', 'nodeConfig', 'nodeConfig']);
+    expect(calls.map(dutyOp), [
+      'nodeUpdate',
+      'nodeUpdate',
+      'nodeConfig',
+      'nodeConfig',
+    ]);
     expect(calls.map(dutyPayload), [
       // The default save is strict: no strip key at all.
       {'id': 70, 'name': 'n', 'content': content},
@@ -94,37 +105,47 @@ void main() {
     ]);
   });
 
-  test('an attached kernel is never consulted: the read path stays single', () async {
-    var actions = 0;
-    final box = withKernel((method, data) {
-      actions++;
-      return <String, dynamic>{'source': 'kernel'};
-    });
+  test(
+    'an attached kernel is never consulted: the read path stays single',
+    () async {
+      var actions = 0;
+      final box = withKernel((method, data) {
+        actions++;
+        return <String, dynamic>{'source': 'kernel'};
+      });
 
-    final config = json(await box.nodeConfig(70));
+      final config = json(await box.nodeConfig(70));
 
-    expect(config['source'], 'channel');
-    expect(actions, 0,
-        reason: 'the Go profile actions were deleted with the Room authority');
-    expect(dutyOp(calls.single), 'nodeConfig');
-  });
+      expect(config['source'], 'channel');
+      expect(
+        actions,
+        0,
+        reason: 'the Go profile actions were deleted with the Room authority',
+      );
+      expect(dutyOp(calls.single), 'nodeConfig');
+    },
+  );
 
-  test('a channel failure is surfaced, not swallowed into an empty answer', () async {
-    reply = (call) async =>
-        throw PlatformException(code: 'no_profile', message: 'no proxy with id 70');
-    final box = BoxController(channel: channel);
-    addTearDown(box.dispose);
+  test(
+    'a channel failure is surfaced, not swallowed into an empty answer',
+    () async {
+      reply = (call) async => throw PlatformException(
+        code: 'no_profile',
+        message: 'no proxy with id 70',
+      );
+      final box = BoxController(channel: channel);
+      addTearDown(box.dispose);
 
-    await expectLater(
-      box.nodeConfig(70),
-      throwsA(isA<PlatformException>()),
-    );
-    expect(calls.map(dutyOp), ['nodeConfig']);
-  });
+      await expectLater(box.nodeConfig(70), throwsA(isA<PlatformException>()));
+      expect(calls.map(dutyOp), ['nodeConfig']);
+    },
+  );
 
   test('writes take one path and surface their failure', () async {
-    reply = (call) async =>
-        throw PlatformException(code: 'write_failed', message: 'the row is locked');
+    reply = (call) async => throw PlatformException(
+      code: 'write_failed',
+      message: 'the row is locked',
+    );
     final box = BoxController(channel: channel);
     addTearDown(box.dispose);
 
@@ -146,21 +167,24 @@ void main() {
   group('profileStats', () {
     test('reads the Dart document and caches the reply', () async {
       final harness = _documentBox();
-      await harness.store.replaceAll(ProfilesDocument(profiles: [
-        NodeRow(id: 1, type: 'vmess', gid: 7),
-      ]));
+      await harness.store.replaceAll(
+        ProfilesDocument(profiles: [NodeRow(id: 1, type: 'vmess', gid: 7)]),
+      );
 
       final first = harness.box.profileStats(7);
       final second = harness.box.profileStats(7);
-      expect(identical(first, second), isTrue,
-          reason: 'the controller answers a repeat read from its single flight');
-      expect(await first, {
-        'groups': 1,
-        'outbounds': 1,
-        'rules': 0,
-      });
+      expect(
+        identical(first, second),
+        isTrue,
+        reason: 'the controller answers a repeat read from its single flight',
+      );
+      expect(await first, {'groups': 1, 'outbounds': 1, 'rules': 0});
       await second;
-      expect(calls, isEmpty, reason: 'stats no longer crosses profiles.platform');
+      expect(
+        calls,
+        isEmpty,
+        reason: 'stats no longer crosses profiles.platform',
+      );
     });
 
     test('a failure is evicted so the next read retries', () async {
@@ -177,68 +201,107 @@ void main() {
         'outbounds': 0,
         'rules': 0,
       });
-      expect(harness.fs.existsCalls, 2,
-          reason: 'a buried failure would answer every retry with the same stale error');
+      expect(
+        harness.fs.existsCalls,
+        2,
+        reason: 'a buried failure would answer every retry with the same stale error',
+      );
     });
   });
 
   test('clearTestResults is a Dart write plus the narrow sort duty', () async {
     final harness = _documentBox(port: channel);
-    await harness.store.replaceAll(ProfilesDocument(
-      groups: const [ConfigurationRow(id: 1)],
-      profiles: [
-        NodeRow(id: 1, type: 'vmess', gid: 1, latency: 120, latencyAt: 9),
-      ],
-    ));
+    await harness.store.replaceAll(
+      ProfilesDocument(
+        groups: const [ConfigurationRow(id: 1)],
+        profiles: [
+          NodeRow(id: 1, type: 'vmess', gid: 1, latency: 120, latencyAt: 9),
+        ],
+      ),
+    );
 
     expect(await harness.box.configurationClearTestResults(1), isTrue);
 
     final cleared = (await harness.store.profile(1))!;
     expect(cleared.latency, 0);
     expect(cleared.latencyAt, 0);
-    expect(calls.map((call) => call.method == 'profiles.platform' ? dutyOp(call) : call.method),
-        ['data.refresh', 'sort.reposition']);
+    expect(
+      calls.map(
+        (call) =>
+            call.method == 'profiles.platform' ? dutyOp(call) : call.method,
+      ),
+      ['data.refresh', 'sort.reposition'],
+    );
     expect(dutyPayload(calls.last), {'id': 1});
   });
 
-  test('the configuration write is a Dart edit plus the narrow intent bump', () async {
-    final harness = _documentBox(port: channel);
-    await harness.store.replaceAll(ProfilesDocument(
-      groups: const [ConfigurationRow(id: 1, name: 'Sub')],
-      profiles: [NodeRow(id: 1, type: 'vmess', name: 'node-a', gid: 1)],
-    ));
+  test(
+    'the configuration write is a Dart edit plus the narrow intent bump',
+    () async {
+      final harness = _documentBox(port: channel);
+      await harness.store.replaceAll(
+        ProfilesDocument(
+          groups: const [ConfigurationRow(id: 1, name: 'Sub')],
+          profiles: [NodeRow(id: 1, type: 'vmess', name: 'node-a', gid: 1)],
+        ),
+      );
 
-    final answer = await harness.box.configurationWrite(1, '{"name":"Renamed"}', '0');
+      final answer = await harness.box.configurationWrite(
+        1,
+        '{"name":"Renamed"}',
+        '0',
+      );
 
-    expect((await harness.store.group(1))!.name, 'Renamed',
-        reason: 'the document write is local');
-    expect(answer['revision'], '0');
-    expect(_methods(calls), ['revision.edit', 'data.refresh'],
-        reason: 'the newest-intent bump precedes the edit, then the catalog push');
-    expect(dutyPayload(calls.first), {'id': 1});
-  });
+      expect(
+        (await harness.store.group(1))!.name,
+        'Renamed',
+        reason: 'the document write is local',
+      );
+      expect(answer['revision'], '0');
+      expect(
+        _methods(calls),
+        ['revision.edit', 'data.refresh'],
+        reason:
+            'the newest-intent bump precedes the edit, then the catalog push',
+      );
+      expect(dutyPayload(calls.first), {'id': 1});
+    },
+  );
 
-  test('a URL edit re-plans the subscription poller through the narrow duty', () async {
-    final harness = _documentBox(port: channel);
-    await harness.store.replaceAll(ProfilesDocument(
-      groups: const [ConfigurationRow(id: 1, name: 'Sub')],
-    ));
+  test(
+    'a URL edit re-plans the subscription poller through the narrow duty',
+    () async {
+      final harness = _documentBox(port: channel);
+      await harness.store.replaceAll(
+        ProfilesDocument(groups: const [ConfigurationRow(id: 1, name: 'Sub')]),
+      );
 
-    await harness.box.configurationWrite(1, '{"url":"https://example.test/sub"}', '0');
+      await harness.box.configurationWrite(
+        1,
+        '{"url":"https://example.test/sub"}',
+        '0',
+      );
 
-    // The host's poller reads its cached catalog, so the document push has to
-    // land before the re-plan: refresh, then schedule.
-    expect(_methods(calls),
-        ['revision.edit', 'data.refresh', 'subscription.schedule']);
-    expect(dutyPayload(calls.last), isEmpty,
-        reason: 'the re-plan takes no arguments — it reads the document');
-  });
+      // The host's poller reads its cached catalog, so the document push has to
+      // land before the re-plan: refresh, then schedule.
+      expect(_methods(calls), [
+        'revision.edit',
+        'data.refresh',
+        'subscription.schedule',
+      ]);
+      expect(
+        dutyPayload(calls.last),
+        isEmpty,
+        reason: 'the re-plan takes no arguments — it reads the document',
+      );
+    },
+  );
 
   test('a failed catalog push does not fail the committed write', () async {
     final harness = _documentBox(port: channel);
-    await harness.store.replaceAll(ProfilesDocument(
-      groups: const [ConfigurationRow(id: 1, name: 'Sub')],
-    ));
+    await harness.store.replaceAll(
+      ProfilesDocument(groups: const [ConfigurationRow(id: 1, name: 'Sub')]),
+    );
     reply = (call) async {
       if (call.method == 'data.refresh') {
         throw PlatformException(code: 'refresh-failed');
@@ -246,21 +309,31 @@ void main() {
       return <String, dynamic>{'source': 'channel', 'op': dutyOp(call)};
     };
 
-    final answer = await harness.box.configurationWrite(1, '{"name":"Renamed"}', '0');
+    final answer = await harness.box.configurationWrite(
+      1,
+      '{"name":"Renamed"}',
+      '0',
+    );
 
     expect(answer['revision'], '0');
-    expect((await harness.store.group(1))!.name, 'Renamed',
-        reason: 'the edit is durable even when the host cannot reload the catalog');
+    expect(
+      (await harness.store.group(1))!.name,
+      'Renamed',
+      reason:
+          'the edit is durable even when the host cannot reload the catalog',
+    );
   });
 
   // S7: the auto-selector editor's document ops are the Dart profiles document,
   // not profiles.platform duties. Only the runtime pin notice crosses.
   test('the auto-selector seed reads the Dart document', () async {
     final harness = _documentBox(port: channel);
-    await harness.store.replaceAll(ProfilesDocument(
-      groups: const [ConfigurationRow(id: 1, name: 'Source')],
-      profiles: [_autoRow(9, gid: 1, name: 'Auto')],
-    ));
+    await harness.store.replaceAll(
+      ProfilesDocument(
+        groups: const [ConfigurationRow(id: 1, name: 'Source')],
+        profiles: [_autoRow(9, gid: 1, name: 'Auto')],
+      ),
+    );
 
     final info = json(await harness.box.autoSelectorInfo(9));
 
@@ -269,23 +342,30 @@ void main() {
     expect(info['groups'], <Map<String, Object?>>[
       {'id': 1, 'name': 'Source'},
     ]);
-    expect(calls.map(dutyOp).whereType<String>(), isEmpty,
-        reason: 'the seed never crosses profiles.platform');
+    expect(
+      calls.map(dutyOp).whereType<String>(),
+      isEmpty,
+      reason: 'the seed never crosses profiles.platform',
+    );
   });
 
   test('the auto-selector writes relay to the owner, and the pin notifies the runtime', () async {
     final harness = _documentBox(port: channel);
-    await harness.store.replaceAll(ProfilesDocument(
-      groups: const [ConfigurationRow(id: 1, name: 'G')],
-      profiles: [_autoRow(9, gid: 1, name: 'Auto')],
-    ));
+    await harness.store.replaceAll(
+      ProfilesDocument(
+        groups: const [ConfigurationRow(id: 1, name: 'G')],
+        profiles: [_autoRow(9, gid: 1, name: 'Auto')],
+      ),
+    );
     final info = json(await harness.box.autoSelectorInfo(9));
     calls.clear();
 
-    final saved = json(await harness.box.autoSelectorSave(9, <String, dynamic>{
-      ...info,
-      'name': 'Renamed',
-    }));
+    final saved = json(
+      await harness.box.autoSelectorSave(9, <String, dynamic>{
+        ...info,
+        'name': 'Renamed',
+      }),
+    );
     expect(saved['name'], 'Renamed');
     expect((await harness.store.profile(9))!.name, 'Renamed');
     expect(_methods(calls), ['data.refresh']);
@@ -304,9 +384,9 @@ void main() {
     final created = json(await harness.box.autoSelectorCreate(0, name: 'New'));
     expect(created['name'], 'New');
     expect(_methods(calls), ['data.refresh']);
-    final selectors = (await harness.store.document)
-        .profiles
-        .where((profile) => profile.type == autoSelectorType);
+    final selectors = (await harness.store.document).profiles.where(
+      (profile) => profile.type == autoSelectorType,
+    );
     expect(selectors, hasLength(2));
   });
 }
@@ -327,7 +407,9 @@ NodeRow _autoRow(int id, {int gid = 1, String name = 'Auto'}) {
 /// The channel traffic as method/op names, without `data.path` (the default
 /// group name lookup that any document manifest read makes).
 List<String?> _methods(List<MethodCall> calls) => calls
-    .map((call) => call.method == 'profiles.platform' ? dutyOp(call) : call.method)
+    .map(
+      (call) => call.method == 'profiles.platform' ? dutyOp(call) : call.method,
+    )
     .where((method) => method != 'data.path')
     .toList();
 
@@ -370,17 +452,12 @@ class _ToggleFs extends MemoryConfigurationStoreFs {
         await box.call('data.refresh');
       } catch (_) {}
     },
-    repositionTestResults: (groupId) async => box.configurationPlatform(
-      'sort.reposition',
-      {'id': groupId},
-    ),
-    beginGroupEdit: (groupId) async => box.configurationPlatform(
-      'revision.edit',
-      {'id': groupId},
-    ),
-    rescheduleSubscriptions: () async => box.configurationPlatform(
-      'subscription.schedule',
-    ),
+    repositionTestResults: (groupId) async =>
+        box.configurationPlatform('sort.reposition', {'id': groupId}),
+    beginGroupEdit: (groupId) async =>
+        box.configurationPlatform('revision.edit', {'id': groupId}),
+    rescheduleSubscriptions: () async =>
+        box.configurationPlatform('subscription.schedule'),
     readDefaultGroupName: () async => 'Default',
   );
   Future<dynamic> relay(String method, Map<String, dynamic> args) async {
@@ -395,14 +472,15 @@ class _ToggleFs extends MemoryConfigurationStoreFs {
         await owner.clearTestResults((args['id'] as num?)?.toInt() ?? 0);
         return true;
       case 'nodeReorder':
-        await owner.reorderNodes(
-          (args['groupId'] as num?)?.toInt() ?? 0,
-          [for (final id in (args['ids'] as List? ?? const [])) (id as num).toInt()],
-        );
+        await owner.reorderNodes((args['groupId'] as num?)?.toInt() ?? 0, [
+          for (final id in (args['ids'] as List? ?? const []))
+            (id as num).toInt(),
+        ]);
         return true;
       case 'configurationReorder':
         await owner.reorderGroups([
-          for (final id in (args['ids'] as List? ?? const [])) (id as num).toInt()
+          for (final id in (args['ids'] as List? ?? const []))
+            (id as num).toInt(),
         ]);
         return true;
       case 'configurationNodeList':

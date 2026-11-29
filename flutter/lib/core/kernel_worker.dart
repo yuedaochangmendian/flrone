@@ -126,7 +126,10 @@ class _LocalKernelWorker implements KernelWorker {
       // A failing FFI read is a warning, not a lost core: the next beat retries.
       // The event type keeps the worker's error channel alive for any listener;
       // the driver only reacts to 'lost'.
-      _events.add(<String, dynamic>{'type': 'error', 'error': error.toString()});
+      _events.add(<String, dynamic>{
+        'type': 'error',
+        'error': error.toString(),
+      });
     }
   }
 

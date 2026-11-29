@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import '../widgets.dart';
 import '../components/form.dart';
 import '../data/configuration_document_status.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 
 const defaultBackupFileName = 'Flrone-backup.json';
@@ -61,18 +63,30 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     // Backup widget tests inject backupCreateFn but have no document seam and
     // no real data.path/document; loading there would only produce a synthetic
     // "corrupt" status. Production uses the real store (no seam, no creator).
-    if (box.configurationDocumentStatusFn == null && box.backupCreateFn != null) return;
+    if (box.configurationDocumentStatusFn == null &&
+        box.backupCreateFn != null) {
+      return;
+    }
     try {
       final status = await box.profileDocumentStatus();
       if (mounted) setState(() => _docStatus = status);
     } catch (error) {
-      if (mounted) setState(() => _docStatus = ConfigurationDocumentCorrupt(BoxController.describe(error)));
+      if (mounted) {
+        setState(
+          () => _docStatus = ConfigurationDocumentCorrupt(
+            BoxController.describe(error),
+          ),
+        );
+      }
     }
     // The host view is a second, independent read: a status failure must not
     // hide it, and it is what explains a healthy document with an empty
     // catalog. Widget tests that fake the status are skipped unless they also
     // inject the host seam, so no test observes a synthetic empty view.
-    if (box.profileDocumentKotlinViewFn == null && box.configurationDocumentStatusFn != null) return;
+    if (box.profileDocumentKotlinViewFn == null &&
+        box.configurationDocumentStatusFn != null) {
+      return;
+    }
     try {
       final view = await box.profileDocumentKotlinView();
       if (mounted) {
@@ -99,11 +113,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final view = _hostView ?? const <String, dynamic>{};
     final hostError = view['error']?.toString() ?? '';
     if (hostError.isNotEmpty) {
-      return context.tr('unavailable: {message}').replaceAll('{message}', hostError);
+      return context
+          .tr('unavailable: {message}')
+          .replaceAll('{message}', hostError);
     }
     final groups = view['groups'];
     final profiles = view['profiles'];
-    final text = context.tr('{count} configurations / {nodes} nodes')
+    final text = context
+        .tr('{count} configurations / {nodes} nodes')
         .replaceAll('{count}', groups == null ? '-' : '$groups')
         .replaceAll('{nodes}', profiles == null ? '-' : '$profiles');
     // An empty directory and a missing file are distinct failure modes the
@@ -128,11 +145,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           .replaceAll('{message}', status.message);
     }
     final ok = status as ConfigurationDocumentOk;
-    final text = context.tr('{count} configurations / {nodes} nodes')
+    final text = context
+        .tr('{count} configurations / {nodes} nodes')
         .replaceAll('{count}', '${ok.groups}')
         .replaceAll('{nodes}', '${ok.profiles}');
     final bytes = ok.bytes;
-    return bytes == null ? text : '$text (${context.tr('{size} bytes').replaceAll('{size}', '$bytes')})';
+    return bytes == null
+        ? text
+        : '$text (${context.tr('{size} bytes').replaceAll('{size}', '$bytes')})';
   }
 
   Future<void> _loadAccount() async {
@@ -178,7 +198,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       _connectionError = null;
     });
     try {
-      final connected = await ref.read(boxControllerProvider).webdavCheck() == true;
+      final connected =
+          await ref.read(boxControllerProvider).webdavCheck() == true;
       if (mounted && generation == _generation) {
         setState(() => _connected = connected);
       }
@@ -230,20 +251,21 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     if (mounted) setState(() => _loading = value);
   }
 
-  Future<void> _success(String title, String message) =>
-      showAppDialog<void>(
-        context,
-        child: Builder(builder: (dialogContext) => AlertDialog(
-          title: dialogContext.tr(title),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(dialogContext.tr('Close')),
-            ),
-          ],
-          child: Text(dialogContext.tr(message)),
-        )),
-      );
+  Future<void> _success(String title, String message) => showAppDialog<void>(
+    context,
+    child: Builder(
+      builder: (dialogContext) => AlertDialog(
+        title: dialogContext.tr(title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(dialogContext.tr('Close')),
+          ),
+        ],
+        child: Text(dialogContext.tr(message)),
+      ),
+    ),
+  );
 
   Future<void> _backup(bool remote) async {
     if (_locked) return;
@@ -545,16 +567,18 @@ Future<void> restorePayload(
   if (count == 0 && scope != 'all') {
     await showAppDialog<void>(
       context,
-      child: Builder(builder: (dialogContext) => AlertDialog(
-        title: dialogContext.tr('Restore'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(dialogContext.tr('Close')),
-          ),
-        ],
-        child: Text(dialogContext.tr('This backup holds no profiles')),
-      )),
+      child: Builder(
+        builder: (dialogContext) => AlertDialog(
+          title: dialogContext.tr('Restore'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(dialogContext.tr('Close')),
+            ),
+          ],
+          child: Text(dialogContext.tr('This backup holds no profiles')),
+        ),
+      ),
     );
     return;
   }
@@ -562,11 +586,7 @@ Future<void> restorePayload(
       box.preferences['restoreStrategy'] as String? ?? 'Compatible';
   final approved = await showAppDialog<bool>(
     context,
-    child: _RestoreConfirm(
-      count: count,
-      scope: scope,
-      strategy: strategy,
-    ),
+    child: _RestoreConfirm(count: count, scope: scope, strategy: strategy),
   );
   if (approved != true || !context.mounted) return;
   onLoading?.call(true);
@@ -580,22 +600,28 @@ Future<void> restorePayload(
   if (!context.mounted) return;
   await showAppDialog<void>(
     context,
-    child: Builder(builder: (dialogContext) => AlertDialog(
-      title: dialogContext.tr('Restore'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: Text(dialogContext.tr('Close')),
-        ),
-      ],
-      child: Text(dialogContext.tr('Restore complete')),
-    )),
+    child: Builder(
+      builder: (dialogContext) => AlertDialog(
+        title: dialogContext.tr('Restore'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(dialogContext.tr('Close')),
+          ),
+        ],
+        child: Text(dialogContext.tr('Restore complete')),
+      ),
+    ),
   );
 }
 
 /// A .thrbackup opened from outside: the host read it before it got here, so only the scope is left
 /// to ask. A refusal asks nothing further and restores nothing.
-Future<void> restoreBackupFile(BuildContext context, Json payload, {required BoxController box}) async {
+Future<void> restoreBackupFile(
+  BuildContext context,
+  Json payload, {
+  required BoxController box,
+}) async {
   final scope = await askRestoreScope(context);
   if (scope == null || !context.mounted) return;
   await restorePayload(context, payload, box: box, scope: scope);
@@ -654,9 +680,7 @@ class _RestoreConfirm extends StatelessWidget {
           ),
         Text(
           context.tr(
-            strategy == 'Override'
-                ? 'Route tables will also be replaced.'
-                : 'Route tables are kept. Choose Override to also replace them.',
+            strategy == 'Override' ? 'Route tables will also be replaced.' : 'Route tables are kept. Choose Override to also replace them.',
           ),
         ),
       ],
@@ -677,14 +701,15 @@ String? backupFileIssue(String? value) =>
 /// What the restore is about to replace, in Prism's single-choice sheet. The
 /// option identifiers and labels are the ones the restore flow and its callers
 /// already use; a cancelled or dismissed sheet answers null, as before.
-Future<String?> askRestoreScope(BuildContext context) => showOptionSheet<String>(
-  context: context,
-  title: context.tr('Restore'),
-  options: [
-    ('profiles', context.tr('Restore profiles only')),
-    ('all', context.tr('Restore all data')),
-  ],
-);
+Future<String?> askRestoreScope(BuildContext context) =>
+    showOptionSheet<String>(
+      context: context,
+      title: context.tr('Restore'),
+      options: [
+        ('profiles', context.tr('Restore profiles only')),
+        ('all', context.tr('Restore all data')),
+      ],
+    );
 
 class WebDAVForm extends ConsumerStatefulWidget {
   const WebDAVForm({super.key, this.initial});
@@ -801,12 +826,17 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
       dirty: _dirty,
       busy: _saving,
       child: BoxPage(
-      title: 'WebDAV configuration',
-      confirmationAction: IconButtonData(glyph: AppGlyphs.check, tooltip: context.tr('Save'), isLoading: _saving, onPressed: _saving ? null : _save),
-      error: _error ?? (issue == null ? null : context.tr(issue)),
-      loading: _saving,
-      absorbing: _saving,
-      children: [
+        title: 'WebDAV configuration',
+        confirmationAction: IconButtonData(
+          glyph: AppGlyphs.check,
+          tooltip: context.tr('Save'),
+          isLoading: _saving,
+          onPressed: _saving ? null : _save,
+        ),
+        error: _error ?? (issue == null ? null : context.tr(issue)),
+        loading: _saving,
+        absorbing: _saving,
+        children: [
           generateSection(
             footer: context.tr(
               'Enter the WebDAV directory URL. Backups are stored in a folder on that server.',
@@ -861,7 +891,7 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
               ],
             ),
         ],
-    ),
+      ),
     );
   }
 }

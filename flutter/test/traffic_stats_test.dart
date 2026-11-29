@@ -7,6 +7,7 @@ import 'package:flrone/services/traffic_stats.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/errors.dart';
 
 Json _delta({
@@ -18,14 +19,14 @@ Json _delta({
   Map<String, List<int>> nodes = const {},
   Map<String, List<int>> rules = const {},
 }) => {
-      'proxyUp': proxyUp,
-      'proxyDown': proxyDown,
-      'directUp': directUp,
-      'directDown': directDown,
-      if (hosts.isNotEmpty) 'hosts': hosts,
-      if (nodes.isNotEmpty) 'nodes': nodes,
-      if (rules.isNotEmpty) 'rules': rules,
-    };
+  'proxyUp': proxyUp,
+  'proxyDown': proxyDown,
+  'directUp': directUp,
+  'directDown': directDown,
+  if (hosts.isNotEmpty) 'hosts': hosts,
+  if (nodes.isNotEmpty) 'nodes': nodes,
+  if (rules.isNotEmpty) 'rules': rules,
+};
 
 void main() {
   group('TrafficLedger', () {
@@ -46,13 +47,24 @@ void main() {
       var now = DateTime(2026, 11, 23, 10);
       final ledger = TrafficLedger(clock: () => now);
       ledger.record(1000, 2000);
-      ledger.mergeAttribution(_delta(
-        proxyUp: 800, proxyDown: 1600,
-        directUp: 200, directDown: 400,
-        hosts: {'a.example': [800, 1600], 'b.example': [200, 400]},
-        nodes: {'Tokyo': [800, 1600]},
-        rules: {'geosite-a': [1000, 2000]},
-      ));
+      ledger.mergeAttribution(
+        _delta(
+          proxyUp: 800,
+          proxyDown: 1600,
+          directUp: 200,
+          directDown: 400,
+          hosts: {
+            'a.example': [800, 1600],
+            'b.example': [200, 400],
+          },
+          nodes: {
+            'Tokyo': [800, 1600],
+          },
+          rules: {
+            'geosite-a': [1000, 2000],
+          },
+        ),
+      );
       final day = ledger.day(now)!;
       expect(day.proxyUp + day.proxyDown, 2400);
       expect(day.directUp + day.directDown, 600);
@@ -69,7 +81,10 @@ void main() {
       ledger.record(5, 5);
       expect(ledger.days.length, 2);
       expect(ledger.day(now)!.hourUp[0], 5);
-      expect(ledger.totalBetween(DateTime(2026, 11, 23), DateTime(2026, 11, 24)), 30);
+      expect(
+        ledger.totalBetween(DateTime(2026, 11, 23), DateTime(2026, 11, 24)),
+        30,
+      );
     });
 
     test('retention drops days older than the window', () {
@@ -85,8 +100,17 @@ void main() {
       final now = DateTime(2026, 11, 23, 8);
       final ledger = TrafficLedger(clock: () => now);
       ledger.record(1000, 2000, profileId: '3', profileName: 'Tokyo');
-      ledger.mergeAttribution(_delta(proxyUp: 600, directUp: 400, hosts: {'a.example': [1000, 2000]}));
-      final restored = TrafficLedger(clock: () => now)..load(json(ledger.toJson()));
+      ledger.mergeAttribution(
+        _delta(
+          proxyUp: 600,
+          directUp: 400,
+          hosts: {
+            'a.example': [1000, 2000],
+          },
+        ),
+      );
+      final restored = TrafficLedger(clock: () => now)
+        ..load(json(ledger.toJson()));
       final day = restored.day(now)!;
       expect(day.up, 1000);
       expect(day.hourDown[8], 2000);
@@ -108,68 +132,103 @@ void main() {
     final events = StreamController<dynamic>.broadcast();
     addTearDown(events.close);
     final channel = MethodChannel(channelName);
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'ready') {
-        return {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}, 'preferences': {'locale': 'en'}};
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          'dashboard': {'status': 'Stopped'},
+          'preferences': {'locale': 'en'},
+        };
       }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(BoxApp(controller: BoxController(channel: channel, events: events.stream)));
+    await tester.pumpWidget(
+      BoxApp(
+        controller: BoxController(channel: channel, events: events.stream),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the traffic page renders the off card, totals, rules and ranking', (tester) async {
-    await mountApp(tester, 'test.traffic-stats');
-    final now = DateTime.now();
-    final ledger = TrafficLedger();
-    final today = DayTraffic()..up = 1 << 20..down = 2 << 20;
-    today.hourUp[10] = 1 << 20;
-    today.hourDown[10] = 2 << 20;
-    today.mergeAttribution(_delta(
-      proxyUp: 1 << 20, proxyDown: 2 << 20,
-      hosts: {'a.example': [1 << 20, 2 << 20]},
-      nodes: {'Tokyo': [1 << 20, 2 << 20]},
-      rules: {'geosite-a': [1 << 20, 2 << 20]},
-    ));
-    today.profiles['7'] = ProfileTraffic()..name = 'Main'..up = 1 << 20..down = 2 << 20;
-    ledger.days[TrafficLedger.keyOf(now)] = today;
-    ledger.days[TrafficLedger.keyOf(now.subtract(const Duration(days: 1)))] = DayTraffic()
-      ..up = 1 << 19
-      ..down = 1 << 19;
+  testWidgets(
+    'the traffic page renders the off card, totals, rules and ranking',
+    (tester) async {
+      await mountApp(tester, 'test.traffic-stats');
+      final now = DateTime.now();
+      final ledger = TrafficLedger();
+      final today = DayTraffic()
+        ..up = 1 << 20
+        ..down = 2 << 20;
+      today.hourUp[10] = 1 << 20;
+      today.hourDown[10] = 2 << 20;
+      today.mergeAttribution(
+        _delta(
+          proxyUp: 1 << 20,
+          proxyDown: 2 << 20,
+          hosts: {
+            'a.example': [1 << 20, 2 << 20],
+          },
+          nodes: {
+            'Tokyo': [1 << 20, 2 << 20],
+          },
+          rules: {
+            'geosite-a': [1 << 20, 2 << 20],
+          },
+        ),
+      );
+      today.profiles['7'] = ProfileTraffic()
+        ..name = 'Main'
+        ..up = 1 << 20
+        ..down = 2 << 20;
+      ledger.days[TrafficLedger.keyOf(now)] = today;
+      ledger.days[TrafficLedger.keyOf(
+        now.subtract(const Duration(days: 1)),
+      )] = DayTraffic()
+        ..up = 1 << 19
+        ..down = 1 << 19;
 
-    openPage(tester.element(find.byType(HomePage)), TrafficStatsPage(ledger: ledger));
-    await tester.pumpAndSettle();
+      openPage(
+        tester.element(find.byType(HomePage)),
+        TrafficStatsPage(ledger: ledger),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Traffic statistics'), findsWidgets);
-    // Recording is off: the page explains that and links to the toolbox, where the switches live.
-    expect(find.text('Traffic statistics is off'), findsOneWidget);
-    expect(find.text('Open network toolbox'), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('This week'), findsOneWidget);
-    expect(find.text('This month'), findsOneWidget);
-    // The charts live below the off card; the page builds list children lazily.
-    await tester.drag(find.text('Today'), const Offset(0, -300));
-    await tester.pumpAndSettle();
-    expect(find.text('Rule hits'), findsOneWidget);
-    expect(find.text('geosite-a'), findsOneWidget);
-    // The ranking lives below the fold.
-    await tester.drag(find.text('Rule hits'), const Offset(0, -500));
-    await tester.pumpAndSettle();
-    expect(find.text('Ranking'), findsOneWidget);
-    expect(find.text('Domain'), findsOneWidget);
-    expect(find.text('a.example'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('Traffic statistics'), findsWidgets);
+      // Recording is off: the page explains that and links to the toolbox, where the switches live.
+      expect(find.text('Traffic statistics is off'), findsOneWidget);
+      expect(find.text('Open network toolbox'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('This month'), findsOneWidget);
+      // The charts live below the off card; the page builds list children lazily.
+      await tester.drag(find.text('Today'), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(find.text('Rule hits'), findsOneWidget);
+      expect(find.text('geosite-a'), findsOneWidget);
+      // The ranking lives below the fold.
+      await tester.drag(find.text('Rule hits'), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(find.text('Ranking'), findsOneWidget);
+      expect(find.text('Domain'), findsOneWidget);
+      expect(find.text('a.example'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('the tools page lists the network toolbox entry instead of the tool rows', (tester) async {
-    await mountApp(tester, 'test.traffic-tools');
-    openPage(tester.element(find.byType(HomePage)), const ToolsPage());
-    await tester.pumpAndSettle();
-    expect(find.text('Network toolbox'), findsOneWidget);
-    // Both rows moved into the toolbox.
-    expect(find.text('Connectivity test'), findsNothing);
-    expect(find.text('Traffic statistics'), findsNothing);
-  });
+  testWidgets(
+    'the tools page lists the network toolbox entry instead of the tool rows',
+    (tester) async {
+      await mountApp(tester, 'test.traffic-tools');
+      openPage(tester.element(find.byType(HomePage)), const ToolsPage());
+      await tester.pumpAndSettle();
+      expect(find.text('Network toolbox'), findsOneWidget);
+      // Both rows moved into the toolbox.
+      expect(find.text('Connectivity test'), findsNothing);
+      expect(find.text('Traffic statistics'), findsNothing);
+    },
+  );
 }

@@ -81,24 +81,25 @@ class SpeedTestRecord {
     error: '${state['error'] ?? ''}',
   );
 
-  factory SpeedTestRecord.fromJson(Map<String, Object?> json) => SpeedTestRecord(
-    time: (json['time'] as num?)?.toInt() ?? 0,
-    proxy: '${json['proxy'] ?? ''}',
-    provider: '${json['provider'] ?? ''}',
-    protocol: '${json['protocol'] ?? ''}',
-    download: _d(json['download']),
-    upload: _d(json['upload']),
-    latency: _d(json['latency']),
-    jitter: _d(json['jitter']),
-    downloadLatency: _d(json['downloadLatency']),
-    uploadLatency: _d(json['uploadLatency']),
-    rpm: (json['rpm'] as num?)?.toInt() ?? 0,
-    bytes: (json['bytes'] as num?)?.toInt() ?? 0,
-    server: _json(json['server']),
-    route: _json(json['route']),
-    exitIp: '${json['exitIp'] ?? ''}',
-    error: '${json['error'] ?? ''}',
-  );
+  factory SpeedTestRecord.fromJson(Map<String, Object?> json) =>
+      SpeedTestRecord(
+        time: (json['time'] as num?)?.toInt() ?? 0,
+        proxy: '${json['proxy'] ?? ''}',
+        provider: '${json['provider'] ?? ''}',
+        protocol: '${json['protocol'] ?? ''}',
+        download: _d(json['download']),
+        upload: _d(json['upload']),
+        latency: _d(json['latency']),
+        jitter: _d(json['jitter']),
+        downloadLatency: _d(json['downloadLatency']),
+        uploadLatency: _d(json['uploadLatency']),
+        rpm: (json['rpm'] as num?)?.toInt() ?? 0,
+        bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+        server: _json(json['server']),
+        route: _json(json['route']),
+        exitIp: '${json['exitIp'] ?? ''}',
+        error: '${json['error'] ?? ''}',
+      );
 
   Map<String, Object?> toJson() => {
     'time': time,
@@ -151,10 +152,7 @@ Future<List<SpeedTestRecord>> appendSpeedTestRecord(
   required Future<bool> Function(List<SpeedTestRecord>) write,
 }) async {
   final existing = await read();
-  final next = pruneSpeedTestRecords(
-    [...existing, record],
-    record.time,
-  );
+  final next = pruneSpeedTestRecords([...existing, record], record.time);
   await write(next);
   return next;
 }
@@ -163,20 +161,17 @@ Future<List<SpeedTestRecord>> appendSpeedTestRecord(
 Future<List<SpeedTestRecord>> readSpeedTestHistory(BoxController box) async {
   final raw = box.preferences[speedTestHistoryKey];
   if (raw is! List) return const [];
-  return pruneSpeedTestRecords(
-    [
-      for (final item in raw)
-        if (item is Map) SpeedTestRecord.fromJson(Map<String, Object?>.from(item)),
-    ],
-    DateTime.now().millisecondsSinceEpoch,
-  );
+  return pruneSpeedTestRecords([
+    for (final item in raw)
+      if (item is Map)
+        SpeedTestRecord.fromJson(Map<String, Object?>.from(item)),
+  ], DateTime.now().millisecondsSinceEpoch);
 }
 
 /// Persists [records] under [speedTestHistoryKey].
 Future<bool> writeSpeedTestHistory(
   BoxController box,
   List<SpeedTestRecord> records,
-) => box.setPreference(
-  speedTestHistoryKey,
-  [for (final record in records) record.toJson()],
-);
+) => box.setPreference(speedTestHistoryKey, [
+  for (final record in records) record.toJson(),
+]);

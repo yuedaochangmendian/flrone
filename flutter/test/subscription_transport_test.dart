@@ -5,7 +5,6 @@ import 'package:flrone/services/subscription_transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-
   Future<HttpServer> serve(
     Future<void> Function(HttpRequest request) handler,
   ) async {
@@ -42,7 +41,9 @@ void main() {
       await request.response.close();
     });
 
-    final result = await SubscriptionHttpTransport().fetch('${base(server)}/sub');
+    final result = await SubscriptionHttpTransport().fetch(
+      '${base(server)}/sub',
+    );
     expect(result.body, contains('#profile-update-interval: 12'));
     expect(result.metadata.title, 'Node Pool');
     expect(result.metadata.upload, 10);
@@ -80,11 +81,13 @@ void main() {
     final transport = SubscriptionHttpTransport(maxBodyBytes: 64);
     await expectLater(
       transport.fetch(base(server)),
-      throwsA(isA<SubscriptionTransportException>().having(
-        (error) => error.message,
-        'message',
-        contains('size limit'),
-      )),
+      throwsA(
+        isA<SubscriptionTransportException>().having(
+          (error) => error.message,
+          'message',
+          contains('size limit'),
+        ),
+      ),
     );
   });
 
@@ -107,8 +110,11 @@ void main() {
     final result = await transport.fetch(started);
     expect(result.body, 'ok');
     final basic = 'Basic ${base64.encode(utf8.encode('user:pass'))}';
-    expect(captured, [basic, isNull],
-        reason: 'the second origin must not receive the first origin credentials');
+    expect(
+      captured,
+      [basic, isNull],
+      reason: 'the second origin must not receive the first origin credentials',
+    );
 
     captured.clear();
     await transport.fetch('http://user:pass@127.0.0.1:${serverB.port}/direct');
@@ -125,11 +131,13 @@ void main() {
     final transport = SubscriptionHttpTransport(maxRedirects: 2);
     await expectLater(
       transport.fetch(base(server)),
-      throwsA(isA<SubscriptionTransportException>().having(
-        (error) => error.message,
-        'message',
-        contains('Too many redirects'),
-      )),
+      throwsA(
+        isA<SubscriptionTransportException>().having(
+          (error) => error.message,
+          'message',
+          contains('Too many redirects'),
+        ),
+      ),
     );
   });
 
@@ -239,11 +247,17 @@ void main() {
           'error': 'failed https://user:secret@example.com/sub?token=abc',
           'body': '',
         }),
-        throwsA(isA<SubscriptionTransportException>().having(
-          (error) => error.message,
-          'message',
-          allOf(isNot(contains('secret')), isNot(contains('token=abc')), contains('<url>')),
-        )),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            allOf(
+              isNot(contains('secret')),
+              isNot(contains('token=abc')),
+              contains('<url>'),
+            ),
+          ),
+        ),
       );
     });
 
@@ -253,11 +267,19 @@ void main() {
         'error': 'unsupported subscription scheme: ftp',
       };
       expect(SubscriptionHostFetchReply.isUnsupported(reply), isTrue);
-      expect(SubscriptionHostFetchReply.isUnsupported(<String, dynamic>{'supported': true}), isFalse);
+      expect(
+        SubscriptionHostFetchReply.isUnsupported(<String, dynamic>{
+          'supported': true,
+        }),
+        isFalse,
+      );
     });
 
     test('only content URIs force the host seam by URL alone', () {
-      expect(subscriptionUrlNeedsHost('content://com.example/files/sub'), isTrue);
+      expect(
+        subscriptionUrlNeedsHost('content://com.example/files/sub'),
+        isTrue,
+      );
       expect(subscriptionUrlNeedsHost('  content://x/y  '), isTrue);
       expect(subscriptionUrlNeedsHost('https://example.com/sub'), isFalse);
     });

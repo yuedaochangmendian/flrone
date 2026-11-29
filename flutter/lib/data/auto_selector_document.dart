@@ -55,10 +55,10 @@ class AutoSelectorDocument {
     List<int>? lastBuilt,
     this.lastBuiltAt = 0,
     List<Object?>? history,
-  })  : gids = gids ?? <int>[],
-        pool = pool ?? <int>[],
-        lastBuilt = lastBuilt ?? <int>[],
-        history = history ?? <Object?>[];
+  }) : gids = gids ?? <int>[],
+       pool = pool ?? <int>[],
+       lastBuilt = lastBuilt ?? <int>[],
+       history = history ?? <Object?>[];
 
   /// `AutoSelector()`'s member defaults: a fresh selector tracks no group and
   /// has no ranking yet.
@@ -71,16 +71,20 @@ class AutoSelectorDocument {
     final document = AutoSelectorDocument(
       name: json['name'] is String ? json['name'] as String : '',
       gids: _parseGids(json),
-      nameFilter: json['name_filter'] is String ? json['name_filter'] as String : '',
-      countryFilter:
-          json['country_filter'] is String ? json['country_filter'] as String : '',
+      nameFilter: json['name_filter'] is String
+          ? json['name_filter'] as String
+          : '',
+      countryFilter: json['country_filter'] is String
+          ? json['country_filter'] as String
+          : '',
       excludeUnavailable: _boolOr(json['exclude_unavailable'], true),
       poolCap: _intOr(json['pool_cap'], 1000),
       buildLimit: _intOr(json['build_limit'], 300),
       resultValidityMins: _intOr(json['result_validity_mins'], 1440),
       testURL: json['test_url'] is String ? json['test_url'] as String : '',
-      connectivityURL:
-          json['connectivity_url'] is String ? json['connectivity_url'] as String : '',
+      connectivityURL: json['connectivity_url'] is String
+          ? json['connectivity_url'] as String
+          : '',
       intervalSec: _intOr(json['interval_sec'], 300),
       benchIntervalSec: _intOr(json['bench_interval_sec'], 600),
       watchIntervalSec: _intOr(json['watch_interval_sec'], 15),
@@ -92,8 +96,9 @@ class AutoSelectorDocument {
       dialRetries: _intOr(json['dial_retries'], 2),
       interruptOnSwitch: _boolOr(json['interrupt_on_switch'], true),
       balance: _boolOr(json['balance'], false),
-      balanceMode:
-          json['balance_mode'] is String ? json['balance_mode'] as String : 'rotate',
+      balanceMode: json['balance_mode'] is String
+          ? json['balance_mode'] as String
+          : 'rotate',
       balanceIntervalSec: _intOr(json['balance_interval_sec'], 30),
       pool: _intList(json['pool']),
       poolRankedAt: _doubleAsLong(json['pool_ranked_at']),
@@ -195,11 +200,15 @@ class AutoSelectorDocument {
     final testURL = values['testURL'];
     if (testURL is String) this.testURL = testURL.trim();
     final connectivityURL = values['connectivityURL'];
-    if (connectivityURL is String) this.connectivityURL = connectivityURL.trim();
+    if (connectivityURL is String) {
+      this.connectivityURL = connectivityURL.trim();
+    }
     final balanceMode = values['balanceMode'];
     if (balanceMode is String) this.balanceMode = balanceMode.trim();
     final excludeUnavailable = values['excludeUnavailable'];
-    if (excludeUnavailable is bool) this.excludeUnavailable = excludeUnavailable;
+    if (excludeUnavailable is bool) {
+      this.excludeUnavailable = excludeUnavailable;
+    }
     final interruptOnSwitch = values['interruptOnSwitch'];
     if (interruptOnSwitch is bool) this.interruptOnSwitch = interruptOnSwitch;
     final balance = values['balance'];
@@ -245,68 +254,68 @@ class AutoSelectorDocument {
   /// the historical shapes; Kotlin widened the ids to Long for Room and narrowed
   /// them back here.
   Map<String, dynamic> toEditor() => <String, dynamic>{
-        'name': name,
-        'nameFilter': nameFilter,
-        'countryFilter': countryFilter,
-        'excludeUnavailable': excludeUnavailable,
-        'poolCap': poolCap,
-        'buildLimit': buildLimit,
-        'resultValidityMins': resultValidityMins,
-        'testURL': testURL,
-        'connectivityURL': connectivityURL,
-        'intervalSec': intervalSec,
-        'benchIntervalSec': benchIntervalSec,
-        'watchIntervalSec': watchIntervalSec,
-        'activeSize': activeSize,
-        'sampling': sampling,
-        'toleranceMs': toleranceMs,
-        'maxRTTms': maxRTTms,
-        'expected': expected,
-        'dialRetries': dialRetries,
-        'interruptOnSwitch': interruptOnSwitch,
-        'balance': balance,
-        'balanceMode': balanceMode,
-        'balanceIntervalSec': balanceIntervalSec,
-        'gids': <int>[...gids],
-        'pinnedId': pinnedId,
-      };
+    'name': name,
+    'nameFilter': nameFilter,
+    'countryFilter': countryFilter,
+    'excludeUnavailable': excludeUnavailable,
+    'poolCap': poolCap,
+    'buildLimit': buildLimit,
+    'resultValidityMins': resultValidityMins,
+    'testURL': testURL,
+    'connectivityURL': connectivityURL,
+    'intervalSec': intervalSec,
+    'benchIntervalSec': benchIntervalSec,
+    'watchIntervalSec': watchIntervalSec,
+    'activeSize': activeSize,
+    'sampling': sampling,
+    'toleranceMs': toleranceMs,
+    'maxRTTms': maxRTTms,
+    'expected': expected,
+    'dialRetries': dialRetries,
+    'interruptOnSwitch': interruptOnSwitch,
+    'balance': balance,
+    'balanceMode': balanceMode,
+    'balanceIntervalSec': balanceIntervalSec,
+    'gids': <int>[...gids],
+    'pinnedId': pinnedId,
+  };
 
   /// `AutoSelector.exportToJson`: every key is always written, `gid` keeps older
   /// builds tracking one group, and the text is key-sorted like `JsonWriter`
   /// (`jsonEncode` preserves insertion order, so the literal is in sorted order).
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'active_size': activeSize,
-        'balance': balance,
-        'balance_interval_sec': balanceIntervalSec,
-        'balance_mode': balanceMode,
-        'bench_interval_sec': benchIntervalSec,
-        'build_limit': buildLimit,
-        'connectivity_url': connectivityURL,
-        'country_filter': countryFilter,
-        'dial_retries': dialRetries,
-        'exclude_unavailable': excludeUnavailable,
-        'expected': expected,
-        'gid': gids.isEmpty ? -1 : gids.first,
-        'gids': <int>[...gids],
-        'history': List<Object?>.of(history),
-        'interrupt_on_switch': interruptOnSwitch,
-        'interval_sec': intervalSec,
-        'last_built': <int>[...lastBuilt],
-        'last_built_at': lastBuiltAt,
-        'max_rtt_ms': maxRTTms,
-        'name': name,
-        'name_filter': nameFilter,
-        'pinned_id': pinnedId,
-        'pool': <int>[...pool],
-        'pool_cap': poolCap,
-        'pool_ranked_at': poolRankedAt,
-        'result_validity_mins': resultValidityMins,
-        'sampling': sampling,
-        'test_url': testURL,
-        'tolerance_ms': toleranceMs,
-        'type': autoSelectorType,
-        'watch_interval_sec': watchIntervalSec,
-      };
+    'active_size': activeSize,
+    'balance': balance,
+    'balance_interval_sec': balanceIntervalSec,
+    'balance_mode': balanceMode,
+    'bench_interval_sec': benchIntervalSec,
+    'build_limit': buildLimit,
+    'connectivity_url': connectivityURL,
+    'country_filter': countryFilter,
+    'dial_retries': dialRetries,
+    'exclude_unavailable': excludeUnavailable,
+    'expected': expected,
+    'gid': gids.isEmpty ? -1 : gids.first,
+    'gids': <int>[...gids],
+    'history': List<Object?>.of(history),
+    'interrupt_on_switch': interruptOnSwitch,
+    'interval_sec': intervalSec,
+    'last_built': <int>[...lastBuilt],
+    'last_built_at': lastBuiltAt,
+    'max_rtt_ms': maxRTTms,
+    'name': name,
+    'name_filter': nameFilter,
+    'pinned_id': pinnedId,
+    'pool': <int>[...pool],
+    'pool_cap': poolCap,
+    'pool_ranked_at': poolRankedAt,
+    'result_validity_mins': resultValidityMins,
+    'sampling': sampling,
+    'test_url': testURL,
+    'tolerance_ms': toleranceMs,
+    'type': autoSelectorType,
+    'watch_interval_sec': watchIntervalSec,
+  };
 
   /// The compact stored text (`JsonWriter.write`, sorted keys).
   String encode() => jsonEncode(toJson());
@@ -336,9 +345,7 @@ class AutoSelectorDocument {
   /// reads as 0, a whole double that fits a long reads as that number.
   static List<int> _intList(Object? value) {
     if (value is! List) return <int>[];
-    return <int>[
-      for (final item in value) _toInteger(item),
-    ];
+    return <int>[for (final item in value) _toInteger(item)];
   }
 
   static int _toInteger(Object? value) {

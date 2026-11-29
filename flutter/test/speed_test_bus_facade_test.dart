@@ -90,9 +90,8 @@ void main() {
   });
 
   /// A box with a bus kernel whose handler records every action it answers.
-  ({BoxController box, List<({ActionMethod method, Object? data})> calls}) withKernel(
-    Object? Function(ActionMethod, Object?) answer,
-  ) {
+  ({BoxController box, List<({ActionMethod method, Object? data})> calls})
+  withKernel(Object? Function(ActionMethod, Object?) answer) {
     final calls = <({ActionMethod method, Object? data})>[];
     final kernel = _RecordingKernel((method, data) {
       calls.add((method: method, data: data));
@@ -106,12 +105,21 @@ void main() {
 
   test('start forwards args and returns the host bool verbatim', () async {
     final h = withKernel(
-      (method, _) => method == ActionMethod.speedTestSessionStart ? false : true,
+      (method, _) =>
+          method == ActionMethod.speedTestSessionStart ? false : true,
     );
-    final args = {'kind': 2, 'profileIds': [7], 'testCurrent': false, 'speedMode': 1};
+    final args = {
+      'kind': 2,
+      'profileIds': [7],
+      'testCurrent': false,
+      'speedMode': 1,
+    };
 
-    expect(await h.box.groupTestSessionStartChecked(args), isFalse,
-        reason: 'false is the busy verdict, not a failure');
+    expect(
+      await h.box.groupTestSessionStartChecked(args),
+      isFalse,
+      reason: 'false is the busy verdict, not a failure',
+    );
     expect(h.calls.single.method, ActionMethod.speedTestSessionStart);
     expect(h.calls.single.data, args);
   });
@@ -129,18 +137,26 @@ void main() {
   test('remove returns the host map unchanged', () async {
     final h = withKernel((_, _) => {'removed': 3});
     expect(await h.box.groupTestSessionRemove([1, 2]), {'removed': 3});
-    expect(h.calls.single.data, {'ids': [1, 2]});
+    expect(h.calls.single.data, {
+      'ids': [1, 2],
+    });
   });
 
-  test('a thrown kernel error is folded to false, never a false start', () async {
-    final h = withKernel((method, _) {
-      if (method == ActionMethod.speedTestSessionStart) {
-        throw const ActionException('speedTestSessionStart', 'platform callback unavailable');
-      }
-      return true;
-    });
-    expect(await h.box.groupTestSessionStartChecked({'kind': 2}), isFalse);
-  });
+  test(
+    'a thrown kernel error is folded to false, never a false start',
+    () async {
+      final h = withKernel((method, _) {
+        if (method == ActionMethod.speedTestSessionStart) {
+          throw const ActionException(
+            'speedTestSessionStart',
+            'platform callback unavailable',
+          );
+        }
+        return true;
+      });
+      expect(await h.box.groupTestSessionStartChecked({'kind': 2}), isFalse);
+    },
+  );
 
   test('all five controls use the bus when attached', () async {
     final h = withKernel((_, _) => true);
@@ -149,16 +165,15 @@ void main() {
     await h.box.groupTestSessionDismiss();
     await h.box.groupTestSessionSort(42);
     await h.box.groupTestSessionRemove([9]);
-    expect(
-      h.calls.map((call) => call.method),
-      [
-        ActionMethod.speedTestSessionStart,
-        ActionMethod.speedTestSessionStop,
-        ActionMethod.speedTestSessionDismiss,
-        ActionMethod.speedTestSessionSort,
-        ActionMethod.speedTestSessionRemove,
-      ],
-    );
-    expect(h.calls.last.data, {'ids': [9]});
+    expect(h.calls.map((call) => call.method), [
+      ActionMethod.speedTestSessionStart,
+      ActionMethod.speedTestSessionStop,
+      ActionMethod.speedTestSessionDismiss,
+      ActionMethod.speedTestSessionSort,
+      ActionMethod.speedTestSessionRemove,
+    ]);
+    expect(h.calls.last.data, {
+      'ids': [9],
+    });
   });
 }

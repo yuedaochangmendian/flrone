@@ -50,11 +50,13 @@ void main() {
     final store = _MemoryStore();
     final clock = _Clock();
     // What BoxController.restartApp writes before the host takes the process down.
-    await store.write(const BootRecord(
-      stage: BootStage.restarting,
-      profileId: 7,
-      startedAt: 1700000000000,
-    ));
+    await store.write(
+      const BootRecord(
+        stage: BootStage.restarting,
+        profileId: 7,
+        startedAt: 1700000000000,
+      ),
+    );
     clock.advance(const Duration(seconds: 2));
 
     final guard = _guard(store, clock);
@@ -62,53 +64,66 @@ void main() {
 
     expect(decision.recovery, BootRecovery.none);
     expect(decision.isDegraded, isFalse);
-    expect(decision.failureCount, 0, reason: 'a restart is not an unfinished launch');
+    expect(
+      decision.failureCount,
+      0,
+      reason: 'a restart is not an unfinished launch',
+    );
     expect(guard.allowsAutoStart, isTrue);
-    expect(store.record?.stage, BootStage.starting,
-        reason: 'evaluate records this launch as an ordinary attempt');
+    expect(
+      store.record?.stage,
+      BootStage.starting,
+      reason: 'evaluate records this launch as an ordinary attempt',
+    );
   });
 
-  test('the first launch that never reached the UI degrades the next one', () async {
-    final store = _MemoryStore();
-    final clock = _Clock();
-    await _guard(store, clock).evaluate(profileId: 7);
-    // No markRunning: the process died before the UI was up.
-    clock.advance(const Duration(seconds: 2));
+  test(
+    'the first launch that never reached the UI degrades the next one',
+    () async {
+      final store = _MemoryStore();
+      final clock = _Clock();
+      await _guard(store, clock).evaluate(profileId: 7);
+      // No markRunning: the process died before the UI was up.
+      clock.advance(const Duration(seconds: 2));
 
-    final guard = _guard(store, clock);
-    final decision = await guard.evaluate(profileId: 7);
+      final guard = _guard(store, clock);
+      final decision = await guard.evaluate(profileId: 7);
 
-    expect(decision.recovery, BootRecovery.skipAutoSetup);
-    expect(decision.isDegraded, isTrue);
-    expect(decision.failureCount, 1);
-    expect(decision.failedProfileId, 7);
-    expect(guard.allowsAutoStart, isFalse);
-    expect(store.record?.stage, BootStage.starting, reason: 'still unproven');
-    expect(store.record?.failureCount, 1);
-  });
+      expect(decision.recovery, BootRecovery.skipAutoSetup);
+      expect(decision.isDegraded, isTrue);
+      expect(decision.failureCount, 1);
+      expect(decision.failedProfileId, 7);
+      expect(guard.allowsAutoStart, isFalse);
+      expect(store.record?.stage, BootStage.starting, reason: 'still unproven');
+      expect(store.record?.failureCount, 1);
+    },
+  );
 
-  test('two unfinished launches in a row clear the remembered profile', () async {
-    final store = _MemoryStore();
-    final clock = _Clock();
-    await _guard(store, clock).evaluate(profileId: 7);
-    clock.advance(const Duration(seconds: 2));
-    final second = await _guard(store, clock).evaluate(profileId: 7);
-    expect(second.recovery, BootRecovery.skipAutoSetup);
+  test(
+    'two unfinished launches in a row clear the remembered profile',
+    () async {
+      final store = _MemoryStore();
+      final clock = _Clock();
+      await _guard(store, clock).evaluate(profileId: 7);
+      clock.advance(const Duration(seconds: 2));
+      final second = await _guard(store, clock).evaluate(profileId: 7);
+      expect(second.recovery, BootRecovery.skipAutoSetup);
 
-    clock.advance(const Duration(seconds: 2));
-    final third = await _guard(store, clock).evaluate(profileId: 7);
+      clock.advance(const Duration(seconds: 2));
+      final third = await _guard(store, clock).evaluate(profileId: 7);
 
-    expect(third.recovery, BootRecovery.clearProfile);
-    expect(third.failureCount, 2);
-    expect(third.failedProfileId, 7);
-    // Nothing is re-armed for the next launch to read.
-    expect(store.record?.stage, BootStage.starting);
-    expect(store.record?.profileId, isNull);
-    // With no profile left, a further failure cannot clear anything.
-    clock.advance(const Duration(seconds: 2));
-    final fourth = await _guard(store, clock).evaluate(profileId: null);
-    expect(fourth.recovery, BootRecovery.skipAutoSetup);
-  });
+      expect(third.recovery, BootRecovery.clearProfile);
+      expect(third.failureCount, 2);
+      expect(third.failedProfileId, 7);
+      // Nothing is re-armed for the next launch to read.
+      expect(store.record?.stage, BootStage.starting);
+      expect(store.record?.profileId, isNull);
+      // With no profile left, a further failure cannot clear anything.
+      clock.advance(const Duration(seconds: 2));
+      final fourth = await _guard(store, clock).evaluate(profileId: null);
+      expect(fourth.recovery, BootRecovery.skipAutoSetup);
+    },
+  );
 
   test('a marker older than the freshness window is not evidence', () async {
     final store = _MemoryStore();
@@ -129,20 +144,23 @@ void main() {
     expect(store.record?.profileId, 7);
   });
 
-  test('a marker dated in the future is a clock change, not a launch', () async {
-    final store = _MemoryStore();
-    final clock = _Clock();
-    store.record = BootRecord(
-      stage: BootStage.starting,
-      profileId: 7,
-      startedAt: clock.now + const Duration(minutes: 30).inMilliseconds,
-    );
+  test(
+    'a marker dated in the future is a clock change, not a launch',
+    () async {
+      final store = _MemoryStore();
+      final clock = _Clock();
+      store.record = BootRecord(
+        stage: BootStage.starting,
+        profileId: 7,
+        startedAt: clock.now + const Duration(minutes: 30).inMilliseconds,
+      );
 
-    final decision = await _guard(store, clock).evaluate(profileId: 7);
+      final decision = await _guard(store, clock).evaluate(profileId: 7);
 
-    expect(decision.recovery, BootRecovery.none);
-    expect(decision.stale, isTrue);
-  });
+      expect(decision.recovery, BootRecovery.none);
+      expect(decision.stale, isTrue);
+    },
+  );
 
   test('markRunning clears the attempt so the next launch is clean', () async {
     final store = _MemoryStore();

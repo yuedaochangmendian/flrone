@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:flrone/components/connectivity/connectivity_checker.dart';
-import 'package:flrone/components/connectivity/connectivity_store.dart';
+import 'package:flrone/services/connectivity_checker.dart';
+import 'package:flrone/services/connectivity_store.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 
 /// Controllable checker: each check blocks until the test releases it.
 class _GatedChecker extends ConnectivityChecker {
@@ -18,8 +17,13 @@ class _GatedChecker extends ConnectivityChecker {
     return completer.future;
   }
 
-  void complete(String id, {MediaUnlockStatus status = MediaUnlockStatus.unlocked}) {
-    gates.remove(id)!.complete(MediaUnlockResult(status, region: 'US', latencyMs: 10));
+  void complete(
+    String id, {
+    MediaUnlockStatus status = MediaUnlockStatus.unlocked,
+  }) {
+    gates
+        .remove(id)!
+        .complete(MediaUnlockResult(status, region: 'US', latencyMs: 10));
   }
 }
 
@@ -45,13 +49,35 @@ void main() {
   });
 
   test('status classification follows the reference semantics', () {
-    expect(const ConnectivityResult(status: ConnectivityStatus.completed).isCompleted, isTrue);
-    expect(const ConnectivityResult(status: ConnectivityStatus.limited).isCompleted, isTrue);
-    expect(const ConnectivityResult(status: ConnectivityStatus.blocked).isBlocked, isTrue);
-    expect(const ConnectivityResult(status: ConnectivityStatus.flagged).isBlocked, isTrue);
-    expect(const ConnectivityResult(status: ConnectivityStatus.failed).isBlocked, isTrue);
-    expect(const ConnectivityResult(status: ConnectivityStatus.failed).isCompleted, isFalse);
-    expect(const ConnectivityResult(status: ConnectivityStatus.completed).isBlocked, isFalse);
+    expect(
+      const ConnectivityResult(status: ConnectivityStatus.completed)
+          .isCompleted,
+      isTrue,
+    );
+    expect(
+      const ConnectivityResult(status: ConnectivityStatus.limited).isCompleted,
+      isTrue,
+    );
+    expect(
+      const ConnectivityResult(status: ConnectivityStatus.blocked).isBlocked,
+      isTrue,
+    );
+    expect(
+      const ConnectivityResult(status: ConnectivityStatus.flagged).isBlocked,
+      isTrue,
+    );
+    expect(
+      const ConnectivityResult(status: ConnectivityStatus.failed).isBlocked,
+      isTrue,
+    );
+    expect(
+      const ConnectivityResult(status: ConnectivityStatus.failed).isCompleted,
+      isFalse,
+    );
+    expect(
+      const ConnectivityResult(status: ConnectivityStatus.completed).isBlocked,
+      isFalse,
+    );
   });
 
   test('unknown service ids fail without a network call', () async {
@@ -73,11 +99,13 @@ void main() {
     // Capture state right after the sweep settles, before the queued retry starts.
     bool sweepSettledCleanly = false;
     void listen() {
-      if (!store.running && store.testing.isEmpty &&
+      if (!store.running &&
+          store.testing.isEmpty &&
           store.results.keys.toSet().containsAll(['openai', 'claude'])) {
         sweepSettledCleanly = true;
       }
     }
+
     store.addListener(listen);
     // A two-service sweep; concurrency is 8, so both checks are in flight.
     final sweep = store.runAll(ids: ['openai', 'claude']);
@@ -90,13 +118,18 @@ void main() {
     // until the sweep finishes, nor clear running/testing out of band.
     final retry = store.runOne('openai');
     await Future<void>.delayed(Duration.zero);
-    expect(checker.started, unorderedEquals(['openai', 'claude']),
-        reason: 'runOne must wait for the sweep instead of interleaving');
+    expect(
+      checker.started,
+      unorderedEquals(['openai', 'claude']),
+      reason: 'runOne must wait for the sweep instead of interleaving',
+    );
 
     checker.complete('openai');
     checker.complete('claude');
     await sweep;
-    await Future<void>.delayed(const Duration(milliseconds: 120)); // 100 ms coalescing timer
+    await Future<void>.delayed(
+      const Duration(milliseconds: 120),
+    ); // 100 ms coalescing timer
     store.removeListener(listen);
     // At the boundary the sweep had settled: no pending testing ids, results kept.
     expect(sweepSettledCleanly, isTrue);
@@ -113,21 +146,24 @@ void main() {
     expect(store.testedAt, isNotNull);
   });
 
-  test('a forced sweep and a retry keep state consistent in queue order', () async {
-    final checker = _GatedChecker();
-    final store = ConnectivityStore(checker: checker);
-    final retry = store.runOne('openai');
-    await Future<void>.delayed(Duration.zero);
-    expect(checker.started, ['openai']);
-    checker.complete('openai');
-    await retry;
-    final sweep = store.runAll(ids: ['claude']);
-    await Future<void>.delayed(Duration.zero);
-    checker.complete('claude');
-    await sweep;
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    expect(store.running, isFalse);
-    expect(store.testing, isEmpty);
-    expect(store.results.keys, containsAll(['openai', 'claude']));
-  });
+  test(
+    'a forced sweep and a retry keep state consistent in queue order',
+    () async {
+      final checker = _GatedChecker();
+      final store = ConnectivityStore(checker: checker);
+      final retry = store.runOne('openai');
+      await Future<void>.delayed(Duration.zero);
+      expect(checker.started, ['openai']);
+      checker.complete('openai');
+      await retry;
+      final sweep = store.runAll(ids: ['claude']);
+      await Future<void>.delayed(Duration.zero);
+      checker.complete('claude');
+      await sweep;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(store.running, isFalse);
+      expect(store.testing, isEmpty);
+      expect(store.results.keys, containsAll(['openai', 'claude']));
+    },
+  );
 }

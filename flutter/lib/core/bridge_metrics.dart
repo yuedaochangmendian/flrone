@@ -75,11 +75,14 @@ abstract final class BridgeMetrics {
   }
 
   /// An immutable copy of the current counters, safe to print or retain.
-  static Map<String, BridgeMetric> snapshot() => Map<String, BridgeMetric>.unmodifiable(
-        _rows.map((key, value) => MapEntry(
-              key,
-              BridgeMetric(value.count, value.bytes, value.decodeMicros),
-            )),
+  static Map<String, BridgeMetric> snapshot() =>
+      Map<String, BridgeMetric>.unmodifiable(
+        _rows.map(
+          (key, value) => MapEntry(
+            key,
+            BridgeMetric(value.count, value.bytes, value.decodeMicros),
+          ),
+        ),
       );
 
   /// Records one decoded JSON event from the message-port listener.
@@ -87,7 +90,11 @@ abstract final class BridgeMetrics {
   /// Extracted so the accounting can be tested without constructing a real
   /// [ThroneKernel] (which needs a native library). [decodeMicros] is the
   /// elapsed `jsonDecode` time, or 0 when timing was off / unavailable.
-  static void recordJsonEvent(Object? raw, Map<String, dynamic>? event, {int decodeMicros = 0}) {
+  static void recordJsonEvent(
+    Object? raw,
+    Map<String, dynamic>? event, {
+    int decodeMicros = 0,
+  }) {
     if (!enabled) return;
     record(
       event?['method']?.toString() ?? 'unknown',

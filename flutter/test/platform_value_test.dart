@@ -27,7 +27,11 @@ void main() {
       final child = <Object?, Object?>{'mode': 'rule'};
       final raw = <Object?, Object?>{
         'child': child,
-        'items': <Object?>[child, <Object?, Object?>{'id': 7}, 'plain'],
+        'items': <Object?>[
+          child,
+          <Object?, Object?>{'id': 7},
+          'plain',
+        ],
       };
       final out = asStringKeyedMap(raw);
       expect(out['child'], isA<Map<String, dynamic>>());
@@ -61,8 +65,13 @@ void main() {
     test('a bad wire shape fails with a readable error', () {
       expect(
         () => asStringKeyedMap('not a map', context: 'config.build'),
-        throwsA(isA<FormatException>().having(
-            (error) => error.message, 'message', contains('config.build'))),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('config.build'),
+          ),
+        ),
       );
       expect(() => asStringKeyedMap(null), throwsA(isA<FormatException>()));
     });
@@ -113,8 +122,10 @@ void main() {
 
       final params = await box.call('config.warpParams');
       expect(params, isA<Map<String, dynamic>>());
-      expect((params as Map<String, dynamic>)['proxy'],
-          'socks5://127.0.0.1:4000');
+      expect(
+        (params as Map<String, dynamic>)['proxy'],
+        'socks5://127.0.0.1:4000',
+      );
 
       expect(await box.call('apps.icon'), isA<Uint8List>());
     });
@@ -153,7 +164,9 @@ void main() {
 
       events.add(<Object?, Object?>{
         'type': 'memory',
-        'value': <Object?, Object?>{'nested': <Object?, Object?>{'ok': 1}},
+        'value': <Object?, Object?>{
+          'nested': <Object?, Object?>{'ok': 1},
+        },
       });
       await Future<void>.delayed(Duration.zero);
 
@@ -172,7 +185,10 @@ void main() {
     });
 
     test('a map that skipped the boundary is still normalized', () {
-      final raw = <Object?, Object?>{'a': 1, 'nested': <Object?, Object?>{'b': 2}};
+      final raw = <Object?, Object?>{
+        'a': 1,
+        'nested': <Object?, Object?>{'b': 2},
+      };
       final value = json(raw);
       expect(value, isA<Map<String, dynamic>>());
       expect(value['nested'], isA<Map<String, dynamic>>());
@@ -180,7 +196,11 @@ void main() {
 
     test('rows keeps normalized rows and normalizes stragglers', () {
       final row = <String, dynamic>{'id': 1};
-      final out = rows(<Object?>[row, 'not a map', <Object?, Object?>{'id': 2}]);
+      final out = rows(<Object?>[
+        row,
+        'not a map',
+        <Object?, Object?>{'id': 2},
+      ]);
       expect(identical(out.first, row), isTrue);
       expect(out.map((item) => item['id']), [1, 2]);
     });

@@ -125,7 +125,7 @@ class SubscriptionHttpTransport {
   }
 
   /// Redirect policy: the Kotlin reader refuses an HTTPS -> HTTP hop; both are
-/// otherwise allowed. Exposed for the loopback redirect tests.
+  /// otherwise allowed. Exposed for the loopback redirect tests.
   static bool allowsRedirect(Uri from, Uri to) =>
       !(from.scheme == 'https' && to.scheme == 'http');
 
@@ -339,7 +339,8 @@ class SubscriptionHttpTransport {
       }
     }
 
-    final valid = quota != null ||
+    final valid =
+        quota != null ||
         interval > 0 ||
         title.isNotEmpty ||
         webUrl.isNotEmpty ||
@@ -388,7 +389,12 @@ class SubscriptionHttpTransport {
       }
     }
     if (!seen) return null;
-    return ParsedQuota(upload: upload, download: download, total: total, expire: expire);
+    return ParsedQuota(
+      upload: upload,
+      download: download,
+      total: total,
+      expire: expire,
+    );
   }
 
   /// `base64:` values use url-safe base64 first, then lenient standard; an
@@ -398,7 +404,8 @@ class SubscriptionHttpTransport {
     if (!value.toLowerCase().startsWith('base64:')) return value;
     final payload = value.substring(7).trim();
     if (payload.isEmpty) return '';
-    final decoded = _tryBase64(payload, urlSafe: true) ??
+    final decoded =
+        _tryBase64(payload, urlSafe: true) ??
         _tryBase64(payload, urlSafe: false);
     if (decoded == null || decoded.isEmpty) return '';
     return utf8.decode(decoded, allowMalformed: true).trim();
@@ -420,7 +427,8 @@ class SubscriptionHttpTransport {
     final value = int.tryParse(text.trim());
     if (value == null || value <= 0) return 0;
     const maxHours = 24 * 366;
-    final hours = (value > maxHours * 3600 ? maxHours * 3600 : value) * unit ~/ 3600;
+    final hours =
+        (value > maxHours * 3600 ? maxHours * 3600 : value) * unit ~/ 3600;
     return hours.clamp(1, maxHours);
   }
 
@@ -435,7 +443,10 @@ class SubscriptionHttpTransport {
     while (end > start && trailingTrim.contains(body[end - 1])) {
       end--;
     }
-    final head = body.substring(start, end < start + 16384 ? end : start + 16384);
+    final head = body.substring(
+      start,
+      end < start + 16384 ? end : start + 16384,
+    );
     final compact = head.replaceAll(RegExp(r'[ \t\n\r\u000B\u000C]'), '');
     if (compact.isEmpty || !_looksLikeBase64(compact)) return head;
     final even = compact.substring(0, compact.length & ~3);
@@ -473,9 +484,9 @@ class SubscriptionHttpTransport {
     return values == null || values.isEmpty ? null : values.join(',');
   }
 
-  static String _trim(String value) =>
-      value.replaceFirst(RegExp(r'^[ \t\n\r\u000B\u000C\u00A0\uFEFF]+'), '')
-          .replaceFirst(RegExp(r'[ \t\n\r\u000B\u000C\u00A0]+$'), '');
+  static String _trim(String value) => value
+      .replaceFirst(RegExp(r'^[ \t\n\r\u000B\u000C\u00A0\uFEFF]+'), '')
+      .replaceFirst(RegExp(r'[ \t\n\r\u000B\u000C\u00A0]+$'), '');
 
   /// Removes credentials, URL userinfo and the URL itself from an exception
   /// message. The log must name the failure, never the secret.
@@ -522,7 +533,9 @@ abstract final class SubscriptionHostFetchReply {
     }
     final error = map['error'];
     if (error is String && error.isNotEmpty) {
-      throw SubscriptionTransportException(SubscriptionHttpTransport.redact(error));
+      throw SubscriptionTransportException(
+        SubscriptionHttpTransport.redact(error),
+      );
     }
     final body = map['body'];
     if (body is! String) {

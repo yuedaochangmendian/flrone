@@ -21,10 +21,9 @@ import 'package:flrone/data/configuration_store.dart'
 import 'package:flrone/data/sqlite.dart' show Sqlite, SqliteDatabase, SqlRow;
 import 'package:flrone/services/backup_write.dart';
 
-
 class RoomFixture {
   RoomFixture(this.sqlite, this.path, {Directory? root})
-      : root = root ?? File(path).parent;
+    : root = root ?? File(path).parent;
 
   final Sqlite sqlite;
   final String path;
@@ -127,15 +126,19 @@ final List<String> roomDdl = <String>[
 /// plane reads it any more; it is the ADR 0006 raw reader's fixture.
 void seedRoom(SqliteDatabase db) {
   void group(int id, String name, String url, int order) => db.execute(
-      'INSERT INTO groups (id, name, url, display_order) VALUES (?, ?, ?, ?)',
-      <Object?>[id, name, url, order]);
+    'INSERT INTO groups (id, name, url, display_order) VALUES (?, ?, ?, ?)',
+    <Object?>[id, name, url, order],
+  );
   void profile(int id, String type, String name, int gid, int order) =>
       db.execute(
-          'INSERT INTO profiles (id, type, name, gid, user_order, outbound_json) '
-          'VALUES (?, ?, ?, ?, ?, ?)',
-          <Object?>[id, type, name, gid, order, '{}']);
+        'INSERT INTO profiles (id, type, name, gid, user_order, outbound_json) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        <Object?>[id, type, name, gid, order, '{}'],
+      );
   void setting(String key, String value) => db.execute(
-      'INSERT INTO settings (key, value) VALUES (?, ?)', <Object?>[key, value]);
+    'INSERT INTO settings (key, value) VALUES (?, ?)',
+    <Object?>[key, value],
+  );
 
   group(1, 'Default', '', 1);
   group(2, 'Sub', 'https://example.test', 2);
@@ -149,52 +152,77 @@ void seedRoom(SqliteDatabase db) {
   setting('remote_dns', 'https://8.8.8.8/dns-query');
   setting('webdavServer', 'https://private.test/');
   setting('deviceId', 'this-device');
-  db.execute('INSERT INTO markers (key, marked_at) VALUES (?, ?)', <Object?>['seen-1', 1700000000]);
+  db.execute('INSERT INTO markers (key, marked_at) VALUES (?, ?)', <Object?>[
+    'seen-1',
+    1700000000,
+  ]);
 }
 
 ProfilesDocument sampleDocument() => ProfilesDocument(
-      nextProfileId: 5,
-      nextGroupId: 3,
-      groups: [
-        ConfigurationRow(id: 1, name: 'Default', displayOrder: 1),
-        ConfigurationRow(id: 2, name: 'Sub', url: 'https://example.test', displayOrder: 2),
-      ],
-      profiles: [
-        NodeRow(id: 1, type: 'socks', name: 'node-a', gid: 1, userOrder: 0, outboundJson: '{}'),
-        NodeRow(
-            id: 4,
-            type: 'vless',
-            name: 'dart-only',
-            gid: 1,
-            userOrder: 1,
-            outboundJson: '{"type":"vless"}'),
-        NodeRow(id: 3, type: 'trojan', name: 'node-c', gid: 2, userOrder: 0, outboundJson: '{}'),
-      ],
-    );
+  nextProfileId: 5,
+  nextGroupId: 3,
+  groups: [
+    ConfigurationRow(id: 1, name: 'Default', displayOrder: 1),
+    ConfigurationRow(
+      id: 2,
+      name: 'Sub',
+      url: 'https://example.test',
+      displayOrder: 2,
+    ),
+  ],
+  profiles: [
+    NodeRow(
+      id: 1,
+      type: 'socks',
+      name: 'node-a',
+      gid: 1,
+      userOrder: 0,
+      outboundJson: '{}',
+    ),
+    NodeRow(
+      id: 4,
+      type: 'vless',
+      name: 'dart-only',
+      gid: 1,
+      userOrder: 1,
+      outboundJson: '{"type":"vless"}',
+    ),
+    NodeRow(
+      id: 3,
+      type: 'trojan',
+      name: 'node-c',
+      gid: 2,
+      userOrder: 0,
+      outboundJson: '{}',
+    ),
+  ],
+);
 
 /// The pre-restore catalog the rollback tests put on disk: the names are
 /// distinct from [sampleDocument]'s, so a half-applied restore is visible.
 ProfilesDocument oldCatalogDocument() => ProfilesDocument(
-      nextProfileId: 2,
-      nextGroupId: 2,
-      profiles: [
-        NodeRow(
-            id: 1,
-            type: 'socks',
-            name: 'old-node',
-            gid: 1,
-            userOrder: 0,
-            outboundJson: '{}'),
-      ],
-      groups: [ConfigurationRow(id: 1, name: 'Old', displayOrder: 1)],
-    );
+  nextProfileId: 2,
+  nextGroupId: 2,
+  profiles: [
+    NodeRow(
+      id: 1,
+      type: 'socks',
+      name: 'old-node',
+      gid: 1,
+      userOrder: 0,
+      outboundJson: '{}',
+    ),
+  ],
+  groups: [ConfigurationRow(id: 1, name: 'Old', displayOrder: 1)],
+);
 
 /// The production document location for a fixture: `<app>/files/documents/`
 /// `profiles.json`, derived from the same layout
 /// [documentsDirFromDatabasePath] uses. A fresh [ConfigurationStore] per call reads
 /// what the restore wrote.
 ConfigurationStore documentStore(String databasePath) => ConfigurationStore(
-    path: '${documentsDirFromDatabasePath(databasePath)}/$profilesFileName');
+  path: '${documentsDirFromDatabasePath(databasePath)}/$profilesFileName',
+);
 
 /// The document a restore left on disk. Throws when the file is absent, which
 /// is the assertion most callers want anyway.
@@ -208,11 +236,13 @@ class BackupSink {
   BackupSink({
     Map<String, String>? settings,
     List<Map<String, Object?>>? markers,
-  })  : settings = Map<String, String>.from(settings ?? const <String, String>{}),
-        markers = [
-          for (final row in markers ?? const <Map<String, Object?>>[])
-            Map<String, Object?>.from(row),
-        ];
+  }) : settings = Map<String, String>.from(
+         settings ?? const <String, String>{},
+       ),
+       markers = [
+         for (final row in markers ?? const <Map<String, Object?>>[])
+           Map<String, Object?>.from(row),
+       ];
 
   Map<String, String> settings;
   List<Map<String, Object?>> markers;
@@ -264,7 +294,9 @@ class BackupSink {
     }
     final profileIds = request.profileIds?.toSet();
     if (profileIds != null) {
-      if (incoming != null && request.restoredProfiles && !request.fromAndroid) {
+      if (incoming != null &&
+          request.restoredProfiles &&
+          !request.fromAndroid) {
         final remember = int.tryParse((incoming['remember_id'] ?? '').trim());
         if (remember != null && profileIds.contains(remember)) {
           next['profileId'] = remember.toString();
@@ -279,8 +311,10 @@ class BackupSink {
     final inbound = incoming?['inbound_address']?.trim();
     if (inbound != null && inbound.isNotEmpty && inbound != '127.0.0.1') {
       next['inbound_address'] = '127.0.0.1';
-      warnings.add('The backup lets other devices connect (inbound address $inbound); '
-          'this was turned off. Turn it on again in the inbound settings if you need it.');
+      warnings.add(
+        'The backup lets other devices connect (inbound address $inbound); '
+        'this was turned off. Turn it on again in the inbound settings if you need it.',
+      );
     }
     settings = next;
     return warnings;
@@ -312,7 +346,8 @@ BackupEnvironment envFor(
     // (`BootGuard.preferenceKey`) as well as user-facing keys; a backup must
     // carry only the latter. The real value rides along here so every
     // export/restore case also exercises the device-local filter.
-    preferences: preferences ??
+    preferences:
+        preferences ??
         const <String, Object?>{
           'theme': 'system',
           'bootGuardRecord':

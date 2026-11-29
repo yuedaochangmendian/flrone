@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flrone/components/record.dart';
 import 'package:flrone/main.dart';
 import 'package:flrone/pages/logs.dart';
@@ -12,12 +13,32 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 /// The screen shows each line as it was written: the core's own level prefix is part of
 /// the text now that a row has no badge to repeat it.
 final _kernel = <Json>[
-  {'id': 1, 'level': 'info', 'message': 'INFO[0001] inbound connection from 10.0.0.2', 'receivedAt': 1000},
-  {'id': 2, 'level': 'warn', 'message': 'WARN[0002] lookup failed for example.com', 'receivedAt': 3000},
+  {
+    'id': 1,
+    'level': 'info',
+    'message': 'INFO[0001] inbound connection from 10.0.0.2',
+    'receivedAt': 1000,
+  },
+  {
+    'id': 2,
+    'level': 'warn',
+    'message': 'WARN[0002] lookup failed for example.com',
+    'receivedAt': 3000,
+  },
 ];
 final _logcat = <Json>[
-  {'id': 1, 'level': 'debug', 'message': 'VelocityTracker: speed rezero info dump', 'receivedAt': 2000},
-  {'id': 2, 'level': 'error', 'message': 'FlroneActivity: no such method', 'receivedAt': 4000},
+  {
+    'id': 1,
+    'level': 'debug',
+    'message': 'VelocityTracker: speed rezero info dump',
+    'receivedAt': 2000,
+  },
+  {
+    'id': 2,
+    'level': 'error',
+    'message': 'FlroneActivity: no such method',
+    'receivedAt': 4000,
+  },
 ];
 
 void main() {
@@ -41,13 +62,20 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     const channel = MethodChannel('test.logs');
     events = StreamController<dynamic>.broadcast();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    calls.clear(); messages.clear(); saveResult = true; pendingSave = null; exported = null;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    calls.clear();
+    messages.clear();
+    saveResult = true;
+    pendingSave = null;
+    exported = null;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       if (call.method == 'ready') {
         final settings = <String, Object?>{'logLevel': 'info'};
-        if (readySettings is Map) settings.addAll((readySettings as Map).cast<String, Object?>());
+        if (readySettings is Map) {
+          settings.addAll((readySettings as Map).cast<String, Object?>());
+        }
         return {
           'version': 'test',
           'coreVersion': 'test',
@@ -63,7 +91,8 @@ void main() {
       }
       if (call.method == 'preferences.set') {
         // The host answers with the merged document; the page only needs the write recorded.
-        return ((call.arguments as Map)['value'] as Map).cast<String, Object?>();
+        return ((call.arguments as Map)['value'] as Map)
+            .cast<String, Object?>();
       }
       if (call.method == 'document.save') {
         exported = json(call.arguments)['content'] as String;
@@ -91,34 +120,58 @@ void main() {
   }
 
   Scaffold scaffold(WidgetTester tester) => tester.widget<Scaffold>(
-    find.descendant(of: find.byType(LogsPage), matching: find.byType(Scaffold)).first,
+    find
+        .descendant(of: find.byType(LogsPage), matching: find.byType(Scaffold))
+        .first,
   );
 
   // The toolbar folds whatever does not fit into its overflow menu, so the action is found by
   // label rather than by position.
   IconButtonData action(WidgetTester tester, String tooltip) =>
-      scaffold(tester).iconActions.firstWhere((item) => item.tooltip == tooltip);
+      scaffold(tester).iconActions
+          .firstWhere((item) => item.tooltip == tooltip);
 
   /// The message bodies as rendered, in list order (oldest first: the list is reversed).
-  List<String?> bodies(WidgetTester tester) =>
-      tester.widgetList<SelectableText>(find.byType(SelectableText)).map((text) => text.data).toList();
+  List<String?> bodies(WidgetTester tester) => tester
+      .widgetList<SelectableText>(find.byType(SelectableText))
+      .map((text) => text.data)
+      .toList();
 
-  Future<void> emit(WidgetTester tester, {List<Json>? kernel, List<Json>? logcat}) async {
-    if (kernel != null) events.add({'type': 'logs', 'value': {'entries': kernel}});
-    if (logcat != null) events.add({'type': 'logcat', 'value': {'entries': logcat, 'reset': true}});
+  Future<void> emit(
+    WidgetTester tester, {
+    List<Json>? kernel,
+    List<Json>? logcat,
+  }) async {
+    if (kernel != null) {
+      events.add({
+        'type': 'logs',
+        'value': {'entries': kernel},
+      });
+    }
+    if (logcat != null) {
+      events.add({
+        'type': 'logcat',
+        'value': {'entries': logcat, 'reset': true},
+      });
+    }
     // List events coalesce their notifications over a short window, so the clock has
     // to pass it before the list rebuilds.
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 50));
+    await tester.pump(
+      BoxController.batchWindow + const Duration(milliseconds: 50),
+    );
     await tester.pumpAndSettle();
   }
 
   /// Every `logs.logcat.visible` the page negotiated, oldest first.
   List<Map<Object?, Object?>> negotiated() => [
     for (final call in calls)
-      if (call.method == 'logs.logcat.visible') (call.arguments as Map).cast<Object?, Object?>(),
+      if (call.method == 'logs.logcat.visible')
+        (call.arguments as Map).cast<Object?, Object?>(),
   ];
 
-  testWidgets('an empty screen offers neither export nor clear', (tester) async {
+  testWidgets('an empty screen offers neither export nor clear', (
+    tester,
+  ) async {
     await mount(tester);
     expect(find.text('No logs'), findsOneWidget);
     expect(action(tester, 'Export').onPressed, isNull);
@@ -126,7 +179,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('one list merges both tails in time order and tags each level', (tester) async {
+  testWidgets('one list merges both tails in time order and tags each level', (
+    tester,
+  ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel, logcat: _logcat);
     // Every line as written, oldest first; nothing is re-shaped for the screen.
@@ -157,12 +212,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('rows start below the floating bar without a blank band', (tester) async {
+  testWidgets('rows start below the floating bar without a blank band', (
+    tester,
+  ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel, logcat: _logcat);
     // The keyword strip is a horizontal ListView too; the log rows live in the vertical one.
     final rows = find.byWidgetPredicate(
-        (widget) => widget is SuperListView && widget.scrollDirection == Axis.vertical);
+      (widget) =>
+          widget is SuperListView && widget.scrollDirection == Axis.vertical,
+    );
     final list = tester.getRect(rows);
     final page = tester.getRect(find.byType(Scaffold).first);
     final topInset = tester.element(rows).contentTopPadding;
@@ -173,7 +232,8 @@ void main() {
     expect(list.top, greaterThanOrEqualTo(page.top + topInset - 0.5));
     final items = find.byType(RecordListItem);
     final top = [
-      for (var index = 0; index < items.evaluate().length; index++) tester.getRect(items.at(index)).top,
+      for (var index = 0; index < items.evaluate().length; index++)
+        tester.getRect(items.at(index)).top,
     ].reduce(math.min);
     // No second gap between the list viewport and its first row.
     expect(top - list.top, lessThan(0.5));
@@ -184,15 +244,30 @@ void main() {
     await mount(tester);
     final many = <Json>[
       for (var index = 0; index < 60; index++)
-        {'id': index, 'level': 'info', 'message': 'line $index', 'receivedAt': 1000 + index},
+        {
+          'id': index,
+          'level': 'info',
+          'message': 'line $index',
+          'receivedAt': 1000 + index,
+        },
     ];
     await emit(tester, logcat: many);
-    final list = tester.widget<SuperListView>(find.byWidgetPredicate(
-        (widget) => widget is SuperListView && widget.scrollDirection == Axis.vertical));
-    expect(list.shrinkWrap, isFalse,
-        reason: 'past the threshold the list must lay out only visible rows');
-    expect(find.byType(RecordListItem).evaluate().length, lessThan(60),
-        reason: 'a shrink-wrapped list would have built every row');
+    final list = tester.widget<SuperListView>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SuperListView && widget.scrollDirection == Axis.vertical,
+      ),
+    );
+    expect(
+      list.shrinkWrap,
+      isFalse,
+      reason: 'past the threshold the list must lay out only visible rows',
+    );
+    expect(
+      find.byType(RecordListItem).evaluate().length,
+      lessThan(60),
+      reason: 'a shrink-wrapped list would have built every row',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -221,7 +296,10 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Clear'));
     await tester.pumpAndSettle();
     expect(calls.where((call) => call.method == 'logs.clear'), hasLength(1));
-    expect(calls.where((call) => call.method == 'logs.logcat.clear'), hasLength(1));
+    expect(
+      calls.where((call) => call.method == 'logs.logcat.clear'),
+      hasLength(1),
+    );
     // Both tails report empty afterwards; the screen must dispose the reversed list
     // without a null-check crash and offer the empty state again.
     await emit(tester, kernel: const [], logcat: const []);
@@ -230,7 +308,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('clear reports a host refusal and keeps the rows on screen', (tester) async {
+  testWidgets('clear reports a host refusal and keeps the rows on screen', (
+    tester,
+  ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel);
     clearThrow = PlatformException(code: 'busy', message: 'Core busy');
@@ -246,11 +326,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('clear drops this process\'s FFI kernel rows too', (tester) async {
+  testWidgets('clear drops this process\'s FFI kernel rows too', (
+    tester,
+  ) async {
     await mount(tester);
-    await emit(tester, kernel: [
-      {'id': 0x10000002, 'level': 'error', 'message': 'ERROR[0002] kernel row', 'receivedAt': 2000},
-    ]);
+    await emit(
+      tester,
+      kernel: [
+        {
+          'id': 0x10000002,
+          'level': 'error',
+          'message': 'ERROR[0002] kernel row',
+          'receivedAt': 2000,
+        },
+      ],
+    );
     expect(box.logs, isNotEmpty);
     action(tester, 'Clear all logs').onPressed!();
     await tester.pumpAndSettle();
@@ -258,20 +348,35 @@ void main() {
     await tester.pumpAndSettle();
     // The channel reset keeps high-id kernel rows by design; the clear operation must
     // remove them itself or the kernel tail would survive "Clear all logs".
-    expect(box.logs.where((entry) => (entry['id'] as num? ?? 0) >= 0x10000000), isEmpty);
+    expect(
+      box.logs.where((entry) => (entry['id'] as num? ?? 0) >= 0x10000000),
+      isEmpty,
+    );
     expect(find.text('No logs'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a long tail can be cleared without a list crash', (tester) async {
+  testWidgets('a long tail can be cleared without a list crash', (
+    tester,
+  ) async {
     await mount(tester);
     final many = [
       for (var id = 1; id <= 400; id++)
-        {'id': id, 'level': id % 7 == 0 ? 'error' : 'info', 'message': 'INFO[0000] core: line $id', 'receivedAt': 1000 + id},
+        {
+          'id': id,
+          'level': id % 7 == 0 ? 'error' : 'info',
+          'message': 'INFO[0000] core: line $id',
+          'receivedAt': 1000 + id,
+        },
     ];
     final manyCat = [
       for (var id = 1; id <= 400; id++)
-        {'id': id, 'level': id % 5 == 0 ? 'warn' : 'debug', 'message': 'Flrone: line $id', 'receivedAt': 1000 + id},
+        {
+          'id': id,
+          'level': id % 5 == 0 ? 'warn' : 'debug',
+          'message': 'Flrone: line $id',
+          'receivedAt': 1000 + id,
+        },
     ];
     await emit(tester, kernel: many, logcat: manyCat);
     expect(bodies(tester), isNotEmpty);
@@ -284,11 +389,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the newest line is visible when the list opens at the end', (tester) async {
+  testWidgets('the newest line is visible when the list opens at the end', (
+    tester,
+  ) async {
     await mount(tester);
     final many = [
       for (var id = 1; id <= 120; id++)
-        {'id': id, 'level': 'info', 'message': 'INFO[0000] core: line $id', 'receivedAt': 1000 + id},
+        {
+          'id': id,
+          'level': 'info',
+          'message': 'INFO[0000] core: line $id',
+          'receivedAt': 1000 + id,
+        },
     ];
     await emit(tester, kernel: many);
     expect(find.text('INFO[0000] core: line 120'), findsOneWidget);
@@ -303,7 +415,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(
       find.byWidgetPredicate(
-          (widget) => widget is SuperListView && widget.scrollDirection == Axis.vertical),
+        (widget) =>
+            widget is SuperListView && widget.scrollDirection == Axis.vertical,
+      ),
       const Offset(0, 120),
     );
     await tester.pumpAndSettle();
@@ -328,7 +442,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('export writes every row even while a filter is active', (tester) async {
+  testWidgets('export writes every row even while a filter is active', (
+    tester,
+  ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel, logcat: _logcat);
     scaffold(tester).searchState!.onSearch('example');
@@ -337,19 +453,36 @@ void main() {
 
     action(tester, 'Export').onPressed!();
     await tester.pumpAndSettle();
-    final lines = exported!.split('\n').where((line) => line.isNotEmpty).toList();
-    expect(lines, hasLength(4), reason: 'FlClash exports the tail, not the filtered view');
+    final lines = exported!
+        .split('\n')
+        .where((line) => line.isNotEmpty)
+        .toList();
+    expect(
+      lines,
+      hasLength(4),
+      reason: 'FlClash exports the tail, not the filtered view',
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('export writes the merged stream, one line per row', (tester) async {
+  testWidgets('export writes the merged stream, one line per row', (
+    tester,
+  ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel, logcat: _logcat);
     action(tester, 'Export').onPressed!();
     await tester.pumpAndSettle();
-    final lines = exported!.split('\n').where((line) => line.isNotEmpty).toList();
+    final lines = exported!
+        .split('\n')
+        .where((line) => line.isNotEmpty)
+        .toList();
     expect(lines, hasLength(4));
-    expect(lines[0], matches(RegExp(r'^\d{2}:\d{2}:\d{2}\.\d{3} INFO\[0001\] inbound connection')));
+    expect(
+      lines[0],
+      matches(
+        RegExp(r'^\d{2}:\d{2}:\d{2}\.\d{3} INFO\[0001\] inbound connection'),
+      ),
+    );
     expect(lines[1], contains('VelocityTracker'));
     expect(lines[3], contains('FlroneActivity'));
     // The tail is no longer named: the merged stream is what the screen showed.
@@ -358,7 +491,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('export reports success and failure, and stays quiet on cancel', (tester) async {
+  testWidgets('export reports success and failure, and stays quiet on cancel', (
+    tester,
+  ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel, logcat: _logcat);
     for (final result in [true, false]) {
@@ -376,52 +511,92 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('export prevents reentry and reports platform errors without losing records', (tester) async {
-    await mount(tester);
-    pendingSave = Completer<Object?>();
-    await emit(tester, kernel: _kernel, logcat: _logcat);
-    final export = action(tester, 'Export').onPressed!;
-    export(); export();
-    await tester.pumpAndSettle();
-    expect(calls.where((call) => call.method == 'document.save'), hasLength(1));
-    expect(action(tester, 'Export').onPressed, isNull);
-    pendingSave!.complete(null);
-    await tester.pumpAndSettle();
-    expect(messages, isEmpty);
-    expect(action(tester, 'Export').onPressed, isNotNull);
-    pendingSave = null;
-    saveResult = PlatformException(code: 'failed', message: 'Cannot write document');
-    action(tester, 'Export').onPressed!();
-    await tester.pumpAndSettle();
-    expect(messages, ['Cannot write document']);
-    expect(bodies(tester), hasLength(4));
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'export prevents reentry and reports platform errors without losing records',
+    (tester) async {
+      await mount(tester);
+      pendingSave = Completer<Object?>();
+      await emit(tester, kernel: _kernel, logcat: _logcat);
+      final export = action(tester, 'Export').onPressed!;
+      export();
+      export();
+      await tester.pumpAndSettle();
+      expect(
+        calls.where((call) => call.method == 'document.save'),
+        hasLength(1),
+      );
+      expect(action(tester, 'Export').onPressed, isNull);
+      pendingSave!.complete(null);
+      await tester.pumpAndSettle();
+      expect(messages, isEmpty);
+      expect(action(tester, 'Export').onPressed, isNotNull);
+      pendingSave = null;
+      saveResult = PlatformException(
+        code: 'failed',
+        message: 'Cannot write document',
+      );
+      action(tester, 'Export').onPressed!();
+      await tester.pumpAndSettle();
+      expect(messages, ['Cannot write document']);
+      expect(bodies(tester), hasLength(4));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a burst of log events shares one rebuild', (tester) async {
     await mount(tester);
     var notified = 0;
     box.addListener(() => notified++);
-    Json line(int id) => {'id': id, 'level': 'info', 'message': 'INFO[0001] core: line $id'};
-    events.add({'type': 'logs', 'value': {'reset': false, 'firstId': 1, 'entries': [line(1)]}});
-    events.add({'type': 'logs', 'value': {'reset': false, 'firstId': 1, 'entries': [line(2)]}});
+    Json line(int id) => {
+      'id': id,
+      'level': 'info',
+      'message': 'INFO[0001] core: line $id',
+    };
+    events.add({
+      'type': 'logs',
+      'value': {
+        'reset': false,
+        'firstId': 1,
+        'entries': [line(1)],
+      },
+    });
+    events.add({
+      'type': 'logs',
+      'value': {
+        'reset': false,
+        'firstId': 1,
+        'entries': [line(2)],
+      },
+    });
     await tester.pumpAndSettle();
     expect(box.logs.map((entry) => entry['id']), [1, 2]);
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 50));
+    await tester.pump(
+      BoxController.batchWindow + const Duration(milliseconds: 50),
+    );
     await tester.pumpAndSettle();
     expect(notified, 1);
-    expect(bodies(tester), unorderedEquals(['INFO[0001] core: line 1', 'INFO[0001] core: line 2']));
+    expect(
+      bodies(tester),
+      unorderedEquals(['INFO[0001] core: line 1', 'INFO[0001] core: line 2']),
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('each tail keeps a fixed window however long it runs', (tester) async {
+  testWidgets('each tail keeps a fixed window however long it runs', (
+    tester,
+  ) async {
     await mount(tester);
     final many = [
       for (var id = 1; id <= BoxController.maxLogLength + 88; id++)
         {'id': id, 'level': 'info', 'message': 'INFO[0000] core: line $id'},
     ];
-    events.add({'type': 'logs', 'value': {'entries': many}});
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 50));
+    events.add({
+      'type': 'logs',
+      'value': {'entries': many},
+    });
+    await tester.pump(
+      BoxController.batchWindow + const Duration(milliseconds: 50),
+    );
     await tester.pumpAndSettle();
     expect(box.logs, hasLength(BoxController.maxLogLength));
     // The oldest fell off the front; the newest is still the last line shown.

@@ -53,7 +53,10 @@ import 'core/throne_kernel.dart';
 import 'data/configuration_store.dart'
     show ConfigurationStore, NodeRow, profilesFileName;
 import 'data/configuration_store_source.dart'
-    show AppliedProfilesDocument, ConfigurationStoreSource, decodeAppliedProfiles;
+    show
+        AppliedProfilesDocument,
+        ConfigurationStoreSource,
+        decodeAppliedProfiles;
 import 'data/legacy_xray_migration.dart'
     show
         LegacyXrayMigration,
@@ -166,7 +169,9 @@ Future<void> serviceMain(List<String> args) async {
   // this isolate only relays, so no document state lives here.
   documentChannel.setMethodCallHandler((call) async {
     if (call.method != 'document') {
-      throw MissingPluginException('unknown profiles_doc method: ${call.method}');
+      throw MissingPluginException(
+        'unknown profiles_doc method: ${call.method}',
+      );
     }
     final envelope = normalizePlatformValue(call.arguments);
     if (envelope is! Map<String, dynamic>) {
@@ -224,7 +229,11 @@ Future<void> serviceMain(List<String> args) async {
           debugPrint('serviceMain: forceGc requires a bool full flag');
           return null;
         }
-        send(<String, dynamic>{'kind': 'command', 'method': 'forceGc', 'full': rawFull});
+        send(<String, dynamic>{
+          'kind': 'command',
+          'method': 'forceGc',
+          'full': rawFull,
+        });
       case 'setDoze':
         // Device doze hint from the Android host. Forward the exact desired
         // value; the worker owns the kernel action bus and remembers it across
@@ -243,7 +252,9 @@ Future<void> serviceMain(List<String> args) async {
         // S6: the UI trigger for the Dart-owned subscription queue. The worker
         // owns the queue; this isolate only forwards (fire-and-forget).
         final args = call.arguments is Map
-            ? Map<String, dynamic>.from(normalizePlatformValue(call.arguments) as Map)
+            ? Map<String, dynamic>.from(
+                normalizePlatformValue(call.arguments) as Map,
+              )
             : <String, dynamic>{};
         send(<String, dynamic>{
           'kind': 'command',
@@ -256,7 +267,9 @@ Future<void> serviceMain(List<String> args) async {
         // before its queue idles, and the editor needs the new group id back.
         // Forward with an id and await the worker's result envelope.
         final args = call.arguments is Map
-            ? Map<String, dynamic>.from(normalizePlatformValue(call.arguments) as Map)
+            ? Map<String, dynamic>.from(
+                normalizePlatformValue(call.arguments) as Map,
+              )
             : <String, dynamic>{};
         final id = ++nextCommandId;
         final completer = Completer<dynamic>();
@@ -277,21 +290,23 @@ Future<void> serviceMain(List<String> args) async {
   });
   const EventChannel('io.flrone/service/events')
       .receiveBroadcastStream()
-      .listen((raw) {
-    final event = normalizePlatformValue(raw);
-    if (event is Map && event['type'] == 'wifi.state') {
-      send(<String, dynamic>{'kind': 'command', 'method': 'wifi.state'});
-    }
-  }, onError: (Object error) {
-    debugPrint('serviceMain: service event stream error: $error');
-  });
+      .listen(
+        (raw) {
+          final event = normalizePlatformValue(raw);
+          if (event is Map && event['type'] == 'wifi.state') {
+            send(<String, dynamic>{'kind': 'command', 'method': 'wifi.state'});
+          }
+        },
+        onError: (Object error) {
+          debugPrint('serviceMain: service event stream error: $error');
+        },
+      );
 
   try {
-    await Isolate.spawn<List<Object?>>(
-      kernelWorker,
-      <Object?>[inbox.sendPort, args],
-      debugName: 'kernel',
-    );
+    await Isolate.spawn<List<Object?>>(kernelWorker, <Object?>[
+      inbox.sendPort,
+      args,
+    ], debugName: 'kernel');
   } catch (error) {
     debugPrint('serviceMain: kernel worker spawn failed: $error');
   }
@@ -322,8 +337,8 @@ class DocumentOwner {
     this.host, {
     LegacyXrayRowMigrator? migrateLegacyXrayRow,
     LegacyXrayMigrationLog? migrationLog,
-  })  : _migrateLegacyXrayRow = migrateLegacyXrayRow,
-        _migrationLog = migrationLog;
+  }) : _migrateLegacyXrayRow = migrateLegacyXrayRow,
+       _migrationLog = migrationLog;
 
   final KernelHost host;
   final LegacyXrayRowMigrator? _migrateLegacyXrayRow;
@@ -359,7 +374,9 @@ class DocumentOwner {
     _resolving = completer.future;
     try {
       final reply = await host.call('document.path');
-      final map = reply is Map ? Map<String, dynamic>.from(reply) : <String, dynamic>{};
+      final map = reply is Map
+          ? Map<String, dynamic>.from(reply)
+          : <String, dynamic>{};
       final directory = map['directory'];
       if (directory is! String || directory.isEmpty) {
         throw StateError('document.path did not provide a documents directory');
@@ -371,10 +388,13 @@ class DocumentOwner {
       // database path's grandparent. The host already gives us the documents
       // directory, so inject a store whose path is exactly that file; the
       // resolvePath closure is still required by the source constructor.
-      final store = ConfigurationStore(path: '$directory${Platform.pathSeparator}$profilesFileName');
+      final store = ConfigurationStore(
+        path: '$directory${Platform.pathSeparator}$profilesFileName',
+      );
       final resolved = ConfigurationStoreSource(
         resolvePath: () async => <String, dynamic>{
-          'path': '$directory${Platform.pathSeparator}..${Platform.pathSeparator}..',
+          'path':
+              '$directory${Platform.pathSeparator}..${Platform.pathSeparator}..',
         },
         store: store,
       );
@@ -385,13 +405,19 @@ class DocumentOwner {
           await host.call('data.refresh');
         },
         repositionTestResults: (groupId) async {
-          await host.call('sort.reposition', <String, dynamic>{'payload': <String, dynamic>{'id': groupId}});
+          await host.call('sort.reposition', <String, dynamic>{
+            'payload': <String, dynamic>{'id': groupId},
+          });
         },
         beginGroupEdit: (groupId) async {
-          await host.call('revision.edit', <String, dynamic>{'payload': <String, dynamic>{'id': groupId}});
+          await host.call('revision.edit', <String, dynamic>{
+            'payload': <String, dynamic>{'id': groupId},
+          });
         },
         rescheduleSubscriptions: () async {
-          await host.call('subscription.schedule', <String, dynamic>{'payload': <String, dynamic>{}});
+          await host.call('subscription.schedule', <String, dynamic>{
+            'payload': <String, dynamic>{},
+          });
         },
         readDefaultGroupName: () async => defaultName,
       );
@@ -448,11 +474,15 @@ class DocumentOwner {
         try {
           await host.call('data.refresh');
         } catch (error) {
-          debugPrint('kernelWorker: data.refresh after legacy Xray migration failed: $error');
+          debugPrint(
+            'kernelWorker: data.refresh after legacy Xray migration failed: $error',
+          );
         }
       }
       if (outcome.error != null) {
-        debugPrint('kernelWorker: legacy Xray migration left rows for a retry: ${outcome.error}');
+        debugPrint(
+          'kernelWorker: legacy Xray migration left rows for a retry: ${outcome.error}',
+        );
       }
       return outcome;
     } catch (error) {
@@ -496,14 +526,15 @@ class DocumentOwner {
         await svc.clearTestResults((args['id'] as num?)?.toInt() ?? 0);
         return true;
       case 'nodeReorder':
-        await svc.reorderNodes(
-          (args['groupId'] as num?)?.toInt() ?? 0,
-          [for (final id in (args['ids'] as List? ?? const [])) (id as num).toInt()],
-        );
+        await svc.reorderNodes((args['groupId'] as num?)?.toInt() ?? 0, [
+          for (final id in (args['ids'] as List? ?? const []))
+            (id as num).toInt(),
+        ]);
         return true;
       case 'configurationReorder':
         await svc.reorderGroups([
-          for (final id in (args['ids'] as List? ?? const [])) (id as num).toInt()
+          for (final id in (args['ids'] as List? ?? const []))
+            (id as num).toInt(),
         ]);
         return true;
       case 'configurationNodeList':
@@ -514,7 +545,10 @@ class DocumentOwner {
             ? Map<String, dynamic>.from(args['value'] as Map)
             : <String, dynamic>{};
         return Map<String, dynamic>.from(
-          await svc.autoSelectorSave((args['id'] as num?)?.toInt() ?? 0, values),
+          await svc.autoSelectorSave(
+            (args['id'] as num?)?.toInt() ?? 0,
+            values,
+          ),
         );
       case 'autoSelectorPin':
         return Map<String, dynamic>.from(
@@ -532,16 +566,20 @@ class DocumentOwner {
         );
       case 'applyRestoredProfiles':
         final restored = decodeAppliedProfiles(args['document']);
-        if (restored == null || restored.profiles == null || restored.groups == null) {
+        if (restored == null ||
+            restored.profiles == null ||
+            restored.groups == null) {
           throw ArgumentError('applyRestoredProfiles needs a full document');
         }
-        await _source!.apply(AppliedProfilesDocument(
-          profiles: restored.profiles,
-          groups: restored.groups,
-          nextProfileId: restored.nextProfileId,
-          nextGroupId: restored.nextGroupId,
-          replaceAll: true,
-        ));
+        await _source!.apply(
+          AppliedProfilesDocument(
+            profiles: restored.profiles,
+            groups: restored.groups,
+            nextProfileId: restored.nextProfileId,
+            nextGroupId: restored.nextGroupId,
+            replaceAll: true,
+          ),
+        );
         // A restore replaces every row, so the document marker was reset: the
         // restored rows may still be legacy Xray rows from an older backup.
         await ensureLegacyXrayMigration(force: true);
@@ -600,18 +638,19 @@ void _serveHostCall(
 ) {
   // A reply that never leaves this isolate leaves the kernel waiting on its
   // timeout, so a synchronous codec failure answers like an async one.
-  void answer(Object? result, Object? error) => worker()?.send(<String, dynamic>{
-    'kind': 'hostResult',
-    'id': id,
-    if (error == null) 'result': result else 'error': '$error',
-  });
+  void answer(Object? result, Object? error) =>
+      worker()?.send(<String, dynamic>{
+        'kind': 'hostResult',
+        'id': id,
+        if (error == null) 'result': result else 'error': '$error',
+      });
   try {
     const MethodChannel('io.flrone/service')
         .invokeMethod<dynamic>(method, arguments)
         .then<void>(
-      (result) => answer(result, null),
-      onError: (Object error) => answer(null, error),
-    );
+          (result) => answer(result, null),
+          onError: (Object error) => answer(null, error),
+        );
   } catch (error) {
     answer(null, error);
   }
@@ -642,10 +681,7 @@ Future<void> kernelWorker(List<Object?> message) async {
 
   final host = KernelWorkerHost(root);
   final eventsToUi = StreamController<Map<String, dynamic>>.broadcast();
-  final service = KernelService(
-    host,
-    sink: eventsToUi.add,
-  );
+  final service = KernelService(host, sink: eventsToUi.add);
   // S6: this isolate owns documents/profiles.json. The root isolate forwards
   // every Kotlin/UI document op here over the command port; replies go back by
   // id (see the 'documentResult' arm in serviceMain).
@@ -684,7 +720,9 @@ Future<void> kernelWorker(List<Object?> message) async {
     try {
       await service.initialize();
     } catch (error) {
-      debugPrint('kernelWorker: initialize before the document scan failed: $error');
+      debugPrint(
+        'kernelWorker: initialize before the document scan failed: $error',
+      );
     }
     await documentOwner.ensureLegacyXrayMigration();
   }
@@ -723,7 +761,9 @@ Future<void> kernelWorker(List<Object?> message) async {
     // that race (a missing handler surfaces as MissingPluginException).
     for (var attempt = 0; attempt < 5; attempt++) {
       try {
-        await host.call('driver.ready', <String, dynamic>{'ready': service.driverReady});
+        await host.call('driver.ready', <String, dynamic>{
+          'ready': service.driverReady,
+        });
         return;
       } catch (error) {
         if (attempt == 4) {
@@ -759,8 +799,7 @@ Future<void> kernelWorker(List<Object?> message) async {
     final port = uiPort;
     if (port == null) return;
     final stamped = message is Map<String, dynamic>
-        ? (message
-          ..['sentAt'] = DateTime.now().millisecondsSinceEpoch)
+        ? (message..['sentAt'] = DateTime.now().millisecondsSinceEpoch)
         : message;
     try {
       port.send(stamped);
@@ -774,7 +813,8 @@ Future<void> kernelWorker(List<Object?> message) async {
   // dashboard is kept so a late hello can resync the UI with it.
   Map<String, dynamic>? lastDashboard;
   final eventSub = eventsToUi.stream.listen((event) {
-    if (event['type'] == 'dashboard' && event['value'] is Map<String, dynamic>) {
+    if (event['type'] == 'dashboard' &&
+        event['value'] is Map<String, dynamic>) {
       lastDashboard = event['value'] as Map<String, dynamic>;
     }
     deliver(<String, dynamic>{'type': 'event', 'value': event});
@@ -791,7 +831,10 @@ Future<void> kernelWorker(List<Object?> message) async {
   /// creation, before `kernelWorker`'s `service.initialize()` has attached the
   /// FFI driver. Wait briefly for the driver; once it is ready, action errors
   /// propagate unchanged.
-  Future<Object?> invokeSubscriptionAction(ActionMethod method, Map<String, dynamic> data) async {
+  Future<Object?> invokeSubscriptionAction(
+    ActionMethod method,
+    Map<String, dynamic> data,
+  ) async {
     for (var attempt = 0; ; attempt++) {
       try {
         return await service.invoke<Object?>(method, data: data);
@@ -843,7 +886,9 @@ Future<void> kernelWorker(List<Object?> message) async {
         },
       );
       final map = normalizePlatformValue(reply);
-      if (map is Map && map['supported'] == true) return '${map['identity'] ?? ''}';
+      if (map is Map && map['supported'] == true) {
+        return '${map['identity'] ?? ''}';
+      }
     } catch (_) {
       // Types the Go exporter has not ported fall back to content identity.
     }
@@ -928,12 +973,16 @@ Future<void> kernelWorker(List<Object?> message) async {
 
   void subscriptionForeground(bool active) {
     unawaited(
-      host.call('subscription.foreground', <String, dynamic>{'active': active}).then(
-        (_) {},
-        onError: (Object error) {
-          debugPrint('kernelWorker: subscription.foreground failed: $error');
-        },
-      ),
+      host
+          .call('subscription.foreground', <String, dynamic>{'active': active})
+          .then(
+            (_) {},
+            onError: (Object error) {
+              debugPrint(
+                'kernelWorker: subscription.foreground failed: $error',
+              );
+            },
+          ),
     );
   }
 
@@ -1010,7 +1059,9 @@ Future<void> kernelWorker(List<Object?> message) async {
         Object? result;
         Object? error;
         try {
-          if (method is! String) throw const FormatException('document op has no method');
+          if (method is! String) {
+            throw const FormatException('document op has no method');
+          }
           result = await documentOwner.perform(method, message['args']);
         } catch (e) {
           error = e;
@@ -1036,9 +1087,14 @@ Future<void> kernelWorker(List<Object?> message) async {
           }
         }());
       case 'serviceStop':
-        unawaited(service.stopCoreFromHost(revision: revision).catchError(
-          (Object error) => debugPrint('kernelWorker: host stop failed: $error'),
-        ));
+        unawaited(
+          service
+              .stopCoreFromHost(revision: revision)
+              .catchError(
+                (Object error) =>
+                    debugPrint('kernelWorker: host stop failed: $error'),
+              ),
+        );
       case 'startKernel':
         unawaited(() async {
           try {
@@ -1053,9 +1109,11 @@ Future<void> kernelWorker(List<Object?> message) async {
           }
         }());
       case 'wifi.state':
-        unawaited(service.updateWifiState().catchError((Object error) {
-          debugPrint('kernelWorker: wifi.state failed: $error');
-        }));
+        unawaited(
+          service.updateWifiState().catchError((Object error) {
+            debugPrint('kernelWorker: wifi.state failed: $error');
+          }),
+        );
       case 'forceGc':
         // Host memory-pressure hint: the Go runtime is process-wide, so this
         // works even with no running instance. The host's notify() has no
@@ -1066,47 +1124,69 @@ Future<void> kernelWorker(List<Object?> message) async {
           debugPrint('kernelWorker: forceGc missing bool full flag');
           break;
         }
-        unawaited(service.forceGc(full: full).then((_) {}, onError: (Object error) {
-          debugPrint('kernelWorker: forceGc failed: $error');
-        }));
+        unawaited(
+          service
+              .forceGc(full: full)
+              .then(
+                (_) {},
+                onError: (Object error) {
+                  debugPrint('kernelWorker: forceGc failed: $error');
+                },
+              ),
+        );
       case 'setDoze':
         // Device doze hint. setDoze stores the desired value and invokes the
         // action if attached; failures are logged and swallowed.
-        unawaited(service.setDoze(message['enabled'] == true).then((_) {}, onError: (Object error) {
-          debugPrint('kernelWorker: setDoze failed: $error');
-        }));
+        unawaited(
+          service
+              .setDoze(message['enabled'] == true)
+              .then(
+                (_) {},
+                onError: (Object error) {
+                  debugPrint('kernelWorker: setDoze failed: $error');
+                },
+              ),
+        );
       case 'subscription.refresh':
         final args = message['args'] is Map
             ? Map<String, dynamic>.from(message['args'] as Map)
             : <String, dynamic>{};
         final gid = (args['gid'] as num?)?.toInt() ?? 0;
-        unawaited(subscriptionEngine
-            .refresh(
-              gid,
-              showDiff: args['showDiff'] == true,
-              foreground: args['foreground'] != false,
-            )
-            .catchError((Object error) {
-          debugPrint('kernelWorker: subscription.refresh failed: $error');
-          return false;
-        }));
+        unawaited(
+          subscriptionEngine
+              .refresh(
+                gid,
+                showDiff: args['showDiff'] == true,
+                foreground: args['foreground'] != false,
+              )
+              .catchError((Object error) {
+                debugPrint('kernelWorker: subscription.refresh failed: $error');
+                return false;
+              }),
+        );
       case 'subscription.refreshAll':
         final args = message['args'] is Map
             ? Map<String, dynamic>.from(message['args'] as Map)
             : <String, dynamic>{};
-        unawaited(subscriptionEngine
-            .refreshAll(
-              onlyAllowed: args['onlyAllowed'] == true,
-              foreground: args['foreground'] != false,
-            )
-            .catchError((Object error) {
-          debugPrint('kernelWorker: subscription.refreshAll failed: $error');
-          return false;
-        }));
+        unawaited(
+          subscriptionEngine
+              .refreshAll(
+                onlyAllowed: args['onlyAllowed'] == true,
+                foreground: args['foreground'] != false,
+              )
+              .catchError((Object error) {
+                debugPrint(
+                  'kernelWorker: subscription.refreshAll failed: $error',
+                );
+                return false;
+              }),
+        );
       case 'subscription.awaitIdle':
-        unawaited(subscriptionEngine.awaitIdle().catchError((Object error) {
-          debugPrint('kernelWorker: subscription.awaitIdle failed: $error');
-        }));
+        unawaited(
+          subscriptionEngine.awaitIdle().catchError((Object error) {
+            debugPrint('kernelWorker: subscription.awaitIdle failed: $error');
+          }),
+        );
       case 'subscription.refreshMany':
         // Awaitable variant: the automatic poll's due ids, enqueued through the
         // same per-gid dedupe queue as a manual refresh. Reply by id exactly
@@ -1123,7 +1203,9 @@ Future<void> kernelWorker(List<Object?> message) async {
           Object? result;
           Object? error;
           try {
-            if (id == null) throw const FormatException('refreshMany needs an id');
+            if (id == null) {
+              throw const FormatException('refreshMany needs an id');
+            }
             await subscriptionEngine.refreshMany(
               gids,
               foreground: args['foreground'] == true,
@@ -1154,7 +1236,9 @@ Future<void> kernelWorker(List<Object?> message) async {
           Object? result;
           Object? error;
           try {
-            if (id == null) throw const FormatException('subscription.create needs an id');
+            if (id == null) {
+              throw const FormatException('subscription.create needs an id');
+            }
             final created = await subscriptionEngine.create(
               SubscriptionCreateInput(
                 name: '${args['name'] ?? ''}',
@@ -1201,7 +1285,9 @@ Future<void> kernelWorker(List<Object?> message) async {
         case 'hello':
           final port =
               (data is Map<String, dynamic> ? data['port'] : null) as num?;
-          if (port == null) throw const FormatException('hello is missing port');
+          if (port == null) {
+            throw const FormatException('hello is missing port');
+          }
           final resolved = resolveUi(port.toInt());
           if (resolved == null) {
             throw StateError('the UI port was not registered for $port');
@@ -1280,7 +1366,9 @@ Future<void> kernelWorker(List<Object?> message) async {
         case 'setMode':
           final mode =
               (data is Map<String, dynamic> ? data['mode'] : null) as String?;
-          if (mode == null) throw const FormatException('setMode is missing mode');
+          if (mode == null) {
+            throw const FormatException('setMode is missing mode');
+          }
           await documentReadyForBuild();
           await service.setMode(mode);
           result = true;
@@ -1324,16 +1412,24 @@ Future<void> kernelWorker(List<Object?> message) async {
   // legacy Xray row scan may have found no action bus. Retry once the driver is
   // attached; the scan reads the marker and does nothing when the earlier run
   // succeeded (or the document has no old rows).
-  unawaited(documentOwner.ensureLegacyXrayMigration(force: true).then(
-    (outcome) {
-      if (outcome.migrated > 0) {
-        debugPrint('kernelWorker: migrated ${outcome.migrated} legacy Xray rows');
-      }
-    },
-    onError: (Object error) {
-      debugPrint('kernelWorker: legacy Xray migration could not run: $error');
-    },
-  ));
+  unawaited(
+    documentOwner
+        .ensureLegacyXrayMigration(force: true)
+        .then(
+          (outcome) {
+            if (outcome.migrated > 0) {
+              debugPrint(
+                'kernelWorker: migrated ${outcome.migrated} legacy Xray rows',
+              );
+            }
+          },
+          onError: (Object error) {
+            debugPrint(
+              'kernelWorker: legacy Xray migration could not run: $error',
+            );
+          },
+        ),
+  );
   // ...and to the UI over IPC. A hello handled before initialize() finished
   // stored driverReady=false as authoritative; without this push the proxy
   // would stay in channel mode for the life of the link, writing selection and
@@ -1403,29 +1499,34 @@ Future<void> kernelWorker(List<Object?> message) async {
   final attached = service.attached;
   StreamSubscription<dynamic>? logSub;
   if (attached is ThroneKernel) {
-    logSub = attached.logs.listen((line) {
-      final encoded = encodeKernelLine(line);
-      kernelRing.add(encoded);
-      if (kernelRing.length > logRingLimit) {
-        kernelRing.removeRange(0, kernelRing.length - logRingLimit);
-      }
-      if (!kernelLogsWanted) return;
-      pendingLogs.add(encoded);
-      if (pendingLogs.length >= maxKernelLogBatchLines) {
-        logTimer?.cancel();
-        flushLogs();
-      } else {
-        logTimer ??= Timer(logBatchWindow, flushLogs);
-      }
-    }, onError: (error) {
-      debugPrint('kernelWorker: kernel log stream error: $error');
-    });
+    logSub = attached.logs.listen(
+      (line) {
+        final encoded = encodeKernelLine(line);
+        kernelRing.add(encoded);
+        if (kernelRing.length > logRingLimit) {
+          kernelRing.removeRange(0, kernelRing.length - logRingLimit);
+        }
+        if (!kernelLogsWanted) return;
+        pendingLogs.add(encoded);
+        if (pendingLogs.length >= maxKernelLogBatchLines) {
+          logTimer?.cancel();
+          flushLogs();
+        } else {
+          logTimer ??= Timer(logBatchWindow, flushLogs);
+        }
+      },
+      onError: (error) {
+        debugPrint('kernelWorker: kernel log stream error: $error');
+      },
+    );
   }
 
   // kernelWorker runs for the lifetime of the app; keep the subscriptions live.
   // (Retained in locals so the analyzer does not flag them as unused.)
   assert(() {
-    debugPrint('kernelWorker: subscriptions ${eventSub.isPaused} / ${logSub != null}');
+    debugPrint(
+      'kernelWorker: subscriptions ${eventSub.isPaused} / ${logSub != null}',
+    );
     return true;
   }());
 }

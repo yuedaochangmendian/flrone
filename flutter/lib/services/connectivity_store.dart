@@ -7,7 +7,15 @@ import 'connectivity_checker.dart';
 /// One service the connectivity page checks. Ids match Bettbox's
 /// `MediaPlatform.name`, so `assets/images/platforms/<id>.svg` is the same
 /// artwork the reference app ships.
-enum ConnectivityCategory { ai, streaming, china, social, developer, gaming, crypto }
+enum ConnectivityCategory {
+  ai,
+  streaming,
+  china,
+  social,
+  developer,
+  gaming,
+  crypto,
+}
 
 class ConnectivityService {
   const ConnectivityService({
@@ -27,7 +35,15 @@ class ConnectivityService {
 /// The page's status vocabulary, matching Bettbox's `MediaUnlockStatus`:
 /// unlocked / limited / flagged / blocked / failed, plus the page's own
 /// `testing` and `unknown`.
-enum ConnectivityStatus { unknown, testing, completed, limited, flagged, blocked, failed }
+enum ConnectivityStatus {
+  unknown,
+  testing,
+  completed,
+  limited,
+  flagged,
+  blocked,
+  failed,
+}
 
 class ConnectivityResult {
   const ConnectivityResult({
@@ -51,7 +67,8 @@ class ConnectivityResult {
   final bool isWarp;
 
   bool get isCompleted =>
-      status == ConnectivityStatus.completed || status == ConnectivityStatus.limited;
+      status == ConnectivityStatus.completed ||
+      status == ConnectivityStatus.limited;
   bool get isBlocked =>
       status == ConnectivityStatus.blocked ||
       status == ConnectivityStatus.flagged ||
@@ -59,62 +76,286 @@ class ConnectivityResult {
 }
 
 const connectivityServices = <ConnectivityService>[
-  ConnectivityService(id: 'openai', name: 'OpenAI', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'claude', name: 'Claude', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'gemini', name: 'Gemini', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'grok', name: 'Grok', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'openrouter', name: 'OpenRouter', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'perplexity', name: 'Perplexity', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'poe', name: 'Poe', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'suno', name: 'Suno', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'cloudflare', name: 'Cloudflare', category: ConnectivityCategory.ai),
-  ConnectivityService(id: 'netflix', name: 'Netflix', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'disney', name: 'Disney+', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'youtube', name: 'YouTube', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'youtubemusic', name: 'YouTube Music', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'spotify', name: 'Spotify', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'tiktok', name: 'TikTok', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'iqiyi', name: 'iQIYI', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'crunchyroll', name: 'Crunchyroll', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'missav', name: 'MissAV', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'ehentai', name: 'E-Hentai', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'tencent', name: 'Tencent', category: ConnectivityCategory.china),
-  ConnectivityService(id: 'alibaba', name: 'Alibaba', category: ConnectivityCategory.china),
-  ConnectivityService(id: 'netease', name: 'NetEase', category: ConnectivityCategory.china),
-  ConnectivityService(id: 'douyin', name: 'Douyin', category: ConnectivityCategory.china),
-  ConnectivityService(id: 'bilibili', name: 'Bilibili', category: ConnectivityCategory.china),
-  ConnectivityService(id: 'cloudflarecn', name: 'Cloudflare CN', category: ConnectivityCategory.china),
-  ConnectivityService(id: 'reddit', name: 'Reddit', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'x', name: 'X', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'discord', name: 'Discord', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'v2ex', name: 'V2EX', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'medium', name: 'Medium', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'stackoverflow', name: 'Stack Overflow', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'quora', name: 'Quora', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'telegram', name: 'Telegram', category: ConnectivityCategory.social),
-  ConnectivityService(id: 'github', name: 'GitHub', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'wikipedia', name: 'Wikipedia', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'apple', name: 'Apple', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'onetrust', name: 'OneTrust', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'gitlab', name: 'GitLab', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'npm', name: 'npm', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'cdnjs', name: 'cdnjs', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'unpkg', name: 'unpkg', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'nodejs', name: 'Node.js', category: ConnectivityCategory.developer),
-  ConnectivityService(id: 'steam', name: 'Steam', category: ConnectivityCategory.gaming),
-  ConnectivityService(id: 'epic', name: 'Epic Games', category: ConnectivityCategory.gaming),
-  ConnectivityService(id: 'ubisoft', name: 'Ubisoft', category: ConnectivityCategory.gaming),
-  ConnectivityService(id: 'humblebundle', name: 'Humble Bundle', category: ConnectivityCategory.gaming),
-  ConnectivityService(id: 'coinbase', name: 'Coinbase', category: ConnectivityCategory.crypto),
-  ConnectivityService(id: 'okx', name: 'OKX', category: ConnectivityCategory.crypto),
-  ConnectivityService(id: 'kraken', name: 'Kraken', category: ConnectivityCategory.crypto),
-  ConnectivityService(id: 'cryptocom', name: 'Crypto.com', category: ConnectivityCategory.crypto),
-  ConnectivityService(id: 'phantom', name: 'Phantom', category: ConnectivityCategory.crypto),
-  ConnectivityService(id: 'paypal', name: 'PayPal', category: ConnectivityCategory.crypto),
-  ConnectivityService(id: 'mytvsuper', name: 'myTV SUPER', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'viutv', name: 'ViuTV', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'hoytv', name: 'HOY TV', category: ConnectivityCategory.streaming),
-  ConnectivityService(id: 'rthk', name: 'RTHK', category: ConnectivityCategory.streaming),
+  ConnectivityService(
+    id: 'openai',
+    name: 'OpenAI',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'claude',
+    name: 'Claude',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'gemini',
+    name: 'Gemini',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'grok',
+    name: 'Grok',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'openrouter',
+    name: 'OpenRouter',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'perplexity',
+    name: 'Perplexity',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'poe',
+    name: 'Poe',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'suno',
+    name: 'Suno',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'cloudflare',
+    name: 'Cloudflare',
+    category: ConnectivityCategory.ai,
+  ),
+  ConnectivityService(
+    id: 'netflix',
+    name: 'Netflix',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'disney',
+    name: 'Disney+',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'youtube',
+    name: 'YouTube',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'youtubemusic',
+    name: 'YouTube Music',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'spotify',
+    name: 'Spotify',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'tiktok',
+    name: 'TikTok',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'iqiyi',
+    name: 'iQIYI',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'crunchyroll',
+    name: 'Crunchyroll',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'missav',
+    name: 'MissAV',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'ehentai',
+    name: 'E-Hentai',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'tencent',
+    name: 'Tencent',
+    category: ConnectivityCategory.china,
+  ),
+  ConnectivityService(
+    id: 'alibaba',
+    name: 'Alibaba',
+    category: ConnectivityCategory.china,
+  ),
+  ConnectivityService(
+    id: 'netease',
+    name: 'NetEase',
+    category: ConnectivityCategory.china,
+  ),
+  ConnectivityService(
+    id: 'douyin',
+    name: 'Douyin',
+    category: ConnectivityCategory.china,
+  ),
+  ConnectivityService(
+    id: 'bilibili',
+    name: 'Bilibili',
+    category: ConnectivityCategory.china,
+  ),
+  ConnectivityService(
+    id: 'cloudflarecn',
+    name: 'Cloudflare CN',
+    category: ConnectivityCategory.china,
+  ),
+  ConnectivityService(
+    id: 'reddit',
+    name: 'Reddit',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'x',
+    name: 'X',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'discord',
+    name: 'Discord',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'v2ex',
+    name: 'V2EX',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'medium',
+    name: 'Medium',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'stackoverflow',
+    name: 'Stack Overflow',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'quora',
+    name: 'Quora',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'telegram',
+    name: 'Telegram',
+    category: ConnectivityCategory.social,
+  ),
+  ConnectivityService(
+    id: 'github',
+    name: 'GitHub',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'wikipedia',
+    name: 'Wikipedia',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'apple',
+    name: 'Apple',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'onetrust',
+    name: 'OneTrust',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'gitlab',
+    name: 'GitLab',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'npm',
+    name: 'npm',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'cdnjs',
+    name: 'cdnjs',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'unpkg',
+    name: 'unpkg',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'nodejs',
+    name: 'Node.js',
+    category: ConnectivityCategory.developer,
+  ),
+  ConnectivityService(
+    id: 'steam',
+    name: 'Steam',
+    category: ConnectivityCategory.gaming,
+  ),
+  ConnectivityService(
+    id: 'epic',
+    name: 'Epic Games',
+    category: ConnectivityCategory.gaming,
+  ),
+  ConnectivityService(
+    id: 'ubisoft',
+    name: 'Ubisoft',
+    category: ConnectivityCategory.gaming,
+  ),
+  ConnectivityService(
+    id: 'humblebundle',
+    name: 'Humble Bundle',
+    category: ConnectivityCategory.gaming,
+  ),
+  ConnectivityService(
+    id: 'coinbase',
+    name: 'Coinbase',
+    category: ConnectivityCategory.crypto,
+  ),
+  ConnectivityService(
+    id: 'okx',
+    name: 'OKX',
+    category: ConnectivityCategory.crypto,
+  ),
+  ConnectivityService(
+    id: 'kraken',
+    name: 'Kraken',
+    category: ConnectivityCategory.crypto,
+  ),
+  ConnectivityService(
+    id: 'cryptocom',
+    name: 'Crypto.com',
+    category: ConnectivityCategory.crypto,
+  ),
+  ConnectivityService(
+    id: 'phantom',
+    name: 'Phantom',
+    category: ConnectivityCategory.crypto,
+  ),
+  ConnectivityService(
+    id: 'paypal',
+    name: 'PayPal',
+    category: ConnectivityCategory.crypto,
+  ),
+  ConnectivityService(
+    id: 'mytvsuper',
+    name: 'myTV SUPER',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'viutv',
+    name: 'ViuTV',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'hoytv',
+    name: 'HOY TV',
+    category: ConnectivityCategory.streaming,
+  ),
+  ConnectivityService(
+    id: 'rthk',
+    name: 'RTHK',
+    category: ConnectivityCategory.streaming,
+  ),
 ];
 
 /// Services Bettbox hides behind its "more streaming platforms" switch.
@@ -144,12 +385,14 @@ class ConnectivityStore extends ChangeNotifier {
   static const _concurrency = 8;
 
   /// Injectable for tests; the real page uses the default network checker.
-  ConnectivityStore({ConnectivityChecker? checker}) : _checker = checker ?? ConnectivityChecker();
+  ConnectivityStore({ConnectivityChecker? checker})
+    : _checker = checker ?? ConnectivityChecker();
 
   final ConnectivityChecker _checker;
   final Map<String, ConnectivityResult> _results = {};
   final Set<String> _testing = {};
   int _requestId = 0;
+
   /// Serialises every run (sweep or single retry) so a runOne can never write
   /// results or clear the testing set out of band while a sweep is in flight.
   Future<void> _queue = Future<void>.value();
@@ -192,12 +435,10 @@ class ConnectivityStore extends ChangeNotifier {
   }
 
   Future<void> _runAllNow({Iterable<String>? ids, bool force = true}) async {
-    final targets = (ids ?? connectivityServices.map((s) => s.id))
-        .where((id) {
-          final service = connectivityService(id);
-          return service != null && categories.contains(service.category);
-        })
-        .toList();
+    final targets = (ids ?? connectivityServices.map((s) => s.id)).where((id) {
+      final service = connectivityService(id);
+      return service != null && categories.contains(service.category);
+    }).toList();
     if (targets.isEmpty) return;
     if (running && !force) return;
     final requestId = ++_requestId;

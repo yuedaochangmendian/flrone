@@ -53,8 +53,7 @@ void main() {
 
   test('runtimeTotal sums the retained parts, not heapSys or rss', () {
     final stats = KernelMemoryStats.fromJson(wire);
-    expect(stats.runtimeTotal,
-        58720256 + 35651584 + 4194304 + 8388608);
+    expect(stats.runtimeTotal, 58720256 + 35651584 + 4194304 + 8388608);
     expect(stats.runtimeTotal, isNot(stats.rss));
     expect(stats.runtimeTotal, isNot(stats.heapSys));
   });
@@ -89,24 +88,29 @@ void main() {
     test('stats fitting under the high-water line are left alone', () {
       // 400 MiB retained, 200 MiB idle: idle share is high but the heap is small.
       expect(
-        shouldTrimGoHeap(_stats(
-          rss: 900 * 1024 * 1024,
-          heapInuse: 200 * 1024 * 1024,
-          heapIdle: 200 * 1024 * 1024,
-        )),
+        shouldTrimGoHeap(
+          _stats(
+            rss: 900 * 1024 * 1024,
+            heapInuse: 200 * 1024 * 1024,
+            heapIdle: 200 * 1024 * 1024,
+          ),
+        ),
         isFalse,
-        reason: 'a large RSS with a small Go heap is not the Go runtime\'s problem',
+        reason:
+            'a large RSS with a small Go heap is not the Go runtime\'s problem',
       );
     });
 
     test('high water with a meaningful idle share triggers a trim', () {
       // 600 MiB retained, 300 MiB idle (50% > 25%).
       expect(
-        shouldTrimGoHeap(_stats(
-          rss: 900 * 1024 * 1024,
-          heapInuse: 300 * 1024 * 1024,
-          heapIdle: 300 * 1024 * 1024,
-        )),
+        shouldTrimGoHeap(
+          _stats(
+            rss: 900 * 1024 * 1024,
+            heapInuse: 300 * 1024 * 1024,
+            heapIdle: 300 * 1024 * 1024,
+          ),
+        ),
         isTrue,
       );
     });
@@ -114,10 +118,9 @@ void main() {
     test('high water with a tight heap does not trigger a trim', () {
       // 600 MiB retained but only 60 MiB idle (10% < 25%): GC cannot give much back.
       expect(
-        shouldTrimGoHeap(_stats(
-          heapInuse: 540 * 1024 * 1024,
-          heapIdle: 60 * 1024 * 1024,
-        )),
+        shouldTrimGoHeap(
+          _stats(heapInuse: 540 * 1024 * 1024, heapIdle: 60 * 1024 * 1024),
+        ),
         isFalse,
       );
     });
@@ -125,15 +128,16 @@ void main() {
     test('the idle share boundary is strict (> 25%)', () {
       const total = 512 * 1024 * 1024;
       expect(
-        shouldTrimGoHeap(_stats(heapInuse: total * 3 ~/ 4, heapIdle: total ~/ 4)),
+        shouldTrimGoHeap(
+          _stats(heapInuse: total * 3 ~/ 4, heapIdle: total ~/ 4),
+        ),
         isFalse,
         reason: 'exactly 25% is not a meaningful share',
       );
       expect(
-        shouldTrimGoHeap(_stats(
-          heapInuse: total * 3 ~/ 4,
-          heapIdle: (total ~/ 4) + 1,
-        )),
+        shouldTrimGoHeap(
+          _stats(heapInuse: total * 3 ~/ 4, heapIdle: (total ~/ 4) + 1),
+        ),
         isTrue,
       );
     });

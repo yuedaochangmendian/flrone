@@ -72,15 +72,17 @@ void main() {
 
   setUp(() async {
     events = StreamController<dynamic>.broadcast();
-    busAnswer = <Json>[{'id': 1, 'tag': 'node'}];
+    busAnswer = <Json>[
+      {'id': 1, 'tag': 'node'},
+    ];
     channelCalls = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      // `groups.nodes` has no channel arm any more; any call here is a regression.
-      if (call.method == 'groups.nodes') channelCalls++;
-      if (call.method == 'data.broadcast') return null;
-      return null;
-    });
+          // `groups.nodes` has no channel arm any more; any call here is a regression.
+          if (call.method == 'groups.nodes') channelCalls++;
+          if (call.method == 'data.broadcast') return null;
+          return null;
+        });
     kernel = _Kernel(() => busAnswer);
     box = BoxController(channel: channel, events: events.stream);
     box.debugAttach(kernel, _Worker());
@@ -116,7 +118,9 @@ void main() {
     // Simulate the host pushing new profiles into the controller: the
     // `profiles` event dispatches BoxAspect.state, which is the invalidation
     // signal the cache keys on.
-    busAnswer = <Json>[{'id': 2, 'tag': 'node-2'}];
+    busAnswer = <Json>[
+      {'id': 2, 'tag': 'node-2'},
+    ];
     events.add(<String, dynamic>{'type': 'profiles', 'value': <dynamic>[]});
     await pumpEventQueue();
 
@@ -127,20 +131,25 @@ void main() {
 
   test('an explicit invalidation re-reads the bus', () async {
     await box.groupNodes();
-    busAnswer = <Json>[{'id': 3, 'tag': 'node-3'}];
+    busAnswer = <Json>[
+      {'id': 3, 'tag': 'node-3'},
+    ];
     box.invalidateGroupNodesCache();
     final next = await box.groupNodes();
     expect(next, busAnswer);
     expect(kernel.calls, 2);
   });
 
-  test('an empty bus answer is returned as-is, with no channel fallback', () async {
-    busAnswer = <Json>[];
-    final first = await box.groupNodes();
-    expect(first, isEmpty);
-    expect(kernel.calls, 1);
-    expect(channelCalls, 0, reason: 'groups.nodes channel arm is gone');
-  });
+  test(
+    'an empty bus answer is returned as-is, with no channel fallback',
+    () async {
+      busAnswer = <Json>[];
+      final first = await box.groupNodes();
+      expect(first, isEmpty);
+      expect(kernel.calls, 1);
+      expect(channelCalls, 0, reason: 'groups.nodes channel arm is gone');
+    },
+  );
 
   test('an empty result is never cached', () async {
     busAnswer = <Json>[];
@@ -148,7 +157,9 @@ void main() {
     expect(first, isEmpty);
 
     // A fresh non-empty answer must be re-read, not shadowed by an empty cache.
-    busAnswer = <Json>[{'id': 10, 'tag': 'fresh'}];
+    busAnswer = <Json>[
+      {'id': 10, 'tag': 'fresh'},
+    ];
     final second = await box.groupNodes();
     expect(second, busAnswer);
     expect(kernel.calls, 2, reason: 'empty results must never be cached');

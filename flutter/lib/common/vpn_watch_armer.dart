@@ -34,8 +34,8 @@ class VpnWatchArmer {
     this.maxAttempts = 3,
     Future<void> Function(Duration delay)? sleep,
     void Function(Object error)? onError,
-  })  : _sleep = sleep ?? _realDelay,
-        _onError = onError ?? _reportNothing;
+  }) : _sleep = sleep ?? _realDelay,
+       _onError = onError ?? _reportNothing;
 
   final String? Function() runKey;
   final Future<bool> Function() arm;
@@ -91,7 +91,9 @@ class VpnWatchArmer {
       }
       if (!_disposed && generation == _generation) _settledKey = key;
     } finally {
-      if (generation == _generation && _attemptingKey == key) _attemptingKey = null;
+      if (generation == _generation && _attemptingKey == key) {
+        _attemptingKey = null;
+      }
     }
   }
 

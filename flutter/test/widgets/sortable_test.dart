@@ -46,7 +46,11 @@ void main() {
     handleNodeOf(tester).requestFocus();
     await tester.pump();
     expect(handleNodeOf(tester).hasFocus, isTrue);
-    expect(moves, isEmpty, reason: 'a focused but unlifted handle must not move');
+    expect(
+      moves,
+      isEmpty,
+      reason: 'a focused but unlifted handle must not move',
+    );
 
     // Space lifts the row; arrow keys then move it until space or escape drops.
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
@@ -69,10 +73,7 @@ void main() {
     await tester.pumpWidget(
       TestApp(
         child: Column(
-          children: [
-            buildHandle(index: 0),
-            const Text('plain row'),
-          ],
+          children: [buildHandle(index: 0), const Text('plain row')],
         ),
       ),
     );

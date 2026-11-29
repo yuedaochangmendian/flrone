@@ -8,7 +8,8 @@ import 'dart:io';
 
 import 'package:flrone/services/backup_store.dart';
 import 'package:flrone/services/backup_webdav.dart';
-import 'package:flrone/services/webdav_client.dart' show WebDavClient, WebDavException;
+import 'package:flrone/services/webdav_client.dart'
+    show WebDavClient, WebDavException;
 import 'package:flutter_test/flutter_test.dart';
 
 class _Dav {
@@ -37,18 +38,22 @@ class _Dav {
 /// enough for download's container check; profile preview gracefully finds no
 /// profiles table.
 List<int> _sampleContainer(String createdAt) => thrnEncode(
-      thrnAndroidMeta(
-        parts: const ThrnParts(profiles: true, routes: true, settings: true),
-        appVersion: '4.10.1',
-        deviceId: 'device-A',
-        deviceName: 'Pixel',
-        createdAt: createdAt,
-      ),
-      {thrnDatabase: utf8.encode('SQLite format 3\u0000')},
-    );
+  thrnAndroidMeta(
+    parts: const ThrnParts(profiles: true, routes: true, settings: true),
+    appVersion: '4.10.1',
+    deviceId: 'device-A',
+    deviceName: 'Pixel',
+    createdAt: createdAt,
+  ),
+  {thrnDatabase: utf8.encode('SQLite format 3\u0000')},
+);
 
 /// A WebDAV multistatus listing with one .thrbackup file.
-String _listing(String name, {int size = 100, String modified = 'Wed, 24 Sep 2026 03:43:00 GMT'}) =>
+String _listing(
+  String name, {
+  int size = 100,
+  String modified = 'Wed, 24 Sep 2026 03:43:00 GMT',
+}) =>
     '<?xml version="1.0" encoding="utf-8"?>'
     '<d:multistatus xmlns:d="DAV:">'
     '<d:response><d:href>/Backups/</d:href><d:resourcetype><d:collection/></d:resourcetype></d:response>'
@@ -62,11 +67,11 @@ void main() {
   tearDown(() => dav?.stop());
 
   WebDavBackupService service() => WebDavBackupService(
-        WebDavClientForTest(dav!.url).client,
-        deviceId: 'device-A',
-        deviceName: 'Pixel',
-        appVersion: '4.10.1',
-      );
+    WebDavClientForTest(dav!.url).client,
+    deviceId: 'device-A',
+    deviceName: 'Pixel',
+    appVersion: '4.10.1',
+  );
 
   group('upload', () {
     test('PUTs the container and writes the index (create path)', () async {
@@ -87,15 +92,22 @@ void main() {
         await request.response.close();
       });
 
-      final result = await service().upload(container, {'profiles', 'routes', 'settings'});
+      final result = await service().upload(container, {
+        'profiles',
+        'routes',
+        'settings',
+      });
       expect(result.indexError, isNull);
       expect(result.file, startsWith('throne_backup_4.10.1_'));
       expect(result.file, endsWith('.thrbackup'));
-      final uploaded = puts.entries.firstWhere((e) => e.key.endsWith('.thrbackup'));
+      final uploaded = puts.entries.firstWhere(
+        (e) => e.key.endsWith('.thrbackup'),
+      );
       expect(uploaded.value, container);
       // The index is a second PUT with file/size/sha256 metadata.
       final indexPut = puts.entries.firstWhere((e) => e.key == backupIndexFile);
-      final index = jsonDecode(utf8.decode(indexPut.value)) as Map<String, dynamic>;
+      final index =
+          jsonDecode(utf8.decode(indexPut.value)) as Map<String, dynamic>;
       expect(index['format'], 1);
       final backup = (index['backups'] as List).first as Map<String, dynamic>;
       expect(backup['file'], result.file);
@@ -119,7 +131,9 @@ void main() {
       });
       expect(
         () => service().upload(_sampleContainer('x'), {'profiles'}),
-        throwsA(isA<WebDavException>().having((e) => e.statusCode, 'statusCode', 401)),
+        throwsA(
+          isA<WebDavException>().having((e) => e.statusCode, 'statusCode', 401),
+        ),
       );
     });
 
@@ -133,57 +147,66 @@ void main() {
         // PUT: never close.
       });
       final svc = WebDavBackupService(
-        WebDavClientForTest(dav!.url, timeout: const Duration(milliseconds: 200)).client,
+        WebDavClientForTest(
+          dav!.url,
+          timeout: const Duration(milliseconds: 200),
+        ).client,
       );
-      expect(() => svc.upload(_sampleContainer('x'), {'profiles'}), throwsA(isA<WebDavException>()));
+      expect(
+        () => svc.upload(_sampleContainer('x'), {'profiles'}),
+        throwsA(isA<WebDavException>()),
+      );
     });
   });
 
   group('list + download', () {
-    test('joins the index with the listing and downloads verified bytes', () async {
-      final container = _sampleContainer('Thu Sep 24 03:43:00 2026');
-      const name = 'throne_backup_4.10.1_20260924_034300_abcd.thrbackup';
-      final index = {
-        'format': 1,
-        'backups': [
-          {
-            'file': name,
-            'created_at': '2026-09-24T03:43:00Z',
-            'size': container.length,
-            'sha256': thrnSha256Hex(container),
-            'device_id': 'device-A',
-            'device_name': 'Pixel',
-            'platform': 'android',
-            'app_version': '4.10.1',
-            'parts': ['profiles', 'settings'],
-          },
-        ],
-      };
-      await dav!.start((request) async {
-        if (request.method == 'PROPFIND') {
-          request.response.statusCode = 207;
-          request.response.write(_listing(name, size: container.length));
-        } else if (request.uri.path.endsWith(backupIndexFile)) {
-          request.response.write(jsonEncode(index));
-        } else if (request.method == 'GET') {
-          request.response.add(container);
-        } else {
-          request.response.statusCode = HttpStatus.ok;
-        }
-        await request.response.close();
-      });
+    test(
+      'joins the index with the listing and downloads verified bytes',
+      () async {
+        final container = _sampleContainer('Thu Sep 24 03:43:00 2026');
+        const name = 'throne_backup_4.10.1_20260924_034300_abcd.thrbackup';
+        final index = {
+          'format': 1,
+          'backups': [
+            {
+              'file': name,
+              'created_at': '2026-09-24T03:43:00Z',
+              'size': container.length,
+              'sha256': thrnSha256Hex(container),
+              'device_id': 'device-A',
+              'device_name': 'Pixel',
+              'platform': 'android',
+              'app_version': '4.10.1',
+              'parts': ['profiles', 'settings'],
+            },
+          ],
+        };
+        await dav!.start((request) async {
+          if (request.method == 'PROPFIND') {
+            request.response.statusCode = 207;
+            request.response.write(_listing(name, size: container.length));
+          } else if (request.uri.path.endsWith(backupIndexFile)) {
+            request.response.write(jsonEncode(index));
+          } else if (request.method == 'GET') {
+            request.response.add(container);
+          } else {
+            request.response.statusCode = HttpStatus.ok;
+          }
+          await request.response.close();
+        });
 
-      final svc = service();
-      final entries = await svc.list();
-      expect(entries, hasLength(1));
-      expect(entries.single.file, name);
-      expect(entries.single.indexed, isTrue);
-      expect(entries.single.thisDevice, isTrue);
-      expect(entries.single.appVersion, '4.10.1');
-      expect(entries.single.parts, containsAll(['profiles', 'settings']));
-      final downloaded = await svc.download(entries.single);
-      expect(downloaded, container);
-    });
+        final svc = service();
+        final entries = await svc.list();
+        expect(entries, hasLength(1));
+        expect(entries.single.file, name);
+        expect(entries.single.indexed, isTrue);
+        expect(entries.single.thisDevice, isTrue);
+        expect(entries.single.appVersion, '4.10.1');
+        expect(entries.single.parts, containsAll(['profiles', 'settings']));
+        final downloaded = await svc.download(entries.single);
+        expect(downloaded, container);
+      },
+    );
 
     test('download refuses bytes that fail the index SHA-256', () async {
       const name = 'throne_backup_x.thrbackup';
@@ -192,12 +215,19 @@ void main() {
           request.response.statusCode = 207;
           request.response.write(_listing(name, size: 3));
         } else if (request.uri.path.endsWith(backupIndexFile)) {
-          request.response.write(jsonEncode({
-            'format': 1,
-            'backups': [
-              {'file': name, 'created_at': '2026-09-24T03:43:00Z', 'size': 3, 'sha256': '00' * 32},
-            ],
-          }));
+          request.response.write(
+            jsonEncode({
+              'format': 1,
+              'backups': [
+                {
+                  'file': name,
+                  'created_at': '2026-09-24T03:43:00Z',
+                  'size': 3,
+                  'sha256': '00' * 32,
+                },
+              ],
+            }),
+          );
         } else if (request.method == 'GET') {
           request.response.write('abc');
         }
@@ -224,8 +254,14 @@ void main() {
         await request.response.close();
       });
       final entries = await service().list();
-      expect(entries.single.indexed, isFalse); // synthesized, no expected digest
-      expect(() => service().download(entries.single), throwsA(isA<WebDavException>()));
+      expect(
+        entries.single.indexed,
+        isFalse,
+      ); // synthesized, no expected digest
+      expect(
+        () => service().download(entries.single),
+        throwsA(isA<WebDavException>()),
+      );
     });
   });
 
@@ -235,8 +271,12 @@ void main() {
         request.response.statusCode = HttpStatus.unauthorized;
         await request.response.close();
       });
-      expect(() => service().list(), throwsA(isA<WebDavException>().having(
-        (e) => e.statusCode, 'statusCode', 401)));
+      expect(
+        () => service().list(),
+        throwsA(
+          isA<WebDavException>().having((e) => e.statusCode, 'statusCode', 401),
+        ),
+      );
     });
 
     test('a missing folder yields an empty list, not an error', () async {
@@ -250,7 +290,10 @@ void main() {
     test('fromAccount returns null without a URI', () {
       expect(WebDavBackupService.fromAccount(null), isNull);
       expect(WebDavBackupService.fromAccount({}), isNull);
-      expect(WebDavBackupService.fromAccount({'uri': 'http://x.test'}), isNotNull);
+      expect(
+        WebDavBackupService.fromAccount({'uri': 'http://x.test'}),
+        isNotNull,
+      );
     });
   });
 }
@@ -258,12 +301,12 @@ void main() {
 /// Small wrapper so tests can pass a custom timeout to WebDavClient.
 class WebDavClientForTest {
   WebDavClientForTest(String url, {Duration? timeout})
-      : client = WebDavClient(
-          uri: url,
-          user: 'u',
-          password: 'p',
-          directory: 'Backups',
-          requestTimeout: timeout ?? const Duration(seconds: 5),
-        );
+    : client = WebDavClient(
+        uri: url,
+        user: 'u',
+        password: 'p',
+        directory: 'Backups',
+        requestTimeout: timeout ?? const Duration(seconds: 5),
+      );
   final WebDavClient client;
 }

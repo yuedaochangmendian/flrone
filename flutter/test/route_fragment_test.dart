@@ -16,17 +16,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/errors.dart';
 import 'support/fake_route_kernel.dart';
 
-Map<String, Object?> rule(String name, {int disabled = 0, String outbound = 'direct', int id = 0}) => {
-      'id': id,
-      'name': name,
-      'type': 'custom',
-      'disabled': disabled != 0,
-      'action': 'route',
-      'outbound_id': outbound == 'direct' ? -2 : -1,
-      'domain_suffix_json': <String>['example.test'],
-      'invert': false,
-      'no_drop': false,
-    };
+Map<String, Object?> rule(
+  String name, {
+  int disabled = 0,
+  String outbound = 'direct',
+  int id = 0,
+}) => {
+  'id': id,
+  'name': name,
+  'type': 'custom',
+  'disabled': disabled != 0,
+  'action': 'route',
+  'outbound_id': outbound == 'direct' ? -2 : -1,
+  'domain_suffix_json': <String>['example.test'],
+  'invert': false,
+  'no_drop': false,
+};
 
 void main() {
   late StreamController<dynamic> events;
@@ -60,16 +65,13 @@ void main() {
           throw KernelProxyException(
             'stale global rules view',
             code: 'core_-1',
-            details: {
-              'kind': 'stale',
-              'version': revision,
-              'etag': 'e' * 64,
-            },
+            details: {'kind': 'stale', 'version': revision, 'etag': 'e' * 64},
           );
         }
         final byId = <int, Map<String, Object?>>{
           for (final r in globalRules)
-            if (r['id'] is num) (r['id'] as num).toInt(): Map<String, Object?>.from(r),
+            if (r['id'] is num)
+              (r['id'] as num).toInt(): Map<String, Object?>.from(r),
         };
         var maxId = byId.keys.fold<int>(0, (a, b) => a > b ? a : b);
         for (final id in payload['deleted'] as List? ?? const []) {
@@ -79,7 +81,9 @@ void main() {
         for (final entry in payload['added'] as List? ?? const []) {
           final row = Map<String, Object?>.from(entry as Map);
           final explicit = row['id'] is num ? (row['id'] as num).toInt() : 0;
-          final id = explicit > 0 && !byId.containsKey(explicit) ? explicit : ++maxId;
+          final id = explicit > 0 && !byId.containsKey(explicit)
+              ? explicit
+              : ++maxId;
           row['id'] = id;
           byId[id] = row;
           addedIds.add(id);
@@ -109,7 +113,10 @@ void main() {
     }
   }
 
-  Future<void> mount(WidgetTester tester, {List<Map<String, Object?>>? rules}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    List<Map<String, Object?>>? rules,
+  }) async {
     reportFlutterErrors();
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
@@ -118,7 +125,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    globalRules = rules ?? [rule('Direct LAN'), rule('Proxy list', outbound: 'proxy')];
+    globalRules =
+        rules ?? [rule('Direct LAN'), rule('Proxy list', outbound: 'proxy')];
     // Give every seeded rule a stable id, the way Go's getGlobalRules answer
     // carries one. Patches identify rows by id, never by position.
     globalRules = [
@@ -132,7 +140,8 @@ void main() {
 
     const channel = MethodChannel('test.route-fragment');
     events = StreamController<dynamic>.broadcast();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'ready') {
         return {
@@ -171,7 +180,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an empty table shows the empty state and an add action', (tester) async {
+  testWidgets('an empty table shows the empty state and an add action', (
+    tester,
+  ) async {
     await mount(tester, rules: const []);
     await openRouting(tester);
 
@@ -180,7 +191,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an added rule commits the whole table through saveGlobalRules', (tester) async {
+  testWidgets('an added rule commits the whole table through saveGlobalRules', (
+    tester,
+  ) async {
     await mount(tester, rules: [rule('Direct LAN')]);
     await openRouting(tester);
 
@@ -189,22 +202,33 @@ void main() {
     await tester.tap(find.byTooltip('Add rule'));
     await tester.pumpAndSettle();
     expect(find.byType(RouteRuleEditorPage), findsOneWidget);
-    await tester.tap(find.descendant(
-      of: find.byType(RouteRuleEditorPage),
-      matching: find.byTooltip('Save'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RouteRuleEditorPage),
+        matching: find.byTooltip('Save'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(rowCount(), 2);
     expect(savedRules, hasLength(2), reason: 'the list commits the new rule');
     expect(savedRules.first['name'], 'Direct LAN');
     expect(lastPatch, isNotNull);
     expect(lastPatch!['baseVersion'], 1);
-    expect(lastPatch!['added'], hasLength(1), reason: 'the new rule is an add, not a full-table write');
-    expect(lastPatch!['order'], [1, 0], reason: 'the explicit order reserves a slot for the added row');
+    expect(
+      lastPatch!['added'],
+      hasLength(1),
+      reason: 'the new rule is an add, not a full-table write',
+    );
+    expect(lastPatch!['order'], [
+      1,
+      0,
+    ], reason: 'the explicit order reserves a slot for the added row');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('every change sends one patch guarded by the loaded version', (tester) async {
+  testWidgets('every change sends one patch guarded by the loaded version', (
+    tester,
+  ) async {
     await mount(tester, rules: [rule('First'), rule('Second')]);
     await openRouting(tester);
 
@@ -212,10 +236,12 @@ void main() {
     // the full display order — never a whole-table replace.
     await tester.tap(find.text('First'));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(RouteRuleEditorPage),
-      matching: find.byTooltip('Save'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RouteRuleEditorPage),
+        matching: find.byTooltip('Save'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(savedRules.map((r) => r['name']), ['First', 'Second']);
     expect(lastPatch!['baseVersion'], 1);
@@ -235,7 +261,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Update resources runs and reports without throwing', (tester) async {
+  testWidgets('Update resources runs and reports without throwing', (
+    tester,
+  ) async {
     await mount(tester);
     await openRouting(tester);
     await tester.tap(find.byTooltip('More'));
@@ -278,16 +306,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('leaving after a change needs no prompt: the change is saved', (tester) async {
+  testWidgets('leaving after a change needs no prompt: the change is saved', (
+    tester,
+  ) async {
     await mount(tester, rules: [rule('First')]);
     await openRouting(tester);
 
     await tester.tap(find.byTooltip('Add rule'));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(RouteRuleEditorPage),
-      matching: find.byTooltip('Save'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RouteRuleEditorPage),
+        matching: find.byTooltip('Save'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(rowCount(), 2);
     expect(savedRules, hasLength(2));
@@ -298,11 +330,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a row reads as a type, a value and a coloured target', (tester) async {
-    await mount(tester, rules: [
-      rule('Direct LAN'),
-      rule('Proxy list', outbound: 'proxy'),
-    ]);
+  testWidgets('a row reads as a type, a value and a coloured target', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      rules: [
+        rule('Direct LAN'),
+        rule('Proxy list', outbound: 'proxy'),
+      ],
+    );
     await openRouting(tester);
 
     // FlClash's row layout: the match kind and the target are the two tokens a
@@ -315,7 +352,13 @@ void main() {
   });
 
   testWidgets('the bottom search filters the rule cards', (tester) async {
-    await mount(tester, rules: [rule('Direct LAN'), rule('Proxy list', outbound: 'proxy')]);
+    await mount(
+      tester,
+      rules: [
+        rule('Direct LAN'),
+        rule('Proxy list', outbound: 'proxy'),
+      ],
+    );
     await openRouting(tester);
     expect(rowCount(), 2);
 
@@ -325,13 +368,18 @@ void main() {
     expect(find.text('Proxy list'), findsOneWidget);
     expect(find.text('Direct LAN'), findsNothing);
 
-    await tester.enterText(find.byKey(const Key('route-rule-search')), 'no-such-rule');
+    await tester.enterText(
+      find.byKey(const Key('route-rule-search')),
+      'no-such-rule',
+    );
     await tester.pumpAndSettle();
     expect(find.text('No search results'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the row circle selects rules for one batch delete', (tester) async {
+  testWidgets('the row circle selects rules for one batch delete', (
+    tester,
+  ) async {
     await mount(tester, rules: [rule('First'), rule('Second')]);
     await openRouting(tester);
 
@@ -347,8 +395,9 @@ void main() {
 
     expect(rowCount(), 1);
     expect(find.textContaining('Rules deleted'), findsOneWidget);
-    expect(savedRules.map((entry) => entry['name']), ['Second'],
-        reason: 'the batch delete commits like every other mutation');
+    expect(savedRules.map((entry) => entry['name']), [
+      'Second',
+    ], reason: 'the batch delete commits like every other mutation');
     expect(tester.takeException(), isNull);
   });
 
@@ -359,21 +408,27 @@ void main() {
     // `DecorationListItem` takes its corners from the row's place in the group;
     // without `ItemPositionProvider` every card drew square.
     final positions = tester
-        .widgetList<ItemPositionProvider>(find.descendant(
-          of: find.byType(GlobalRulesPage),
-          matching: find.byType(ItemPositionProvider),
-        ))
+        .widgetList<ItemPositionProvider>(
+          find.descendant(
+            of: find.byType(GlobalRulesPage),
+            matching: find.byType(ItemPositionProvider),
+          ),
+        )
         .map((provider) => provider.position)
         .toList();
     expect(positions, [ItemPosition.start, ItemPosition.end]);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a long press drags a rule card and the new order is saved', (tester) async {
+  testWidgets('a long press drags a rule card and the new order is saved', (
+    tester,
+  ) async {
     await mount(tester, rules: [rule('First'), rule('Second')]);
     await openRouting(tester);
 
-    final gesture = await tester.startGesture(tester.getCenter(find.text('First')));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('First')),
+    );
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
     await gesture.moveBy(const Offset(0, 120));
     await tester.pump();
@@ -384,7 +439,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a stale refusal keeps the draft and surfaces a clear error', (tester) async {
+  testWidgets('a stale refusal keeps the draft and surfaces a clear error', (
+    tester,
+  ) async {
     await mount(tester, rules: [rule('First')]);
     await openRouting(tester);
 
@@ -392,10 +449,12 @@ void main() {
     revision = 2;
     await tester.tap(find.byTooltip('Add rule'));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(RouteRuleEditorPage),
-      matching: find.byTooltip('Save'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RouteRuleEditorPage),
+        matching: find.byTooltip('Save'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // The added rule stays on screen: no silent merge and no renumber.

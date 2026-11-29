@@ -29,7 +29,11 @@ import 'dart:isolate';
 import '../data/sqlite.dart' show Sqlite, SqliteDatabase, SqlRow;
 import 'room_snapshot_host.dart' show HostSqlHandle, RoomSnapshotHost;
 import '../data/configuration_store.dart'
-    show ConfigurationRow, NodeRow, ProfilesDocument, documentsDirFromDatabasePath;
+    show
+        ConfigurationRow,
+        NodeRow,
+        ProfilesDocument,
+        documentsDirFromDatabasePath;
 import 'route_documents.dart';
 import 'backup_store.dart'
     show
@@ -79,20 +83,58 @@ const Set<String> backupDeviceLocalKeys = <String>{
 /// (`FlroneRoomSnapshot.restoreSettings`, stage C2c2a); this copy is the Dart half
 /// of the three-way contract `room_snapshot_audit.py` checks.
 const Set<String> backupAndroidKeys = <String>{
-  'serviceMode', 'proxyApps', 'bypassMode', 'individual', 'appendHttpProxy',
-  'httpProxyBypass', 'meteredNetwork', 'vpnAllowBypass', 'wakeResetConnections',
-  'networkChangeResetConnections', 'showDirectSpeed', 'showProxySpeed',
-  'showGroupInNotification', 'notificationActions', 'notificationTitlePrefix',
-  'notificationTitleTemplate', 'notificationContentTemplate', 'showTrafficTotal',
-  'useSystemTheme', 'appTheme', 'nightTheme', 'amoledTheme', 'appLanguage',
-  'groupLayoutMode', 'compactProfileRows', 'compactGroupCards',
-  'hideFromRecentApps', 'logBufSize', 'logFontSize', 'appTLSVersion',
-  'webdavServer', 'webdavUsername', 'webdavPassword', 'webdavPath',
-  'deviceId', 'deviceName', 'profileCurrent', 'runningProfiles', 'runningRoute',
-  'profileId', 'previewHintDismissedVersion', 'updateCheckAuto',
-  'updateSkippedVersionCode', 'resumeAfterUpdate', 'batteryPromptShown',
-  'logExportRedact', 'hwidFallback', 'wifiPermissionAsked', 'serviceError',
-  'serviceErrorDns', 'serviceErrorGeo', 'serviceErrorRuleSets',
+  'serviceMode',
+  'proxyApps',
+  'bypassMode',
+  'individual',
+  'appendHttpProxy',
+  'httpProxyBypass',
+  'meteredNetwork',
+  'vpnAllowBypass',
+  'wakeResetConnections',
+  'networkChangeResetConnections',
+  'showDirectSpeed',
+  'showProxySpeed',
+  'showGroupInNotification',
+  'notificationActions',
+  'notificationTitlePrefix',
+  'notificationTitleTemplate',
+  'notificationContentTemplate',
+  'showTrafficTotal',
+  'useSystemTheme',
+  'appTheme',
+  'nightTheme',
+  'amoledTheme',
+  'appLanguage',
+  'groupLayoutMode',
+  'compactProfileRows',
+  'compactGroupCards',
+  'hideFromRecentApps',
+  'logBufSize',
+  'logFontSize',
+  'appTLSVersion',
+  'webdavServer',
+  'webdavUsername',
+  'webdavPassword',
+  'webdavPath',
+  'deviceId',
+  'deviceName',
+  'profileCurrent',
+  'runningProfiles',
+  'runningRoute',
+  'profileId',
+  'previewHintDismissedVersion',
+  'updateCheckAuto',
+  'updateSkippedVersionCode',
+  'resumeAfterUpdate',
+  'batteryPromptShown',
+  'logExportRedact',
+  'hwidFallback',
+  'wifiPermissionAsked',
+  'serviceError',
+  'serviceErrorDns',
+  'serviceErrorGeo',
+  'serviceErrorRuleSets',
   'startWithoutRuleSets',
 };
 
@@ -130,10 +172,13 @@ class BackupEnvironment {
   final String deviceId;
   final String deviceName;
   final String defaultGroupName;
+
   /// The host's preferences document minus the WebDAV account (a credential).
   final Map<String, Object?> preferences;
+
   /// The legacy UI settings document (`readJsonMap(SETTINGS_KEY)`).
   final Map<String, Object?> settingsDocument;
+
   /// The IP-quality cache document (`readJsonMap(QUALITY_KEY)`).
   final Map<String, Object?> qualityDocument;
   final DateTime Function()? now;
@@ -168,10 +213,10 @@ class BackupEnvironment {
   final Future<void> Function(List<SqlRow> rows)? restoreMarkers;
 
   Map<String, Object?> get uiPayload => backupUiDocument(<String, Object?>{
-        'preferences': preferences,
-        'settings': settingsDocument,
-        'quality': qualityDocument,
-      });
+    'preferences': preferences,
+    'settings': settingsDocument,
+    'quality': qualityDocument,
+  });
 }
 
 /// The settings half of a restore, as `settings.restore` receives it.
@@ -245,8 +290,10 @@ class BackupDatabase {
 
   /// Desktop/CI: a dart:ffi connection. Null on Android (no public libsqlite).
   final SqliteDatabase? _ffi;
+
   /// Android: the host that owns the framework SQLite, reached over MethodChannel.
   final RoomSnapshotHost? _host;
+
   /// Android: the opaque handle of the host-opened **container** database.
   final HostSqlHandle? _handle;
 
@@ -276,7 +323,10 @@ class BackupDatabase {
     return BackupDatabase._(null, host, handle);
   }
 
-  Future<List<SqlRow>> query(String sql, [List<Object?> params = const []]) async {
+  Future<List<SqlRow>> query(
+    String sql, [
+    List<Object?> params = const [],
+  ]) async {
     final ffi = _ffi;
     if (ffi != null) return ffi.query(sql, params);
     return _host!.sqlQuery(_handle!, sql, params);
@@ -434,7 +484,7 @@ const List<String> desktopDdl = <String>[
 
 class _SqlTable {
   _SqlTable(this.columns, [List<List<Object?>>? rows])
-      : rows = rows ?? <List<Object?>>[];
+    : rows = rows ?? <List<Object?>>[];
 
   final List<String> columns;
   final List<List<Object?>> rows;
@@ -492,11 +542,15 @@ Future<List<String>> _columnsOf(BackupDatabase db, String table) async =>
 
 Future<bool> _hasTable(BackupDatabase db, String table) async =>
     (await db.query(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-            <Object?>[table]))
-        .isNotEmpty;
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+      <Object?>[table],
+    )).isNotEmpty;
 
-Future<int?> _longQuery(BackupDatabase db, String sql, [List<Object?> params = const []]) async {
+Future<int?> _longQuery(
+  BackupDatabase db,
+  String sql, [
+  List<Object?> params = const [],
+]) async {
   final rows = await db.query(sql, params);
   if (rows.isEmpty) return null;
   final value = rows.first.values.first;
@@ -512,7 +566,8 @@ Future<void> _insertRows(
   Iterable<List<Object?>> rows,
 ) async {
   if (rows.isEmpty) return;
-  final sql = 'INSERT INTO ${_sqlName(table)} (${_quoted(columns)}) '
+  final sql =
+      'INSERT INTO ${_sqlName(table)} (${_quoted(columns)}) '
       'VALUES (${columns.map((_) => '?').join(',')})';
   for (final row in rows) {
     await db.execute(sql, row.toList());
@@ -590,7 +645,13 @@ Future<Map<String, Object?>> createBackup({
   required BackupEnvironment env,
   required String scope,
   Sqlite? sqlite,
-  Future<BackupDatabase?> Function(String path, {bool readOnly, Sqlite? sqlite, RoomSnapshotHost? host})? open,
+  Future<BackupDatabase?> Function(
+    String path, {
+    bool readOnly,
+    Sqlite? sqlite,
+    RoomSnapshotHost? host,
+  })?
+  open,
   RoomSnapshotHost? host,
   Map<String, Object?> Function()? enrichUi,
 }) async {
@@ -616,7 +677,12 @@ Future<Map<String, Object?>> createBackup({
     // The export's own container is the only database this side opens: the
     // source tables are the documents (profiles.json, route_*.json, the host's
     // settings/markers snapshots).
-    target = await opener(snapshotPath, readOnly: false, sqlite: sqlite, host: effectiveHost);
+    target = await opener(
+      snapshotPath,
+      readOnly: false,
+      sqlite: sqlite,
+      host: effectiveHost,
+    );
     if (target == null) {
       throw const BackupWriteException('The backup database cannot be created');
     }
@@ -717,7 +783,9 @@ List<Object?> _groupDesktopRow(ConfigurationRow g) {
   // created_at/updated_at use their DDL defaults — naming them with an explicit
   // NULL would bypass those defaults. Leave all three out of the column list.
   return _desktopColumnsFor('groups')
-      .where((c) => c != 'profiles_json' && c != 'created_at' && c != 'updated_at')
+      .where(
+        (c) => c != 'profiles_json' && c != 'created_at' && c != 'updated_at',
+      )
       .map((c) => values[c])
       .toList();
 }
@@ -737,44 +805,65 @@ Future<_Snapshot> _snapshot(
 ) async {
   final s = _Snapshot();
   final desktop = <String, List<String>>{
-    for (final table in const ['profiles', 'groups', 'global_route_rules', 'settings', 'markers'])
+    for (final table in const [
+      'profiles',
+      'groups',
+      'global_route_rules',
+      'settings',
+      'markers',
+    ])
       table: _desktopColumnsFor(table),
   };
 
   if (profileDoc != null) {
     final groups = List<ConfigurationRow>.from(profileDoc.groups)
-      ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder) == 0
-          ? a.id.compareTo(b.id)
-          : a.displayOrder.compareTo(b.displayOrder));
+      ..sort(
+        (a, b) => a.displayOrder.compareTo(b.displayOrder) == 0
+            ? a.id.compareTo(b.id)
+            : a.displayOrder.compareTo(b.displayOrder),
+      );
     for (final g in groups) {
       s.tabs.add(_Tab(g.id, g.displayOrder));
     }
     final orderedProfiles = List<NodeRow>.from(profileDoc.profiles)
-      ..sort((a, b) => a.gid.compareTo(b.gid) == 0
-          ? (a.userOrder.compareTo(b.userOrder) == 0
-              ? a.id.compareTo(b.id)
-              : a.userOrder.compareTo(b.userOrder))
-          : a.gid.compareTo(b.gid));
+      ..sort(
+        (a, b) => a.gid.compareTo(b.gid) == 0
+            ? (a.userOrder.compareTo(b.userOrder) == 0
+                  ? a.id.compareTo(b.id)
+                  : a.userOrder.compareTo(b.userOrder))
+            : a.gid.compareTo(b.gid),
+      );
     for (final p in orderedProfiles) {
       (s.members[p.gid] ??= <int>[]).add(p.id);
     }
     final profileIds = orderedProfiles.map((p) => p.id).toList();
     final groupIds = groups.map((g) => g.id).toList();
-    s.counters['profiles'] = profileIds.isEmpty ? 0 : profileIds.reduce((a, b) => a > b ? a : b);
-    s.counters['groups'] = groupIds.isEmpty ? 0 : groupIds.reduce((a, b) => a > b ? a : b);
+    s.counters['profiles'] = profileIds.isEmpty
+        ? 0
+        : profileIds.reduce((a, b) => a > b ? a : b);
+    s.counters['groups'] = groupIds.isEmpty
+        ? 0
+        : groupIds.reduce((a, b) => a > b ? a : b);
     if (selection.profiles) {
       // Emit the exact desktop column names; columns the desktop DDL has but the
       // document does not carry (created_at/updated_at) fall back to the
       // database defaults.
       s.profiles = _SqlTable(
-        desktop['profiles']!.where((c) => c != 'created_at' && c != 'updated_at').toList(),
+        desktop['profiles']!
+            .where((c) => c != 'created_at' && c != 'updated_at')
+            .toList(),
         orderedProfiles.map(_profileDesktopRow).toList(),
       );
       // profiles_json is derived in _buildDatabase (appended to this list), so
       // keep it out of the copied columns to avoid naming it twice.
       s.groups = _SqlTable(
         desktop['groups']!
-            .where((c) => c != 'profiles_json' && c != 'created_at' && c != 'updated_at')
+            .where(
+              (c) =>
+                  c != 'profiles_json' &&
+                  c != 'created_at' &&
+                  c != 'updated_at',
+            )
             .toList(),
         groups.map(_groupDesktopRow).toList(),
       );
@@ -801,7 +890,10 @@ Future<_Snapshot> _snapshot(
 
   if (selection.routes) {
     s.globalRouteRules = _docTable(
-      desktop['global_route_rules']!, globalRows, const ['rule_id']);
+      desktop['global_route_rules']!,
+      globalRows,
+      const ['rule_id'],
+    );
   }
   if (selection.settings) {
     // ADR 0006 stage C2c2a: the host's settings/markers documents are the
@@ -818,7 +910,9 @@ Future<_Snapshot> _snapshot(
         // A wired snapshot that could not answer must not become an empty
         // settings table: restoring that container would wipe the user's
         // settings on another install.
-        throw const BackupWriteException('The settings could not be read for the backup');
+        throw const BackupWriteException(
+          'The settings could not be read for the backup',
+        );
       }
       stored = rows;
     }
@@ -843,41 +937,104 @@ Future<_Snapshot> _snapshot(
 
 /// The desktop column lists in `DesktopSchema.DDL` order, minus derived columns.
 List<String> _desktopColumnsFor(String table) => switch (table) {
-      'profiles' => const <String>[
-          'id', 'type', 'name', 'gid', 'latency', 'dl_speed', 'ul_speed',
-          'test_country', 'ip_out', 'outbound_json', 'traffic_dl', 'traffic_up',
-          'created_at', 'updated_at', 'latency_at',
-        ],
-      'groups' => const <String>[
-          'id', 'archive', 'skip_auto_update', 'name', 'url', 'info',
-          'sub_last_update', 'front_proxy_id', 'landing_proxy_id',
-          'column_width_json', 'profiles_json', 'scroll_last_profile',
-          'auto_clear_unavailable', 'test_sort_by', 'traffic_sort_by',
-          'test_items_to_show', 'type_sort_by', 'sub_options_json',
-          'sub_metadata_json', 'sort_method', 'sort_descending', 'route_id',
-          'import_sub_route', 'created_at', 'updated_at',
-        ],
-      // The one global rule table: `rule_id` instead of an owner column.
-      // otherwise the same rule columns (GlobalRouteRuleEntity : RouteRuleColumns).
-      'global_route_rules' => const <String>[
-          'rule_id', 'rule_order', 'name', 'type', 'ip_version',
-          'network', 'protocol', 'inbound_json', 'domain_json',
-          'domain_suffix_json', 'domain_keyword_json', 'domain_regex_json',
-          'source_ip_cidr_json', 'source_ip_is_private', 'ip_cidr_json',
-          'ip_is_private', 'source_port_json', 'source_port_range_json',
-          'port_json', 'port_range_json', 'process_name_json', 'process_path_json',
-          'process_path_regex_json', 'rule_set_json', 'invert', 'outbound_id',
-          'action', 'reject_method', 'no_drop', 'override_address',
-          'override_port', 'sniffers_json', 'sniff_override_dest', 'strategy',
-          'wifi_ssid_json', 'wifi_bssid_json', 'tls_spoof', 'tls_spoof_method',
-          'package_name_json', 'tls_fragment', 'tls_fragment_fallback_delay',
-          'tls_record_fragment', 'disabled', 'network_type_json',
-          'network_is_expensive', 'package_name_regex_json',
-        ],
-      'settings' => const <String>['key', 'value'],
-      'markers' => const <String>['key', 'marked_at'],
-      _ => const <String>[],
-    };
+  'profiles' => const <String>[
+    'id',
+    'type',
+    'name',
+    'gid',
+    'latency',
+    'dl_speed',
+    'ul_speed',
+    'test_country',
+    'ip_out',
+    'outbound_json',
+    'traffic_dl',
+    'traffic_up',
+    'created_at',
+    'updated_at',
+    'latency_at',
+  ],
+  'groups' => const <String>[
+    'id',
+    'archive',
+    'skip_auto_update',
+    'name',
+    'url',
+    'info',
+    'sub_last_update',
+    'front_proxy_id',
+    'landing_proxy_id',
+    'column_width_json',
+    'profiles_json',
+    'scroll_last_profile',
+    'auto_clear_unavailable',
+    'test_sort_by',
+    'traffic_sort_by',
+    'test_items_to_show',
+    'type_sort_by',
+    'sub_options_json',
+    'sub_metadata_json',
+    'sort_method',
+    'sort_descending',
+    'route_id',
+    'import_sub_route',
+    'created_at',
+    'updated_at',
+  ],
+  // The one global rule table: `rule_id` instead of an owner column.
+  // otherwise the same rule columns (GlobalRouteRuleEntity : RouteRuleColumns).
+  'global_route_rules' => const <String>[
+    'rule_id',
+    'rule_order',
+    'name',
+    'type',
+    'ip_version',
+    'network',
+    'protocol',
+    'inbound_json',
+    'domain_json',
+    'domain_suffix_json',
+    'domain_keyword_json',
+    'domain_regex_json',
+    'source_ip_cidr_json',
+    'source_ip_is_private',
+    'ip_cidr_json',
+    'ip_is_private',
+    'source_port_json',
+    'source_port_range_json',
+    'port_json',
+    'port_range_json',
+    'process_name_json',
+    'process_path_json',
+    'process_path_regex_json',
+    'rule_set_json',
+    'invert',
+    'outbound_id',
+    'action',
+    'reject_method',
+    'no_drop',
+    'override_address',
+    'override_port',
+    'sniffers_json',
+    'sniff_override_dest',
+    'strategy',
+    'wifi_ssid_json',
+    'wifi_bssid_json',
+    'tls_spoof',
+    'tls_spoof_method',
+    'package_name_json',
+    'tls_fragment',
+    'tls_fragment_fallback_delay',
+    'tls_record_fragment',
+    'disabled',
+    'network_type_json',
+    'network_is_expensive',
+    'package_name_regex_json',
+  ],
+  'settings' => const <String>['key', 'value'],
+  'markers' => const <String>['key', 'marked_at'],
+  _ => const <String>[],
+};
 
 /// The desktop DDL's column metadata for [table], in `PRAGMA table_info` shape.
 ///
@@ -892,7 +1049,8 @@ List<String> _desktopColumnsFor(String table) => switch (table) {
 List<_ColumnInfo> _desktopColumnsInfo(String table) =>
     _ddlColumnCache.putIfAbsent(table, () => _ddlColumns(table));
 
-final Map<String, List<_ColumnInfo>> _ddlColumnCache = <String, List<_ColumnInfo>>{};
+final Map<String, List<_ColumnInfo>> _ddlColumnCache =
+    <String, List<_ColumnInfo>>{};
 
 const Set<String> _ddlDerivedColumns = <String>{'created_at', 'updated_at'};
 
@@ -907,16 +1065,22 @@ List<_ColumnInfo> _ddlColumns(String table) {
       final open = statement.indexOf('(', createAt);
       final close = statement.lastIndexOf(')');
       if (open < 0 || close <= open) continue;
-      for (final part in _splitDdlColumns(statement.substring(open + 1, close))) {
+      for (final part in _splitDdlColumns(
+        statement.substring(open + 1, close),
+      )) {
         final column = _ddlColumn(part);
-        if (column != null && !_ddlDerivedColumns.contains(column.name)) out.add(column);
+        if (column != null && !_ddlDerivedColumns.contains(column.name)) {
+          out.add(column);
+        }
       }
       continue;
     }
     final alterAt = upper.indexOf(alter.toUpperCase());
     if (alterAt >= 0) {
       final column = _ddlColumn(statement.substring(alterAt + alter.length));
-      if (column != null && !_ddlDerivedColumns.contains(column.name)) out.add(column);
+      if (column != null && !_ddlDerivedColumns.contains(column.name)) {
+        out.add(column);
+      }
     }
   }
   return out;
@@ -953,14 +1117,24 @@ _ColumnInfo? _ddlColumn(String part) {
   if (text.isEmpty) return null;
   final upper = text.toUpperCase();
   for (final constraint in const [
-    'PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE', 'CHECK', 'CONSTRAINT',
+    'PRIMARY KEY',
+    'FOREIGN KEY',
+    'UNIQUE',
+    'CHECK',
+    'CONSTRAINT',
   ]) {
     if (upper.startsWith(constraint)) return null;
   }
   final name = text.split(RegExp(r'\s+')).first;
-  final notNull = RegExp(r'\bNOT\s+NULL\b', caseSensitive: false).hasMatch(text);
-  final defaultMatch =
-      RegExp(r'\bDEFAULT\s+(.+)$', caseSensitive: false, dotAll: true).firstMatch(text);
+  final notNull = RegExp(
+    r'\bNOT\s+NULL\b',
+    caseSensitive: false,
+  ).hasMatch(text);
+  final defaultMatch = RegExp(
+    r'\bDEFAULT\s+(.+)$',
+    caseSensitive: false,
+    dotAll: true,
+  ).firstMatch(text);
   return _ColumnInfo(name, notNull, defaultMatch?.group(1)?.trim());
 }
 
@@ -973,9 +1147,11 @@ Map<String, String> _exportedSettings(
   stored.forEach((key, value) {
     if (!backupDeviceLocalKeys.contains(key)) out[key] = value;
   });
-  int? id(String? key) => key == null ? null : int.tryParse((stored[key] ?? '').trim());
+  int? id(String? key) =>
+      key == null ? null : int.tryParse((stored[key] ?? '').trim());
 
-  final group = id(_currentGroup) != null && groupIds.contains(id(_currentGroup))
+  final group =
+      id(_currentGroup) != null && groupIds.contains(id(_currentGroup))
       ? id(_currentGroup)
       : (groupIds.isNotEmpty ? groupIds.first : null);
   if (group != null) out[_currentGroup] = group.toString();
@@ -1001,10 +1177,7 @@ Future<void> _buildDatabase(
   await db.execute(
     'INSERT INTO entity_ids (profile_last_id, group_last_id, otp_profile_last_id) '
     'VALUES (?, ?, 0)',
-    <Object?>[
-      s.counters['profiles'] ?? 0,
-      s.counters['groups'] ?? 0,
-    ],
+    <Object?>[s.counters['profiles'] ?? 0, s.counters['groups'] ?? 0],
   );
   final groups = s.groups;
   if (groups != null) {
@@ -1016,12 +1189,10 @@ Future<void> _buildDatabase(
       return <Object?>[...row, _jsonArrayOf(memberIds)];
     }).toList();
     await _insertRows(db, 'groups', columns, rows);
-    await _insertRows(
-      db,
-      'groups_order',
-      const ['group_id', 'display_order'],
-      s.tabs.map((tab) => <Object?>[tab.id, tab.order]),
-    );
+    await _insertRows(db, 'groups_order', const [
+      'group_id',
+      'display_order',
+    ], s.tabs.map((tab) => <Object?>[tab.id, tab.order]));
   }
   if (s.profiles != null) {
     await _insertRows(db, 'profiles', s.profiles!.columns, s.profiles!.rows);
@@ -1030,16 +1201,20 @@ Future<void> _buildDatabase(
   final globalRules = s.globalRouteRules;
   if (globalRules != null) {
     await _insertRows(
-        db, 'global_route_rules', globalRules.columns, globalRules.rows);
+      db,
+      'global_route_rules',
+      globalRules.columns,
+      globalRules.rows,
+    );
   }
   if (selection.settings) {
     await _insertRows(
       db,
       'settings',
       const ['key', 'value'],
-      (s.settings ?? const <String, String>{})
-          .entries
-          .map((e) => <Object?>[e.key, e.value]),
+      (s.settings ?? const <String, String>{}).entries.map(
+        (e) => <Object?>[e.key, e.value],
+      ),
     );
     if (s.markers != null) {
       await _insertRows(db, 'markers', s.markers!.columns, s.markers!.rows);
@@ -1055,12 +1230,17 @@ Future<void> _verify(BackupDatabase db, BackupSelection selection) async {
 
   if (selection.profiles) {
     await zero(
-        'groups without one tab',
-        'SELECT COUNT(*) FROM groups g WHERE (SELECT COUNT(*) FROM groups_order o WHERE o.group_id = g.id) != 1');
-    await zero('tabs without a group',
-        'SELECT COUNT(*) FROM groups_order o WHERE NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = o.group_id)');
-    await zero('profiles without a group',
-        'SELECT COUNT(*) FROM profiles p WHERE NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = p.gid)');
+      'groups without one tab',
+      'SELECT COUNT(*) FROM groups g WHERE (SELECT COUNT(*) FROM groups_order o WHERE o.group_id = g.id) != 1',
+    );
+    await zero(
+      'tabs without a group',
+      'SELECT COUNT(*) FROM groups_order o WHERE NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = o.group_id)',
+    );
+    await zero(
+      'profiles without a group',
+      'SELECT COUNT(*) FROM profiles p WHERE NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = p.gid)',
+    );
     final members = <int, Set<int>>{};
     for (final row in await db.query('SELECT gid, id FROM profiles')) {
       (members[_toId(row['gid'])] ??= <int>{}).add(_toId(row['id']));
@@ -1073,16 +1253,20 @@ Future<void> _verify(BackupDatabase db, BackupSelection selection) async {
       if (ids.length != listed.length ||
           ids.difference(members[gid] ?? <int>{}).isNotEmpty ||
           (members[gid] ?? <int>{}).difference(ids).isNotEmpty) {
-        throw BackupWriteException('backup check failed: profiles_json of group $gid');
+        throw BackupWriteException(
+          'backup check failed: profiles_json of group $gid',
+        );
       }
     }
   }
   if (selection.routes) {
     // One table: only duplicate rule ids and non-contiguous order need a
     // check; there is no owner row to reference and no current selection.
-    await zero('duplicate rule ids',
-        'SELECT COUNT(*) FROM (SELECT rule_id FROM global_route_rules '
-        'GROUP BY rule_id HAVING COUNT(*) > 1)');
+    await zero(
+      'duplicate rule ids',
+      'SELECT COUNT(*) FROM (SELECT rule_id FROM global_route_rules '
+          'GROUP BY rule_id HAVING COUNT(*) > 1)',
+    );
   }
 }
 
@@ -1108,10 +1292,14 @@ List<Map<String, Object?>> _profileNames(_Snapshot snapshot) {
   final out = <Map<String, Object?>>[];
   // Tab order lives in the snapshot's `tabs` (the desktop groups_order table),
   // not in the groups row — sort by it before emitting the preview.
-  final orderById = <int, int>{for (final tab in snapshot.tabs) tab.id: tab.order};
+  final orderById = <int, int>{
+    for (final tab in snapshot.tabs) tab.id: tab.order,
+  };
   final byOrder = groups.rows.toList()
     ..sort((a, b) {
-      final c = (orderById[_toId(a[idIndex])] ?? 0).compareTo(orderById[_toId(b[idIndex])] ?? 0);
+      final c = (orderById[_toId(a[idIndex])] ?? 0).compareTo(
+        orderById[_toId(b[idIndex])] ?? 0,
+      );
       return c != 0 ? c : _toId(a[idIndex]).compareTo(_toId(b[idIndex]));
     });
   for (final row in byOrder) {
@@ -1190,14 +1378,23 @@ Future<RestoreResult> restoreBackup({
   required String scope,
   required String strategy,
   Sqlite? sqlite,
-  Future<BackupDatabase?> Function(String path, {bool readOnly, Sqlite? sqlite, RoomSnapshotHost? host})? open,
+  Future<BackupDatabase?> Function(
+    String path, {
+    bool readOnly,
+    Sqlite? sqlite,
+    RoomSnapshotHost? host,
+  })?
+  open,
   RoomSnapshotHost? host,
   void Function()? refresh,
   Future<void> Function(Map<String, Object?> ui)? applyUi,
 }) async {
   final container = thrnDecode(bytes);
   final available = thrnPartsFromMeta(
-      container.version, container.meta, container.keys);
+    container.version,
+    container.meta,
+    container.keys,
+  );
   final allParts = scope != 'profiles';
   final choice = RestoreChoice(
     profiles: available.profiles,
@@ -1205,7 +1402,9 @@ Future<RestoreResult> restoreBackup({
     settings: available.settings && allParts,
   );
   if (!choice.any) {
-    throw const BackupWriteException('This backup holds nothing Throne can restore');
+    throw const BackupWriteException(
+      'This backup holds nothing Throne can restore',
+    );
   }
   final embedded = container.database;
   if (embedded == null || embedded.isEmpty) {
@@ -1218,8 +1417,9 @@ Future<RestoreResult> restoreBackup({
   final applyProfiles = choice.profiles ? env.applyRestoredProfiles : null;
   if (choice.profiles && applyProfiles == null) {
     throw const BackupWriteException(
-        'This install cannot write the configuration document, so the restore '
-        'was not applied. Nothing was changed.');
+      'This install cannot write the configuration document, so the restore '
+      'was not applied. Nothing was changed.',
+    );
   }
 
   final opener = open ?? BackupDatabase.open;
@@ -1235,7 +1435,12 @@ Future<RestoreResult> restoreBackup({
   BackupDatabase? bak;
   final warnings = <String>[];
   try {
-    bak = await opener(stagedPath, readOnly: false, sqlite: sqlite, host: effectiveHost);
+    bak = await opener(
+      stagedPath,
+      readOnly: false,
+      sqlite: sqlite,
+      host: effectiveHost,
+    );
     if (bak == null) {
       throw const BackupWriteException('The backup database cannot be opened');
     }
@@ -1254,16 +1459,18 @@ Future<RestoreResult> restoreBackup({
         previous = await env.profileDocument?.call();
       } on Object catch (error) {
         throw BackupWriteException(
-            'The current configuration document could not be read, so nothing '
-            'was restored: $error');
+          'The current configuration document could not be read, so nothing '
+          'was restored: $error',
+        );
       }
       restored = _documentFromStaged(staged, choice, env.defaultGroupName);
       try {
         await applyProfiles!(restored);
       } on Object catch (error) {
         throw BackupWriteException(
-            'The configuration document could not be written, so nothing was '
-            'restored: $error');
+          'The configuration document could not be written, so nothing was '
+          'restored: $error',
+        );
       }
     }
     // Every write below happens after the document write, so a failure must not
@@ -1283,8 +1490,9 @@ Future<RestoreResult> restoreBackup({
           routesBefore = await _snapshotRouteDocumentsOffUi(env.databasePath);
         } on Object catch (error) {
           throw BackupWriteException(
-              'The current route documents could not be read, so nothing was '
-              'restored: $error');
+            'The current route documents could not be read, so nothing was '
+            'restored: $error',
+          );
         }
       }
       // ADR 0006 stage C2c2a: settings and markers leave through the host's
@@ -1295,23 +1503,29 @@ Future<RestoreResult> restoreBackup({
         final restoreSettings = env.restoreSettings;
         if (restoreSettings == null) {
           throw const BackupWriteException(
-              'This install cannot commit the restored settings, so nothing '
-              'was restored.');
+            'This install cannot commit the restored settings, so nothing '
+            'was restored.',
+          );
         }
-        warnings.addAll(await restoreSettings(SettingsRestore(
-          settings: choice.settings ? staged.settings : null,
-          fromAndroid: container.isAndroid,
-          restoredProfiles: choice.profiles,
-          groupIds: await _selectionGroupIds(choice, restored, env),
-          profileIds: await _selectionProfileIds(choice, restored, env),
-        )));
+        warnings.addAll(
+          await restoreSettings(
+            SettingsRestore(
+              settings: choice.settings ? staged.settings : null,
+              fromAndroid: container.isAndroid,
+              restoredProfiles: choice.profiles,
+              groupIds: await _selectionGroupIds(choice, restored, env),
+              profileIds: await _selectionProfileIds(choice, restored, env),
+            ),
+          ),
+        );
       }
       if (choice.settings && staged.markers != null) {
         final restoreMarkers = env.restoreMarkers;
         if (restoreMarkers == null) {
           throw const BackupWriteException(
-              'This install cannot commit the restored markers, so nothing '
-              'was restored.');
+            'This install cannot commit the restored markers, so nothing '
+            'was restored.',
+          );
         }
         await restoreMarkers(_tableToMaps(staged.markers));
       }
@@ -1340,8 +1554,11 @@ Future<RestoreResult> restoreBackup({
           ? null
           : await _restoreRouteSnapshotOffUi(env.databasePath, routesBefore);
       if (choice.profiles) {
-        final notes =
-            await _rollbackProfiles(applyProfiles!, previous, routesNote);
+        final notes = await _rollbackProfiles(
+          applyProfiles!,
+          previous,
+          routesNote,
+        );
         throw BackupWriteException('${_restoreErrorText(error)}$notes');
       }
       if (routesNote != null) {
@@ -1392,16 +1609,20 @@ Future<String> _rollbackProfiles(
 ) async {
   final notes = <String>[];
   if (previous == null) {
-    notes.add('The configuration document did not exist before this restore, '
-        'so it cannot be made absent again: the restored catalog is still in '
-        'place.');
+    notes.add(
+      'The configuration document did not exist before this restore, '
+      'so it cannot be made absent again: the restored catalog is still in '
+      'place.',
+    );
   } else {
     try {
       await applyProfiles(previous);
       notes.add('The previous configuration document was restored.');
     } on Object catch (error) {
-      notes.add('The previous configuration document could not be restored '
-          '($error); the restored catalog is still in place.');
+      notes.add(
+        'The previous configuration document could not be restored '
+        '($error); the restored catalog is still in place.',
+      );
     }
   }
   notes.add(routesNote ?? 'The route documents were not changed.');
@@ -1420,12 +1641,17 @@ Future<_Staged> _stage(
     // including an old per-profile container — carries no routes and leaves
     // the live document alone.
     if (await _hasTable(bak, 'global_route_rules')) {
-      staged.globalRouteRules =
-          await _stageTable(bak, 'global_route_rules', '`rule_id`', warnings);
+      staged.globalRouteRules = await _stageTable(
+        bak,
+        'global_route_rules',
+        '`rule_id`',
+        warnings,
+      );
     }
   }
   if (choice.settings) await _stageSettings(bak, staged, warnings);
-  if ((choice.profiles || choice.routes) && await _hasTable(bak, 'entity_ids')) {
+  if ((choice.profiles || choice.routes) &&
+      await _hasTable(bak, 'entity_ids')) {
     final columns = (await _columnsOf(bak, 'entity_ids')).toSet();
     const counterColumns = <MapEntry<String, String>>{
       MapEntry('profiles', 'profile_last_id'),
@@ -1434,7 +1660,9 @@ Future<_Staged> _stage(
     for (final entry in counterColumns) {
       if (!columns.contains(entry.value)) continue;
       final value = await _longQuery(
-          bak, 'SELECT MAX(${_sqlName(entry.value)}) FROM `entity_ids`');
+        bak,
+        'SELECT MAX(${_sqlName(entry.value)}) FROM `entity_ids`',
+      );
       if (value != null) staged.counters[entry.key] = value;
     }
   }
@@ -1468,7 +1696,8 @@ Future<_SqlTable> _stageTable(
         !bakColumns.contains(column.name) &&
         !extra.contains(column.name)) {
       throw BackupWriteException(
-          "The backup's $table table has no ${column.name} column.");
+        "The backup's $table table has no ${column.name} column.",
+      );
     }
   }
   final shared = liveColumns
@@ -1486,7 +1715,8 @@ Future<_SqlTable> _stageTable(
   final out = _SqlTable([...shared.map((c) => c.name), ...extra]);
   var skipped = 0;
   for (final row in await bak.query(
-      'SELECT ${_quoted(shared.map((c) => c.name))} FROM ${_sqlName(table)} ORDER BY $order')) {
+    'SELECT ${_quoted(shared.map((c) => c.name))} FROM ${_sqlName(table)} ORDER BY $order',
+  )) {
     final staged = List<Object?>.filled(out.columns.length, null);
     var complete = true;
     for (var i = 0; i < shared.length; i++) {
@@ -1504,7 +1734,9 @@ Future<_SqlTable> _stageTable(
       skipped++;
     }
   }
-  if (skipped > 0) warnings.add('$skipped invalid rows of $table were skipped.');
+  if (skipped > 0) {
+    warnings.add('$skipped invalid rows of $table were skipped.');
+  }
   return out;
 }
 
@@ -1515,8 +1747,13 @@ Future<void> _stageProfiles(
 ) async {
   await _require(bak, 'groups');
   await _require(bak, 'profiles');
-  final groups = await _stageTable(bak, 'groups', '`id`', warnings,
-      extra: const ['display_order']);
+  final groups = await _stageTable(
+    bak,
+    'groups',
+    '`id`',
+    warnings,
+    extra: const ['display_order'],
+  );
   final groupId = groups.index('id');
   final groupIds = <int>{};
   for (final row in groups.rows) {
@@ -1527,7 +1764,8 @@ Future<void> _stageProfiles(
   var orphanTabs = 0;
   if (await _hasTable(bak, 'groups_order')) {
     for (final row in await bak.query(
-        'SELECT group_id, display_order FROM groups_order ORDER BY display_order, group_id')) {
+      'SELECT group_id, display_order FROM groups_order ORDER BY display_order, group_id',
+    )) {
       final id = row['group_id'];
       final order = row['display_order'];
       if (id == null || order == null) continue;
@@ -1544,18 +1782,28 @@ Future<void> _stageProfiles(
   }
   final untabbed = groupIds.where((id) => !tabs.containsKey(id)).toList();
   if (untabbed.isNotEmpty) {
-    var next = (tabs.values.isEmpty ? 0 : tabs.values.reduce((a, b) => a > b ? a : b)) + 1;
+    var next =
+        (tabs.values.isEmpty
+            ? 0
+            : tabs.values.reduce((a, b) => a > b ? a : b)) +
+        1;
     for (final id in untabbed) {
       tabs[id] = next++;
     }
-    warnings.add('${untabbed.length} groups without a tab position were added at the end.');
+    warnings.add(
+      '${untabbed.length} groups without a tab position were added at the end.',
+    );
   }
   final displayOrder = groups.index('display_order');
   for (final row in groups.rows) {
     row[displayOrder] = tabs[_toId(row[groupId])];
   }
   final tabOrder = tabs.entries.toList()
-    ..sort((a, b) => a.value != b.value ? a.value.compareTo(b.value) : a.key.compareTo(b.key));
+    ..sort(
+      (a, b) => a.value != b.value
+          ? a.value.compareTo(b.value)
+          : a.key.compareTo(b.key),
+    );
   final orderedIds = tabOrder.map((e) => e.key).toList();
 
   final listed = <int, List<int>>{};
@@ -1567,8 +1815,13 @@ Future<void> _stageProfiles(
     }
   }
 
-  final profiles = await _stageTable(bak, 'profiles', '`id`', warnings,
-      extra: const ['user_order']);
+  final profiles = await _stageTable(
+    bak,
+    'profiles',
+    '`id`',
+    warnings,
+    extra: const ['user_order'],
+  );
   final profileId = profiles.index('id');
   final gid = profiles.index('gid');
   var moved = 0;
@@ -1578,9 +1831,11 @@ Future<void> _stageProfiles(
     if (current != null && groupIds.contains(_toId(current))) return false;
     final id = _toId(row[profileId]);
     final target = orderedIds.cast<int?>().firstWhere(
-          (candidate) => candidate != null && (listed[candidate] ?? const <int>[]).contains(id),
-          orElse: () => orderedIds.isEmpty ? null : orderedIds.first,
-        );
+      (candidate) =>
+          candidate != null &&
+          (listed[candidate] ?? const <int>[]).contains(id),
+      orElse: () => orderedIds.isEmpty ? null : orderedIds.first,
+    );
     if (target == null) {
       dropped++;
       return true;
@@ -1589,8 +1844,14 @@ Future<void> _stageProfiles(
     moved++;
     return false;
   });
-  if (moved > 0) warnings.add('$moved profiles whose group is missing were moved to another group.');
-  if (dropped > 0) warnings.add('$dropped profiles without any group were skipped.');
+  if (moved > 0) {
+    warnings.add(
+      '$moved profiles whose group is missing were moved to another group.',
+    );
+  }
+  if (dropped > 0) {
+    warnings.add('$dropped profiles without any group were skipped.');
+  }
 
   final members = <int, List<int>>{};
   for (final row in profiles.rows) {
@@ -1614,7 +1875,9 @@ Future<void> _stageProfiles(
     }
   });
   if (unlisted > 0) {
-    warnings.add('$unlisted profiles missing from their group were added at its end.');
+    warnings.add(
+      '$unlisted profiles missing from their group were added at its end.',
+    );
   }
   final userOrder = profiles.index('user_order');
   for (final row in profiles.rows) {
@@ -1647,7 +1910,9 @@ Future<void> _stageSettings(
       }
       rows['$key'] = '$value';
     }
-    if (skipped > 0) warnings.add('$skipped invalid rows of settings were skipped.');
+    if (skipped > 0) {
+      warnings.add('$skipped invalid rows of settings were skipped.');
+    }
     staged.settings = rows.isEmpty ? null : rows;
   } else {
     staged.settings = null;
@@ -1700,10 +1965,11 @@ Future<ProfilesDocument?> _currentDocument(BackupEnvironment env) async {
 /// The restored groups' ids in tab order (display order, then id) — the order
 /// the selection always used (`ORDER BY display_order, id`).
 List<int> _restoredGroupOrder(ProfilesDocument doc) =>
-    (List<ConfigurationRow>.from(doc.groups)
-      ..sort((a, b) => a.displayOrder != b.displayOrder
-          ? a.displayOrder.compareTo(b.displayOrder)
-          : a.id.compareTo(b.id)))
+    (List<ConfigurationRow>.from(doc.groups)..sort(
+          (a, b) => a.displayOrder != b.displayOrder
+              ? a.displayOrder.compareTo(b.displayOrder)
+              : a.id.compareTo(b.id),
+        ))
         .map((g) => g.id)
         .toList();
 
@@ -1734,13 +2000,14 @@ ProfilesDocument _documentFromStaged(
       nextProfileId: doc.nextProfileId,
       nextGroupId: id + 1,
       profiles: doc.profiles,
-      groups: [ConfigurationRow(id: id, name: defaultGroupName, displayOrder: 1)],
+      groups: [
+        ConfigurationRow(id: id, name: defaultGroupName, displayOrder: 1),
+      ],
     );
   }
   if (choice.profiles && !choice.routes) {
     final groups = [
-      for (final g in doc.groups)
-        g.routeId == -1 ? g : g.copyWith(routeId: -1),
+      for (final g in doc.groups) g.routeId == -1 ? g : g.copyWith(routeId: -1),
     ];
     return ProfilesDocument(
       nextProfileId: doc.nextProfileId,
@@ -1762,59 +2029,71 @@ ProfilesDocument _documentFromRows(
 ) {
   final profiles = <NodeRow>[];
   for (final row in profileRows) {
-    profiles.add(NodeRow(
-      id: _toId(row['id']),
-      type: '${row['type'] ?? ''}',
-      name: row['name'] as String?,
-      gid: _toId(row['gid']),
-      userOrder: _toId(row['user_order']),
-      latency: _toId(row['latency']),
-      latencyAt: _toId(row['latency_at']),
-      dlSpeed: row['dl_speed'] as String?,
-      ulSpeed: row['ul_speed'] as String?,
-      testCountry: row['test_country'] as String?,
-      ipOut: row['ip_out'] as String?,
-      outboundJson: '${row['outbound_json'] ?? ''}',
-      rx: _toId(row['traffic_dl']),
-      tx: _toId(row['traffic_up']),
-      testError: row['test_error'] as String?,
-    ));
+    profiles.add(
+      NodeRow(
+        id: _toId(row['id']),
+        type: '${row['type'] ?? ''}',
+        name: row['name'] as String?,
+        gid: _toId(row['gid']),
+        userOrder: _toId(row['user_order']),
+        latency: _toId(row['latency']),
+        latencyAt: _toId(row['latency_at']),
+        dlSpeed: row['dl_speed'] as String?,
+        ulSpeed: row['ul_speed'] as String?,
+        testCountry: row['test_country'] as String?,
+        ipOut: row['ip_out'] as String?,
+        outboundJson: '${row['outbound_json'] ?? ''}',
+        rx: _toId(row['traffic_dl']),
+        tx: _toId(row['traffic_up']),
+        testError: row['test_error'] as String?,
+      ),
+    );
   }
   final groups = <ConfigurationRow>[];
   for (final row in groupRows) {
-    groups.add(ConfigurationRow(
-      id: _toId(row['id']),
-      archive: _isTrue(row['archive']),
-      skipAutoUpdate: _isTrue(row['skip_auto_update']),
-      name: '${row['name'] ?? ''}',
-      url: '${row['url'] ?? ''}',
-      info: '${row['info'] ?? ''}',
-      subLastUpdate: _toId(row['sub_last_update']),
-      frontProxyId: row['front_proxy_id'] == null ? -1 : _toId(row['front_proxy_id']),
-      landingProxyId: row['landing_proxy_id'] == null ? -1 : _toId(row['landing_proxy_id']),
-      columnWidthJson: '${row['column_width_json'] ?? ''}',
-      scrollLastProfile: row['scroll_last_profile'] == null ? -1 : _toId(row['scroll_last_profile']),
-      autoClearUnavailable: _isTrue(row['auto_clear_unavailable']),
-      testSortBy: _toId(row['test_sort_by']),
-      trafficSortBy: _toId(row['traffic_sort_by']),
-      testItemsToShow: _toId(row['test_items_to_show']),
-      typeSortBy: _toId(row['type_sort_by']),
-      subOptionsJson: '${row['sub_options_json'] ?? '{}'}',
-      subMetadataJson: '${row['sub_metadata_json'] ?? '{}'}',
-      sortMethod: _toId(row['sort_method']),
-      sortDescending: _isTrue(row['sort_descending']),
-      displayOrder: _toId(row['display_order']),
-      routeId: row['route_id'] == null ? -1 : _toId(row['route_id']),
-      importSubRoute: _isTrue(row['import_sub_route']),
-    ));
+    groups.add(
+      ConfigurationRow(
+        id: _toId(row['id']),
+        archive: _isTrue(row['archive']),
+        skipAutoUpdate: _isTrue(row['skip_auto_update']),
+        name: '${row['name'] ?? ''}',
+        url: '${row['url'] ?? ''}',
+        info: '${row['info'] ?? ''}',
+        subLastUpdate: _toId(row['sub_last_update']),
+        frontProxyId: row['front_proxy_id'] == null
+            ? -1
+            : _toId(row['front_proxy_id']),
+        landingProxyId: row['landing_proxy_id'] == null
+            ? -1
+            : _toId(row['landing_proxy_id']),
+        columnWidthJson: '${row['column_width_json'] ?? ''}',
+        scrollLastProfile: row['scroll_last_profile'] == null
+            ? -1
+            : _toId(row['scroll_last_profile']),
+        autoClearUnavailable: _isTrue(row['auto_clear_unavailable']),
+        testSortBy: _toId(row['test_sort_by']),
+        trafficSortBy: _toId(row['traffic_sort_by']),
+        testItemsToShow: _toId(row['test_items_to_show']),
+        typeSortBy: _toId(row['type_sort_by']),
+        subOptionsJson: '${row['sub_options_json'] ?? '{}'}',
+        subMetadataJson: '${row['sub_metadata_json'] ?? '{}'}',
+        sortMethod: _toId(row['sort_method']),
+        sortDescending: _isTrue(row['sort_descending']),
+        displayOrder: _toId(row['display_order']),
+        routeId: row['route_id'] == null ? -1 : _toId(row['route_id']),
+        importSubRoute: _isTrue(row['import_sub_route']),
+      ),
+    );
   }
   final nextP = [
     staged.counters['profiles'] ?? 0,
-    if (profiles.isNotEmpty) profiles.map((p) => p.id).reduce((a, b) => a > b ? a : b) + 1,
+    if (profiles.isNotEmpty)
+      profiles.map((p) => p.id).reduce((a, b) => a > b ? a : b) + 1,
   ].reduce((a, b) => a > b ? a : b);
   final nextG = [
     staged.counters['groups'] ?? 0,
-    if (groups.isNotEmpty) groups.map((g) => g.id).reduce((a, b) => a > b ? a : b) + 1,
+    if (groups.isNotEmpty)
+      groups.map((g) => g.id).reduce((a, b) => a > b ? a : b) + 1,
   ].reduce((a, b) => a > b ? a : b);
   return ProfilesDocument(
     nextProfileId: nextP,
@@ -1833,11 +2112,11 @@ List<String> backupDesktopColumns(String table) => _desktopColumnsFor(table);
 /// Exported for parity tests: the DDL-derived column metadata of a table (the
 /// restore's stand-in for `PRAGMA table_info`).
 List<({String name, bool notNull, String? defaultSql})> backupDesktopColumnInfo(
-        String table) =>
-    [
-      for (final column in _desktopColumnsInfo(table))
-        (name: column.name, notNull: column.notNull, defaultSql: column.defaultSql),
-    ];
+  String table,
+) => [
+  for (final column in _desktopColumnsInfo(table))
+    (name: column.name, notNull: column.notNull, defaultSql: column.defaultSql),
+];
 
 /// Exported for parity tests: the DDL list.
 List<String> get backupDesktopDdl => desktopDdl;
@@ -1861,19 +2140,21 @@ Future<List<Map<String, Object?>>> _readGlobalRouteRowsOffUi(
 /// The one global table: a container without the document is an empty table.
 /// Legacy per-profile route documents are ignored.
 List<Map<String, Object?>> _readGlobalRouteRows(String databasePath) {
-  final docs = RouteDocuments(Directory(documentsDirFromDatabasePath(databasePath)));
+  final docs = RouteDocuments(
+    Directory(documentsDirFromDatabasePath(databasePath)),
+  );
   return docs.readTable('global_route_rules');
 }
 
 Future<void> _restoreRouteDocumentsOffUi(
   String databasePath,
   List<Map<String, Object?>> globalRules,
-) => Isolate.run(
-      () => _restoreRouteDocuments(databasePath, globalRules),
-    ).timeout(
-      const Duration(seconds: 2),
-      onTimeout: () => _restoreRouteDocuments(databasePath, globalRules),
-    );
+) =>
+    Isolate.run(() => _restoreRouteDocuments(databasePath, globalRules))
+        .timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => _restoreRouteDocuments(databasePath, globalRules),
+        );
 
 void _restoreRouteDocuments(
   String databasePath,
@@ -1888,11 +2169,10 @@ RouteDocuments _routeDocumentsAt(String databasePath) =>
 
 Future<RouteDocumentsSnapshot> _snapshotRouteDocumentsOffUi(
   String databasePath,
-) =>
-    Isolate.run(() => _routeDocumentsAt(databasePath).snapshot()).timeout(
-      const Duration(seconds: 2),
-      onTimeout: () => _routeDocumentsAt(databasePath).snapshot(),
-    );
+) => Isolate.run(() => _routeDocumentsAt(databasePath).snapshot()).timeout(
+  const Duration(seconds: 2),
+  onTimeout: () => _routeDocumentsAt(databasePath).snapshot(),
+);
 
 /// Puts a captured route-document set back; the note it returns rides the
 /// restore's error text. Never throws: a rollback failure is reported, because
@@ -1906,7 +2186,8 @@ Future<String> _restoreRouteSnapshotOffUi(
       () => _routeDocumentsAt(databasePath).restoreSnapshot(snapshot),
     ).timeout(
       const Duration(seconds: 2),
-      onTimeout: () => _routeDocumentsAt(databasePath).restoreSnapshot(snapshot),
+      onTimeout: () =>
+          _routeDocumentsAt(databasePath).restoreSnapshot(snapshot),
     );
   } on Object catch (error) {
     return 'The previous route documents could not be restored ($error); the '

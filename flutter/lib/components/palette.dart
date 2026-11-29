@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_color_utilities/hct/hct.dart';
+
 import '../widgets.dart';
 
 const _trackHeight = 20.0;
@@ -668,7 +669,10 @@ class _HexColorFieldState extends State<HexColorField> {
 
   late final _controller = TextEditingController(text: _digitsOf(widget.color));
 
-  static String _digitsOf(Color color) => (color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase();
+  static String _digitsOf(Color color) => (color.toARGB32() & 0xffffff)
+      .toRadixString(16)
+      .padLeft(6, '0')
+      .toUpperCase();
 
   static Color? _parse(String text) => text.length == _length
       ? Color(0xFF000000 | int.parse(text, radix: 16))

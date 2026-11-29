@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flrone/box.dart';
 import 'package:flrone/core/action.dart';
 import 'package:flrone/core/kernel_control.dart';
@@ -15,13 +16,18 @@ void main() {
   const channel = MethodChannel('test.box');
   late StreamController<dynamic> events;
   late BoxController box;
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   setUp(() {
     events = StreamController<dynamic>.broadcast();
     box = BoxController(channel: channel, events: events.stream);
   });
-  tearDown(() async { box.dispose(); await events.close(); messenger.setMockMethodCallHandler(channel, null); });
+  tearDown(() async {
+    box.dispose();
+    await events.close();
+    messenger.setMockMethodCallHandler(channel, null);
+  });
 
   test('native startup failure is recoverable', () async {
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -30,21 +36,46 @@ void main() {
     await box.initialize();
     expect(box.ready, false);
     expect(box.startupError, 'configuration error');
-    messenger.setMockMethodCallHandler(channel, (_) async => {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
     await box.initialize();
     expect(box.ready, true);
     expect(box.startupError, null);
   });
 
   test('service state comes from the active core', () async {
-    messenger.setMockMethodCallHandler(channel, (_) async => {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
     await box.initialize();
     expect(box.running, false);
-    events.add({'type': 'dashboard', 'value': {'remote': 'server', 'remoteConnected': true, 'status': 'Stopped', 'modes': ['rule']}});
+    events.add({
+      'type': 'dashboard',
+      'value': {
+        'remote': 'server',
+        'remoteConnected': true,
+        'status': 'Stopped',
+        'modes': ['rule'],
+      },
+    });
     await Future<void>.delayed(Duration.zero);
     expect(box.running, true);
     expect(box.dashboard['modes'], ['rule']);
-    events.add({'type': 'dashboard', 'value': {'status': 'Stopped', 'modes': []}});
+    events.add({
+      'type': 'dashboard',
+      'value': {'status': 'Stopped', 'modes': []},
+    });
     await Future<void>.delayed(Duration.zero);
     expect(box.running, false);
     expect(box.dashboard['modes'], isEmpty);
@@ -113,7 +144,9 @@ void main() {
     expect(logBox.logs.single['level'], 'error');
     expect(logBox.logs.single['message'], 'error line');
     expect(logBox.logs.single['seq'], 1);
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 1));
+    await tester.pump(
+      BoxController.batchWindow + const Duration(milliseconds: 1),
+    );
   });
 
   testWidgets('a kernel log burst is merged once and keeps the newest window', (
@@ -161,9 +194,15 @@ void main() {
         for (var i = 0; i < BoxController.maxLogLength; i++) 51 + i,
       ]),
     );
-    expect(notified, 0, reason: 'the public notification still waits for its batch window');
+    expect(
+      notified,
+      0,
+      reason: 'the public notification still waits for its batch window',
+    );
 
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 1));
+    await tester.pump(
+      BoxController.batchWindow + const Duration(milliseconds: 1),
+    );
     expect(notified, 1);
   });
 
@@ -210,49 +249,59 @@ void main() {
       logBox.logs.map((entry) => (entry['seq'] as num).toInt()),
       orderedEquals([1, 2]),
     );
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 1));
-  });
-
-  testWidgets('a byte payload decodes in one pass and a reset replaces the kernel tail', (tester) async {
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'ready') {
-        return {
-          'version': 'test',
-          'coreVersion': 'test',
-          'dashboard': {'status': 'Stopped'},
-          'settings': {'logLevel': 'warn'},
-        };
-      }
-      return <String, dynamic>{};
-    });
-    final kernel = _FakeKernel();
-    final logBox = BoxController(
-      channel: channel,
-      events: events.stream,
-      kernelControl: kernel,
+    await tester.pump(
+      BoxController.batchWindow + const Duration(milliseconds: 1),
     );
-    addTearDown(logBox.dispose);
-    await logBox.initialize();
-
-    // The service engine's wire: one string, `receivedAt \t level \t message` per line.
-    kernel.emit({
-      'type': 'kernelLogs',
-      'value': {'payload': '1000\tinfo\tinfo is below the floor\n2000\terror\tfirst', 'reset': false},
-    });
-    await tester.idle();
-    expect(logBox.logs.map((entry) => entry['message']), ['first']);
-    // The worker's arrival instant rides the payload instead of being re-stamped here.
-    expect(logBox.logs.single['receivedAt'], 2000);
-
-    kernel.emit({
-      'type': 'kernelLogs',
-      'value': {'payload': '3000\terror\tsecond', 'reset': true},
-    });
-    await tester.idle();
-    // A reset is the ring snapshot the service replays when the log screen opens.
-    expect(logBox.logs.map((entry) => entry['message']), ['second']);
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 1));
   });
+
+  testWidgets(
+    'a byte payload decodes in one pass and a reset replaces the kernel tail',
+    (tester) async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'ready') {
+          return {
+            'version': 'test',
+            'coreVersion': 'test',
+            'dashboard': {'status': 'Stopped'},
+            'settings': {'logLevel': 'warn'},
+          };
+        }
+        return <String, dynamic>{};
+      });
+      final kernel = _FakeKernel();
+      final logBox = BoxController(
+        channel: channel,
+        events: events.stream,
+        kernelControl: kernel,
+      );
+      addTearDown(logBox.dispose);
+      await logBox.initialize();
+
+      // The service engine's wire: one string, `receivedAt \t level \t message` per line.
+      kernel.emit({
+        'type': 'kernelLogs',
+        'value': {
+          'payload': '1000\tinfo\tinfo is below the floor\n2000\terror\tfirst',
+          'reset': false,
+        },
+      });
+      await tester.idle();
+      expect(logBox.logs.map((entry) => entry['message']), ['first']);
+      // The worker's arrival instant rides the payload instead of being re-stamped here.
+      expect(logBox.logs.single['receivedAt'], 2000);
+
+      kernel.emit({
+        'type': 'kernelLogs',
+        'value': {'payload': '3000\terror\tsecond', 'reset': true},
+      });
+      await tester.idle();
+      // A reset is the ring snapshot the service replays when the log screen opens.
+      expect(logBox.logs.map((entry) => entry['message']), ['second']);
+      await tester.pump(
+        BoxController.batchWindow + const Duration(milliseconds: 1),
+      );
+    },
+  );
 
   /// A bulk feed's wire shape: one StandardMessageCodec message in a byte array
   /// (`FlronePlatformBridge.emitBulk` / `BulkWire`).
@@ -261,7 +310,9 @@ void main() {
     return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   }
 
-  testWidgets('a bulk feed arrives encoded and lands in the same state', (tester) async {
+  testWidgets('a bulk feed arrives encoded and lands in the same state', (
+    tester,
+  ) async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'ready') {
         return {
@@ -273,7 +324,11 @@ void main() {
       return <String, dynamic>{};
     });
     final kernel = _FakeKernel();
-    final bulkBox = BoxController(channel: channel, events: events.stream, kernelControl: kernel);
+    final bulkBox = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
     addTearDown(bulkBox.dispose);
     await bulkBox.initialize();
 
@@ -294,15 +349,21 @@ void main() {
       }),
     });
     await tester.pump();
-    await tester.pump(BoxController.batchWindow + const Duration(milliseconds: 1));
+    await tester.pump(
+      BoxController.batchWindow + const Duration(milliseconds: 1),
+    );
     expect(bulkBox.connections.single['id'], '1');
-    expect(bulkBox.logcat.map((entry) => entry['message']), ['first', 'second']);
+    expect(bulkBox.logcat.map((entry) => entry['message']), [
+      'first',
+      'second',
+    ]);
     expect(bulkBox.logcat.map((entry) => entry['seq']), [1, 2]);
   });
 
   // Lets the bulk lane's queued decode run: `_enqueueBulk` chains on a Future, so the field
   // is settled one event-loop turn after `handleEvent`, not inside it.
-  Future<void> bulkSettled() => Future<void>.delayed(const Duration(milliseconds: 1));
+  Future<void> bulkSettled() =>
+      Future<void>.delayed(const Duration(milliseconds: 1));
 
   // The Proxies screen's node rows ride the bulk lane while it is open; every other screen
   // gets the counts-only map on the ordinary path. Both must land in the same field.
@@ -315,8 +376,20 @@ void main() {
           'tag': 'Primary',
           'nodeCount': 2,
           'items': [
-            {'id': 70, 'tag': '香港 01', 'type': 'vless', 'delay': 40, 'testedAt': 1},
-            {'id': 71, 'tag': '东京 01', 'type': 'shadowsocks', 'delay': 0, 'testedAt': 0},
+            {
+              'id': 70,
+              'tag': '香港 01',
+              'type': 'vless',
+              'delay': 40,
+              'testedAt': 1,
+            },
+            {
+              'id': 71,
+              'tag': '东京 01',
+              'type': 'shadowsocks',
+              'delay': 0,
+              'testedAt': 0,
+            },
           ],
         },
       ]),
@@ -325,7 +398,10 @@ void main() {
 
     expect(box.groups, hasLength(1));
     expect(box.groups.single['tag'], 'Primary');
-    expect((box.groups.single['items'] as List).map((node) => node['id']), [70, 71]);
+    expect((box.groups.single['items'] as List).map((node) => node['id']), [
+      70,
+      71,
+    ]);
   });
 
   test('the counts-only group map still applies', () {
@@ -347,7 +423,13 @@ void main() {
         'tag': 'Primary',
         'nodeCount': 1,
         'items': [
-          {'id': 70, 'tag': '香港 01', 'type': 'vless', 'delay': 40, 'testedAt': 1},
+          {
+            'id': 70,
+            'tag': '香港 01',
+            'type': 'vless',
+            'delay': 40,
+            'testedAt': 1,
+          },
         ],
       },
     ];
@@ -364,8 +446,11 @@ void main() {
     // The rows are kept while the count still describes them, so returning to
     // the tab cannot paint an empty "No results" frame.
     box.handleEvent({'type': 'groups', 'value': counts});
-    expect(box.groups.single['items'], hasLength(1),
-        reason: 'a counts-only frame keeps rows whose nodeCount is unchanged');
+    expect(
+      box.groups.single['items'],
+      hasLength(1),
+      reason: 'a counts-only frame keeps rows whose nodeCount is unchanged',
+    );
 
     // A changed count has no valid rows to keep: wait for the bulk frame.
     box.handleEvent({
@@ -374,8 +459,11 @@ void main() {
         {'id': 7, 'tag': 'Primary', 'nodeCount': 2, 'items': <Object?>[]},
       ],
     });
-    expect(box.groups.single['items'], isEmpty,
-        reason: 'a changed nodeCount drops the stale rows');
+    expect(
+      box.groups.single['items'],
+      isEmpty,
+      reason: 'a changed nodeCount drops the stale rows',
+    );
 
     // Reopening sends rows again; the lane mix must not leave the screen on counts.
     box.handleEvent({'type': 'groups', 'value': codecBytes(rows)});
@@ -383,41 +471,45 @@ void main() {
     expect(box.groups.single['items'], hasLength(1));
   });
 
-  test('a node-row payload above the threshold survives the isolate hop', () async {
-    // 800 nodes ≈ 85 KiB on the wire, the shape a large catalog produces for the Proxies
-    // screen; decoded with the same top-level function `_enqueueBulk` awaits for it.
-    final value = [
-      for (var group = 0; group < 20; group++)
-        {
-          'id': group,
-          'tag': 'group $group',
-          'nodeCount': 40,
-          'items': [
-            for (var node = 0; node < 40; node++)
-              {
-                'id': group * 1000 + node,
-                'tag': 'node $group/$node',
-                'type': 'vless',
-                'delay': 40,
-                'testedAt': 1793030400000,
-              },
-          ],
-        },
-    ];
-    final bytes = codecBytes(value);
-    expect(bytes.length, greaterThan(bulkDecodeBytes));
+  test(
+    'a node-row payload above the threshold survives the isolate hop',
+    () async {
+      // 800 nodes ≈ 85 KiB on the wire, the shape a large catalog produces for the Proxies
+      // screen; decoded with the same top-level function `_enqueueBulk` awaits for it.
+      final value = [
+        for (var group = 0; group < 20; group++)
+          {
+            'id': group,
+            'tag': 'group $group',
+            'nodeCount': 40,
+            'items': [
+              for (var node = 0; node < 40; node++)
+                {
+                  'id': group * 1000 + node,
+                  'tag': 'node $group/$node',
+                  'type': 'vless',
+                  'delay': 40,
+                  'testedAt': 1793030400000,
+                },
+            ],
+          },
+      ];
+      final bytes = codecBytes(value);
+      expect(bytes.length, greaterThan(bulkDecodeBytes));
 
-    final decoded = await decodeBulkPayloadIsolated(bytes) as List;
-    expect(decoded, equals(decodeBulkPayload(bytes)));
-    expect((decoded.last as Map)['items'], hasLength(40));
-  });
+      final decoded = await decodeBulkPayloadIsolated(bytes) as List;
+      expect(decoded, equals(decodeBulkPayload(bytes)));
+      expect((decoded.last as Map)['items'], hasLength(40));
+    },
+  );
 
   test('a payload above the threshold decodes in another isolate', () async {
     // The same expression BoxController uses for a large batch: the codec and typed-data
     // payload must survive the isolate hop (the widget-test clock cannot drive this branch).
     final value = {
       'entries': [
-        for (var id = 0; id < 2000; id++) {'id': id, 'level': 'info', 'message': 'line $id'},
+        for (var id = 0; id < 2000; id++)
+          {'id': id, 'level': 'info', 'message': 'line $id'},
       ],
       'reset': true,
     };
@@ -433,13 +525,19 @@ void main() {
     final sub = box.messages.listen(messages.add);
     addTearDown(sub.cancel);
     // 0xFF is not a StandardMessageCodec type: the decode throws "Message corrupted".
-    box.handleEvent({'type': 'connections', 'value': Uint8List.fromList([0xFF])});
+    box.handleEvent({
+      'type': 'connections',
+      'value': Uint8List.fromList([0xFF]),
+    });
     await Future<void>.delayed(const Duration(milliseconds: 1));
     expect(box.connections, isEmpty);
     expect(messages, hasLength(1));
     expect(messages.single, contains('connections payload dropped'));
     // The same feed's next bad frame is not reported again.
-    box.handleEvent({'type': 'connections', 'value': Uint8List.fromList([0xFF])});
+    box.handleEvent({
+      'type': 'connections',
+      'value': Uint8List.fromList([0xFF]),
+    });
     await Future<void>.delayed(const Duration(milliseconds: 1));
     expect(messages, hasLength(1));
   });
@@ -453,7 +551,11 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
         if (call.method == 'ready') {
-          return {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}};
+          return {
+            'version': 'test',
+            'coreVersion': 'test',
+            'dashboard': {'status': 'Stopped'},
+          };
         }
         if (call.method == 'profiles.platform' && dutyError != null) {
           throw PlatformException(code: 'duty', message: dutyError);
@@ -467,13 +569,21 @@ void main() {
         path: '/app/files/documents/profiles.json',
         fs: fs,
       );
-      await store.replaceAll(ProfilesDocument(
-        groups: [ConfigurationRow(id: 7, name: 'Group A')],
-        profiles: [
-          NodeRow(id: 12, type: 'shadowsocks', name: 'Node B', gid: 7),
-          NodeRow(id: 13, type: 'shadowsocks', name: 'Node C', gid: 7, userOrder: 1),
-        ],
-      ));
+      await store.replaceAll(
+        ProfilesDocument(
+          groups: [ConfigurationRow(id: 7, name: 'Group A')],
+          profiles: [
+            NodeRow(id: 12, type: 'shadowsocks', name: 'Node B', gid: 7),
+            NodeRow(
+              id: 13,
+              type: 'shadowsocks',
+              name: 'Node C',
+              gid: 7,
+              userOrder: 1,
+            ),
+          ],
+        ),
+      );
       final live = BoxController(
         channel: channel,
         events: events.stream,
@@ -488,34 +598,55 @@ void main() {
       return live;
     }
 
-    test('a switched action persists the choice and does not rebuild the core', () async {
-      final calls = <MethodCall>[];
-      final kernel = _FakeKernel();
-      final bus = _SelectionBus({'status': 'switched', 'group': 'proxy', 'member': 'pool-1'});
-      kernel.attachedBus = bus;
-      final live = await withKernel(kernel, calls);
+    test(
+      'a switched action persists the choice and does not rebuild the core',
+      () async {
+        final calls = <MethodCall>[];
+        final kernel = _FakeKernel();
+        final bus = _SelectionBus({
+          'status': 'switched',
+          'group': 'proxy',
+          'member': 'pool-1',
+        });
+        kernel.attachedBus = bus;
+        final live = await withKernel(kernel, calls);
 
-      expect(await live.groupSelect('Group A', 'Node B', nodeId: 12), true);
-      expect(bus.methods, [ActionMethod.groupsSelect]);
-      expect(bus.payloads.single, {'group': 'Group A', 'tag': 'Node B', 'nodeId': 12});
-      expect(dutyOp(calls.last), 'selection.mirror');
-      expect(dutyPayload(calls.last), {'profileId': 12, 'groupId': 7});
-      expect(calls.map(dutyOp), isNot(contains('selectMember')));
-      expect(kernel.selectionCalls, 0, reason: 'a live switch must not rebuild the core');
-    });
+        expect(await live.groupSelect('Group A', 'Node B', nodeId: 12), true);
+        expect(bus.methods, [ActionMethod.groupsSelect]);
+        expect(bus.payloads.single, {
+          'group': 'Group A',
+          'tag': 'Node B',
+          'nodeId': 12,
+        });
+        expect(dutyOp(calls.last), 'selection.mirror');
+        expect(dutyPayload(calls.last), {'profileId': 12, 'groupId': 7});
+        expect(calls.map(dutyOp), isNot(contains('selectMember')));
+        expect(
+          kernel.selectionCalls,
+          0,
+          reason: 'a live switch must not rebuild the core',
+        );
+      },
+    );
 
-    test('a non-switched status falls back to persistence plus the reload', () async {
-      final calls = <MethodCall>[];
-      final kernel = _FakeKernel();
-      kernel.attachedBus = _SelectionBus({'status': 'not-a-selector', 'reason': 'not a selector'});
-      final live = await withKernel(kernel, calls);
+    test(
+      'a non-switched status falls back to persistence plus the reload',
+      () async {
+        final calls = <MethodCall>[];
+        final kernel = _FakeKernel();
+        kernel.attachedBus = _SelectionBus({
+          'status': 'not-a-selector',
+          'reason': 'not a selector',
+        });
+        final live = await withKernel(kernel, calls);
 
-      expect(await live.groupSelect('Group A', 'Node B', nodeId: 12), true);
-      expect(dutyOp(calls.last), 'selection.mirror');
-      expect(dutyPayload(calls.last), {'profileId': 12, 'groupId': 7});
-      expect(calls.map(dutyOp), isNot(contains('persistSelection')));
-      expect(kernel.selectionCalls, 1);
-    });
+        expect(await live.groupSelect('Group A', 'Node B', nodeId: 12), true);
+        expect(dutyOp(calls.last), 'selection.mirror');
+        expect(dutyPayload(calls.last), {'profileId': 12, 'groupId': 7});
+        expect(calls.map(dutyOp), isNot(contains('persistSelection')));
+        expect(kernel.selectionCalls, 1);
+      },
+    );
 
     test('no attached core keeps the channel-only fallback', () async {
       final calls = <MethodCall>[];
@@ -573,15 +704,25 @@ void main() {
         'link': 'vmess://go-link',
         'jsonLink': 'throne://add/vmess',
       };
-      expect(await live.nodeLink('Group A', 'Node B', false), 'vmess://go-link');
-      expect(await live.nodeLink('Group A', 'Node B', true), 'throne://add/vmess');
+      expect(
+        await live.nodeLink('Group A', 'Node B', false),
+        'vmess://go-link',
+      );
+      expect(
+        await live.nodeLink('Group A', 'Node B', true),
+        'throne://add/vmess',
+      );
 
       // The action's unsupported answer keeps the Kotlin exporter's bytes.
       bus.reply = <String, dynamic>{'supported': false, 'type': 'vless'};
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
         if (call.method == 'ready') {
-          return {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}};
+          return {
+            'version': 'test',
+            'coreVersion': 'test',
+            'dashboard': {'status': 'Stopped'},
+          };
         }
         if (call.method == 'profiles.platform') return 'vless://kotlin';
         return null;
@@ -600,35 +741,43 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
         if (call.method == 'ready') {
-          return {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}};
+          return {
+            'version': 'test',
+            'coreVersion': 'test',
+            'dashboard': {'status': 'Stopped'},
+          };
         }
         return switch (dutyOp(call)) {
           'createNode' => {
-              'id': 0,
-              'groupId': 7,
-              'name': 'VLESS',
-              'type': 'VLESS',
-              'json': '{"encryption":"none","type":"vless"}',
-            },
+            'id': 0,
+            'groupId': 7,
+            'name': 'VLESS',
+            'type': 'VLESS',
+            'json': '{"encryption":"none","type":"vless"}',
+          },
           'nodeCreate' => {
-              'id': 14,
-              'name': 'Node D',
-              'type': 'VLESS',
-              'content': 'vless://node-d',
-            },
+            'id': 14,
+            'name': 'Node D',
+            'type': 'VLESS',
+            'content': 'vless://node-d',
+          },
           'nodeParse' => {
-              'nodes': [
-                {'name': 'Node A', 'type': 'Shadowsocks', 'json': '{"type":"shadowsocks"}'},
-              ],
-              'skipped': 0,
-              'messages': <String>[],
-            },
+            'nodes': [
+              {
+                'name': 'Node A',
+                'type': 'Shadowsocks',
+                'json': '{"type":"shadowsocks"}',
+              },
+            ],
+            'skipped': 0,
+            'messages': <String>[],
+          },
           'nodeUpdate' => {
-              'id': 12,
-              'name': 'Renamed',
-              'type': 'Shadowsocks',
-              'content': 'ss://renamed',
-            },
+            'id': 12,
+            'name': 'Renamed',
+            'type': 'Shadowsocks',
+            'content': 'ss://renamed',
+          },
           _ => null,
         };
       });
@@ -639,11 +788,13 @@ void main() {
       expect(draft['groupId'], 7);
       expect(draft['json'], contains('vless'));
 
-      final created = json(await live.nodeCreate({
-        'groupId': 7,
-        'name': 'Node D',
-        'content': '{"type":"vless"}',
-      }));
+      final created = json(
+        await live.nodeCreate({
+          'groupId': 7,
+          'name': 'Node D',
+          'content': '{"type":"vless"}',
+        }),
+      );
       expect(dutyOp(calls.last), 'nodeCreate');
       expect(dutyPayload(calls.last), {
         'groupId': 7,
@@ -658,7 +809,9 @@ void main() {
       expect(parsed['nodes'], hasLength(1));
       expect(parsed['skipped'], 0);
 
-      final updated = json(await live.nodeUpdate(12, 'Renamed', '{"type":"shadowsocks"}'));
+      final updated = json(
+        await live.nodeUpdate(12, 'Renamed', '{"type":"shadowsocks"}'),
+      );
       expect(dutyOp(calls.last), 'nodeUpdate');
       expect(dutyPayload(calls.last), {
         'id': 12,
@@ -669,12 +822,19 @@ void main() {
     });
   });
 
-  test('command errors are visible and never become successful actions', () async {
-    messenger.setMockMethodCallHandler(channel, (_) async => throw PlatformException(code: 'core', message: 'automatic group'));
-    final error = box.messages.first;
-    expect(await box.act('groups.test', {'tag': 'node'}), false);
-    expect(await error, 'automatic group');
-  });
+  test(
+    'command errors are visible and never become successful actions',
+    () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async =>
+            throw PlatformException(code: 'core', message: 'automatic group'),
+      );
+      final error = box.messages.first;
+      expect(await box.act('groups.test', {'tag': 'node'}), false);
+      expect(await error, 'automatic group');
+    },
+  );
 
   test('service setting changes wait for the native restart and ignore repeated edits', () async {
     box.dashboard = {'status': 'Started'};
@@ -693,7 +853,9 @@ void main() {
     expect(box.settings['allowBypass'], false);
     expect(box.applyRequired, 'Restart');
     await box.setSetting('autoRedirect', true, autoRestart: true);
-    expect(edits, [{'key': 'allowBypass', 'value': true, 'restart': true}]);
+    expect(edits, [
+      {'key': 'allowBypass', 'value': true, 'restart': true},
+    ]);
     reply.complete({'allowBypass': true});
     await saving;
     expect(box.serviceSettingsChanging, false);
@@ -706,24 +868,32 @@ void main() {
     {'status': 'Started', 'remote': 'Server', 'remoteConnected': true},
     {'status': 'Stopped', 'remote': 'Server', 'remoteConnected': false},
   ]) {
-    test('service settings only persist while stopped or remote: $dashboard', () async {
-      box.dashboard = dashboard;
-      final edits = <Json>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        expect(call.method, 'settings.set');
-        edits.add(json(call.arguments));
-        return {'allowBypass': true};
-      });
-      await box.setSetting('allowBypass', true, autoRestart: true);
-      expect(edits, [{'key': 'allowBypass', 'value': true}]);
-      expect(box.settings['allowBypass'], true);
-      expect(box.applyRequired, null);
-    });
+    test(
+      'service settings only persist while stopped or remote: $dashboard',
+      () async {
+        box.dashboard = dashboard;
+        final edits = <Json>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'settings.set');
+          edits.add(json(call.arguments));
+          return {'allowBypass': true};
+        });
+        await box.setSetting('allowBypass', true, autoRestart: true);
+        expect(edits, [
+          {'key': 'allowBypass', 'value': true},
+        ]);
+        expect(box.settings['allowBypass'], true);
+        expect(box.applyRequired, null);
+      },
+    );
   }
 
   test('service settings cannot change during a local start or stop', () async {
     final calls = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async { calls.add(call.method); return {}; });
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return {};
+    });
     for (final status in ['Starting', 'Stopping']) {
       box.dashboard = {'status': status};
       await box.setSetting('allowBypass', true, autoRestart: true);
@@ -736,13 +906,23 @@ void main() {
     final reply = Completer<void>();
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'ready') {
-        return {'version': 'test', 'coreVersion': 'test',
-        'dashboard': {'status': 'Started'}, 'settings': {'allowBypass': false}};
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          'dashboard': {'status': 'Started'},
+          'settings': {'allowBypass': false},
+        };
       }
       expect(call.method, 'settings.set');
-      events.add({'type': 'settings', 'value': {'allowBypass': true}});
+      events.add({
+        'type': 'settings',
+        'value': {'allowBypass': true},
+      });
       await reply.future;
-      events.add({'type': 'settings', 'value': {'allowBypass': false}});
+      events.add({
+        'type': 'settings',
+        'value': {'allowBypass': false},
+      });
       throw PlatformException(code: 'box_error', message: 'Startup failed');
     });
     await box.initialize();
@@ -761,25 +941,35 @@ void main() {
     expect(box.applyRequired, 'Restart');
   });
 
-  test('core and access settings retain their existing apply behavior', () async {
-    box.dashboard = {'status': 'Started'};
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      expect(json(call.arguments).containsKey('restart'), false);
-      return {'oomKillerEnabled': true};
-    });
-    await box.setSetting('oomKillerEnabled', true);
-    expect(box.applyRequired, 'Restart');
-    box.clearApplyRequired();
-    await box.setSetting('disableDeprecatedWarnings', true, restart: false);
-    expect(box.applyRequired, null);
-    await box.setSettings({'perAppEnabled': true});
-    expect(box.applyRequired, 'Restart');
-  });
+  test(
+    'core and access settings retain their existing apply behavior',
+    () async {
+      box.dashboard = {'status': 'Started'};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(json(call.arguments).containsKey('restart'), false);
+        return {'oomKillerEnabled': true};
+      });
+      await box.setSetting('oomKillerEnabled', true);
+      expect(box.applyRequired, 'Restart');
+      box.clearApplyRequired();
+      await box.setSetting('disableDeprecatedWarnings', true, restart: false);
+      expect(box.applyRequired, null);
+      await box.setSettings({'perAppEnabled': true});
+      expect(box.applyRequired, 'Restart');
+    },
+  );
 
   test('imports received before the home route mounts stay queued', () async {
-    messenger.setMockMethodCallHandler(channel, (call) async => call.method == 'intent.take'
-      ? 'sing-box://import-remote-profile?url=https%3A%2F%2Fexample.org%2Fconfig.json'
-      : {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'intent.take'
+          ? 'sing-box://import-remote-profile?url=https%3A%2F%2Fexample.org%2Fconfig.json'
+          : {
+              'version': 'test',
+              'coreVersion': 'test',
+              'dashboard': {'status': 'Stopped'},
+            },
+    );
     await box.initialize();
     events.add({'type': 'intentAvailable', 'value': true});
     await Future<void>.delayed(Duration.zero);
@@ -789,11 +979,18 @@ void main() {
 
   group('event bus', () {
     void wire({Object? intake}) {
-      messenger.setMockMethodCallHandler(channel, (call) async => switch (call.method) {
-        'ready' => {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}},
-        'intent.take' => intake,
-        _ => <String, dynamic>{},
-      });
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => switch (call.method) {
+          'ready' => {
+            'version': 'test',
+            'coreVersion': 'test',
+            'dashboard': {'status': 'Stopped'},
+          },
+          'intent.take' => intake,
+          _ => <String, dynamic>{},
+        },
+      );
     }
 
     test('the derived slices are cached rather than rebuilt on every read', () {
@@ -803,7 +1000,10 @@ void main() {
     });
 
     test('each event reaches only its own slice', () async {
-      wire(intake: 'sing-box://import-remote-profile?url=https%3A%2F%2Fexample.org');
+      wire(
+        intake:
+            'sing-box://import-remote-profile?url=https%3A%2F%2Fexample.org',
+      );
       await box.initialize();
       final messages = <String>[];
       final reports = <Json>[];
@@ -812,12 +1012,17 @@ void main() {
       box.subscriptionReports.listen(reports.add);
       box.intents.listen(intents.add);
 
-      events.add({'type': 'subscriptionReport', 'value': {'kind': 'popup', 'groupName': 'Sub', 'text': 'Updated'}});
+      events.add({
+        'type': 'subscriptionReport',
+        'value': {'kind': 'popup', 'groupName': 'Sub', 'text': 'Updated'},
+      });
       events.add({'type': 'intentAvailable', 'value': true});
       events.add({'type': 'error', 'value': 'boom'});
       await pumpEventQueue();
 
-      expect(reports, [{'kind': 'popup', 'groupName': 'Sub', 'text': 'Updated'}]);
+      expect(reports, [
+        {'kind': 'popup', 'groupName': 'Sub', 'text': 'Updated'},
+      ]);
       expect(intents, hasLength(1));
       expect(messages, ['boom']);
     });
@@ -830,19 +1035,32 @@ void main() {
       box.messages.listen(messages.add);
       box.subscriptionReports.listen(reports.add);
 
-      events.add({'type': 'subscriptionReport', 'value': {'kind': 'status', 'groupName': 'Sub', 'text': 'Updated 3 nodes'}});
-      events.add({'type': 'subscriptionReport', 'value': {'kind': 'error', 'text': 'Update failed'}});
+      events.add({
+        'type': 'subscriptionReport',
+        'value': {
+          'kind': 'status',
+          'groupName': 'Sub',
+          'text': 'Updated 3 nodes',
+        },
+      });
+      events.add({
+        'type': 'subscriptionReport',
+        'value': {'kind': 'error', 'text': 'Update failed'},
+      });
       await pumpEventQueue();
 
       expect(messages, ['Sub: Updated 3 nodes', 'Update failed']);
       expect(reports, isEmpty);
     });
 
-    test('a UI notice goes to the banner stream without touching the backend', () async {
-      final banner = box.messages.first;
-      box.showMessage('copied');
-      expect(await banner, 'copied');
-    });
+    test(
+      'a UI notice goes to the banner stream without touching the backend',
+      () async {
+        final banner = box.messages.first;
+        box.showMessage('copied');
+        expect(await banner, 'copied');
+      },
+    );
 
     test('an intent the backend cannot supply is not announced', () async {
       wire();
@@ -872,14 +1090,32 @@ void main() {
 
   test('the service dashboard never overwrites the driver\'s numbers', () {
     final driver = <String, dynamic>{
-      'status': 'Started', 'startedAt': 1000, 'uploadTotal': 4096, 'downloadTotal': 8192,
-      'connections': 7, 'memory': 64, 'goroutines': 12, 'mode': 'rule', 'selectedProfileName': 'A',
+      'status': 'Started',
+      'startedAt': 1000,
+      'uploadTotal': 4096,
+      'downloadTotal': 8192,
+      'connections': 7,
+      'memory': 64,
+      'goroutines': 12,
+      'mode': 'rule',
+      'selectedProfileName': 'A',
     };
     final service = <String, dynamic>{
-      'status': 'Stopped', 'startedAt': 0, 'uploadTotal': 0, 'downloadTotal': 0,
-      'connections': 0, 'memory': 0, 'goroutines': 0, 'mode': 'global', 'selectedProfileName': 'B',
+      'status': 'Stopped',
+      'startedAt': 0,
+      'uploadTotal': 0,
+      'downloadTotal': 0,
+      'connections': 0,
+      'memory': 0,
+      'goroutines': 0,
+      'mode': 'global',
+      'selectedProfileName': 'B',
     };
-    final merged = BoxController.mergeDashboard(driver, service, channelIsStale: true);
+    final merged = BoxController.mergeDashboard(
+      driver,
+      service,
+      channelIsStale: true,
+    );
     expect(merged['status'], 'Started');
     expect(merged['uploadTotal'], 4096);
     expect(merged['connections'], 7);
@@ -887,56 +1123,99 @@ void main() {
     expect(merged['mode'], 'global');
     expect(merged['selectedProfileName'], 'B');
     // A fresh channel copy is used as-is, and nothing is copied.
-    expect(BoxController.mergeDashboard(driver, service, channelIsStale: false), same(service));
+    expect(
+      BoxController.mergeDashboard(driver, service, channelIsStale: false),
+      same(service),
+    );
   });
 
   test('the driver\'s own dashboard is never merged away', () async {
-    messenger.setMockMethodCallHandler(channel, (_) async => {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
     await box.initialize();
     box.debugDriverActive = true;
 
-    box.handleEvent({'type': 'dashboard', 'value': {'status': 'Started', 'uploadTotal': 4096, 'mode': 'rule'}}, fromDriver: true);
+    box.handleEvent({
+      'type': 'dashboard',
+      'value': {'status': 'Started', 'uploadTotal': 4096, 'mode': 'rule'},
+    }, fromDriver: true);
     expect(box.dashboard['status'], 'Started');
     expect(box.dashboard['uploadTotal'], 4096);
 
     // A second later the service reports its own zeros. They must not land, or every figure
     // on the home cards stops moving — which is what merging both sources did.
-    box.handleEvent({'type': 'dashboard', 'value': {'status': 'Stopped', 'uploadTotal': 0, 'mode': 'global'}});
+    box.handleEvent({
+      'type': 'dashboard',
+      'value': {'status': 'Stopped', 'uploadTotal': 0, 'mode': 'global'},
+    });
     expect(box.dashboard['status'], 'Started');
     expect(box.dashboard['uploadTotal'], 4096);
     expect(box.dashboard['mode'], 'global');
 
-    box.handleEvent({'type': 'rates', 'value': {'upload': 0, 'download': 0}});
+    box.handleEvent({
+      'type': 'rates',
+      'value': {'upload': 0, 'download': 0},
+    });
     expect(box.rates, isEmpty);
-    box.handleEvent({'type': 'rates', 'value': {'upload': 1024, 'download': 2048}}, fromDriver: true);
+    box.handleEvent({
+      'type': 'rates',
+      'value': {'upload': 1024, 'download': 2048},
+    }, fromDriver: true);
     expect(box.rates['upload'], 1024);
   });
 
-  test('a driver dashboard event keeps the channel-owned selection and mode', () async {
-    // The service engine's wire carries only its live fields (its host
-    // snapshot is empty — ServiceBridgeClient.dashboard). Wholesale
-    // replacement made selectedConfigurationId/mode flap between the two 1 Hz feeds:
-    // the card's route stamp changed every other event and the egress probe
-    // re-ran forever (the IP flicker).
-    messenger.setMockMethodCallHandler(channel,
-        (_) async => {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
-    await box.initialize();
-    box.debugDriverActive = true;
+  test(
+    'a driver dashboard event keeps the channel-owned selection and mode',
+    () async {
+      // The service engine's wire carries only its live fields (its host
+      // snapshot is empty — ServiceBridgeClient.dashboard). Wholesale
+      // replacement made selectedConfigurationId/mode flap between the two 1 Hz feeds:
+      // the card's route stamp changed every other event and the egress probe
+      // re-ran forever (the IP flicker).
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'version': 'test',
+          'coreVersion': 'test',
+          'dashboard': {'status': 'Stopped'},
+        },
+      );
+      await box.initialize();
+      box.debugDriverActive = true;
 
-    box.handleEvent({'type': 'dashboard', 'value': {
-      'status': 'Stopped', 'selectedProfileId': 7, 'mode': 'global',
-    }});
-    box.handleEvent({'type': 'dashboard', 'value': {
-      'status': 'Started', 'startedAt': 1234, 'uploadTotal': 10,
-    }}, fromDriver: true);
-    expect(box.dashboard['status'], 'Started');
-    expect(box.dashboard['startedAt'], 1234);
-    expect(box.dashboard['uploadTotal'], 10);
-    expect(box.dashboard['selectedProfileId'], 7,
-        reason: 'the selection is channel-owned and must survive driver events');
-    expect(box.dashboard['mode'], 'global',
-        reason: 'the mode is channel-owned and must survive driver events');
-  });
+      box.handleEvent({
+        'type': 'dashboard',
+        'value': {
+          'status': 'Stopped',
+          'selectedProfileId': 7,
+          'mode': 'global',
+        },
+      });
+      box.handleEvent({
+        'type': 'dashboard',
+        'value': {'status': 'Started', 'startedAt': 1234, 'uploadTotal': 10},
+      }, fromDriver: true);
+      expect(box.dashboard['status'], 'Started');
+      expect(box.dashboard['startedAt'], 1234);
+      expect(box.dashboard['uploadTotal'], 10);
+      expect(
+        box.dashboard['selectedProfileId'],
+        7,
+        reason: 'the selection is channel-owned and must survive driver events',
+      );
+      expect(
+        box.dashboard['mode'],
+        'global',
+        reason: 'the mode is channel-owned and must survive driver events',
+      );
+    },
+  );
 
   test('a late kernel connect cannot leave driver events undelivered', () async {
     // The dead speed card: a connect that succeeded outside initialize (the
@@ -944,20 +1223,38 @@ void main() {
     // every driver event was dropped by the broadcast controller while
     // `active` still reported true. The listener must already exist when the
     // first connect fails, and attachKernel must deliver from any late connect.
-    messenger.setMockMethodCallHandler(channel,
-        (_) async => {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
     final kernel = _FakeKernel()
-      ..connectBehavior = () async => throw StateError('the engine is still booting');
-    final recovered = BoxController(channel: channel, events: events.stream, kernelControl: kernel);
+      ..connectBehavior = () async =>
+          throw StateError('the engine is still booting');
+    final recovered = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
     addTearDown(recovered.dispose);
     await recovered.initialize();
-    expect(recovered.speedDiagnostics['eventsAttached'], isTrue,
-        reason: 'the listener must be installed even when the first connect fails');
+    expect(
+      recovered.speedDiagnostics['eventsAttached'],
+      isTrue,
+      reason:
+          'the listener must be installed even when the first connect fails',
+    );
 
     // The start path connects later; every driver event must be delivered.
     kernel.connectBehavior = null;
     await recovered.attachKernel();
-    kernel.emit({'type': 'rates', 'value': {'upload': 1024, 'download': 2048}});
+    kernel.emit({
+      'type': 'rates',
+      'value': {'upload': 1024, 'download': 2048},
+    });
     await Future<void>.delayed(Duration.zero);
     expect(recovered.speedDiagnostics['events'], 1);
     expect(recovered.rates['upload'], 1024);
@@ -968,33 +1265,59 @@ void main() {
     // creates the engine 3 s after Application.onCreate). The background retry
     // attaches, so Routing normally opens onto a ready bus — and attaching is
     // not starting: nothing on this path may start the tunnel.
-    messenger.setMockMethodCallHandler(channel,
-        (_) async => {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
     BoxController.kernelAttachRetryDelay = Duration.zero;
-    addTearDown(() => BoxController.kernelAttachRetryDelay = const Duration(seconds: 3));
+    addTearDown(
+      () => BoxController.kernelAttachRetryDelay = const Duration(seconds: 3),
+    );
     final bus = _FakeBus();
     final kernel = _FakeKernel(remote: true);
     kernel.connectBehavior = () async {
       // The prewarmed engine answers from the second attempt on.
       if (kernel.connectCalls > 1) kernel.attachedBus = bus;
     };
-    final warm = BoxController(channel: channel, events: events.stream, kernelControl: kernel);
+    final warm = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
     addTearDown(warm.dispose);
 
     await warm.initialize();
-    expect(kernel.attached, isNull, reason: 'the first attempt ran before the prewarm');
+    expect(
+      kernel.attached,
+      isNull,
+      reason: 'the first attempt ran before the prewarm',
+    );
 
     // The zero delay stands in for the real prewarm wait.
     await pumpEventQueue();
 
     expect(kernel.connectCalls, 2, reason: 'exactly one retry');
     expect(kernel.attached, same(bus));
-    expect(kernel.startCalls, 0, reason: 'attaching must never start the tunnel');
+    expect(
+      kernel.startCalls,
+      0,
+      reason: 'attaching must never start the tunnel',
+    );
   });
 
   test('an unanswered start rethrows; a refusal answers false', () async {
-    messenger.setMockMethodCallHandler(channel, (_) async =>
-        {'version': 'test', 'coreVersion': 'test', 'dashboard': {'status': 'Stopped'}});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
     final kernel = _FakeKernel();
     final box = BoxController(
       channel: channel,
@@ -1022,48 +1345,64 @@ void main() {
     expect(await box.serviceStart(), isFalse);
   });
 
-  test('restartApp records the attempt before the host restarts the process', () async {
-    final calls = <String>[];
-    var preferences = <String, dynamic>{};
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call.method);
-      switch (call.method) {
-        case 'ready':
-          return {
-            'version': 'test', 'coreVersion': 'test',
-            'dashboard': {'status': 'Running', 'selectedProfileId': 3},
-            'preferences': Map<String, dynamic>.from(preferences),
-          };
-        case 'preferences.set':
-          final value = (call.arguments as Map)['value'] as Map;
-          preferences = {...preferences, ...Map<String, dynamic>.from(value)};
-          return preferences;
-        case 'app.restart':
-          final record = BootRecord.fromJson(preferences[BootGuard.preferenceKey]);
-          expect(record?.stage, BootStage.restarting,
-              reason: 'the deliberate relaunch is recorded before the process dies');
-          expect(record?.profileId, 3, reason: 'the running profile is the one to gate');
-          return true;
-      }
-      return null;
-    });
+  test(
+    'restartApp records the attempt before the host restarts the process',
+    () async {
+      final calls = <String>[];
+      var preferences = <String, dynamic>{};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'ready':
+            return {
+              'version': 'test',
+              'coreVersion': 'test',
+              'dashboard': {'status': 'Running', 'selectedProfileId': 3},
+              'preferences': Map<String, dynamic>.from(preferences),
+            };
+          case 'preferences.set':
+            final value = (call.arguments as Map)['value'] as Map;
+            preferences = {...preferences, ...Map<String, dynamic>.from(value)};
+            return preferences;
+          case 'app.restart':
+            final record = BootRecord.fromJson(
+              preferences[BootGuard.preferenceKey],
+            );
+            expect(
+              record?.stage,
+              BootStage.restarting,
+              reason:
+                  'the deliberate relaunch is recorded before the process dies',
+            );
+            expect(
+              record?.profileId,
+              3,
+              reason: 'the running profile is the one to gate',
+            );
+            return true;
+        }
+        return null;
+      });
 
-    final box = BoxController(channel: channel, events: events.stream);
-    addTearDown(box.dispose);
-    await box.initialize();
+      final box = BoxController(channel: channel, events: events.stream);
+      addTearDown(box.dispose);
+      await box.initialize();
 
-    expect(await box.restartApp(), isTrue);
-    expect(calls.last, 'app.restart');
-    expect(
-      BootRecord.fromJson(preferences[BootGuard.preferenceKey])?.stage,
-      BootStage.restarting,
-      reason: 'the marker stays until the next launch reports itself running',
-    );
-  });
+      expect(await box.restartApp(), isTrue);
+      expect(calls.last, 'app.restart');
+      expect(
+        BootRecord.fromJson(preferences[BootGuard.preferenceKey])?.stage,
+        BootStage.restarting,
+        reason: 'the marker stays until the next launch reports itself running',
+      );
+    },
+  );
 
   group('the manual resource update', () {
     /// One controller over a scripted kernel; the host channel stays silent.
-    Future<(BoxController, _FakeKernel)> resources({bool running = true}) async {
+    Future<(BoxController, _FakeKernel)> resources({
+      bool running = true,
+    }) async {
       messenger.setMockMethodCallHandler(channel, (call) async => null);
       final kernel = _FakeKernel();
       final controller = BoxController(
@@ -1096,7 +1435,11 @@ void main() {
 
       final report = await controller.updateResources();
 
-      expect(kernel.updateRuleSetsCalls, 0, reason: 'no instance: the work is skipped, not refused');
+      expect(
+        kernel.updateRuleSetsCalls,
+        0,
+        reason: 'no instance: the work is skipped, not refused',
+      );
       expect(report.ruleSetsSkipped, isTrue);
       expect(report.ruleSetsUpdated, 0);
       expect(report.clean, isTrue, reason: 'a skip is not a failure');
@@ -1104,8 +1447,10 @@ void main() {
 
     test('keeps the per-item failures of the core answer', () async {
       final (controller, kernel) = await resources();
-      kernel.updateRuleSetsBehavior =
-          () async => {'updated': 1, 'error': 'ruleset-a: timeout'};
+      kernel.updateRuleSetsBehavior = () async => {
+        'updated': 1,
+        'error': 'ruleset-a: timeout',
+      };
 
       final report = await controller.updateResources();
 
@@ -1117,7 +1462,9 @@ void main() {
     test('a failed call is reported instead of thrown', () async {
       final (controller, kernel) = await resources();
       kernel.updateRuleSetsBehavior = () async =>
-          throw const KernelProxyException('The core is not running; start the tunnel before updating rule sets.');
+          throw const KernelProxyException(
+            'The core is not running; start the tunnel before updating rule sets.',
+          );
 
       final report = await controller.updateResources();
 
@@ -1199,6 +1546,7 @@ class _FakeKernel implements KernelControl {
     if (behavior != null) return behavior();
     return const {'updated': 0, 'error': ''};
   }
+
   @override
   Future<void> setMode(String mode) async {}
   int selectionCalls = 0;

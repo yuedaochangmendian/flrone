@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../widgets.dart';
 import '../providers/box_providers.dart';
 import '../components/record.dart';
@@ -20,7 +21,13 @@ enum RequestStatus { all, active, failed }
 /// Candidate keys a host may use to explain why a request ended. The current core
 /// carries none of them — this is the seam for a future backend change, and rows
 /// that do carry one keep it on the card and in the detail.
-const _reasonKeys = ['error', 'reason', 'closeReason', 'failedReason', 'errorMessage'];
+const _reasonKeys = [
+  'error',
+  'reason',
+  'closeReason',
+  'failedReason',
+  'errorMessage',
+];
 
 /// Why a closed request failed, from the payload itself. Reject/drop rules and
 /// outbounds are the one failure signal the current Clash API feed already has.
@@ -31,8 +38,12 @@ String? _failureReason(Json c) {
   }
   final rule = (c['rule'] as String? ?? '').trim().toLowerCase();
   final outbound = (c['outbound'] as String? ?? '').trim().toLowerCase();
-  if (rule == 'reject' || rule == 'reject-drop' || rule.startsWith('reject(') ||
-      outbound == 'reject' || outbound == 'drop' || outbound == 'block') {
+  if (rule == 'reject' ||
+      rule == 'reject-drop' ||
+      rule.startsWith('reject(') ||
+      outbound == 'reject' ||
+      outbound == 'drop' ||
+      outbound == 'block') {
     return rule.isNotEmpty ? rule : outbound;
   }
   return null;
@@ -98,6 +109,7 @@ int connectionCellsFlattenCount = 0;
 /// the index bounded; a detail page already showing one keeps its own last-known
 /// copy authoritative, so it never flashes back to its initial snapshot.
 final Map<Object?, Json> _connectionById = {};
+
 /// Bumped once whenever [_connectionById] changes, so detail pages can watch a
 /// scalar instead of the whole feed list.
 final connectionFeedRevision = ValueNotifier<int>(0);
@@ -123,7 +135,6 @@ void indexConnections(List<Json> connections) {
   if (changed) connectionFeedRevision.value++;
 }
 
-
 /// The live connection list.
 ///
 /// The core builds the whole page (rates and the closed ring included), so the
@@ -136,8 +147,10 @@ void indexConnections(List<Json> connections) {
 /// moves waits, and the newest sample is applied after it settles (`updateWhenRouteSettled`).
 class ConnectionsPage extends ConsumerStatefulWidget {
   const ConnectionsPage({super.key});
-  @override ConsumerState<ConnectionsPage> createState() => _ConnectionsPageState();
+  @override
+  ConsumerState<ConnectionsPage> createState() => _ConnectionsPageState();
 }
+
 /// What the page has asked the host's sampler for (see [ConnectionsApi.connectionsSetVisible]).
 /// The page outlives its visibility — it stays mounted under another route and across a
 /// background interval — so the feed follows [_ConnectionsPageState._onScreen], not the mount.
@@ -148,13 +161,27 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
   /// Filtered/sorted rows, reused across builds. `build` also depends on state (for
   /// `box.running`), so every settings/profile/preference event used to re-join and
   /// re-lowercase seven fields per connection and re-sort an unbounded list.
-  ({Object? source, String query, Object? keywords, String status, String filter, String sort, bool running,
-    int active, int closed, int failed, List<Json> rows, List<_ConnectionCell> cells})? _derived;
+  ({
+    Object? source,
+    String query,
+    Object? keywords,
+    String status,
+    String filter,
+    String sort,
+    bool running,
+    int active,
+    int closed,
+    int failed,
+    List<Json> rows,
+    List<_ConnectionCell> cells,
+  })?
+  _derived;
 
   /// The feed as last applied to the list. A sample arriving while the page's route moves
   /// waits here, and the newest one is applied after it settles — the rows already rendered
   /// stay put through a push or drag instead of being rebuilt under it.
   List<Json> _connections = const [];
+
   /// Whether rows have ever been applied: only the page's first content skips the hold, so a
   /// pushed page never opens blank.
   bool _hasContent = false;
@@ -167,8 +194,14 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     final cached = _haystacks[connection];
     if (cached != null) return cached;
     return _haystacks[connection] = [
-      connection['destination'], connection['displayDestination'], connection['domain'], connection['outbound'],
-      connection['network'], connection['rule'], connection['source'], connection['process'],
+      connection['destination'],
+      connection['displayDestination'],
+      connection['domain'],
+      connection['outbound'],
+      connection['network'],
+      connection['rule'],
+      connection['source'],
+      connection['process'],
     ].join(' ').toLowerCase();
   }
 
@@ -179,9 +212,11 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
   /// The host feed mode this page last asked for, so a gate that flips back and forth
   /// (a route push, a lifecycle burst) costs one channel call per real transition.
   _FeedMode _feed = _FeedMode.off;
+
   /// The page's tab is the active one and its tickers run, cached in
   /// [didChangeDependencies] because the route listener has no build phase to read it in.
   bool _tabActive = true;
+
   /// Every route carrying this page: its own, plus the sheets holding it. Watched so a route
   /// pushed over the page parks the feed instead of leaving it sampling behind a cover.
   List<ModalRoute<Object?>> _carriers = const [];
@@ -198,17 +233,29 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
   void _keywordsChanged() => setState(() {});
   void _addFilter(String word, {String? label}) {
     if (_keywords.value.any((keyword) => keyword.key == word)) return;
-    _keywords.value = [..._keywords.value, ScaffoldKeyword(key: word, label: label ?? word, onDeleted: () => _removeFilter(word))];
+    _keywords.value = [
+      ..._keywords.value,
+      ScaffoldKeyword(
+        key: word,
+        label: label ?? word,
+        onDeleted: () => _removeFilter(word),
+      ),
+    ];
   }
-  void _removeFilter(String word) =>
-    _keywords.value = [for (final keyword in _keywords.value) if (keyword.key != word) keyword];
-  @override void initState() {
+
+  void _removeFilter(String word) => _keywords.value = [
+    for (final keyword in _keywords.value)
+      if (keyword.key != word) keyword,
+  ];
+  @override
+  void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _keywords.addListener(_keywordsChanged);
   }
 
-  @override void didChangeDependencies() {
+  @override
+  void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_listLoaded) {
       _listLoaded = true;
@@ -218,7 +265,9 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     }
     final box = ref.read(boxControllerProvider);
     _box ??= box;
-    _tabActive = PageActivityScope.isActiveOf(context) && TickerMode.valuesOf(context).enabled;
+    _tabActive =
+        PageActivityScope.isActiveOf(context) &&
+        TickerMode.valuesOf(context).enabled;
     _watchRoutes();
     _syncFeedActivity();
   }
@@ -260,7 +309,10 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     }
   }
 
-  static bool _sameRoutes(List<ModalRoute<Object?>> a, List<ModalRoute<Object?>> b) {
+  static bool _sameRoutes(
+    List<ModalRoute<Object?>> a,
+    List<ModalRoute<Object?>> b,
+  ) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (!identical(a[i], b[i])) return false;
@@ -270,14 +322,18 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
 
   void _routeMoved(AnimationStatus _) => _syncFeedActivity();
 
-  @override void didChangeAppLifecycleState(AppLifecycleState state) => _syncFeedActivity();
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _syncFeedActivity();
 
   /// Whether the page is on screen: its tab active, its tickers enabled, no route above any
   /// of its carriers, and the app resumed. [BoxDataSubscription]'s rule plus the route check
   /// this page's own feed needs — a covered page keeps its rows but stops sampling.
   bool get _onScreen {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return false;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return false;
+    }
     if (!_tabActive) return false;
     for (final route in _carriers) {
       if (!route.isCurrent) return false;
@@ -303,11 +359,16 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
       box.connectionsSetVisible(false, pause: true);
     }
   }
+
   /// The empty state, with the reason the list is empty.
   /// When the tunnel is healthy and there are no rows at all, the three status
   /// buckets get distinct copy; a search/filter miss keeps the shared no-results
   /// state (shown by [NullStatusSwitcher]) rather than claiming there is no traffic.
-  NullStatus _emptyStatus(BuildContext context, {required RequestStatus status, required bool running}) {
+  NullStatus _emptyStatus(
+    BuildContext context, {
+    required RequestStatus status,
+    required bool running,
+  }) {
     final label = context.tr('No connections');
     // The tunnel is the only thing that can make the feed unavailable now: the
     // rows are a core push, not a loopback API with its own switch and port.
@@ -324,11 +385,19 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
         RequestStatus.active => context.tr('No active requests'),
         RequestStatus.failed => context.tr('No failed requests'),
       };
-      return NullStatus(label: emptyLabel, illustration: NullStatusIllustration.requests);
+      return NullStatus(
+        label: emptyLabel,
+        illustration: NullStatusIllustration.requests,
+      );
     }
-    return NullStatus(label: label, illustration: NullStatusIllustration.connections);
+    return NullStatus(
+      label: label,
+      illustration: NullStatusIllustration.connections,
+    );
   }
-  @override void dispose() {
+
+  @override
+  void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     for (final route in _carriers) {
       route.secondaryAnimation?.removeStatusListener(_routeMoved);
@@ -344,17 +413,29 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     }
     super.dispose();
   }
+
   Future<void> _closeAll() async {
     final box = ref.read(boxControllerProvider);
-    if (await confirm(context, 'Close all active connections?', action: 'Close')) await box.connectionsCloseAll();
+    if (await confirm(
+      context,
+      'Close all active connections?',
+      action: 'Close',
+    )) {
+      await box.connectionsCloseAll();
+    }
   }
-  @override Widget build(BuildContext context) {
+
+  @override
+  Widget build(BuildContext context) {
     // Read the controller from the injected provider; the reactive fields it
     // reads below are watched, so the page rebuilds on their notifications.
     final box = ref.watch(boxControllerProvider);
     // Followed with a listener, not watched: a sample rebuilds the list when it is applied,
     // so several arriving during one route transition cost one repaint, after it.
-    ref.listen<List<Json>>(connectionsProvider, (_, _) => _connectionsChanged());
+    ref.listen<List<Json>>(
+      connectionsProvider,
+      (_, _) => _connectionsChanged(),
+    );
     final source = _connections, keywords = _keywords.value;
     final running = ref.watch(runningProvider);
     final cached = _derived;
@@ -367,16 +448,29 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
         cached.sort == _sort &&
         cached.running == running) {
       // Unrelated state/preference rebuilds reuse the same filtered+sorted rows.
-      return _buildWithList(context, box, cached.cells, cached.active, cached.closed, cached.failed);
+      return _buildWithList(
+        context,
+        box,
+        cached.cells,
+        cached.active,
+        cached.closed,
+        cached.failed,
+      );
     }
     // Tokenised once per derivation. `_search` joins the query with every keyword and was
     // called inside the filter closure, so every connection re-joined and re-split the same
     // search string (~2 string builds + a regex split per row). logs.dart hoists it too.
-    final words = _search.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final words = _search
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
     // One pass over the source after the search filter: each option's count is how many
     // rows it would show, so the selector and menu reflect the current query without a
     // second feed. Status counts are computed over the *searched* set for the same reason.
-    final searched = source.where((connection) => words.every(_haystack(connection).contains)).toList();
+    final searched = source
+        .where((connection) => words.every(_haystack(connection).contains))
+        .toList();
     var active = 0, closed = 0, failed = 0;
     for (final connection in searched) {
       if (_isClosed(connection)) {
@@ -388,19 +482,44 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     }
     final list = searched.where((connection) {
       // New status selector: the feed only stamps closed rows, so Failed = closed.
-      if (_status == RequestStatus.active && _isClosed(connection)) return false;
-      if (_status == RequestStatus.failed && !_isFailed(connection)) return false;
+      if (_status == RequestStatus.active && _isClosed(connection)) {
+        return false;
+      }
+      if (_status == RequestStatus.failed && !_isFailed(connection)) {
+        return false;
+      }
       // Legacy Active/Closed filter (kept so existing chip/menu flows still work).
-      if (_filter == 'Active' && _isClosed(connection) || _filter == 'Closed' && !_isClosed(connection)) return false;
+      if (_filter == 'Active' && _isClosed(connection) ||
+          _filter == 'Closed' && !_isClosed(connection)) {
+        return false;
+      }
       return true;
     }).toList();
-    final key = {'Created': 'createdAt', 'Upload': 'uploadTotal', 'Download': 'downloadTotal'}[_sort];
-    num rank(Json c) => key == null ? (c['upload'] as num? ?? 0) + (c['download'] as num? ?? 0) : c[key] as num? ?? 0;
+    final key = {
+      'Created': 'createdAt',
+      'Upload': 'uploadTotal',
+      'Download': 'downloadTotal',
+    }[_sort];
+    num rank(Json c) => key == null
+        ? (c['upload'] as num? ?? 0) + (c['download'] as num? ?? 0)
+        : c[key] as num? ?? 0;
     list.sort((a, b) => rank(b).compareTo(rank(a)));
     // Flatten minute buckets once here, not on every unrelated state rebuild.
     final cells = _flattenCells(list);
-    _derived = (source: source, query: _query, keywords: keywords, status: _status.name, filter: _filter,
-      sort: _sort, running: running, active: active, closed: closed, failed: failed, rows: list, cells: cells);
+    _derived = (
+      source: source,
+      query: _query,
+      keywords: keywords,
+      status: _status.name,
+      filter: _filter,
+      sort: _sort,
+      running: running,
+      active: active,
+      closed: closed,
+      failed: failed,
+      rows: list,
+      cells: cells,
+    );
     return _buildWithList(context, box, cells, active, closed, failed);
   }
 
@@ -416,86 +535,148 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     ];
   }
 
-  Widget _buildWithList(BuildContext context, BoxController box, List<_ConnectionCell> cells, [int active = 0, int closed = 0, int failed = 0]) {
+  Widget _buildWithList(
+    BuildContext context,
+    BoxController box,
+    List<_ConnectionCell> cells, [
+    int active = 0,
+    int closed = 0,
+    int failed = 0,
+  ]) {
     return Scaffold(
       title: context.tr('Requests'),
       keywords: _keywords,
-      searchState: AppBarSearchState(onSearch: (query) => setState(() => _query = query)),
-      iconActions: [IconButtonData(glyph: AppGlyphs.clearAll, tooltip: context.tr('Close all connections'), onPressed: box.running ? _closeAll : null)],
+      searchState: AppBarSearchState(
+        onSearch: (query) => setState(() => _query = query),
+      ),
+      iconActions: [
+        IconButtonData(
+          glyph: AppGlyphs.clearAll,
+          tooltip: context.tr('Close all connections'),
+          onPressed: box.running ? _closeAll : null,
+        ),
+      ],
       menuItems: [
         for (final filter in ['Active', 'Closed', 'All'])
           PopupMenuItem(
-            label: '${context.tr(filter)} ${switch (filter) {
-              'Active' => active,
-              'Closed' => closed,
-              _ => active + closed,
-            }}',
+            label:
+                '${context.tr(filter)} ${switch (filter) {
+                  'Active' => active,
+                  'Closed' => closed,
+                  _ => active + closed,
+                }}',
             checked: filter == _filter,
-            section: filter == 'Active' ? PopupMenuSection(title: context.tr('Requests')) : null,
-            onPressed: () => setState(() => _filter = filter)),
+            section: filter == 'Active'
+                ? PopupMenuSection(title: context.tr('Requests'))
+                : null,
+            onPressed: () => setState(() => _filter = filter),
+          ),
         for (final sort in ['Speed', 'Created', 'Upload', 'Download'])
-          PopupMenuItem(glyph: AppGlyphs.sort, label: context.tr(sort), checked: sort == _sort, onPressed: () => setState(() => _sort = sort)),
+          PopupMenuItem(
+            glyph: AppGlyphs.sort,
+            label: context.tr(sort),
+            checked: sort == _sort,
+            onPressed: () => setState(() => _sort = sort),
+          ),
       ],
       // The page's bar floats over the body on a phone. The fixed status strip
       // has to clear it, and the list must not add the same inset twice: the
       // strip already holds the bar's place, exactly as the keyword header does
       // on the log page.
-      body: Builder(builder: (context) {
-        final listPadding = recordListPadding(context).copyWith(top: 0);
-        return Padding(
-          padding: EdgeInsets.only(top: context.contentTopPadding),
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: SegmentedControl<RequestStatus>(
-                segments: [
-                  (RequestStatus.all, '${context.tr('All')} ${active + closed}'),
-                  (RequestStatus.active, '${context.tr('Active')} $active'),
-                  (RequestStatus.failed, '${context.tr('Failed')} $failed'),
-                ],
-                value: _status,
-                onChanged: (status) => setState(() => _status = status),
-              ),
-            ),
-            Expanded(child: NullStatusSwitcher(
-              isEmpty: cells.isEmpty,
-              isSearching: _search.trim().isNotEmpty,
-              nullStatus: _emptyStatus(context, status: _status, running: box.running),
-              child: ListView.separated(
-                  padding: listPadding,
-                  itemCount: cells.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: recordListGap),
-                  itemBuilder: (context, index) {
-                    final cell = cells[index];
-                    final minute = cell.minute, connection = cell.connection;
-                    if (minute != null) {
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
-                        child: Row(children: [
-                          Text(_minuteLabel(minute), style: AppTextStyle.footnote.of(context, emphasized: true).toTabular),
-                          const SizedBox(width: 8),
-                          Text('${cell.count}',
-                              style: AppTextStyle.footnote.of(context).toTabular
-                                  .copyWith(color: context.colorScheme.onSurfaceVariant)),
-                        ]),
-                      );
-                    }
-                    return ConnectionRecord(connection: connection!, onFilter: _addFilter);
-                  },
+      body: Builder(
+        builder: (context) {
+          final listPadding = recordListPadding(context).copyWith(top: 0);
+          return Padding(
+            padding: EdgeInsets.only(top: context.contentTopPadding),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: SegmentedControl<RequestStatus>(
+                    segments: [
+                      (
+                        RequestStatus.all,
+                        '${context.tr('All')} ${active + closed}',
+                      ),
+                      (RequestStatus.active, '${context.tr('Active')} $active'),
+                      (RequestStatus.failed, '${context.tr('Failed')} $failed'),
+                    ],
+                    value: _status,
+                    onChanged: (status) => setState(() => _status = status),
+                  ),
                 ),
-            )),
-          ]),
-        );
-      }),
+                Expanded(
+                  child: NullStatusSwitcher(
+                    isEmpty: cells.isEmpty,
+                    isSearching: _search.trim().isNotEmpty,
+                    nullStatus: _emptyStatus(
+                      context,
+                      status: _status,
+                      running: box.running,
+                    ),
+                    child: ListView.separated(
+                      padding: listPadding,
+                      itemCount: cells.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: recordListGap),
+                      itemBuilder: (context, index) {
+                        final cell = cells[index];
+                        final minute = cell.minute,
+                            connection = cell.connection;
+                        if (minute != null) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                            child: Row(
+                              children: [
+                                Text(
+                                  _minuteLabel(minute),
+                                  style: AppTextStyle.footnote
+                                      .of(context, emphasized: true)
+                                      .toTabular,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${cell.count}',
+                                  style: AppTextStyle.footnote
+                                      .of(context)
+                                      .toTabular
+                                      .copyWith(
+                                        color: context
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        return ConnectionRecord(
+                          connection: connection!,
+                          onFilter: _addFilter,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
 class ConnectionRecord extends ConsumerWidget {
-  const ConnectionRecord({super.key, required this.connection, required this.onFilter});
+  const ConnectionRecord({
+    super.key,
+    required this.connection,
+    required this.onFilter,
+  });
   final Json connection;
   final FilterAdder onFilter;
-  @override Widget build(BuildContext context, WidgetRef ref) {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = connection, box = ref.watch(boxControllerProvider);
     final running = ref.watch(runningProvider);
     final styles = RecordTextStyles.of(context);
@@ -508,35 +689,109 @@ class ConnectionRecord extends ConsumerWidget {
       key: ValueKey(c['id']),
       onTap: () => openPage(context, ConnectionDetail(initial: c)),
       header: RecordHeader(
-        trailing: !closed && running ? Tooltip(
-          message: context.tr('Close this connection'), child: Semantics(button: true, child: InkWell(
-            customBorder: AppShape.circle, onTap: () => box.connectionsClose(c['id']),
-            child: SizedBox.square(dimension: 28, child: Center(child: GlyphIcon(AppGlyphs.block, size: 16, color: context.colorScheme.onSurfaceVariant))),
-          )),
-        ) : null,
+        trailing: !closed && running
+            ? Tooltip(
+                message: context.tr('Close this connection'),
+                child: Semantics(
+                  button: true,
+                  child: InkWell(
+                    customBorder: AppShape.circle,
+                    onTap: () => box.connectionsClose(c['id']),
+                    child: SizedBox.square(
+                      dimension: 28,
+                      child: Center(
+                        child: GlyphIcon(
+                          AppGlyphs.block,
+                          size: 16,
+                          color: context.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : null,
         children: [
           RecordTimestamp(recordTime(c['createdAt'])),
-          RecordLabel(label: c['network'].toString().toUpperCase(), onPressed: () => onFilter(c['network'].toString())),
+          RecordLabel(
+            label: c['network'].toString().toUpperCase(),
+            onPressed: () => onFilter(c['network'].toString()),
+          ),
           if (protocol.isNotEmpty)
             RecordLabel(label: protocol, onPressed: () => onFilter(protocol)),
           if (closed) RecordLabel(label: context.tr('Closed')),
-          if (duration.isNotEmpty && duration != '—') RecordLabel(label: duration),
-          if (failed != null) RecordLabel(label: failed, tone: RecordTone.error),
+          if (duration.isNotEmpty && duration != '—')
+            RecordLabel(label: duration),
+          if (failed != null)
+            RecordLabel(label: failed, tone: RecordTone.error),
         ],
       ),
-      body: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-        Text(c['displayDestination']?.toString() ?? c['destination']?.toString() ?? '—', style: styles.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
-          if ((c['rule'] as String? ?? '').isNotEmpty) ...[Text(c['rule'].toString(), style: styles.secondary), const RecordArrow()],
-          Text(c['outbound']?.toString() ?? '—', style: AppTextStyle.footnote.of(context, emphasized: true).copyWith(color: context.colorScheme.primary)),
-        ]),
-        if (path != null) _ProcessLine(path: path, source: c['source']?.toString(), onFilter: onFilter, secondary: styles.secondary)
-        else Text(c['source']?.toString() ?? '—', style: styles.secondary, maxLines: 1, overflow: TextOverflow.ellipsis),
-        Wrap(spacing: 16, runSpacing: 4, children: [for (final upload in [true, false]) Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-          GlyphIcon(upload ? AppGlyphs.arrowUp : AppGlyphs.arrowDown, size: 12, color: context.colorScheme.onSurfaceVariant),
-          Text('${bytes(c[upload ? 'uploadTotal' : 'downloadTotal'] as num? ?? 0)} · ${bytes(c[upload ? 'upload' : 'download'] as num? ?? 0)}/s', style: styles.secondary.toTabular),
-        ])]),
-      ]),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text(
+            c['displayDestination']?.toString() ??
+                c['destination']?.toString() ??
+                '—',
+            style: styles.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            children: [
+              if ((c['rule'] as String? ?? '').isNotEmpty) ...[
+                Text(c['rule'].toString(), style: styles.secondary),
+                const RecordArrow(),
+              ],
+              Text(
+                c['outbound']?.toString() ?? '—',
+                style: AppTextStyle.footnote
+                    .of(context, emphasized: true)
+                    .copyWith(color: context.colorScheme.primary),
+              ),
+            ],
+          ),
+          if (path != null)
+            _ProcessLine(
+              path: path,
+              source: c['source']?.toString(),
+              onFilter: onFilter,
+              secondary: styles.secondary,
+            )
+          else
+            Text(
+              c['source']?.toString() ?? '—',
+              style: styles.secondary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              for (final upload in [true, false])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    GlyphIcon(
+                      upload ? AppGlyphs.arrowUp : AppGlyphs.arrowDown,
+                      size: 12,
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                    Text(
+                      '${bytes(c[upload ? 'uploadTotal' : 'downloadTotal'] as num? ?? 0)} · ${bytes(c[upload ? 'upload' : 'download'] as num? ?? 0)}/s',
+                      style: styles.secondary.toTabular,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -546,7 +801,12 @@ class ConnectionRecord extends ConsumerWidget {
 /// system process, a path outside an app) keeps the old source line rather than printing the
 /// whole APK path as if it were an app name.
 class _ProcessLine extends ConsumerWidget {
-  const _ProcessLine({required this.path, this.source, required this.onFilter, required this.secondary});
+  const _ProcessLine({
+    required this.path,
+    this.source,
+    required this.onFilter,
+    required this.secondary,
+  });
   final String path;
   final String? source;
   final FilterAdder onFilter;
@@ -561,20 +821,44 @@ class _ProcessLine extends ConsumerWidget {
         final label = data['label']?.toString();
         final pkg = data['package']?.toString();
         if (pkg == null || label == null) {
-          return Text(source ?? '—', style: secondary, maxLines: 1, overflow: TextOverflow.ellipsis);
+          return Text(
+            source ?? '—',
+            style: secondary,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
         }
         final bytes = data['icon'] as Uint8List?;
-        return Row(spacing: 6, children: [
-          _appAvatar(bytes: bytes),
-          Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 1, children: [
-            GestureDetector(
-              onTap: () => onFilter(pkg, label: label),
-              child: Text(label, style: secondary, maxLines: 1, overflow: TextOverflow.ellipsis),
+        return Row(
+          spacing: 6,
+          children: [
+            _appAvatar(bytes: bytes),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 1,
+                children: [
+                  GestureDetector(
+                    onTap: () => onFilter(pkg, label: label),
+                    child: Text(
+                      label,
+                      style: secondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (source != null && source!.isNotEmpty)
+                    Text(
+                      source!,
+                      style: secondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
             ),
-            if (source != null && source!.isNotEmpty)
-              Text(source!, style: secondary, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ])),
-        ]);
+          ],
+        );
       },
     );
   }
@@ -582,19 +866,31 @@ class _ProcessLine extends ConsumerWidget {
 
 Widget _appAvatar({Uint8List? bytes}) => ClipRRect(
   borderRadius: BorderRadius.circular(AppCorner.sm),
-  child: SizedBox.square(dimension: 28, child: bytes == null
-    ? Center(child: GlyphIcon(AppGlyphs.appsList, size: 16))
-    : Image.memory(bytes, width: 28, height: 28, fit: BoxFit.cover, gaplessPlayback: true)),
+  child: SizedBox.square(
+    dimension: 28,
+    child: bytes == null
+        ? Center(child: GlyphIcon(AppGlyphs.appsList, size: 16))
+        : Image.memory(
+            bytes,
+            width: 28,
+            height: 28,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+          ),
+  ),
 );
 
 class ConnectionDetail extends ConsumerStatefulWidget {
   const ConnectionDetail({super.key, required this.initial});
   final Json initial;
-  @override ConsumerState<ConnectionDetail> createState() => _ConnectionDetailState();
+  @override
+  ConsumerState<ConnectionDetail> createState() => _ConnectionDetailState();
 }
+
 class _ConnectionDetailState extends ConsumerState<ConnectionDetail> {
   late Json _cached = widget.initial;
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final box = ref.watch(boxControllerProvider);
     // Watch only the feed revision, not the whole list: a batch that changes
     // unrelated rows no longer rescans ~1000 entries for this one id.
@@ -607,9 +903,12 @@ class _ConnectionDetailState extends ConsumerState<ConnectionDetail> {
     // The same rows, grouped by what they describe. All sections stay in `rows` for copy.
     final sections = <String, List<MapEntry<String, dynamic>>>{
       'Overview': [
-        MapEntry('Destination', c['displayDestination']), MapEntry('Source', c['source']),
-        MapEntry('Network', c['network']), MapEntry('Protocol', c['protocol']),
-        MapEntry('Inbound', c['inbound']), MapEntry('Outbound', c['outbound']),
+        MapEntry('Destination', c['displayDestination']),
+        MapEntry('Source', c['source']),
+        MapEntry('Network', c['network']),
+        MapEntry('Protocol', c['protocol']),
+        MapEntry('Inbound', c['inbound']),
+        MapEntry('Outbound', c['outbound']),
       ],
       'Route': [
         MapEntry('Rule matched', c['rule']),
@@ -617,7 +916,12 @@ class _ConnectionDetailState extends ConsumerState<ConnectionDetail> {
       ],
       if (c['process'] != null)
         'Process': [
-          MapEntry('Process', json(c['process']).entries.map((e) => '${e.key}: ${e.value}').join('\n')),
+          MapEntry(
+            'Process',
+            json(c['process']).entries
+                .map((e) => '${e.key}: ${e.value}')
+                .join('\n'),
+          ),
         ],
       if (_isClosed(c) && _failureReason(c) != null)
         'Failure': [MapEntry('Reason', _failureReason(c))],
@@ -635,19 +939,40 @@ class _ConnectionDetailState extends ConsumerState<ConnectionDetail> {
     return BoxPage(
       title: 'Details',
       actions: [
-        IconButtonData(glyph: AppGlyphs.copy, tooltip: context.tr('Copy'), onPressed: () async {
-          await Clipboard.setData(ClipboardData(text: rows.map((e) => '${e.key}: ${e.value}').join('\n')));
-          if (!context.mounted) return;
-          box.showMessage(context.tr('Copied'));
-        }),
-        IconButtonData(glyph: AppGlyphs.close, tooltip: context.tr('Close this connection'),
-          onPressed: running && present && (c['closedAt'] as num? ?? 0) == 0 ? () => box.connectionsClose(c['id']) : null),
+        IconButtonData(
+          glyph: AppGlyphs.copy,
+          tooltip: context.tr('Copy'),
+          onPressed: () async {
+            await Clipboard.setData(
+              ClipboardData(
+                text: rows.map((e) => '${e.key}: ${e.value}').join('\n'),
+              ),
+            );
+            if (!context.mounted) return;
+            box.showMessage(context.tr('Copied'));
+          },
+        ),
+        IconButtonData(
+          glyph: AppGlyphs.close,
+          tooltip: context.tr('Close this connection'),
+          onPressed: running && present && (c['closedAt'] as num? ?? 0) == 0
+              ? () => box.connectionsClose(c['id'])
+              : null,
+        ),
       ],
-      children: [for (final section in sections.entries)
-        generateSection(title: context.tr(section.key), items: [
-          for (final value in section.value)
-            DetailRow.text(title: context.tr(value.key), value: value.value?.toString() ?? '—'),
-        ])],
+      children: [
+        for (final section in sections.entries)
+          generateSection(
+            title: context.tr(section.key),
+            items: [
+              for (final value in section.value)
+                DetailRow.text(
+                  title: context.tr(value.key),
+                  value: value.value?.toString() ?? '—',
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

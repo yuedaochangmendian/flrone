@@ -153,7 +153,6 @@ enum ActionMethod {
   connectionsWatch,
   connectionsClose,
   connectionsCloseAll,
-
 }
 
 /// `message` is the tag of an unsolicited Go->Dart push. It never appears in

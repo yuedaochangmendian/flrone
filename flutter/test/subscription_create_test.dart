@@ -7,7 +7,11 @@
 import 'dart:convert';
 
 import 'package:flrone/data/configuration_store.dart'
-    show ConfigurationRow, ConfigurationStore, MemoryConfigurationStoreFs, NodeRow;
+    show
+        ConfigurationRow,
+        ConfigurationStore,
+        MemoryConfigurationStoreFs,
+        NodeRow;
 import 'package:flrone/services/subscription_refresh.dart';
 import 'package:flrone/services/subscription_transport.dart'
     show
@@ -17,28 +21,34 @@ import 'package:flrone/services/subscription_transport.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const aJson = '{"server":"1.1.1.1","server_port":1080,"tag":"A","type":"socks"}';
-  const bJson = '{"server":"2.2.2.2","server_port":1080,"tag":"B","type":"socks"}';
+  const aJson =
+      '{"server":"1.1.1.1","server_port":1080,"tag":"A","type":"socks"}';
+  const bJson =
+      '{"server":"2.2.2.2","server_port":1080,"tag":"B","type":"socks"}';
   const aIdentity = '{"server":"1.1.1.1","server_port":1080}';
   const bIdentity = '{"server":"2.2.2.2","server_port":1080}';
 
   ProfileImportNode arrival(String json, String identity, String tag) =>
-      ProfileImportNode(type: 'socks', name: tag, json: json, identity: identity);
+      ProfileImportNode(
+        type: 'socks',
+        name: tag,
+        json: json,
+        identity: identity,
+      );
 
   SubscriptionFetchResult fetched(
     String body, {
     SubscriptionMetadata metadata = const SubscriptionMetadata(),
     String fileName = '',
     String finalUrl = 'https://provider.example/sub',
-  }) =>
-      SubscriptionFetchResult(
-        body: body,
-        headers: const <String, String>{},
-        metadata: metadata,
-        fileName: fileName,
-        statusCode: 200,
-        finalUrl: finalUrl,
-      );
+  }) => SubscriptionFetchResult(
+    body: body,
+    headers: const <String, String>{},
+    metadata: metadata,
+    fileName: fileName,
+    statusCode: 200,
+    finalUrl: finalUrl,
+  );
 
   SubscriptionRefreshService serviceFor(
     CreateRecordingGateway gateway, {
@@ -46,59 +56,66 @@ void main() {
     required ProfileImportResult Function(String body) parse,
     int Function()? nowSeconds,
     List<String>? reports,
-  }) =>
-      SubscriptionRefreshService(
-        gateway: gateway,
-        nowSeconds: nowSeconds,
-        fetcher: (url, {headers = const <String, String>{}}) async => fetch(url),
-        parser: (body) async => parse(body),
-        onReport: (gid, title, text, popup) =>
-            reports?.add('$gid|$title|$text|$popup'),
-      );
+  }) => SubscriptionRefreshService(
+    gateway: gateway,
+    nowSeconds: nowSeconds,
+    fetcher: (url, {headers = const <String, String>{}}) async => fetch(url),
+    parser: (body) async => parse(body),
+    onReport: (gid, title, text, popup) =>
+        reports?.add('$gid|$title|$text|$popup'),
+  );
 
   group('success', () {
-    test('creates one group and inserts nodes in one apply, with metadata', () async {
-      final gateway = CreateRecordingGateway();
-      final now = 1_700_000_000;
-      final service = serviceFor(
-        gateway,
-        fetch: (_) => fetched('$aJson\n$bJson', metadata: const SubscriptionMetadata(
-          title: 'Panel',
-          valid: true,
-          total: 1000,
-        )),
-        parse: (_) => ProfileImportResult(nodes: [
-          arrival(aJson, aIdentity, 'A'),
-          arrival(bJson, bIdentity, 'B'),
-        ]),
-        nowSeconds: () => now,
-      );
+    test(
+      'creates one group and inserts nodes in one apply, with metadata',
+      () async {
+        final gateway = CreateRecordingGateway();
+        final now = 1_700_000_000;
+        final service = serviceFor(
+          gateway,
+          fetch: (_) => fetched(
+            '$aJson\n$bJson',
+            metadata: const SubscriptionMetadata(
+              title: 'Panel',
+              valid: true,
+              total: 1000,
+            ),
+          ),
+          parse: (_) => ProfileImportResult(
+            nodes: [
+              arrival(aJson, aIdentity, 'A'),
+              arrival(bJson, bIdentity, 'B'),
+            ],
+          ),
+          nowSeconds: () => now,
+        );
 
-      final result = await service.create(
-        name: 'My Sub',
-        url: ' https://provider.example/sub ',
-        subOptionsJson: '{"user_agent":"Flrone/1"}',
-      );
+        final result = await service.create(
+          name: 'My Sub',
+          url: ' https://provider.example/sub ',
+          subOptionsJson: '{"user_agent":"Flrone/1"}',
+        );
 
-      expect(result.applied, isTrue);
-      expect(result.gid, 101);
-      expect(result.name, 'My Sub');
-      expect(result.added, 2);
-      expect(result.metadata, contains('"total":1000'));
-      expect(result.reportText, contains('[+]'));
-      // One combined edit carries all inserts and the group patch.
-      expect(gateway.applyCalls, 1);
-      expect(gateway.group!.id, 101);
-      expect(gateway.group!.name, 'My Sub');
-      expect(gateway.group!.url, 'https://provider.example/sub');
-      expect(gateway.group!.subOptionsJson, '{"user_agent":"Flrone/1"}');
-      expect(gateway.group!.subLastUpdate, now);
-      expect(gateway.group!.subMetadataJson, result.metadata);
-      expect(gateway.rows.map((r) => r.gid), <int>[101, 101]);
-      expect(gateway.rows.map((r) => r.userOrder), <int>[0, 1]);
-      expect(gateway.rows.map((r) => r.outboundJson), <String>[aJson, bJson]);
-      expect(gateway.groupPatches!.toList(), <int>[101]);
-    });
+        expect(result.applied, isTrue);
+        expect(result.gid, 101);
+        expect(result.name, 'My Sub');
+        expect(result.added, 2);
+        expect(result.metadata, contains('"total":1000'));
+        expect(result.reportText, contains('[+]'));
+        // One combined edit carries all inserts and the group patch.
+        expect(gateway.applyCalls, 1);
+        expect(gateway.group!.id, 101);
+        expect(gateway.group!.name, 'My Sub');
+        expect(gateway.group!.url, 'https://provider.example/sub');
+        expect(gateway.group!.subOptionsJson, '{"user_agent":"Flrone/1"}');
+        expect(gateway.group!.subLastUpdate, now);
+        expect(gateway.group!.subMetadataJson, result.metadata);
+        expect(gateway.rows.map((r) => r.gid), <int>[101, 101]);
+        expect(gateway.rows.map((r) => r.userOrder), <int>[0, 1]);
+        expect(gateway.rows.map((r) => r.outboundJson), <String>[aJson, bJson]);
+        expect(gateway.groupPatches!.toList(), <int>[101]);
+      },
+    );
 
     test('the user agent comes from subOptionsJson', () async {
       final gateway = CreateRecordingGateway();
@@ -109,7 +126,8 @@ void main() {
           seen = headers;
           return fetched(aJson);
         },
-        parser: (_) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        parser: (_) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       await service.create(
         name: 'S',
@@ -130,8 +148,14 @@ void main() {
       final gateway = CreateRecordingGateway();
       final service = serviceFor(
         gateway,
-        fetch: (_) => fetched(aJson, metadata: metadata, fileName: fileName, finalUrl: finalUrl),
-        parse: (_) => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        fetch: (_) => fetched(
+          aJson,
+          metadata: metadata,
+          fileName: fileName,
+          finalUrl: finalUrl,
+        ),
+        parse: (_) =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.create(
         name: supplied,
@@ -142,7 +166,13 @@ void main() {
     }
 
     test('supplied name wins', () async {
-      expect(await resolvedName(supplied: ' Mine ', metadata: const SubscriptionMetadata(title: 'Panel')), 'Mine');
+      expect(
+        await resolvedName(
+          supplied: ' Mine ',
+          metadata: const SubscriptionMetadata(title: 'Panel'),
+        ),
+        'Mine',
+      );
     });
 
     test('metadata title then filename then URL host', () async {
@@ -159,11 +189,17 @@ void main() {
         'panel.yaml',
       );
       expect(
-        await resolvedName(supplied: '', finalUrl: 'https://www.provider.example/sub'),
+        await resolvedName(
+          supplied: '',
+          finalUrl: 'https://www.provider.example/sub',
+        ),
         'provider.example',
       );
       expect(
-        await resolvedName(supplied: '', finalUrl: 'https://provider.example/sub'),
+        await resolvedName(
+          supplied: '',
+          finalUrl: 'https://provider.example/sub',
+        ),
         'provider.example',
       );
     });
@@ -200,7 +236,10 @@ void main() {
     test('parse refusal (unsupported)', () async {
       await expectRefusal(
         (_) => fetched(aJson),
-        (_) => const ProfileImportResult(supported: false, text: 'unsupported TLS'),
+        (_) => const ProfileImportResult(
+          supported: false,
+          text: 'unsupported TLS',
+        ),
         message: 'unsupported TLS',
       );
     });
@@ -238,28 +277,33 @@ void main() {
       );
     });
 
-    test('a content:// create without the host seam refuses before a fetch', () async {
-      final gateway = CreateRecordingGateway();
-      // No fetcher and no hostFetcher: the Dart slice has no ContentResolver.
-      final service = SubscriptionRefreshService(
-        gateway: gateway,
-        parser: (_) async => throw StateError('parser must not run'),
-      );
-      await expectLater(
-        service.create(
-          name: 'S',
-          url: 'content://com.example/file',
-          subOptionsJson: '{}',
-        ),
-        throwsA(isA<SubscriptionCreateException>().having(
-          (error) => error.message,
-          'message',
-          contains('needs the host fetch'),
-        )),
-      );
-      expect(gateway.group, isNull);
-      expect(gateway.rows, isEmpty);
-    });
+    test(
+      'a content:// create without the host seam refuses before a fetch',
+      () async {
+        final gateway = CreateRecordingGateway();
+        // No fetcher and no hostFetcher: the Dart slice has no ContentResolver.
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          parser: (_) async => throw StateError('parser must not run'),
+        );
+        await expectLater(
+          service.create(
+            name: 'S',
+            url: 'content://com.example/file',
+            subOptionsJson: '{}',
+          ),
+          throwsA(
+            isA<SubscriptionCreateException>().having(
+              (error) => error.message,
+              'message',
+              contains('needs the host fetch'),
+            ),
+          ),
+        );
+        expect(gateway.group, isNull);
+        expect(gateway.rows, isEmpty);
+      },
+    );
 
     test('empty URL refuses before a fetch', () async {
       await expectRefusal(
@@ -277,14 +321,18 @@ void main() {
     final service = serviceFor(
       gateway,
       fetch: (_) => fetched(aJson),
-      parse: (_) => ProfileImportResult(nodes: [
-        arrival(aJson, aIdentity, 'A'),
-        arrival(aJson, aIdentity, 'A2'),
-      ]),
+      parse: (_) => ProfileImportResult(
+        nodes: [
+          arrival(aJson, aIdentity, 'A'),
+          arrival(aJson, aIdentity, 'A2'),
+        ],
+      ),
       reports: reports,
     );
     final result = await service.create(
-      name: 'S', url: 'https://provider.example/sub', subOptionsJson: '{}',
+      name: 'S',
+      url: 'https://provider.example/sub',
+      subOptionsJson: '{}',
     );
     expect(result.added, 1);
     expect(gateway.rows, hasLength(1));
@@ -306,7 +354,8 @@ void main() {
         seenGid = gid;
         return fetched(aJson);
       },
-      parser: (_) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+      parser: (_) async =>
+          ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
     );
     final result = await service.create(
       name: 'Picked file',
@@ -321,36 +370,46 @@ void main() {
     expect(gateway.rows, hasLength(1));
   });
 
-  test('the real ConfigurationStore gateway allocates the group and nodes', () async {
-    const path = '/app/files/documents/profiles.json';
-    final fs = MemoryConfigurationStoreFs()
-      ..externalWrite(path, jsonEncode(<String, dynamic>{
-        'version': 1,
-        'name': 'profiles',
-        'nextProfileId': 1,
-        'nextGroupId': 1,
-        'profiles': <dynamic>[],
-        'groups': <dynamic>[],
-      }));
-    final store = ConfigurationStore(path: path, fs: fs);
-    final service = SubscriptionRefreshService(
-      gateway: ConfigurationStoreSubscriptionGateway(store),
-      nowSeconds: () => 42,
-      fetcher: (url, {headers = const <String, String>{}}) async => fetched(aJson),
-      parser: (body) async => ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
-    );
-    final result = await service.create(
-      name: 'Real', url: 'https://provider.example/sub', subOptionsJson: '{}',
-    );
-    final doc = await store.document;
-    expect(result.gid, 1);
-    expect(doc.groups, hasLength(1));
-    expect(doc.groups.single.name, 'Real');
-    expect(doc.groups.single.subLastUpdate, 42);
-    expect(doc.profiles, hasLength(1));
-    expect(doc.profiles.single.gid, 1);
-    expect(doc.profiles.single.outboundJson, aJson);
-  });
+  test(
+    'the real ConfigurationStore gateway allocates the group and nodes',
+    () async {
+      const path = '/app/files/documents/profiles.json';
+      final fs = MemoryConfigurationStoreFs()
+        ..externalWrite(
+          path,
+          jsonEncode(<String, dynamic>{
+            'version': 1,
+            'name': 'profiles',
+            'nextProfileId': 1,
+            'nextGroupId': 1,
+            'profiles': <dynamic>[],
+            'groups': <dynamic>[],
+          }),
+        );
+      final store = ConfigurationStore(path: path, fs: fs);
+      final service = SubscriptionRefreshService(
+        gateway: ConfigurationStoreSubscriptionGateway(store),
+        nowSeconds: () => 42,
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched(aJson),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+      );
+      final result = await service.create(
+        name: 'Real',
+        url: 'https://provider.example/sub',
+        subOptionsJson: '{}',
+      );
+      final doc = await store.document;
+      expect(result.gid, 1);
+      expect(doc.groups, hasLength(1));
+      expect(doc.groups.single.name, 'Real');
+      expect(doc.groups.single.subLastUpdate, 42);
+      expect(doc.profiles, hasLength(1));
+      expect(doc.profiles.single.gid, 1);
+      expect(doc.profiles.single.outboundJson, aJson);
+    },
+  );
 }
 
 /// Gateway that behaves like ConfigurationStore.applyCombined and records the
@@ -396,7 +455,9 @@ class CreateRecordingGateway implements SubscriptionDocumentGateway {
   }
 
   @override
-  Future<SubscriptionGatewayApplyResult> apply(SubscriptionGatewayApply request) async {
+  Future<SubscriptionGatewayApplyResult> apply(
+    SubscriptionGatewayApply request,
+  ) async {
     applyCalls++;
     requests.add(request);
     final allocated = <int, int>{};

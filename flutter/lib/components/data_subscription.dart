@@ -1,37 +1,50 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/box_providers.dart';
 import '../widgets.dart';
 
 /// Shares native sampling between visible consumers of the same data.
 class BoxDataSubscription extends ConsumerStatefulWidget {
-  const BoxDataSubscription({super.key, required this.data, required this.child});
+  const BoxDataSubscription({
+    super.key,
+    required this.data,
+    required this.child,
+  });
   final BoxData data;
   final Widget child;
-  @override ConsumerState<BoxDataSubscription> createState() => _BoxDataSubscriptionState();
+  @override
+  ConsumerState<BoxDataSubscription> createState() =>
+      _BoxDataSubscriptionState();
 }
 
-class _BoxDataSubscriptionState extends ConsumerState<BoxDataSubscription> with WidgetsBindingObserver {
+class _BoxDataSubscriptionState extends ConsumerState<BoxDataSubscription>
+    with WidgetsBindingObserver {
   BoxController? _box;
   bool _pageActive = false;
+
   /// Every route carrying this page (its own, plus any sheets wrapping it).
   /// A page pushed over the tab still has an active PageActivityScope, so we
   /// also check that all carrier routes are current — the same rule the
   /// connections feed uses — to stop sampling while the page is covered.
   List<ModalRoute<Object?>> _carriers = const [];
 
-  @override void initState() {
+  @override
+  void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
   }
 
-  @override void didChangeDependencies() {
+  @override
+  void didChangeDependencies() {
     super.didChangeDependencies();
     final box = ref.read(boxControllerProvider);
     if (!identical(_box, box)) {
       _box?.setDataVisible(widget.data, this, false);
       _box = box;
     }
-    _pageActive = PageActivityScope.isActiveOf(context) && TickerMode.valuesOf(context).enabled;
+    _pageActive =
+        PageActivityScope.isActiveOf(context) &&
+        TickerMode.valuesOf(context).enabled;
     _watchRoutes();
     _sync();
   }
@@ -51,7 +64,10 @@ class _BoxDataSubscriptionState extends ConsumerState<BoxDataSubscription> with 
     }
   }
 
-  static bool _sameRoutes(List<ModalRoute<Object?>> a, List<ModalRoute<Object?>> b) {
+  static bool _sameRoutes(
+    List<ModalRoute<Object?>> a,
+    List<ModalRoute<Object?>> b,
+  ) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (!identical(a[i], b[i])) return false;
@@ -61,7 +77,8 @@ class _BoxDataSubscriptionState extends ConsumerState<BoxDataSubscription> with 
 
   void _routeMoved(AnimationStatus _) => _sync();
 
-  @override void didUpdateWidget(BoxDataSubscription oldWidget) {
+  @override
+  void didUpdateWidget(BoxDataSubscription oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.data != widget.data) {
       _box?.setDataVisible(oldWidget.data, this, false);
@@ -81,13 +98,19 @@ class _BoxDataSubscriptionState extends ConsumerState<BoxDataSubscription> with 
 
   void _sync() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    _box?.setDataVisible(widget.data, this,
-      _onScreen && (lifecycle == null || lifecycle == AppLifecycleState.resumed));
+    _box?.setDataVisible(
+      widget.data,
+      this,
+      _onScreen &&
+          (lifecycle == null || lifecycle == AppLifecycleState.resumed),
+    );
   }
 
-  @override void didChangeAppLifecycleState(AppLifecycleState state) => _sync();
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _sync();
 
-  @override void dispose() {
+  @override
+  void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     for (final route in _carriers) {
       route.secondaryAnimation?.removeStatusListener(_routeMoved);
@@ -97,5 +120,6 @@ class _BoxDataSubscriptionState extends ConsumerState<BoxDataSubscription> with 
     super.dispose();
   }
 
-  @override Widget build(BuildContext context) => widget.child;
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

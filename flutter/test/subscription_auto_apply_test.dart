@@ -44,7 +44,10 @@ class _FakeKernel implements KernelControl {
   @override
   Future<void> updateWifiState() async {}
   @override
-  Future<Map<String, dynamic>> updateRuleSets() async => const {'updated': 0, 'error': ''};
+  Future<Map<String, dynamic>> updateRuleSets() async => const {
+    'updated': 0,
+    'error': '',
+  };
   @override
   Future<void> setMode(String mode) async {}
   @override
@@ -76,23 +79,31 @@ void main() {
   late _FakeKernel kernel;
   late BoxController box;
   var disposed = false;
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   void serve(String status) {
-    messenger.setMockMethodCallHandler(channel, (call) async => call.method == 'ready'
-        ? {
-            'version': 'test',
-            'coreVersion': 'test',
-            'dashboard': {'status': status},
-          }
-        : <String, dynamic>{});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'ready'
+          ? {
+              'version': 'test',
+              'coreVersion': 'test',
+              'dashboard': {'status': status},
+            }
+          : <String, dynamic>{},
+    );
   }
 
   setUp(() {
     disposed = false;
     events = StreamController<dynamic>.broadcast();
     kernel = _FakeKernel();
-    box = BoxController(channel: channel, events: events.stream, kernelControl: kernel);
+    box = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
     serve('Started');
   });
 
@@ -104,12 +115,21 @@ void main() {
 
   Future<void> ready() async {
     await box.initialize();
-    expect(box.running, isTrue, reason: 'the scenarios start from a running tunnel');
+    expect(
+      box.running,
+      isTrue,
+      reason: 'the scenarios start from a running tunnel',
+    );
   }
 
-  void change() => events.add({'type': 'configChanged', 'value': {'gid': 1}});
+  void change() => events.add({
+    'type': 'configChanged',
+    'value': {'gid': 1},
+  });
 
-  testWidgets('a rules-only change reloads once, after the debounce', (tester) async {
+  testWidgets('a rules-only change reloads once, after the debounce', (
+    tester,
+  ) async {
     await ready();
     change();
     await tester.pump();
@@ -127,7 +147,9 @@ void main() {
     expect(box.applyRequired, isNull);
   });
 
-  testWidgets('a burst of changes collapses into one reload at its end', (tester) async {
+  testWidgets('a burst of changes collapses into one reload at its end', (
+    tester,
+  ) async {
     await ready();
     for (var i = 0; i < 4; i++) {
       change();
@@ -142,18 +164,23 @@ void main() {
     expect(kernel.reloads, 1, reason: 'one reload for the whole burst');
   });
 
-  testWidgets('a profile switch keeps the manual badge and never auto-reloads', (tester) async {
-    await ready();
-    events.add({'type': 'applyRequired', 'value': 'Reload'});
-    await tester.pump();
-    expect(box.applyRequired, 'Reload');
+  testWidgets(
+    'a profile switch keeps the manual badge and never auto-reloads',
+    (tester) async {
+      await ready();
+      events.add({'type': 'applyRequired', 'value': 'Reload'});
+      await tester.pump();
+      expect(box.applyRequired, 'Reload');
 
-    await tester.pump(const Duration(seconds: 5));
-    expect(kernel.reloads, 0);
-    expect(box.applyRequired, 'Reload');
-  });
+      await tester.pump(const Duration(seconds: 5));
+      expect(kernel.reloads, 0);
+      expect(box.applyRequired, 'Reload');
+    },
+  );
 
-  testWidgets('a switch inside the window cancels the queued reload', (tester) async {
+  testWidgets('a switch inside the window cancels the queued reload', (
+    tester,
+  ) async {
     await ready();
     change();
     await tester.pump(const Duration(milliseconds: 500));
@@ -177,36 +204,55 @@ void main() {
     expect(box.applyRequired, isNull);
   });
 
-  testWidgets('a stop inside the window cancels the queued reload', (tester) async {
+  testWidgets('a stop inside the window cancels the queued reload', (
+    tester,
+  ) async {
     await ready();
     change();
     await tester.pump(const Duration(milliseconds: 500));
-    events.add({'type': 'dashboard', 'value': {'status': 'Stopped'}});
+    events.add({
+      'type': 'dashboard',
+      'value': {'status': 'Stopped'},
+    });
     await tester.pump(const Duration(seconds: 3));
 
     expect(box.running, isFalse);
-    expect(kernel.reloads, 0, reason: 'the next start builds the changed config anyway');
+    expect(
+      kernel.reloads,
+      0,
+      reason: 'the next start builds the changed config anyway',
+    );
   });
 
-  testWidgets('a change during a start is applied once the tunnel reports Started', (tester) async {
-    serve('Starting');
-    await box.initialize();
-    expect(box.running, isFalse);
-    expect(box.transitioning, isTrue);
+  testWidgets(
+    'a change during a start is applied once the tunnel reports Started',
+    (tester) async {
+      serve('Starting');
+      await box.initialize();
+      expect(box.running, isFalse);
+      expect(box.transitioning, isTrue);
 
-    // The start may have read the documents before this change landed.
-    change();
-    await tester.pump(const Duration(seconds: 3));
-    expect(kernel.reloads, 0);
+      // The start may have read the documents before this change landed.
+      change();
+      await tester.pump(const Duration(seconds: 3));
+      expect(kernel.reloads, 0);
 
-    events.add({'type': 'dashboard', 'value': {'status': 'Started'}});
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(kernel.reloads, 0, reason: 'the window starts when the tunnel is up');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-    expect(kernel.reloads, 1);
-  });
+      events.add({
+        'type': 'dashboard',
+        'value': {'status': 'Started'},
+      });
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        kernel.reloads,
+        0,
+        reason: 'the window starts when the tunnel is up',
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(kernel.reloads, 1);
+    },
+  );
 
   testWidgets('a change during a start that fails is dropped', (tester) async {
     serve('Starting');
@@ -214,7 +260,10 @@ void main() {
     change();
     await tester.pump(const Duration(seconds: 3));
 
-    events.add({'type': 'dashboard', 'value': {'status': 'Stopped'}});
+    events.add({
+      'type': 'dashboard',
+      'value': {'status': 'Stopped'},
+    });
     await tester.pump(const Duration(seconds: 3));
     expect(kernel.reloads, 0);
     expect(box.applyRequired, isNull, reason: 'nothing is running to badge');
@@ -231,7 +280,9 @@ void main() {
     expect(kernel.reloads, 0);
   });
 
-  testWidgets('a failed reload surfaces the manual badge again', (tester) async {
+  testWidgets('a failed reload surfaces the manual badge again', (
+    tester,
+  ) async {
     kernel.failWith = const KernelProxyException('the core refused the config');
     await ready();
     change();
@@ -239,22 +290,34 @@ void main() {
     await tester.pump();
 
     expect(kernel.reloads, 1);
-    expect(box.applyRequired, 'Reload', reason: 'the change is still unapplied');
+    expect(
+      box.applyRequired,
+      'Reload',
+      reason: 'the change is still unapplied',
+    );
     expect(box.running, isTrue);
   });
 
-  testWidgets('a reload that fell back to the previous config raises the badge', (tester) async {
-    await ready();
-    events.add({'type': 'applyFailed', 'value': {'reason': 'the previous one was restored'}});
-    await tester.pump();
+  testWidgets(
+    'a reload that fell back to the previous config raises the badge',
+    (tester) async {
+      await ready();
+      events.add({
+        'type': 'applyFailed',
+        'value': {'reason': 'the previous one was restored'},
+      });
+      await tester.pump();
 
-    // KernelService.reloadService emitted it after the fallback kept the old
-    // config running: the tunnel is up, the new rules are not.
-    expect(box.applyRequired, 'Reload');
-    expect(kernel.reloads, 0);
-  });
+      // KernelService.reloadService emitted it after the fallback kept the old
+      // config running: the tunnel is up, the new rules are not.
+      expect(box.applyRequired, 'Reload');
+      expect(kernel.reloads, 0);
+    },
+  );
 
-  testWidgets('a successful auto-apply clears a stale Reload badge', (tester) async {
+  testWidgets('a successful auto-apply clears a stale Reload badge', (
+    tester,
+  ) async {
     await ready();
     box.applyRequired = 'Reload';
     change();
@@ -262,7 +325,11 @@ void main() {
     await tester.pump();
 
     expect(kernel.reloads, 1);
-    expect(box.applyRequired, isNull, reason: 'the reload applied what the badge was about');
+    expect(
+      box.applyRequired,
+      isNull,
+      reason: 'the reload applied what the badge was about',
+    );
   });
 
   testWidgets('a successful auto-apply keeps a Restart badge', (tester) async {
@@ -273,6 +340,10 @@ void main() {
     await tester.pump();
 
     expect(kernel.reloads, 1);
-    expect(box.applyRequired, 'Restart', reason: 'a process-level change outranks a reload');
+    expect(
+      box.applyRequired,
+      'Restart',
+      reason: 'a process-level change outranks a reload',
+    );
   });
 }

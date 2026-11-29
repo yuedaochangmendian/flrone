@@ -18,20 +18,19 @@ const _longFlow =
 // The editor seeds itself from a `nodeConfig` payload whose `json` field is the
 // outbound as a JSON string.
 Json _config(String flow) => {
-      'name': 'Vless',
-      'json': convert.jsonEncode({
-        'type': 'vless',
-        'tag': 'Vless',
-        'server': '2607:fa98:4000:7:b0::1',
-        'server_port': 443,
-        'uuid': '822850d9-1c6d-47bc-9286-abcdef',
-        'flow': flow,
-      }),
-    };
+  'name': 'Vless',
+  'json': convert.jsonEncode({
+    'type': 'vless',
+    'tag': 'Vless',
+    'server': '2607:fa98:4000:7:b0::1',
+    'server_port': 443,
+    'uuid': '822850d9-1c6d-47bc-9286-abcdef',
+    'flow': flow,
+  }),
+};
 
 void main() {
-  testWidgets('a long flow value keeps its label on one line',
-      (tester) async {
+  testWidgets('a long flow value keeps its label on one line', (tester) async {
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     tester.view.physicalSize = const Size(400, 800);
@@ -39,9 +38,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(TestApp(
-      child: ProtocolFormPage(id: 1, draft: _config(_longFlow)),
-    ));
+    await tester.pumpWidget(
+      TestApp(child: ProtocolFormPage(id: 1, draft: _config(_longFlow))),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -65,9 +64,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(TestApp(
-      child: ProtocolFormPage(id: 1, draft: _config(_longFlow)),
-    ));
+    await tester.pumpWidget(
+      TestApp(child: ProtocolFormPage(id: 1, draft: _config(_longFlow))),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 

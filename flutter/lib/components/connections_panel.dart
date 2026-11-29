@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../pages/connections.dart';
 import '../providers/box_providers.dart';
 import '../widgets.dart';
@@ -16,7 +17,8 @@ import 'speed_gauge.dart';
 /// only when the feed has rows.
 class ConnectionsPanel extends ConsumerWidget {
   const ConnectionsPanel({super.key});
-  @override Widget build(BuildContext context, WidgetRef ref) {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     // Select only the two dashboard scalars this card paints. `dashboardProvider`
     // is replaced on every traffic tick; watching it whole rebuilt the card once
     // a second for counters it never reads.
@@ -37,14 +39,33 @@ class ConnectionsPanel extends ConsumerWidget {
     final active = summary.started ? math.max(wire, sampledActive) : wire;
     return BoxPanel(
       onTap: () => openPage(context, const ConnectionsPage()),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PanelTitle('Connections', AppGlyphs.connections, trailing: const GlyphIcon(AppGlyphs.chevronForward, size: 18)),
-        const SizedBox(height: 12),
-        Row(spacing: 16, children: [
-          _Count(label: context.tr('Active'), value: active, color: context.colorScheme.primary),
-          if (connections.isNotEmpty) _Count(label: context.tr('Closed'), value: closed, color: secondSeriesColor(context)),
-        ]),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PanelTitle(
+            'Connections',
+            AppGlyphs.connections,
+            trailing: const GlyphIcon(AppGlyphs.chevronForward, size: 18),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            spacing: 16,
+            children: [
+              _Count(
+                label: context.tr('Active'),
+                value: active,
+                color: context.colorScheme.primary,
+              ),
+              if (connections.isNotEmpty)
+                _Count(
+                  label: context.tr('Closed'),
+                  value: closed,
+                  color: secondSeriesColor(context),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -54,9 +75,27 @@ class _Count extends StatelessWidget {
   final String label;
   final int value;
   final Color color;
-  @override Widget build(BuildContext context) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text('$value', maxLines: 1, style: AppTextStyle.title1.of(context, emphasized: true).toTabular.copyWith(color: color)),
-    const SizedBox(height: 2),
-    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.listCaptionStyle),
-  ]));
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$value',
+          maxLines: 1,
+          style: AppTextStyle.title1
+              .of(context, emphasized: true)
+              .toTabular
+              .copyWith(color: color),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.listCaptionStyle,
+        ),
+      ],
+    ),
+  );
 }

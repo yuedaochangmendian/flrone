@@ -29,11 +29,9 @@ Uint8List encodeFrame(List<(int, String)> entries) {
 
 void main() {
   test('decodes the level and UTF-8 message of every entry', () {
-    final entries = decodeBridgeLogFrame(encodeFrame([
-      (5, 'hello'),
-      (3, '连接失败'),
-      (4, ''),
-    ]));
+    final entries = decodeBridgeLogFrame(
+      encodeFrame([(5, 'hello'), (3, '连接失败'), (4, '')]),
+    );
     expect(entries, isNotNull);
     expect(entries!.map((entry) => entry.level), [5, 3, 4]);
     expect(entries.map((entry) => entry.message), ['hello', '连接失败', '']);
@@ -47,7 +45,10 @@ void main() {
     expect(decodeBridgeLogFrame('{"method":"log"}'), isNull);
     expect(decodeBridgeLogFrame(null), isNull);
     expect(decodeBridgeLogFrame(Uint8List(0)), isNull);
-    expect(decodeBridgeLogFrame(Uint8List.fromList([0x46, 0x4c, 0x42])), isNull);
+    expect(
+      decodeBridgeLogFrame(Uint8List.fromList([0x46, 0x4c, 0x42])),
+      isNull,
+    );
   });
 
   test('a foreign magic is not treated as a frame', () {
@@ -59,7 +60,10 @@ void main() {
   test('a truncated entry or text returns null instead of throwing', () {
     final frame = encodeFrame([(4, 'hello'), (4, 'world')]);
     // Cut the last message short: the declared length no longer fits.
-    expect(decodeBridgeLogFrame(Uint8List.sublistView(frame, 0, frame.length - 2)), isNull);
+    expect(
+      decodeBridgeLogFrame(Uint8List.sublistView(frame, 0, frame.length - 2)),
+      isNull,
+    );
     // Cut into the entry header.
     expect(decodeBridgeLogFrame(Uint8List.sublistView(frame, 0, 12)), isNull);
     // A count larger than the bytes present.

@@ -135,8 +135,12 @@ class SubscriptionEngine {
     bool showDiff = true,
     bool foreground = true,
   }) async {
-    final group = (await listGroups()).where((entry) => entry.id == gid).firstOrNull;
-    if (group == null || group.archive || group.url.trim().isEmpty) return false;
+    final group = (await listGroups())
+        .where((entry) => entry.id == gid)
+        .firstOrNull;
+    if (group == null || group.archive || group.url.trim().isEmpty) {
+      return false;
+    }
     _names[gid] = group.name;
     return queue.refreshGroup(
       gid,
@@ -144,7 +148,9 @@ class SubscriptionEngine {
       foreground: foreground,
       task: () => _runGroup(
         gid,
-        showDiff ? SubscriptionRefreshSurface.diff : SubscriptionRefreshSurface.log,
+        showDiff
+            ? SubscriptionRefreshSurface.diff
+            : SubscriptionRefreshSurface.log,
       ),
     );
   }
@@ -156,10 +162,12 @@ class SubscriptionEngine {
     bool foreground = true,
   }) async {
     final groups = (await listGroups())
-        .where((group) =>
-            !group.archive &&
-            group.url.trim().isNotEmpty &&
-            (!onlyAllowed || !group.skipAutoUpdate))
+        .where(
+          (group) =>
+              !group.archive &&
+              group.url.trim().isNotEmpty &&
+              (!onlyAllowed || !group.skipAutoUpdate),
+        )
         .toList();
     for (final group in groups) {
       _names[group.id] = group.name;
