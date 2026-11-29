@@ -113,7 +113,12 @@ object FlroneProfileDuty {
         "nodeLink" to { payload ->
             FlroneProfiles.nodeLink(payload.string("group"), payload.string("tag"), payload["json"] == true)
         },
-        "nodeConfig" to { payload -> FlroneProfiles.nodeConfig(payload.requireLong("id")) },
+        "nodeConfig" to { payload ->
+            FlroneProfiles.nodeConfig(
+                payload.requireLong("id"),
+                stripUnsupported = payload["stripUnsupported"] == true,
+            )
+        },
         "nodeCreate" to { payload -> FlroneProfiles.commitNode(payload) },
         "createNode" to { payload -> FlroneProfiles.createNode(payload.string("type")) },
         "nodeParse" to { payload -> FlroneProfiles.parseNodeText(payload.string("text")) },
@@ -122,6 +127,7 @@ object FlroneProfileDuty {
                 payload.requireLong("id"),
                 payload["name"] as? String,
                 payload["content"] as? String,
+                stripUnsupported = payload["stripUnsupported"] == true,
             )
         },
         "nodeDelete" to { payload ->

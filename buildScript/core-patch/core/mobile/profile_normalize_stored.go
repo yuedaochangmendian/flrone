@@ -482,9 +482,15 @@ func profileStoredNormalizeTuic(object map[string]any) (string, string, error) {
 	return profileStoredNormalizeEncode(out)
 }
 
+// profileStoredJuicityFields is Juic.exportToJson's stored field set on top of
+// baseExportToJson. The strict normalizer and the stored-strip pass share it.
+var profileStoredJuicityFields = map[string]bool{
+	"uuid": true, "password": true, "tls": true,
+}
+
 func profileStoredNormalizeJuicity(object map[string]any) (string, string, error) {
 	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("uuid", "password", "tls"), "juicity"); reason != "" {
+		profileStoredNormalizeAllowedMaps(profileStoredJuicityFields), "juicity"); reason != "" {
 		return "", reason, nil
 	}
 	out := profileStoredNormalizeBase(object, "juicity")
@@ -507,9 +513,11 @@ func profileStoredNormalizeJuicity(object map[string]any) (string, string, error
 }
 
 func profileStoredNormalizeAnyTLS(object map[string]any) (string, string, error) {
-	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("password", "idle_session_check_interval",
-			"idle_session_timeout", "min_idle_session", "tls"), "anytls"); reason != "" {
+	// profileStoredAnyTLSFields is the importer's field table (it reads tls
+	// separately), so the normalizer adds the shared block key itself.
+	allowed := profileStoredNormalizeAllowedMaps(profileStoredAnyTLSFields)
+	allowed["tls"] = true
+	if reason := profileStoredNormalizeCheckKeys(object, allowed, "anytls"); reason != "" {
 		return "", reason, nil
 	}
 	out := profileStoredNormalizeBase(object, "anytls")
@@ -554,9 +562,15 @@ func profileStoredNormalizeAnyTLS(object map[string]any) (string, string, error)
 
 // --- single-block types ----------------------------------------------------
 
+// profileStoredShadowTLSFields is ShadowTLS.exportToJson's stored fields on top
+// of baseExportToJson; the strict normalizer and stored-strip share it.
+var profileStoredShadowTLSFields = map[string]bool{
+	"version": true, "password": true, "tls": true,
+}
+
 func profileStoredNormalizeShadowTLS(object map[string]any) (string, string, error) {
 	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("version", "password", "tls"), "shadowtls"); reason != "" {
+		profileStoredNormalizeAllowedMaps(profileStoredShadowTLSFields), "shadowtls"); reason != "" {
 		return "", reason, nil
 	}
 	out := profileStoredNormalizeBase(object, "shadowtls")
@@ -582,10 +596,14 @@ func profileStoredNormalizeShadowTLS(object map[string]any) (string, string, err
 	return profileStoredNormalizeEncode(out)
 }
 
+var profileStoredSnellFields = map[string]bool{
+	"version": true, "psk": true, "userkey": true, "reuse": true,
+	"network": true, "obfs_mode": true, "obfs_host": true, "mode": true,
+}
+
 func profileStoredNormalizeSnell(object map[string]any) (string, string, error) {
 	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("version", "psk", "userkey", "reuse", "network",
-			"obfs_mode", "obfs_host", "mode"), "snell"); reason != "" {
+		profileStoredNormalizeAllowedMaps(profileStoredSnellFields), "snell"); reason != "" {
 		return "", reason, nil
 	}
 	version := 4
@@ -632,10 +650,14 @@ func profileStoredNormalizeSnell(object map[string]any) (string, string, error) 
 	return profileStoredNormalizeEncode(out)
 }
 
+var profileStoredMieruFields = map[string]bool{
+	"transport": true, "username": true, "password": true,
+	"multiplexing": true, "traffic_pattern": true, "server_ports": true,
+}
+
 func profileStoredNormalizeMieru(object map[string]any) (string, string, error) {
 	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("transport", "username", "password",
-			"multiplexing", "traffic_pattern", "server_ports"), "mieru"); reason != "" {
+		profileStoredNormalizeAllowedMaps(profileStoredMieruFields), "mieru"); reason != "" {
 		return "", reason, nil
 	}
 	out := profileStoredNormalizeBase(object, "mieru")
@@ -676,10 +698,15 @@ func profileStoredNormalizeMieru(object map[string]any) (string, string, error) 
 	return profileStoredNormalizeEncode(out)
 }
 
+var profileStoredTrustTunnelFields = map[string]bool{
+	"username": true, "password": true, "health_check": true, "quic": true,
+	"quic_congestion_control": true, "custom_sni": true, "client_random": true,
+	"tls": true,
+}
+
 func profileStoredNormalizeTrustTunnel(object map[string]any) (string, string, error) {
 	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("username", "password", "health_check", "quic",
-			"quic_congestion_control", "custom_sni", "client_random", "tls"), "trusttunnel"); reason != "" {
+		profileStoredNormalizeAllowedMaps(profileStoredTrustTunnelFields), "trusttunnel"); reason != "" {
 		return "", reason, nil
 	}
 	out := profileStoredNormalizeBase(object, "trusttunnel")
@@ -718,11 +745,15 @@ func profileStoredNormalizeTrustTunnel(object map[string]any) (string, string, e
 	return profileStoredNormalizeEncode(out)
 }
 
+var profileStoredSSHFields = map[string]bool{
+	"user": true, "password": true, "private_key": true,
+	"private_key_path": true, "private_key_passphrase": true, "host_key": true,
+	"host_key_algorithms": true, "client_version": true,
+}
+
 func profileStoredNormalizeSSH(object map[string]any) (string, string, error) {
 	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("user", "password", "private_key",
-			"private_key_path", "private_key_passphrase", "host_key",
-			"host_key_algorithms", "client_version"), "ssh"); reason != "" {
+		profileStoredNormalizeAllowedMaps(profileStoredSSHFields), "ssh"); reason != "" {
 		return "", reason, nil
 	}
 	out := profileStoredNormalizeBase(object, "ssh")
@@ -767,10 +798,15 @@ func profileStoredNormalizeSSH(object map[string]any) (string, string, error) {
 	return profileStoredNormalizeEncode(out)
 }
 
+var profileStoredNaiveFields = map[string]bool{
+	"username": true, "password": true, "insecure_concurrency": true,
+	"extra_headers": true, "udp_over_tcp": true, "quic": true,
+	"quic_congestion_control": true, "tls": true,
+}
+
 func profileStoredNormalizeNaive(object map[string]any) (string, string, error) {
 	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowed("username", "password", "insecure_concurrency",
-			"extra_headers", "udp_over_tcp", "quic", "quic_congestion_control", "tls"), "naive"); reason != "" {
+		profileStoredNormalizeAllowedMaps(profileStoredNaiveFields), "naive"); reason != "" {
 		return "", reason, nil
 	}
 	out := profileStoredNormalizeBase(object, "naive")
@@ -861,9 +897,15 @@ func profileStoredNormalizePEMLines(value any) []string {
 	return lines
 }
 
+// The three stored-only constructs write their own keys (no server/dial base).
+var profileStoredCustomFields = map[string]bool{
+	"type": true, "name": true, "subtype": true, "config": true,
+}
+
+var profileStoredChainFields = map[string]bool{"type": true, "name": true, "list": true}
+
 func profileStoredNormalizeCustom(object map[string]any) (string, string, error) {
-	allowed := map[string]bool{"type": true, "name": true, "subtype": true, "config": true}
-	if reason := profileStoredNormalizeCheckKeys(object, allowed, "custom"); reason != "" {
+	if reason := profileStoredNormalizeCheckKeys(object, profileStoredCustomFields, "custom"); reason != "" {
 		return "", reason, nil
 	}
 	// Custom.exportToJson writes all four keys, even empty.
@@ -876,8 +918,7 @@ func profileStoredNormalizeCustom(object map[string]any) (string, string, error)
 }
 
 func profileStoredNormalizeChain(object map[string]any) (string, string, error) {
-	allowed := map[string]bool{"type": true, "name": true, "list": true}
-	if reason := profileStoredNormalizeCheckKeys(object, allowed, "chain"); reason != "" {
+	if reason := profileStoredNormalizeCheckKeys(object, profileStoredChainFields, "chain"); reason != "" {
 		return "", reason, nil
 	}
 	ids := []any{}
@@ -893,20 +934,21 @@ func profileStoredNormalizeChain(object map[string]any) (string, string, error) 
 	})
 }
 
+var profileStoredAutoSelectorFields = map[string]bool{
+	"type": true, "name": true, "gid": true, "gids": true,
+	"name_filter": true, "country_filter": true, "exclude_unavailable": true,
+	"pool_cap": true, "build_limit": true, "result_validity_mins": true,
+	"test_url": true, "connectivity_url": true, "interval_sec": true,
+	"bench_interval_sec": true, "watch_interval_sec": true, "active_size": true,
+	"sampling": true, "tolerance_ms": true, "max_rtt_ms": true, "expected": true,
+	"dial_retries": true, "interrupt_on_switch": true, "balance": true,
+	"balance_mode": true, "balance_interval_sec": true, "pool": true,
+	"pool_ranked_at": true, "pinned_id": true, "last_built": true,
+	"last_built_at": true, "history": true,
+}
+
 func profileStoredNormalizeAutoSelector(object map[string]any) (string, string, error) {
-	allowed := map[string]bool{
-		"type": true, "name": true, "gid": true, "gids": true,
-		"name_filter": true, "country_filter": true, "exclude_unavailable": true,
-		"pool_cap": true, "build_limit": true, "result_validity_mins": true,
-		"test_url": true, "connectivity_url": true, "interval_sec": true,
-		"bench_interval_sec": true, "watch_interval_sec": true, "active_size": true,
-		"sampling": true, "tolerance_ms": true, "max_rtt_ms": true, "expected": true,
-		"dial_retries": true, "interrupt_on_switch": true, "balance": true,
-		"balance_mode": true, "balance_interval_sec": true, "pool": true,
-		"pool_ranked_at": true, "pinned_id": true, "last_built": true,
-		"last_built_at": true, "history": true,
-	}
-	if reason := profileStoredNormalizeCheckKeys(object, allowed, "autoselector"); reason != "" {
+	if reason := profileStoredNormalizeCheckKeys(object, profileStoredAutoSelectorFields, "autoselector"); reason != "" {
 		return "", reason, nil
 	}
 	// AutoSelector.parseFromJson's defaults, then normalize()'s clamps.

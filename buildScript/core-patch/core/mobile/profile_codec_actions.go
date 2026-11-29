@@ -22,6 +22,10 @@
 //	                   {"json":"…","format":"stored"}
 //	                                      -> {"supported":true,"json":"…"}
 //	                                         {"supported":false,"reason":"…"} (caller falls back)
+//	                   {"json":"…","format":"stored-strip"}
+//	                                      -> {"supported":true,"json":"…"}
+//	                                         {"supported":false,"reason":"…"} (the user declined,
+//	                                            or a value the strip cannot repair)
 //	profileNewOutbound {"type":"socks"}   -> {"json":"…"}  (the blank stored document)
 //
 // The `format` field is optional and defaults to "kernel", the original
@@ -206,6 +210,10 @@ func handleProfileValidate(raw stdjson.RawMessage) (any, error) {
 // normalises Throne's own NodeRow.outbound_json form instead: same document in,
 // the canonical stored bytes Kotlin's exportToJson answers. See
 // profile_normalize_stored.go for the per-type coverage and its refusals.
+// "stored-strip" is the editor's user-confirmed lossy variant: the keys outside
+// the stored field tables are removed first, then the same strict normalizer
+// runs (profile_normalize_stored_strip.go). A refusal that survives the strip is
+// a value problem, not an unknown key, and is reported unchanged.
 //
 // Limitation, and the reason the reply is a string rather than a promise of
 // byte-stability: the output is deterministic for a given core pin (key order is
@@ -229,11 +237,13 @@ func handleProfileNormalize(raw stdjson.RawMessage) (any, error) {
 	switch format {
 	case profileFormatStored:
 		return handleProfileNormalizeStored(*request.JSON)
+	case profileFormatStoredStrip:
+		return handleProfileNormalizeStoredStrip(*request.JSON)
 	case profileFormatKernel, "":
 		// The original path, unchanged below.
 	default:
-		return nil, fmt.Errorf("profile.normalize: unknown format %q (want %q or %q)",
-			format, profileFormatKernel, profileFormatStored)
+		return nil, fmt.Errorf("profile.normalize: unknown format %q (want %q, %q or %q)",
+			format, profileFormatKernel, profileFormatStored, profileFormatStoredStrip)
 	}
 	if strings.TrimSpace(*request.JSON) == "" {
 		// validate answers this as an issue (ok:false); normalize has nothing to

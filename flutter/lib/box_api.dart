@@ -223,10 +223,25 @@ extension ConfigurationsApi on BoxController {
   }
   Future<dynamic> nodeDelete(dynamic id) =>
       _nodeWrite('nodeDelete', {'id': id});
-  Future<dynamic> nodeConfig(dynamic id) =>
-      configurationPlatform('nodeConfig', {'id': id});
-  Future<dynamic> nodeUpdate(dynamic id, String name, String content) =>
-      _nodeWrite('nodeUpdate', {'id': id, 'name': name, 'content': content});
+  /// The node's canonical stored document. [stripUnsupported] asks the host for
+  /// the lossy view (unknown fields removed) that a confirmed strip-save writes;
+  /// the default view stays strict.
+  Future<dynamic> nodeConfig(dynamic id, {bool stripUnsupported = false}) =>
+      configurationPlatform('nodeConfig', {
+        'id': id,
+        if (stripUnsupported) 'stripUnsupported': true,
+      });
+  /// Saves one node document. [stripUnsupported] is the editor's explicit,
+  /// user-confirmed lossy retry: the host removes the fields this build does not
+  /// model before saving. The default save path stays strict.
+  Future<dynamic> nodeUpdate(dynamic id, String name, String content,
+          {bool stripUnsupported = false}) =>
+      _nodeWrite('nodeUpdate', {
+        'id': id,
+        'name': name,
+        'content': content,
+        if (stripUnsupported) 'stripUnsupported': true,
+      });
   Future<dynamic> nodeTuningInfo(dynamic id) =>
       configurationPlatform('nodeTuningInfo', {'id': id});
   Future<dynamic> nodeTuningSave(dynamic id, Json value) =>

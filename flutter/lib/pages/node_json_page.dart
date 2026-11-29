@@ -18,6 +18,16 @@ class NodeJsonPage extends ConsumerStatefulWidget {
   @override ConsumerState<NodeJsonPage> createState() => _NodeJsonPageState();
 }
 
+/// Whether a save refusal is the "a field this build does not model" kind the
+/// explicit lossy retry can repair. Value problems ("multiplex is not an
+/// object", "stored tls block is not an object") and an unknown *type* are not
+/// offered: stripping cannot fix them, so the normal error stays.
+bool isUnsupportedStoredRefusal(String message) {
+  final text = message.toLowerCase();
+  if (!text.contains('not ported')) return false;
+  return text.contains('field') || text.contains('unsupported');
+}
+
 class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
   final _text = JsonCodeController();
   final _undo = UndoHistoryController();
@@ -144,7 +154,7 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool stripUnsupported = false}) async {
     if (_saving || _loading) return;
     // A blank document is the rename-only path in the host; treating it as a
     // content save would report "Done" while the stored node is unchanged.
@@ -155,7 +165,8 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
     final box = ref.read(boxControllerProvider);
     setState(() => _saving = true);
     try {
-      await box.nodeUpdate(widget.id, _name.text.trim(), _text.text);
+      await box.nodeUpdate(widget.id, _name.text.trim(), _text.text,
+          stripUnsupported: stripUnsupported);
       if (!mounted) return;
       // The host stores the canonical document; show those bytes so the page
       // does not keep claiming a dirty/old form after a successful save.
@@ -166,11 +177,29 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
         _original = _text.text;
         _nameOriginal = _name.text.trim();
         _saving = false;
+        _error = null;
       });
       showAppBanner(context, context.tr('Done'));
     } catch (error) {
       if (!mounted) return;
-      setState(() { _saving = false; _error = BoxController.describe(error); });
+      final message = BoxController.describe(error);
+      // The stored row carries a field this build does not model. The default
+      // save is strict; offer the explicit lossy retry instead of forcing the
+      // user to delete and recreate the node. A refusal the strip cannot fix
+      // (a bad value, an unknown type) keeps the plain error.
+      if (!stripUnsupported && isUnsupportedStoredRefusal(message)) {
+        setState(() => _saving = false);
+        final confirmed = await confirm(context, 'Remove unsupported fields and save?',
+            action: 'Remove and save');
+        if (!mounted) return;
+        if (confirmed) {
+          await _save(stripUnsupported: true);
+          return;
+        }
+        setState(() => _error = message);
+        return;
+      }
+      setState(() { _saving = false; _error = message; });
     }
   }
 

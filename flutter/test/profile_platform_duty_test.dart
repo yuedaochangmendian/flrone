@@ -74,6 +74,26 @@ void main() {
     ]);
   });
 
+  test('the stored-strip flag is opt-in on node reads and saves', () async {
+    final box = BoxController(channel: channel);
+    addTearDown(box.dispose);
+
+    const content = '{"type":"socks","server":"h","server_port":1080,"future":1}';
+    await box.nodeUpdate(70, 'n', content);
+    await box.nodeUpdate(70, 'n', content, stripUnsupported: true);
+    await box.nodeConfig(70);
+    await box.nodeConfig(70, stripUnsupported: true);
+
+    expect(calls.map(dutyOp), ['nodeUpdate', 'nodeUpdate', 'nodeConfig', 'nodeConfig']);
+    expect(calls.map(dutyPayload), [
+      // The default save is strict: no strip key at all.
+      {'id': 70, 'name': 'n', 'content': content},
+      {'id': 70, 'name': 'n', 'content': content, 'stripUnsupported': true},
+      {'id': 70},
+      {'id': 70, 'stripUnsupported': true},
+    ]);
+  });
+
   test('an attached kernel is never consulted: the read path stays single', () async {
     var actions = 0;
     final box = withKernel((method, data) {

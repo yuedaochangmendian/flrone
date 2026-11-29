@@ -212,10 +212,22 @@ internal object FlroneProfileActions {
     }
 
     /** `profileNormalize format=stored`: the database-loader canonical stored bytes. */
-    fun normalizeStored(json: String): StoredNormalize = try {
+    fun normalizeStored(json: String): StoredNormalize = normalizeStoredFormat(json, "stored")
+
+    /**
+     * `profileNormalize format=stored-strip`: the explicit, user-confirmed lossy
+     * path. Go removes the fields the stored model does not know, then runs the
+     * same strict normalizer, so the answer is either a canonical document or a
+     * refusal (a malformed value the strip cannot repair) — never a half-write.
+     * The default save path does not use this; the JSON editor asks the user
+     * first.
+     */
+    fun stripStored(json: String): StoredNormalize = normalizeStoredFormat(json, "stored-strip")
+
+    private fun normalizeStoredFormat(json: String, format: String): StoredNormalize = try {
         val data = invoke("profileNormalize", JsonObject().apply {
             this["json"] = json
-            this["format"] = "stored"
+            this["format"] = format
         })
         val supported = if (data.contains("supported")) data.bool("supported") else true
         if (!supported) {

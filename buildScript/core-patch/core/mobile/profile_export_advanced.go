@@ -285,8 +285,12 @@ var profileExportBaseKeys = map[string]bool{
 	"initial_packet_size": true, "disable_path_mtu_discovery": true,
 }
 
-func profileExportCheckUnknownKeys(object map[string]any, rawType string) error {
-	allowed := map[string]bool{}
+// profileExportAllowedKeys is the top-level stored key set of one advanced
+// type: the shared base keys plus the type's own fields. The unknown-key gate
+// below and profileNormalize format:"stored-strip" both read it, so a field
+// added to one cannot drift from the other.
+func profileExportAllowedKeys(rawType string) map[string]bool {
+	allowed := make(map[string]bool, len(profileExportBaseKeys)+16)
 	for key := range profileExportBaseKeys {
 		allowed[key] = true
 	}
@@ -310,6 +314,11 @@ func profileExportCheckUnknownKeys(object map[string]any, rawType string) error 
 			allowed[key] = true
 		}
 	}
+	return allowed
+}
+
+func profileExportCheckUnknownKeys(object map[string]any, rawType string) error {
+	allowed := profileExportAllowedKeys(rawType)
 	for key := range object {
 		if !allowed[key] {
 			return profileUnsupported("stored field not ported yet: " + key)
@@ -425,6 +434,23 @@ func profileExportTrojanFields(node *profileExportAdvanced, object map[string]an
 	return nil
 }
 
+// profileExportHysteriaObfsKeys is the hysteria2 obfs object Hysteria.exportToJson
+// writes. profileNormalize format:"stored-strip" reads the same set.
+var profileExportHysteriaObfsKeys = map[string]bool{
+	"type": true, "password": true, "min_packet_size": true, "max_packet_size": true,
+}
+
+// profileExportHysteriaRealmKeys is the hysteria2 realm object
+// profileNormalizeHysteriaRealm builds; port_mapping has its own pair.
+var profileExportHysteriaRealmKeys = map[string]bool{
+	"server_url": true, "realm_id": true, "token": true, "stun_servers": true,
+	"ip_version": true, "port_mapping": true, "http_client": true,
+}
+
+var profileExportHysteriaRealmPortMappingKeys = map[string]bool{
+	"enabled": true, "timeout": true, "lifetime": true,
+}
+
 func profileExportHysteriaFields(node *profileExportAdvanced, object map[string]any, v1 bool) error {
 	fields := node.Fields
 	if value, present := object["server_ports"]; present {
@@ -490,9 +516,7 @@ func profileExportHysteriaFields(node *profileExportAdvanced, object map[string]
 			return profileUnsupported("hysteria2 obfs is not an object")
 		}
 		for key := range obfs {
-			switch key {
-			case "type", "password", "min_packet_size", "max_packet_size":
-			default:
+			if !profileExportHysteriaObfsKeys[key] {
 				return profileUnsupported("hysteria2 obfs field not ported yet: " + key)
 			}
 		}
@@ -1009,6 +1033,11 @@ var profileExportMuxKeys = map[string]bool{
 	"max_streams": true, "padding": true, "brutal": true,
 }
 
+// profileExportMuxBrutalKeys is the nested multiplex.brutal field set.
+var profileExportMuxBrutalKeys = map[string]bool{
+	"enabled": true, "up_mbps": true, "down_mbps": true,
+}
+
 func profileExportMultiplex(value any) (map[string]any, error) {
 	raw, ok := value.(map[string]any)
 	if !ok {
@@ -1049,9 +1078,7 @@ func profileExportMultiplex(value any) (map[string]any, error) {
 			return nil, profileUnsupported("multiplex.brutal is not an object")
 		}
 		for key := range block {
-			switch key {
-			case "enabled", "up_mbps", "down_mbps":
-			default:
+			if !profileExportMuxBrutalKeys[key] {
 				return nil, profileUnsupported("multiplex.brutal field not ported yet: " + key)
 			}
 		}
