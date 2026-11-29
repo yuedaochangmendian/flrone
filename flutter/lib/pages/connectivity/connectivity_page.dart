@@ -159,7 +159,10 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
           ),
         ),
         if (services.isEmpty)
-          const EmptyState('No services selected')
+          NullStatus(
+            label: context.tr('No services selected'),
+            illustration: NullStatusIllustration.connections,
+          )
         else ...[
           if (completed.isNotEmpty)
             _group(
