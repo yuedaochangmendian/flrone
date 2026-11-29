@@ -103,6 +103,20 @@ internal object FlroneProfileActions {
         class Unavailable(val message: String) : StoredExport()
     }
 
+    /** One successful merge: the merged whole-config document plus its counters. */
+    data class MergedProfiles(
+        val json: String,
+        val warnings: List<String>,
+        val outbounds: Int,
+        val rules: Int,
+    )
+
+    sealed class MergeOutcome {
+        class Supported(val merge: MergedProfiles) : MergeOutcome()
+        class Refused(val reason: String) : MergeOutcome()
+        class Unavailable(val message: String) : MergeOutcome()
+    }
+
     // ------------------------------------------------------------------------------------------------ actions
 
     /** The blank stored document for [type], or null when Go refused/did not answer. */
@@ -321,6 +335,34 @@ internal object FlroneProfileActions {
     } catch (failure: Throwable) {
         rethrowCancellation(failure)
         null
+    }
+
+    /**
+     * `profileMerge`: the selected profiles' stored sing-box documents merged
+     * into one whole-config document (profile_merge_actions.go). The kernel
+     * reads `profiles.json` itself; it never writes a row, so the caller keeps
+     * creating the merged profile through the Dart document service. [name]
+     * rides the wire for symmetry with the caller's request — naming the
+     * merged profile is the caller's job, and Go ignores it.
+     */
+    fun mergeProfiles(ids: List<Long>, name: String): MergeOutcome = try {
+        val data = invoke("profileMerge", JsonObject().apply {
+            this["ids"] = JsonArray().apply { ids.forEach { add(it) } }
+            this["name"] = name
+        })
+        if (!data.bool("supported")) {
+            MergeOutcome.Refused(data.string("reason").ifBlank { "the profiles cannot be merged" })
+        } else {
+            MergeOutcome.Supported(MergedProfiles(
+                json = data.string("json"),
+                warnings = data.array("warnings").strings(),
+                outbounds = data.integer("outbounds").toInt(),
+                rules = data.integer("rules").toInt(),
+            ))
+        }
+    } catch (failure: Throwable) {
+        rethrowCancellation(failure)
+        MergeOutcome.Unavailable(failure.message ?: failure.javaClass.simpleName)
     }
 
     /** `autoSelectorAction`: pin/recheck the running selector; false when the action bus cannot answer. */

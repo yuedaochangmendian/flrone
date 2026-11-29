@@ -308,6 +308,62 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
     );
   }
 
+  /// Runs one profile-card merge: the picker sheet collects the cards and the
+  /// name, the kernel combines their stored documents, and the merged profile
+  /// is created through the Dart document service. The reply's warnings —
+  /// renamed tags, sections kept from one profile and dropped from another —
+  /// are the result surface, not a silent success.
+  Future<void> _mergeProfiles(List<Json> profiles) async {
+    final box = ref.read(boxControllerProvider);
+    try {
+      final result = await openForm<Json?>(
+        context,
+        ProfileMergePage(profiles: profiles),
+      );
+      if (result == null || !mounted) return;
+      final warnings = [
+        for (final warning in (result['warnings'] as List? ?? const []))
+          '$warning',
+      ];
+      if (warnings.isEmpty) {
+        showAppBanner(context, context.tr('Profiles merged'));
+        return;
+      }
+      showAppDialog<void>(
+        context,
+        child: Builder(
+          builder: (dialogContext) => AlertDialog(
+            title: dialogContext.tr('Profiles merged with warnings'),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  for (final warning in warnings) SelectableText(warning),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Clipboard.setData(ClipboardData(text: warnings.join('\n'))),
+                child: Text(dialogContext.tr('Copy')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(dialogContext.tr('OK')),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (error) {
+      box.report(error);
+    }
+  }
+
   Future<void> _export(Json profile) async {
     final box = ref.read(boxControllerProvider);
     try {
@@ -905,6 +961,14 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
                 onPressed: profiles.length < 2
                     ? null
                     : () => openForm(context, const ConfigurationOrderPage()),
+              ),
+              PopupMenuItem(
+                glyph: AppGlyphs.listAdd,
+                label: context.tr('Merge profiles…'),
+                onPressed:
+                    profiles.length < 2 || box.remote
+                        ? null
+                        : () => _mergeProfiles(profiles),
               ),
             ],
       body: Stack(
@@ -1795,6 +1859,104 @@ class _ScanPageState extends ConsumerState<ScanPage> {
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// The merge picker: the profile cards to combine and the new profile's name.
+/// The merge itself runs in the kernel (`profileMerge`) and the merged row is
+/// created through the document owner, so this page only collects the input
+/// and hands the reply back — the caller surfaces the warnings.
+class ProfileMergePage extends ConsumerStatefulWidget {
+  const ProfileMergePage({super.key, required this.profiles});
+
+  final List<Json> profiles;
+
+  @override
+  ConsumerState<ProfileMergePage> createState() => _ProfileMergePageState();
+}
+
+class _ProfileMergePageState extends ConsumerState<ProfileMergePage> {
+  final _selected = <int>{};
+  String _name = '';
+  bool _saving = false;
+
+  bool get _ready => _selected.length >= 2 && !_saving;
+
+  void _toggle(dynamic id) {
+    final profileId = (id as num).toInt();
+    setState(() {
+      if (!_selected.remove(profileId)) _selected.add(profileId);
+    });
+  }
+
+  Future<void> _merge() async {
+    if (!_ready) return;
+    setState(() => _saving = true);
+    final box = ref.read(boxControllerProvider);
+    try {
+      final result = await box.profileMerge(
+        [for (final id in _selected) id],
+        name: _name,
+      );
+      if (mounted) context.safeNestedPop(result);
+    } catch (error) {
+      box.report(error);
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AbsorbPointer(
+    absorbing: _saving,
+    child: BoxPage(
+      title: 'Merge profiles',
+      confirmationAction: IconButtonData(
+        glyph: AppGlyphs.check,
+        tooltip: context.tr('Merge'),
+        isLoading: _saving,
+        onPressed: _ready ? _merge : null,
+      ),
+      children: [
+        generateSection(
+          title: context.tr('Profiles'),
+          items: [
+            for (final profile in widget.profiles)
+              ListItem(
+                key: ValueKey(profile['id']),
+                title: Text(profile['name']?.toString() ?? ''),
+                subtitle: Text(
+                  profile['remote'] == true
+                      ? context.tr('Subscription')
+                      : context.tr('Local'),
+                ),
+                trailing: Checkbox(
+                  value: _selected.contains((profile['id'] as num).toInt()),
+                  onChanged: _saving ? null : (_) => _toggle(profile['id']),
+                ),
+                onTap: _saving ? null : () => _toggle(profile['id']),
+              ),
+          ],
+          footer: context.tr(
+            'Pick at least two profiles. Their nodes are combined into one new profile; the sources stay untouched.',
+          ),
+        ),
+        generateSection(
+          title: context.tr('Name'),
+          items: [
+            FormRow(
+              title: context.tr('Name'),
+              trailing: FormRowTextField(
+                hintText: context.tr('Optional'),
+                onChanged: (value) => _name = value,
+              ),
+            ),
+          ],
+          footer: context.tr(
+            'The merged profile is a new configuration carrying the combined document.',
+          ),
+        ),
+      ],
     ),
   );
 }

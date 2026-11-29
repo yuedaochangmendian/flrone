@@ -346,6 +346,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
             (args['groupId'] as num?)?.toInt(),
             args['name'] as String?,
           );
+        case 'profileMergeCreate':
+          return await owner.createMergedProfile(
+            '${args['name'] ?? ''}',
+            '${args['json'] ?? ''}',
+          );
         case 'applyRestoredProfiles':
           final doc = AppliedProfilesDocument.parse(args['document'])!;
           await (await source.store()).replaceAll(

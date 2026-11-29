@@ -564,6 +564,13 @@ class DocumentOwner {
             args['name'] as String?,
           ),
         );
+      case 'profileMergeCreate':
+        return Map<String, dynamic>.from(
+          await svc.createMergedProfile(
+            '${args['name'] ?? ''}',
+            '${args['json'] ?? ''}',
+          ),
+        );
       case 'applyRestoredProfiles':
         final restored = decodeAppliedProfiles(args['document']);
         if (restored == null ||

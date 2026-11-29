@@ -515,6 +515,70 @@ class ProfileDocumentService {
 
   static String _noSelector(int id) => 'No auto selector with id $id';
 
+  // --- profile merge --------------------------------------------------------
+
+  /// The stored row ids a merge of the picked profile cards combines, in group
+  /// order and each group's member order. The kernel's `profileMerge` action
+  /// addresses rows (the same ids `selectionTargetForProfile` resolves), so the
+  /// UI's group picks flatten here — one read, no platform round trip.
+  ///
+  /// A merge needs at least two rows with content; an empty pick is refused
+  /// here, where the message can name the card, instead of by the kernel.
+  Future<List<int>> mergeRowIdsForGroups(List<int> groupIds) async {
+    final store = await storeSource.store();
+    final document = await store.document;
+    final ids = <int>[];
+    for (final groupId in groupIds) {
+      _groupOrThrow(document, groupId);
+      ids.addAll([
+        for (final member in ConfigurationStore.membersOf(document, groupId))
+          member.id,
+      ]);
+    }
+    if (ids.length < 2) {
+      throw const ProfileDocumentFailure(
+        'The picked profiles have no nodes to merge',
+      );
+    }
+    return ids;
+  }
+
+  /// Creates the merged profile: a new group named [name] holding one
+  /// `custom`/`fullconfig` row whose `config` member is the kernel's merged
+  /// document. Selecting the new card builds exactly that document, so nothing
+  /// of the sources is lost that the merge did not keep.
+  ///
+  /// This is a document write, so it runs in the owner (the UI relays it via
+  /// `relayDocument`); profiles.json stays Dart-owned (ADR 0005/0006).
+  Future<Map<String, dynamic>> createMergedProfile(
+    String name,
+    String mergedJson,
+  ) async {
+    final trimmed = name.trim();
+    final rowName = trimmed.isEmpty ? mergedProfileDefaultName : trimmed;
+    final store = await storeSource.store();
+    final group = await store.createGroup(name: rowName);
+    final row = await store.createNode(
+      type: customProfileType,
+      name: rowName,
+      gid: group.id,
+      outboundJson: jsonEncode(<String, dynamic>{
+        'config': mergedJson,
+        'name': rowName,
+        'subtype': 'fullconfig',
+        'type': 'custom',
+      }),
+    );
+    await refreshCatalog();
+    return <String, dynamic>{'groupId': group.id, 'nodeId': row.id};
+  }
+
+  /// The new group's name when the caller's is blank.
+  static const mergedProfileDefaultName = 'Merged profile';
+
+  /// The stored type a merged document is kept as (config_build_custom.go).
+  static const customProfileType = 'custom';
+
   static String _selectorName(String? name) {
     final trimmed = (name ?? '').trim();
     return trimmed.isEmpty ? autoSelectorDefaultName : trimmed;
