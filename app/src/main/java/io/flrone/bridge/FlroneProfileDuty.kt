@@ -120,7 +120,9 @@ object FlroneProfileDuty {
             )
         },
         "nodeCreate" to { payload -> FlroneProfiles.commitNode(payload) },
-        "nodeCreateBatch" to { payload -> FlroneProfiles.commitNodes(payload) },
+        "nodeCreateBatch" to { payload ->
+            FlroneProfiles.commitNodes(mapOf("nodes" to payload["nodes"]))
+        },
         "createNode" to { payload -> FlroneProfiles.createNode(payload.string("type")) },
         "nodeParse" to { payload -> FlroneProfiles.parseNodeText(payload.string("text")) },
         "nodeUpdate" to { payload ->
