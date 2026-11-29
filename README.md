@@ -109,10 +109,14 @@ Deeplinks are also supported, read the [documentation](https://throneproj.github
   rebuilds with `channel=stable`, tags `vX.Y.Z`, publishes with `prerelease=false` and `--latest`, and adds
   `throne-update.json` (versionCode `*1000+999`).
 - **Specs**: `openspec/specs/` holds the governing specifications; changes go through `openspec/changes/`.
-- **Design documents**: [docs/bbox-bridge.md](docs/bbox-bridge.md) (the bridge layer),
-  [docs/bbox-flutter.md](docs/bbox-flutter.md) (the Flutter module), [docs/device-checklist.md](docs/device-checklist.md)
-  (the pre-release device gate), [docs/prism-upstream.md](docs/prism-upstream.md) (the vendored Prism UI
-  baseline and drift policy), [docs/roadmap.md](docs/roadmap.md) (where the project is heading).
+- **Design documents**: [docs/roadmap.md](docs/roadmap.md) (where the project is heading),
+  [docs/bbox-bridge.md](docs/bbox-bridge.md) (the bridge layer), [docs/bbox-flutter.md](docs/bbox-flutter.md)
+  (the Flutter module), [docs/core-upgrade.md](docs/core-upgrade.md) (kernel pin upgrade runbook),
+  [docs/local-build.md](docs/local-build.md) (full workstation build without CI),
+  [docs/perf-baseline.md](docs/perf-baseline.md) (performance measurement baseline),
+  [docs/ui-consistency.md](docs/ui-consistency.md) (UI consistency contract for the Prism migration),
+  [docs/device-checklist.md](docs/device-checklist.md) (the pre-release device gate),
+  [docs/prism-upstream.md](docs/prism-upstream.md) (the vendored Prism UI baseline and drift policy).
 - `Capabilities.kt` is the single source of truth for which B-box-only features exist; the bridge documents
   every method and event it serves.
 - **Contributing**: see [CONTRIBUTING.md](CONTRIBUTING.md) for the development environment, local verification

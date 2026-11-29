@@ -9,6 +9,10 @@ the read-only `kernel-memory.sh` harness (stopped / connected idle 10 min /
 100 Mbps 5 min), which writes its own `summary.tsv` under
 `tools/perf/out/<UTC>/`.
 
+Related audits: [`perf-host-audit.md`](perf-host-audit.md) (host / release-build
+audit), [`perf-ui-audit.md`](perf-ui-audit.md) (UI rebuild audit) and
+[`perf-kernel.md`](perf-kernel.md) (real-device kernel resource harness).
+
 **Important:** host numbers (`tools/perf/host-baseline.sh`) and emulator/x86_64
 numbers are diagnostics only and must **not** be used as baseline values. All
 device rows below require a physical **arm64** device with the same build type
