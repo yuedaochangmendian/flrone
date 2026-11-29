@@ -59,14 +59,14 @@ extension ConfigurationsApi on BoxController {
   // configuration editor's `config`/`read`/`write`) are Dart-owned too now —
   // see [ProfileDocumentService]; they no longer cross this boundary. S7 moved
   // the auto-selector editor's document ops (`info`/`save`/`pin`/`create`) to
-  // the same service as well. What still crosses needs the Throne outbound model
-  // (parsing/validation), the subscription queue, a Kotlin-owned selection
-  // setting, the auto-selector runtime (status/recheck/the pin notice), or one
-  // of the narrow side effects (`sort.reposition`, `revision.edit`,
-  // `subscription.schedule`): ONE `profiles.platform` call with
-  // `{op, payload}`. `FlroneProfileDuty.kt` lists the ops;
-  // tools/diagnostics/platform_duty_audit.py holds the two sides together, so
-  // an op cannot drift or go dead.
+  // the same service as well. What still crosses needs the stored profile codec
+  // (the Go importer/normalizer/validator/exporter actions), the subscription
+  // queue, the host's selection setting, the auto-selector runtime (status/
+  // recheck/the pin notice), or one of the narrow side effects
+  // (`sort.reposition`, `revision.edit`, `subscription.schedule`): ONE
+  // `profiles.platform` call with `{op, payload}`. `FlroneProfileDuty.kt` lists
+  // the ops; tools/diagnostics/platform_duty_audit.py holds the two sides
+  // together, so an op cannot drift or go dead.
   Future<dynamic> configurationPlatform(String op, [Json payload = const {}]) =>
       call('profiles.platform', {'op': op, 'payload': payload});
 
@@ -210,8 +210,9 @@ extension ConfigurationsApi on BoxController {
             if (link is String && link.isNotEmpty) return link;
           }
         } catch (_) {
-          // The action is an optimization while the full codec lands: an
-          // unanswered/refused call keeps the Kotlin exporter's answer.
+          // The action is the fast path: the platform duty below answers with
+          // the same Go exporter over the stored row when the Dart selection
+          // cannot resolve the target, or the action bus is not attached.
         }
       }
     }
