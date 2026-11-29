@@ -61,8 +61,8 @@ arrays, `Func` becomes a JNI object pointer.
 `bindgen.py` can emit 427 typed `throne_*` exports, but the Dart/Kotlin/Go
 callers use only a few dozen (ADR 0004 P4/P5). `tools/bindgen/live_exports.txt`
 is the single source of truth for that live surface. After a full regeneration
-(or when the sources jar is unavailable and the checked-in files must be edited
-directly), run the pruning pass over the generated artifacts:
+(or when the frozen surface snapshot is unavailable and the checked-in files
+must be edited directly), run the pruning pass over the generated artifacts:
 
     python3 tools/bindgen/prune_exports.py            # apply in place
     python3 tools/bindgen/prune_exports.py --dry-run  # preview
@@ -112,7 +112,8 @@ OkHttp), and the app-data surface (profiles/routes/settings CRUD).
 
 ## What is here today
 
-`bindgen.py` reads the sources jar (the fixed contract) and the core's Go
-sources (`--go-src`, for resolving Java `getX` to the real Go field-vs-method
-name), and emits the three halves above. Everything it writes is generated;
-edit the generator, never the output.
+`bindgen.py` reads the frozen surface snapshot (`surface.json` — the fixed
+gobind-era Java contract, captured verbatim from the P3 sources jar) and the
+core's Go sources (`--go-src`, for resolving Java `getX` to the real Go
+field-vs-method name), and emits the three halves above. Everything it writes
+is generated; edit the generator, never the output.

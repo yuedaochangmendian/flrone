@@ -1,0 +1,5523 @@
+{
+  "schema": 1,
+  "_meta": {
+    "description": "Frozen Java surface of io.throneproj.mobile that bindgen.py reads: the P3-era gomobile-generated bindings for ThroneCore/mobile, captured verbatim. Only the generator consumes this file; the runtime has no gomobile. Method/param order is the gobind source order (it fixes artifact emission order); classes are name-sorted.",
+    "era": "P3 (gomobile-era gobind Java classes)",
+    "package": "io.throneproj.mobile",
+    "generator": "generated from tools/bindgen/ThroneCore-sources.jar via bindgen.load_sources()",
+    "jar_sha256": "bb09959643735d8eab30cb722b62fd24a0f6785bc8143bf862ab2b8cce491996",
+    "frozen_commit": "6a419f4d (build: check in the frozen gomobile surface bindgen reads)"
+  },
+  "classes": [
+    {
+      "name": "AutoSelectorMember",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getTag",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTag",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getRank",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setRank",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getState",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setState",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSelected",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSelected",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSelectedUDP",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSelectedUDP",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getQualified",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setQualified",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getActive",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setActive",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getAverageMs",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setAverageMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDeviationMs",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDeviationMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMinMs",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMinMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMaxMs",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMaxMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSamples",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSamples",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getFailures",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setFailures",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getProbes",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setProbes",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDialTotal",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDialTotal",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDialFail",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDialFail",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLastOkMs",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLastOkMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLastProbeMs",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLastProbeMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getCooldownUntilMs",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setCooldownUntilMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLastError",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLastError",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "AutoSelectorMemberIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "len",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "AutoSelectorMember",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "AutoSelectorStatus",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getTag",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTag",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getPhase",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setPhase",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSelected",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSelected",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSelectedUDP",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSelectedUDP",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getPinned",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setPinned",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getBalance",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setBalance",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getBalanceMode",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setBalanceMode",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSuspended",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSuspended",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSuspendedSinceMs",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSuspendedSinceMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMembersTotal",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMembersTotal",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMembersProbed",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMembersProbed",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMembersAlive",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMembersAlive",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMembersQualified",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMembersQualified",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMembersCooldown",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMembersCooldown",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getProbesInFlight",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setProbesInFlight",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getRoundsCompleted",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setRoundsCompleted",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLastRoundMs",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLastRoundMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getNextRoundMs",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setNextRoundMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLastSwitchMs",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLastSwitchMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLastSwitchReason",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLastSwitchReason",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "members",
+          "returns": "AutoSelectorMemberIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "AutoSelectorStatusIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "len",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "AutoSelectorStatus",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "ConnectionOwner",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getUserId",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUserId",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getUserName",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUserName",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getProcessPath",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setProcessPath",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "androidPackageNames",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setAndroidPackageNames",
+          "returns": "void",
+          "params": [
+            {
+              "type": "StringIterator",
+              "name": "names"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "DiagnosticsRequest",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getDurationMs",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDurationMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getContention",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setContention",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTrace",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTrace",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addAttachment",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "name"
+            },
+            {
+              "type": "byte[]",
+              "name": "data"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "ExchangeContext",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "errnoCode",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "code"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "errorCode",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "code"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "onCancel",
+          "returns": "void",
+          "params": [
+            {
+              "type": "Func",
+              "name": "callback"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "rawSuccess",
+          "returns": "void",
+          "params": [
+            {
+              "type": "byte[]",
+              "name": "result"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "success",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "result"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "Func",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "invoke",
+          "returns": "void",
+          "params": [],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "IPTestHandler",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "onDone",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "onResult",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "tag"
+            },
+            {
+              "type": "String",
+              "name": "ip"
+            },
+            {
+              "type": "String",
+              "name": "countryCode"
+            },
+            {
+              "type": "String",
+              "name": "err"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "Instance",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "autoSelectorAction",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "tag"
+            },
+            {
+              "type": "String",
+              "name": "action"
+            },
+            {
+              "type": "String",
+              "name": "member"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "clashMode",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "clashModeList",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "close",
+          "returns": "void",
+          "params": [],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "groups",
+          "returns": "OutboundGroupIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "localDNSFailure",
+          "returns": "LocalDNSFailure",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "needWIFIState",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "pause",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "queryAutoSelectors",
+          "returns": "AutoSelectorStatusIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "queryOutboundStats",
+          "returns": "long",
+          "params": [
+            {
+              "type": "String",
+              "name": "tag"
+            },
+            {
+              "type": "String",
+              "name": "direction"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "resetNetwork",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "selectOutbound",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "groupTag"
+            },
+            {
+              "type": "String",
+              "name": "outboundTag"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setClashMode",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "mode"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "start",
+          "returns": "void",
+          "params": [],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "status",
+          "returns": "StatusMessage",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "urlTestGroup",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "groupTag"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "updateRuleSets",
+          "returns": "RuleSetUpdateResult",
+          "params": [],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "updateWIFIState",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "wake",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [
+            {
+              "type": "PlatformInterface",
+              "name": "platform"
+            },
+            {
+              "type": "StartOptions",
+              "name": "options"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "Int32Iterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "len",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "InterfaceUpdateListener",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "updateDefaultInterface",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "interfaceName"
+            },
+            {
+              "type": "int",
+              "name": "interfaceIndex"
+            },
+            {
+              "type": "boolean",
+              "name": "isExpensive"
+            },
+            {
+              "type": "boolean",
+              "name": "isConstrained"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "updateNetworkPath",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "networkPath"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "LocalDNSFailure",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "LocalDNSFailure describes a start that failed because the local DNS server got no answer.",
+      "methods": [
+        {
+          "name": "getServers",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setServers",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "LocalDNSTransport",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "exchange",
+          "returns": "void",
+          "params": [
+            {
+              "type": "ExchangeContext",
+              "name": "ctx"
+            },
+            {
+              "type": "byte[]",
+              "name": "message"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "lookup",
+          "returns": "void",
+          "params": [
+            {
+              "type": "ExchangeContext",
+              "name": "ctx"
+            },
+            {
+              "type": "String",
+              "name": "network"
+            },
+            {
+              "type": "String",
+              "name": "domain"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "raw",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "LogSink",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "LogSink receives sing-box lines (already formatted by the box&#39;s platform formatter) with their\nlog.Level, Go std log lines (Xray gates, probes, close timing) as LogLevelInfo, an Xray gate that\ncannot start as LogLevelError, and Xray&#39;s own log prefixed &#34;xray: &#34; at its severity.",
+      "methods": [
+        {
+          "name": "write",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "level"
+            },
+            {
+              "type": "String",
+              "name": "message"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "Mobile",
+      "kind": "abstract",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "captureDiagnostics",
+          "returns": "void",
+          "params": [
+            {
+              "type": "DiagnosticsRequest",
+              "name": "request"
+            },
+            {
+              "type": "String",
+              "name": "outputPath"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "checkConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "coreConfig"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "checkXrayConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "xrayConfig"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "genQuicSignature",
+          "returns": "StringIterator",
+          "params": [
+            {
+              "type": "String",
+              "name": "domain"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "generateWireGuardKeyPair",
+          "returns": "WireGuardKeyPair",
+          "params": [],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "goVersion",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "newInstance",
+          "returns": "Instance",
+          "params": [
+            {
+              "type": "PlatformInterface",
+              "name": "platform"
+            },
+            {
+              "type": "StartOptions",
+              "name": "options"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "newWIFIState",
+          "returns": "WIFIState",
+          "params": [
+            {
+              "type": "String",
+              "name": "wifiSSID"
+            },
+            {
+              "type": "String",
+              "name": "wifiBSSID"
+            }
+          ],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "querySpeedTest",
+          "returns": "SpeedTestResult",
+          "params": [],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "resolveDomains",
+          "returns": "ResolvedDomainIterator",
+          "params": [
+            {
+              "type": "Instance",
+              "name": "current"
+            },
+            {
+              "type": "PlatformInterface",
+              "name": "platform"
+            },
+            {
+              "type": "ResolveRequest",
+              "name": "request"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLogSink",
+          "returns": "void",
+          "params": [
+            {
+              "type": "LogSink",
+              "name": "sink"
+            }
+          ],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setup",
+          "returns": "void",
+          "params": [
+            {
+              "type": "SetupOptions",
+              "name": "options"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "startIPTest",
+          "returns": "void",
+          "params": [
+            {
+              "type": "PlatformInterface",
+              "name": "platform"
+            },
+            {
+              "type": "TestRequest",
+              "name": "request"
+            },
+            {
+              "type": "IPTestHandler",
+              "name": "handler"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "startSpeedTest",
+          "returns": "void",
+          "params": [
+            {
+              "type": "Instance",
+              "name": "current"
+            },
+            {
+              "type": "PlatformInterface",
+              "name": "platform"
+            },
+            {
+              "type": "TestRequest",
+              "name": "request"
+            },
+            {
+              "type": "SpeedTestHandler",
+              "name": "handler"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "startURLTest",
+          "returns": "void",
+          "params": [
+            {
+              "type": "Instance",
+              "name": "current"
+            },
+            {
+              "type": "PlatformInterface",
+              "name": "platform"
+            },
+            {
+              "type": "TestRequest",
+              "name": "request"
+            },
+            {
+              "type": "URLTestHandler",
+              "name": "handler"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "stopDiagnostics",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "stopTests",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "warpRegister",
+          "returns": "WarpIdentity",
+          "params": [
+            {
+              "type": "WarpRegisterRequest",
+              "name": "request"
+            }
+          ],
+          "throws": true,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "xrayVersion",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "NetworkInterface",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getIndex",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setIndex",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMTU",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMTU",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getName",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setName",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getAddresses",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setAddresses",
+          "returns": "void",
+          "params": [
+            {
+              "type": "StringIterator",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getFlags",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setFlags",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getType",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setType",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDNSServer",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDNSServer",
+          "returns": "void",
+          "params": [
+            {
+              "type": "StringIterator",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getGateway",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setGateway",
+          "returns": "void",
+          "params": [
+            {
+              "type": "StringIterator",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMetered",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMetered",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "NetworkInterfaceIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "NetworkInterface",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "Notification",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getIdentifier",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setIdentifier",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTypeName",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTypeName",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTypeID",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTypeID",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTitle",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTitle",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSubtitle",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSubtitle",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getBody",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setBody",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getOpenURL",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setOpenURL",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "OutboundGroup",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getTag",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTag",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getType",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setType",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSelectable",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSelectable",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSelected",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSelected",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getIsExpand",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setIsExpand",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getItems",
+          "returns": "OutboundGroupItemIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "OutboundGroupItem",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getTag",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTag",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getType",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setType",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getURLTestTime",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setURLTestTime",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getURLTestDelay",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setURLTestDelay",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "OutboundGroupItemIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "OutboundGroupItem",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "OutboundGroupIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "OutboundGroup",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "PlatformInterface",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "Shapes mirror sing-box&#39;s libbox so the Kotlin side can follow sing-box-for-android. Members\nAndroid never needs (shell, SSH, bridge, neighbor table, Apple network-extension flags) are not\nasked of the platform; the wrapper answers them itself.",
+      "methods": [
+        {
+          "name": "autoDetectInterfaceControl",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "fd"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "cancelNotification",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "identifier"
+            },
+            {
+              "type": "int",
+              "name": "typeID"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "clearDNSCache",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "closeDefaultInterfaceMonitor",
+          "returns": "void",
+          "params": [
+            {
+              "type": "InterfaceUpdateListener",
+              "name": "listener"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "findConnectionOwner",
+          "returns": "ConnectionOwner",
+          "params": [
+            {
+              "type": "int",
+              "name": "ipProtocol"
+            },
+            {
+              "type": "String",
+              "name": "sourceAddress"
+            },
+            {
+              "type": "int",
+              "name": "sourcePort"
+            },
+            {
+              "type": "String",
+              "name": "destinationAddress"
+            },
+            {
+              "type": "int",
+              "name": "destinationPort"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInterfaces",
+          "returns": "NetworkInterfaceIterator",
+          "params": [],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "localDNSTransport",
+          "returns": "LocalDNSTransport",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "openTun",
+          "returns": "int",
+          "params": [
+            {
+              "type": "TunOptions",
+              "name": "options"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "packageNamesByUid",
+          "returns": "StringIterator",
+          "params": [
+            {
+              "type": "int",
+              "name": "uid"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "readWIFIState",
+          "returns": "WIFIState",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "sendNotification",
+          "returns": "void",
+          "params": [
+            {
+              "type": "Notification",
+              "name": "notification"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "startDefaultInterfaceMonitor",
+          "returns": "void",
+          "params": [
+            {
+              "type": "InterfaceUpdateListener",
+              "name": "listener"
+            }
+          ],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "usePlatformAutoDetectInterfaceControl",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "useProcFS",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "ResolveRequest",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "The desktop&#39;s ResolveDomains RPC. The domain list stays unexported because gomobile binds no slice but []byte.",
+      "methods": [
+        {
+          "name": "getCoreConfig",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setCoreConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addDomain",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "domain"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "ResolvedDomain",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getDomain",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDomain",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getError",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setError",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addresses",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "ResolvedDomainIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "len",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "ResolvedDomain",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "RoutePrefix",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "address",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "mask",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "prefix",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "string",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "RoutePrefixIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "RoutePrefix",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "RuleSetUpdateResult",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getUpdated",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUpdated",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getError",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setError",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "Seq",
+      "kind": "proxy",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "incGoRef",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "refnum"
+            },
+            {
+              "type": "GoObject",
+              "name": "ref"
+            }
+          ],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "destroyRef",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "refnum"
+            }
+          ],
+          "throws": false,
+          "is_static": true,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "SetupOptions",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getBasePath",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setBasePath",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getWorkingPath",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setWorkingPath",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTempPath",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTempPath",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLogMaxLines",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLogMaxLines",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDebug",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDebug",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "SpeedTestHandler",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "onDone",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "onResult",
+          "returns": "void",
+          "params": [
+            {
+              "type": "SpeedTestResult",
+              "name": "result"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "SpeedTestResult",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getTag",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTag",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDlSpeed",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDlSpeed",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getUlSpeed",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUlSpeed",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLatency",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLatency",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getServerName",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setServerName",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getServerCountry",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setServerCountry",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getError",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setError",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getCancelled",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setCancelled",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDlBytes",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDlBytes",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getUlBytes",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUlBytes",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getRunning",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setRunning",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StartOptions",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getCoreConfig",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setCoreConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getNeedXray",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setNeedXray",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getXrayConfig",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setXrayConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getXrayOutboundDNSStrategy",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setXrayOutboundDNSStrategy",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getXrayLazyStart",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setXrayLazyStart",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getXrayIdleSeconds",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setXrayIdleSeconds",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getXrayFullIdleSeconds",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setXrayFullIdleSeconds",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addXrayFullConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "config"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StatusMessage",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getMemory",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMemory",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getGoroutines",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setGoroutines",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getConnectionsIn",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setConnectionsIn",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getConnectionsOut",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setConnectionsOut",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTrafficAvailable",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTrafficAvailable",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getUplink",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUplink",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDownlink",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDownlink",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getUplinkTotal",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUplinkTotal",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDownlinkTotal",
+          "returns": "long",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDownlinkTotal",
+          "returns": "void",
+          "params": [
+            {
+              "type": "long",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StringBox",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "https://github.com/golang/go/issues/46893",
+      "methods": [
+        {
+          "name": "getValue",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setValue",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StringIterator",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "gomobile binds no slice but []byte, so every list crosses the boundary as an iterator.",
+      "methods": [
+        {
+          "name": "hasNext",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "len",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "next",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TestRequest",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "One request shape for every probe kind: the speed-test fields are ignored by the URL and IP tests.\nThe tag and full-config lists stay unexported because gomobile binds no slice but []byte.",
+      "methods": [
+        {
+          "name": "getCoreConfig",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setCoreConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getXrayConfig",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setXrayConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getNeedXray",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setNeedXray",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getXrayOutboundDNSStrategy",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setXrayOutboundDNSStrategy",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getURL",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setURL",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMaxConcurrency",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setMaxConcurrency",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTimeoutMs",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTimeoutMs",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getUseDefaultOutbound",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setUseDefaultOutbound",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTestCurrent",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTestCurrent",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTestDownload",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTestDownload",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getTestUpload",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTestUpload",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSimpleDownload",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSimpleDownload",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getSimpleDownloadAddr",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSimpleDownloadAddr",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getOnlyCountry",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setOnlyCountry",
+          "returns": "void",
+          "params": [
+            {
+              "type": "boolean",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getCountryConcurrency",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setCountryConcurrency",
+          "returns": "void",
+          "params": [
+            {
+              "type": "int",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addOutboundTag",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "tag"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addVPNEndpointTag",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "tag"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addXrayFullConfig",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "config"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TunOptions",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getAutoRoute",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDNSMode",
+          "returns": "StringBox",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getDNSServerAddress",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": true,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getExcludePackage",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getHTTPProxyBypassDomain",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getHTTPProxyMatchDomain",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getHTTPProxyServer",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getHTTPProxyServerPort",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getIncludePackage",
+          "returns": "StringIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet4Address",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet4RouteAddress",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet4RouteExcludeAddress",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet4RouteRange",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet6Address",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet6RouteAddress",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet6RouteExcludeAddress",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getInet6RouteRange",
+          "returns": "RoutePrefixIterator",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getMTU",
+          "returns": "int",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getStrictRoute",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "isHTTPProxyEnabled",
+          "returns": "boolean",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "URLTestHandler",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "onDone",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "onResult",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "tag"
+            },
+            {
+              "type": "int",
+              "name": "latencyMs"
+            },
+            {
+              "type": "String",
+              "name": "err"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "onVPNStatus",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "tag"
+            },
+            {
+              "type": "boolean",
+              "name": "connected"
+            },
+            {
+              "type": "String",
+              "name": "state"
+            },
+            {
+              "type": "String",
+              "name": "err"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "Universe",
+      "kind": "abstract",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "error",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "WIFIState",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getSSID",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setSSID",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getBSSID",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setBSSID",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "wifiSSID"
+            },
+            {
+              "type": "String",
+              "name": "wifiBSSID"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "WarpIdentity",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "Reserved is the WireGuard client_id as decimal bytes joined by commas (&#34;a,b,c&#34;), empty for MASQUE.",
+      "methods": [
+        {
+          "name": "getDeviceID",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setDeviceID",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getToken",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setToken",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getLicense",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setLicense",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getIPv4",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setIPv4",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getIPv6",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setIPv6",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getPrivateKey",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setPrivateKey",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getPeerPublicKey",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setPeerPublicKey",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getEndpoint",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setEndpoint",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getReserved",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setReserved",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "WarpRegisterRequest",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getTunnelType",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setTunnelType",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getProxy",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setProxy",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "addAPIHost",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "host"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "WireGuardKeyPair",
+      "kind": "proxy",
+      "proxy_for": [
+        "Seq.Proxy"
+      ],
+      "doc": "",
+      "methods": [
+        {
+          "name": "getPrivateKey",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setPrivateKey",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "getPublicKey",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "setPublicKey",
+          "returns": "void",
+          "params": [
+            {
+              "type": "String",
+              "name": "v"
+            }
+          ],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        },
+        {
+          "name": "<init>",
+          "returns": "void",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": true,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "error",
+      "kind": "interface",
+      "proxy_for": [],
+      "doc": "",
+      "methods": [
+        {
+          "name": "error",
+          "returns": "String",
+          "params": [],
+          "throws": false,
+          "is_static": false,
+          "is_ctor": false,
+          "doc": ""
+        }
+      ]
+    }
+  ]
+}
