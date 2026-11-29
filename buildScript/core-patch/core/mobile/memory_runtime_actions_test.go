@@ -1,7 +1,9 @@
 // Wire-shape and gate tests for the lifecycle memory actions (memoryMetrics /
 // forceGc). They run without a box or a platform: ReadMemStats is runtime-wide
 // and the purge request no-ops when the platform seam is absent, which is
-// exactly the "missing platform must not fail the action" contract.
+// exactly the "missing platform must not fail the action" contract. The
+// traffic-idle path needs a live traffic manager; the started-instance test
+// covers the fail-closed branch (nil traffic = busy).
 package mobile
 
 import (
@@ -28,7 +30,7 @@ func TestMemoryMetricsKeysAndTypes(t *testing.T) {
 	}
 	for _, key := range []string{
 		"heapAlloc", "heapInuse", "heapIdle", "heapReleased", "sys",
-		"numGC", "goroutines",
+		"numGC", "goroutines", "activeConnections",
 	} {
 		value, ok := values[key]
 		if !ok {
@@ -47,6 +49,10 @@ func TestMemoryMetricsKeysAndTypes(t *testing.T) {
 		t.Errorf("memoryMetrics[\"instanceStarted\"] type = %T, want bool",
 			values["instanceStarted"])
 	}
+	if _, ok := values["instanceIdle"].(bool); !ok {
+		t.Errorf("memoryMetrics[\"instanceIdle\"] type = %T, want bool",
+			values["instanceIdle"])
+	}
 }
 
 func TestMemoryMetricsIdleWithoutInstance(t *testing.T) {
@@ -56,9 +62,13 @@ func TestMemoryMetricsIdleWithoutInstance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleMemoryMetrics: %v", err)
 	}
-	started, _ := result.(map[string]any)["instanceStarted"].(bool)
-	if started {
+	values := result.(map[string]any)
+	if started, _ := values["instanceStarted"].(bool); started {
 		t.Fatalf("instanceStarted = %v, want false with no registered instance", started)
+	}
+	// No instance is trivially idle; this is the fact idleOnly acts on.
+	if idle, _ := values["instanceIdle"].(bool); !idle {
+		t.Fatalf("instanceIdle = %v, want true with no registered instance", idle)
 	}
 }
 

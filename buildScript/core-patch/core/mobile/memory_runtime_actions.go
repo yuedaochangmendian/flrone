@@ -7,7 +7,9 @@
 //	memoryMetrics {}                    -> {"heapAlloc":N,"heapInuse":N,
 //	                                       "heapIdle":N,"heapReleased":N,
 //	                                       "sys":N,"numGC":N,"goroutines":N,
-//	                                       "instanceStarted":true|false}
+//	                                       "instanceStarted":true|false,
+//	                                       "instanceIdle":true|false,
+//	                                       "activeConnections":N}
 //	forceGc      {"idleOnly":true|false} -> {"collected":true|false,"idle":true|false}
 //
 // Unlike forceGC (whose `full` flag is mandatory), forceGc's idleOnly is
@@ -25,6 +27,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"time"
 )
 
 const (
@@ -37,36 +40,65 @@ func init() {
 	register(forceGcMethod, handleForceGc)
 }
 
-// instanceStarted reports whether the kernel currently runs a box. It reuses
-// currentInstance so "started" means exactly what every other action means by
-// it: a registered instance whose box is still running.
-func instanceStarted() bool {
+// The idle gate follows Bettbox's semantics: a started box is still idle when
+// it is not moving traffic. "No instance" is trivially idle; a box with no
+// live connections is idle immediately; otherwise sample the cumulative
+// counters for one second and treat >1 MB as busy. A nil traffic manager is
+// treated as busy (fail closed) so a half-built instance is never collected.
+const (
+	memoryIdleSample = time.Second
+	memoryIdleBytes  = int64(1024 * 1024)
+)
+
+// instanceIdleState answers {started, idle, activeConnections} from the same
+// currentInstance authority as every other action.
+func instanceIdleState() (started, idle bool, activeConnections int) {
 	inst, err := currentInstance()
-	return err == nil && inst != nil
+	if err != nil || inst == nil {
+		return false, true, 0
+	}
+	started = true
+	if inst.traffic == nil {
+		return true, false, 0
+	}
+	activeConnections = inst.traffic.ConnectionsLen()
+	if activeConnections == 0 {
+		return true, true, 0
+	}
+	beforeUp, beforeDown := inst.traffic.Total()
+	time.Sleep(memoryIdleSample)
+	afterUp, afterDown := inst.traffic.Total()
+	delta := (afterUp - beforeUp) + (afterDown - beforeDown)
+	return true, delta <= memoryIdleBytes, activeConnections
 }
 
 // handleMemoryMetrics reports the raw MemStats fields the lifecycle trim
-// records, plus whether an instance is running — the fact forceGc's idleOnly
-// gate is decided from. Works with no running instance and no platform.
+// records, plus the started/idle/connection facts forceGc's gate is decided
+// from. Works with no running instance and no platform.
 func handleMemoryMetrics(_ json.RawMessage) (any, error) {
 	var stats runtime.MemStats
 	runtime.ReadMemStats(&stats)
+	started, idle, activeConnections := instanceIdleState()
 	return map[string]any{
-		"heapAlloc":       stats.HeapAlloc,
-		"heapInuse":       stats.HeapInuse,
-		"heapIdle":        stats.HeapIdle,
-		"heapReleased":    stats.HeapReleased,
-		"sys":             stats.Sys,
-		"numGC":           uint64(stats.NumGC),
-		"goroutines":      runtime.NumGoroutine(),
-		"instanceStarted": instanceStarted(),
+		"heapAlloc":         stats.HeapAlloc,
+		"heapInuse":         stats.HeapInuse,
+		"heapIdle":          stats.HeapIdle,
+		"heapReleased":      stats.HeapReleased,
+		"sys":               stats.Sys,
+		"numGC":             uint64(stats.NumGC),
+		"goroutines":        runtime.NumGoroutine(),
+		"instanceStarted":   started,
+		"instanceIdle":      idle,
+		"activeConnections": activeConnections,
 	}, nil
 }
 
 // handleForceGc runs one light collection. With idleOnly the collection (and
-// the purge that follows it) is refused while an instance is running: the box
-// allocates continuously, so a mid-run GC would only add a stop-the-world
-// pause without returning anything. The reply says which of the two happened.
+// the purge that follows it) is refused while the box is moving traffic: a
+// busy box allocates continuously, so a mid-run GC would only add a
+// stop-the-world pause without returning anything. A connected but quiet box
+// is idle, which is the case this trim exists for. The reply says which of the
+// two happened.
 func handleForceGc(raw json.RawMessage) (any, error) {
 	idleOnly := false
 	if len(raw) != 0 && string(raw) != "null" {
@@ -80,7 +112,7 @@ func handleForceGc(raw json.RawMessage) (any, error) {
 			idleOnly = *request.IdleOnly
 		}
 	}
-	idle := !instanceStarted()
+	_, idle, _ := instanceIdleState()
 	collected := false
 	if !idleOnly || idle {
 		// Same lock as memory_actions.go: a lifecycle trim must not interleave
