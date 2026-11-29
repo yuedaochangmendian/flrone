@@ -49,6 +49,18 @@ jobs:
       # the caller states `full` explicitly; a scheduled run is recognised here because
       # it has neither a PR diff nor a `full` input.
       code: ${{ (inputs.full || github.event_name == 'schedule') && 'true' || steps.filter.outputs.code }}
+      # True for a called release gate and the nightly. The coverage-instrumented
+      # test run and its per-directory floor only pay off there: a PR keeps the
+      # fast plain run, and the next nightly still catches a coverage drop the PR
+      # introduced (the floor is not dropped, only moved off the push path).
+      full: ${{ (inputs.full || github.event_name == 'schedule') && 'true' || 'false' }}
+      # The F-Droid flavor job builds a full signed-off release (R8, resource
+      # shrink, extra prebuild contract). Only an Android-side or build-script
+      # change can affect that surface; a Flutter-only, docs or tools PR already
+      # compiles the same AAR in the oss build. Keeping the job off those PRs
+      # saves a full release build per run without dropping the flavor gate from
+      # the nightly/full runs.
+      android: ${{ (inputs.full || github.event_name == 'schedule') && 'true' || steps.filter.outputs.android }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -72,6 +84,26 @@ jobs:
               - '.github/actions/**'
               - '.github/workflows/**'
               - 'tools/**'
+              - 'gradle.properties'
+              - 'gradlew'
+              - 'gradlew.bat'
+              - 'settings.gradle.kts'
+              - 'build.gradle.kts'
+              - 'repositories.gradle.kts'
+              - 'lint.xml'
+              - 'nb4a.properties'
+            # The subset the F-Droid flavor job depends on (see the `android`
+            # output above). Flutter/** is deliberately absent: the flavor links
+            # the AAR the oss build already compiled.
+            android:
+              - 'app/**'
+              - 'core/**'
+              - 'model/**'
+              - 'buildSrc/**'
+              - 'buildScript/**'
+              - 'gradle/**'
+              - '.github/actions/**'
+              - '.github/workflows/**'
               - 'gradle.properties'
               - 'gradlew'
               - 'gradlew.bat'
@@ -183,7 +215,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Check F-Droid prebuild contract
-        if: ${{ needs.changes.outputs.code == 'true' }}
+        if: ${{ needs.changes.outputs.android == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -206,11 +238,11 @@ jobs:
       # what it saves is a rerun of this job alone, and it costs one artifact lookup.
       - name: Build-inputs artifact name
         id: inputs-key
-        if: ${{ needs.changes.outputs.code == 'true' }}
+        if: ${{ needs.changes.outputs.android == 'true' }}
         shell: bash
         run: echo "name=build-inputs-$(bash buildScript/ci/build-inputs-key.sh)" >> "$GITHUB_OUTPUT"
       - name: Build F-Droid flavor
-        if: ${{ needs.changes.outputs.code == 'true' }}
+        if: ${{ needs.changes.outputs.android == 'true' }}
         uses: ./.github/actions/android-build
         with:
           tasks: app:assembleFdroidRelease
@@ -299,9 +331,11 @@ jobs:
       - name: Test
         if: ${{ needs.changes.outputs.code == 'true' }}
         working-directory: flutter
-        run: flutter test --coverage
+        # Coverage instrumentation roughly doubles the run; a PR gets the plain
+        # suite, the nightly/full gate also collects and enforces the floor.
+        run: flutter test ${{ needs.changes.outputs.full == 'true' && '--coverage' || '' }}
       - name: Coverage floor
-        if: ${{ needs.changes.outputs.code == 'true' }}
+        if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true' }}
         working-directory: flutter
         # --report-dirs prints every lib/<dir> percentage so per-directory floors
         # (--min-dir lib/data:NN) can be set from a measured number, not a guess.
@@ -314,7 +348,7 @@ jobs:
             --min-dir lib/pages:50 \
             --report-dirs
       - name: Upload coverage
-        if: ${{ always() && needs.changes.outputs.code == 'true' && failure() }}
+        if: ${{ always() && needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true' && failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: flutter-coverage
