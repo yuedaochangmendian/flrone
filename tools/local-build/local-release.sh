@@ -158,9 +158,10 @@ say "signing certificate SHA-256 $UPDATE_SIGNER_SHA256"
 # The Flutter AAR and the patched kernel were refreshed (or proven current) by
 # the content-keyed local-inputs steps above; Gradle only links them.
 
-# Signed builds disable the configuration cache: setupAppCommon writes the
-# keystore at configuration time and a CC replay would skip it after a clean.
-THRONE_CHANNEL=preview THRONE_BUILD="$N" ./gradlew --stacktrace --no-configuration-cache app:assembleOssRelease
+# Signed builds use the configuration cache like every other build: the release
+# keystore is written by the writeReleaseKeystore task (buildSrc Helpers.kt), not
+# as a configuration side effect, so a CC replay cannot skip it.
+THRONE_CHANNEL=preview THRONE_BUILD="$N" ./gradlew --stacktrace app:assembleOssRelease
 
 rm -rf "$PWD/dist"
 mkdir -p "$PWD/dist"

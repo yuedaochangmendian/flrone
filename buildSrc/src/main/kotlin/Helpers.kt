@@ -1,17 +1,58 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.gradle.AbstractAppExtension
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.plugins.ExtensionAware
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.getByName
+import org.gradle.kotlin.dsl.register
+import org.gradle.work.DisableCachingByDefault
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 import java.util.Base64
 import java.util.Properties
 
 private val Project.android get() = extensions.getByName<ApplicationExtension>("android")
+
+/**
+ * `Copy` with the build cache enabled. Gradle's Copy is not a `@CacheableTask`,
+ * and the staged Go libraries (three content-addressed .so files, ~200 MB) are
+ * exactly what a cache replay should skip.
+ */
+@CacheableTask
+abstract class CachedCopyTask : Copy()
+
+/**
+ * Writes the release keystore from SIGNING_KEYSTORE_B64 at execution time.
+ *
+ * Deliberately untracked (see `doNotTrackState` at the registration site): the
+ * input is a secret, so it may not reach the task history or the configuration
+ * cache, and the output may not reach the build cache. The write costs a few
+ * milliseconds, so "always run" is the right trade.
+ */
+@DisableCachingByDefault(because = "writes a secret from the environment; the output must never be cached")
+abstract class WriteReleaseKeystore : DefaultTask() {
+    @get:OutputFile
+    abstract val outputFile: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        val encoded = System.getenv("SIGNING_KEYSTORE_B64")?.trim().orEmpty()
+        if (encoded.isEmpty()) {
+            throw GradleException("SIGNING_KEYSTORE_B64 is not set: the release keystore cannot be written")
+        }
+        val file = outputFile.get().asFile
+        file.parentFile.mkdirs()
+        file.writeBytes(Base64.getMimeDecoder().decode(encoded))
+    }
+}
 
 /** Read on every call: buildSrc statics live as long as the Gradle daemon, so a cache would keep old versions. */
 fun Project.requireMetadata(): Properties = Properties().apply {
@@ -149,29 +190,51 @@ fun Project.setupCommon() {
  * Release signing from the environment (CI secrets): SIGNING_KEYSTORE_B64 (base64 keystore), SIGNING_STORE_PASSWORD,
  * SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD (defaults to the store password). Without them release builds stay unsigned;
  * debug builds always use the SDK debug key.
+ *
+ * The keystore is written by the writeReleaseKeystore TASK, not as a configuration side effect. Under the configuration
+ * cache a replay skips the configuration phase, so a side effect there runs once and never again: a cached run after
+ * `rm -rf build/signing` would sign with a missing keystore. That is why every signed invocation used to pass
+ * --no-configuration-cache; with the task in place the signed path caches like every other build.
  */
 fun Project.setupAppCommon() {
     setupCommon()
 
-    val keystoreB64 = System.getenv("SIGNING_KEYSTORE_B64")?.trim()
+    val keystoreB64 = providers.environmentVariable("SIGNING_KEYSTORE_B64").orNull?.trim()
     if (keystoreB64.isNullOrEmpty()) return
-    fun requireEnv(name: String) = System.getenv(name)?.takeIf { it.isNotEmpty() }
+    fun requireEnv(name: String) = providers.environmentVariable(name).orNull?.takeIf { it.isNotEmpty() }
         ?: throw GradleException("SIGNING_KEYSTORE_B64 is set but $name is missing")
     val storePass = requireEnv("SIGNING_STORE_PASSWORD")
     val alias = requireEnv("SIGNING_KEY_ALIAS")
-    val keyPass = System.getenv("SIGNING_KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: storePass
-    val keystore = layout.buildDirectory.file("signing/release.keystore").get().asFile
-    keystore.parentFile.mkdirs()
-    keystore.writeBytes(Base64.getMimeDecoder().decode(keystoreB64))
+    val keyPass = providers.environmentVariable("SIGNING_KEY_PASSWORD").orNull?.takeIf { it.isNotEmpty() } ?: storePass
+    val keystoreFile = layout.buildDirectory.file("signing/release.keystore")
+
+    val writeKeystore = tasks.register<WriteReleaseKeystore>("writeReleaseKeystore") {
+        description = "Writes build/signing/release.keystore from SIGNING_KEYSTORE_B64."
+        outputFile.set(keystoreFile)
+        doNotTrackState("the keystore is a secret: untracked state keeps it out of the task history and the build cache")
+    }
 
     android.apply {
         val release = signingConfigs.create("release").apply {
-            storeFile = keystore
+            storeFile = keystoreFile.get().asFile
             storePassword = storePass
             keyAlias = alias
             keyPassword = keyPass
         }
         buildTypes.getByName("release").signingConfig = release
+    }
+
+    // Only the release packaging path reads the keystore; debug variants and the
+    // JVM tests must not wait for it. Matching by name covers the ABI-split package
+    // tasks (packageOssRelease), AGP's signing validation and the bundle path.
+    tasks.matching { task ->
+        task.name.endsWith("Release") && (
+            task.name.startsWith("package") ||
+                task.name.startsWith("bundle") ||
+                task.name.startsWith("validateSigning")
+            )
+    }.configureEach {
+        dependsOn(writeKeystore)
     }
 }
 

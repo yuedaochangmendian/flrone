@@ -41,6 +41,15 @@ jobs:
     name: Build and publish the stable release
     needs: ci
     if: github.ref == 'refs/heads/main'
+    # The gate above published the Flutter AAR and ThroneCore c-shared built from
+    # exactly this commit (the called workflow checks out the caller's commit), so
+    # this job downloads them instead of rebuilding. The artifact name is the gate's
+    # own output and the action re-checks its manifest against a key computed from
+    # this checkout, so a stale or foreign artifact becomes a local rebuild, never a
+    # wrong input. Missing artifact (retention, filtered gate) does the same.
+    permissions:
+      contents: write
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -81,6 +90,7 @@ jobs:
           channel: stable
           build-number: '999'
           sign: 'true'
+          inputs-artifact: ${{ needs.ci.outputs.inputs-artifact }}
       - name: Release assets
         run: python3 buildScript/release_assets.py app/build/outputs/apk/oss/release dist stable
       - name: Publish release

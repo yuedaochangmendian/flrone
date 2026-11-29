@@ -5,6 +5,13 @@ description: >-
   snapshot, sing-box dashboard, Gradle, then ./gradlew <tasks>. With sign=true, release builds are signed with the
   SIGNING_* environment variables; the build fails without them. Prereleases are built locally by
   tools/local-build/local-release.sh against the same signing contract.
+
+  The AAR and the c-shared libraries can be built once per workflow run and reused:
+  publish-inputs uploads them as a build-inputs-<key> artifact, inputs-artifact downloads
+  such an artifact instead of rebuilding. The key is THRONE_CORE_REF + PROD_HASH + the
+  pinned Flutter SDK + the Flutter module hash (buildScript/ci/build-inputs-key.sh), and
+  the consumer recomputes it and rejects an artifact whose manifest disagrees, so reuse
+  is never a guess.
 inputs:
   tasks:
     description: Gradle tasks to run
@@ -21,6 +28,23 @@ inputs:
     description: sign release builds (true/false)
     required: false
     default: 'false'
+  publish-inputs:
+    description: >-
+      Upload the Flutter AAR and ThroneCore c-shared as a build-inputs-<key> artifact. Enable it
+      only when a later job in the same run consumes it (stable-release.yml's release job);
+      the artifact is about 220 MB.
+    required: false
+    default: 'false'
+  inputs-artifact:
+    description: >-
+      Download this build-inputs-<key> artifact instead of building the Flutter AAR and ThroneCore
+      c-shared, when its manifest matches the key this checkout computes. Empty builds locally.
+    required: false
+    default: ''
+outputs:
+  inputs-artifact:
+    description: The artifact name carrying the Flutter AAR and ThroneCore c-shared
+    value: ${{ steps.publish.outputs.name }}
 runs:
   using: composite
   steps:
@@ -78,13 +102,57 @@ runs:
     # The app links io.flrone.ui:flutter_release:1.0 from flutter/build/host/outputs/repo, which the
     # repository ignores; without this step the Gradle build cannot resolve the B-box interface at all.
     - name: Setup Flutter
-      uses: subosito/flutter-action@v2
+      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
       with:
         # Pinned to the toolchain the AAR is developed against; `flutter --version` on the dev box is the source.
         flutter-version: '3.50.0'
         cache: true
+    # Reuse: download the inputs a previous job in this run published. Both steps
+    # are best-effort: a miss, or a manifest that does not match this checkout,
+    # falls through to the local builds below, so rerunning a single job works.
+    - name: Download prebuilt inputs
+      id: inputs-download
+      if: inputs.inputs-artifact != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v7
+      with:
+        name: ${{ inputs.inputs-artifact }}
+        path: ${{ runner.temp }}/build-inputs
+    - name: Restore prebuilt inputs
+      id: inputs-restore
+      if: steps.inputs-download.outcome == 'success'
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/build-inputs"
+        # The manifest records the key the producer computed from ITS checkout. Our
+        # own key is computed from this checkout, which is the caller's commit; a
+        # mismatch (another pin, another Flutter module, a stale artifact) means a
+        # rebuild rather than a risk accepted.
+        expected="key=$(bash buildScript/ci/build-inputs-key.sh)"
+        if ! grep -qxF "$expected" "$root/build-inputs.key"; then
+          echo "::warning::artifact ${{ inputs.inputs-artifact }} was built from other inputs; rebuilding"
+          exit 1
+        fi
+        rm -rf flutter/build/host/outputs/repo deployment/android-cshared
+        mkdir -p flutter/build/host/outputs/repo deployment/android-cshared app/src/main/assets/schema
+        cp -a "$root/flutter-aar/." flutter/build/host/outputs/repo/
+        cp -a "$root/android-cshared/." deployment/android-cshared/
+        cp -a "$root/sing-box.json" app/src/main/assets/schema/sing-box.json
+        # The cache-miss build verifies the kernel symbols and the 16 KB alignment; a
+        # reused artifact skips that step, so the essentials are re-checked here.
+        for abi in arm64-v8a armeabi-v7a x86_64; do
+          so="deployment/android-cshared/$abi/libthrone.so"
+          test -s "$so" || { echo "::error::reused inputs are missing $so"; exit 1; }
+          for symbol in throne_register_callbacks throne_host_call throne_run_action; do
+            grep -aq "$symbol" "$so" || { echo "::error::$so has no $symbol"; exit 1; }
+          done
+        done
+        python3 -c 'import json, sys; json.load(open(sys.argv[1]))' app/src/main/assets/schema/sing-box.json
+        echo "reused the Flutter AAR and ThroneCore c-shared from ${{ inputs.inputs-artifact }}"
     - name: Flutter AAR key
       id: flutter-aar-key
+      if: steps.inputs-restore.outcome != 'success'
       shell: bash
       run: |
         set -euo pipefail
@@ -95,11 +163,13 @@ runs:
     # on the Flutter revision and every module input (lib/assets/shaders/pubspec).
     - name: Flutter AAR cache
       id: flutter-aar-cache
+      if: steps.inputs-restore.outcome != 'success'
       uses: actions/cache@v6
       with:
         path: flutter/build/host/outputs/repo
         key: flutter-aar-${{ runner.os }}-${{ steps.flutter-aar-key.outputs.revision }}-${{ hashFiles('flutter/lib/**','flutter/assets/**','flutter/shaders/**','flutter/pubspec.yaml','flutter/pubspec.lock','flutter/flclash-manifest.json') }}
     - name: Flutter AAR
+      if: steps.inputs-restore.outcome != 'success'
       shell: bash
       run: |
         set -euo pipefail
@@ -110,14 +180,44 @@ runs:
         else
           echo "Flutter AAR restored from cache"
         fi
+    # Skipped when the inputs were reused: the job that published them ran this
+    # action (its Go tests, tree audit and ABI verification) on the same commit.
     - name: ThroneCore c-shared and schema
+      if: steps.inputs-restore.outcome != 'success'
       uses: ./.github/actions/throne-core
+    - name: Publish build inputs
+      id: publish
+      if: inputs.publish-inputs == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The name and the manifest come from the script the consumer runs, so the
+        # artifact can only be found by, and only match, a checkout with these inputs.
+        key="$(bash buildScript/ci/build-inputs-key.sh)"
+        root="$RUNNER_TEMP/build-inputs-upload"
+        rm -rf "$root"
+        mkdir -p "$root/flutter-aar" "$root/android-cshared"
+        bash buildScript/ci/build-inputs-key.sh --manifest "$root/build-inputs.key" >/dev/null
+        cp -a flutter/build/host/outputs/repo/. "$root/flutter-aar/"
+        cp -a deployment/android-cshared/. "$root/android-cshared/"
+        cp app/src/main/assets/schema/sing-box.json "$root/sing-box.json"
+        echo "name=build-inputs-$key" >> "$GITHUB_OUTPUT"
+        echo "staged the build inputs of build-inputs-$key"
+    - name: Upload build inputs
+      if: inputs.publish-inputs == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.publish.outputs.name }}
+        path: ${{ runner.temp }}/build-inputs-upload
+        # Only a job of this run reads it; a day is plenty and keeps the store small.
+        retention-days: 1
+        if-no-files-found: error
     - name: Fetch routeprofiles snapshot
       uses: ./.github/actions/routeprofiles
     - name: Fetch sing-box dashboard
       uses: ./.github/actions/sing-box-dashboard
     - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v6
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
         cache-provider: basic
     - name: Gradle build
@@ -146,8 +246,7 @@ runs:
         else
           unset SIGNING_KEYSTORE_B64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD
         fi
-        # Signed builds write the keystore at configuration time; a cached
-        # configuration would skip that side effect after a clean runner.
-        CC_FLAG=()
-        if [ "$THRONE_SIGN" = "true" ]; then CC_FLAG=(--no-configuration-cache); fi
-        ./gradlew --stacktrace "${CC_FLAG[@]}" ${{ inputs.tasks }}
+        # Signed builds use the configuration cache as well: writeReleaseKeystore
+        # (buildSrc Helpers.kt) writes the keystore as a task, so a cached
+        # configuration cannot skip it after a clean runner.
+        ./gradlew --stacktrace ${{ inputs.tasks }}
