@@ -416,7 +416,8 @@ void main() {
       var current = true;
       final service = SubscriptionRefreshService(
         gateway: gateway,
-        isCurrentIntent: () async => current,
+        intentTicketOf: (_) async => 1,
+        isCurrentIntent: (_, _) async => current,
         fetcher: (url, {headers = const <String, String>{}}) async {
           current = false;
           return fetched(aJson);

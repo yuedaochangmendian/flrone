@@ -302,6 +302,15 @@ internal object FlroneProfileActions {
         StoredExport.Unavailable(failure.message ?: failure.javaClass.simpleName)
     }
 
+    /** `autoSelectorStatus`: the running core's selector status as JSON text, null when no core answers. */
+    fun autoSelectorStatus(): String? = try {
+        val data = invoke("autoSelectorStatus", JsonObject())
+        data.string("status").ifBlank { data.toCompact() }
+    } catch (failure: Throwable) {
+        rethrowCancellation(failure)
+        null
+    }
+
     // ------------------------------------------------------------------------------------------------ shapes
 
     /**

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import '../widgets.dart';
 import '../components/form.dart';
@@ -84,7 +85,10 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
     final box = ref.read(boxControllerProvider);
     try {
       final raw = await box.autoSelectorStatus();
-      if (mounted) setState(() => _status = json(raw));
+      // The kernel answers JSON text (the nested member maps are not passed
+      // through the platform codec); the host shadow answers a map.
+      final decoded = raw is String ? jsonDecode(raw) : raw;
+      if (mounted) setState(() => _status = json(decoded));
     } catch (error) {
       // The status is a live read; a service that is not running simply has none.
     }
@@ -500,6 +504,14 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
   }
 
   Future<void> _memberMenu(Json member) async {
+    final memberId = (member['id'] as num?)?.toInt() ?? -1;
+    if (memberId < 0) {
+      showAppBanner(
+        context,
+        context.tr('The live view cannot pin this member; use the editor'),
+      );
+      return;
+    }
     final pinnedId = (_status['pinned_id'] as num?)?.toInt() ?? -1;
     final pinned = member['id'] == pinnedId;
     final picked = await showOptionSheet<String>(

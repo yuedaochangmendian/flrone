@@ -955,6 +955,7 @@ class ConfigurationStore {
       }
       final gid = doc.profiles[index].gid;
       doc.profiles.removeAt(index);
+      _pruneSelectorRefs(doc, {id});
       _compact(doc, gid);
       removed = true;
     });
@@ -973,6 +974,7 @@ class ConfigurationStore {
         gids.add(p.gid);
         return true;
       });
+      _pruneSelectorRefs(doc, removed.toSet());
       for (final gid in gids) {
         _compact(doc, gid);
       }
@@ -997,14 +999,21 @@ class ConfigurationStore {
     final wantedNodes = profileIds.toSet();
     final wantedGroups = groupIds.toSet();
     final gids = <int>{};
+    final removed = <int>{};
     doc.profiles.removeWhere((p) {
       if (wantedNodes.contains(p.id)) {
         gids.add(p.gid);
+        removed.add(p.id);
         return true;
       }
-      return wantedGroups.contains(p.gid); // group delete cascades
+      if (wantedGroups.contains(p.gid)) {
+        removed.add(p.id);
+        return true; // group delete cascades
+      }
+      return false;
     });
     doc.groups.removeWhere((g) => wantedGroups.contains(g.id));
+    _pruneSelectorRefs(doc, removed);
     // Never leave zero groups: keep the smallest surviving one, or seed one.
     if (doc.groups.isEmpty) {
       doc.groups.add(ConfigurationRow(id: doc.nextGroupId, displayOrder: 1));
@@ -1012,6 +1021,60 @@ class ConfigurationStore {
     }
     for (final gid in gids) {
       _compact(doc, gid);
+    }
+  }
+
+  /// A deleted member must not stay referenced by a selector's persisted
+  /// `pool`/`last_built`/`pinned_id` (the Go builder skips unknown ids, but the
+  /// document would otherwise grow stale references forever).
+  void _pruneSelectorRefs(ProfilesDocument doc, Set<int> removed) {
+    if (removed.isEmpty) return;
+    for (var index = 0; index < doc.profiles.length; index++) {
+      final row = doc.profiles[index];
+      if (row.type != 'autoselector' || row.outboundJson.isEmpty) continue;
+      Object? decoded;
+      try {
+        decoded = jsonDecode(row.outboundJson);
+      } catch (_) {
+        continue;
+      }
+      if (decoded is! Map) continue;
+      final document = Map<String, dynamic>.from(decoded);
+      var changed = false;
+      for (final key in const ['pool', 'last_built']) {
+        final value = document[key];
+        if (value is! List) continue;
+        final filtered = value
+            .where((id) => id is! num || !removed.contains(id.toInt()))
+            .toList();
+        if (filtered.length != value.length) {
+          document[key] = filtered;
+          changed = true;
+        }
+      }
+      final pinned = document['pinned_id'];
+      if (pinned is num && removed.contains(pinned.toInt())) {
+        document['pinned_id'] = -1;
+        changed = true;
+      }
+      if (!changed) continue;
+      doc.profiles[index] = NodeRow(
+        id: row.id,
+        type: row.type,
+        name: row.name,
+        gid: row.gid,
+        userOrder: row.userOrder,
+        latency: row.latency,
+        latencyAt: row.latencyAt,
+        dlSpeed: row.dlSpeed,
+        ulSpeed: row.ulSpeed,
+        testCountry: row.testCountry,
+        ipOut: row.ipOut,
+        outboundJson: jsonEncode(document),
+        rx: row.rx,
+        tx: row.tx,
+        testError: row.testError,
+      );
     }
   }
 

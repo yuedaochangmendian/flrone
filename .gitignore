@@ -35,3 +35,6 @@ core/src/main/jniLibs/
 
 # local performance captures (tools/perf/collect-device.sh)
 /tools/perf/out/
+
+# local build content stamps (schema/routeprofiles/dashboard)
+/.local-build-stamps/

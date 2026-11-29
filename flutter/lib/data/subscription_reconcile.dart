@@ -187,11 +187,16 @@ class SubscriptionReconcilePlan {
 /// a superseding arrival contributes the old id, a reused arrival its claimed
 /// id, an inserted arrival its stored id, and an arrival with no stored id
 /// contributes nothing. Only inserted arrivals appear in `plan.added`.
+///
+/// [preserveStale] is used when the body import skipped entries: an old row
+/// whose entry could not be parsed is kept (and appended to the order) instead
+/// of being deleted, so one unparseable line cannot erase a stored node.
 SubscriptionReconcilePlan reconcileSubscription(
   Iterable<SubscriptionOldEntry> old,
   Iterable<SubscriptionNewEntry> incoming,
-  SubscriptionContentIndex index,
-) {
+  SubscriptionContentIndex index, {
+  bool preserveStale = false,
+}) {
   final plan = SubscriptionReconcilePlan();
 
   final matchedOld = <int>{};
@@ -204,6 +209,7 @@ SubscriptionReconcilePlan reconcileSubscription(
 
   for (final entry in old) {
     if (index.isClaimed(entry.id) || matchedOld.contains(entry.id)) continue;
+    if (preserveStale) continue;
     plan.stale.add(entry.id);
     plan.deleted.add(entry.display);
   }
@@ -216,6 +222,12 @@ SubscriptionReconcilePlan reconcileSubscription(
     if (entry.id < 0) continue;
     plan.order.add(entry.id);
     if (!entry.reused) plan.added.add(entry.display);
+  }
+  if (preserveStale) {
+    final present = plan.order.toSet();
+    for (final entry in old) {
+      if (!present.contains(entry.id)) plan.order.add(entry.id);
+    }
   }
   return plan;
 }

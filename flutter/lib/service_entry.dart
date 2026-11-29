@@ -805,11 +805,9 @@ Future<void> kernelWorker(List<Object?> message) async {
   Future<ProfileImportResult> parseSubscriptionBody(String body) async {
     final reply = await invokeSubscriptionAction(
       ActionMethod.profileImport,
-      // All-or-nothing on purpose: the reconcile pass deletes stored rows that
-      // are absent from the parsed list, so a partial body would delete the
-      // nodes of the entries it could not parse. The editor/group paste uses
-      // partial where nothing is deleted.
-      <String, dynamic>{'text': body},
+      // Partial keeps the supported entries of a body with one unparseable
+      // entry; the reconcile keeps the old rows of the skipped entries.
+      <String, dynamic>{'text': body, 'partial': true},
     );
     final map = normalizePlatformValue(reply);
     if (map is! Map) throw StateError('profileImport reply is not a map');
@@ -831,6 +829,7 @@ Future<void> kernelWorker(List<Object?> message) async {
       nodes: nodes,
       supported: map['supported'] != false,
       text: '${map['reason'] ?? ''}',
+      skipped: (map['skipped'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -879,6 +878,18 @@ Future<void> kernelWorker(List<Object?> message) async {
         identityResolver: identityOfStoredNode,
       ),
       hostFetcher: hostSubscriptionFetch,
+      intentTicketOf: (gid) async {
+        final reply = await host.call('revision.ticket', <String, dynamic>{
+          'payload': <String, dynamic>{'id': gid},
+        });
+        return (normalizePlatformValue(reply) as num?)?.toInt() ?? 0;
+      },
+      isCurrentIntent: (gid, ticket) async {
+        final reply = await host.call('revision.holds', <String, dynamic>{
+          'payload': <String, dynamic>{'id': gid, 'ticket': ticket},
+        });
+        return normalizePlatformValue(reply) == true;
+      },
       parser: parseSubscriptionBody,
       onReport: (gid, title, text, popup) {
         deliver(<String, dynamic>{

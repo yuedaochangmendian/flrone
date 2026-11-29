@@ -46,6 +46,9 @@ enum ActionMethod {
   // speed_test_actions.go and test_session_actions.go.
   speedTestOutbounds,
   groupNodes,
+  // The running selector's live status (auto_selector_status_action.go): the
+  // service engine owns the box in FFI mode, so the host shadow cannot read it.
+  autoSelectorStatus,
 
   // The profile editor's document codec (profile_codec_actions.go). These are
   // pure functions over one sing-box outbound string: they parse and re-emit it

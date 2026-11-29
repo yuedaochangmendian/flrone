@@ -75,6 +75,14 @@ OPAQUE_PAYLOADS: dict[str, str] = {
     "nodeCreate": "FlroneProfiles.commitNode(value) — the typed node form document",
 }
 
+# Ops called by the service engine's Dart via `host.call` (not
+# `profiles.platform`): the subscription queue is not on the UI channel. Their
+# literal op name is still checked on the Dart side.
+HOST_SERVICE_OPS: dict[str, str] = {
+    "revision.ticket": "SubscriptionRefreshService captures its intent ticket in the service engine",
+    "revision.holds": "SubscriptionRefreshService checks the ticket before applying",
+}
+
 # Ops that are Dart-owned now (`ProfileDocumentService`, ADR 0005 final stage
 # follow-up). They read/write profiles.json through the ConfigurationStore, so
 # they must NOT be on the platform boundary any more: a Kotlin handler would be
@@ -301,7 +309,12 @@ def audit_text(
         )
     for op in sorted(set(calls) - set(table)):
         problems.append(f"Dart calls `{op}` but FlroneProfileDuty has no handler ({', '.join(sources.get(op, []))})")
-    for op in sorted(set(table) - set(calls)):
+    for op, reason in sorted(HOST_SERVICE_OPS.items()):
+        if op in table and not any(
+            f"'{op}'" in text or f'"{op}"' in text for text in dart_texts.values()
+        ):
+            problems.append(f"FlroneProfileDuty handles `{op}` but no Dart caller exists ({reason})")
+    for op in sorted(set(table) - set(calls) - set(HOST_SERVICE_OPS)):
         problems.append(f"FlroneProfileDuty handles `{op}` but no Dart caller exists")
     for op, keys in sorted(calls.items()):
         if keys is None:

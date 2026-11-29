@@ -95,11 +95,16 @@ class ProfileImportResult {
     this.nodes = const <ProfileImportNode>[],
     this.supported = true,
     this.text = '',
+    this.skipped = 0,
   });
 
   final List<ProfileImportNode> nodes;
   final bool supported;
   final String text;
+
+  /// Entries the partial importer refused. A refresh keeps the old rows of a
+  /// skipped body instead of treating them as removed.
+  final int skipped;
 }
 
 /// Fetch seam. `SubscriptionHttpTransport.fetch` has exactly this signature;
@@ -481,6 +486,7 @@ class SubscriptionRefreshService {
     this.onError,
     this.onGroupChanged,
     this.onUnsupportedFeature,
+    this.intentTicketOf,
     this.isCurrentIntent,
   })  : _transport = transport,
         _fetcher = fetcher,
@@ -514,9 +520,13 @@ class SubscriptionRefreshService {
   /// silently dropping them.
   final void Function(int gid, String feature)? onUnsupportedFeature;
 
+  /// The intent ticket captured before the download (`GroupRevisions.ticket`).
+  final Future<int> Function(int gid)? intentTicketOf;
+
   /// Newest-intent guard (`GroupRevisions.holds`), owned by the coordinator.
-  /// Called after the download; false discards the answer.
-  final Future<bool> Function()? isCurrentIntent;
+  /// Called after the download with the ticket captured before it; false
+  /// discards the answer.
+  final Future<bool> Function(int gid, int ticket)? isCurrentIntent;
 
   /// Fetches, validates, parses, reconciles and applies one subscription group.
   ///
@@ -538,6 +548,15 @@ class SubscriptionRefreshService {
         onUnsupportedFeature?.call(gid, feature);
       }
       final url = group.url.trim();
+      int? intentTicket;
+      if (intentTicketOf != null) {
+        try {
+          intentTicket = await intentTicketOf!(gid);
+        } catch (_) {
+          // The guard is best-effort: a host read failure must not stop a refresh.
+          intentTicket = null;
+        }
+      }
       late final SubscriptionFetchResult fetched;
       try {
         fetched = await _fetchGroup(group);
@@ -555,7 +574,8 @@ class SubscriptionRefreshService {
       // The group may have been deleted/edited while the body downloaded.
       final current = await gateway.groupByGid(gid);
       if (current == null || current.archive || current.url.trim() != url ||
-          (isCurrentIntent != null && !await isCurrentIntent!())) {
+          (isCurrentIntent != null &&
+              (intentTicket == null || !await isCurrentIntent!(gid, intentTicket)))) {
         return SubscriptionRefreshResult(
           gid: gid,
           outcome: SubscriptionRefreshOutcome.stale,
@@ -649,7 +669,7 @@ class SubscriptionRefreshService {
         );
       }
 
-      final planned = await _planApply(gid, arrivals);
+      final planned = await _planApply(gid, arrivals, preserveStale: parsed.skipped > 0);
       final metadataJson = subscriptionMetadataJson(fetched.metadata);
       final allocated = await gateway.apply(
         SubscriptionGatewayApply(
@@ -820,7 +840,7 @@ class SubscriptionRefreshService {
       subOptionsJson: subOptionsJson,
       autoUpdate: autoUpdate,
     );
-    final planned = await _planApply(gid, arrivals);
+    final planned = await _planApply(gid, arrivals, preserveStale: parsed.skipped > 0);
     final metadataJson = subscriptionMetadataJson(fetched.metadata);
     try {
       await gateway.apply(
@@ -890,8 +910,9 @@ class SubscriptionRefreshService {
   /// refresh and create paths so digest/claim pairing and dedup never diverge.
   Future<_PlannedSubscriptionApply> _planApply(
     int gid,
-    List<ProfileImportNode> arrivals,
-  ) async {
+    List<ProfileImportNode> arrivals, {
+    bool preserveStale = false,
+  }) async {
     final rows = await gateway.membersOfGroup(gid);
     final old = <SubscriptionOldEntry>[];
     for (final row in rows) {
@@ -943,7 +964,12 @@ class SubscriptionRefreshService {
         entry.id = nextPlaceholder++;
       }
     }
-    final reportPlan = reconcileSubscription(old, entries, index);
+    final reportPlan = reconcileSubscription(
+      old,
+      entries,
+      index,
+      preserveStale: preserveStale,
+    );
     final applyPlan = SubscriptionApplyPlan.from(reportPlan, entries);
 
     final inserts = <NodeRow>[];

@@ -150,6 +150,32 @@ void main() {
       expect(orders, [0, 1]);
     });
 
+    test('delete prunes selector pool, last_built and pinned references', () async {
+      final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
+      await store.replaceAll(ProfilesDocument(
+        groups: [_group(1)],
+        profiles: [
+          _profile(1, order: 0),
+          _profile(2, order: 1),
+          NodeRow(
+            id: 3,
+            type: 'autoselector',
+            name: 'selector',
+            gid: 1,
+            userOrder: 2,
+            outboundJson:
+                '{"last_built":[2,3],"pinned_id":2,"pool":[1,2],"type":"autoselector"}',
+          ),
+        ],
+      ));
+      expect(await store.deleteNode(2), isTrue);
+      final selector = (await store.profile(3))!;
+      final document = jsonDecode(selector.outboundJson) as Map;
+      expect(document['pool'], [1]);
+      expect(document['last_built'], [3]);
+      expect(document['pinned_id'], -1);
+    });
+
     test('reorder keeps only group members and stays dense', () async {
       final store = ConfigurationStore(path: _path, fs: MemoryConfigurationStoreFs());
       await store.replaceAll(ProfilesDocument(

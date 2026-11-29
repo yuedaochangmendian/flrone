@@ -366,6 +366,33 @@ void main() {
       expect(plan.added, ['new-1', 'new-2']);
     });
 
+    test('preserveStale keeps old rows when the body skipped entries', () {
+      const oldJson = '{"server":"1.2.3.4","server_port":1080,"tag":"old","type":"socks"}';
+      const oldIdent = '{"server":"1.2.3.4","server_port":1080}';
+      final oldRows = [old(10, oldJson, oldIdent, 'old-A')];
+      final index = SubscriptionContentIndex(oldRows);
+      final arrivals = [
+        prepareSubscriptionArrival(
+          index,
+          display: 'new',
+          storedJson: '{"tag":"new","type":"direct"}',
+          type: 'direct',
+          identityJson: '{}',
+        ),
+      ];
+      pairSubscriptionByIdentity(oldRows, arrivals, index);
+      arrivals.single.id = 42;
+      final plan = reconcileSubscription(
+        oldRows,
+        arrivals,
+        index,
+        preserveStale: true,
+      );
+      expect(plan.stale, isEmpty);
+      expect(plan.deleted, isEmpty);
+      expect(plan.order, [42, 10]);
+    });
+
     test('claim-once: duplicate content beyond the old rows becomes an add', () {
       final oldRows = [old(10, aJson, aIdent, 'old-A')];
       final result = planSubscriptionRefresh(

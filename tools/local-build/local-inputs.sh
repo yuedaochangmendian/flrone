@@ -39,6 +39,10 @@ ROUTE_DEST="$ROOT/app/src/main/assets/routeprofiles"
 DASH_DEST="$ROOT/app/src/main/assets/sb-dashboard"
 AAR_REPO="$ROOT/flutter/build/host/outputs/repo"
 AAR_STAMP="$AAR_REPO/io/flrone/ui/flutter_release/1.0/.input-stamp"
+STAMP_DIR="$ROOT/.local-build-stamps"
+SCHEMA_STAMP="$STAMP_DIR/schema"
+ROUTE_STAMP="$STAMP_DIR/routeprofiles"
+DASH_STAMP="$STAMP_DIR/dashboard"
 
 pin_from() { # pin_from <file> <VAR>
     sed -n "s/.*\b$2=\([0-9a-f]\{7,40\}\).*/\1/p" "$1" | head -1
@@ -103,6 +107,31 @@ aar_present() {
     [ -d "$AAR_REPO/io/flrone/ui" ]
 }
 
+schema_input_stamp() {
+    local tags
+    tags="$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$THRONE_DIR/script/build_android.sh" 2>/dev/null)"
+    {
+        core_input_stamp
+        printf 'tags=%s\n' "$tags"
+    } | sha256sum | cut -d' ' -f1
+}
+
+route_input_stamp() {
+    local action=".github/actions/routeprofiles/action.yml"
+    {
+        hash_tracked "$action"
+        printf 'srs=%s profile=%s\n' "$(pin_from "$action" SRS_REF)" "$(pin_from "$action" PROFILE_REF)"
+    } | sha256sum | cut -d' ' -f1
+}
+
+dashboard_input_stamp() {
+    local action=".github/actions/sing-box-dashboard/action.yml"
+    {
+        hash_tracked "$action" buildScript/dashboard_css.py buildScript/dashboard_slim.py
+        printf 'ref=%s\n' "$(pin_from "$action" DASHBOARD_REF)"
+    } | sha256sum | cut -d' ' -f1
+}
+
 # --- steps --------------------------------------------------------------------
 
 step_flutter() {
@@ -155,22 +184,37 @@ step_core() {
 
 step_schema() {
     test -d "$THRONE_DIR/core" || die "run the core step first (no checkout at $THRONE_DIR)"
+    local stamp tags
+    stamp="$(schema_input_stamp)"
+    if [ "${FORCE_SCHEMA:-false}" != true ] && [ -s "$SCHEMA_OUT" ] && [ -f "$SCHEMA_STAMP" ] \
+        && [ "$(cat "$SCHEMA_STAMP")" = "$stamp" ]; then
+        say "schema inputs unchanged ($stamp); reusing $SCHEMA_OUT"
+        return
+    fi
     say "Generating the sing-box schema"
-    local tags
     tags="$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$THRONE_DIR/script/build_android.sh")"
     test -n "$tags" || die "TAGS= not found in $THRONE_DIR/script/build_android.sh"
     mkdir -p "$(dirname "$SCHEMA_OUT")"
     ( cd "$THRONE_DIR/core" && CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 \
         -tags "$tags,with_purego" ./cmd/schemagen -o "$SCHEMA_OUT" )
     test -s "$SCHEMA_OUT" || die "schemagen produced no $SCHEMA_OUT"
+    mkdir -p "$STAMP_DIR"
+    printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
 }
 
 step_routeprofiles() {
     local action=".github/actions/routeprofiles/action.yml"
-    local srs profile
+    local srs profile stamp
     srs="$(pin_from "$action" SRS_REF)"
     profile="$(pin_from "$action" PROFILE_REF)"
     test -n "$srs" && test -n "$profile" || die "SRS_REF/PROFILE_REF missing in $action"
+    stamp="$(route_input_stamp)"
+    if [ "${FORCE_ROUTE:-false}" != true ] && [ -s "$ROUTE_DEST/srslist.h" ] \
+        && [ -d "$ROUTE_DEST/profile" ] && [ -f "$ROUTE_STAMP" ] \
+        && [ "$(cat "$ROUTE_STAMP")" = "$stamp" ]; then
+        say "routeprofiles inputs unchanged ($stamp); reusing $ROUTE_DEST"
+        return
+    fi
 
     say "routeprofiles snapshot (srslist $srs, profile $profile)"
     rm -rf "$ROUTE_DEST"
@@ -183,13 +227,21 @@ step_routeprofiles() {
     local_build_curl "https://codeload.github.com/throneproj/routeprofiles/tar.gz/$profile" -o "$tmp/profile.tgz"
     tar -xzf "$tmp/profile.tgz" --strip-components=1 -C "$ROUTE_DEST/profile"
     rm -rf "$tmp"
+    mkdir -p "$STAMP_DIR"
+    printf '%s\n' "$stamp" > "$ROUTE_STAMP"
 }
 
 step_dashboard() {
     local action=".github/actions/sing-box-dashboard/action.yml"
-    local ref
+    local ref stamp
     ref="$(pin_from "$action" DASHBOARD_REF)"
     test -n "$ref" || die "DASHBOARD_REF missing in $action"
+    stamp="$(dashboard_input_stamp)"
+    if [ "${FORCE_DASHBOARD:-false}" != true ] && [ -s "$DASH_DEST/index.html" ] \
+        && [ -f "$DASH_STAMP" ] && [ "$(cat "$DASH_STAMP")" = "$stamp" ]; then
+        say "dashboard inputs unchanged ($stamp); reusing $DASH_DEST"
+        return
+    fi
 
     say "sing-box dashboard snapshot ($ref)"
     rm -rf "$DASH_DEST"
@@ -207,6 +259,8 @@ step_dashboard() {
     test -s "$DASH_DEST/index.html" || die "the dashboard has no index.html"
     "$PYTHON" buildScript/dashboard_css.py "$DASH_DEST"
     "$PYTHON" buildScript/dashboard_slim.py "$DASH_DEST"
+    mkdir -p "$STAMP_DIR"
+    printf '%s\n' "$stamp" > "$DASH_STAMP"
 }
 
 # --- check --------------------------------------------------------------------
@@ -234,9 +288,18 @@ check_all() {
         for abi in arm64-v8a armeabi-v7a x86_64; do check_file "$CORE_DEST/$abi/libthrone.so"; done
     fi
     check_file "$SCHEMA_OUT"
+    if [ -s "$SCHEMA_OUT" ]; then
+        check_stamp "$SCHEMA_STAMP" "$(schema_input_stamp)" "schema" "--only=schema"
+    fi
     check_file "$ROUTE_DEST/srslist.h"
+    if [ -s "$ROUTE_DEST/srslist.h" ]; then
+        check_stamp "$ROUTE_STAMP" "$(route_input_stamp)" "routeprofiles" "--only=routeprofiles"
+    fi
     check_dir "$DASH_DEST"
     check_file "$DASH_DEST/index.html"
+    if [ -s "$DASH_DEST/index.html" ]; then
+        check_stamp "$DASH_STAMP" "$(dashboard_input_stamp)" "dashboard" "--only=dashboard"
+    fi
 
     if [ "$missing" = 0 ]; then
         echo "all build inputs present"
@@ -251,13 +314,21 @@ ONLY=""
 MODE=all
 FORCE_CORE=false
 FORCE_FLUTTER=false
+FORCE_SCHEMA=false
+FORCE_ROUTE=false
+FORCE_DASHBOARD=false
 for arg in "$@"; do
     case "$arg" in
         --check) MODE=check ;;
         --only=*) ONLY="${arg#--only=}" ;;
-        --force) FORCE_CORE=true; FORCE_FLUTTER=true ;;
+        --force)
+            FORCE_CORE=true; FORCE_FLUTTER=true; FORCE_SCHEMA=true
+            FORCE_ROUTE=true; FORCE_DASHBOARD=true ;;
         --force-core) FORCE_CORE=true ;;
         --force-flutter) FORCE_FLUTTER=true ;;
+        --force-schema) FORCE_SCHEMA=true ;;
+        --force-route) FORCE_ROUTE=true ;;
+        --force-dashboard) FORCE_DASHBOARD=true ;;
         -h|--help)
             sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
             exit 0

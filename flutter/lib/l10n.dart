@@ -83,6 +83,8 @@ const _zh = <String, String>{
   'Running': '运行中', 'Not running': '未运行', 'Starting': '启动中', 'Stopping': '停止中',
   'The kernel runs this selector directly; live ranking is not reported here':
       '内核直接管理该选择器，此处不显示实时排名',
+  'The live view cannot pin this member; use the editor':
+      '实时视图无法固定该成员，请在编辑器中操作',
   'Start': '启动', 'Stop': '停止', 'Restart': '重启', 'Reload': '重新加载',
   'Restart failed': '重启失败', 'Unset': '未设置',
   'Network speed': '网络速度', 'Upload': '上传', 'Download': '下载', 'Total': '累计',

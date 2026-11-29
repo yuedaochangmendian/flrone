@@ -31,4 +31,9 @@ internal object GroupRevisions {
 
     /** The current value (0 before anything touched the group this process), for diagnostics. */
     fun current(gid: Long): Long = synchronized(lock) { revisions[gid] ?: 0L }
+
+    /** The ticket a refresh captures before downloading; [holds] checks it after. */
+    fun ticket(gid: Long): Long = current(gid)
+
+    fun holds(gid: Long, ticket: Long): Boolean = current(gid) == ticket
 }

@@ -657,6 +657,16 @@ object FlroneProfiles {
      * [autoSelectorRecheck] all belong to the kernel-backed service engine.
      */
     suspend fun autoSelectorStatus(): Any? = withContext(Dispatchers.IO) {
+        // The service engine owns the box in FFI mode; the host shadow below
+        // cannot see it. Ask the kernel first and only fall back to the shadow
+        // when it answers idle (no running selector / no core).
+        val live = FlroneProfileActions.autoSelectorStatus()
+        if (live != null) {
+            val answer = JsonInput.parseObjectOrNull(live)
+            if (answer != null && answer.string("phase") != "idle") {
+                return@withContext live
+            }
+        }
         val json = AutoSelectorRuntime.statusJson(withMembers = true)
         val text = if (!FlroneKernel.ffiMode) {
             json

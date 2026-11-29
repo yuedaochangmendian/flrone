@@ -94,6 +94,13 @@ object FlroneProfileDuty {
             GroupRevisions.edit(payload.requireLong("id"))
             null
         },
+        // The newest-intent guard: a refresh captures a ticket before its
+        // download and asks again before applying. A user save between the two
+        // bumps the counter, so the late answer is discarded.
+        "revision.ticket" to { payload -> GroupRevisions.ticket(payload.requireLong("id")) },
+        "revision.holds" to { payload ->
+            GroupRevisions.holds(payload.requireLong("id"), payload.requireLong("ticket"))
+        },
         "subscription.schedule" to { _ ->
             SubscriptionScheduler.schedule()
             null

@@ -10,6 +10,8 @@ android {
     defaultConfig {
         minSdk = 21
         consumerProguardFiles("proguard-rules.pro")
+        // The APK ships these three ABIs only; skip the x86 CMake build.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildTypes {
