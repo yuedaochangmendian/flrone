@@ -311,6 +311,20 @@ void main() {
     );
     expect(scrubDiagnosticsLine('password=hunter2'), 'password=<redacted>');
     expect(scrubDiagnosticsLine('token: "abc"'), 'token: <redacted>');
+    // JSON-shaped keys and prefixed names are the shapes a crash record or a
+    // log line actually carries; both used to slip past the pattern.
+    expect(
+      scrubDiagnosticsLine('{"password":"hunter2"}'),
+      isNot(contains('hunter2')),
+    );
+    expect(
+      scrubDiagnosticsLine('webdavPassword=fake-pass'),
+      isNot(contains('fake-pass')),
+    );
+    expect(
+      scrubDiagnosticsLine('X-BDUSS: FAKE-BDUSS-1'),
+      isNot(contains('FAKE-BDUSS-1')),
+    );
     expect(
       scrubDiagnosticsLine('authorization: Bearer xyz'),
       'authorization: <redacted> xyz',

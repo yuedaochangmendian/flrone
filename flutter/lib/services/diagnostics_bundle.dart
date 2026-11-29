@@ -97,9 +97,14 @@ const Set<String> diagnosticsSettingsAllowList = {
 /// No lookbehind and no inline flags: Dart's RegExp rejects both; the case
 /// fold goes through the constructor.
 final RegExp _secretKey = RegExp(
-  r'\b'
-  r'((?:password|passwd|passphrase|pass|secret|token|psk|bduss|stoken|credential|api[_-]?key|auth)[\w-]*)'
-  r'\s*([:=]\s*)'
+  // Optional quotes around the key cover JSON-shaped crash/log lines
+  // ("password": "…"), and the word-character prefix covers names such as
+  // webdavPassword or inboundPassword. The bare `pass` alternative is
+  // boundary-anchored and separate: putting it in the prefixed group would
+  // read the allow-listed `vpnAllowBypass` as a secret.
+  r'\b"?'
+  r'((?:[\w-]*(?:passphrase|password|passwd|secret|token|psk|bduss|stoken|credential|api[_-]?key|auth)[\w-]*)|(?:inbound|webdav|remote|local|socks|http|proxy|api)pass[\w-]*|pass)'
+  r'"?\s*([:=]\s*)'
   r'("[^"]*"|\[[^\]]*\]|\{[^}]*\}|\S+)',
   caseSensitive: false,
 );
@@ -199,7 +204,22 @@ class DiagnosticsBundleBuilder {
     }
     // Final line scrub: the free-text sections were scrubbed at assembly; this
     // pass covers anything an unexpected value slipped past a fixed section.
-    return bundle.split('\n').map(scrubDiagnosticsLine).join('\n');
+    // The [settings] section is exempt: its keys come from the allow-list and
+    // a boolean such as inboundAuth would otherwise look like a credential to
+    // the auth/pass/token heuristic. The native save-time redactor still runs
+    // over the whole file as the last layer.
+    final lines = bundle.split('\n');
+    var inSettings = false;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i].trim();
+      if (line == '[settings]') {
+        inSettings = true;
+        continue;
+      }
+      if (line.startsWith('[') && line.endsWith(']')) inSettings = false;
+      if (!inSettings) lines[i] = scrubDiagnosticsLine(lines[i]);
+    }
+    return lines.join('\n');
   }
 
   Future<String> _assemble(DateTime at, String tail) async => [
