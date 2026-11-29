@@ -82,17 +82,17 @@ compile error. Treat each logical change as its own reviewable commit:
 
    An immutable SHA, never a moving branch — CI cache keys are built from it.
 
-## 3. ext.10 dependency alignment
+## 3. ext.11 dependency alignment
 
 The kernel fork tag lives in `buildScript/apply-core-patch.sh`:
 
 ```text
-SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.10}"
+SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.11}"
 SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261125171526-5979c7963e80}"
 ```
 
 These are the values currently applied by `apply-core-patch.sh` for the pinned
-`bdc8be00` core (ext.10 was the resolution of the 2026-11-26 spike below). If a
+`46e0691a` core (ext.11 is the 2026-11-29 rebase of ext.10 onto its sing-box base; ext.10 resolved the 2026-11-26 spike below). If a
 newer Throne pin needs a newer fork tag, bump all three places together or the
 build will silently use the wrong kernel:
 
@@ -156,7 +156,7 @@ If a bumped pin fails a gate after merge:
 **Resolved history.** The spike used ext.9 to test the new `bdc8be00` core and
 stopped at the first hard failures; the resolution was to bump the fork
 versions to the ext.10 / `…5979c7963e80` pair now pinned in
-`apply-core-patch.sh` (§3). `nb4a.properties` today pins `THRONE_CORE_REF=bdc8be00…`.
+`apply-core-patch.sh` (§3). `nb4a.properties` today pins `THRONE_CORE_REF=46e0691a…` (Throne 1.4.5).
 The findings below are kept for the next core bump — do not redo the ext.9
 experiment:
 

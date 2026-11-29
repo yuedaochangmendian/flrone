@@ -53,7 +53,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + 基于 FlClash dev �
 
 ## 构建与测试
 
-本机 SDK CI 钉版（CI 用 `.github/actions/android-build/action.yml` 的 `flutter-version: '3.50.0'`，`.github/actions/throne-core/action.yml` 的 Go 1.27.0）：
+本机 SDK CI 钉版（CI 用 `.github/actions/android-build/action.yml` 的 `flutter-version: '3.50.0'`，`.github/actions/throne-core/action.yml` 的 Go 1.27.4）：
 
 - Flutter：`E:\hu\toolchain\flutter-3.50.0`（Git Bash 用 `export PATH=/e/hu/toolchain/flutter-3.50.0/bin:$PATH`；`E:\hu\toolchain\flutter` 是共享目录，当前 3.47.8）
 - `JAVA_HOME=E:\hu\toolchain\jdk21`（JDK 21；Gradle wrapper 钉 8.14.7，已缓存在 `gradle-home/wrapper/dists`；AGP 8.13.2 不兼容 Gradle 9）
@@ -111,7 +111,7 @@ Flutter 测试规模（2026-11-29 实测）：136 个文件 / 1247 用例，`flu
 
 ## 环境（2026-11-26 迁至 `E:\hu\toolchain`，C 盘旧路径只留 junction）
 
-实体目录：`android-sdk`（含 platforms 24/34/35/36/37、NDK 27/28、cmake）、`android-home`（AVD、adbkey、`debug.keystore`）、`jdk21`、`flutter`（3.47.8）与 `flutter-3.50.0`（CI 钉版）、`go` / `go-1.27` / `gopath`（`gomobile` 在 `gopath\bin`）、`gradle-home`（wrapper dists 8.10.2/8.14.7/9.x）、`rustup` / `cargo`（stable + 1.99.0 × gnu/msvc）、`pub-cache`、`python\311`、`sqlite3\sqlite3.dll`、`caches\{go,npm,pip}`。旧 `C:\Users\ljlgg\.android` / `.gradle` / `.cargo` / `go` / `Pub\Cache` 等均为 junction；用户级环境变量已指向 `E:\hu\toolchain`。Git Bash 单文件入口 `source /e/hu/toolchain/env.sh`（设 JAVA_HOME/ANDROID_HOME/PATH/BACKUP_TEST_SQLITE 等）；PowerShell 入口 `. E:\hu\toolchain\env.ps1`（须保留 UTF-8 BOM，本机 `ExecutionPolicy=Restricted`，用 `powershell -ExecutionPolicy Bypass`）。`local-env.sh` 会把 Windows 风格 `JAVA_HOME` 等转成 MSYS 路径、`GRADLE_USER_HOME` 转正斜杠——新增路径变量时沿用 `_msys_path` / `_win_slash_path` 两个助手。
+实体目录：`android-sdk`（含 platforms 24/34/35/36/37、NDK 27/28、cmake）、`android-home`（AVD、adbkey、`debug.keystore`）、`jdk21`、`flutter`（3.47.8）与 `flutter-3.50.0`（CI 钉版）、`go` / `go-1.27` / `go-1.27.4` / `gopath`（`gomobile` 在 `gopath\bin`）、`gradle-home`（wrapper dists 8.10.2/8.14.7/9.x）、`rustup` / `cargo`（stable + 1.99.0 × gnu/msvc）、`pub-cache`、`python\311`、`sqlite3\sqlite3.dll`、`caches\{go,npm,pip}`。旧 `C:\Users\ljlgg\.android` / `.gradle` / `.cargo` / `go` / `Pub\Cache` 等均为 junction；用户级环境变量已指向 `E:\hu\toolchain`。Git Bash 单文件入口 `source /e/hu/toolchain/env.sh`（设 JAVA_HOME/ANDROID_HOME/PATH/BACKUP_TEST_SQLITE 等）；PowerShell 入口 `. E:\hu\toolchain\env.ps1`（须保留 UTF-8 BOM，本机 `ExecutionPolicy=Restricted`，用 `powershell -ExecutionPolicy Bypass`）。`local-env.sh` 会把 Windows 风格 `JAVA_HOME` 等转成 MSYS 路径、`GRADLE_USER_HOME` 转正斜杠——新增路径变量时沿用 `_msys_path` / `_win_slash_path` 两个助手。
 - 用户级变量用 PowerShell `[Environment]::SetEnvironmentVariable(名称, 值, "User")` 写入：`setx "VAR" "path"` 会把引号一起存进值里（2026-11-26 曾致 Gradle `InvalidPathException`），本机变量已改为无引号。
 
 ## 已知坑与教训（历史事故提炼）

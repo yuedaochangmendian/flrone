@@ -83,9 +83,10 @@ export FLUTTER_BIN LOCAL_BUILD_CACHE
 # toolchains mid-run). Prefer a 1.26+ install when one is present.
 if [ -z "${GO:-}" ]; then
     # CI builds the kernel with the version pinned in .github/actions/throne-core
-    # (1.27.0). Match it: 1.26 trips cgo's link-flag check on cronet-go's
-    # `-l:libcronet.a`, and build-cshared.sh runs with GOTOOLCHAIN=local.
-    for candidate in /e/hu/toolchain/go-1.27/bin/go /e/hu/toolchain/go-1.26/bin/go /e/hu/toolchain/go/bin/go; do
+    # (1.27.4, the toolchain Throne 1.4.5 builds with). Match it: older Go trips
+    # cgo's link-flag check on cronet-go's `-l:libcronet.a`, and build-cshared.sh
+    # runs with GOTOOLCHAIN=local.
+    for candidate in /e/hu/toolchain/go-1.27.4/bin/go /e/hu/toolchain/go-1.27/bin/go /e/hu/toolchain/go-1.26/bin/go /e/hu/toolchain/go/bin/go; do
         if [ -x "$candidate" ]; then
             GO="$candidate"
             break

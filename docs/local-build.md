@@ -18,7 +18,7 @@ and Gradle then runs the same tasks CI runs.
 | JDK | 21 (Temurin); the build compiles to JVM 17 | `/e/hu/toolchain/jdk21` |
 | Gradle | **8.14.7** — the version `gradle/wrapper/gradle-wrapper.properties` pins (AGP 8.13.2 needs ≥ 8.13; Gradle 9 is not supported). Use `./gradlew`, which downloads that exact distribution; do not substitute the older `gradle-8.14.5` alias | `./gradlew` (wrapper distribution) |
 | Android SDK | platform 37, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1 | `/e/hu/toolchain/android-sdk` |
-| Go | **1.27.0** — the version CI pins in `.github/actions/throne-core/action.yml`; `build-cshared.sh` runs `GOTOOLCHAIN=local` | `/e/hu/toolchain/go-1.27` (versioned); `/e/hu/toolchain/go` is the shared alias |
+| Go | **1.27.4** — the version CI pins in `.github/actions/throne-core/action.yml` and the toolchain Throne 1.4.5 builds with; `build-cshared.sh` runs `GOTOOLCHAIN=local` | `/e/hu/toolchain/go-1.27.4` (versioned); `/e/hu/toolchain/go` is the shared alias |
 | Flutter | `3.50.0` — the version CI pins in `.github/actions/android-build/action.yml` | `/e/hu/toolchain/flutter-3.50.0` (versioned); `/e/hu/toolchain/flutter` is the shared alias and may be older |
 | gomobile/gobind | only needed for the AAR path CI uses; the c-shared path does not use them | `~/go/bin` |
 
@@ -28,10 +28,10 @@ prints every resolved path; it warns when the Flutter in use is not the CI pin.
 Installing the two versioned SDKs (one-off):
 
 ```bash
-# Go 1.27.0 — https://dl.google.com/go/go1.27.0.windows-amd64.zip
+# Go 1.27.4 — https://go.dev/dl/go1.27.4.windows-amd64.zip
 # Flutter 3.50.0 — https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.0-stable.zip
 # both live under the shared toolchain (2026-11-26, real directories, no junctions):
-#   E:/hu/toolchain/go-1.27
+#   E:/hu/toolchain/go-1.27.4 (go-1.27 keeps the old 1.27.0 install)
 #   E:/hu/toolchain/flutter-3.50.0
 ```
 
@@ -186,7 +186,7 @@ ADR 0008 records 1,240 Flutter / 523 JVM at S8), a debug APK per ABI under
 | `FileNotFoundException … srslist.h` / `cannot write` on Windows | `File.renameTo` cannot replace an existing file on Windows | Production code falls back to a direct write (`RuleSetCatalog`, `RouteRepo`); keep that fallback |
 | 35 backup/import tests fail locally | Windows has no `libsqlite3.so` | `BACKUP_TEST_SQLITE='C:\Windows\System32\winsqlite3.dll' flutter test` |
 | Gradle: `Connection refused` for an uncached artifact | A stale `systemProp.*.proxyPort` in `$GRADLE_USER_HOME/gradle.properties` | That file sets `127.0.0.1:7890`; keep it pointing at the active proxy |
-| `go.mod requires go >= 1.26.0 (running go 1.25.5; GOTOOLCHAIN=local)` | `build-cshared.sh` pins the local toolchain for the cross build | Install Go 1.27.0 as `E:/hu/toolchain/go-1.27`; `local-env.sh` prefers it |
+| `go.mod requires go >= 1.26.0 (running go 1.25.5; GOTOOLCHAIN=local)` | `build-cshared.sh` pins the local toolchain for the cross build | Install Go 1.27.4 as `E:/hu/toolchain/go-1.27.4`; `local-env.sh` prefers it |
 | `invalid flag in #cgo LDFLAGS: -l:libcronet.a` | Go 1.26 rejects that link-flag form; CI builds with 1.27 | Use Go 1.27 (see above) |
 | `binary is out of date, re-install it` (gomobile) | gomobile built with another Go version | Only affects the gomobile AAR path; the c-shared path does not use gomobile |
 | `schemagen` fails after a core cache hit | Missing `script/build_android.sh` in the checkout | Re-run `--only=core`, which re-applies the overlay |

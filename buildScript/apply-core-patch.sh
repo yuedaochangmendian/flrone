@@ -78,9 +78,10 @@ rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
 # checkout without one gets the line appended. The fork tag is not in sum.golang.org
 # yet, so GONOSUMDB scopes the checksum bypass to it; upstream modules stay verified.
 # go.mod/go.sum are tidied here so the later go build and go test see a complete graph.
-# The Throne bdc8be00 dependency set removes sing-tun/dnsinfo, so this core pin
-# needs the rebased fork tag ext.10 (its own go.mod declares the new sing fork).
-SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.10}"
+# The Throne 46e0691a (1.4.5) dependency set moves wireguard-go to d7dafa30 and
+# sing-box to d1ea6bc3, so this pin needs fork tag ext.11 rebased on that base
+# (ext.10's base no longer links against the new tun.Device.Read signature).
+SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.11}"
 # The fork also replaces sagernet/sing with its own Throneproj fork (the pin's is
 # the unrelated shtorm-7 one). A replace in a dependency's go.mod is ignored, so it
 # has to be repeated here: the shtorm-7 fork predates the Notice logger, the mmap
