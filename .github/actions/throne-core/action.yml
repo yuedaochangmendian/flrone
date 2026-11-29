@@ -29,73 +29,20 @@ runs:
       run: |
         set -euo pipefail
         # A sentinel no real key can match. Emit it up front so even a later abort
-        # leaves both cache keys on a miss; real values override it at the end.
+        # leaves both cache keys on a miss; the script's real values override it.
         miss() { echo "hash-failed-$(date +%s%N)-$RANDOM-$RANDOM"; }
-        FALLBACK=$(miss)
         {
           # The checkout lives outside GITHUB_WORKSPACE so a restored tree is reusable
           # by the patch/test/build steps (and survives an AAR-cache-hit run).
           echo "THRONE_DIR=$(dirname "$GITHUB_WORKSPACE")/Throne"
-          echo "PROD_HASH=$FALLBACK"
-          echo "OVERLAY_HASH=$FALLBACK"
+          echo "PROD_HASH=$(miss)"
+          echo "OVERLAY_HASH=$(miss)"
         } >> "$GITHUB_ENV"
-
-        # Every file under core-patch is a build input: the Go overlay (now spanning
-        # core/mobile and the internal packages the Xray removal touches), the AAR build
-        # script, and remove-xray.py, which deletes what an overlay cannot.
-        PATCH_DIR="buildScript/core-patch"
-
-        if ! ACTION_HASH=$(sha256sum .github/actions/throne-core/action.yml | cut -d' ' -f1) || [ -z "$ACTION_HASH" ]; then
-          ACTION_HASH=$(miss)
-        fi
-        # The overlay script decides how the tree is assembled; a change there must invalidate
-        # the cached tree even when every overlay file is unchanged.
-        if ! APPLY_HASH=$(sha256sum buildScript/apply-core-patch.sh | cut -d' ' -f1) || [ -z "$APPLY_HASH" ]; then
-          APPLY_HASH=$(miss)
-        fi
-
-        # The c-shared build script and its package-main wrapper decide the binary.
-        if ! BUILD_HASH=$(sha256sum buildScript/build-cshared.sh buildScript/cgoentry/main.go | sha256sum | cut -d' ' -f1) || [ -z "$BUILD_HASH" ]; then
-          BUILD_HASH=$(miss)
-        fi
-        # The overlay also replaces this upstream build script; its TAGS= line
-        # drives the generated schema, so it belongs in both cache keys.
-        if ! CORE_SCRIPT_HASH=$(sha256sum buildScript/core-patch/script/build_android.sh | cut -d' ' -f1) || [ -z "$CORE_SCRIPT_HASH" ]; then
-          CORE_SCRIPT_HASH=$(miss)
-        fi
-
-        # Production hash: only what changes the binary/schema. *_test.go are never
-        # compiled into the library, so they are excluded explicitly. The generators
-        # tools/bindgen/bindgen.py and tools/gen_settings_schema.py are left out on
-        # purpose: this action never runs them -- their outputs are already checked
-        # into PATCH_DIR, so editing a generator alone cannot change the AAR (CI's
-        # generated-file checks catch generator/output drift separately).
-        if ! PROD_HASH=$( {
-          echo "action:$ACTION_HASH"
-          echo "apply:$APPLY_HASH"
-          echo "build:$BUILD_HASH"
-          echo "core-script:$CORE_SCRIPT_HASH"
-          find "$PATCH_DIR" -type f ! -name '*_test.go' -print0 | sort -z | xargs -0 sha256sum
-        } | sha256sum | cut -d' ' -f1) || [ -z "$PROD_HASH" ]; then
-          PROD_HASH=$(miss)
-        fi
-
-        # Full-overlay hash: the same inputs plus the Go tests, so a test-only edit
-        # invalidates the tree cache and re-runs them.
-        if ! OVERLAY_HASH=$( {
-          echo "action:$ACTION_HASH"
-          echo "apply:$APPLY_HASH"
-          echo "core-script:$CORE_SCRIPT_HASH"
-          find "$PATCH_DIR" -type f -print0 | sort -z | xargs -0 sha256sum
-        } | sha256sum | cut -d' ' -f1) || [ -z "$OVERLAY_HASH" ]; then
-          OVERLAY_HASH=$(miss)
-        fi
-
-        # Last GITHUB_ENV write wins: replace the up-front miss sentinels.
-        {
-          echo "PROD_HASH=$PROD_HASH"
-          echo "OVERLAY_HASH=$OVERLAY_HASH"
-        } >> "$GITHUB_ENV"
+        # The hashes come from buildScript/ci/throne-inputs-hash.sh: one implementation
+        # names these caches AND the build-inputs artifact that lets stable-release's
+        # release job skip this build entirely (buildScript/ci/build-inputs-key.sh), so
+        # the two cannot disagree. Last write wins in $GITHUB_ENV.
+        bash buildScript/ci/throne-inputs-hash.sh >> "$GITHUB_ENV"
     - name: Patched Throne tree cache
       id: tree-cache
       # A restore failure must take the clone+patch path, not fail the job.

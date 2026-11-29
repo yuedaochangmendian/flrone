@@ -3,6 +3,24 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The Go kernel is a plain c-shared library (buildScript/build-cshared.sh) and
+// the per-ABI libthrone.so files are build outputs, not sources: they are copied
+// into the build directory and nothing writes into this source tree any more.
+// A source-tree copy was an undeclared input (an incremental build could not
+// tell a stale .so from a fresh one), it dirtied `git status`-adjacent paths on
+// every build, and it made the three 60-75 MB files impossible to cache.
+val throneJniLibsDir = layout.buildDirectory.dir("generated/throneJniLibs")
+
+// CachedCopyTask (buildSrc Helpers.kt) is Copy with the build cache enabled: the
+// inputs are three content-addressed .so files, so a replay is always valid.
+val copyNativeLibs by tasks.register<CachedCopyTask>("copyNativeLibs") {
+    description = "Stages deployment/android-cshared/<abi>/libthrone.so for packaging and the CMake link."
+    from(rootProject.file("deployment/android-cshared")) {
+        include("*/libthrone.so")
+    }
+    into(throneJniLibsDir)
+}
+
 android {
     namespace = "io.flrone.core"
     compileSdk = 35
@@ -12,6 +30,15 @@ android {
         consumerProguardFiles("proguard-rules.pro")
         // The APK ships these three ABIs only; skip the x86 CMake build.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // CMake probes this .so for the throne_* ABI and links it. The path is the
+        // copyNativeLibs output; CMakeLists.txt still falls back to ../jniLibs for
+        // a direct `cmake` invocation. (AGP 8.13 exposes CMake arguments only as
+        // per-dimension flags -- com.android.build.api.dsl.CmakeFlags.)
+        externalNativeBuild {
+            cmake {
+                arguments("-DLIB_GOJNI_DIR=${throneJniLibsDir.get().asFile.invariantSeparatorsPath}")
+            }
+        }
     }
 
     buildTypes {
@@ -26,7 +53,9 @@ android {
 
     sourceSets {
         getByName("main") {
-            jniLibs.srcDirs("src/main/jniLibs")
+            // The staged copy, not src/main/jniLibs: the preBuild dependency below
+            // guarantees the directory exists before AGP reads it.
+            jniLibs.srcDirs(throneJniLibsDir)
         }
     }
 
@@ -53,14 +82,12 @@ dependencies {
     implementation("androidx.annotation:annotation-jvm:1.9.1")
 }
 
-// The Go kernel is a plain c-shared library (buildScript/build-cshared.sh);
-// CI writes one libthrone.so per ABI here and CMake links it.
-val copyNativeLibs by tasks.register<Copy>("copyNativeLibs") {
-    from(rootProject.file("deployment/android-cshared")) {
-        include("*/libthrone.so")
-    }
-    into("src/main/jniLibs")
-}
+// AGP's CMake configure step decides whether the shim links the kernel by
+// probing LIB_GOJNI_DIR/<abi>/libthrone.so. That probe runs at configure/build
+// time, before preBuild, so the staging must be ordered explicitly; otherwise a
+// clean build would silently produce a libcore.so without the kernel bridge.
+tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("externalNativeBuild") }
+    .configureEach { dependsOn(copyNativeLibs) }
 
 afterEvaluate {
     tasks.named("preBuild") {

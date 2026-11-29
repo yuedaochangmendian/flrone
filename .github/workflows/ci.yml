@@ -10,6 +10,12 @@ on:
   pull_request:
     branches:
       - main
+  # Nightly full validation, 03:17 UTC. Deliberately not on push: a merge publishes
+  # nothing (prereleases are built locally) and the PR run already validated the
+  # difference. The nightly exists because an upstream dependency, a runner image or
+  # a CDN can break an unchanged tree, which a PR-only trigger cannot see.
+  schedule:
+    - cron: '17 3 * * *'
   workflow_call:
     inputs:
       # No commit input: a called run validates the caller's commit. Accepting an
@@ -20,6 +26,13 @@ on:
         required: false
         type: boolean
         default: false
+    outputs:
+      inputs-artifact:
+        description: >-
+          The build-inputs-<key> artifact the build job published (empty when the build was
+          change-filtered out); stable-release.yml's release job downloads it instead of
+          rebuilding the Flutter AAR and ThroneCore c-shared.
+        value: ${{ jobs.build.outputs.inputs-artifact }}
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -31,10 +44,11 @@ jobs:
     name: Detect changed areas
     runs-on: ubuntu-latest
     outputs:
-      # A called run (a stable release) validates the whole tree, never a diff.
-      # github.event_name stays the caller's event in a reusable workflow, so the
-      # caller states this explicitly instead of the callee sniffing the event.
-      code: ${{ inputs.full && 'true' || steps.filter.outputs.code }}
+      # A called run (a stable release) and the nightly validate the whole tree, never
+      # a diff. github.event_name stays the caller's event in a reusable workflow, so
+      # the caller states `full` explicitly; a scheduled run is recognised here because
+      # it has neither a PR diff nor a `full` input.
+      code: ${{ (inputs.full || github.event_name == 'schedule') && 'true' || steps.filter.outputs.code }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -43,8 +57,8 @@ jobs:
           fetch-depth: 0
       - name: Detect code changes
         id: filter
-        if: ${{ !inputs.full }}
-        uses: dorny/paths-filter@v3
+        if: ${{ !inputs.full && github.event_name != 'schedule' }}
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             code:
@@ -70,6 +84,11 @@ jobs:
   build:
     name: Unit tests and debug build
     needs: changes
+    # Exposed to the caller (stable-release.yml), whose release job reuses the Flutter
+    # AAR and ThroneCore c-shared this job built instead of rebuilding them for the
+    # same commit.
+    outputs:
+      inputs-artifact: ${{ steps.build.outputs.inputs-artifact }}
     # No `if:` on the filter's *result*: an `if: needs.changes.result == 'success'`
     # would turn a transient path-filter failure (a GitHub API blip, a rate limit)
     # into skipped jobs — and GitHub counts a skipped job as a satisfied required
@@ -80,10 +99,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Build
+        id: build
         if: ${{ needs.changes.outputs.code == 'true' }}
         uses: ./.github/actions/android-build
         with:
           tasks: app:testOssDebugUnitTest app:assembleOssDebug
+          # Only a full (release-gate) run has a downstream consumer, so only it pays
+          # the ~220 MB upload. A PR or nightly run would upload an artifact nobody
+          # downloads.
+          publish-inputs: ${{ inputs.full && 'true' || 'false' }}
       # expected.json is frozen (the Kotlin oracle was deleted with ConfigGenerator). The Go
       # harness in the throne-core action does the byte comparison; this independent pass
       # validates the fixture documents and the envelope/SHA without Gradle.
@@ -177,12 +201,21 @@ jobs:
             set -- $kv
             grep -Eq "^[[:space:]]*$2=[0-9a-f]{7,40}" "$1"
           done
+      # The same key ci.yml's build job publishes under. The two jobs start together,
+      # so this normally misses and the flavor build falls back to its own build/restore;
+      # what it saves is a rerun of this job alone, and it costs one artifact lookup.
+      - name: Build-inputs artifact name
+        id: inputs-key
+        if: ${{ needs.changes.outputs.code == 'true' }}
+        shell: bash
+        run: echo "name=build-inputs-$(bash buildScript/ci/build-inputs-key.sh)" >> "$GITHUB_OUTPUT"
       - name: Build F-Droid flavor
         if: ${{ needs.changes.outputs.code == 'true' }}
         uses: ./.github/actions/android-build
         with:
           tasks: app:assembleFdroidRelease
           sign: 'false'
+          inputs-artifact: ${{ steps.inputs-key.outputs.name }}
 
   flutter-tests:
     name: Flutter module tests
@@ -251,7 +284,7 @@ jobs:
         run: python3 tools/diagnostics/i18n_coverage.py --ratchet
       - name: Set up Flutter
         if: ${{ needs.changes.outputs.code == 'true' }}
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           # Same pin as android-build/action.yml; two different SDKs made
           # --fatal-infos disagree between the build and test runners.

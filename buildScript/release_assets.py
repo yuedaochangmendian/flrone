@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
@@ -116,8 +117,8 @@ def main():
         fail(f"expected APKs for {ABIS}, output-metadata.json lists {sorted(by_abi)}")
 
     dist.mkdir(parents=True, exist_ok=True)
-    manifest = None
-    assets = {}
+
+    apks = {}
     for abi in ABIS:
         element = by_abi[abi]
         apk = apk_dir / element["outputFile"]
@@ -125,9 +126,25 @@ def main():
             fail(f"{apk.name} is unsigned")
         if not apk.exists():
             fail(f"{apk} is missing")
+        apks[abi] = (element, apk)
 
-        info = badging(aapt2, apk)
-        signer = signer_sha256(apksigner, apk)
+    # apksigner and aapt2 dominate the runtime: each call spawns a JVM or a
+    # native tool, and the three APKs are ~40 MB each. The APKs are independent,
+    # so inspect them concurrently (each worker runs both tools plus the SHA-256
+    # of its APK, which is also needed below); the validation stays sequential
+    # because it compares the APKs with each other.
+    def inspect(apk):
+        return badging(aapt2, apk), signer_sha256(apksigner, apk), sha256(apk), apk.stat().st_size
+
+    with ThreadPoolExecutor(max_workers=len(apks)) as pool:
+        pending = {abi: pool.submit(inspect, apk) for abi, (_, apk) in apks.items()}
+        inspected = {abi: future.result() for abi, future in pending.items()}
+
+    manifest = None
+    assets = {}
+    for abi in ABIS:
+        element, apk = apks[abi]
+        info, signer, digest, size = inspected[abi]
         if info["versionCode"] != element["versionCode"] or info["versionName"] != element["versionName"]:
             fail(f"{apk.name}: version {info['versionName']} ({info['versionCode']}) differs from output-metadata.json")
         if info["packageName"] != metadata["applicationId"]:
@@ -150,7 +167,7 @@ def main():
             fail(f"{apk.name} differs from the other APKs: {common} != {manifest}")
 
         shutil.copy2(apk, dist / apk.name)
-        assets[abi] = {"name": apk.name, "size": apk.stat().st_size, "sha256": sha256(apk)}
+        assets[abi] = {"name": apk.name, "size": size, "sha256": digest}
 
     (dist / "SHA256SUMS").write_text("".join(f"{a['sha256']}  {a['name']}\n" for a in assets.values()), newline="\n")
     # throne-update.json is the in-app updater manifest; only the stable channel publishes the Releases the

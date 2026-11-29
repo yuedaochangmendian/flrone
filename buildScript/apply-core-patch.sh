@@ -88,10 +88,23 @@ SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.10}"
 # Keep this version equal to the replace line in sing-box-ext's own go.mod.
 SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261125171526-5979c7963e80}"
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
+CORE_GO_SUM="$THONE_DIR/core/go.sum"
 test -f "$CORE_GO_MOD" || {
     echo "error: $THONE_DIR/core/go.mod is missing" >&2
     exit 2
 }
+# A re-apply over an already-patched checkout (the cached local tree, or a
+# second invocation in one CI step) normally changes nothing: both replace lines
+# already name the pinned forks. `go mod tidy` there only re-resolves a graph
+# that go.sum already completes, at the cost of a module-proxy round trip, so it
+# is skipped -- but only when both lines match exactly AND go.sum exists. Any
+# doubt (a fresh Throne checkout, a dropped go.sum, a changed pin) runs it, and
+# FORCE_GO_MOD_TIDY=1 always runs it.
+REPLACES_UP_TO_DATE=false
+if grep -qxF "replace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}" "$CORE_GO_MOD" &&
+   grep -qxF "replace github.com/sagernet/sing => github.com/throneproj/sing ${SING_FORK_VERSION}" "$CORE_GO_MOD"; then
+    REPLACES_UP_TO_DATE=true
+fi
 if grep -q '^replace github.com/sagernet/sing-box =>' "$CORE_GO_MOD"; then
     sed -i "s#^replace github.com/sagernet/sing-box =>.*#replace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}#" "$CORE_GO_MOD"
 else
@@ -102,21 +115,25 @@ if grep -q '^replace github.com/sagernet/sing =>' "$CORE_GO_MOD"; then
 else
     printf '\nreplace github.com/sagernet/sing => github.com/throneproj/sing %s\n' "$SING_FORK_VERSION" >>"$CORE_GO_MOD"
 fi
-(
-    cd "$THONE_DIR/core"
-    # Keep sumdb verification for upstream modules; only the self-owned fork tag is
-    # not in sum.golang.org. The proxy can be briefly unavailable after a new tag.
-    for attempt in 1 2 3; do
-        if GONOSUMDB='github.com/yuedaochangmendian/*' GOFLAGS=-mod=mod go mod tidy; then
-            break
-        fi
-        if [ "$attempt" = "3" ]; then
-            echo "error: go mod tidy failed three times" >&2
-            exit 1
-        fi
-        sleep 5
-    done
-)
+if [ "$REPLACES_UP_TO_DATE" = true ] && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_MOD_TIDY:-0}" != 1 ]; then
+    echo "go.mod already carries both replace lines and go.sum exists: skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
+else
+    (
+        cd "$THONE_DIR/core"
+        # Keep sumdb verification for upstream modules; only the self-owned fork tag is
+        # not in sum.golang.org. The proxy can be briefly unavailable after a new tag.
+        for attempt in 1 2 3; do
+            if GONOSUMDB='github.com/yuedaochangmendian/*' GOFLAGS=-mod=mod go mod tidy; then
+                break
+            fi
+            if [ "$attempt" = "3" ]; then
+                echo "error: go mod tidy failed three times" >&2
+                exit 1
+            fi
+            sleep 5
+        done
+    )
+fi
 echo "patched $THONE_DIR/core/go.mod: sing-box => yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION};"
 echo "        sing => throneproj/sing ${SING_FORK_VERSION} (the replace the fork declares for itself)"
 

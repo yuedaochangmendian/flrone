@@ -54,9 +54,21 @@ rebuild anyway.
 `CORE_JOBS=3 bash tools/local-build/local-inputs.sh --only=core` builds the
 three ABIs in parallel (default 1 for memory-constrained runners).
 
-Gradle uses the configuration cache for unsigned builds (debug/tests/signing=
-false CI jobs); signed release invocations pass `--no-configuration-cache`
-because the signing setup writes the keystore during configuration.
+Every Gradle invocation uses the configuration cache, signed releases included.
+The release keystore is written by the `writeReleaseKeystore` task
+(`buildSrc/src/main/kotlin/Helpers.kt`), not as a configuration side effect, and
+the release packaging/validation tasks depend on it, so a cached configuration
+cannot skip it after `rm -rf app/build/signing`. `--no-configuration-cache` is no
+longer needed anywhere (the signed path in `tools/local-build/local-release.sh`
+and `.github/actions/android-build` dropped it).
+
+The Go kernel is staged, not copied into the source tree: `:core:copyNativeLibs`
+(the cacheable `CachedCopyTask` in buildSrc) writes
+`core/build/generated/throneJniLibs/<abi>/libthrone.so`, `core`'s `jniLibs`
+source dir and CMake's `LIB_GOJNI_DIR` argument both point there, and the
+`configureCMake*` / `externalNativeBuild*` tasks depend on the copy. Delete that
+directory and rebuild to re-stage; nothing under `core/src/main/jniLibs` is read
+any more.
 
 ## Publish a prerelease
 
@@ -102,6 +114,7 @@ over an existing release. `dist/` is gitignored and rewritten on every run.
 |---|---|---|
 | `flutter` | `flutter/build/host/outputs/repo/io/flrone/ui/flutter_release/1.0` | `android-build` → “Flutter AAR” |
 | `core` | `deployment/android-cshared/<abi>/libthrone.so` (arm64-v8a, armeabi-v7a, x86_64) | `throne-core` → c-shared build |
+| `core` (staging) | `core/build/generated/throneJniLibs/<abi>/libthrone.so` (`:core:copyNativeLibs`, cacheable) | Gradle-side staging of the row above |
 | `schema` | `app/src/main/assets/schema/sing-box.json` | `throne-core` → “Generate sing-box schema” |
 | `routeprofiles` | `app/src/main/assets/routeprofiles/srslist.h` + `profile/` | `routeprofiles` action |
 | `dashboard` | `app/src/main/assets/sb-dashboard/` | `sing-box-dashboard` action |
@@ -115,6 +128,32 @@ by default); delete that directory to rebuild from scratch.
 
 `core` must run before `schema` (the schema generator runs inside the patched
 checkout). The script enforces the order.
+
+## What CI runs
+
+`ci.yml` runs on pull requests, on `workflow_call` (the stable-release gate) and
+nightly at 03:17 UTC; never on push, because a merge publishes nothing and the PR
+run already validated the difference. The nightly revalidates the unchanged tree:
+an upstream dependency, a runner image or a CDN can break it without a diff.
+
+The Flutter AAR and the ThroneCore c-shared are built **once per run** and reused
+across jobs. A `build-inputs-<key>` artifact is keyed by `THRONE_CORE_REF` +
+`PROD_HASH` + the pinned Flutter SDK + the Flutter module hash; the name and the
+manifest inside come from `buildScript/ci/build-inputs-key.sh`, the consumer
+recomputes the key from its own checkout and rejects an artifact whose manifest
+disagrees — reuse degrades to a rebuild, never to a wrong input. Publishing happens
+only on the release gate (`workflow_call` with `full: true`); PR and nightly runs do
+not pay the upload. On that path `stable-release.yml`'s release job downloads the
+gate's artifact instead of rebuilding the AAR and the kernel. The F-Droid job asks
+for the same artifact but starts in parallel with the build job, so it normally
+misses and falls back to its own build/restore; the attempt pays off on a rerun of
+that job alone.
+
+`buildScript/apply-core-patch.sh` skips `go mod tidy` when both `replace` lines
+already name the pinned forks and `core/go.sum` exists (the normal case for a
+re-apply over the cached tree); `FORCE_GO_MOD_TIDY=1` forces it.
+`buildScript/release_assets.py` runs `apksigner`/`aapt2`/SHA-256 for the three APKs
+concurrently and keeps the cross-APK validation sequential.
 
 ## Verification
 
