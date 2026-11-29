@@ -112,6 +112,26 @@ object FlroneProfileDuty {
         "nodeLink" to { payload ->
             FlroneProfiles.nodeLink(payload.string("group"), payload.string("tag"), payload["json"] == true)
         },
+        // The merge reads profiles.json inside the kernel (profile_merge_actions.go)
+        // and answers the merged document; Dart creates the merged profile row
+        // through its own document service, so this stays a read on the boundary.
+        "profileMerge" to { payload ->
+            when (val merged = FlroneProfileActions.mergeProfiles(
+                payload.longList("ids"),
+                payload.string("name"),
+            )) {
+                is FlroneProfileActions.MergeOutcome.Supported -> mapOf(
+                    "supported" to true,
+                    "json" to merged.merge.json,
+                    "warnings" to merged.merge.warnings,
+                    "outbounds" to merged.merge.outbounds,
+                    "rules" to merged.merge.rules,
+                )
+                is FlroneProfileActions.MergeOutcome.Refused -> error(merged.reason)
+                is FlroneProfileActions.MergeOutcome.Unavailable ->
+                    error("The profile codec is unavailable: ${merged.message}")
+            }
+        },
         "nodeConfig" to { payload ->
             FlroneProfiles.nodeConfig(
                 payload.requireLong("id"),
@@ -191,6 +211,10 @@ private fun Map<String, Any?>.requireLong(key: String): Long =
 
 private fun Map<String, Any?>.string(key: String): String =
     this[key] as? String ?: ""
+
+/** A JSON number array as Longs; a missing or non-array key is empty. */
+private fun Map<String, Any?>.longList(key: String): List<Long> =
+    (this[key] as? List<*>)?.map { (it as? Number)?.toLong() ?: 0L } ?: emptyList()
 
 /**
  * The old arms read `value` with a fallback to the whole argument map, because

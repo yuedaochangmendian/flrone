@@ -230,6 +230,61 @@ extension ConfigurationsApi on BoxController {
   Future<dynamic> nodeDelete(dynamic id) =>
       _nodeWrite('nodeDelete', {'id': id});
 
+  /// Merges the picked profile cards into one new profile. The kernel combines
+  /// the cards' stored sing-box documents (the `profileMerge` action reads
+  /// profiles.json itself) and answers the merged document with a warning list
+  /// (renamed tags, sections kept from one profile and dropped from another);
+  /// Dart then creates the merged row through the document owner
+  /// (`relayDocument`), so profiles.json stays Dart-owned (ADR 0005/0006).
+  ///
+  /// The action bus is asked first and the host duty answers over the same Go
+  /// action while the bus is not attached — the nodeLink pattern, without a
+  /// Kotlin fallback implementation because the merge has no second codec.
+  Future<Json> profileMerge(List<int> groupIds, {String name = ''}) async {
+    final ids = await profileDocuments.mergeRowIdsForGroups(groupIds);
+    final merged = await _invokeProfileMerge(ids, name);
+    if (merged['supported'] != true) {
+      throw StateError(
+        '${merged['reason'] ?? 'the profiles cannot be merged'}',
+      );
+    }
+    final created = json(
+      await relayDocument('profileMergeCreate', <String, dynamic>{
+        'name': name,
+        'json': merged['json'],
+      }),
+    );
+    return <String, dynamic>{
+      ...created,
+      'warnings': merged['warnings'] ?? const <String>[],
+      'outbounds': merged['outbounds'] ?? 0,
+      'rules': merged['rules'] ?? 0,
+    };
+  }
+
+  /// The merge action over the two transports: the attached Dart bus first,
+  /// the host's `profiles.platform` duty second. Both run the same Go action;
+  /// only the transport differs, so the reply shape is shared.
+  Future<Json> _invokeProfileMerge(List<int> ids, String name) async {
+    final attached = kernel.attached;
+    if (attached != null) {
+      try {
+        return json(
+          await attached.invoke<Object?>(
+            ActionMethod.profileMerge,
+            data: <String, dynamic>{'ids': ids, 'name': name},
+          ),
+        );
+      } catch (_) {
+        // The host duty below answers the same action when the Dart bus is
+        // not attached (or this instance just detached).
+      }
+    }
+    return json(
+      await configurationPlatform('profileMerge', {'ids': ids, 'name': name}),
+    );
+  }
+
   /// The node's canonical stored document. [stripUnsupported] asks the host for
   /// the lossy view (unknown fields removed) that a confirmed strip-save writes;
   /// the default view stays strict.

@@ -89,6 +89,15 @@ enum ActionMethod {
   // ProxyEntity.parseOutbound no longer converts stored Xray rows.
   profileMigrate,
 
+  // The profile merge (profile_merge_actions.go): the selected profiles'
+  // stored sing-box documents combined into one whole-config document. The
+  // kernel reads profiles.json itself and never writes a row — the caller
+  // creates the merged profile through the Dart document service, so the
+  // document stays Dart-owned (ADR 0005/0006). A refusal answers
+  // {supported:false, reason}; a merge answers {json, warnings, outbounds,
+  // rules} with the canonical bytes, so tests can byte-pin it.
+  profileMerge,
+
   // The proxies screen's in-place selector switch (groups_actions.go): the
   // running core's outbound manager flips the selector, no HTTP and no Clash
   // API. The reply is a typed status (`switched` / `not-found` /

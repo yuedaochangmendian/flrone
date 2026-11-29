@@ -4,6 +4,15 @@ import 'package:flutter/widgets.dart';
 import 'ui/l10n.dart';
 
 const _zh = <String, String>{
+  'Merge profiles': '合并配置',
+  'Merge profiles…': '合并配置…',
+  'Merge': '合并',
+  'Profiles merged': '配置已合并',
+  'Profiles merged with warnings': '配置已合并（有提示）',
+  'Pick at least two profiles. Their nodes are combined into one new profile; the sources stay untouched.':
+      '至少选择两个配置。它们的节点会合并到一个新配置中，原配置保持不变。',
+  'The merged profile is a new configuration carrying the combined document.':
+      '合并后的配置是一个新配置，包含合并后的完整文档。',
   'Connectivity test': '连通性测试',
   'Log capture': '日志捕获',
   'Record kernel and app logs; off hides the Logs entry': '记录内核与应用日志；关闭后隐藏日志入口',
