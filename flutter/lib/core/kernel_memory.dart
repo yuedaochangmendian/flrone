@@ -118,7 +118,10 @@ class KernelMemorySplit {
 /// counterpart to [KernelMemoryStats]. Unlike the panel's read it reports the
 /// MemStats fields the background hook records (including `heapReleased`, kept
 /// separate from `heapIdle` here) and whether a kernel instance is running —
-/// the same fact the Go side's `idleOnly` gate decides from.
+/// the same fact the Go side's `idleOnly` gate decides from. [instanceIdle] and
+/// [activeConnections] are the rest of that gate's inputs (memory_runtime_actions.go):
+/// a started box is idle when it is not moving traffic, and [activeConnections]
+/// is the live instance's connection count.
 class KernelRuntimeMetrics {
   const KernelRuntimeMetrics({
     required this.heapAlloc,
@@ -129,6 +132,8 @@ class KernelRuntimeMetrics {
     required this.numGC,
     required this.goroutines,
     required this.instanceStarted,
+    this.instanceIdle = false,
+    this.activeConnections = 0,
   });
 
   final int heapAlloc;
@@ -141,6 +146,13 @@ class KernelRuntimeMetrics {
   final int numGC;
   final int goroutines;
   final bool instanceStarted;
+
+  /// True when the started instance is not moving traffic (or none is started);
+  /// the rest of the `idleOnly` gate's inputs after [instanceStarted].
+  final bool instanceIdle;
+
+  /// The live instance's connection count; 0 with no instance.
+  final int activeConnections;
 
   static int _num(Object? value) => value is num ? value.toInt() : 0;
 
@@ -155,6 +167,8 @@ class KernelRuntimeMetrics {
       numGC: _num(map['numGC']),
       goroutines: _num(map['goroutines']),
       instanceStarted: map['instanceStarted'] == true,
+      instanceIdle: map['instanceIdle'] == true,
+      activeConnections: _num(map['activeConnections']),
     );
   }
 }
