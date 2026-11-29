@@ -444,22 +444,20 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     if (background == _backgroundTrimSent) return;
     _backgroundTrimSent = background;
     if (!background) return;
-    unawaited(
-      () async {
-        try {
-          final gc = await widget.controller.forceGcIdle();
-          final metrics = await widget.controller.memoryMetrics();
-          if (kDebugMode) {
-            debugPrint(
-              'background memory trim: collected=${gc.collected} '
-              'idle=${gc.idle} goroutines=${metrics.goroutines}',
-            );
-          }
-        } catch (error) {
-          debugPrint('background memory trim failed: $error');
+    unawaited(() async {
+      try {
+        final gc = await widget.controller.forceGcIdle();
+        final metrics = await widget.controller.memoryMetrics();
+        if (kDebugMode) {
+          debugPrint(
+            'background memory trim: collected=${gc.collected} '
+            'idle=${gc.idle} goroutines=${metrics.goroutines}',
+          );
         }
-      }(),
-    );
+      } catch (error) {
+        debugPrint('background memory trim failed: $error');
+      }
+    }());
   }
 
   /// Prism's theme is the only one: every page, component and control in this
