@@ -212,3 +212,34 @@ JNI_OnLoad(JavaVM *vm, void *) {
     return JNI_VERSION_1_6;
 }
 #endif
+
+// --- native heap purge (the platform_request "purge_memory" duty) -----------
+//
+// The Go runtime owns its own heap, but the process's C allocator (bionic)
+// holds the ART/native side of the split. After the kernel's idle GC ran, the
+// forceGc action asks for this hint so freed pages actually go back to the OS.
+//
+// The export lives OUTSIDE the LIBCORE block on purpose: the no-ABI shim build
+// still has to answer the JNI symbol, and on a non-Android toolchain (unit
+// tests, JVM) the Kotlin side treats an absent library as "nothing purged"
+// instead of failing. Under bionic the hint is mallopt(M_PURGE); M_PURGE_ALL
+// is used only where the toolchain's headers declare it.
+
+#include <jni.h>
+#if defined(__ANDROID__)
+#include <malloc.h>
+#endif
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_io_flrone_core_CoreHost_nativePurgeMemory(JNIEnv *, jobject) {
+#if defined(__ANDROID__) && defined(M_PURGE)
+    bool purged = mallopt(M_PURGE, 0) != 0;
+#ifdef M_PURGE_ALL
+    purged = purged && mallopt(M_PURGE_ALL, 0) != 0;
+#endif
+    return purged ? JNI_TRUE : JNI_FALSE;
+#else
+    return JNI_FALSE;
+#endif
+}

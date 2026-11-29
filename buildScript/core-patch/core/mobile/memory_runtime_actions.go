@@ -1,0 +1,105 @@
+// The lifecycle-side memory actions on the Bettbox-style JSON bus.
+//
+// memory_actions.go already serves the display panel (runtimeMemory/forceGC);
+// this file adds the pair the *lifecycle* trim needs, with a different wire
+// shape and contract:
+//
+//	memoryMetrics {}                    -> {"heapAlloc":N,"heapInuse":N,
+//	                                       "heapIdle":N,"heapReleased":N,
+//	                                       "sys":N,"numGC":N,"goroutines":N,
+//	                                       "instanceStarted":true|false}
+//	forceGc      {"idleOnly":true|false} -> {"collected":true|false,"idle":true|false}
+//
+// Unlike forceGC (whose `full` flag is mandatory), forceGc's idleOnly is
+// optional and defaults to false. The asymmetry is deliberate: a missing flag
+// here degrades to the *light* runtime.GC, not the expensive FreeOSMemory, so
+// the "default-full API trap" the sibling guards against cannot happen.
+//
+// After a collection that actually ran, the handler asks the platform to purge
+// the C allocator's freed pages (platform_request "purge_memory" ->
+// mallopt(M_PURGE) on Android). Best effort: a missing platform (desktop, the
+// test hub, a no-ABI shim build) answers "" and must never fail the action.
+package mobile
+
+import (
+	"encoding/json"
+	"fmt"
+	"runtime"
+)
+
+const (
+	memoryMetricsMethod Method = "memoryMetrics"
+	forceGcMethod       Method = "forceGc"
+)
+
+func init() {
+	register(memoryMetricsMethod, handleMemoryMetrics)
+	register(forceGcMethod, handleForceGc)
+}
+
+// instanceStarted reports whether the kernel currently runs a box. It reuses
+// currentInstance so "started" means exactly what every other action means by
+// it: a registered instance whose box is still running.
+func instanceStarted() bool {
+	inst, err := currentInstance()
+	return err == nil && inst != nil
+}
+
+// handleMemoryMetrics reports the raw MemStats fields the lifecycle trim
+// records, plus whether an instance is running — the fact forceGc's idleOnly
+// gate is decided from. Works with no running instance and no platform.
+func handleMemoryMetrics(_ json.RawMessage) (any, error) {
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+	return map[string]any{
+		"heapAlloc":       stats.HeapAlloc,
+		"heapInuse":       stats.HeapInuse,
+		"heapIdle":        stats.HeapIdle,
+		"heapReleased":    stats.HeapReleased,
+		"sys":             stats.Sys,
+		"numGC":           uint64(stats.NumGC),
+		"goroutines":      runtime.NumGoroutine(),
+		"instanceStarted": instanceStarted(),
+	}, nil
+}
+
+// handleForceGc runs one light collection. With idleOnly the collection (and
+// the purge that follows it) is refused while an instance is running: the box
+// allocates continuously, so a mid-run GC would only add a stop-the-world
+// pause without returning anything. The reply says which of the two happened.
+func handleForceGc(raw json.RawMessage) (any, error) {
+	idleOnly := false
+	if len(raw) != 0 && string(raw) != "null" {
+		var request struct {
+			IdleOnly *bool `json:"idleOnly"`
+		}
+		if err := json.Unmarshal(raw, &request); err != nil {
+			return nil, fmt.Errorf("forceGc: parse payload: %w", err)
+		}
+		if request.IdleOnly != nil {
+			idleOnly = *request.IdleOnly
+		}
+	}
+	idle := !instanceStarted()
+	collected := false
+	if !idleOnly || idle {
+		// Same lock as memory_actions.go: a lifecycle trim must not interleave
+		// with the deferred releases in instance.go.
+		gcMu.Lock()
+		runtime.GC()
+		gcMu.Unlock()
+		collected = true
+		requestNativePurge()
+	}
+	return map[string]any{"collected": collected, "idle": idle}, nil
+}
+
+// requestNativePurge asks the host to trim the C allocator after a GC. It
+// crosses the platform_request seam, which is absent on desktop and in the
+// test hub — there the answer is "" and this is a plain no-op. The recover
+// fence is the "best effort" promise: no platform misbehaviour may fail the
+// action whose collection already succeeded.
+func requestNativePurge() {
+	defer func() { recover() }()
+	platformRequest("purge_memory", nil)
+}

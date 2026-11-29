@@ -487,6 +487,10 @@ object FlroneCorePlatform : CorePlatform {
         getInterfaces = ::getInterfaces,
         readWifiState = ::readWifiState,
         clearDnsCache = ::clearDnsCache,
+        // The forceGc action's post-collection hint: mallopt(M_PURGE) through
+        // the CoreHost JNI export. Best effort — false on any build where the
+        // core library is absent.
+        purgeMemory = { io.flrone.core.CoreHost.purgeNativeMemory() },
         sendNotification = ::sendNotification,
         cancelNotification = ::cancelNotification,
         localDnsRaw = { localDnsRaw().toString() },
