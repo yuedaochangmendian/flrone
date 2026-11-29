@@ -55,6 +55,23 @@ List<String> dashboardOrder(Json prefs) {
   return {...saved, ...dashboardCards}.toList();
 }
 
+/// The two preference lists the dashboard shell paints, encoded as strings so
+/// Riverpod's structural comparison ignores unrelated preference writes (the
+/// update-check stamp, accent/theme changes, other pages' settings). Watching
+/// [preferencesProvider] whole rebuilt the LayoutBuilder, scroll view and
+/// sliver padding on every such write.
+typedef DashboardCardPrefs = ({String hidden, String order});
+final dashboardCardPrefsProvider = Provider<DashboardCardPrefs>((ref) {
+  final prefs = ref.watch(preferencesProvider);
+  final hidden = (prefs['hiddenCards'] as List? ?? defaultHiddenCards)
+      .whereType<String>()
+      .toList();
+  return (
+    hidden: hidden.join('\u0000'),
+    order: dashboardOrder(prefs).join('\u0000'),
+  );
+});
+
 class DashboardPage extends ConsumerStatefulWidget {
   const DashboardPage({super.key});
   @override
@@ -145,10 +162,15 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         ? const <String>[]
         : layout.modes.split('\u0000');
     final cards = _cards(modes, systemProxy: layout.systemProxy);
-    final prefs = ref.watch(preferencesProvider);
-    final hidden = prefs['hiddenCards'] as List? ?? defaultHiddenCards;
+    final cardPrefs = ref.watch(dashboardCardPrefsProvider);
+    final hidden = cardPrefs.hidden.isEmpty
+        ? const <String>[]
+        : cardPrefs.hidden.split('\u0000');
+    final order = cardPrefs.order.isEmpty
+        ? const <String>[]
+        : cardPrefs.order.split('\u0000');
     final shown = [
-      for (final card in dashboardOrder(prefs))
+      for (final card in order)
         if (cards.containsKey(card) &&
             (card == 'Status' || !hidden.contains(card)))
           card,

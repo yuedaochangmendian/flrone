@@ -23,20 +23,12 @@ class ConnectionsPanel extends ConsumerWidget {
     // is replaced on every traffic tick; watching it whole rebuilt the card once
     // a second for counters it never reads.
     final summary = ref.watch(connectionSummaryProvider);
-    final connections = ref.watch(connectionsProvider);
-    var sampledActive = 0, closed = 0;
-    for (final connection in connections) {
-      if ((connection['closedAt'] as num? ?? 0) > 0) {
-        closed++;
-      } else {
-        sampledActive++;
-      }
-    }
+    final feed = ref.watch(connectionFeedCountsProvider);
     final wire = summary.count;
     // The live feed's rows are fresher than the poll while the page is open, so the larger of
     // the two wins there. A stopped service has no connections, whatever a list from the last
     // session still says.
-    final active = summary.started ? math.max(wire, sampledActive) : wire;
+    final active = summary.started ? math.max(wire, feed.active) : wire;
     return BoxPanel(
       onTap: () => openPage(context, const ConnectionsPage()),
       child: Column(
@@ -56,10 +48,10 @@ class ConnectionsPanel extends ConsumerWidget {
                 value: active,
                 color: context.colorScheme.primary,
               ),
-              if (connections.isNotEmpty)
+              if (feed.hasRows)
                 _Count(
                   label: context.tr('Closed'),
-                  value: closed,
+                  value: feed.closed,
                   color: secondSeriesColor(context),
                 ),
             ],

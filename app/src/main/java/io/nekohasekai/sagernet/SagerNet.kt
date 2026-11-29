@@ -134,19 +134,19 @@ class SagerNet : Application(),
                 // The single global rule table has no profile-default repair: the build always starts
                 // from the built-in Default (`route.final = proxy`) and attaches the table. The old
                 // route-document repair belonged to the retired multi-profile model.
-                // The Clash API's switch and secret are one state (ControllerSecret): an install that
-                // saved "on with no secret" gets one generated and persisted now, before any config
-                // build can serve an open controller, and a secret kept for an API that is off is
-                // dropped. Idempotent: a healthy pair costs one settings read. The settings
-                // write path repeats the repair, so a start from a tile/boot is covered too.
-                runCatching { DataStore.ensureClashApiSecret() }
-                    .onFailure { Logs.w("settings: clash api secret repair skipped: ${it.message}") }
             }
 
             // fix multi process issue in Android 9+
             JavaUtil.handleWebviewDir(this)
 
             runOnDefaultDispatcher {
+                // The Clash API's switch and secret are one state (ControllerSecret): an install that
+                // saved "on with no secret" gets one generated and persisted, and a secret kept for
+                // an API that is off is dropped. Idempotent and done off the main thread so the cold
+                // start does not pay a settings read/write before the first frame; the settings write
+                // path repeats the repair, so a start from a tile/boot is covered too.
+                runCatching { DataStore.ensureClashApiSecret() }
+                    .onFailure { Logs.w("settings: clash api secret repair skipped: ${it.message}") }
                 PackageCache.register()
                 PackageCache.prewarm()
                 cleanWebview()

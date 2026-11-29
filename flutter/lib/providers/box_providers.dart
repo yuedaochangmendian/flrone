@@ -302,6 +302,29 @@ final groupsProvider = Provider<List<Json>>(
 final connectionsProvider = Provider<List<Json>>(
   (ref) => _readField(ref, _connectionsAspects, (b) => b.connections),
 );
+
+/// The connection feed reduced to the three scalars the dashboard card paints.
+///
+/// The card used to watch the whole list and rescan it on every rebuild; the
+/// feed is live only while the Connections page is open, but that page stays
+/// mounted under Offstage, so an ~1 Hz batch rebuilt the hidden card and walked
+/// up to 1000 rows. The provider still reads the list (it changes with each
+/// snapshot) but its record compares structurally, so the card only rebuilds
+/// when a count actually moves.
+typedef ConnectionFeedCounts = ({int active, int closed, bool hasRows});
+final connectionFeedCountsProvider = Provider<ConnectionFeedCounts>((ref) {
+  final connections = ref.watch(connectionsProvider);
+  var active = 0, closed = 0;
+  for (final connection in connections) {
+    if ((connection['closedAt'] as num? ?? 0) > 0) {
+      closed++;
+    } else {
+      active++;
+    }
+  }
+  return (active: active, closed: closed, hasRows: connections.isNotEmpty);
+});
+
 final logsProvider = Provider<List<Json>>(
   (ref) => _readField(ref, _logsAspects, (b) => b.logs),
 );
