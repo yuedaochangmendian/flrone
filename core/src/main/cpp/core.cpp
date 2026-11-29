@@ -227,19 +227,28 @@ JNI_OnLoad(JavaVM *vm, void *) {
 
 #include <jni.h>
 #if defined(__ANDROID__)
-#include <malloc.h>
+#include <dlfcn.h>
+// Older NDK/bionic headers do not expose mallopt; resolve it at runtime and
+// keep bionic's parameter value as a fallback (the value is stable).
+#ifndef M_PURGE
+#define M_PURGE (-101)
 #endif
 
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_io_flrone_core_CoreHost_nativePurgeMemory(JNIEnv *, jobject) {
-#if defined(__ANDROID__) && defined(M_PURGE)
-    bool purged = mallopt(M_PURGE, 0) != 0;
-#ifdef M_PURGE_ALL
-    purged = purged && mallopt(M_PURGE_ALL, 0) != 0;
-#endif
-    return purged ? JNI_TRUE : JNI_FALSE;
-#else
-    return JNI_FALSE;
-#endif
+    using MalloptFn = int (*)(int, int);
+    static const auto mallopt_fn =
+        reinterpret_cast<MalloptFn>(dlsym(RTLD_DEFAULT, "mallopt"));
+    if (mallopt_fn == nullptr) {
+        return JNI_FALSE;
+    }
+    return mallopt_fn(M_PURGE, 0) == 1 ? JNI_TRUE : JNI_FALSE;
 }
+#else
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_io_flrone_core_CoreHost_nativePurgeMemory(JNIEnv *, jobject) {
+    return JNI_FALSE;
+}
+#endif
