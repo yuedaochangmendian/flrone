@@ -30,8 +30,14 @@ const manualProtocols = <(String, String)>[
 ];
 
 class ConfigurationsPage extends ConsumerStatefulWidget {
-  const ConfigurationsPage({super.key, this.picker = false});
+  const ConfigurationsPage({super.key, this.picker = false, this.nodes = false});
   final bool picker;
+
+  /// Opens on the node page instead of the profile grid. The add sheet's typed
+  /// node create ends here: the row lands in the hidden single-node container,
+  /// which the grid never lists, so the node page is where it is visible.
+  final bool nodes;
+
   @override ConsumerState<ConfigurationsPage> createState() => _ConfigurationsPageState();
 }
 class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
@@ -310,16 +316,17 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
     // Reopen on the page the user left: the mode is part of the screen's state,
     // and resetting to the grid on every launch was the "closes and starts over"
     // behaviour. The host selection already persists, so the node page comes
-    // back on the container it was showing.
-    final saved = (ref
-                .read(boxControllerProvider)
-                .preferences[_modeKey] as num?)
-            ?.toInt() ??
-        0;
-    if (saved == 1) {
+    // back on the container it was showing. An explicit [ConfigurationsPage.nodes]
+    // open overrides the remembered mode and records it, exactly as a switch does.
+    final box = ref.read(boxControllerProvider);
+    final remembered = (box.preferences[_modeKey] as num?)?.toInt() ?? 0;
+    final page = widget.nodes ? 1 : remembered;
+    if (page == 1) {
       _page = 1;
       _nodesBuilt = true;
-      final box = ref.read(boxControllerProvider);
+      if (widget.nodes && remembered != 1) {
+        unawaited(box.setPreference(_modeKey, 1));
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) => _enterNodeMode(box));
     }
     _pages = PageController(initialPage: _page);
@@ -916,11 +923,23 @@ class _AddProfilePageState extends ConsumerState<AddConfigurationPage> {
   Future<void> _createNode(String type) async {
     if (_loading) return;
     setState(() => _loading = true);
+    Json? info;
     try {
-      final info = json(await ref.read(boxControllerProvider).createNode(type));
-      if (mounted) await openForm(context, ProtocolFormPage(id: 0, draft: info));
-    } catch (error) { if (mounted) ref.read(boxControllerProvider).report(error); }
-    finally { if (mounted) setState(() => _loading = false); }
+      info = json(await ref.read(boxControllerProvider).createNode(type));
+    } catch (error) {
+      if (mounted) ref.read(boxControllerProvider).report(error);
+    } finally {
+      // The draft is all this sheet was waiting for; release it before the form
+      // opens, or the sheet keeps its loading spinner behind every page.
+      if (mounted) setState(() => _loading = false);
+    }
+    if (info == null || !mounted) return;
+    final saved = await openForm<bool>(context, ProtocolFormPage(id: 0, draft: info));
+    if (saved != true || !mounted) return;
+    // The node lands in the hidden single-node container, which this sheet never
+    // lists. End on the node page — the same place the two other create paths
+    // end — so a successful create is visible instead of a silent no-op.
+    await openForm(context, const ConfigurationsPage(nodes: true));
   }
   Future<void> _pickNode() async {
     if (_loading) return;

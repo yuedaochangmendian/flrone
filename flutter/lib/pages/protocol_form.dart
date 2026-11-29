@@ -9,8 +9,8 @@ import '../providers/box_providers.dart';
 
 /// The typed protocol forms: one schema per protocol, fields at sing-box JSON paths, rendered by a
 /// generic engine and saved through the `nodeCreate`/`nodeUpdate` platform duty (the Go stored
-/// normalizer/validator is the save gate). Blocks mirror the native screens' shared blocks: tls,
-/// transport and quic. Field lists follow the native *SettingsActivity bindings.
+/// normalizer/validator is the save gate). Blocks mirror the stored document's shared blocks:
+/// tls, transport and quic.
 ///
 /// Synthetic keys (`__state`, `__must`) carry menu state the JSON has no room for; they are stripped
 /// before the document is saved.
@@ -259,8 +259,8 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'text',
       showIf: ('transport.type', 'ws'),
     ),
-    // XHTTP (sing-box V2RayXHTTPOptions). The form leaves x_padding_bytes empty for the native
-    // Transport model to supply its 100-1000 default (the core refuses a zero range); every
+    // XHTTP (sing-box V2RayXHTTPOptions). The form leaves x_padding_bytes out so
+    // the core supplies its 100-1000 default (a zero range is refused); every
     // other key is left out when empty for the core defaults.
     _Field(
       'transport.mode',
@@ -405,7 +405,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     _Field('quic.initial_packet_size', 'Initial packet size', 'int'),
   ];
 
-  /// The utls fingerprint menu's "Default" is the empty fingerprint (the native derive rule).
+  /// The utls fingerprint menu's "Default" is the empty fingerprint.
   List<(String, String)> get _utlsChoices => const [
     ('', 'Default'),
     ('chrome', 'chrome'),
@@ -1338,7 +1338,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 }
 
 /// One typed field at a sing-box JSON [path]; [showIf] keeps the row for the listed values of
-/// another path (comma separated), mirroring the native screens' visibility wiring.
+/// another path (comma separated).
 class _Field {
   const _Field(
     this.path,

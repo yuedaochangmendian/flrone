@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flrone/data/auto_selector_document.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/main.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/configuration_card.dart';
 import 'package:flrone/pages/configurations.dart';
+import 'package:flrone/pages/node_json_page.dart';
 import 'package:flrone/pages/nodes.dart';
+import 'package:flrone/pages/protocol_form.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -650,6 +653,142 @@ void main() {
     expect(ops, containsAllInOrder(['decodeIntent', 'save']));
     expect(ops, isNot(contains('nodeList')),
         reason: 'the page reloads from the Dart document after the save');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every node row offers the JSON editor beside its typed one', (tester) async {
+    final store = _memoryStore();
+    await store.replaceAll(ProfilesDocument(
+      nextProfileId: 13,
+      nextGroupId: 4,
+      groups: [const ConfigurationRow(id: 3, name: 'Single nodes', displayOrder: 0, single: true)],
+      profiles: [NodeRow(id: 11, type: 'vmess', name: 'Node A', gid: 3, userOrder: 0)],
+    ));
+    await _mount(tester, profileStore: store, profiles: const [
+      _remote,
+      {'id': 3, 'name': 'Single nodes', 'remote': false, 'single': true},
+    ], handler: (call) async {
+      if (dutyOp(call) == 'nodeConfig') {
+        return {'id': 11, 'name': 'Node A', 'json': '{"type":"vmess","tag":"Node A"}'};
+      }
+      return null;
+    });
+    await _profiles(tester);
+    await tester.tap(find.byKey(const ValueKey('profiles-mode-switch')));
+    await tester.pumpAndSettle();
+
+    // The typed editor stays the row's Edit; the raw document is the second entry.
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Edit as JSON'), findsOneWidget);
+    await tester.tap(find.text('Edit as JSON'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NodeJsonPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a selector row keeps its own editor beside the JSON one', (tester) async {
+    final store = _memoryStore();
+    await store.replaceAll(ProfilesDocument(
+      nextProfileId: 13,
+      nextGroupId: 4,
+      groups: [const ConfigurationRow(id: 3, name: 'Single nodes', displayOrder: 0, single: true)],
+      profiles: [
+        NodeRow(
+          id: 12,
+          type: autoSelectorType,
+          name: 'Selector',
+          gid: 3,
+          outboundJson: (AutoSelectorDocument.defaults()
+                ..gids = <int>[3]
+                ..name = 'Selector')
+              .encode(),
+        ),
+      ],
+    ));
+    await _mount(tester, profileStore: store, profiles: const [
+      _remote,
+      {'id': 3, 'name': 'Single nodes', 'remote': false, 'single': true},
+    ], handler: (call) async {
+      if (dutyOp(call) == 'autoSelectorStatus') {
+        return {'phase': 'idle', 'driver': 'ffi'};
+      }
+      return null;
+    });
+    await _profiles(tester);
+    await tester.tap(find.byKey(const ValueKey('profiles-mode-switch')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit as JSON'), findsOneWidget);
+    // Edit still routes a selector to its own editor; the JSON entry is additive.
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AutoSelectorPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a typed node created from the add sheet ends on the node page', (tester) async {
+    final store = _memoryStore();
+    await store.replaceAll(ProfilesDocument(
+      nextProfileId: 13,
+      nextGroupId: 4,
+      groups: [const ConfigurationRow(id: 3, name: 'Single nodes', displayOrder: 0, single: true)],
+      profiles: const [],
+    ));
+    final created = <String, dynamic>{};
+    await _mount(tester, profileStore: store, profiles: const [
+      _remote,
+      {'id': 3, 'name': 'Single nodes', 'remote': false, 'single': true},
+    ], handler: (call) async {
+      switch (dutyOp(call)) {
+        case 'createNode':
+          return {
+            'id': 0,
+            'groupId': 3,
+            'name': 'Node A',
+            'type': 'Shadowsocks',
+            'json': '{\n  "type": "shadowsocks",\n  "tag": "Node A",\n'
+                '  "server": "1.2.3.4",\n  "server_port": 8388\n}',
+          };
+        case 'nodeCreate':
+          created.addAll(dutyPayload(call));
+          // The duty persists the row through the Dart-owned profiles document.
+          final document = await store.document;
+          await store.replaceAll(ProfilesDocument(
+            nextProfileId: 14,
+            nextGroupId: 4,
+            groups: document.groups,
+            profiles: [
+              ...document.profiles,
+              NodeRow(id: 13, type: 'shadowsocks', name: created['name']?.toString() ?? '', gid: 3),
+            ],
+          ));
+          return {'id': 13, 'name': created['name'], 'type': 'Shadowsocks', 'json': '{}'};
+      }
+      return null;
+    });
+    // The add sheet stays open until it is popped, so its future is not the
+    // test's to await; the flow continues through the sheet's own widgets.
+    openForm(tester.element(find.byType(HomePage)), const AddConfigurationPage());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New node'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shadowsocks'));
+    await _pumpUntil(tester, find.byType(ProtocolFormPage));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProtocolFormPage), findsOneWidget);
+    await tester.tap(find.byTooltip('Save').last);
+    await tester.pumpAndSettle();
+
+    expect(created['name'], 'Node A');
+    // The row landed in the hidden single-node container: the create ends on the
+    // node page, where the new row is visible, instead of on the add sheet.
+    expect(find.byType(NodesView), findsOneWidget,
+        reason: 'a successful create opens the node page');
+    expect(find.text('Node A'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

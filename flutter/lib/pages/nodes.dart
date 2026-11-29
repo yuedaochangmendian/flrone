@@ -166,6 +166,13 @@ class _NodeRow extends ConsumerWidget {
     await onChanged();
   }
 
+  /// The raw-document editor beside the typed one: every row keeps a JSON form,
+  /// including the selector and custom rows whose Edit already lands on it.
+  Future<void> _editJson(BuildContext context) async {
+    await openPage(context, NodeJsonPage(id: _id));
+    await onChanged();
+  }
+
   Future<void> _select(BuildContext context, WidgetRef ref) async {
     final box = ref.read(boxControllerProvider);
     try {
@@ -262,6 +269,11 @@ class _NodeRow extends ConsumerWidget {
                 glyph: AppGlyphs.edit,
                 label: context.tr('Edit'),
                 onPressed: () => _edit(context),
+              ),
+              PopupMenuItem(
+                glyph: AppGlyphs.code,
+                label: context.tr('Edit as JSON'),
+                onPressed: () => _editJson(context),
               ),
               PopupMenuItem(
                 glyph: AppGlyphs.link,
