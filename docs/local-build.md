@@ -44,13 +44,19 @@ bash tools/local-build/local-inputs.sh         # Flutter AAR + kernel + schema +
 ```
 
 `local-inputs.sh --check` verifies that the inputs are present **and current**
-(content stamps for the kernel and the Flutter AAR); `--only=flutter,routeprofiles`
-runs a subset. The `core` and `flutter` steps are content-keyed: an unchanged
-overlay/ABI/PGO/NDK set or Dart/assets/shaders/pubspec set is reused instead of
-rebuilt, while a changed one is rebuilt automatically. `--force-core`,
-`--force-flutter` or `--force` rebuilds anyway.
+(content stamps for the kernel, Flutter AAR, schema, routeprofiles and
+dashboard); `--only=flutter,routeprofiles` runs a subset. The `core` and
+`flutter` steps are content-keyed: an unchanged overlay/ABI/PGO/NDK set or
+Dart/assets/shaders/pubspec set is reused instead of rebuilt, while a changed
+one is rebuilt automatically. `--force-core`, `--force-flutter`,
+`--force-schema`, `--force-route`, `--force-dashboard` (or `--force` for all)
+rebuild anyway.
 `CORE_JOBS=3 bash tools/local-build/local-inputs.sh --only=core` builds the
 three ABIs in parallel (default 1 for memory-constrained runners).
+
+Gradle uses the configuration cache for unsigned builds (debug/tests/signing=
+false CI jobs); signed release invocations pass `--no-configuration-cache`
+because the signing setup writes the keystore during configuration.
 
 ## Publish a prerelease
 

@@ -20,8 +20,8 @@ fun Project.requireMetadata(): Properties = Properties().apply {
 
 /** A `-P<property>` Gradle property, else the [env] variable (CI), else null. */
 private fun Project.buildOption(property: String, env: String): String? =
-    (findProperty(property) as String?)?.trim()?.takeIf { it.isNotEmpty() }
-        ?: System.getenv(env)?.trim()?.takeIf { it.isNotEmpty() }
+    providers.gradleProperty(property).orNull?.trim()?.takeIf { it.isNotEmpty() }
+        ?: providers.environmentVariable(env).orNull?.trim()?.takeIf { it.isNotEmpty() }
 
 /** `stable` (default) or `preview`: `-Pthrone.channel` / `THRONE_CHANNEL`. */
 fun Project.buildChannel(): String {
@@ -61,7 +61,7 @@ fun Project.updateSignerPin(): String {
 fun Project.releaseMinifyEnabled(): Boolean {
     val raw = (findProperty("throneMinify") as? String)?.trim()
         ?: (findProperty("throneMinify") as? Boolean)?.toString()
-        ?: System.getenv("nkmr_minify")?.trim()?.let {
+        ?: providers.environmentVariable("nkmr_minify").orNull?.trim()?.let {
             when (it) {
                 "0" -> "false"
                 "1" -> "true"

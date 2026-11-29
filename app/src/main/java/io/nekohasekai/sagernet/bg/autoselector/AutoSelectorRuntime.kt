@@ -22,7 +22,7 @@ object AutoSelectorRuntime {
     private var notice = ""
     private var noticeAtMs = 0L
 
-    /** The status the old cbAutoSelectorUpdate carried; the live status now comes from the service engine. */
+    /** The host shadow's notice; the live status comes from the Go `autoSelectorStatus` action. */
     fun statusJson(withMembers: Boolean): String = synchronized(this) {
         AutoSelectorStatus(notice = notice, noticeAtMs = noticeAtMs).toJson()
     }

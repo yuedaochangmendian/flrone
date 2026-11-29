@@ -146,4 +146,8 @@ runs:
         else
           unset SIGNING_KEYSTORE_B64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD
         fi
-        ./gradlew --stacktrace ${{ inputs.tasks }}
+        # Signed builds write the keystore at configuration time; a cached
+        # configuration would skip that side effect after a clean runner.
+        CC_FLAG=()
+        if [ "$THRONE_SIGN" = "true" ]; then CC_FLAG=(--no-configuration-cache); fi
+        ./gradlew --stacktrace "${CC_FLAG[@]}" ${{ inputs.tasks }}
