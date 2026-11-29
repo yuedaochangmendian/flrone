@@ -54,6 +54,51 @@ runs:
         distribution: temurin
         java-version: '17'
         cache: gradle
+    # Reuse: download the inputs a previous job in this run published, before the
+    # SDK installs -- a job that reuses them needs neither the Flutter SDK nor a
+    # fresh AAR build. Both steps are best-effort: a miss, or a manifest that does
+    # not match this checkout, falls through to the local builds below, so rerunning
+    # a single job works.
+    - name: Download prebuilt inputs
+      id: inputs-download
+      if: inputs.inputs-artifact != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v7
+      with:
+        name: ${{ inputs.inputs-artifact }}
+        path: ${{ runner.temp }}/build-inputs
+    - name: Restore prebuilt inputs
+      id: inputs-restore
+      if: steps.inputs-download.outcome == 'success'
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/build-inputs"
+        # The manifest records the key the producer computed from ITS checkout. Our
+        # own key is computed from this checkout, which is the caller's commit; a
+        # mismatch (another pin, another Flutter module, a stale artifact) means a
+        # rebuild rather than a risk accepted.
+        expected="key=$(bash buildScript/ci/build-inputs-key.sh)"
+        if ! grep -qxF "$expected" "$root/build-inputs.key"; then
+          echo "::warning::artifact ${{ inputs.inputs-artifact }} was built from other inputs; rebuilding"
+          exit 1
+        fi
+        rm -rf flutter/build/host/outputs/repo deployment/android-cshared
+        mkdir -p flutter/build/host/outputs/repo deployment/android-cshared app/src/main/assets/schema
+        cp -a "$root/flutter-aar/." flutter/build/host/outputs/repo/
+        cp -a "$root/android-cshared/." deployment/android-cshared/
+        cp -a "$root/sing-box.json" app/src/main/assets/schema/sing-box.json
+        # The cache-miss build verifies the kernel symbols and the 16 KB alignment; a
+        # reused artifact skips that step, so the essentials are re-checked here.
+        for abi in arm64-v8a armeabi-v7a x86_64; do
+          so="deployment/android-cshared/$abi/libthrone.so"
+          test -s "$so" || { echo "::error::reused inputs are missing $so"; exit 1; }
+          for symbol in throne_register_callbacks throne_host_call throne_run_action; do
+            grep -aq "$symbol" "$so" || { echo "::error::$so has no $symbol"; exit 1; }
+          done
+        done
+        python3 -c 'import json, sys; json.load(open(sys.argv[1]))' app/src/main/assets/schema/sing-box.json
+        echo "reused the Flutter AAR and ThroneCore c-shared from ${{ inputs.inputs-artifact }}"
     # The NDK the app's ndkVersion asks for, installed before the Flutter AAR: without it the
     # first Gradle build auto-installs it mid-build, where a truncated dl.google.com download
     # (seen 2026-11-02) fails the run with no retry. Three tries ride out a flaky CDN.
@@ -102,54 +147,12 @@ runs:
     # The app links io.flrone.ui:flutter_release:1.0 from flutter/build/host/outputs/repo, which the
     # repository ignores; without this step the Gradle build cannot resolve the B-box interface at all.
     - name: Setup Flutter
+      if: steps.inputs-restore.outcome != 'success'
       uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
       with:
         # Pinned to the toolchain the AAR is developed against; `flutter --version` on the dev box is the source.
         flutter-version: '3.50.0'
         cache: true
-    # Reuse: download the inputs a previous job in this run published. Both steps
-    # are best-effort: a miss, or a manifest that does not match this checkout,
-    # falls through to the local builds below, so rerunning a single job works.
-    - name: Download prebuilt inputs
-      id: inputs-download
-      if: inputs.inputs-artifact != ''
-      continue-on-error: true
-      uses: actions/download-artifact@v7
-      with:
-        name: ${{ inputs.inputs-artifact }}
-        path: ${{ runner.temp }}/build-inputs
-    - name: Restore prebuilt inputs
-      id: inputs-restore
-      if: steps.inputs-download.outcome == 'success'
-      shell: bash
-      run: |
-        set -euo pipefail
-        root="$RUNNER_TEMP/build-inputs"
-        # The manifest records the key the producer computed from ITS checkout. Our
-        # own key is computed from this checkout, which is the caller's commit; a
-        # mismatch (another pin, another Flutter module, a stale artifact) means a
-        # rebuild rather than a risk accepted.
-        expected="key=$(bash buildScript/ci/build-inputs-key.sh)"
-        if ! grep -qxF "$expected" "$root/build-inputs.key"; then
-          echo "::warning::artifact ${{ inputs.inputs-artifact }} was built from other inputs; rebuilding"
-          exit 1
-        fi
-        rm -rf flutter/build/host/outputs/repo deployment/android-cshared
-        mkdir -p flutter/build/host/outputs/repo deployment/android-cshared app/src/main/assets/schema
-        cp -a "$root/flutter-aar/." flutter/build/host/outputs/repo/
-        cp -a "$root/android-cshared/." deployment/android-cshared/
-        cp -a "$root/sing-box.json" app/src/main/assets/schema/sing-box.json
-        # The cache-miss build verifies the kernel symbols and the 16 KB alignment; a
-        # reused artifact skips that step, so the essentials are re-checked here.
-        for abi in arm64-v8a armeabi-v7a x86_64; do
-          so="deployment/android-cshared/$abi/libthrone.so"
-          test -s "$so" || { echo "::error::reused inputs are missing $so"; exit 1; }
-          for symbol in throne_register_callbacks throne_host_call throne_run_action; do
-            grep -aq "$symbol" "$so" || { echo "::error::$so has no $symbol"; exit 1; }
-          done
-        done
-        python3 -c 'import json, sys; json.load(open(sys.argv[1]))' app/src/main/assets/schema/sing-box.json
-        echo "reused the Flutter AAR and ThroneCore c-shared from ${{ inputs.inputs-artifact }}"
     - name: Flutter AAR key
       id: flutter-aar-key
       if: steps.inputs-restore.outcome != 'success'
