@@ -1,82 +1,207 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/update_download.dart';
 import '../widgets.dart';
 import '../providers/box_providers.dart';
 
 // Hero and link badges adapted from FlClash v0.9.2 views/about.dart.
 const repositoryUrl = 'https://github.com/yuedaochangmendian/flrone';
 
-/// The release dialog a manual check opens. The dashboard's cached update badge
-/// reuses the same flow, so both paths offer the same notes and download link.
+/// The release dialog a manual check opens. The dashboard's cached update badge reuses the
+/// same flow, so both paths offer the same notes, download link and — when the release
+/// carries an update manifest — a checksum-verified download followed by the installer.
 Future<void> showUpdateDialog(
   BuildContext context,
   BoxController box,
   Json result,
 ) => showAppDialog<void>(
   context,
-  child: Builder(
-    builder: (dialogContext) {
-      final available = result['available'] == true;
-      final notes = result['notes'] is String ? result['notes'] as String : '';
-      final notesZh = result['notesZh'] is String
-          ? result['notesZh'] as String
-          : '';
-      // The host sends `downloadUrl` (the APK) and `url` (the release page). A
-      // no-file offer has a null/empty downloadUrl: the release page is the
-      // download destination there, not an empty string or a dead button.
-      final downloadUrl = result['downloadUrl'];
-      final hasDownload = downloadUrl is String && downloadUrl.isNotEmpty;
-      final target = hasDownload ? downloadUrl : result['url'];
-      final releaseUrl = target is String && target.isNotEmpty
-          ? target
-          : '$repositoryUrl/releases';
-      return AlertDialog(
-        title: dialogContext.tr(
-          available ? 'Update available' : 'Check for updates',
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [
-                Text(
-                  available
-                      ? 'Flrone ${result['version']}'
-                      : dialogContext.tr(
-                          result['hasMetadata'] == false
-                              ? 'No release metadata available'
-                              : 'You are up to date',
-                        ),
-                ),
-                if (available && (notes.isNotEmpty || notesZh.isNotEmpty))
-                  _UpdateNotes(english: notes, chinese: notesZh),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(dialogContext.tr('Close')),
-          ),
-          if (available || result['hasMetadata'] == false)
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                box.openUrl(releaseUrl);
-              },
-              child: Text(
-                dialogContext.tr(hasDownload ? 'Download' : 'Releases'),
-              ),
-            ),
-        ],
-      );
-    },
-  ),
+  child: _UpdateDialog(result: result, box: box),
 );
+
+class _UpdateDialog extends StatefulWidget {
+  const _UpdateDialog({required this.result, required this.box});
+
+  final Json result;
+  final BoxController box;
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog> {
+  String? _text(String key) {
+    final value = widget.result[key];
+    return value is String && value.isNotEmpty ? value : null;
+  }
+
+  late final String? _apkUrl = _text('downloadUrl');
+  late final String? _sha256 = _text('sha256');
+  late final String? _apkName = _text('apkName');
+  late final String? _updateDirPath = _text('updateDir');
+
+  /// An in-app install is possible only when the checker's manifest (throne-update.json)
+  /// carried this ABI's APK with a digest, size and file name; otherwise the release page
+  /// stays the only download destination (the pre-loop behaviour, pinned by tests).
+  late final bool _installable =
+      _apkUrl != null &&
+      _sha256 != null &&
+      RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(_sha256) &&
+      _apkName != null &&
+      _updateDirPath != null &&
+      widget.result['size'] is num &&
+      (widget.result['size'] as num) > 0;
+
+  bool _running = false;
+
+  /// The download verified and the install request reached the host; the system
+  /// dialog (or a failure notification) takes the conversation from here.
+  bool _installRequested = false;
+  int _done = 0, _total = 0;
+  String? _status, _error;
+  UpdateDownloader? _downloader;
+
+  @override
+  void dispose() {
+    // Closing the dialog mid-download aborts the stream and removes the part file.
+    _downloader?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _downloadAndInstall() async {
+    if (_running || !_installable) return;
+    final size = (widget.result['size'] as num).toInt();
+    setState(() {
+      _running = true;
+      _error = null;
+      _status = null;
+      _done = 0;
+      _total = size;
+    });
+    _downloader = UpdateDownloader();
+    try {
+      // The pipeline runs install only after the checksum passed; the host re-verifies.
+      await downloadAndInstallUpdate(
+        url: _apkUrl!,
+        sha256: _sha256!,
+        size: size,
+        fileName: _apkName!,
+        updateDir: Directory(_updateDirPath!),
+        onProgress: (done, total) {
+          if (!mounted) return;
+          setState(() {
+            _done = done;
+            _total = total;
+          });
+        },
+        install: (path) async {
+          if (!mounted) return;
+          setState(() => _status = context.tr('Installing the update…'));
+          await widget.box.updatesInstall(path);
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _running = false;
+        _installRequested = true;
+        _status = context.tr('Confirm the installation in the system dialog.');
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _running = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  String _sizeLabel(int bytes) => bytes >= (1 << 20)
+      ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB'
+      : '${(bytes / (1 << 10)).toStringAsFixed(0)} KB';
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final result = widget.result;
+    final available = result['available'] == true;
+    final notes = result['notes'] is String ? result['notes'] as String : '';
+    final notesZh = result['notesZh'] is String
+        ? result['notesZh'] as String
+        : '';
+    // The browser fallback keeps the pre-loop semantics: a file-less offer points at
+    // the release page (its download destination), not at an empty string.
+    final browserUrl = _apkUrl ?? _text('url');
+    final fallbackUrl = browserUrl ?? '$repositoryUrl/releases';
+    final fallbackLabel = _apkUrl != null ? 'Download' : 'Releases';
+    final statusStyle = AppTextStyle.footnote
+        .of(context)
+        .copyWith(color: colors.onSurfaceVariant, height: 1.4);
+    return AlertDialog(
+      title: context.tr(available ? 'Update available' : 'Check for updates'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(
+                available
+                    ? 'Flrone ${result['version']}'
+                    : context.tr(
+                        result['hasMetadata'] == false
+                            ? 'No release metadata available'
+                            : 'You are up to date',
+                      ),
+              ),
+              if (available && (notes.isNotEmpty || notesZh.isNotEmpty))
+                _UpdateNotes(english: notes, chinese: notesZh),
+              if (available && _running && _total > 0) ...[
+                LinearProgressIndicator(value: _done / _total),
+                Text(
+                  '${_sizeLabel(_done)} / ${_sizeLabel(_total)}',
+                  style: statusStyle,
+                ),
+              ],
+              if (_status != null) Text(_status!, style: statusStyle),
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(color: colors.error, height: 1.4),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.tr('Close')),
+        ),
+        if (available || result['hasMetadata'] == false)
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              widget.box.openUrl(fallbackUrl);
+            },
+            child: Text(context.tr(fallbackLabel)),
+          ),
+        if (available && _installable)
+          TextButton(
+            onPressed: _running || _installRequested
+                ? null
+                : _downloadAndInstall,
+            child: Text(context.tr('Download & install')),
+          ),
+      ],
+    );
+  }
+}
 
 /// A version's release notes in the dialog. The language row reads like the
 /// repo README's "Other languages" line — the names sit side by side and one is

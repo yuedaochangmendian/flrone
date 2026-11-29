@@ -339,6 +339,9 @@ const _zh = <String, String>{
   'You are up to date': '已是最新版本',
   'No release metadata available': '暂无可验证的版本信息',
   'Releases': '发布版本',
+  'Download & install': '下载并安装',
+  'Installing the update…': '正在安装更新…',
+  'Confirm the installation in the system dialog.': '请在系统对话框中确认安装。',
   'A sing-box client with the FlClash Android interface.':
       '采用 FlClash Android 界面的 sing-box 客户端。',
   'FlClash interface': 'FlClash 界面',

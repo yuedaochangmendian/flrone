@@ -1422,6 +1422,11 @@ extension BackupApi on BoxController {
 
 extension MiscApi on BoxController {
   Future<dynamic> updatesCheck() => call('updates.check');
+
+  /// Asks the host to install a verified APK downloaded into the update directory
+  /// (the host re-verifies it against the release manifest before the session commits).
+  Future<dynamic> updatesInstall(String path) =>
+      call('updates.install', {'path': path});
   Future<bool> systemProxySet(bool enabled) =>
       act('systemProxy.set', {'enabled': enabled});
   Future<bool> modeSet(dynamic mode) async {
