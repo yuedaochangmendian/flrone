@@ -159,6 +159,16 @@ runs:
     # about them. Run on EVERY invocation: on a tree cache hit the tree is already present
     # and Go's module cache is warm, so this is seconds; on a test-only change (AAR hit,
     # tree miss) clone+patch+test still runs here without paying for the gomobile bind.
+    - name: Vet the core bridge patch
+      # Cheap, portable and cross-compile safe (`go vet` type-checks the host
+      # build of ./mobile, the same package `go test` compiles seconds later).
+      # No GOOS override: vetting an Android GOOS here would need cgo headers
+      # for every target, which is slow and not portable across runners.
+      shell: bash
+      working-directory: ${{ env.THRONE_DIR }}/core
+      run: |
+        set -euo pipefail
+        go vet ./mobile/
     - name: Test the core bridge patch
       shell: bash
       working-directory: ${{ env.THRONE_DIR }}/core

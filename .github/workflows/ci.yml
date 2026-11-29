@@ -108,7 +108,12 @@ jobs:
         if: ${{ needs.changes.outputs.code == 'true' }}
         uses: ./.github/actions/android-build
         with:
-          tasks: app:testOssDebugUnitTest app:assembleOssDebug
+          # Kotlin's coverage gate rides on the same test task (instrumentation
+          # adds ~2s to the 4s suite). Only the nightly/full gate pays for the
+          # report + floor; a PR keeps the plain test/build. Adding the tasks to
+          # this invocation means JaCoCo reads the .exec the test task just
+          # produced -- no second, duplicate JVM test run.
+          tasks: app:testOssDebugUnitTest app:assembleOssDebug ${{ needs.changes.outputs.full == 'true' && 'app:jacocoTestReport app:jacocoTestCoverageVerification' || '' }}
           # Only a full (release-gate) run has a downstream consumer, so only it pays
           # the ~220 MB upload. A PR or nightly run would upload an artifact nobody
           # downloads.
@@ -170,6 +175,18 @@ jobs:
       - name: Check cgo C linkage
         if: ${{ needs.changes.outputs.code == 'true' }}
         run: python3 tools/diagnostics/cgo_linkage.py
+      # When the Kotlin floor fails, the XML/HTML in the runner is otherwise
+      # lost. Uploading only on failure (full/nightly only) keeps the artifact
+      # cost at zero on green runs and makes a regression diagnosable.
+      - name: Upload Kotlin coverage
+        if: ${{ always() && needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true' && failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kotlin-coverage
+          path: |
+            app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+            app/build/reports/jacoco/jacocoTestReport/html/
+          if-no-files-found: warn
 
   # The oss flavor is what CI builds and what CI's contract audits exercise; the
   # fdroid flavor was previously never compiled by any workflow. Build it in a
