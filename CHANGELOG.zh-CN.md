@@ -27,6 +27,16 @@
   shadowsocks 2022 密钥与插件大小写），vless 节点可正常保存；`throne://add/` /
   `json://#` JSON link 可再次导入；部分导入保留可解析条目；`profiles.relay`
   回复不再触发 `Unsupported value: 'kotlin.Unit'`。
+* **订阅与选择器安全。** 部分导入的订阅 body 会保留无法解析条目的旧行，不再
+  删除对应节点；下载期间的用户编辑通过 revision ticket 在应用前识别并丢弃过期
+  结果。选择器状态改为读取运行中的内核（phase、计数、排名成员），删除成员时
+  同步剪掉 selector 的 `pool`/`last_built`/`pinned_id` 引用。
+* **Corpus 门禁。** 冻结的 profile corpus 现在对 export/import/validate/
+  migrate 全部做字节比较（不再只比空模板）；本轮据此发现并修复了
+  shadowsocks 分享链接丢失 multiplex query 的问题。
+* **构建。** 内容 stamp 覆盖 schema/routeprofiles/dashboard 与 kernel/AAR；
+  无签名 Gradle 构建启用 configuration cache，签名 release 显式关闭；跳过
+  未发布的 x86 CMake ABI。
 * **Golden 覆盖。** Kotlin oracle 删除后冻结了 56 个启动配置 fixture 与 5 个
   buildTest envelope；Go harness 做字节比较，`config_golden.py` 校验 fixture、
   信封与 SHA-256。

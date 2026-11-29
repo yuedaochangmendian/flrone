@@ -33,6 +33,18 @@ gone, and every outbound type Kotlin could build is supported again.
   node saves normally. `throne://add/` / `json://#` JSON links are importable
   again, partial imports keep the supported entries of a paste, and the
   `profiles.relay` reply no longer raises `Unsupported value: 'kotlin.Unit'`.
+* **Subscription and selector safety.** A partial subscription body keeps the
+  old rows of the entries it could not parse instead of deleting their nodes;
+  a user edit during a download is detected via a revision ticket before the
+  answer is applied. The auto-selector status now comes from the running core
+  (phase, counters and ranked members), and deleting a member prunes its
+  references from selector `pool`/`last_built`/`pinned_id`.
+* **Corpus gate.** The frozen profile corpus now byte-compares export, import,
+  validate and migrate payloads, not just blank templates; it caught and fixed
+  a shadowsocks share link that dropped its multiplex query.
+* **Build.** Content stamps cover schema/routeprofiles/dashboard as well as the
+  kernel/AAR, unsigned Gradle builds reuse the configuration cache, signed
+  releases opt out, and the unused x86 CMake ABI is skipped.
 * **Golden coverage.** 56 started-config fixtures and 5 buildTest envelopes
   are frozen after the Kotlin oracle was removed; the Go harness compares
   bytes and `config_golden.py` validates fixtures, envelopes and SHA-256.
