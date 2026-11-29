@@ -805,7 +805,11 @@ Future<void> kernelWorker(List<Object?> message) async {
   Future<ProfileImportResult> parseSubscriptionBody(String body) async {
     final reply = await invokeSubscriptionAction(
       ActionMethod.profileImport,
-      <String, dynamic>{'text': body, 'partial': true},
+      // All-or-nothing on purpose: the reconcile pass deletes stored rows that
+      // are absent from the parsed list, so a partial body would delete the
+      // nodes of the entries it could not parse. The editor/group paste uses
+      // partial where nothing is deleted.
+      <String, dynamic>{'text': body},
     );
     final map = normalizePlatformValue(reply);
     if (map is! Map) throw StateError('profileImport reply is not a map');
