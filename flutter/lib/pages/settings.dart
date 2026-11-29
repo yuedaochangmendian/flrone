@@ -8,6 +8,8 @@ import '../widgets.dart';
 import 'access.dart';
 import 'appearance.dart';
 import 'backup.dart';
+import 'routing_page.dart';
+import 'settings_pages.dart';
 
 export 'appearance.dart';
 export 'access.dart';

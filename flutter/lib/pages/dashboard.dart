@@ -12,6 +12,7 @@ import '../components/dashboard_editor.dart';
 
 import 'about.dart' show showUpdateDialog;
 import 'vpn_auth.dart' show VpnAuthHost, VpnChallenge, vpnAuthHostProvider;
+import 'speed_test.dart';
 import '../components/status_panel.dart';
 import '../components/connections_panel.dart';
 import '../components/memory_panel.dart';

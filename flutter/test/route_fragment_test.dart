@@ -8,7 +8,7 @@ import 'dart:async';
 import 'package:flrone/core/action.dart';
 import 'package:flrone/core/kernel_control.dart';
 import 'package:flrone/main.dart';
-import 'package:flrone/widgets.dart';
+import 'package:flrone/app_exports.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

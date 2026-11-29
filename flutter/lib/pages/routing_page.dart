@@ -8,6 +8,7 @@
 // sharing and the current-profile marker were deleted with the profiles.
 
 import '../widgets.dart';
+import 'route_profile_editor_page.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
-import '../widgets.dart';
+import '../app_exports.dart';
 import '../pages/protocol_form.dart';
 import '../pages/node_json_page.dart';
 

@@ -5,6 +5,8 @@ import '../components/tool_icon.dart';
 import '../providers/box_providers.dart';
 import '../services/traffic_stats.dart';
 import '../widgets.dart';
+import 'settings_pages.dart';
+import 'speed_test.dart';
 import 'traffic_stats.dart';
 
 // The network tools and their parameters, in one page. The cards keep Bettbox's
