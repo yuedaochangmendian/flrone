@@ -1,3 +1,52 @@
+#### 4.18.0
+
+This line adds profile merging, closes the in-app update loop, and turns the
+diagnostics that used to need adb into a one-tap export.
+
+**Changes**
+
+* **Merge profiles.** Select two or more profile cards: the kernel combines
+  their stored sing-box documents (outbounds, route rules and rule-sets, with
+  tag collisions renamed and references rewritten), and the result becomes a
+  new profile through Dart's document service. The sources are untouched and
+  the dialog lists every warning (renamed tags, sections kept from the first
+  profile, conflicting rule-set tags).
+* **In-app update install.** A release with an update manifest now downloads
+  the current ABI's APK in the app, verifies its SHA-256 while streaming, and
+  hands it to the system installer. The host re-checks size, digest, package
+  identity, version, signature and signer before the PackageInstaller session;
+  a browser fallback stays for releases without the manifest.
+* **Diagnostics bundle.** The Logs page can export one structured text file
+  with app/core/device facts, the memory metrics, the newest crash record, an
+  allow-listed settings summary and the redacted log tail. Credentials and
+  subscription URLs never enter it; the native log redactor runs over the
+  final file too.
+* **Idle memory trim.** Going to background asks the kernel for one light GC
+  plus a native allocator purge when no instance is running or the tunnel is
+  not moving traffic; a busy tunnel is left alone. The kernel reports heap
+  metrics alongside the decision.
+* **Import hardening.** Externally opened profile/backup files are limited to
+  content/file schemes and read through a bounded stream (16 MiB for documents,
+  64 MiB for backups), so a mislabeled huge file is refused before it is
+  buffered.
+* **Smaller rebuilds.** The Connections card watches a derived count record
+  instead of the whole feed, the dashboard reacts only to card layout changes
+  instead of every preference write, and the Clash API secret repair moved off
+  the main thread at startup.
+* **Widgets and notification.** A package update redraws the widgets instead of
+  leaving a stale "Connected"; identical speed text skips the binder call.
+* **Exit lookup provider.** The provider selected for exit lookups now also
+  drives IP test batches, not just the egress card.
+* **Signing.** Release builds are signed with APK Signature Scheme v3 in
+  addition to v2, ready for a future signing-key rotation.
+
+**Verification**: `flutter analyze --fatal-infos` clean, 1331 Flutter tests,
+520 JVM tests with JaCoCo line coverage 21.94% (floor 18%), `assembleOssDebug`
+passed, Go `mobile` tests (excluding the pre-existing Windows
+`TestParseProfileRequest*` path-escaping failures), the profile corpus and
+config golden suites, and the action/channel/platform/symbol audits are green.
+No device matrix was run.
+
 #### 4.17.5
 
 Config generation now runs entirely in Go: the Kotlin ConfigGenerator path is
