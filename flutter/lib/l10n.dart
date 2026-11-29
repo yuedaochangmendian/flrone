@@ -185,6 +185,8 @@ const _zh = <String, String>{
   'Remaining': '剩余', 'Permanent': '永久', 'Unlimited': '无限',
   'Configuration is valid': '配置校验通过', 'Unsaved changes': '有未保存的修改',
   'Discard changes?': '放弃未保存的修改？', 'Discard': '放弃',
+  'Remove unsupported fields and save?': '移除不支持的字段并保存？',
+  'Remove and save': '移除并保存',
   'Delete this profile?': '删除此配置？', 'This cannot be undone.': '此操作无法撤销。',
   'Search': '搜索', 'Clear search': '清空搜索', 'No results': '没有搜索结果',
   'No nodes': '没有节点',
