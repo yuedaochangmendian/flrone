@@ -15,6 +15,7 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.QuickToggleShortcut
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.RenderedContentGate
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileOrder
@@ -38,6 +39,9 @@ object Widgets {
     private const val SMALL_WIDTH_DP = 100
 
     private val lock = Mutex()
+
+    /** Suppresses speed pushes whose rendered subtitle is identical to the last one. */
+    private val speedGate = RenderedContentGate()
 
     @Volatile
     private var statusIds: IntArray? = null
@@ -118,8 +122,13 @@ object Widgets {
                     context.getString(R.string.speed, Formatter.formatFileSize(context, txRate)),
                     context.getString(R.string.speed, Formatter.formatFileSize(context, rxRate)),
                 )
+                val text = subtitle(lastGroupName, speed)
+                // The formatter quantizes, so an idle tunnel renders the same subtitle for many
+                // ticks in a row; skip the binder call when nothing would change. [render]
+                // rewrites the subtitle itself, so it resets the gate.
+                if (!speedGate.shouldPost(text)) return
                 val views = RemoteViews(context.packageName, R.layout.widget_status)
-                views.setTextViewText(R.id.widget_subtitle, subtitle(lastGroupName, speed))
+                views.setTextViewText(R.id.widget_subtitle, text)
                 AppWidgetManager.getInstance(context)?.partiallyUpdateAppWidget(ids, views)
             } catch (e: Throwable) {
                 Logs.w(e)
@@ -141,6 +150,9 @@ object Widgets {
             }
             if (status.isNotEmpty()) {
                 lastGroupName = snapshot.groupName
+                // The full render writes the state text over the speed line: the next speed
+                // push must go out even if it renders identically to the last one.
+                speedGate.invalidate()
                 manager.updateAppWidget(status, statusViews(context, snapshot))
             }
         } catch (e: Throwable) {
