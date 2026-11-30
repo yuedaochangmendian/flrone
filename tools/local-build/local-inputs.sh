@@ -96,9 +96,13 @@ flutter_input_stamp() {
         flutter_version="$("$FLUTTER_BIN" --version 2>/dev/null | head -1)"
     fi
     {
-        hash_tracked flutter/lib flutter/assets flutter/shaders flutter/android \
-            flutter/pubspec.yaml flutter/pubspec.lock flutter/analysis_options.yaml \
-            flutter/flclash-manifest.json
+        # Same inputs as CI's AAR cache key / build-inputs-key.sh: flutter/lib,
+        # assets, shaders, pubspec.yaml/lock and the manifest. flutter/android and
+        # analysis_options.yaml are not AAR inputs (no android module in this
+        # Flutter tree; analysis only), so leave them out here too -- otherwise a
+        # local stamp and a CI key could disagree about identical AAR inputs.
+        hash_tracked flutter/lib flutter/assets flutter/shaders \
+            flutter/pubspec.yaml flutter/pubspec.lock flutter/flclash-manifest.json
         printf '%s\n' "flutter=$flutter_version" "aar=release-no-debug-no-profile"
     } | sha256sum | cut -d' ' -f1
 }

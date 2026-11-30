@@ -120,6 +120,15 @@ jobs:
           # the ~220 MB upload. A PR or nightly run would upload an artifact nobody
           # downloads.
           publish-inputs: ${{ inputs.full && 'true' || 'false' }}
+      - name: Publish generated schema
+        id: schema-publish
+        if: ${{ needs.changes.outputs.code == 'true' && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: generated-schema
+          path: flutter/assets/schema/sing-box.json
+          retention-days: 1
+          if-no-files-found: error
       # expected.json is frozen (the Kotlin oracle was deleted with ConfigGenerator). The Go
       # harness in the throne-core action does the byte comparison; this independent pass
       # validates the fixture documents and the envelope/SHA without Gradle.
@@ -200,12 +209,29 @@ jobs:
   # transient F-Droid toolchain failure cannot block unrelated PRs.
   flutter-tests:
     name: Flutter module tests
-    needs: changes
+    needs: [changes, build]
+    # Run even when the build job failed/skipped so the required check reports a
+    # failure instead of an ambiguous skip; the guard step below explains why.
+    if: ${{ always() && needs.changes.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Guard build result
+        if: ${{ needs.build.result != 'success' && needs.build.result != 'skipped' }}
+        run: |
+          echo "::error::build job did not succeed (${{ needs.build.result }}); Flutter tests cannot validate the schema"
+          exit 1
       - name: Checkout
         uses: actions/checkout@v7
+      # android-build regenerates the schema from the pinned core and now fails the
+      # build if it differs from the committed copy. Run the Flutter tests against
+      # that exact generated file, never against the stale checked-in one.
+      - name: Use the build job's schema
+        if: ${{ needs.changes.outputs.code == 'true' && needs.build.result == 'success' }}
+        uses: actions/download-artifact@v7
+        with:
+          name: generated-schema
+          path: flutter/assets/schema
       - name: Channel contract audit
         if: ${{ needs.changes.outputs.code == 'true' }}
         run: python3 tools/diagnostics/channel_audit.py
