@@ -3,9 +3,12 @@ package io.flrone.bridge
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.database.DocumentAtomicWrite
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import io.nekohasekai.sagernet.ktx.app
+import android.util.Base64
 import java.io.File
+import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 
@@ -247,6 +250,67 @@ object FlroneRoomSnapshot {
     fun restoreMarkers(args: Map<String, Any?>): Unit {
         documents()
         replaceMarkers(tableRows(args["rows"]))
+    }
+
+    /**
+     * A restore's symmetric rollback: capture the two settings documents as raw
+     * bytes before any part of the restore writes them. Whole bytes (not rows)
+     * preserve unknown fields and an absent file stays distinguishable from an
+     * empty one. The process monitor keeps this process's threads out; the OS
+     * file lock is unnecessary for a pure read but harmless here.
+     */
+    fun snapshotDocuments(): Map<String, Any?> {
+        documents()
+        val dir = SettingsJsonStore.directory!!
+        fun read(name: String): Any? = File(dir, "$name.json").takeIf { it.isFile }?.readBytes()
+        return mapOf("settings" to read("settings"), "markers" to read("markers"))
+    }
+
+    /**
+     * Puts a [snapshotDocuments] capture back verbatim after a failed restore.
+     * Every document touched by the restore — settings, markers, profiles and
+     * routes — is thereby rolled back on the one failure path, so the caller
+     * never reports a half-applied restore. Null means "absent before": the
+     * created file is deleted instead of left behind.
+     */
+    fun restoreDocuments(args: Map<String, Any?>): String {
+        documents()
+        val dir = SettingsJsonStore.directory!!
+        val notes = ArrayList<String>()
+        for (name in listOf("settings", "markers")) {
+            val raw = args[name]
+            val file = File(dir, "$name.json")
+            val label = if (name == "settings") "settings" else "markers"
+            val bytes = when (raw) {
+                is ByteArray -> raw
+                is String -> runCatching {
+                    Base64.decode(raw, Base64.DEFAULT)
+                }.getOrElse { null }
+                else -> null
+            }
+            val ok = try {
+                if (bytes != null) {
+                    DocumentAtomicWrite.write(file, String(bytes, Charsets.UTF_8))
+                    true
+                } else if (file.exists() && !file.delete()) {
+                    false
+                } else {
+                    true
+                }
+            } catch (error: IOException) {
+                SettingsJsonStore.logger("$label: rollback write failed", error)
+                false
+            }
+            notes += if (ok) {
+                "The previous $label document was restored."
+            } else {
+                "The previous $label document could not be restored; the restored one is still in place."
+            }
+        }
+        // The writer caches by mtime+length; a rollback is a write from the
+        // store's point of view too, so invalidate it the same way.
+        SettingsJsonStore.directory = dir
+        return notes.joinToString(" ")
     }
 
     private fun putOrRemove(target: MutableMap<String, String>, key: String, value: String?) {

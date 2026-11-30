@@ -27,7 +27,8 @@ import 'dart:io';
 import 'dart:isolate';
 
 import '../data/sqlite.dart' show Sqlite, SqliteDatabase, SqlRow;
-import 'room_snapshot_host.dart' show HostSqlHandle, RoomSnapshotHost;
+import 'room_snapshot_host.dart'
+    show HostDocumentsSnapshot, HostSqlHandle, RoomSnapshotHost;
 import '../data/configuration_store.dart'
     show
         ConfigurationRow,
@@ -53,6 +54,16 @@ import 'backup_store.dart'
 /// library" rather than "which platform is this" is what keeps the desktop/CI
 /// ffi path and the device host path testable on one machine.
 Sqlite? Function() resolveBackupSqlite = Sqlite.open;
+
+/// Test seam for the route-document replace. Production always null: the
+/// isolate-backed [RouteDocuments.restore] runs. A test can inject a throwing
+/// function to fail the route write after settings/markers were applied and
+/// assert that every section rolls back.
+Future<void> Function(
+  String databasePath,
+  List<Map<String, Object?>> globalRules,
+)?
+restoreRouteDocumentsOverride;
 
 // ---------------------------------------------------------------------------
 // Envelope / environment
@@ -1366,12 +1377,12 @@ class RestoreResult {
 /// (derived from [BackupEnvironment.databasePath]) and the document sinks. No
 /// live database is opened (ADR 0006 stage C2c2a).
 ///
-/// The document write comes first (ADR 0006 stage B) and is rolled back to the
-/// captured pre-restore document if any later step fails, so a failed restore
-/// never leaves the new catalog on top of old routes/settings. The route
-/// documents get the same treatment: their pre-replace contents are captured
-/// and put back when the route write itself, or any later step, fails (see
-/// [RouteDocuments.snapshot]).
+/// Every document a restore can overwrite (profiles, routes, settings, markers)
+/// is captured BEFORE the first write. Any failure in any later step rolls all
+/// four back, so the caller never observes a half-applied restore and the "Restore
+/// complete" dialog is only shown after every section committed. A rollback
+/// failure is appended to the thrown [BackupWriteException] instead of being
+/// swallowed, so the caller can tell a clean rollback from a partial one.
 Future<RestoreResult> restoreBackup({
   required BackupEnvironment env,
   required List<int> bytes,
@@ -1445,14 +1456,11 @@ Future<RestoreResult> restoreBackup({
       throw const BackupWriteException('The backup database cannot be opened');
     }
     final staged = await _stage(bak, choice, warnings);
-    // ADR 0006 stage B: the staged rows go straight into the document — the one
-    // file, one writer the app reads — with no database hop. `replaceAll`
-    // writes a temp file and renames it, so the document is replaced
-    // all-or-nothing.
-    ProfilesDocument? restored;
-    // The document this restore is about to replace: the rollback copy for
-    // every step after the write. Null means a fresh install (no
-    // document yet — the production reader reports null only then).
+    // Capture every document that any later step may overwrite BEFORE the first
+    // write. Nothing below starts committing until the snapshots exist, so a
+    // failure in a snapshot read leaves every live document untouched. The
+    // settings/markers capture is raw bytes (host files); profiles/routes are
+    // captured through their own writers.
     ProfilesDocument? previous;
     if (choice.profiles) {
       try {
@@ -1463,34 +1471,45 @@ Future<RestoreResult> restoreBackup({
           'was restored: $error',
         );
       }
-      restored = _documentFromStaged(staged, choice, env.defaultGroupName);
+    }
+    RouteDocumentsSnapshot? routesBefore;
+    if (choice.routes || choice.profiles) {
       try {
-        await applyProfiles!(restored);
+        routesBefore = await _snapshotRouteDocumentsOffUi(env.databasePath);
       } on Object catch (error) {
         throw BackupWriteException(
-          'The configuration document could not be written, so nothing was '
+          'The current route documents could not be read, so nothing was '
           'restored: $error',
         );
       }
     }
-    // Every write below happens after the document write, so a failure must not
-    // leave the new catalog on top of the old routes/settings — the
-    // half-applied restore the user reads as success-then-stale. The route
-    // documents are captured before their first write (the replace when the
-    // container carries routes, the source_gid cleanup on a profiles-only
-    // restore) so the same failure can put those files back too; the note in
-    // the error text says how that went.
-    RouteDocumentsSnapshot? routesBefore;
+    HostDocumentsSnapshot? hostBefore;
+    if (effectiveHost != null &&
+        (choice.profiles || choice.routes || choice.settings)) {
+      try {
+        hostBefore = await effectiveHost.snapshotDocuments();
+      } on Object catch (error) {
+        throw BackupWriteException(
+          'The current settings documents could not be read, so nothing was '
+          'restored: $error',
+        );
+      }
+    }
+
+    ProfilesDocument? restored;
     final ui = backupUiDocument(container.flroneUi);
     try {
-      // Capture first: the snapshot must describe the pre-restore documents,
-      // and neither the settings write nor the route write may precede it.
-      if (choice.routes || choice.profiles) {
+      // ADR 0006 stage B: the staged rows go straight into the document — the
+      // one file, one writer the app reads — with no database hop. `replaceAll`
+      // writes a temp file and renames it, so the document is replaced
+      // all-or-nothing.
+      if (choice.profiles) {
+        restored = _documentFromStaged(staged, choice, env.defaultGroupName);
         try {
-          routesBefore = await _snapshotRouteDocumentsOffUi(env.databasePath);
+          await applyProfiles!(restored);
         } on Object catch (error) {
           throw BackupWriteException(
-            'The current route documents could not be read, so nothing was '
+            'The configuration document could not be written, so nothing was '
             'restored: $error',
           );
         }
@@ -1537,34 +1556,38 @@ Future<RestoreResult> restoreBackup({
       if (choice.routes && staged.globalRouteRules != null) {
         // null = the container carried no route table at all: leave the live
         // document alone. An empty table genuinely means "no rules".
-        await _restoreRouteDocumentsOffUi(
-          env.databasePath,
-          _tableToMaps(staged.globalRouteRules),
-        );
+        final rules = _tableToMaps(staged.globalRouteRules);
+        final override = restoreRouteDocumentsOverride;
+        if (override != null) {
+          await override(env.databasePath, rules);
+        } else {
+          await _restoreRouteDocumentsOffUi(env.databasePath, rules);
+        }
       }
 
       if (scope == 'all' && applyUi != null) {
         await applyUi(ui);
       }
     } on Object catch (error) {
-      // The routes are rolled back with the profiles document: the two are
-      // separate files, so neither can be undone inside the other's writer,
-      // but a failed restore must not leave one new and one old.
-      final routesNote = routesBefore == null
-          ? null
-          : await _restoreRouteSnapshotOffUi(env.databasePath, routesBefore);
-      if (choice.profiles) {
-        final notes = await _rollbackProfiles(
-          applyProfiles!,
-          previous,
-          routesNote,
+      // Symmetric rollback: every section written above is put back here, so a
+      // failure can never leave new settings/markers over old profiles/routes
+      // (or the reverse). A failed rollback is reported in the error text — the
+      // caller never sees a "Restore complete" for a partially applied restore.
+      final notes = <String>[];
+      if (hostBefore != null) {
+        notes.add(await _restoreHostSnapshot(effectiveHost!, hostBefore));
+      }
+      if (routesBefore != null) {
+        notes.add(
+          await _restoreRouteSnapshotOffUi(env.databasePath, routesBefore),
         );
-        throw BackupWriteException('${_restoreErrorText(error)}$notes');
       }
-      if (routesNote != null) {
-        throw BackupWriteException('${_restoreErrorText(error)}\n$routesNote');
+      if (choice.profiles) {
+        notes.add(await _rollbackProfiles(applyProfiles!, previous));
       }
-      rethrow;
+      throw BackupWriteException(
+        '${_restoreErrorText(error)}${notes.join(' ')}',
+      );
     }
     // A refresh is a UI notification, not a data step: a listener failure must
     // not undo a committed restore.
@@ -1605,28 +1628,34 @@ String _restoreErrorText(Object error) =>
 Future<String> _rollbackProfiles(
   Future<void> Function(ProfilesDocument doc) applyProfiles,
   ProfilesDocument? previous,
-  String? routesNote,
 ) async {
-  final notes = <String>[];
   if (previous == null) {
-    notes.add(
-      'The configuration document did not exist before this restore, '
-      'so it cannot be made absent again: the restored catalog is still in '
-      'place.',
-    );
-  } else {
-    try {
-      await applyProfiles(previous);
-      notes.add('The previous configuration document was restored.');
-    } on Object catch (error) {
-      notes.add(
-        'The previous configuration document could not be restored '
-        '($error); the restored catalog is still in place.',
-      );
-    }
+    return 'The configuration document did not exist before this restore, '
+        'so it cannot be made absent again: the restored catalog is still in '
+        'place.';
   }
-  notes.add(routesNote ?? 'The route documents were not changed.');
-  return '\n${notes.join(' ')}';
+  try {
+    await applyProfiles(previous);
+    return 'The previous configuration document was restored.';
+  } on Object catch (error) {
+    return 'The previous configuration document could not be restored '
+        '($error); the restored catalog is still in place.';
+  }
+}
+
+/// Puts the host's raw settings/markers documents back after any later restore
+/// step failed. Never throws: a rollback failure is part of the error text, so
+/// the original reason remains the first thing the caller reads.
+Future<String> _restoreHostSnapshot(
+  RoomSnapshotHost host,
+  HostDocumentsSnapshot snapshot,
+) async {
+  try {
+    return await host.restoreDocuments(snapshot);
+  } on Object catch (error) {
+    return 'The previous settings documents could not be restored ($error); '
+        'the restored ones are still in place.';
+  }
 }
 
 Future<_Staged> _stage(

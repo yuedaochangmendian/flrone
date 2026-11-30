@@ -1169,6 +1169,18 @@ class FlronePlatformBridge(
                     FlroneRoomSnapshot.restoreMarkers(args)
                     null
                 }
+                // Symmetric rollback for a failed restore: capture the two
+                // settings documents before the first write, put them back on
+                // failure (raw bytes, so an absent document stays absent).
+                "settings.documents.snapshot" -> result.respondIo {
+                    @Suppress("UNCHECKED_CAST")
+                    FlroneRoomSnapshot.snapshotDocuments()
+                }
+                "settings.documents.restore" -> result.respondIo {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = (call.arguments as? Map<String, Any?>).orEmpty()
+                    FlroneRoomSnapshot.restoreDocuments(args)
+                }
                 // Attaching the documents directory: establish the read-only views of
                 // the Go/Dart-owned documents and publish host facts (batteryExempt)
                 // that Go's settingsWire reads. No legacy route format exists: a

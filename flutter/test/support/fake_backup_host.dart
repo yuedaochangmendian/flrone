@@ -130,6 +130,13 @@ class FakeBackupHost {
             if (row is Map) Map<String, Object?>.from(row),
         ]);
         return null;
+      case 'settings.documents.snapshot':
+        return <String, dynamic>{
+          for (final entry in sink.snapshotDocuments().entries)
+            entry.key: entry.value == null ? null : base64.encode(entry.value!),
+        };
+      case 'settings.documents.restore':
+        return sink.restoreDocuments(args);
       case 'backup.container':
         return _containerSql(args);
       default:
