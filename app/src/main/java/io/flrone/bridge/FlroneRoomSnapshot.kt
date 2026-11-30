@@ -3,7 +3,6 @@ package io.flrone.bridge
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import io.nekohasekai.sagernet.Key
-import io.nekohasekai.sagernet.database.DocumentAtomicWrite
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import io.nekohasekai.sagernet.ktx.app
 import android.util.Base64

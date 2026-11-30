@@ -137,9 +137,9 @@ func TestCoverageStoredAliasResolution(t *testing.T) {
 		testList string // what the test-config skip list canonicalises
 	}{
 		// hysteria2 is the deliberate split: the factory canonicalises it to
-		// hysteria, but the builder keeps a separate version-2 parser entry, so
-		// its spec key and its test-config canonical type stay "hysteria2".
-		{stored: "hysteria2", builder: "hysteria2", testList: "hysteria2"},
+		// hysteria for the test-config skip list, while the builder keeps a
+		// separate version-2 parser entry.
+		{stored: "hysteria2", builder: "hysteria2", testList: "hysteria"},
 		// openvpn-client is a pure alias in every registry: spec, skip list.
 		{stored: "openvpn-client", builder: "openvpn", testList: "openvpn"},
 	}

@@ -89,10 +89,14 @@ func configBuildTestKnownTypes() map[string]bool {
 }
 
 // configTestCanonicalType is OutboundFactory.canonicalType, the aliases the
-// factory resolves before it picks a class. It reads the shared alias table
-// (configFactoryAliases) with the builder's one deliberate split: hysteria2
-// keeps its own parser entry, so the test skip list reports it verbatim.
+// factory resolves before it picks a class. The shared alias table supplies
+// openvpn-client; hysteria2 stays aliased to hysteria here because the Kotlin
+// factory does that before it picks the Hysteria class (the builder's own
+// configOutboundSpecs entry keeps the version-2 parser).
 func configTestCanonicalType(profileType string) string {
+	if profileType == "hysteria2" {
+		return "hysteria"
+	}
 	return configCanonicalStoredType(profileType)
 }
 
