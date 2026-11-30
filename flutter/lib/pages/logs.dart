@@ -93,12 +93,15 @@ class LogRowMerger {
   bool _appended = false;
 
   void _adopt(_LogTail tail, List<Json> entries) {
+    // The same snapshot object re-emitted (FixedList's stable read) moved
+    // nothing: no trim, no appends, no flags.
+    if (identical(tail.entries, entries)) return;
     // Locate the previous first entry in the new list by identity. If it is
     // gone the ring was cleared/replaced; if it moved the ring trimmed a prefix.
     var trim = 0;
-    if (tail.entries.isNotEmpty) {
-      final previousFirst = tail.entries.first;
-      trim = entries.indexOf(previousFirst);
+    final oldEntries = tail.entries;
+    if (oldEntries.isNotEmpty) {
+      trim = entries.indexOf(oldEntries.first);
       if (trim < 0) {
         _rebuild = true;
         tail.rows.clear();
@@ -107,6 +110,32 @@ class LogRowMerger {
         }
         tail.entries = entries;
         return;
+      }
+      // The common append shape (appendAll, or a replaceAll around retained
+      // rows): the new list starts with the old one unchanged and appends
+      // genuinely new entries. Checking the whole prefix by identity avoids
+      // building a Set of every retained entry per batch; a mismatch anywhere
+      // (reordered, filtered or inserted rows) falls back to the Set path.
+      // Only for trim 0: with the old first sitting at a later offset the
+      // entries ahead of it can be genuinely new (an inserted head), and those
+      // must go through the Set scan below.
+      if (trim == 0 && oldEntries.length <= entries.length) {
+        var isPrefix = true;
+        for (var i = 0; i < oldEntries.length; i++) {
+          if (!identical(oldEntries[i], entries[i])) {
+            isPrefix = false;
+            break;
+          }
+        }
+        if (isPrefix) {
+          final suffixAt = oldEntries.length;
+          for (var i = suffixAt; i < entries.length; i++) {
+            tail.rows.add(LogRow(entries[i]));
+          }
+          if (suffixAt < entries.length) _appended = true;
+          tail.entries = entries;
+          return;
+        }
       }
     } else if (entries.isNotEmpty) {
       _appended = true;
