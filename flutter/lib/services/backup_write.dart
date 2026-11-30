@@ -1388,12 +1388,18 @@ class RestoreResult {
 /// (derived from [BackupEnvironment.databasePath]) and the document sinks. No
 /// live database is opened (ADR 0006 stage C2c2a).
 ///
-/// Every document a restore can overwrite (profiles, routes, settings, markers)
-/// is captured BEFORE the first write. Any failure in any later step rolls all
-/// four back, so the caller never observes a half-applied restore and the "Restore
-/// complete" dialog is only shown after every section committed. A rollback
-/// failure is appended to the thrown [BackupWriteException] instead of being
-/// swallowed, so the caller can tell a clean rollback from a partial one.
+/// Every *data-plane* document a restore can overwrite (profiles, routes,
+/// settings, markers) is captured BEFORE the first write. Any failure in any
+/// later step rolls all four back, so the caller never observes a half-applied
+/// restore and the "Restore complete" dialog is only shown after every section
+/// committed. A rollback failure is appended to the thrown
+/// [BackupWriteException] instead of being swallowed, so the caller can tell a
+/// clean rollback from a partial one.
+///
+/// The trailing UI payload (`applyUi`, scope `all`) is applied last and is not
+/// part of that four-document rollback: those keys are host preferences, not the
+/// catalog, and a failure while applying them still rolls the four documents
+/// back to their pre-restore state.
 Future<RestoreResult> restoreBackup({
   required BackupEnvironment env,
   required List<int> bytes,
@@ -1648,11 +1654,6 @@ String _restoreErrorText(Object error) =>
 /// not exist (a fresh install). Staying silent about that would leave
 /// exactly the half-applied state this rollback exists to prevent, so the note
 /// says the restored catalog is still in place.
-///
-/// [routesNote] is the route-document rollback's own outcome
-/// ([RouteDocuments.restoreSnapshot]); null means the snapshot could not be
-/// taken or no route document was touched, and the note says the routes are
-/// unchanged.
 Future<String> _rollbackProfiles(
   Future<void> Function(ProfilesDocument doc) applyProfiles,
   ProfilesDocument? previous,

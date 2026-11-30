@@ -278,4 +278,53 @@ object SettingsJsonStore {
         (rows ?: emptyMap()).mapNotNull { (key, value) ->
             value.toLongOrNull()?.let { key to it }
         }.toMap(LinkedHashMap())
+
+    // ------------------------------------------------------------------------------------------------ backup rollback
+
+    /**
+     * The raw bytes of both documents under the write monitor and file lock, so
+     * a backup rollback captures one consistent pair even when a concurrent
+     * [put] is in flight. Null means the document was absent.
+     */
+    fun snapshotRaw(): Map<String, ByteArray?> = withWriteLock {
+        mapOf(SETTINGS to rawBytes(SETTINGS), MARKERS to rawBytes(MARKERS))
+    }
+
+    private fun rawBytes(name: String): ByteArray? =
+        fileOf(name)?.takeIf { it.isFile }?.readBytes()
+
+    /**
+     * Puts a [snapshotRaw] capture back byte-for-byte, or deletes the document
+     * when [raw] is null ("absent before"). Runs under the same monitor and file
+     * lock as every other mutation, so a concurrent [put] cannot interleave its
+     * read-modify-write with the rollback; `DocumentAtomicWrite.writeBytes`
+     * keeps the replaced file whole if the move fails.
+     *
+     * A failed write is logged and reported as false rather than thrown: the
+     * rollback's other document still gets its chance, and the caller's note
+     * says which document could not be restored.
+     */
+    fun restoreRaw(name: String, raw: ByteArray?): Boolean {
+        require(name == SETTINGS || name == MARKERS) { "unknown settings document: $name" }
+        val file = fileOf(name) ?: return false
+        return try {
+            withWriteLock {
+                if (raw != null) {
+                    io.flrone.bridge.DocumentAtomicWrite.writeBytes(file, raw)
+                } else if (file.exists() && !file.delete()) {
+                    return@withWriteLock false
+                }
+                // The cache is keyed by mtime+length; a byte-exact rollback can
+                // land on the same pair (coarse mtime, same length), so drop the
+                // entry instead of trusting it.
+                synchronized(lock) {
+                    if (name == SETTINGS) settingsCache = null else markersCache = null
+                }
+                true
+            }
+        } catch (error: Throwable) {
+            logger("$name: rollback write failed", error)
+            false
+        }
+    }
 }

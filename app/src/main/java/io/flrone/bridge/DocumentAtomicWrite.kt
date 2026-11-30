@@ -43,6 +43,19 @@ internal object DocumentAtomicWrite {
      * move succeeds; the previous [target] is left byte-for-byte intact in that case.
      */
     fun write(target: File, payload: String) {
+        writePayload(target) { it.writeText(payload, Charsets.UTF_8) }
+    }
+
+    /**
+     * [write] for a caller that must preserve the exact bytes it read (a backup
+     * rollback): invalid UTF-8 in the old document would otherwise round-trip
+     * through U+FFFD and no longer be the same document.
+     */
+    fun writeBytes(target: File, payload: ByteArray) {
+        writePayload(target) { it.writeBytes(payload) }
+    }
+
+    private fun writePayload(target: File, payload: (File) -> Unit) {
         val directory = target.parentFile ?: throw IOException("no parent directory for ${target.name}")
         if (!directory.isDirectory && !directory.mkdirs()) {
             throw IOException("cannot create document directory ${directory.path}")
@@ -52,7 +65,7 @@ internal object DocumentAtomicWrite {
         repeat(ATTEMPTS) { attempt ->
             val temp = File(directory, "$base.${System.nanoTime()}-$attempt.tmp")
             try {
-                temp.writeText(payload, Charsets.UTF_8)
+                payload(temp)
                 move.invoke(temp, target)
                 return
             } catch (error: IOException) {

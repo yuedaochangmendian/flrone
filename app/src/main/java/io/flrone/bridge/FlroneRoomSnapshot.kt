@@ -7,7 +7,6 @@ import io.nekohasekai.sagernet.database.SettingsJsonStore
 import io.nekohasekai.sagernet.ktx.app
 import android.util.Base64
 import java.io.File
-import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 
@@ -255,14 +254,13 @@ object FlroneRoomSnapshot {
      * A restore's symmetric rollback: capture the two settings documents as raw
      * bytes before any part of the restore writes them. Whole bytes (not rows)
      * preserve unknown fields and an absent file stays distinguishable from an
-     * empty one. The process monitor keeps this process's threads out; the OS
-     * file lock is unnecessary for a pure read but harmless here.
+     * empty one. `SettingsJsonStore.snapshotRaw` takes the pair under the write
+     * monitor and the OS file lock, so a concurrent put cannot tear the pair.
      */
     fun snapshotDocuments(): Map<String, Any?> {
         documents()
-        val dir = SettingsJsonStore.directory!!
-        fun read(name: String): Any? = File(dir, "$name.json").takeIf { it.isFile }?.readBytes()
-        return mapOf("settings" to read("settings"), "markers" to read("markers"))
+        val raw = SettingsJsonStore.snapshotRaw()
+        return mapOf("settings" to raw["settings"], "markers" to raw["markers"])
     }
 
     /**
@@ -271,44 +269,38 @@ object FlroneRoomSnapshot {
      * routes — is thereby rolled back on the one failure path, so the caller
      * never reports a half-applied restore. Null means "absent before": the
      * created file is deleted instead of left behind.
+     *
+     * The put goes through `SettingsJsonStore.restoreRaw`, i.e. under the same
+     * monitor and file lock as every other settings mutation, so it cannot
+     * interleave with a concurrent put. A corrupt base64 payload is reported as
+     * a failed restore of that document — never decoded to null, which would
+     * take the delete branch and destroy the live document on the very failure
+     * path this rollback exists for.
      */
     fun restoreDocuments(args: Map<String, Any?>): String {
         documents()
-        val dir = SettingsJsonStore.directory!!
         val notes = ArrayList<String>()
         for (name in listOf("settings", "markers")) {
-            val raw = args[name]
-            val file = File(dir, "$name.json")
-            val label = if (name == "settings") "settings" else "markers"
-            val bytes = when (raw) {
-                is ByteArray -> raw
-                is String -> runCatching {
-                    Base64.decode(raw, Base64.DEFAULT)
-                }.getOrElse { null }
-                else -> null
+            val label = name
+            val decoded: Result<ByteArray?> = when (val raw = args[name]) {
+                is ByteArray -> Result.success(raw)
+                is String -> runCatching { Base64.decode(raw, Base64.DEFAULT) }
+                null -> Result.success(null)
+                else -> Result.failure(IllegalArgumentException("rollback payload is not bytes"))
             }
-            val ok = try {
-                if (bytes != null) {
-                    DocumentAtomicWrite.write(file, String(bytes, Charsets.UTF_8))
-                    true
-                } else if (file.exists() && !file.delete()) {
+            val ok = decoded.fold(
+                onSuccess = { SettingsJsonStore.restoreRaw(name, it) },
+                onFailure = { error ->
+                    SettingsJsonStore.logger("$label: rollback payload is invalid", error)
                     false
-                } else {
-                    true
-                }
-            } catch (error: IOException) {
-                SettingsJsonStore.logger("$label: rollback write failed", error)
-                false
-            }
+                },
+            )
             notes += if (ok) {
                 "The previous $label document was restored."
             } else {
                 "The previous $label document could not be restored; the restored one is still in place."
             }
         }
-        // The writer caches by mtime+length; a rollback is a write from the
-        // store's point of view too, so invalidate it the same way.
-        SettingsJsonStore.directory = dir
         return notes.joinToString(" ")
     }
 

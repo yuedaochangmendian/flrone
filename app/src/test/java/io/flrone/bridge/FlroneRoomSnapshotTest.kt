@@ -291,4 +291,66 @@ class FlroneRoomSnapshotTest {
             .filterIsInstance<Map<String, Any?>>()
         assertEquals(42L, markers.single()["marked_at"])
     }
+
+    @Test
+    fun `a rollback puts the exact settings and markers bytes back`() {
+        SettingsJsonStore.putAll(mapOf("remote_dns" to "old"))
+        SettingsJsonStore.replaceMarkers(mapOf("seen" to 1L))
+        val before = FlroneRoomSnapshot.snapshotDocuments()
+        val settingsBytes = before["settings"] as ByteArray
+        val markersBytes = before["markers"] as ByteArray
+
+        SettingsJsonStore.putAll(mapOf("remote_dns" to "new"))
+        SettingsJsonStore.replaceMarkers(mapOf("seen" to 2L))
+
+        val notes = FlroneRoomSnapshot.restoreDocuments(
+            mapOf("settings" to settingsBytes, "markers" to markersBytes),
+        )
+        assertEquals(
+            "The previous settings document was restored. " +
+                "The previous markers document was restored.",
+            notes,
+        )
+        assertEquals("old", SettingsJsonStore.get("remote_dns"))
+        assertEquals(mapOf("seen" to 1L), SettingsJsonStore.markers())
+    }
+
+    @Test
+    fun `a rollback deletes a document that was absent before`() {
+        SettingsJsonStore.putAll(mapOf("remote_dns" to "old"))
+        val markers = File(directory, "markers.json")
+        assertTrue("precondition: markers exists", markers.isFile)
+        assertTrue(markers.delete())
+        val before = FlroneRoomSnapshot.snapshotDocuments()
+        assertNull(before["markers"])
+
+        SettingsJsonStore.replaceMarkers(mapOf("seen" to 2L))
+        assertTrue(markers.isFile)
+
+        val notes = FlroneRoomSnapshot.restoreDocuments(
+            mapOf("settings" to (before["settings"] as ByteArray), "markers" to null),
+        )
+        assertTrue(notes.contains("The previous markers document was restored."))
+        assertFalse("an absent document stays absent", markers.exists())
+        assertEquals("old", SettingsJsonStore.get("remote_dns"))
+    }
+
+    @Test
+    fun `a corrupt rollback payload is reported and never deletes the live document`() {
+        SettingsJsonStore.putAll(mapOf("remote_dns" to "live"))
+        val settings = File(directory, "settings.json")
+        val live = settings.readBytes()
+
+        // A payload that cannot decode must not take the "absent before" branch:
+        // that branch deletes the live document, the worst outcome for a
+        // rollback. (The JVM's android.util.Base64 stub throws, which is the
+        // same failure path a corrupt payload takes on a device.)
+        val notes = FlroneRoomSnapshot.restoreDocuments(
+            mapOf("settings" to "not-base64!!", "markers" to null),
+        )
+        assertTrue(notes.contains("The previous settings document could not be restored"))
+        assertTrue("the live document is untouched", settings.isFile)
+        assertEquals(live.toList(), settings.readBytes().toList())
+        assertEquals("live", SettingsJsonStore.get("remote_dns"))
+    }
 }

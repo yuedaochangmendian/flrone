@@ -1173,11 +1173,9 @@ class FlronePlatformBridge(
                 // settings documents before the first write, put them back on
                 // failure (raw bytes, so an absent document stays absent).
                 "settings.documents.snapshot" -> result.respondIo {
-                    @Suppress("UNCHECKED_CAST")
                     FlroneRoomSnapshot.snapshotDocuments()
                 }
                 "settings.documents.restore" -> result.respondIo {
-                    @Suppress("UNCHECKED_CAST")
                     val args = (call.arguments as? Map<String, Any?>).orEmpty()
                     FlroneRoomSnapshot.restoreDocuments(args)
                 }
