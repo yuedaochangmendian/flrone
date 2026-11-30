@@ -3,14 +3,15 @@
 // ADR 0005 phase 3: `routes.ruleSets` used to be a method-channel arm in
 // `FlroneActions` that asked `RouteManager.catalog()` for the name -> URL map.
 // That catalog is not route DATA (Go owns the route documents); it is a file
-// fact: the `routeprofiles/srslist.h` file under filesDir, written by
-// RouteRepo.refresh or bundled by CI. Dart reaches the same file through the
-// `data.path` fact the data plane already uses, so the channel arm is gone and this
-// file is the reader.
+// fact: the `routeprofiles/srslist.h` file under filesDir, materialized by
+// RouteRepo.ensureCatalog from the APK's bundled catalog (generated from
+// bett-rules). Dart reaches the same file through the `data.path` fact the
+// data plane already uses, so the channel arm is gone and this file is the reader.
 //
-// There is no second writer here. `srslist.h` is still written by Kotlin's
-// RouteRepo (and shipped in the assets); this file only parses it. The parse
-// and the search are ports of Kotlin `RuleSetCatalog`.
+// There is no writer here. `srslist.h` is materialized by Kotlin's
+// RouteRepo.ensureCatalog / RuleSetCatalog.seedIfChanged (and shipped in the
+// assets); this file only parses it. The parse and the search are ports of
+// Kotlin `RuleSetCatalog`.
 
 import 'dart:io';
 
@@ -83,8 +84,8 @@ List<RuleSetEntry> searchRuleSetCatalog(
 typedef RuleSetTextReader = Future<String?> Function();
 
 /// Reads and parses the rule-set catalog on demand. The catalog is re-read on
-/// every search so a `RouteRepo.refresh` that replaces `srslist.h` is picked up
-/// without a restart; the file is small and the parse cheap.
+/// every search so an `ensureCatalog` that replaces `srslist.h` after an app
+/// update is picked up without a restart; the file is small and the parse cheap.
 class RuleSetCatalogSource {
   RuleSetCatalogSource({required RuleSetTextReader readText})
     : _readText = readText;
@@ -130,11 +131,11 @@ Future<String?> readRuleSetCatalogText(
   try {
     return await file.readAsString();
   } on FileSystemException {
-    // No runtime copy yet. The host seeds this file from the APK's bundled
-    // snapshot before it answers `data.path` (RouteRepo.ensureCatalog), so a
-    // fresh install lists the bundled sets; this reader never writes, and
-    // RouteRepo.refresh replaces the file with a newer download. Only a build
-    // without the bundled asset reaches here with nothing to show.
+    // No runtime copy yet. The host materializes the APK's bundled catalog
+    // before it answers `data.path` (RouteRepo.ensureCatalog), so a fresh
+    // install lists the bundled sets; this reader never writes, and a later
+    // app update replaces the file through RuleSetCatalog.seedIfChanged. Only a
+    // build without the bundled asset reaches here with nothing to show.
     return null;
   }
 }

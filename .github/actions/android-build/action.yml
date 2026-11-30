@@ -224,7 +224,7 @@ runs:
         # Only a job of this run reads it; a day is plenty and keeps the store small.
         retention-days: 1
         if-no-files-found: error
-    - name: Fetch routeprofiles snapshot
+    - name: Generate routeprofiles inputs
       uses: ./.github/actions/routeprofiles
     - name: Fetch sing-box dashboard
       uses: ./.github/actions/sing-box-dashboard

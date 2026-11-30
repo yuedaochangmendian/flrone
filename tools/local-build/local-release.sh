@@ -101,7 +101,8 @@ fi
 bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
 bash tools/local-build/local-inputs.sh --only=core >/dev/null
 bash tools/local-build/local-inputs.sh --only=schema >/dev/null
-# routeprofiles/dashboard are static snapshots, not built here.
+# routeprofiles (generated catalog + profiles) and dashboard are refreshed by
+# their own steps; this check proves they are current before signing.
 bash tools/local-build/local-inputs.sh --check >/dev/null \
     || die "build inputs are missing; run: bash tools/local-build/local-inputs.sh"
 

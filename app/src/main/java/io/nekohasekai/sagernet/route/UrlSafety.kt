@@ -8,10 +8,8 @@ import java.net.URI
 /**
  * The one place a runtime URL is allowed to reach the network.
  *
- * Two call sites fetch a URL that ultimately came from outside the app:
- *
- *  * [RuleSets.mirrorLink] rewrites a rule-set URL from a share link or a global rule;
- *  * [io.nekohasekai.sagernet.database.RouteRepo.refresh] downloads the routeprofiles snapshot.
+ * The call site that fetches a URL which ultimately came from outside the app is
+ * [RuleSets.mirrorLink], which rewrites a rule-set URL from a share link or a global rule.
  *
  * A rule-set URL is importable input and can be attacker-controlled. Without a check,
  * `http://127.0.0.1:9090` or `http://192.168.1.1/` would make the device talk to its own loopback

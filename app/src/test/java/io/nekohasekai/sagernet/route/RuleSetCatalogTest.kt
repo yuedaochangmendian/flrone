@@ -9,8 +9,9 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * The pure-Dart rule-set picker reads only the runtime `srslist.h`; the host
- * seeds it from the APK's bundled snapshot before answering `data.path`, so a
- * fresh install lists the bundled sets instead of an empty catalog.
+ * makes the APK's bundled catalog authoritative before answering `data.path`,
+ * so a fresh install lists the bundled sets and an app update replaces the
+ * previous release's URLs instead of keeping them forever.
  */
 class RuleSetCatalogTest {
 
@@ -27,26 +28,35 @@ class RuleSetCatalogTest {
     fun `a missing runtime catalog is seeded from the bundle`() {
         val file = temporary.newFolder("files", "routeprofiles").resolve("srslist.h")
 
-        assertTrue(RuleSetCatalog.seedIfMissing(file, bundled))
+        assertTrue(RuleSetCatalog.seedIfChanged(file, bundled))
         assertEquals(bundled, file.readText())
         assertEquals(2, RuleSetCatalog.parseSrsList(file.readText()).size)
     }
 
     @Test
-    fun `an existing runtime catalog is never overwritten`() {
+    fun `an identical runtime catalog is left untouched`() {
+        val file = temporary.newFile("srslist.h").apply { writeText(bundled) }
+
+        assertFalse(RuleSetCatalog.seedIfChanged(file, bundled))
+        assertEquals(bundled, file.readText())
+    }
+
+    @Test
+    fun `a stale runtime catalog is replaced by the bundle`() {
         val file = temporary.newFile("srslist.h").apply {
             writeText("""{"downloaded", "https://example.test/downloaded.srs"}""")
         }
 
-        assertFalse(RuleSetCatalog.seedIfMissing(file, bundled))
-        assertTrue(file.readText().contains("downloaded"))
+        assertTrue(RuleSetCatalog.seedIfChanged(file, bundled))
+        assertEquals(bundled, file.readText())
+        assertFalse(file.readText().contains("downloaded"))
     }
 
     @Test
     fun `an empty file is treated as missing`() {
         val file = temporary.newFile("srslist.h").apply { writeText("") }
 
-        assertTrue(RuleSetCatalog.seedIfMissing(file, bundled))
+        assertTrue(RuleSetCatalog.seedIfChanged(file, bundled))
         assertTrue(file.readText().contains("geosite-cn"))
     }
 
@@ -54,8 +64,8 @@ class RuleSetCatalogTest {
     fun `no bundled asset writes nothing`() {
         val file = temporary.root.resolve("routeprofiles/srslist.h")
 
-        assertFalse(RuleSetCatalog.seedIfMissing(file, null))
-        assertFalse(RuleSetCatalog.seedIfMissing(file, "  "))
+        assertFalse(RuleSetCatalog.seedIfChanged(file, null))
+        assertFalse(RuleSetCatalog.seedIfChanged(file, "  "))
         assertFalse(file.exists())
     }
 
@@ -63,7 +73,7 @@ class RuleSetCatalogTest {
     fun `a bundle without entries is refused`() {
         val file = temporary.root.resolve("routeprofiles/srslist.h")
 
-        assertFalse(RuleSetCatalog.seedIfMissing(file, "not a rule-set list"))
+        assertFalse(RuleSetCatalog.seedIfChanged(file, "not a rule-set list"))
         assertFalse(file.exists())
     }
 }

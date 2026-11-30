@@ -252,7 +252,10 @@ jobs:
           # a PR touching only that module silently skips the build (6e5e0d0e).
           python3 tools/diagnostics/workflow_path_audit.py --self-test
           python3 tools/diagnostics/workflow_path_audit.py
-          python3 tools/diagnostics/py_syntax_check.py tools/diagnostics/*.py tools/bindgen/*.py buildScript/*.py buildScript/core-patch/*.py
+          python3 tools/diagnostics/py_syntax_check.py tools/diagnostics/*.py tools/bindgen/*.py buildScript/*.py buildScript/core-patch/*.py tools/local-build/*.py
+          # The catalog generator's pure half: tree-path parsing, sorting, compat merge,
+          # C++ literal safety, the SHA-only pin, and the pinned-compat URL check. No network.
+          python3 tools/local-build/test_gen_srslist.py
       # Locale completeness is a ratchet, not a gate on the absolute count: 885
       # known gaps across 19 locales predate this job, so failing on any gap
       # would block every unrelated change. `--ratchet` compares the *set* of

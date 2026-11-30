@@ -35,8 +35,8 @@ object RuleSets {
     /**
      * get_jsdelivr_link (generate.h:65-96): raw.githubusercontent.com URLs through the chosen jsDelivr mirror.
      *
-     * The result is fetched (a remote routing profile's rule-set list, the routeprofiles snapshot),
-     * and [url] can come from an imported document, so this validates both the input and the
+     * The result is fetched (a remote routing profile's rule-set list), and [url] can come from
+     * an imported document, so this validates both the input and the
      * rewritten link through [UrlSafety]. It throws [IllegalArgumentException] on a refused URL
      * rather than answering something unvalidated — a caller that fetches the answer must not be
      * able to skip the check by using this function.
