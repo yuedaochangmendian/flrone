@@ -116,15 +116,21 @@ over an existing release. `dist/` is gitignored and rewritten on every run.
 | `core` | `deployment/android-cshared/<abi>/libthrone.so` (arm64-v8a, armeabi-v7a, x86_64) | `throne-core` → c-shared build |
 | `core` (staging) | `core/build/generated/throneJniLibs/<abi>/libthrone.so` (`:core:copyNativeLibs`, cacheable) | Gradle-side staging of the row above |
 | `schema` | `app/src/main/assets/schema/sing-box.json` **and** `flutter/assets/schema/sing-box.json` (the JSON editor's bundled copy; `--only=schema` writes both and `--check` compares them) | `throne-core` → “Generate sing-box schema” |
-| `routeprofiles` | `app/src/main/assets/routeprofiles/srslist.h` + `profile/` | `routeprofiles` action |
+| `routeprofiles` | `app/src/main/assets/routeprofiles/srslist.h` (generated from bett-rules) + `profile/` | `routeprofiles` action |
 | `dashboard` | `app/src/main/assets/sb-dashboard/` | `sing-box-dashboard` action |
 
 Every remote pull uses the pin the workflow uses — `THRONE_CORE_REF` in
-`nb4a.properties`, `SRS_REF`/`PROFILE_REF` in the routeprofiles action,
-`DASHBOARD_REF` in the dashboard action — so a local build is the same snapshot
-CI builds. The kernel checkout is fetched as a codeload tarball (no git history,
-no `.git` needed) and cached under `LOCAL_BUILD_CACHE` (`E:/hu/Temp/local-build-cache`
-by default); delete that directory to rebuild from scratch.
+`nb4a.properties`, `BETT_RULES_REF` in the routeprofiles action, `DASHBOARD_REF`
+in the dashboard action — so a local build is the same snapshot CI builds.
+`srslist.h` is not downloaded: `gen_srslist.py` reads the pinned bett-rules
+`geo/geosite` and `geo/geoip` trees through a blob-less partial clone (no GitHub
+API or token). The profile templates are checked in under
+`buildScript/routeprofiles/templates/` and only use tags the catalog publishes;
+`check_routeprofiles.py` then proves every template tag resolves and the exact
+entry count matches the pin. The kernel checkout is fetched as a codeload
+tarball (no git history, no `.git` needed) and cached under `LOCAL_BUILD_CACHE`
+(`E:/hu/Temp/local-build-cache` by default); delete that directory to rebuild
+from scratch.
 
 `core` must run before `schema` (the schema generator runs inside the patched
 checkout). The script enforces the order.
@@ -183,7 +189,7 @@ ADR 0008 records 1,240 Flutter / 523 JVM at S8), a debug APK per ABI under
 | Symptom | Cause | Handling |
 |---|---|---|
 | `Could not find io.flrone.ui:flutter_release:1.0` | The AAR is a build product and is gitignored | `local-inputs.sh --only=flutter` (or run the whole script) |
-| `FileNotFoundException … srslist.h` / `cannot write` on Windows | `File.renameTo` cannot replace an existing file on Windows | Production code falls back to a direct write (`RuleSetCatalog`, `RouteRepo`); keep that fallback |
+| `FileNotFoundException … srslist.h` / `cannot write` on Windows | `File.renameTo` cannot replace an existing file on Windows | `RuleSetCatalog.seedIfChanged` falls back to a direct write; keep that fallback |
 | 35 backup/import tests fail locally | Windows has no `libsqlite3.so` | `BACKUP_TEST_SQLITE='C:\Windows\System32\winsqlite3.dll' flutter test` |
 | Gradle: `Connection refused` for an uncached artifact | A stale `systemProp.*.proxyPort` in `$GRADLE_USER_HOME/gradle.properties` | That file sets `127.0.0.1:7890`; keep it pointing at the active proxy |
 | `go.mod requires go >= 1.26.0 (running go 1.25.5; GOTOOLCHAIN=local)` | `build-cshared.sh` pins the local toolchain for the cross build | Install Go 1.27.4 as `E:/hu/toolchain/go-1.27.4`; `local-env.sh` prefers it |

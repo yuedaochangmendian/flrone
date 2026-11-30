@@ -1062,10 +1062,10 @@ class FlronePlatformBridge(
                         // first config.build after ready sees the document.
                         DartProfileStore.directory = RouteJsonStore.directory
                         // ADR 0005 phase 3: the rule-set picker reads srslist.h
-                        // in pure Dart from filesDir/routeprofiles. Seed the
-                        // APK's bundled snapshot first — refresh may not have
-                        // run yet on a fresh install, and the Dart reader has no
-                        // asset access.
+                        // in pure Dart from filesDir/routeprofiles. Materialize
+                        // the APK's bundled catalog first — the runtime copy is
+                        // missing on a fresh install and stale after an update,
+                        // and the Dart reader has no asset access.
                         RouteRepo.ensureCatalog()
                         // ADR 0005 phase 4: the backup write path is Dart-owned. These are the
                         // facts Dart cannot derive (app version, this device's id/name for the

@@ -28,12 +28,18 @@
   只影响出口卡片。
 * **签名。** 发布包在 v2 之外增加 APK Signature Scheme v3，为将来轮换签名
   密钥铺路。
+* **规则源收敛为 bett-rules。** geosite/geoip 目录只保留
+  [bett-rules](https://github.com/appshubcc/bett-rules) 固定提交生成的 2,290
+  条（blob-less partial clone，无 API token）。42 条兼容 tag、直链规则 profile
+  与远程 profile 包全部移除；4 个内置模板只引用 bett tag，广告拦截改用
+  bett-rules 的 category-ads-all。升级时 `seedIfChanged` 会替换旧
+  `filesDir` 目录。
 
 **验证**：`flutter analyze --fatal-infos` 干净，1331 个 Flutter 测试通过，
-520 个 JVM 测试通过且 JaCoCo 行覆盖 21.94%（地板 18%），`assembleOssDebug`
-通过，Go `mobile` 测试（排除既有的 Windows `TestParseProfileRequest*` 路径
-转义失败）、profile corpus 与 config golden 套件、action/channel/platform/
-symbol 审计全绿。未做设备矩阵验证。
+539 个 JVM 测试通过且 JaCoCo 行覆盖 21.94%（地板 18%），16 个目录工具测试
+通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
+`TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
+套件、action/channel/platform/symbol 审计全绿。未做设备矩阵验证。
 
 #### 4.17.5
 

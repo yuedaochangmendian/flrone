@@ -48,7 +48,7 @@ line — is owned here.
 - **REALITY** on the extended kernel, including the hybrid X25519MLKEM768 key share for uTLS fingerprints that predate ML-KEM
 - About: tapping the version badge checks for updates and the GPL-3.0 badge opens the licence page
 - Backups in the desktop's `.thrbackup` format, restorable on either side: save, share or sync over WebDAV
-- Route profiles shared with desktop, preloaded from [routeprofiles](https://github.com/throneproj/routeprofiles), plus Android-only rule conditions: apps, Wi-Fi network (SSID / BSSID), network type and metered networks
+- Route profiles shared with desktop: four bundled templates reference only the [bett-rules](https://github.com/appshubcc/bett-rules) catalog generated at a pinned commit; Android-only rule conditions add apps, Wi-Fi network (SSID / BSSID), network type and metered networks
 - Auto Selector profiles that keep the best server of one or more groups ranked and switch automatically
 - Cloudflare WARP: a built-in WARP mode for routing
 - URL, IP / country and speed tests, with a bulk-test panel (live progress, latency histogram, fastest servers, sort / remove unavailable / connect to fastest)
@@ -150,7 +150,7 @@ distribution then replaced Throne's own interface with the Flutter one described
 profile types, share links, route profiles and backup format, one modern screen.
 
 **Where are the downloadable route profiles/rulesets coming from?**<br/>
-They are located at the [routeprofiles](https://github.com/throneproj/routeprofiles) repository, the same one Throne desktop uses.
+The geosite/geoip rule-set catalog is generated at build time from [bett-rules](https://github.com/appshubcc/bett-rules) at a pinned commit; it is the only bundled rule-set source. The four bundled profile templates are derived from [routeprofiles](https://github.com/throneproj/routeprofiles) (GPL-3.0) but reference only bett-rules tags. Profiles you import yourself can still point at their own `.srs` URLs.
 
 **Why are some servers skipped when I import a link or a subscription?**<br/>
 As on desktop, Extra Core, Chain and Auto Selector profiles are never imported from links, subscriptions or shared route profiles; create them in the app instead. Nodes the app cannot run are skipped too, and the import reports what was left out.

@@ -39,13 +39,20 @@ diagnostics that used to need adb into a one-tap export.
   drives IP test batches, not just the egress card.
 * **Signing.** Release builds are signed with APK Signature Scheme v3 in
   addition to v2, ready for a future signing-key rotation.
+* **One rule-set source.** The geosite/geoip catalog is now the
+  [bett-rules](https://github.com/appshubcc/bett-rules) set only: 2,290 entries
+  generated from a pinned commit through a blob-less partial clone. The 42
+  compatibility tags, direct-URL profiles and remote profile bundles are gone;
+  four bundled templates reference only bett-rules tags, and adblock uses the
+  bett-rules category-ads-all set. On upgrade, `seedIfChanged` replaces a
+  previous release's `filesDir` catalog.
 
 **Verification**: `flutter analyze --fatal-infos` clean, 1331 Flutter tests,
-520 JVM tests with JaCoCo line coverage 21.94% (floor 18%), `assembleOssDebug`
-passed, Go `mobile` tests (excluding the pre-existing Windows
-`TestParseProfileRequest*` path-escaping failures), the profile corpus and
-config golden suites, and the action/channel/platform/symbol audits are green.
-No device matrix was run.
+539 JVM tests with JaCoCo line coverage 21.94% (floor 18%), 16 catalog-tool
+tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
+Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
+and config golden suites, and the action/channel/platform/symbol audits are
+green. No device matrix was run.
 
 #### 4.17.5
 

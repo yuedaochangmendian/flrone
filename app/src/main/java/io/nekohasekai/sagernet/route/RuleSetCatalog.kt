@@ -3,7 +3,7 @@ package io.nekohasekai.sagernet.route
 import java.io.File
 import java.util.regex.Pattern
 
-/** The name → .srs URL map of the routeprofiles `srslist.h` (the desktop's compiled-in ruleSetList). */
+/** The name → .srs URL map parsed from the bundled `routeprofiles/srslist.h` catalog. */
 class RuleSetCatalog(entries: List<Pair<String, String>>) {
     private val map = LinkedHashMap<String, String>()
 
@@ -41,18 +41,24 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
         private val ENTRY = Pattern.compile("\\{\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*\\}")
 
         /**
-         * Writes [bundled] to [file] when the runtime catalog is missing or empty.
+         * Makes the APK's [bundled] catalog the runtime one at [file].
          *
-         * The Kotlin catalog read always fell back to the bundled snapshot; the pure-Dart reader
-         * that replaced the `routes.ruleSets` channel (ADR 0005 phase 3) only sees the runtime
-         * file, so a fresh install showed an empty picker until the first refresh. The host seeds
-         * the file from the APK's asset before answering `data.path`; this is that write.
+         * The runtime `filesDir/routeprofiles/srslist.h` is a cache read by the pure-Dart picker
+         * (ADR 0005 phase 3) and the Go config builder. A fresh install has no file; an app update
+         * has the previous release's file and must not keep resolving the old URLs forever. The
+         * bundled asset is therefore authoritative: write it when the file is missing, empty, or
+         * different. An identical file is left untouched.
          *
          * Returns whether the file was written.
          */
-        fun seedIfMissing(file: File, bundled: String?): Boolean {
-            if (file.isFile && file.length() > 0L) return false
+        fun seedIfChanged(file: File, bundled: String?): Boolean {
             if (bundled.isNullOrBlank()) return false
+            val existing = if (file.isFile && file.length() > 0L) {
+                runCatching { file.readText() }.getOrNull()
+            } else {
+                null
+            }
+            if (existing == bundled) return false
             if (parseSrsList(bundled).size == 0) return false
             file.parentFile?.mkdirs()
             val temp = File(file.parentFile, "${file.name}.tmp")
