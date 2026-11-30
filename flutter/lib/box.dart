@@ -31,6 +31,7 @@ import 'data/auto_apply_controller.dart' show AutoApplyController;
 import 'data/lan_state.dart' show LanState;
 import 'data/selection_restore.dart' show SelectionRestore;
 import 'data/subscription_run_state.dart' show SubscriptionRunState;
+import 'data/visibility_owners.dart' show VisibilityOwners;
 import 'data/rule_set_catalog.dart'
     show RuleSetCatalogSource, readRuleSetCatalogText;
 import 'data/configuration_store.dart'
@@ -138,6 +139,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
        _configurationStoreOverride = configurationStoreSource {
     // In-process by default: a widget test (and the service engine itself) gets
     // the local driver. Production passes a KernelProxy explicitly in main().
+    visibility = VisibilityOwners();
     catalog = BoxCatalogState();
     kernel = kernelControl ?? KernelService(this);
     logBuffer = BoxLogBuffer(
@@ -467,11 +469,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   final _stateChanges = ChangeNotifier();
-  final _dataOwners = <BoxData, Set<Object>>{};
   // More than one ProxiesPage can be alive at once (the dock tab and a nested
   // sheet opened from the dashboard). A plain bool lets the nested page's
   // dispose switch off the rows the still-mounted tab is reading.
-  final _groupOwners = <Object>{};
+  late final VisibilityOwners visibility;
   Listenable get stateChanges => _stateChanges;
   @override
   Json dashboard = {};
@@ -997,28 +998,17 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   void setDataVisible(BoxData data, Object owner, bool visible) {
     if (_disposed) return;
-    final owners = _dataOwners.putIfAbsent(data, () => <Object>{});
-    final wasVisible = owners.isNotEmpty;
-    if (visible) {
-      owners.add(owner);
-    } else {
-      owners.remove(owner);
-    }
-    if (ready && wasVisible != owners.isNotEmpty) _syncData(data);
+    final changed = visibility.setData(data, owner, visible);
+    if (ready && changed) _syncData(data);
   }
 
   /// Ref-counted counterpart for the group rows, so closing one of several
   /// live Proxies pages cannot turn off the visibility the others rely on.
   void setGroupsVisible(Object owner, bool visible) {
     if (_disposed) return;
-    final wasVisible = _groupOwners.isNotEmpty;
-    if (visible) {
-      _groupOwners.add(owner);
-    } else {
-      _groupOwners.remove(owner);
-    }
-    if (ready && wasVisible != _groupOwners.isNotEmpty) {
-      unawaited(act('groups.visible', {'visible': _groupOwners.isNotEmpty}));
+    final changed = visibility.setGroup(owner, visible);
+    if (ready && changed) {
+      unawaited(act('groups.visible', {'visible': visibility.groupsVisible}));
     }
   }
 
@@ -1036,7 +1026,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
           _ => 'logs.visible',
         },
         {
-          'visible': _dataOwners[data]?.isNotEmpty == true,
+          'visible': visibility.dataVisible(data),
           // One recording level for both tails: the host log level setting becomes
           // logcat's filter spec, so the ring records at the floor the settings show.
           if (data == BoxData.logcat)
@@ -1049,7 +1039,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     if (data == BoxData.logs) {
       unawaited(
         kernel
-            .setKernelLogsVisible(_dataOwners[data]?.isNotEmpty == true)
+            .setKernelLogsVisible(visibility.dataVisible(data))
             .catchError((Object _) {}),
       );
     }
@@ -1277,13 +1267,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
       } catch (error) {
         report(error);
       }
-      for (final data in _dataOwners.keys) {
+      for (final data in visibility.dataKeys) {
         _syncData(data);
       }
       // A Proxies page can mount before `ready` completes; its first
       // setGroupsVisible saw ready=false and sent nothing. Re-assert the
       // negotiated state now that the bridge is attached.
-      if (_groupOwners.isNotEmpty) {
+      if (visibility.groupsVisible) {
         unawaited(act('groups.visible', {'visible': true}));
       }
     } catch (error) {
