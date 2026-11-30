@@ -150,9 +150,6 @@
     </style>
 
     <!-- Home group tabs: slightly larger label than the shared button text -->
-    <style name="TextAppearance.SagerNet.Tab" parent="TextAppearance.SagerNet.Button">
-        <item name="android:textSize">16sp</item>
-    </style>
 
     <!-- Tab colours stay the theme attrs the layouts pass (tabTextColor and the rest) -->
     <style name="Widget.SagerNet.TabLayout" parent="Widget.MaterialComponents.TabLayout">
@@ -200,15 +197,6 @@
     </style>
 
     <!-- ElevatedCard: shadow + tonal surface, no stroke. -->
-    <style name="Widget.SagerNet.CardView.Elevated">
-        <item name="cardElevation">@dimen/card_elevation</item>
-        <item name="strokeWidth">0dp</item>
-        <item name="cardBackgroundColor">?attr/cardElevatedSurfaceColor</item>
-    </style>
-
-    <style name="Widget.SagerNet.CardView.Tinted" parent="Widget.SagerNet.CardView">
-        <item name="cardBackgroundColor">?attr/cardElevatedSurfaceColor</item>
-    </style>
 
     <style name="ShapeAppearanceOverlay.SagerNet.Dialog" parent="">
         <item name="cornerFamily">rounded</item>
@@ -261,21 +249,11 @@
 
     <!-- Secondary actions next to a filled button: text and ripple in the dialog buttons' tone, which stays readable
          where colorPrimary is not (white and black themes, dark purples at night) -->
-    <style name="Widget.SagerNet.Button.OutlinedButton" parent="Widget.MaterialComponents.Button.OutlinedButton">
-        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Button</item>
-        <item name="android:textColor">@color/dialog_button_text</item>
-        <item name="rippleColor">@color/dialog_button_ripple</item>
-    </style>
 
     <style name="Widget.SagerNet.Button.TextButton" parent="Widget.MaterialComponents.Button.TextButton">
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Button</item>
         <item name="android:textColor">@color/dialog_button_text</item>
         <item name="rippleColor">@color/dialog_button_ripple</item>
-    </style>
-
-    <style name="ShapeAppearance.SagerNet.NavItem" parent="ShapeAppearance.MaterialComponents.SmallComponent">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">@dimen/nav_item_corner_radius</item>
     </style>
 
     <style name="ThemeOverlay.SagerNet.AlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet">
@@ -683,5 +661,4 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
     </style>
-
 </resources>
