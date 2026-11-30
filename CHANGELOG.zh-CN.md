@@ -38,6 +38,8 @@
   Flutter 引擎原生解码（含 ICO 内的 PNG payload），裁成 32–96 px 方图并缓存到
   `filesDir/site_icons`；不再使用 Google favicon 接口。失败结果记住一周，
   且不会向 localhost、私有网段或保留地址请求图标。
+* **代理显示设置。** 界面的互斥选项改为 Prism 滑块（每个选项一档），行为开关
+  改用 Prism 列表开关，替换从 FlClash 移植来的分段按钮。
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
