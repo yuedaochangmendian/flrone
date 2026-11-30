@@ -35,8 +35,10 @@ BUILD_HASH="$(sha256sum buildScript/build-cshared.sh buildScript/cgoentry/main.g
 # Read the pins from the actions that install them (one source of truth).
 GO_VERSION="$(sed -n "s/.*go-version: '\([^']*\)'.*/\1/p" .github/actions/throne-core/action.yml | head -1)"
 test -n "$GO_VERSION" || { echo "error: go-version missing from .github/actions/throne-core/action.yml" >&2; exit 1; }
-NDK_VERSION="$(sed -n 's/^[[:space:]]*ndkVersion = "\([^"]*\)"$/\1/p' buildSrc/src/main/kotlin/Helpers.kt | head -1)"
-test -n "$NDK_VERSION" || { echo "error: ndkVersion missing from buildSrc/src/main/kotlin/Helpers.kt" >&2; exit 1; }
+# The NDK that compiles the c-shared .so is the one android-build installs; the
+# pins in throne-core are already covered by ACTION_HASH, this action is not.
+NDK_VERSION="$(sed -n 's/.*sdkmanager" \(--install[[:space:]]\+\)\?"ndk;\([^"]*\)".*/\2/p' .github/actions/android-build/action.yml | head -1)"
+test -n "$NDK_VERSION" || { echo "error: ndk pin missing from .github/actions/android-build/action.yml" >&2; exit 1; }
 CMAKE_VERSION="$(sed -n 's/.*sdkmanager" "cmake;\([^"]*\)".*/\1/p' .github/actions/android-build/action.yml | head -1)"
 test -n "$CMAKE_VERSION" || { echo "error: cmake pin missing from .github/actions/android-build/action.yml" >&2; exit 1; }
 # The overlay also replaces this upstream build script; its TAGS= line drives the

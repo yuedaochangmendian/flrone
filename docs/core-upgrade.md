@@ -116,9 +116,9 @@ full rebuild runs in CI. Do not merge on a partial run.
 - **3-ABI build:** `.github/actions/throne-core/action.yml` builds
   `deployment/android-cshared/{arm64-v8a,armeabi-v7a,x86_64}/libthrone.so`,
   verifies the symbols `throne_register_callbacks`, `throne_host_call`,
-  `throne_run_action` in each, and checks 16 KB LOAD alignment on arm64 and
-  x86_64. Regenerate `app/src/main/assets/schema/sing-box.json` with the same
-  Android build tags.
+  `throne_run_action` and `throne_invoke_action` in each, and checks 16 KB LOAD
+  alignment on arm64 and x86_64. Regenerate
+  `app/src/main/assets/schema/sing-box.json` with the same Android build tags.
 - **Protocol / schema:** the generated sing-box option schema must parse and
   match the new core; the Go overlay tests (`go test ./mobile/ -count=1`) and
   `core_patch_audit.py --checkout` must pass.

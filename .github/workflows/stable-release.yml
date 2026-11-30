@@ -81,8 +81,9 @@ jobs:
             exit 1
           fi
           # release_notes.sh proves the changelog contains this version's section;
-          # this check additionally proves it is the TOP section (the same rule
-          # github_governance.py enforces for VERSION_NAME).
+          # this check additionally proves it is the TOP section. Deliberately
+          # stricter than github_governance.py, which strips a -pre.N suffix
+          # before comparing: a stable dispatch must open on its own X.Y.Z.
           top_version=$(sed -n 's/^####[[:space:]]\+\([^[:space:]]\+\).*/\1/p' CHANGELOG.md | head -1)
           if [ "$top_version" != "$declared" ]; then
             echo "::error::CHANGELOG top section is $top_version but nb4a.properties says $declared"
@@ -102,13 +103,13 @@ jobs:
           case "$code" in
             ''|*[!0-9]*) echo "::error::VERSION_CODE is not a positive integer: $code"; exit 1 ;;
           esac
-          new_code=$((code * 1000 + 999))
+          new_code=$((10#$code * 1000 + 999))
           latest_tag=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
           if [ -n "$latest_tag" ]; then
             tmp=$(mktemp -d)
             trap 'rm -rf "$tmp"' EXIT
             if gh release download "$latest_tag" --pattern 'throne-update.json' --dir "$tmp" >/dev/null 2>&1; then
-              latest_code=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$tmp/throne-update.json")
+              latest_code=$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("versionCode","")))' "$tmp/throne-update.json") || latest_code=""
               case "$latest_code" in
                 ''|*[!0-9]*) echo "::warning::latest stable manifest has no numeric versionCode; skipping comparison" ;;
                 *)

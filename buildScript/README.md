@@ -41,8 +41,9 @@ exactly the bettbox flow. The tun section for `VpnService.Builder` comes from
 
 `build-cshared.sh` builds all three ABIs with the NDK; the `throne-core` CI
 action checks each `libthrone.so` for `throne_register_callbacks`,
-`throne_host_call` and `throne_run_action`, then runs the Go bridge tests. The
-Kotlin host and Flutter tests are built without any gomobile artifact.
+`throne_host_call`, `throne_run_action` and `throne_invoke_action`, then runs
+the Go bridge tests. The Kotlin host and Flutter tests are built without any
+gomobile artifact.
 
 ## Re-land after a core bump
 
