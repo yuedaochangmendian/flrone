@@ -48,7 +48,7 @@ python3 tools/local-build/gen_srslist.py \
     --out "$ROUTES/srslist.h"
 test -s "$ROUTES/srslist.h" || die "srslist.h is missing or empty"
 cp buildScript/routeprofiles/templates/*.json "$ROUTES/profile/"
-python3 tools/local-build/check_routeprofiles.py --assets "$ROUTES"
+python3 tools/local-build/check_routeprofiles.py --assets "$ROUTES" --ref "$BETT_RULES_REF"
 
 # Bundle the sing-box dashboard (same as .github/actions/sing-box-dashboard).
 DASH_ACTION=".github/actions/sing-box-dashboard/action.yml"

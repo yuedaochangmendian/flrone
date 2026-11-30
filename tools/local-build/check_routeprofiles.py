@@ -24,7 +24,17 @@ EXPECTED_BETT_ENTRIES = 2290
 EXPECTED_CATALOG_ENTRIES = 2290
 
 
-def load_catalog(path: Path) -> dict[str, str]:
+def _expected_url(ref: str, name: str) -> str:
+    if name.startswith("geosite-"):
+        group, stem = "geosite", name[len("geosite-"):]
+    elif name.startswith("geoip-"):
+        group, stem = "geoip", name[len("geoip-"):]
+    else:
+        raise SystemExit(f"error: catalog name {name!r} is not a geosite/geoip key")
+    return f"{BETT_PREFIX}{ref}/geo/{group}/{stem}.srs"
+
+
+def load_catalog(path: Path, ref: str | None = None) -> dict[str, str]:
     text = path.read_text(encoding="utf-8")
     entries: dict[str, str] = {}
     for name, url in ENTRY.findall(text):
@@ -39,6 +49,13 @@ def load_catalog(path: Path) -> dict[str, str]:
     for name, url in entries.items():
         if not url.startswith(BETT_PREFIX):
             raise SystemExit(f"error: catalog entry {name!r} is not from bett-rules: {url}")
+        if ref is not None:
+            expected = _expected_url(ref, name)
+            if url != expected:
+                raise SystemExit(
+                    f"error: catalog entry {name!r} does not match the pinned commit:\n"
+                    f"  got      {url}\n  expected {expected}"
+                )
     return entries
 
 
@@ -86,9 +103,15 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("app/src/main/assets/routeprofiles"),
         help="directory containing srslist.h and profile/",
     )
+    parser.add_argument(
+        "--ref",
+        help="pinned bett-rules commit; when set, every URL must match it exactly",
+    )
     args = parser.parse_args(argv)
 
-    catalog = load_catalog(args.assets / "srslist.h")
+    if args.ref is not None and not re.fullmatch(r"[0-9a-f]{40}", args.ref):
+        raise SystemExit("error: --ref must be a full 40-character commit SHA")
+    catalog = load_catalog(args.assets / "srslist.h", args.ref)
     bett = sum(1 for url in catalog.values() if url.startswith(BETT_PREFIX))
     if bett != EXPECTED_BETT_ENTRIES:
         raise SystemExit(

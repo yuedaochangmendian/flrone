@@ -97,6 +97,14 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def reject_retired_adblock(text: str, case_name: str, source: str) -> None:
+    """A partial golden regeneration once left the old adblock URL in five cases."""
+    if "217heidai" in text or "adblockfilters" in text:
+        raise FixtureError(
+            f"{case_name}: {source} still references the retired adblock source; regenerate it"
+        )
+
+
 def fixture_cases(suite: Suite, only: list[str] | None) -> list[Path]:
     if not suite.fixtures.is_dir():
         raise FixtureError(f"fixture directory not found: {suite.fixtures}")
@@ -271,6 +279,7 @@ def validate_oracle_document(suite: Suite, case_name: str, document: Any, source
         raise FixtureError(f"{case_name}: {source} error must be null or a non-empty string")
     if core == "" and error is None:
         raise FixtureError(f"{case_name}: {source} has no coreConfig but reports no error")
+    reject_retired_adblock(core, case_name, source)
     digest = document.get("sha256")
     if not isinstance(digest, str) or digest != sha256_text(core):
         raise FixtureError(f"{case_name}: {source} sha256 does not match its coreConfig (hand-edited?)")
@@ -430,6 +439,7 @@ def validate_test_envelope(
         config = entry.get("config")
         if not isinstance(config, str) or config == "":
             raise FixtureError(f"{case_name}: {source} fullConfigs[{index}].config must be a non-empty string")
+        reject_retired_adblock(config, case_name, f"{source} fullConfigs[{index}]")
         entry_sha = entry.get("sha256")
         if not isinstance(entry_sha, str) or entry_sha != sha256_text(config):
             raise FixtureError(

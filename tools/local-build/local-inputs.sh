@@ -234,7 +234,7 @@ step_routeprofiles() {
         --out "$ROUTE_DEST/srslist.h"
     test -s "$ROUTE_DEST/srslist.h" || die "srslist.h is missing or empty"
     cp buildScript/routeprofiles/templates/*.json "$ROUTE_DEST/profile/"
-    "$PYTHON" tools/local-build/check_routeprofiles.py --assets "$ROUTE_DEST"
+    "$PYTHON" tools/local-build/check_routeprofiles.py --assets "$ROUTE_DEST" --ref "$bett"
     mkdir -p "$STAMP_DIR"
     printf '%s\n' "$stamp" > "$ROUTE_STAMP"
 }

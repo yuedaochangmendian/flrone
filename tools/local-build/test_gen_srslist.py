@@ -89,10 +89,14 @@ class TreeParseTest(unittest.TestCase):
             module._parse_tree_paths(["geo/geosite/cn.srs", "geo/geosite/cn.srs"], self.commit)
 
 
+TEST_REF = "a" * 40
+
+
 class CatalogCheckTest(unittest.TestCase):
     def catalog_text(self, count: int = check.EXPECTED_CATALOG_ENTRIES) -> str:
         return "\n".join(
-            f'{{"geoip-{index:04d}", "{check.BETT_PREFIX}sha/geo/geoip/{index:04d}.srs"}}'
+            f'{{"geoip-{index:04d}", '
+            f'"{check.BETT_PREFIX}{TEST_REF}/geo/geoip/{index:04d}.srs"}}'
             for index in range(count)
         )
 
@@ -123,6 +127,16 @@ class CatalogCheckTest(unittest.TestCase):
         self.addCleanup(path.unlink, missing_ok=True)
         with self.assertRaises(SystemExit):
             check.load_catalog(path)
+
+    def test_accepts_the_pinned_ref(self) -> None:
+        self.assertEqual(
+            len(check.load_catalog(self.catalog_file(), TEST_REF)),
+            check.EXPECTED_CATALOG_ENTRIES,
+        )
+
+    def test_rejects_a_wrong_commit(self) -> None:
+        with self.assertRaises(SystemExit):
+            check.load_catalog(self.catalog_file(), "b" * 40)
 
     def test_rejects_duplicate_names(self) -> None:
         handle = tempfile.NamedTemporaryFile("w", suffix=".h", delete=False, encoding="utf-8")
@@ -169,7 +183,9 @@ class CatalogCheckTest(unittest.TestCase):
             )
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
-                self.assertEqual(check.main(["--assets", str(root)]), 0)
+                self.assertEqual(
+                    check.main(["--assets", str(root), "--ref", TEST_REF]), 0
+                )
         self.assertIn("routeprofiles ok", output.getvalue())
 
     def test_main_rejects_a_missing_tag(self) -> None:
@@ -182,7 +198,19 @@ class CatalogCheckTest(unittest.TestCase):
                 json.dumps([{"rule_set": ["geosite-missing"]}]), encoding="utf-8"
             )
             with self.assertRaises(SystemExit):
-                check.main(["--assets", str(root)])
+                check.main(["--assets", str(root), "--ref", TEST_REF])
+
+    def test_main_rejects_a_wrong_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "srslist.h").write_text(self.catalog_text(), encoding="utf-8")
+            profile = root / "profile"
+            profile.mkdir()
+            (profile / "A.json").write_text(
+                json.dumps([{"rule_set": ["geoip-0000"]}]), encoding="utf-8"
+            )
+            with self.assertRaises(SystemExit):
+                check.main(["--assets", str(root), "--ref", "b" * 40])
 
 
 if __name__ == "__main__":
