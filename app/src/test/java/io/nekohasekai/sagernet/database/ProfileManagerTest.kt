@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.database
 
 import io.flrone.bridge.DartProfileStore
 import io.flrone.bridge.DartProfileWriter
+import io.flrone.bridge.ProfilesDocumentOwnerUnavailable
 import io.flrone.bridge.ProfilesDocumentUnavailable
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -200,13 +201,22 @@ class ProfileManagerTest {
     }
 
     @Test
-    fun `an update crosses the writer and no Dart engine leaves the document untouched`() {
+    fun `an update crosses the writer and fails closed with no owner`() {
         writeRaw(document)
         val before = File(dir, "profiles.json").readText()
 
-        // No transport and no channel: the write is inert (never Room). The test would fail
-        // loudly if a Room path remained, because Room cannot open in a JVM test.
-        runBlocking { ProfileManager.updateProfile(ProxyEntity(id = 1L, type = "vmess", name = "renamed", groupId = 1L)) }
+        // No transport and no channel: the update fails closed (never Room).
+        // The test would fail loudly if a Room path remained, because Room
+        // cannot open in a JVM test. The election window is shortened so the
+        // test does not park for two seconds.
+        DartProfileWriter.ownerElectionTimeoutMs = 100L
+        try {
+            assertThrows(ProfilesDocumentOwnerUnavailable::class.java) {
+                runBlocking { ProfileManager.updateProfile(ProxyEntity(id = 1L, type = "vmess", name = "renamed", groupId = 1L)) }
+            }
+        } finally {
+            DartProfileWriter.ownerElectionTimeoutMs = 2_000L
+        }
         assertEquals(before, File(dir, "profiles.json").readText())
 
         var request: Map<*, *>? = null
@@ -218,5 +228,44 @@ class ProfileManagerTest {
         val row = ((request!!["profiles"] as List<*>).single() as Map<*, *>)
         assertEquals(1L, row["id"])
         assertEquals("renamed", row["name"])
+    }
+
+    @Test
+    fun `saveTestResult without a writable owner surfaces the typed error`() {
+        // Fail closed: the test runners' persist loops log the lost result
+        // instead of the write vanishing. Shorten the election window so the
+        // test does not park for two seconds.
+        writeDocument()
+        DartProfileWriter.testTransport = null
+        DartProfileWriter.ownerElectionTimeoutMs = 100L
+        try {
+            assertThrows(ProfilesDocumentOwnerUnavailable::class.java) {
+                ProfileManager.saveTestResult(ProxyEntity(id = 1L, type = "vmess", groupId = 1L))
+            }
+        } finally {
+            DartProfileWriter.ownerElectionTimeoutMs = 2_000L
+        }
+    }
+
+    @Test
+    fun `saveTestResult crosses the writer as one per-column patch`() {
+        writeDocument()
+        var request: Map<*, *>? = null
+        DartProfileWriter.testTransport = { method, args ->
+            assertEquals("applyDocument", method)
+            request = args as Map<*, *>
+            mapOf("nextProfileId" to 10, "nextGroupId" to 10)
+        }
+
+        ProfileManager.saveTestResult(
+            ProxyEntity(id = 1L, type = "vmess", groupId = 1L, latency = 120, latencyAt = 7L, dlSpeed = "1Mbps"),
+        )
+
+        val patches = request!!["profilePatches"] as Map<*, *>
+        val patch = patches["1"] as Map<*, *>
+        assertEquals(120, patch["latency"])
+        assertEquals(7L, patch["latency_at"])
+        assertEquals("1Mbps", patch["dl_speed"])
+        assertTrue(patch.containsKey("test_error"))
     }
 }

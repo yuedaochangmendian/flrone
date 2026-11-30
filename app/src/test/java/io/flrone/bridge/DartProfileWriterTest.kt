@@ -4,6 +4,11 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SubUserInfo
 import io.nekohasekai.sagernet.database.SubscriptionOptions
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,17 +108,124 @@ class DartProfileWriterTest {
     }
 
     @Test
-    fun `without an attached engine writes are inert rather than throwing`() {
-        // A JVM test never attaches a Flutter messenger; the writer must no-op
-        // so pre-migration/Kotlin-only callers keep their in-memory entities.
+    fun `without an owner a typed mutation fails closed and restores the entity ids`() {
+        // A JVM test never attaches a Flutter messenger; the writer must throw
+        // ProfilesDocumentOwnerUnavailable so a typed write can never silently
+        // vanish (the entity would stay in memory only while the document looks
+        // unchanged). The pre-write id rewrite must be restored.
         DartProfileWriter.detach()
         DartProfileWriter.testTransport = null
         assertFalse(DartProfileWriter.attached())
         val p = ProxyEntity(id = 1L, type = "socks", groupId = 1L)
-        val result = kotlinx.coroutines.runBlocking {
-            DartProfileWriter.addProfiles(listOf(p), 1L)
+        val error = assertFails {
+            runBlocking {
+                DartProfileWriter.addProfiles(listOf(p), 1L)
+            }
         }
-        assertEquals(1L, result.single().id) // unchanged: no id allocation happened
+        assertTrue(
+            "the failure must be the typed owner error, got: $error",
+            error is ProfilesDocumentOwnerUnavailable,
+        )
+        assertEquals(1L, p.id) // restored: no temporary negative id leaked
+        assertEquals(1L, p.groupId)
+    }
+
+    @Test
+    fun `applyDocument with an owner attached returns the ack`() {
+        DartProfileWriter.detach()
+        DartProfileWriter.testTransport = { method, args ->
+            assertEquals("applyDocument", method)
+            @Suppress("UNCHECKED_CAST")
+            assertTrue((args as Map<String, Any?>).containsKey("profiles"))
+            mapOf(
+                "nextProfileId" to 12L,
+                "nextGroupId" to 10L,
+                "profileIds" to mapOf("-1" to 11L),
+                "groupIds" to emptyMap<String, Long>(),
+            )
+        }
+        val ack = runBlocking {
+            DartProfileWriter.applyDocument(
+                profiles = listOf(mapOf("id" to -1L, "type" to "socks")),
+                allocateIds = true,
+            )
+        }
+        assertEquals(12L, ack.nextProfileId)
+        assertEquals(10L, ack.nextGroupId)
+        assertEquals(mapOf(-1L to 11L), ack.profileIds)
+    }
+
+    @Test
+    fun `a non-map ack from the owner fails closed`() {
+        // Dart's applyDocument always acks the id map; a null (or Boolean)
+        // reply is a broken owner, never a success.
+        DartProfileWriter.detach()
+        DartProfileWriter.testTransport = { _, _ -> null }
+        val error = assertFails {
+            runBlocking { DartProfileWriter.applyDocument(profiles = listOf(mapOf("id" to 1L))) }
+        }
+        assertTrue(error is ProfilesDocumentOwnerUnavailable)
+    }
+
+    @Test
+    fun `a structural relay with no owner fails loudly instead of silently null`() {
+        DartProfileWriter.detach()
+        DartProfileWriter.testTransport = null
+        runBlocking {
+            try {
+                DartProfileWriter.relay("configurationWrite", mapOf("id" to 1L))
+                org.junit.Assert.fail("a structural write with no owner must throw")
+            } catch (expected: ProfilesDocumentOwnerUnavailable) {
+                assertTrue(expected.message!!.contains("owner is unavailable"))
+            }
+        }
+    }
+
+    @Test
+    fun `an election race resolves when the owner attaches inside the wait window`() {
+        // The service engine's channel is installed a moment after the Kotlin
+        // attach; a boot write racing that window must wait (bounded) and land
+        // on the elected owner instead of failing. The transport appears
+        // shortly after the write starts, mirroring the attach race.
+        DartProfileWriter.detach()
+        DartProfileWriter.testTransport = null
+        DartProfileWriter.ownerElectionTimeoutMs = 2_000L
+        runBlocking {
+            val ack = coroutineScope {
+                val write = async {
+                    DartProfileWriter.applyDocument(profiles = listOf(mapOf("id" to 1L)))
+                }
+                // The write's first ensureOwner() miss (testTransport is checked
+                // before the channel in callOwner, so simulate the attach landing
+                // while the election wait is polling).
+                delay(50)
+                DartProfileWriter.testTransport = { _, _ ->
+                    mapOf("nextProfileId" to 5L, "nextGroupId" to 5L)
+                }
+                write.await()
+            }
+            assertEquals(5L, ack.nextProfileId)
+        }
+    }
+
+    @Test
+    fun `a genuinely absent owner is reported after the bounded election window`() {
+        DartProfileWriter.detach()
+        DartProfileWriter.testTransport = null
+        // Short window: the test proves the bounded wait runs out and reports
+        // the typed error, not an immediate throw and not an unbounded park.
+        DartProfileWriter.ownerElectionTimeoutMs = 120L
+        val began = System.currentTimeMillis()
+        val error = assertFails {
+            runBlocking {
+                DartProfileWriter.applyDocument(profiles = listOf(mapOf("id" to 1L)))
+            }
+        }
+        assertTrue(error is ProfilesDocumentOwnerUnavailable)
+        assertTrue(error.message!!.contains("applyDocument"))
+        val waited = System.currentTimeMillis() - began
+        assertTrue("the election window must actually run (waited ${waited}ms)", waited >= 100)
+        assertTrue("the wait must stay bounded (waited ${waited}ms)", waited < 5_000)
     }
 
     @Test
@@ -128,52 +240,53 @@ class DartProfileWriterTest {
             seenArgs = args as Map<String, Any?>
             mapOf("nextProfileId" to 1L, "nextGroupId" to 1L)
         }
-        try {
-            val group = ProxyGroup(id = 4L, name = "sub", url = "https://example.test/sub")
-            kotlinx.coroutines.runBlocking {
-                DartProfileWriter.applyDocument(
-                    profiles = listOf(DartProfileWriter.profileRow(
-                        ProxyEntity(id = 1L, type = "socks", groupId = 4L),
-                    )),
-                    groups = listOf(DartProfileWriter.groupRow(group)),
-                    replaceAll = true,
-                    nextProfileId = 10L,
-                    nextGroupId = 10L,
-                    deleteProfileIds = listOf(2L),
-                    deleteGroupIds = listOf(3L),
-                    profilePatches = mapOf(1L to mapOf("latency" to 5)),
-                    allocateIds = true,
-                    reorderGroupId = 4L,
-                    reorderProfileIds = listOf(1L),
-                    reorderGroups = true,
-                    trafficDeltas = mapOf(1L to Pair(7L, 9L)),
-                )
-            }
-            assertEquals("applyDocument", seenMethod)
-            for (key in listOf(
-                "replaceAll", "profiles", "groups", "deleteProfileIds",
-                "deleteGroupIds", "allocateIds", "profilePatches",
-                "reorderGroupId", "reorderProfileIds", "reorderGroups",
-                "trafficDeltas", "nextProfileId", "nextGroupId",
-            )) {
-                assertTrue("applyDocument payload lost $key", seenArgs.containsKey(key))
-            }
-        } finally {
-            DartProfileWriter.testTransport = null
+        val group = ProxyGroup(id = 4L, name = "sub", url = "https://example.test/sub")
+        runBlocking {
+            DartProfileWriter.applyDocument(
+                profiles = listOf(DartProfileWriter.profileRow(
+                    ProxyEntity(id = 1L, type = "socks", groupId = 4L),
+                )),
+                groups = listOf(DartProfileWriter.groupRow(group)),
+                replaceAll = true,
+                nextProfileId = 10L,
+                nextGroupId = 10L,
+                deleteProfileIds = listOf(2L),
+                deleteGroupIds = listOf(3L),
+                profilePatches = mapOf(1L to mapOf("latency" to 5)),
+                allocateIds = true,
+                reorderGroupId = 4L,
+                reorderProfileIds = listOf(1L),
+                reorderGroups = true,
+                trafficDeltas = mapOf(1L to Pair(7L, 9L)),
+            )
+        }
+        assertEquals("applyDocument", seenMethod)
+        for (key in listOf(
+            "replaceAll", "profiles", "groups", "deleteProfileIds",
+            "deleteGroupIds", "allocateIds", "profilePatches",
+            "reorderGroupId", "reorderProfileIds", "reorderGroups",
+            "trafficDeltas", "nextProfileId", "nextGroupId",
+        )) {
+            assertTrue("applyDocument payload lost $key", seenArgs.containsKey(key))
         }
     }
 
-    @Test
-    fun `a structural relay with no owner fails loudly instead of silently null`() {
-        DartProfileWriter.detach()
+    /** The writer singletons are process-wide; restore the safe defaults. */
+    @After
+    fun restoreWriterState() {
         DartProfileWriter.testTransport = null
-        kotlinx.coroutines.runBlocking {
-            try {
-                DartProfileWriter.relay("configurationWrite", mapOf("id" to 1L))
-                org.junit.Assert.fail("a structural write with no owner must throw")
-            } catch (expected: IllegalStateException) {
-                assertTrue(expected.message!!.contains("owner is unavailable"))
-            }
+        DartProfileWriter.ownerElectionTimeoutMs = 2_000L
+        DartProfileWriter.detach()
+    }
+
+    /** runCatching swallows CancellationException too; use a plain catch. */
+    private fun assertFails(block: () -> Unit): Throwable {
+        try {
+            block()
+        } catch (e: Throwable) {
+            return e
         }
+        org.junit.Assert.fail("the block must throw")
+        throw IllegalStateException("unreachable")
     }
 }
