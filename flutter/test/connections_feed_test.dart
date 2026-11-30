@@ -149,6 +149,11 @@ void main() {
     expect(await feed.watch('rows', true, intervalMs: 1500), isTrue);
     expect(calls, hasLength(1));
 
+    // send() is the non-forcing "make sure" call: the acknowledged demand is
+    // still deduped; only rearm() drops the cache and resends.
+    expect(await feed.send(), isTrue);
+    expect(calls, hasLength(1));
+
     expect(await feed.rearm(), isTrue);
     expect(calls, hasLength(2));
     expect(

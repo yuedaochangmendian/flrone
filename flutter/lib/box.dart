@@ -1431,7 +1431,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Drops the rendered rows after the page's feed is turned off, so a later
   /// open cannot flash the previous session's list before the first snapshot.
   void clearConnections() {
-    if (connectionsFeed.clear()) _dispatch(const [BoxAspect.connections], true);
+    // The feed's onChanged hook is this controller's dispatch, so a non-empty
+    // clear notifies exactly once; a second dispatch here would rebuild twice.
+    connectionsFeed.clear();
   }
 
   /// How long an on-demand attach waits for the service engine's port.
@@ -1919,7 +1921,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         if (running && !remote) unawaited(_reconnectKernel());
         // A service-engine restart re-created the Go feed; re-arm the demand on
         // the transition into a running core, not only on the next page open.
-        if (!wasRunning && running) unawaited(connectionsFeed.rearm());
+        if (!wasRunning && running) unawaited(connectionsFeed.send());
         // Bettbox clears its traffic window and totals when the session ends, so the next start
         // draws a curve of its own instead of continuing the one the previous session left.
         if (wasRunning && !running) {

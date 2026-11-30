@@ -109,6 +109,12 @@ class ConnectionsFeed {
     return _sendWatches();
   }
 
+  /// Sends the current demand without forcing: unchanged feeds stay deduped
+  /// against the acknowledged cache. This is the "make sure the new core has
+  /// what the page asked for" call on a running transition; [rearm] is the
+  /// stronger one used when the engine restarted and its watch state is gone.
+  Future<bool> send() => _sendWatches();
+
   Future<bool> _sendWatches() {
     // Rapid activity-gate transitions (park -> full -> off while a request is
     // in flight) must not let an older action land after a newer one. Serialize
