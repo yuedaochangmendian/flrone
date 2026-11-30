@@ -27,6 +27,7 @@ import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
 import 'data/box_catalog_state.dart' show BoxCatalogState;
+import 'data/auto_apply_controller.dart' show AutoApplyController;
 import 'data/selection_restore.dart' show SelectionRestore;
 import 'data/subscription_run_state.dart' show SubscriptionRunState;
 import 'data/rule_set_catalog.dart'
@@ -179,6 +180,21 @@ class BoxController extends ChangeNotifier implements KernelHost {
             (profile['id'] as num?)?.toInt() == id && profile['single'] == true,
       ),
       selectQuietly: _selectConfigurationQuietly,
+    );
+    autoApply = AutoApplyController(
+      isDisposed: () => _disposed,
+      isRemote: () => remote,
+      isRunning: () => running,
+      isTransitioning: () => transitioning,
+      reload: () async => kernel.ffiMode
+          ? await _kernelOp(
+              this,
+              () => kernel.reloadService(
+                reason: 'refresh changed the running config',
+              ),
+            )
+          : await act('service.reload'),
+      notifyState: () => _notify([BoxAspect.state]),
     );
     subscriptionRun = SubscriptionRunState();
   }
@@ -667,21 +683,21 @@ class BoxController extends ChangeNotifier implements KernelHost {
   bool serviceSettingsChanging = false;
   String? startupError;
   final pendingIntents = <String>[];
-  String? applyRequired;
+
+  /// The rules-only re-apply state (debounce timer, pending start change, and
+  /// the apply badge). State and decision rules live in the helper; the
+  /// controller supplies the live service state through callbacks and keeps the
+  /// existing public read/write surface.
+  late final AutoApplyController autoApply;
+
+  String? get applyRequired => autoApply.applyRequired;
+  set applyRequired(String? value) => autoApply.applyRequired = value;
 
   /// How long a content-only refresh waits before the running config is re-applied
   /// (FlClash's `applyProfileDebounce`, `providers/actions/profiles.dart:180-183`).
   /// A refresh reports once per group and a route update once per changed profile,
   /// so the window turns that burst into the single reload at its end.
-  static const autoApplyDebounce = Duration(seconds: 2);
-
-  /// The reload waiting in [autoApplyDebounce]; null when no change is queued.
-  Timer? _autoApplyTimer;
-
-  /// A content-only change that arrived while the service was starting: its build may
-  /// have read the documents before the change landed, so the debounce is armed once
-  /// the dashboard says Started (and dropped if the start fails).
-  bool _autoApplyPending = false;
+  static const autoApplyDebounce = AutoApplyController.defaultDebounce;
 
   /// Launcher icons by package name, as raw PNG bytes.
   ///
@@ -1533,78 +1549,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
       profileDocumentKotlinViewFn?.call() ??
       json(await call('data.profilesView'));
 
-  void clearApplyRequired() {
-    applyRequired = null;
-    _notify([BoxAspect.state]);
-  }
-
-  /// A refresh re-pointed only the running config's content (its rules or the node
-  /// rows of the profiles it already selected): the host's `configChanged` event,
-  /// sent instead of the apply badge after it checked that the profile and route a
-  /// build resolves are still the running ones. Re-applying in place needs no user
-  /// action, so the reload waits [autoApplyDebounce] for the rest of the burst and
-  /// then runs once. A profile or route *switch* still arrives as
-  /// `applyRequired: Reload` and keeps the explicit Apply path.
-  void _scheduleAutoApply() {
-    // A remote profile's tunnel is not the local config this event is about.
-    if (_disposed || remote) return;
-    if (!running) {
-      // A stopped service builds a fresh config on its next start; one that is
-      // still starting may have read the documents before this change landed, so
-      // the dashboard re-arms the window when it reports Started.
-      _autoApplyPending = transitioning;
-      return;
-    }
-    _autoApplyPending = false;
-    _autoApplyTimer?.cancel();
-    _autoApplyTimer = Timer(
-      autoApplyDebounce,
-      () => unawaited(_applyChangedConfig()),
-    );
-  }
-
-  /// The debounce window's one reload. The world is re-checked when it fires: a
-  /// stop, a remote profile or an unmount inside the window must not reload (or
-  /// start) a tunnel the user has moved away from.
-  Future<void> _applyChangedConfig() async {
-    _autoApplyTimer = null;
-    if (_disposed || remote || !running) return;
-    final applied = kernel.ffiMode
-        ? await _kernelOp(
-            this,
-            () => kernel.reloadService(
-              reason: 'refresh changed the running config',
-            ),
-          )
-        : await act('service.reload');
-    if (_disposed) return;
-    if (applied) {
-      // The reload applied everything a build resolves, a Reload badge included.
-      if (applyRequired == 'Reload') {
-        applyRequired = null;
-        _notify([BoxAspect.state]);
-      }
-      return;
-    }
-    // The failure/fallback path already reported; the change is still unapplied,
-    // so the manual badge is the way back to an explicit Apply.
-    _raiseReloadBadge();
-  }
-
-  /// Surfaces an unapplied change as the manual badge. A Restart badge is about a
-  /// process-level change and outranks a Reload.
-  void _raiseReloadBadge() {
-    if (_disposed || !running || applyRequired == 'Restart') return;
-    applyRequired = 'Reload';
-    _notify([BoxAspect.state]);
-  }
-
-  /// Drops a reload still waiting in the window (a stop, a switch, an unmount).
-  void _cancelAutoApply() {
-    _autoApplyTimer?.cancel();
-    _autoApplyTimer = null;
-    _autoApplyPending = false;
-  }
+  void clearApplyRequired() => autoApply.clear();
 
   /// Runs a bridge action and reports its reply. A boolean reply is the host's
   /// own verdict (the test-session bus's start answers false when a session is
@@ -1924,14 +1869,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         }
         // A rules-only change waiting for the tunnel: a start that finishes arms
         // its window (the build it ran may predate the change), a stop drops it.
-        if (running) {
-          if (_autoApplyPending) {
-            _autoApplyPending = false;
-            _scheduleAutoApply();
-          }
-        } else if (!transitioning) {
-          _cancelAutoApply();
-        }
+        autoApply.onDashboard(running: running, transitioning: transitioning);
       case 'profiles':
         // S6: the owner changed the document; drop the local read-only view so
         // the next read reparses the new bytes (the catalog wire itself only
@@ -2005,19 +1943,20 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // An explicit notice supersedes a rules-only reload still waiting in the
         // window: that reload would build the config the explicit path is about
         // to replace, from a selection the user has already moved past.
-        _cancelAutoApply();
+        autoApply.cancel();
         applyRequired = value.toString();
       case 'configChanged':
         // A refresh moved only the running config's content; the host already
         // re-derived that the profile and route a build resolves are the running
-        // ones. Collapse the burst into one reload (see [_scheduleAutoApply]).
-        _scheduleAutoApply();
+        // ones. Collapse the burst into one reload (see
+        // [AutoApplyController.schedule]).
+        autoApply.schedule();
         return;
       case 'applyFailed':
         // A reload could not apply its build and fell back to the previous config
         // (KernelService.reloadService): the change is still pending, so the
         // manual badge returns even though the tunnel stayed up.
-        _raiseReloadBadge();
+        autoApply.raiseReloadBadge();
         return;
       case 'serviceReload':
         // A widget/tile/notification reload reached the FFI driver (FlroneKernel.onReloadWanted).
@@ -2162,7 +2101,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   @override
   void dispose() {
     _disposed = true;
-    _cancelAutoApply();
+    autoApply.cancel();
     _batchTimer?.cancel();
     logBuffer.dispose();
     refreshGate.dispose();
