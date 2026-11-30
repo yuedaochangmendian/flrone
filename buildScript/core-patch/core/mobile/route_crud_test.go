@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -682,6 +683,114 @@ func TestSaveGlobalRulesStoresShorthandConditions(t *testing.T) {
 		if _, verbatim := rules[0][key]; verbatim {
 			t.Fatalf("%s must not be stored verbatim", key)
 		}
+	}
+}
+
+// --- the backup restore path --------------------------------------------------
+
+// The backup restore's whole-set replace goes through handleRestoreGlobalRules
+// now, so a restore obeys every invariant the editor path enforces: rows are
+// normalised through ruleRowFromWire, ids are re-allocated when the payload
+// omits or duplicates them, the revision moves forward, and a null rules
+// pointer leaves the live document untouched.
+func TestRestoreGlobalRulesReplacesAndNormalises(t *testing.T) {
+	withRouteStore(t)
+
+	// Seed the live table so the replace has something to overwrite and a
+	// revision to move past.
+	if _, err := callJSON(t, handleSaveGlobalRules, `{"rules":[
+		{"id":1,"name":"Old","type":"custom","action":"route","outbound_id":-2}
+	]}`); err != nil {
+		t.Fatalf("seed save: %v", err)
+	}
+	before := storedRevision(t)
+
+	saved, err := callJSON(t, handleRestoreGlobalRules, `{"rules":[
+		{"id":7,"name":"CN","type":"custom","action":"route","outbound_id":-2,
+		 "domain":["example.com"],"rule_set":["geoip-cn"]},
+		{"name":"No id","type":"simple_address_block","action":"reject",
+		 "domain_suffix":["ads.example"]},
+		{"id":7,"name":"Duplicate","type":"custom","action":"route"}
+	]}`)
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	wire := saved.(map[string]any)["rules"].([]any)
+	if len(wire) != 3 {
+		t.Fatalf("want three rules in the reply, got %d", len(wire))
+	}
+	first := wire[0].(map[string]any)
+	if first["id"] != int64(7) || first["name"] != "CN" {
+		t.Fatalf("explicit id lost: %#v", first)
+	}
+	if got := first["domain_json"].([]any); len(got) != 1 || got[0] != "example.com" {
+		t.Fatalf("domain_json: %v", first["domain_json"])
+	}
+	if got := jsonList(rowString(storedGlobalRules(t)[0], "rule_set_json")); len(got) != 1 || got[0] != "geoip-cn" {
+		t.Fatalf("short rule_set name must land in its column, got %v", got)
+	}
+	if _, verbatim := storedGlobalRules(t)[0]["rule_set"]; verbatim {
+		t.Fatal("rule_set must not be stored verbatim")
+	}
+	if storedRevision(t) != before+1 {
+		t.Fatalf("revision = %d, want %d (restore must bump past the current value)", storedRevision(t), before+1)
+	}
+
+	// The stale-patch guard sees the restore: an editor snapshot taken before
+	// the restore is refused rather than silently overwriting the restored rows.
+	_, err = callJSON(t, handleSaveGlobalRulesPatch,
+		`{"baseVersion":`+strconv.FormatUint(before, 10)+`,
+		  "updated":[{"id":7,"name":"Sneaky"}]}`)
+	if err == nil {
+		t.Fatal("a patch based on the pre-restore revision was accepted")
+	}
+	if _, ok := staleRulesFrom(err); !ok {
+		t.Fatalf("want a typed stale refusal, got %v", err)
+	}
+}
+
+// A container that predates the global route table answers no rows: the live
+// document survives untouched and the revision does not move.
+func TestRestoreGlobalRulesNullIsANoop(t *testing.T) {
+	withRouteStore(t)
+
+	if _, err := callJSON(t, handleSaveGlobalRules, `{"rules":[
+		{"id":1,"name":"Keep","type":"custom","action":"route"}
+	]}`); err != nil {
+		t.Fatalf("seed save: %v", err)
+	}
+	revision := storedRevision(t)
+
+	reply, err := callJSON(t, handleRestoreGlobalRules, `{}`)
+	if err != nil {
+		t.Fatalf("restore null: %v", err)
+	}
+	if reply != nil {
+		t.Fatalf("a no-op answers nothing, got %#v", reply)
+	}
+	if storedRevision(t) != revision {
+		t.Fatalf("revision moved on a null restore: %d -> %d", revision, storedRevision(t))
+	}
+	if rules := storedGlobalRules(t); len(rules) != 1 || rowString(rules[0], "name") != "Keep" {
+		t.Fatalf("the live table was overwritten: %v", rules)
+	}
+}
+
+// An empty array genuinely means "no rules": the document is replaced.
+func TestRestoreGlobalRulesEmptyReplacesTheTable(t *testing.T) {
+	withRouteStore(t)
+
+	if _, err := callJSON(t, handleSaveGlobalRules, `{"rules":[
+		{"id":1,"name":"Gone","type":"custom","action":"route"}
+	]}`); err != nil {
+		t.Fatalf("seed save: %v", err)
+	}
+
+	if _, err := callJSON(t, handleRestoreGlobalRules, `{"rules":[]}`); err != nil {
+		t.Fatalf("restore empty: %v", err)
+	}
+	if rules := storedGlobalRules(t); len(rules) != 0 {
+		t.Fatalf("want an empty table, got %v", rules)
 	}
 }
 

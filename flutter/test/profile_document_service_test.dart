@@ -13,9 +13,11 @@ import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/data/profile_document_service.dart'
     show
         ProfileSelectionDocument,
+        ProfileSelectionState,
         ProfileDocumentFailure,
         ProfileDocumentService,
-        SelectionDocumentPublisher;
+        SelectionDocumentPublisher,
+        StaleSelectionWriteException;
 import 'package:flutter_test/flutter_test.dart';
 
 const _dbPath = '/app/databases/sager_net.db';
@@ -1236,6 +1238,253 @@ void main() {
       expect(state.currentGroupId, 8);
     });
   });
+
+  group('selection write guard (two engines, one document)', () {
+    // The regression this group pins: the service engine's prepared-selection
+    // projection and the UI's SelectionDocumentPublisher both write
+    // profile_selection.json from different isolates. A projection whose
+    // decision was made before a UI selection landed must not overwrite that
+    // selection. `writeObserved` is the shared guard; these tests drive both
+    // sides' exact call sequences against one in-memory document.
+
+    test(
+      'a stale service projection cannot overwrite a newer UI selection',
+      () async {
+        final fs = MemoryConfigurationStoreFs();
+        final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
+        const when = 1_000;
+        final uiState = ProfileSelectionState(
+          selectedProfileId: 9,
+          currentGroupId: 7,
+          updatedAt: when,
+        );
+
+        // The UI publisher's write has landed.
+        await doc.write(
+          selectedProfileId: 9,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(when),
+        );
+
+        // The service read BEFORE the UI write (it observed the absent
+        // document) and only now gets around to writing its projection.
+        await expectLater(
+          doc.writeObserved(
+            observed: null,
+            selectedProfileId: 3,
+            currentGroupId: 7,
+            now: DateTime.fromMillisecondsSinceEpoch(when + 1),
+          ),
+          throwsA(isA<StaleSelectionWriteException>()),
+        );
+        // Nothing was written; the UI selection stands.
+        expect(fs.writes, 1);
+        final kept = (await doc.read())!;
+        expect(kept.selectedProfileId, uiState.selectedProfileId);
+        expect(kept.currentGroupId, uiState.currentGroupId);
+        expect(kept.updatedAt, uiState.updatedAt);
+
+        // An observation that no longer matches the disk (ids changed here) is
+        // refused the same way.
+        await expectLater(
+          doc.writeObserved(
+            observed: const ProfileSelectionState(
+              selectedProfileId: 1,
+              currentGroupId: 1,
+              updatedAt: when,
+            ),
+            selectedProfileId: 3,
+            currentGroupId: 7,
+          ),
+          throwsA(isA<StaleSelectionWriteException>()),
+        );
+        expect(fs.writes, 1);
+      },
+    );
+
+    test(
+      'the service projection survives when the UI read an older document',
+      () async {
+        // The mirror direction: the publisher observed the projection's older
+        // state and its decision (profile 9) was superseded by the projection
+        // (profile 3) landing first. The publisher's write must be refused; the
+        // document keeps the projected selection.
+        final fs = MemoryConfigurationStoreFs();
+        final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
+        final projectedAt = DateTime.fromMillisecondsSinceEpoch(2_000);
+        final projected = ProfileSelectionState(
+          selectedProfileId: 3,
+          currentGroupId: 7,
+          updatedAt: 2_000,
+        );
+        await doc.write(
+          selectedProfileId: projected.selectedProfileId,
+          currentGroupId: projected.currentGroupId,
+          now: projectedAt,
+        );
+
+        await expectLater(
+          doc.writeObserved(
+            observed: const ProfileSelectionState(
+              selectedProfileId: 1,
+              currentGroupId: 7,
+              updatedAt: 100,
+            ),
+            selectedProfileId: 9,
+            currentGroupId: 7,
+          ),
+          throwsA(isA<StaleSelectionWriteException>()),
+        );
+        final keptProjected = (await doc.read())!;
+        expect(keptProjected.selectedProfileId, projected.selectedProfileId);
+        expect(keptProjected.currentGroupId, projected.currentGroupId);
+        expect(keptProjected.updatedAt, projected.updatedAt);
+      },
+    );
+
+    test(
+      'a matching observation writes (the guard passes the honest path)',
+      () async {
+        final fs = MemoryConfigurationStoreFs();
+        final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
+
+        // Absent document, absent observation: the first write lands.
+        await doc.writeObserved(
+          observed: null,
+          selectedProfileId: 5,
+          currentGroupId: 6,
+          now: DateTime.fromMillisecondsSinceEpoch(3_000),
+        );
+        expect(fs.writes, 1);
+        expect((await doc.read())!.updatedAt, 3_000);
+
+        // The exact state on disk, observed again: the next write lands too.
+        final current = await doc.read();
+        await doc.writeObserved(
+          observed: current,
+          selectedProfileId: 8,
+          currentGroupId: 6,
+          now: DateTime.fromMillisecondsSinceEpoch(3_500),
+        );
+        expect(fs.writes, 2);
+        expect((await doc.read())!.selectedProfileId, 8);
+      },
+    );
+
+    test(
+      'publisher loses a mid-window race by adopting the foreign state',
+      () async {
+        // The publisher decided profile 9, but between its write-time read and
+        // its write the service projected profile 3 with a *matching*
+        // observation of its own (the projection read the same absent-start
+        // document). The publisher's first write wins the guard (the service's
+        // observation then goes stale); a second write from the publisher for
+        // the SAME selection is deduped only if the cache tracks what landed.
+        final fs = MemoryConfigurationStoreFs();
+        final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
+        final publisher = SelectionDocumentPublisher(doc);
+
+        // An external (service) write lands between the publisher's hydrate and
+        // its write-time read, replacing the file wholesale.
+        fs.externalWrite(
+          doc.path,
+          '{"version":1,"selectedProfileId":3,"currentGroupId":7,'
+          '"updatedAt":5000}',
+        );
+        // The publisher still publishes profile 9: its observation (taken at
+        // write time) matches the disk, so the write lands over the projection.
+        expect(await publisher.publish(profileId: 9, groupId: 7), isTrue);
+        expect((await doc.read())!.selectedProfileId, 9);
+      },
+    );
+
+    test(
+      'publisher refuses to rewrite when the disk moved under it twice',
+      () async {
+        // Two consecutive foreign writes while the publisher is in flight: the
+        // first stale write consumes the single retry, the second refusal makes
+        // the publisher adopt the foreign state instead of looping. The disk
+        // keeps the foreign selection and the cache matches it.
+        final fs = _ForeignWriteDuringReadFs();
+        final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
+        // Seed the document so every read really hits the fs (the fs bumps
+        // after odd-numbered reads to simulate the service winning the race).
+        await doc.write(
+          selectedProfileId: 1,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(100),
+        );
+        fs.writes = 0;
+        final publisher = SelectionDocumentPublisher(doc);
+        final errors = <Object>[];
+
+        expect(
+          await publisher.publish(
+            profileId: 9,
+            groupId: 7,
+            onError: errors.add,
+          ),
+          isTrue,
+        );
+        expect(
+          errors,
+          isEmpty,
+          reason: 'adopting a foreign state is not an error',
+        );
+        final state = await doc.read();
+        expect(state, isNotNull);
+        expect(
+          state!.selectedProfileId,
+          3,
+          reason: 'the foreign selection stands',
+        );
+        // The cache adopted the foreign state: republishing the adopted ids is
+        // deduped to a no-op.
+        expect(
+          await publisher.publish(
+            profileId: state.selectedProfileId,
+            groupId: state.currentGroupId,
+          ),
+          isFalse,
+        );
+        // And the adopted document is still the foreign one (no rewrite).
+        final reread = await doc.read();
+        expect(reread!.updatedAt, state.updatedAt);
+      },
+    );
+
+    test(
+      'publisher write failure still resets the cache for a retry',
+      () async {
+        final fs = _FailFirstWriteFs();
+        final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
+        final publisher = SelectionDocumentPublisher(doc);
+        final errors = <Object>[];
+
+        expect(
+          await publisher.publish(
+            profileId: 1,
+            groupId: 7,
+            onError: errors.add,
+          ),
+          isTrue,
+        );
+        expect(errors, isNotEmpty);
+        expect(fs.writes, 0);
+
+        expect(
+          await publisher.publish(
+            profileId: 1,
+            groupId: 7,
+            onError: errors.add,
+          ),
+          isTrue,
+        );
+        expect(fs.writes, 1);
+        expect((await doc.read())!.selectedProfileId, 1);
+      },
+    );
+  });
 }
 
 /// Fails the first write once, then behaves like the in-memory filesystem.
@@ -1249,5 +1498,38 @@ class _FailFirstWriteFs extends MemoryConfigurationStoreFs {
       throw StateError('simulated write failure');
     }
     return super.write(path, content);
+  }
+}
+
+/// Simulates the worst interleaving: a foreign writer (the service
+/// projection) replaces the file between each write attempt's observation and
+/// its comparison read, twice. Attempt one goes stale (one retry with a fresh
+/// observation); the retried observation goes stale too, so the publisher
+/// must adopt the foreign state instead of looping.
+///
+/// Read sequence with the seeded document: #1 hydrate (undisturbed),
+/// #2 attempt-one's observation (a foreign write lands right after it),
+/// #3 attempt-one's comparison — already behind, refuses; #4 the retry's
+/// observation (a second foreign write lands right after it), #5 the retry's
+/// comparison — behind again, refuses; the publisher adopts.
+class _ForeignWriteDuringReadFs extends MemoryConfigurationStoreFs {
+  int _reads = 0;
+  int _bumps = 0;
+
+  @override
+  Future<String> read(String path) async {
+    final value = await super.read(path);
+    _reads++;
+    if (_reads.isEven &&
+        _bumps < 2 &&
+        path.endsWith('profile_selection.json')) {
+      _bumps++;
+      externalWrite(
+        path,
+        '{"version":1,"selectedProfileId":3,"currentGroupId":7,'
+        '"updatedAt":${6000 + _bumps}}',
+      );
+    }
+    return value;
   }
 }

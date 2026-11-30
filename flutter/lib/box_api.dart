@@ -745,6 +745,21 @@ extension DataApi on BoxController {
         profileIds: request.profileIds,
       ),
       restoreMarkers: (rows) => roomSnapshotHost.restoreMarkers(rows),
+      // The restore's route replace goes through the kernel's
+      // `restoreGlobalRules` action when a bus is attached: Go's writer
+      // serialises against concurrent saves and normalises the rows the same
+      // way the editor path does. A restore with no attached bus (desktop/
+      // CI, the kernel not started) answers null here, which the writer
+      // treats as "use the direct file write" — that fallback is the
+      // environment's explicit shape, not an error path.
+      restoreGlobalRules: (rows) async {
+        final invoker = kernel.attached;
+        if (invoker == null) return null;
+        return invoker.invoke<Object?>(
+          ActionMethod.restoreGlobalRules,
+          data: <String, dynamic>{'rules': rows},
+        );
+      },
     );
   }
 

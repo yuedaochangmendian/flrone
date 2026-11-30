@@ -26,11 +26,15 @@ enum ActionMethod {
   // in the same round, so no caller can reach a method the kernel no longer has.
   // `saveGlobalRules` and `deleteGlobalRule` stay for compatibility/backup; the
   // editor commits through the patch path so one edit no longer ships the whole
-  // table. `action_contract.py` holds the Go side to exactly this set.
+  // table. `restoreGlobalRules` is the backup restore's whole-set replace: the
+  // rows are normalised through the kernel's own writer instead of Dart writing
+  // the document file directly (the one privileged write that used to bypass
+  // Go). `action_contract.py` holds the Go side to exactly this set.
   getGlobalRules,
   saveGlobalRules,
   deleteGlobalRule,
   saveGlobalRulesPatch,
+  restoreGlobalRules,
 
   // ADR 0005 final stage: the profile data surface left the action bus. Go no
   // longer reads Room's profile/group tables (they stopped being written when

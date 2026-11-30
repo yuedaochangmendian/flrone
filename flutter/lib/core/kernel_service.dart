@@ -13,7 +13,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import '../data/profile_document_service.dart' show ProfileSelectionDocument;
+import '../data/profile_document_service.dart'
+    show ProfileSelectionDocument, StaleSelectionWriteException;
 import 'action.dart';
 import 'kernel_control.dart';
 import 'kernel_memory.dart';
@@ -733,11 +734,15 @@ class KernelService implements KernelControl, ActionInvoker {
   /// The consent answer travels with the request because a consumed timestamp is
   /// cleared and would read as "not deferred" on the Go side.
   Future<Map<String, dynamic>> _buildConfig() async {
+    // The selection snapshot config.prepare resolves can only reflect writes
+    // that landed before this instant; a UI selection stamped at or after it
+    // is newer intent than the whole prepared answer.
+    final prepareStartedAt = _now.millisecondsSinceEpoch;
     final prepared = asStringKeyedMap(
       await host.call('config.prepare').timeout(_hostOpTimeout),
       context: 'config.prepare',
     );
-    await _projectPreparedSelection(prepared);
+    await _projectPreparedSelection(prepared, prepareStartedAt);
     final reply = await invoke<dynamic>(
       ActionMethod.configBuild,
       data: <String, dynamic>{
@@ -756,7 +761,10 @@ class KernelService implements KernelControl, ActionInvoker {
   /// an unchanged selection leaves the file (and the A15 fingerprint) alone.
   ProfileSelectionDocument? _selectionDocument;
 
-  Future<void> _projectPreparedSelection(Map<String, dynamic> prepared) async {
+  Future<void> _projectPreparedSelection(
+    Map<String, dynamic> prepared,
+    int prepareStartedAt,
+  ) async {
     final documentsDir = prepared['documentsDir'];
     if (documentsDir is! String || documentsDir.isEmpty) {
       // An older host / a test host: Go's document-only build will report the
@@ -768,6 +776,14 @@ class KernelService implements KernelControl, ActionInvoker {
     if (selected <= 0) {
       throw StateError('config.prepare answered no selected profile');
     }
+    // `prepareStartedAt` is the instant before config.prepare resolved the
+    // selection, so the prepared answer can only reflect writes stamped before
+    // it. A UI selection stamped at or after it landed while (or after) the
+    // prepare ran — newer intent than this whole build — and must win: the
+    // projection would otherwise overwrite it with the older settings
+    // snapshot. The ids check below still covers the unchanged case (no write,
+    // A15 fingerprint preserved); the stamp guard covers the stale-overwrite
+    // case the ids cannot see.
     var document = _selectionDocument;
     if (document == null || document.documentsDir != documentsDir) {
       document = ProfileSelectionDocument(documentsDir);
@@ -779,7 +795,33 @@ class KernelService implements KernelControl, ActionInvoker {
         current.currentGroupId == group) {
       return;
     }
-    await document.write(selectedProfileId: selected, currentGroupId: group);
+    if (current != null && current.updatedAt >= prepareStartedAt) {
+      // A UI selection landed while config.prepare was running: it is newer
+      // intent than this whole build. Skip the projection — the build that
+      // consumes the document reads what the user chose, and a later build
+      // projects the then-current settings.
+      note(
+        'selection projection: the document holds a newer UI selection; '
+        'leaving it in place',
+      );
+      return;
+    }
+    try {
+      await document.writeObserved(
+        observed: current,
+        selectedProfileId: selected,
+        currentGroupId: group,
+        now: DateTime.fromMillisecondsSinceEpoch(_now.millisecondsSinceEpoch),
+      );
+    } on StaleSelectionWriteException {
+      // The UI publisher wrote between the read and the write: its selection
+      // is the newer intent and stays. The build proceeds on the document it
+      // finds; a later start projects the settings again.
+      note(
+        'selection projection: the UI selection landed mid-projection; '
+        'keeping it',
+      );
+    }
   }
 
   /// The stamp of everything the config build reads, from the host: the profile/settings/route

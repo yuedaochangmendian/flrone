@@ -153,6 +153,10 @@ class Host {
     'deferRuleSets': false,
   };
 
+  /// Runs inside the `config.prepare` handler, before it answers: lets a test
+  /// interleave another engine's write into the prepare round trip.
+  void Function()? onPrepare;
+
   /// The builds this host would produce, in order; the last one repeats.
   final builds = <Map<String, dynamic>>[];
 
@@ -168,6 +172,7 @@ class Host {
       sequence.add(call.method);
       switch (call.method) {
         case 'config.prepare':
+          onPrepare?.call();
           return prepared;
         case 'config.fingerprint':
           return fingerprint;
@@ -349,6 +354,116 @@ void main() {
       expect(decoded['currentGroupId'], 7);
       expect(decoded['updatedAt'], isA<int>());
     });
+
+    test('the projection cannot overwrite a newer UI selection', () async {
+      // The P1 interleaving: the UI engine wrote a fresh selection while this
+      // engine was inside config.prepare. The projection's answer (profile 1)
+      // is older intent than what is on disk (profile 9); the guard must
+      // refuse, and the build must proceed on the document the user chose.
+      final directory = Directory.systemTemp.createTempSync(
+        'flrone-selection-guard-',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final selectionFile = File('${directory.path}/profile_selection.json');
+      // A UI selection stamped in the future relative to the driver's
+      // (injected-free) clock: any real projection must see it as newer.
+      final futureStamp = DateTime.now().millisecondsSinceEpoch + 60_000;
+      selectionFile.writeAsStringSync(
+        jsonEncode(<String, dynamic>{
+          'version': 1,
+          'selectedProfileId': 9,
+          'currentGroupId': 7,
+          'updatedAt': futureStamp,
+        }),
+      );
+      final sequence = <String>[];
+      final host = Host('test.selection.guard', sequence)
+        ..builds.add(build('{"a":1}'));
+      host.prepared = <String, dynamic>{
+        'selectedProfileId': 1,
+        'currentGroupId': 7,
+        'documentsDir': directory.path,
+        'deferRuleSets': false,
+      };
+      host.install();
+      addTearDown(host.tearDown);
+
+      final service = KernelService(host.box);
+      addTearDown(service.dispose);
+      service.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        RecordingWorker(sequence),
+      );
+      await service.startService();
+
+      // The build ran; the UI selection survived it untouched.
+      expect(host.buildCount, 1);
+      final decoded = jsonDecode(selectionFile.readAsStringSync()) as Map;
+      expect(decoded['selectedProfileId'], 9);
+      expect(decoded['updatedAt'], futureStamp);
+    });
+
+    test(
+      'a UI selection written during config.prepare beats the projection',
+      () async {
+        // The other engine writes the selection while this engine is inside
+        // the prepare round trip. The write is stamped after prepare started
+        // but well before the projection runs; the guard must compare against
+        // the pre-prepare instant, not against its own (later) write time.
+        final directory = Directory.systemTemp.createTempSync(
+          'flrone-selection-during-prepare-',
+        );
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final selectionFile = File('${directory.path}/profile_selection.json');
+        var now = 1_000;
+        final sequence = <String>[];
+        final host = Host('test.selection.during-prepare', sequence)
+          ..builds.add(build('{"a":1}'));
+        host.prepared = <String, dynamic>{
+          'selectedProfileId': 1,
+          'currentGroupId': 7,
+          'documentsDir': directory.path,
+          'deferRuleSets': false,
+        };
+        host.onPrepare = () {
+          // The UI engine's write lands during prepare, stamped after the
+          // instant prepare started; the clock then advances past it.
+          selectionFile.writeAsStringSync(
+            jsonEncode(<String, dynamic>{
+              'version': 1,
+              'selectedProfileId': 9,
+              'currentGroupId': 7,
+              'updatedAt': 1_500,
+            }),
+          );
+          now = 2_000;
+        };
+        host.install();
+        addTearDown(host.tearDown);
+
+        final service = KernelService(
+          host.box,
+          clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+        );
+        addTearDown(service.dispose);
+        service.debugAttach(
+          FakeKernel(
+            const Stream.empty(),
+            () => host.buildFor(host.buildCount++),
+          ),
+          RecordingWorker(sequence),
+        );
+        await service.startService();
+
+        expect(host.buildCount, 1);
+        final decoded = jsonDecode(selectionFile.readAsStringSync()) as Map;
+        expect(decoded['selectedProfileId'], 9);
+        expect(decoded['updatedAt'], 1_500);
+      },
+    );
 
     test('an incomplete record is never handed to the core', () async {
       final sequence = <String>[];
