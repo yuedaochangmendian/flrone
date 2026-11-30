@@ -38,7 +38,6 @@ import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.update.UpdateVerifier
 import moe.matsuri.nb4a.utils.LogRedactor
 import io.flrone.bridge.AppliedConfigStore
-import io.flrone.bridge.BootGate
 import io.flrone.bridge.BulkWire
 import io.flrone.bridge.ChinaApps
 import io.flrone.bridge.FlroneApps
@@ -80,8 +79,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.Closeable
 import java.net.NetworkInterface
 import java.util.concurrent.ConcurrentHashMap
@@ -186,7 +183,7 @@ class FlronePlatformBridge(
     private var ratesTick: Job? = null
 
     /** B-box keeps its interface preferences in a store of its own; so does the port. */
-    private val preferences = activity.getSharedPreferences("bbox_ui", Context.MODE_PRIVATE)
+    private val uiStore = FlroneUiStore(activity)
 
     // Written by `ready` (on IO, see respondIo) and read by pushState on main, hence @Volatile.
     @Volatile private var lastDashboard: Map<String, Any?>? = null
@@ -697,7 +694,7 @@ class FlronePlatformBridge(
                 "preferences.set" -> {
                     @Suppress("UNCHECKED_CAST")
                     val values = call.argument<Map<String, Any?>>("value").orEmpty()
-                    result.respondIo { writePreferences(values) }
+                    result.respondIo { uiStore.writePreferences(values) }
                 }
                 // ADR 0005 phase 2: settings.get is gone. The merged full view (Dart overlay
                 // winning over Kotlin rows) is delivered on `ready` and on every `settings`
@@ -994,13 +991,13 @@ class FlronePlatformBridge(
                 "data.applyBackupUi" -> result.respondIo {
                     @Suppress("UNCHECKED_CAST")
                     val ui = call.argument<Map<String, Any?>>("ui") ?: emptyMap<String, Any?>()
-                    (ui["preferences"] as? Map<*, *>)?.let { writePreferences(it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["settings"] as? Map<*, *>)?.let { writeJsonMap(SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["quality"] as? Map<*, *>)?.let { writeJsonMap(QUALITY_KEY, it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferences(it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["settings"] as? Map<*, *>)?.let { uiStore.writeMap(FlroneUiStore.SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["quality"] as? Map<*, *>)?.let { uiStore.writeMap(FlroneUiStore.QUALITY_KEY, it.mapKeys { (key, _) -> key.toString() }) }
                     // State lane: a restore replaces both documents wholesale and nothing
                     // re-reads them afterwards, so a lost push leaves the screens on the
                     // pre-restore values until the app is restarted.
-                    emit("preferences", readPreferences(), EventPump.Lane.STATE)
+                    emit("preferences", uiStore.readPreferences(), EventPump.Lane.STATE)
                     emit("settings", settingsWire(), EventPump.Lane.STATE)
                     null
                 }
@@ -1081,9 +1078,9 @@ class FlronePlatformBridge(
                             "deviceName" to DataStore.effectiveDeviceName(),
                             "defaultGroupName" to io.nekohasekai.sagernet.database.GroupRepo.defaultGroupName(),
                             "backupUi" to mapOf(
-                                "preferences" to readPreferencesForBackup(),
-                                "settings" to readJsonMap(SETTINGS_KEY),
-                                "quality" to readJsonMap(QUALITY_KEY),
+                                "preferences" to uiStore.readPreferencesForBackup(),
+                                "settings" to uiStore.readMap(FlroneUiStore.SETTINGS_KEY),
+                                "quality" to uiStore.readMap(FlroneUiStore.QUALITY_KEY),
                             ),
                         )
                     }
@@ -1175,13 +1172,17 @@ class FlronePlatformBridge(
                 // raw bytes so an absent document stays absent; UI documents
                 // as the raw JSON strings the bridge stores them as).
                 "settings.documents.snapshot" -> result.respondIo {
-                    FlroneRoomSnapshot.snapshotDocuments() + uiDocSnapshot()
+                    FlroneRoomSnapshot.snapshotDocuments() + uiStore.uiDocSnapshot()
                 }
                 "settings.documents.restore" -> result.respondIo {
                     val args = (call.arguments as? Map<String, Any?>).orEmpty()
                     val documents = FlroneRoomSnapshot.restoreDocuments(args)
-                    val ui = restoreUiDocSet(args)
-                    listOf(documents, ui).filter { it.isNotEmpty() }.joinToString(" ")
+                    val result = uiStore.restoreUiDocSet(args)
+                    if (result.restored != null) {
+                        emit("preferences", result.restored, EventPump.Lane.STATE)
+                        emit("settings", settingsWire(), EventPump.Lane.STATE)
+                    }
+                    listOf(documents, result.note).filter { it.isNotEmpty() }.joinToString(" ")
                 }
                 // Attaching the documents directory: establish the read-only views of
                 // the Go/Dart-owned documents and publish host facts (batteryExempt)
@@ -1472,21 +1473,21 @@ class FlronePlatformBridge(
 
     private fun qualityCache(ip: String): Map<String, Any?>? {
         if (ip.isBlank()) return null
-        val stored = readJsonMap(QUALITY_KEY)
+        val stored = uiStore.readMap(FlroneUiStore.QUALITY_KEY)
         @Suppress("UNCHECKED_CAST")
         return stored[ip] as? Map<String, Any?>
     }
 
     private fun writeQualityCache(ip: String, value: Any?) {
         if (ip.isBlank()) return
-        val merged = readJsonMap(QUALITY_KEY).toMutableMap()
+        val merged = uiStore.readMap(FlroneUiStore.QUALITY_KEY).toMutableMap()
         if (value == null) merged.remove(ip) else merged[ip] = value
         // Bounded: an entry per IP the user has ever connected through would grow without limit.
         if (merged.size > 512) {
             val oldest = merged.keys.take(merged.size - 512)
             oldest.forEach { merged.remove(it) }
         }
-        writeJsonMap(QUALITY_KEY, merged)
+        uiStore.writeMap(FlroneUiStore.QUALITY_KEY, merged)
     }
 
     // ------------------------------------------------------------------------------------------------ LAN access
@@ -1838,7 +1839,7 @@ class FlronePlatformBridge(
         "capabilities" to Capabilities.map(),
         // The WebDAV account is one Dart-owned `webdavAccount` value here; the
         // legacy Room fold and its tombstone were retired with the Room chain.
-        "preferences" to readPreferences(),
+        "preferences" to uiStore.readPreferences(),
         "lan" to lanWire(),
         "tools" to emptyMap<String, Any?>(),
         "diagnostics" to mapOf(
@@ -1931,7 +1932,7 @@ class FlronePlatformBridge(
      */
     private fun settingsWire(): Map<String, Any?> {
         val result = LinkedHashMap<String, Any?>()
-        result.putAll(readJsonMap(SETTINGS_KEY))
+        result.putAll(uiStore.readMap(FlroneUiStore.SETTINGS_KEY))
         result.putAll(ThroneSettings.read())
         result["fontSize"] = (result["fontSize"] as? Number)?.toInt() ?: 0
         result["perAppManaged"] = false
@@ -1948,7 +1949,7 @@ class FlronePlatformBridge(
      * UI to show the badge.
      */
     private fun applySettings(values: Map<String, Any?>) {
-        val overlay = readJsonMap(SETTINGS_KEY).toMutableMap()
+        val overlay = uiStore.readMap(FlroneUiStore.SETTINGS_KEY).toMutableMap()
         values.forEach { (key, value) ->
             if (ThroneSettings.has(key)) {
                 if (ThroneSettings.set(key, value) == Apply.AppRestart) restartPending = true
@@ -1961,7 +1962,7 @@ class FlronePlatformBridge(
                 if (value == null) overlay.remove(key) else overlay[key] = value
             }
         }
-        writeJsonMap(SETTINGS_KEY, overlay)
+        uiStore.writeMap(FlroneUiStore.SETTINGS_KEY, overlay)
     }
 
     /**
@@ -1994,145 +1995,5 @@ class FlronePlatformBridge(
         // it keeps rendering the pre-write values with no correction on the way.
         emit("settings", wire, EventPump.Lane.STATE)
         return wire
-    }
-
-    // ------------------------------------------------------------------------------------------------ JSON stores
-
-    /** Preferences are one JSON document so bool, number, list and nested map types survive the round trip. */
-    private fun writePreferences(values: Map<String, Any?>): Map<String, Any?> {
-        val merged = readPreferences().toMutableMap()
-        values.forEach { (key, value) ->
-            if (value == null) merged.remove(key) else merged[key] = value
-        }
-        writeJsonMap(PREFERENCES_KEY, merged)
-        // Boot guard (wave 4): the engine's 300 ms automatic start is gated on the launch marker,
-        // and a tile/boot start holds no Flutter engine to read this document from. Mirror the one
-        // preference to documents/boot_guard.json for BaseService (`BootGate.PREFERENCE_KEY` is
-        // Dart's `BootGuard.preferenceKey`). Best effort: without the mirror the gate stays open,
-        // which is exactly the pre-gate behaviour.
-        if (!BootGate.mirror(BootGate.mirrorFile(activity.filesDir), merged[BootGate.PREFERENCE_KEY])) {
-            Logs.w("preferences: could not mirror the boot marker")
-        }
-        // The app's light/dark choice lives in these prefs, but the native screens
-        // that outlive Flutter (UpdateActivity, the notification's SwitchActivity)
-        // are themed from DataStore.nightTheme, which nothing else writes. Mirror
-        // the choice so those screens stop ignoring it.
-        (values["theme"] as? String)?.let { theme ->
-            val mode = when (theme) {
-                "light" -> 2   // MODE_NIGHT_NO
-                "dark" -> 1    // MODE_NIGHT_YES
-                else -> 0      // MODE_NIGHT_FOLLOW_SYSTEM
-            }
-            if (DataStore.nightTheme != mode) DataStore.nightTheme = mode
-        }
-        return merged
-    }
-
-    private fun readPreferences(): Map<String, Any?> = readJsonMap(PREFERENCES_KEY)
-
-    /**
-     * The three UI documents a full-scope restore rewrites, as the raw JSON
-     * strings this bridge keeps in `bbox_ui`. Captured in the same snapshot as
-     * settings/markers, so a rollback also undoes the `applyBackupUi` writes.
-     * Null means the key was absent and the rollback removes it again.
-     */
-    private fun uiDocSnapshot(): Map<String, String?> = mapOf(
-        "uiPreferences" to preferences.getString(PREFERENCES_KEY, null),
-        "uiSettings" to preferences.getString(SETTINGS_KEY, null),
-        "uiQuality" to preferences.getString(QUALITY_KEY, null),
-    )
-
-    /**
-     * Puts the three UI documents back after a later restore step failed, then
-     * re-runs the mirrors `writePreferences` maintains (the boot marker and
-     * the night theme are derived from these documents) and emits the state
-     * lane so the screens drop the restored values without a restart. A
-     * commit (not apply) makes the rollback synchronous, so the note the
-     * caller appends describes what actually landed.
-     */
-    private fun restoreUiDocSet(args: Map<String, Any?>): String {
-        val documents = listOf(
-            "uiPreferences" to PREFERENCES_KEY,
-            "uiSettings" to SETTINGS_KEY,
-            "uiQuality" to QUALITY_KEY,
-        )
-        if (documents.none { args.containsKey(it.first) }) {
-            // A caller that predates the UI capture: leave the UI documents
-            // alone rather than reading every key as "absent before".
-            return ""
-        }
-        val edit = preferences.edit()
-        for ((argument, key) in documents) {
-            when (val raw = args[argument]) {
-                is String -> edit.putString(key, raw)
-                null -> edit.remove(key)
-                else -> return "The previous UI documents could not be restored " +
-                    "(unexpected $argument payload); the restored ones are still in place."
-            }
-        }
-        if (!edit.commit()) {
-            return "The previous UI documents could not be restored; " +
-                "the restored ones are still in place."
-        }
-        val restored = readPreferences()
-        if (!BootGate.mirror(BootGate.mirrorFile(activity.filesDir), restored[BootGate.PREFERENCE_KEY])) {
-            Logs.w("preferences: could not mirror the boot marker during rollback")
-        }
-        (restored["theme"] as? String)?.let { theme ->
-            val mode = when (theme) {
-                "light" -> 2   // MODE_NIGHT_NO
-                "dark" -> 1    // MODE_NIGHT_YES
-                else -> 0      // MODE_NIGHT_FOLLOW_SYSTEM
-            }
-            if (DataStore.nightTheme != mode) DataStore.nightTheme = mode
-        }
-        emit("preferences", restored, EventPump.Lane.STATE)
-        emit("settings", settingsWire(), EventPump.Lane.STATE)
-        return "The previous UI documents were restored."
-    }
-
-    /**
-     * Preferences embedded in a backup's `flrone_ui` meta. The account carries a
-     * password and is device-local (SettingsRegistry.DEVICE_LOCAL_KEYS): it must not
-     * travel in a .thrbackup or a local JSON export, and a restore must not overwrite
-     * this device's account. The legacy Room fold/tombstone that needed a second
-     * device-local key was retired with the Room chain.
-     */
-    private fun readPreferencesForBackup(): Map<String, Any?> =
-        readPreferences().filterKeys { it != WEBDAV_ACCOUNT_KEY }
-
-    private fun readJsonMap(key: String): Map<String, Any?> {
-        val stored = preferences.getString(key, null) ?: return emptyMap()
-        return runCatching {
-            when (val parsed = FlroneBackup.jsonToWire(JSONObject(stored))) {
-                is Map<*, *> -> parsed.entries.associate { it.key.toString() to it.value }
-                else -> emptyMap()
-            }
-        }.getOrDefault(emptyMap())
-    }
-
-    private fun writeJsonMap(key: String, values: Map<String, Any?>) {
-        val json = JSONObject()
-        values.forEach { (name, value) -> json.put(name, wireToJson(value)) }
-        preferences.edit().putString(key, json.toString()).apply()
-    }
-
-    private fun wireToJson(value: Any?): Any = when (value) {
-        null -> JSONObject.NULL
-        JSONObject.NULL, is JSONObject, is JSONArray -> value
-        is Boolean, is Number, is String -> value
-        is Map<*, *> -> JSONObject(value.entries.associate { it.key.toString() to wireToJson(it.value) })
-        is Collection<*> -> JSONArray(value.map(::wireToJson))
-        is Array<*> -> JSONArray(value.map(::wireToJson))
-        else -> value.toString()
-    }
-
-    private companion object {
-        const val PREFERENCES_KEY = "value"
-        const val SETTINGS_KEY = "settings"
-        const val QUALITY_KEY = "ipQuality"
-        // The WebDAV account lives under this key in the preferences document;
-        // it is device-local and never goes into a backup. Dart is its only writer.
-        const val WEBDAV_ACCOUNT_KEY = "webdavAccount"
     }
 }
