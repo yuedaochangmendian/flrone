@@ -18,7 +18,7 @@ import '../components/connections_panel.dart';
 import '../components/memory_panel.dart';
 import '../components/speed_gauge.dart';
 import '../components/intranet_panel.dart';
-import '../components/profile_panel.dart';
+import 'profile_panel.dart';
 import '../components/proxy_groups_panel.dart';
 import '../components/system_proxy_panel.dart';
 import 'connectivity/connectivity_panel.dart';
