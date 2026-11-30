@@ -26,6 +26,7 @@ import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
+import 'data/box_catalog_state.dart' show BoxCatalogState;
 import 'data/selection_restore.dart' show SelectionRestore;
 import 'data/subscription_run_state.dart' show SubscriptionRunState;
 import 'data/rule_set_catalog.dart'
@@ -135,6 +136,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
        _configurationStoreOverride = configurationStoreSource {
     // In-process by default: a widget test (and the service engine itself) gets
     // the local driver. Production passes a KernelProxy explicitly in main().
+    catalog = BoxCatalogState();
     kernel = kernelControl ?? KernelService(this);
     logBuffer = BoxLogBuffer(
       hostLogLevel: () => _hostSettings['logLevel'] as String?,
@@ -438,12 +440,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   final _stateChanges = ChangeNotifier();
-  // The outbound picker's node catalog is the largest bridge payload and is
-  // opened repeatedly while profiles/groups stay untouched. GroupCatalogApi
-  // caches one non-empty rows snapshot keyed by the `state` aspect revision;
-  // the fields live here because Dart extensions cannot declare instance state.
-  List<Json>? groupNodesCache;
-  int groupNodesCacheRevision = -1;
   final _dataOwners = <BoxData, Set<Object>>{};
   // More than one ProxiesPage can be alive at once (the dock tab and a nested
   // sheet opened from the dashboard). A plain bool lets the nested page's
@@ -524,13 +520,32 @@ class BoxController extends ChangeNotifier implements KernelHost {
   List<Json> vpnStatusSnapshot = const <Json>[];
   Json memory = {}, lan = {};
   @override
-  List<Json> configurations = [];
-  List<Json> groups = [];
+  List<Json> get configurations => catalog.configurations;
+  set configurations(List<Json> value) => catalog.configurations = value;
+
+  /// The catalog state owns these rows and their merge rules; the controller
+  /// keeps the event dispatch and selection publication around them.
+  late final BoxCatalogState catalog;
+
+  List<Json> get groups => catalog.groups;
+  set groups(List<Json> value) => catalog.groups = value;
 
   /// Whether a groups event (or the `ready` snapshot) has landed at least once.
   /// The Proxies page distinguishes "catalog not delivered yet" from a genuinely
   /// empty catalog with this, instead of showing a false empty state.
-  bool groupsReceived = false;
+  bool get groupsReceived => catalog.groupsReceived;
+  set groupsReceived(bool value) => catalog.groupsReceived = value;
+
+  /// The outbound picker's node catalog is the largest bridge payload and is
+  /// opened repeatedly while profiles/groups stay untouched. GroupCatalogApi
+  /// caches one non-empty rows snapshot keyed by the `state` aspect revision;
+  /// the storage lives in [catalog], with these accessors keeping the existing
+  /// `BoxController` / extension surface unchanged.
+  List<Json>? get groupNodesCache => catalog.groupNodesCache;
+  set groupNodesCache(List<Json>? value) => catalog.groupNodesCache = value;
+  int get groupNodesCacheRevision => catalog.groupNodesCacheRevision;
+  set groupNodesCacheRevision(int value) =>
+      catalog.groupNodesCacheRevision = value;
 
   /// The connections page's real state: bounded rows plus the core-side watch
   /// demand and its serial send chain. Its [ConnectionsFeed.onChanged] hook is
@@ -1265,13 +1280,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
       systemAccentColor =
           (result['systemAccentColor'] as num?)?.toInt() ?? 0xff007aff;
       dashboard = json(result['dashboard']);
-      configurations = rows(result['profiles']);
+      catalog.replaceConfigurations(rows(result['profiles']));
       // `ready` already carries the catalog's group rows and the host baselines
       // them so the pump stays silent; seed them here or the Proxies screen
       // renders its empty state until a visibility toggle or catalog bump.
       if (result['groups'] is List) {
-        groups = rows(result['groups']);
-        groupsReceived = true;
+        catalog.seedGroups(rows(result['groups']));
       }
       // Order matters: the host snapshot is authoritative for its own keys; the
       // Dart preferences overlay is layered on top by the `settings` getter.
@@ -1924,7 +1938,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // carries the rows, not the full document).
         configurationStore.invalidate();
         _profileStats.clear();
-        configurations = rows(value);
+        catalog.replaceConfigurations(rows(value));
         selectionRestore.maybeRestore();
       case 'groups':
         _applyGroups(value);
@@ -2127,33 +2141,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Groups are not a batched type, so this notifies like any other state event — the bulk hop
   /// only moves the decode, not the moment the field becomes readable.
   void _applyGroups(Object? value) {
-    final incoming = rows(value);
-    // `ready` and the hidden pump carry counts with `items: []`; replacing the
-    // rows wholesale made the Proxies page paint "No results" for a frame when
-    // it came back to the foreground. Keep the previous rows only while the
-    // count still describes them: a changed node count (a refresh) has no valid
-    // rows to keep and must wait for the bulk frame instead.
-    final previous = {
-      for (final group in groups) group['tag']?.toString(): group,
-    };
-    final next = <Json>[];
-    for (final group in incoming) {
-      final tag = group['tag']?.toString();
-      final count = (group['nodeCount'] as num? ?? 0).toInt();
-      final items = group['items'];
-      final priorItems = previous[tag]?['items'];
-      if (count > 0 &&
-          items is List &&
-          items.isEmpty &&
-          priorItems is List &&
-          priorItems.length == count) {
-        next.add({...group, 'items': priorItems});
-      } else {
-        next.add(group);
-      }
-    }
-    groups = next;
-    groupsReceived = true;
+    // The catalog owns the previous-items merge; publication and dispatch stay
+    // here so no event ordering or notification changes with the split.
+    catalog.applyGroups(rows(value));
     // ADR 0008 P1-5: the groups wire carries the selected member id; combined
     // with the dashboard's group id it completes the selection document.
     _publishSelectionDocument();
@@ -2180,7 +2170,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     _kernelEvents?.cancel();
     configurationStore.dispose();
     kernel.dispose();
-    groupNodesCache = null;
+    catalog.clearCaches();
     eventBus.close();
     // Views first: their dispose removes listeners from the per-aspect
     // notifiers, which must still be alive to accept removeListener.
