@@ -4,10 +4,6 @@
     <color name="card_stroke">#29FFFFFF</color>
 
     <!-- Route rule types (night, lighter) -->
-    <color name="color_route_block">#EF5350</color>
-    <color name="color_route_direct">#66BB6A</color>
-    <color name="color_route_proxy">#42A5F5</color>
-    <color name="color_route_config">#AB47BC</color>
 
     <!-- Tinted elevated card surfaces: #121212 + 11% of each primary -->
     <color name="card_elevated_pink">#2A131B</color>
