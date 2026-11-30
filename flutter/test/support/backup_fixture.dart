@@ -8,6 +8,7 @@
 // SQL transport), and the document-only pipeline reads/writes the containers
 // while leaving any live database untouched.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart'
@@ -323,6 +324,52 @@ class BackupSink {
   void restoreMarkers(List<SqlRow> rows) {
     markerRestores++;
     markers = [for (final row in rows) Map<String, Object?>.from(row)];
+  }
+
+  /// A byte snapshot of the two documents, mirroring the Kotlin host op: a
+  /// rollback must restore neither more nor less than these bytes.
+  Map<String, List<int>?> snapshotDocuments() => <String, List<int>?>{
+    'settings': utf8.encode(
+      jsonEncode({
+        'version': 1,
+        'name': 'settings',
+        'written': true,
+        'rows': [
+          for (final entry in settings.entries)
+            {'key': entry.key, 'value': entry.value},
+        ],
+      }),
+    ),
+    'markers': utf8.encode(
+      jsonEncode({
+        'version': 1,
+        'name': 'markers',
+        'written': true,
+        'rows': markers,
+      }),
+    ),
+  };
+
+  String restoreDocuments(Map<String, Object?> args) {
+    List<Map<String, Object?>> decode(String key) {
+      final raw = args[key];
+      if (raw is! String) return const [];
+      final decoded = jsonDecode(utf8.decode(base64Decode(raw)));
+      if (decoded is! Map) return const [];
+      final rows = decoded['rows'];
+      if (rows is! List) return const [];
+      return [
+        for (final row in rows)
+          if (row is Map) Map<String, Object?>.from(row),
+      ];
+    }
+
+    settings = {
+      for (final row in decode('settings')) '${row['key']}': '${row['value']}',
+    };
+    markers = decode('markers');
+    return 'The previous settings document was restored. '
+        'The previous markers document was restored.';
   }
 }
 

@@ -780,6 +780,209 @@ void main() {
       expect(scalar(target, 'SELECT COUNT(*) FROM profiles'), before);
     });
 
+    test(
+      'a route write failure after settings/markers rolls every section back',
+      () async {
+        final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
+        addTearDown(source.dispose);
+        final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
+        addTearDown(target.dispose);
+        await seedDocument(source.path, sampleDocument());
+        seedRouteDocuments(
+          source.path,
+          global: [
+            {'rule_id': 1, 'rule_order': 0, 'name': 'source-global'},
+          ],
+        );
+        final sourceSink = BackupSink(
+          settings: {'remote_dns': 'new'},
+          markers: [
+            {'key': 'new-marker', 'marked_at': 5},
+          ],
+        );
+        final envelope = await createBackup(
+          env: envFor(source.path, sink: sourceSink),
+          scope: 'all',
+          sqlite: _openSqlite(),
+        );
+
+        await seedDocument(target.path, oldCatalogDocument());
+        seedRouteDocuments(
+          target.path,
+          global: [
+            {'rule_id': 7, 'rule_order': 0, 'name': 'old-global'},
+          ],
+        );
+        final sink = BackupSink(
+          settings: {'remote_dns': 'old', 'deviceId': 'phone'},
+          markers: [
+            {'key': 'old-marker', 'marked_at': 1},
+          ],
+        );
+        final fake = FakeBackupHost(_openSqlite(), sink: sink);
+        final host = fake.toHost();
+        // The route replace is the last data write: settings and markers have
+        // already been applied when this fails.
+        final env = BackupEnvironment(
+          databasePath: target.path,
+          appVersion: 'test',
+          deviceId: 'd',
+          deviceName: 'D',
+          defaultGroupName: 'Default',
+          preferences: const <String, Object?>{},
+          settingsDocument: const <String, Object?>{},
+          qualityDocument: const <String, Object?>{},
+          profileDocument: () async => documentStore(target.path).readFresh(),
+          applyRestoredProfiles: (d) =>
+              documentStore(target.path).replaceAll(d),
+          settingsSnapshot: () => host.settingsSnapshot(),
+          markersSnapshot: () => host.markersSnapshot(),
+          restoreSettings: (r) => host.restoreSettings(
+            settings: r.settings,
+            fromAndroid: r.fromAndroid,
+            restoredProfiles: r.restoredProfiles,
+            groupIds: r.groupIds,
+            profileIds: r.profileIds,
+          ),
+          restoreMarkers: (rows) => host.restoreMarkers(rows),
+        );
+
+        // The route replace is the last data write: settings and markers have
+        // already been applied when this fails. Inject the failure at the seam.
+        restoreRouteDocumentsOverride = (path, rules) async {
+          throw StateError('route write failed');
+        };
+        addTearDown(() => restoreRouteDocumentsOverride = null);
+        await expectLater(
+          restoreBackup(
+            env: env,
+            bytes: base64Decode(envelope['thr'] as String),
+            scope: 'all',
+            strategy: 'Override',
+            host: host,
+          ),
+          throwsA(
+            isA<BackupWriteException>().having(
+              (e) => e.message,
+              'message',
+              contains('route write failed'),
+            ),
+          ),
+        );
+        // All four documents are back to their pre-restore state.
+        expect(
+          (await restoredDocument(target.path)).profiles.single.name,
+          'old-node',
+        );
+        expect(sink.settings['remote_dns'], 'old');
+        expect(sink.markers.single['key'], 'old-marker');
+        expect(
+          routeDocuments(target.path)
+              .readTable('global_route_rules')
+              .single['name'],
+          'old-global',
+        );
+      },
+    );
+
+    test(
+      'the host snapshot restores settings/markers after a UI-apply failure',
+      () async {
+        final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
+        addTearDown(source.dispose);
+        final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
+        addTearDown(target.dispose);
+        await seedDocument(source.path, sampleDocument());
+        seedRouteDocuments(source.path);
+        final sourceSink = BackupSink(
+          settings: {'remote_dns': 'new'},
+          markers: [
+            {'key': 'new-marker', 'marked_at': 5},
+          ],
+        );
+        final envelope = await createBackup(
+          env: envFor(source.path, sink: sourceSink),
+          scope: 'all',
+          sqlite: _openSqlite(),
+        );
+
+        await seedDocument(target.path, oldCatalogDocument());
+        final sink = BackupSink(
+          settings: {'remote_dns': 'old', 'deviceId': 'phone'},
+          markers: [
+            {'key': 'old-marker', 'marked_at': 1},
+          ],
+        );
+        final fake = FakeBackupHost(_openSqlite(), sink: sink);
+        final host = fake.toHost();
+        Object? result;
+        try {
+          await restoreBackup(
+            env: hostEnv(target.path, host),
+            bytes: base64Decode(envelope['thr'] as String),
+            scope: 'all',
+            strategy: 'Override',
+            host: host,
+            applyUi: (ui) async => throw StateError('ui rejected'),
+          );
+        } on Object catch (error) {
+          result = error;
+        }
+        expect(result, isA<BackupWriteException>());
+        expect(
+          (result as BackupWriteException).message,
+          contains('ui rejected'),
+        );
+        expect(sink.settings['remote_dns'], 'old');
+        expect(sink.settings['deviceId'], 'phone');
+        expect(sink.markers.single['key'], 'old-marker');
+        expect(
+          (await restoredDocument(target.path)).profiles.single.name,
+          'old-node',
+        );
+        expect(fake.methods, contains('settings.documents.snapshot'));
+        expect(fake.methods, contains('settings.documents.restore'));
+      },
+    );
+
+    test('a successful host restore keeps the new documents and only snapshots once', () async {
+      final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
+      addTearDown(source.dispose);
+      final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
+      addTearDown(target.dispose);
+      await seedDocument(source.path, sampleDocument());
+      seedRouteDocuments(source.path);
+      final sourceSink = BackupSink(settings: {'remote_dns': 'new'});
+      final envelope = await createBackup(
+        env: envFor(source.path, sink: sourceSink),
+        scope: 'all',
+        sqlite: _openSqlite(),
+      );
+      await seedDocument(target.path, oldCatalogDocument());
+      final sink = BackupSink(settings: {'remote_dns': 'old'});
+      final fake = FakeBackupHost(_openSqlite(), sink: sink);
+      final host = fake.toHost();
+      final result = await restoreBackup(
+        env: hostEnv(target.path, host),
+        bytes: base64Decode(envelope['thr'] as String),
+        scope: 'all',
+        strategy: 'Override',
+        host: host,
+      );
+      expect(result.warnings, isEmpty);
+      expect(result.ui, isA<Map<String, Object?>>());
+      expect(
+        (await restoredDocument(target.path)).profiles.map((p) => p.name),
+        contains('dart-only'),
+      );
+      expect(sink.settings['remote_dns'], 'new');
+      expect(
+        fake.methods.where((m) => m == 'settings.documents.snapshot'),
+        hasLength(1),
+      );
+      expect(fake.methods, isNot(contains('settings.documents.restore')));
+    });
+
     test('a failed document write aborts the host restore before the settings write', () async {
       final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
       addTearDown(source.dispose);

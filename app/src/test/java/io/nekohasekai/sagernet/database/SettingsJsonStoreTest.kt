@@ -193,6 +193,20 @@ class SettingsJsonStoreTest {
     }
 
     @Test
+    fun `a lock that cannot be opened refuses the write instead of running unlocked`() {
+        // A directory at the lock path makes RandomAccessFile(..., "rw") fail.
+        // The old fallback logged and ran the block anyway, silently permitting
+        // a stale read-modify-write race across processes.
+        File(dir, DocumentWriteLock.FILE).mkdirs()
+        var ran = false
+        val failure = runCatching {
+            DocumentWriteLock.withLock(dir, { _, _ -> }) { ran = true }
+        }.exceptionOrNull()
+        assertTrue("the lock failure must be visible", failure is IllegalStateException)
+        assertNotEquals(true, ran)
+    }
+
+    @Test
     fun `every mutation takes the document lock`() {
         SettingsJsonStore.ensure() // the seed is a mutation too; run it outside the check
         val lockFile = File(dir, DocumentWriteLock.FILE)

@@ -20,6 +20,9 @@
 //  * `settings.restore` / `markers.restore` — the one merge + whole-set replace
 //    each (C2c2a; the restore's sink, with the selection repair from the ids
 //    Dart names);
+//  * `settings.documents.snapshot` / `settings.documents.restore` — the same two
+//    documents as raw bytes, captured before the writes and replayed on failure
+//    so a restore is atomic across all four documents.
 //
 // C2c1 retired `data.roomSql`; C2c2a retired the `data.roomSnapshot` /
 // `data.applyRoomSnapshot` DAO row pumps; the one-time `data.legacyRows`
@@ -37,6 +40,17 @@ import '../data/sqlite.dart' show SqlRow;
 /// `NO_WRAP`, this is the safety net for stale payloads.
 List<int> tolerantBase64Decode(String text) =>
     base64Decode(text.replaceAll(RegExp(r'\s'), ''));
+
+/// The settings and markers documents as whole-file bytes, captured before a
+/// restore overwrites them and put back verbatim if a later step fails. Null
+/// members are a document that did not exist yet: restore snapshots delete the
+/// file they created so "absent before" is truly absent again.
+class HostDocumentsSnapshot {
+  const HostDocumentsSnapshot(this.settings, this.markers);
+
+  final List<int>? settings;
+  final List<int>? markers;
+}
 
 /// A handle to a backup container the host opened. Opaque to Dart; passed back
 /// on every [RoomSnapshotHost.sqlQuery]/[RoomSnapshotHost.sqlExec].
@@ -120,6 +134,36 @@ class RoomSnapshotHost {
   /// Replaces the host's markers document in one write.
   Future<void> restoreMarkers(List<SqlRow> rows) async {
     await call('markers.restore', <String, Object?>{'rows': rows});
+  }
+
+  /// Captures the two settings documents byte-for-byte before a restore, so a
+  /// failure in any later write can put the exact previous files back (a row
+  /// snapshot would lose fields this build does not know about).
+  Future<HostDocumentsSnapshot> snapshotDocuments() async {
+    final reply = await call('settings.documents.snapshot');
+    if (reply is! Map) {
+      throw const FormatException('host did not snapshot the documents');
+    }
+    List<int>? bytes(Object? key) {
+      final value = reply[key];
+      if (value == null) return null;
+      if (value is String) return decode(value);
+      if (value is List<int>) return List<int>.from(value);
+      return null;
+    }
+
+    return HostDocumentsSnapshot(bytes('settings'), bytes('markers'));
+  }
+
+  /// Puts a captured document set back after a failed restore. The host deletes
+  /// a file whose snapshot member was null, so an absent-before document stays
+  /// absent. Returns a note describing the outcome for the restore's error text.
+  Future<String> restoreDocuments(HostDocumentsSnapshot snapshot) async {
+    final reply = await call('settings.documents.restore', <String, Object?>{
+      'settings': snapshot.settings == null ? null : encode(snapshot.settings!),
+      'markers': snapshot.markers == null ? null : encode(snapshot.markers!),
+    });
+    return reply is String ? reply : '$reply';
   }
 
   /// Opens a backup container file on the host. [path] must be a real file in

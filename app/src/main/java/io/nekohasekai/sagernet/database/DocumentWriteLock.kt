@@ -34,23 +34,29 @@ internal object DocumentWriteLock {
      * `FileLock` is held per JVM, so a second acquisition from the same process would throw
      * `OverlappingFileLockException` instead of waiting). [block] runs outside the `IOException`
      * guard on purpose: a failed *write* must not be retried unlocked.
+     *
+     * A failure to open or take the lock is fatal to the write. The previous behaviour —
+     * logging and running [block] unlocked — looked like a robust fallback but actually
+     * allowed two processes to rewrite the same document from stale snapshots, silently
+     * losing one side's keys. Callers now get an [IllegalStateException] naming the cause;
+     * the app does not pretend the write was safe.
      */
     fun <T> withLock(dir: File, logger: (String, Throwable?) -> Unit, block: () -> T): T {
         val handle = try {
             if (!dir.isDirectory) dir.mkdirs()
             RandomAccessFile(File(dir, FILE), "rw")
         } catch (error: IOException) {
-            logger("settings: cannot open the document lock, writing unlocked", error)
-            return block()
+            val message = "settings: cannot open the document lock; refusing to write unlocked"
+            logger(message, error)
+            throw IllegalStateException(message, error)
         }
         try {
             val lock = try {
                 handle.channel.lock()
             } catch (error: IOException) {
-                // The app's own filesDir is lockable; a failure here is an environment quirk.
-                // Writing unlocked is better than a settings store that stops saving.
-                logger("settings: cannot take the document lock, writing unlocked", error)
-                return block()
+                val message = "settings: cannot take the document lock; refusing to write unlocked"
+                logger(message, error)
+                throw IllegalStateException(message, error)
             }
             try {
                 return block()
