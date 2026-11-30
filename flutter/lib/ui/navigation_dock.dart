@@ -509,9 +509,11 @@ class _DockSurface extends StatelessWidget {
 }
 
 class NavigationDockDestination {
-  const NavigationDockDestination({required this.glyph, required this.label});
+  const NavigationDockDestination({this.glyph, required this.label});
 
-  final Glyph glyph;
+  /// Null draws a label-only destination; the settings sliders use that shape
+  /// so they can reuse the dock's lens without inventing icons.
+  final Glyph? glyph;
   final String label;
 }
 
@@ -1101,11 +1103,17 @@ class FloatingNavigationBar extends StatefulWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelected,
+    this.labelOnly = false,
   });
 
   final List<NavigationDockDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  /// A compact bar for form rows: the label token grows to a readable size and
+  /// destinations without a glyph draw the text alone. The lens, surface,
+  /// springs and gestures stay the dock's.
+  final bool labelOnly;
 
   @override
   State<FloatingNavigationBar> createState() => _FloatingNavigationBarState();
@@ -1509,10 +1517,12 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final labelSize = widget.labelOnly ? 15.0 : _labelSize;
+    final minLabelSize = widget.labelOnly ? 12.0 : _minLabelSize;
     final labelStyle = AppTextStyle.custom(
       context,
-      size: _labelSize,
-      leading: _labelLeading,
+      size: labelSize,
+      leading: widget.labelOnly ? 20 : _labelLeading,
       weight: FontWeight.w500,
     );
     final labels = _measureLabels(labelStyle);
@@ -1564,10 +1574,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                         );
                       }
                     }
-                    labelScale = math.max(
-                      labelScale,
-                      _minLabelSize / _labelSize,
-                    );
+                    labelScale = math.max(labelScale, minLabelSize / labelSize);
                     Rect lensRect() => layout.lensRect(
                       position: _lens.value,
                       stretch: _jelly.value,
@@ -1593,7 +1600,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                                 parallax: _parallax[index],
                                 lift: _lift,
                                 labelStyle: labelStyle.copyWith(
-                                  fontSize: _labelSize * labelScale,
+                                  fontSize: labelSize * labelScale,
                                 ),
                                 labelHeight: lineHeight,
                                 labelOverflows:
@@ -1736,9 +1743,8 @@ class _Lens extends StatelessWidget {
               ? platter.withValues(alpha: platter.a * (1 - lifted))
               : Color.alphaBlend(
                   colorScheme.onSurface.withValues(alpha: 0.08 * lifted),
-                  SurfaceLevel.floatingOf(
-                    colorScheme,
-                  ).next.colorOf(colorScheme),
+                  SurfaceLevel.floatingOf(colorScheme).next
+                      .colorOf(colorScheme),
                 ),
           shape: AppShape.full,
         ),
@@ -1836,9 +1842,8 @@ class _LensContent extends StatelessWidget {
                   width: rect.width,
                   height: rect.height,
                   child: LiquidGlass(
-                    style: LiquidGlassStyle.lensContent(
-                      context.colorScheme,
-                    ).scale(lift),
+                    style: LiquidGlassStyle.lensContent(context.colorScheme)
+                        .scale(lift),
                   ),
                 ),
               ],
@@ -1960,13 +1965,10 @@ class _FloatingBarItemState extends State<_FloatingBarItem> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            GlyphIcon(
-              widget.destination.glyph,
-              size: _iconSize,
-              color: color,
-              fill: 1,
-            ),
-            const SizedBox(height: _labelGap),
+            if (widget.destination.glyph case final glyph?) ...[
+              GlyphIcon(glyph, size: _iconSize, color: color, fill: 1),
+              const SizedBox(height: _labelGap),
+            ],
             SizedBox(
               height: widget.labelHeight,
               child: Center(
