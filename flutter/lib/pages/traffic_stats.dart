@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import '../components/speed_gauge.dart';
+import '../services/site_icon_cache.dart';
 import '../services/traffic_stats.dart';
 import '../widgets.dart';
 import 'network_toolbox.dart';
@@ -483,10 +485,42 @@ class _RankingCard extends StatelessWidget {
   }
 }
 
-class _DomainIcon extends StatelessWidget {
+class _DomainIcon extends StatefulWidget {
   const _DomainIcon({required this.domain, required this.enabled});
   final String domain;
   final bool enabled;
+
+  @override
+  State<_DomainIcon> createState() => _DomainIconState();
+}
+
+class _DomainIconState extends State<_DomainIcon> {
+  File? _file;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_DomainIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.domain != widget.domain ||
+        oldWidget.enabled != widget.enabled) {
+      _load();
+    }
+  }
+
+  void _load() {
+    final domain = widget.domain;
+    _file = SiteIconCache.instance.peek(domain);
+    if (!widget.enabled || !domain.contains('.')) return;
+    SiteIconCache.instance.get(domain).then((file) {
+      if (!mounted || widget.domain != domain) return;
+      setState(() => _file = file);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -500,18 +534,21 @@ class _DomainIcon extends StatelessWidget {
           dimension: 24,
           child: Center(
             child: Text(
-              domain.isEmpty ? '?' : domain.characters.first.toUpperCase(),
+              widget.domain.isEmpty
+                  ? '?'
+                  : widget.domain.characters.first.toUpperCase(),
               style: context.listCaptionStyle,
             ),
           ),
         ),
       ),
     );
-    if (!enabled || !domain.contains('.')) return fallback;
+    final file = _file;
+    if (!widget.enabled || file == null) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
-      child: Image.network(
-        'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(domain)}&sz=64',
+      child: Image.file(
+        file,
         width: 24,
         height: 24,
         cacheWidth: 48,

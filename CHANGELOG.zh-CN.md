@@ -34,10 +34,14 @@
   与远程 profile 包全部移除；4 个内置模板只引用 bett tag，广告拦截改用
   bett-rules 的 category-ads-all。升级时 `seedIfChanged` 会替换旧
   `filesDir` 目录。
+* **本地站点图标。** 流量统计改为抓取站点自己的 touch icon / favicon，用
+  Flutter 引擎原生解码（含 ICO 内的 PNG payload），裁成 32–96 px 方图并缓存到
+  `filesDir/site_icons`；不再使用 Google favicon 接口。失败结果记住一周，
+  且不会向 localhost、私有网段或保留地址请求图标。
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1342 个 Flutter 测试通过，
+**验证**：`flutter analyze --fatal-infos` 干净，1349 个 Flutter 测试通过，
 539 个 JVM 测试通过且 JaCoCo 行覆盖 21.94%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden

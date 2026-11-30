@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode;
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../box.dart';
+import '../data/configuration_store_source.dart';
+import 'site_icon_cache.dart';
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
@@ -331,6 +334,11 @@ class TrafficStatsStore extends ChangeNotifier {
     _deltas?.cancel();
     _box?.removeListener(_sample);
     _box = box;
+    SiteIconCache.instance.attach(() async {
+      final path = databaseLocationPath(await box.dataPath());
+      if (path == null) return null;
+      return Directory(File(path).parent.parent.path);
+    });
     box.addListener(_sample);
     _deltas = box.trafficDeltas.listen(_onDeltas);
     _sample();
