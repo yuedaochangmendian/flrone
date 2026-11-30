@@ -60,6 +60,10 @@ class SagerNet : Application(),
     // future dedicated process. Do not infer from it that a `:bg` process currently exists.
     val isBgProcess = process.endsWith(":bg")
 
+    // CrashHandler deliberately owns termination (CrashStore/logging, then restartInto, or
+    // halt(1) on a crash loop). Delegating to the platform handler first would kill the process
+    // before any record or restart request; see CrashHandler.uncaughtException.
+    @SuppressLint("DefaultUncaughtExceptionDelegation")
     override fun onCreate() {
         super.onCreate()
 

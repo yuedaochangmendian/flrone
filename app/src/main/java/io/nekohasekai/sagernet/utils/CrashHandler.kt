@@ -25,28 +25,18 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
     private val lastRestart = AtomicLong(0L)
     private val restarts = AtomicLong(0L)
 
-    /**
-     * The handler installed before ours: normally the system's, but a crash-reporting SDK or a
-     * test harness may have installed its own first. Chaining to it keeps those observers working
-     * instead of silently swallowing their last chance to see the crash.
-     */
-    private val previousHandler: Thread.UncaughtExceptionHandler? =
-        Thread.getDefaultUncaughtExceptionHandler()?.takeIf { it !== this }
-
     /** Called once the UI is really up: the next crash gets the full restart budget again. */
     fun noteStarted() {
         restarts.set(0L)
     }
 
+    // Delegating to the previously installed handler is deliberately not done here: the
+    // platform's default handler kills the process immediately, before CrashStore/Logs write
+    // the record and before restartInto can request the new task. This handler owns the
+    // termination (restartInto kills the process after the request, or halt(1) on a loop).
+    @android.annotation.SuppressLint("DefaultUncaughtExceptionDelegation")
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
         // note: libc / go panic is in android log
-        // Let the previously installed handler observe this crash before our reporting path.
-        // Kept last-chance: our own logging, CrashStore and restart never rethrow the crash.
-        try {
-            previousHandler?.uncaughtException(thread, throwable)
-        } catch (_: Throwable) {
-        }
-
         try {
             Log.e(thread.toString(), throwable.stackTraceToString())
         } catch (e: Exception) {
