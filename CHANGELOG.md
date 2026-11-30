@@ -52,11 +52,10 @@ diagnostics that used to need adb into a one-tap export.
   `filesDir/site_icons`. Google's favicon endpoint is no longer used; misses are
   remembered for a week, and a site's icon is never fetched from a private,
   loopback or reserved address.
-* **Proxy display settings.** The sheet's exclusive choices use the navigation
-  dock's lens: a floating track, a lens that springs between labels and lifts
-  under the press, with the arriving label taking the primary tint and
-  magnifying. A tap or a drag selects an option; the behaviour rows are Prism
-  list toggles.
+* **Proxy display settings.** The sheet's exclusive choices are the navigation
+  dock itself in label-only mode: the same floating surface, lens, springs,
+  drag/fling, haptics and selected-label tint as the bottom bar, with text
+  destinations instead of glyphs. The behaviour rows are Prism list toggles.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
