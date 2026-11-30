@@ -1,7 +1,48 @@
+import 'package:flrone/box.dart';
+import 'package:flrone/l10n.dart';
+import 'package:flrone/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart'
+    hide
+        AlertDialog,
+        Banner,
+        ButtonLayerBuilder,
+        ButtonStyle,
+        ButtonTheme,
+        ButtonThemeData,
+        Card,
+        Checkbox,
+        Chip,
+        ColorScheme,
+        Divider,
+        ExpandIcon,
+        FilledButton,
+        IconButton,
+        InputBorder,
+        InputDecoration,
+        LinearProgressIndicator,
+        NavigationBar,
+        NavigationDestination,
+        OutlinedButton,
+        PopupMenuItem,
+        Scaffold,
+        ScaffoldState,
+        Scrollbar,
+        SelectableText,
+        SelectionArea,
+        Slider,
+        Switch,
+        TabBarView,
+        TabController,
+        TextButton,
+        TextField,
+        TextFormField,
+        Theme,
+        ThemeData,
+        ThemeMode;
 
+import '../box_scaffold.dart';
 import '../providers/box_providers.dart';
-import '../widgets.dart';
 
 // Settings controls shared by every settings page. Each writes through
 // `settings.set` with the Throne key name, so nothing here introduces a second
