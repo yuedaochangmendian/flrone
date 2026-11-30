@@ -27,6 +27,7 @@ import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
 import 'data/selection_restore.dart' show SelectionRestore;
+import 'data/subscription_run_state.dart' show SubscriptionRunState;
 import 'data/rule_set_catalog.dart'
     show RuleSetCatalogSource, readRuleSetCatalogText;
 import 'data/configuration_store.dart'
@@ -177,6 +178,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
       ),
       selectQuietly: _selectConfigurationQuietly,
     );
+    subscriptionRun = SubscriptionRunState();
   }
 
   /// Builds an in-process stand-in for the owner from an injected test store.
@@ -554,7 +556,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Live subscription queue state by group id (0 idle / 1 queued / 2 running), pushed by
   /// `subscriptionState` events. The profile page ORs this into its own spinner set so a
   /// refresh stays "updating" for the whole download, not just the enqueue round-trip.
-  final Map<int, int> subscriptionStates = {};
+  late final SubscriptionRunState subscriptionRun;
+
+  Map<int, int> get subscriptionStates => subscriptionRun.states;
 
   /// Non-null while a multi-profile refresh collects its own reports: the
   /// per-item subscription surfaces (error snackbars, change windows, status
@@ -562,7 +566,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// a run over N subscriptions ends in one aggregated result. The installing
   /// caller must clear it in a `finally`; a leftover collector would silence
   /// every later report.
-  SubscriptionReportCollector? subscriptionCollector;
+  SubscriptionReportCollector? get subscriptionCollector =>
+      subscriptionRun.collector;
+
+  set subscriptionCollector(SubscriptionReportCollector? value) =>
+      subscriptionRun.collector = value;
 
   /// The recording floor reported by the channel's `logs` state. Owned by the
   /// buffer, read through here so pages and tests keep the same surface.
@@ -1929,11 +1937,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         final gid = (value['gid'] as num?)?.toInt();
         final state = (value['state'] as num?)?.toInt() ?? 0;
         if (gid == null) return;
-        if (state == 0) {
-          subscriptionStates.remove(gid);
-        } else {
-          subscriptionStates[gid] = state;
-        }
+        subscriptionRun.applyState(gid, state);
       case 'connections':
         _applyConnections(value);
         return;
@@ -2030,11 +2034,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // (SubscriptionReportDialog equivalence) — the app shell listens on the stream. While a
         // multi-profile run collects them, none of those surfaces pops: the run ends in one result.
         final report = json(value);
-        final collector = subscriptionCollector;
-        if (collector != null) {
-          collector.add(report);
-          return;
-        }
+        if (subscriptionRun.collect(report)) return;
         if (report['kind'] == 'popup') {
           eventBus.emit(SubscriptionReportEvent(report));
         } else {
