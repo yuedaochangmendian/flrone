@@ -13,8 +13,8 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 
 ## 当前状态（2026-11-30）
 
-- `main` 已包含 `f1cac241`（v4.18.0-pre.2 发布点；其后仅文档提交）；`nb4a.properties`：`VERSION_NAME=4.18.0`、`VERSION_CODE=200`、`PACKAGE_NAME=com.throneflclash`。
-- `releases/latest` = 稳定版 **v4.17.5**；最新预览 **v4.18.0-pre.2**（pre.1 已删除，预览只保留最新一个）。v4.18.0 线已含 profile 合并、应用内更新安装、一键诊断导出、日志合并快路径、Android lint 基线、资源裁剪（APK −3.58 MB），以及 **仅 bett-rules 的规则源**（2,290 条目录 + 4 个模板）。
+- `main` 已包含 `b483378e`（v4.18.0-pre.3 发布点；其后仅文档提交）；`nb4a.properties`：`VERSION_NAME=4.18.0`、`VERSION_CODE=200`、`PACKAGE_NAME=com.throneflclash`。
+- `releases/latest` = 稳定版 **v4.17.5**；最新预览 **v4.18.0-pre.3**（pre.2 已删除，预览只保留最新一个）。v4.18.0 线已含 profile 合并、应用内更新安装、一键诊断导出、日志合并快路径、Android lint 基线、资源裁剪（APK −3.58 MB）、**仅 bett-rules 的规则源**（2,290 条目录 + 4 个模板）、出站模式切换关闭连接，以及**站点图标本地缓存 + 原生解码**（无 Google favicon 依赖）。
 - Kotlin outbound 模型已整包删除；节点编辑/导入/校验/导出全部走 Go profile actions。配置构建走 Go `configBuild`（golden 56/56 字节一致，profile corpus 50/50），选择器运行时经 Go `autoSelector*`。
 - Prism vendored 截至 `ace24eed`（2026-11-28），来源与本地补丁见 `docs/prism-upstream.md`。
 - 门禁现状：`flutter analyze --fatal-infos`、全量 `flutter test`、JVM `:app:testOssDebugUnitTest`、三 ABI assemble、Go mobile 测试与 audit 脚本全绿；Kotlin 覆盖率地板 18%（实测约 22%），lint 基线只许缩小。真机冒烟由用户确认（2026-11-28）；持续遵守「不做虚拟机验证」的用户约束。
