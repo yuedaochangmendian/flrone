@@ -1175,12 +1175,12 @@ class FlronePlatformBridge(
                 // raw bytes so an absent document stays absent; UI documents
                 // as the raw JSON strings the bridge stores them as).
                 "settings.documents.snapshot" -> result.respondIo {
-                    FlroneRoomSnapshot.snapshotDocuments() + uiDocumentsSnapshot()
+                    FlroneRoomSnapshot.snapshotDocuments() + uiDocSnapshot()
                 }
                 "settings.documents.restore" -> result.respondIo {
                     val args = (call.arguments as? Map<String, Any?>).orEmpty()
                     val documents = FlroneRoomSnapshot.restoreDocuments(args)
-                    val ui = restoreUiDocuments(args)
+                    val ui = restoreUiDocSet(args)
                     listOf(documents, ui).filter { it.isNotEmpty() }.joinToString(" ")
                 }
                 // Attaching the documents directory: establish the read-only views of
@@ -2036,7 +2036,7 @@ class FlronePlatformBridge(
      * settings/markers, so a rollback also undoes the `applyBackupUi` writes.
      * Null means the key was absent and the rollback removes it again.
      */
-    private fun uiDocumentsSnapshot(): Map<String, String?> = mapOf(
+    private fun uiDocSnapshot(): Map<String, String?> = mapOf(
         "uiPreferences" to preferences.getString(PREFERENCES_KEY, null),
         "uiSettings" to preferences.getString(SETTINGS_KEY, null),
         "uiQuality" to preferences.getString(QUALITY_KEY, null),
@@ -2050,7 +2050,7 @@ class FlronePlatformBridge(
      * commit (not apply) makes the rollback synchronous, so the note the
      * caller appends describes what actually landed.
      */
-    private fun restoreUiDocuments(args: Map<String, Any?>): String {
+    private fun restoreUiDocSet(args: Map<String, Any?>): String {
         val documents = listOf(
             "uiPreferences" to PREFERENCES_KEY,
             "uiSettings" to SETTINGS_KEY,
