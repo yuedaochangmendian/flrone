@@ -583,6 +583,16 @@ abstract class ConfigurationStoreFs {
   /// notice an external write (the owner engine on the other isolate) and
   /// reparse instead of serving a stale cached document.
   Future<DateTime?> modified(String path) async => null;
+
+  /// Runs [action] under a cross-isolate/process lock named after [path] (a
+  /// sibling `$path.lock` file acquired by atomic exclusive creation). The
+  /// default is a no-op so in-memory and test filesystems keep their existing
+  /// behaviour; only [IoConfigurationStoreFs] has real files to create.
+  ///
+  /// Callers must perform their whole read-decide-write sequence inside
+  /// [action]; the lock is released only when the returned future settles.
+  Future<T> withExclusiveLock<T>(String path, Future<T> Function() action) =>
+      action();
 }
 
 /// The mtime+length signature of the document. Two reads with the same stamp
@@ -656,6 +666,79 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
       }
     }
   }
+
+  // Atomic exclusive creation is the one lock primitive whose semantics are
+  // identical on every platform: it works across isolates and processes,
+  // needs no open handle, and is released by deleting the file. Contention is
+  // normal when the two engines write at once, so retry on "already exists"
+  // for a bounded time. If the holder died without cleaning up, its lock can
+  // be reclaimed once its mtime is older than the stale threshold.
+  static const _lockExistsCodes = <int>{17, 80}; // EEXIST / ERROR_FILE_EXISTS
+  static const _lockRetryLimit = Duration(seconds: 5);
+  static const _lockRetryStep = Duration(milliseconds: 10);
+  static const _lockStaleAge = Duration(seconds: 10);
+
+  @override
+  Future<T> withExclusiveLock<T>(
+    String path,
+    Future<T> Function() action,
+  ) async {
+    final lockFile = File('$path.lock');
+    var acquired = false;
+    try {
+      final parent = lockFile.parent;
+      if (!await parent.exists()) await parent.create(recursive: true);
+      final deadline = DateTime.now().add(_lockRetryLimit);
+      while (true) {
+        try {
+          await lockFile.create(exclusive: true);
+          acquired = true;
+          break;
+        } on FileSystemException catch (e) {
+          final code = e.osError?.errorCode;
+          // Contention is signalled by "file already exists" (EEXIST on POSIX,
+          // ERROR_FILE_EXISTS on Windows). A missing OS code with the file
+          // present is treated as contention too. Every other failure —
+          // read-only directory, permission denied, etc. — means locks cannot
+          // be created here, so degrade immediately rather than spin.
+          final alreadyExists =
+              (code != null && _lockExistsCodes.contains(code)) ||
+              (code == null && await lockFile.exists());
+          if (!alreadyExists || DateTime.now().isAfter(deadline)) {
+            return await action();
+          }
+          try {
+            final modified = await lockFile.lastModified();
+            if (DateTime.now().difference(modified) > _lockStaleAge) {
+              await lockFile.delete();
+            }
+          } on FileSystemException {
+            // The holder removed/replaced it between the create and the stat;
+            // the next loop iteration retries from a fresh create.
+          }
+          await Future<void>.delayed(_lockRetryStep);
+        } on UnsupportedError {
+          return await action();
+        }
+      }
+    } on FileSystemException {
+      // The parent directory cannot be created/read: degrade.
+      return await action();
+    } on UnsupportedError {
+      return await action();
+    }
+    try {
+      return await action();
+    } finally {
+      if (acquired) {
+        try {
+          await lockFile.delete();
+        } on FileSystemException {
+          // A stale-lock reaper may have removed it; nothing left to clean.
+        }
+      }
+    }
+  }
 }
 
 /// Derives the documents directory from the app data path published by
@@ -676,6 +759,11 @@ class MemoryConfigurationStoreFs implements ConfigurationStoreFs {
 
   @override
   Future<bool> exists(String path) async => files.containsKey(path);
+
+  // No real file to lock: the in-memory fs keeps the default no-op behaviour.
+  @override
+  Future<T> withExclusiveLock<T>(String path, Future<T> Function() action) =>
+      action();
 
   @override
   Future<String> read(String path) async {

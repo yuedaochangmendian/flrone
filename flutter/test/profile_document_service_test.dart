@@ -7,6 +7,7 @@
 // narrow GroupSort reposition) are all observable without a device.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
@@ -1397,6 +1398,126 @@ void main() {
         expect((await doc.read())!.selectedProfileId, 9);
       },
     );
+
+    test(
+      'an exclusive lock file blocks writeObserved until it is deleted',
+      () async {
+        // The lock is an atomically created `$path.lock` file. An external
+        // holder (another isolate/process) owns it; writeObserved must wait.
+        final dir = await Directory.systemTemp.createTemp('selection_lock');
+        try {
+          final fs = const IoConfigurationStoreFs();
+          final doc = ProfileSelectionDocument(dir.path, fs: fs);
+          final when = DateTime.fromMillisecondsSinceEpoch(9_000);
+          await doc.write(selectedProfileId: 1, currentGroupId: 7, now: when);
+          final observed = await doc.read();
+
+          final lockFile = File('${doc.path}.lock');
+          await lockFile.create(exclusive: true);
+          var completed = false;
+          final pending = doc
+              .writeObserved(
+                observed: observed,
+                selectedProfileId: 2,
+                currentGroupId: 7,
+                now: DateTime.fromMillisecondsSinceEpoch(9_100),
+              )
+              .then((_) => completed = true);
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          expect(
+            completed,
+            isFalse,
+            reason: 'the lock file must gate the write',
+          );
+
+          await lockFile.delete();
+          await pending;
+          expect(completed, isTrue);
+          final state = (await doc.read())!;
+          expect(state.selectedProfileId, 2);
+          expect(state.currentGroupId, 7);
+          expect(state.updatedAt, 9_100);
+        } finally {
+          dir.deleteSync(recursive: true);
+        }
+      },
+    );
+
+    test('a write that waited on the lock sees an external change made while it waited', () async {
+      // The comparison read happens inside the lock, so a write observed
+      // before waiting must refuse to overwrite a selection that landed while
+      // another writer held the lock file.
+      final dir = await Directory.systemTemp.createTemp('selection_lock');
+      try {
+        final fs = const IoConfigurationStoreFs();
+        final doc = ProfileSelectionDocument(dir.path, fs: fs);
+        await doc.write(
+          selectedProfileId: 1,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(10_000),
+        );
+        final observed = await doc.read();
+
+        final lockFile = File('${doc.path}.lock');
+        await lockFile.create(exclusive: true);
+        final pending = doc.writeObserved(
+          observed: observed,
+          selectedProfileId: 2,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(10_100),
+        );
+
+        // An external writer replaces the document while our write waits.
+        const foreign =
+            '{"version":1,"selectedProfileId":3,"currentGroupId":7,"updatedAt":10150}';
+        await File(doc.path).writeAsString(foreign);
+        await lockFile.delete();
+
+        await expectLater(
+          pending,
+          throwsA(isA<StaleSelectionWriteException>()),
+        );
+        expect(await File(doc.path).readAsString(), foreign);
+      } finally {
+        dir.deleteSync(recursive: true);
+      }
+    });
+
+    test('a lock file older than ten seconds is reclaimed', () async {
+      // A holder that died without deleting its lock must not wedge writes
+      // forever: a lock whose mtime is beyond the stale threshold is removed.
+      final dir = await Directory.systemTemp.createTemp('selection_lock');
+      try {
+        final fs = const IoConfigurationStoreFs();
+        final doc = ProfileSelectionDocument(dir.path, fs: fs);
+        await doc.write(
+          selectedProfileId: 1,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(11_000),
+        );
+
+        final lockFile = File('${doc.path}.lock');
+        await lockFile.create(exclusive: true);
+        await lockFile.setLastModified(
+          DateTime.now().subtract(const Duration(seconds: 11)),
+        );
+        final observed = await doc.read();
+
+        // Reaching the stale branch costs ~10ms of retry, well inside 5s.
+        await doc.writeObserved(
+          observed: observed,
+          selectedProfileId: 2,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(11_100),
+        );
+        expect((await doc.read())!.selectedProfileId, 2);
+        // The reaper removed the stale file; the successful write cleaned up
+        // the lock it acquired afterwards.
+        expect(await lockFile.exists(), isFalse);
+      } finally {
+        dir.deleteSync(recursive: true);
+      }
+    });
 
     test(
       'publisher refuses to rewrite when the disk moved under it twice',
