@@ -22,7 +22,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 
 ## 协作约定
 
-- 最多同时派发 3 个子代理；每个子代理分支先详细代码审计，通过后再合并。
+- 子代理并发不设上限（用户 2026-11-30 明确要求）；每个子代理分支仍须先详细代码审计，通过后再合并。
 - 未经用户明确要求**不发 stable**，只发 prerelease；预览只保留最新一个。
 - 不跑 F-Droid 相关测试（flavor 与 `buildScript/fdroid/prebuild.sh` 保留，供以后上架）。
 - 不做虚拟机验证；改动以 analyze / 单测 / CI 为准。
