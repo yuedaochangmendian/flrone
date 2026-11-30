@@ -30,9 +30,13 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         restarts.set(0L)
     }
 
+    // Delegating to the previously installed handler is deliberately not done here: the
+    // platform's default handler kills the process immediately, before CrashStore/Logs write
+    // the record and before restartInto can request the new task. This handler owns the
+    // termination (restartInto kills the process after the request, or halt(1) on a loop).
+    @android.annotation.SuppressLint("DefaultUncaughtExceptionDelegation")
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
         // note: libc / go panic is in android log
-
         try {
             Log.e(thread.toString(), throwable.stackTraceToString())
         } catch (e: Exception) {

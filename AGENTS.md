@@ -74,6 +74,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + 基于 FlClash dev �
 - **schema 双写（2026-11-29）**：`local-inputs.sh --only=schema` 生成 `app/src/main/assets/schema/sing-box.json` 后同时覆盖 `flutter/assets/schema/sing-box.json`（JSON 编辑器打包的那份），`--check` 会比对两份；CI 的 `android-build` 把 ThroneCore 步骤移到 Flutter AAR **之前**并显式同步这份文件，避免 AAR 打进旧 schema。`flutter/assets/schema/sing-box.json` 仍是入库文件（本地直接构建 AAR 时要有），但每次生成都会重写。
 - `local-release.sh` 发布前自动跑 `--only=flutter` + `--only=core` + `--only=schema`（内容未变即 no-op），不需要手工重建；routeprofiles/dashboard 缺失时才提示跑完整 inputs；签名 release 不再传 `--no-configuration-cache`。
 - 已知约束：增量/缓存只影响构建速度，不改 APK 字节；R8、lintVital、三 ABI 与签名链保持不变。
+- **Android lint 门禁（2026-11-30）**：`app/lint-baseline.xml` 冻结历史遗留的 lint findings（首次基线 485 errors / 2138 warnings，含 TypographyDashes/Ellipsis、UnusedQuantity、ObsoleteSdkInt、GradleDependency 与上游原生布局/资源告警），`app/build.gradle.kts` 的 `android.lint.baseline` 指向它。基线**只允许缩小**：修复问题后可用 `./gradlew :app:updateLintBaselineOssDebug` 重新生成，但禁止扩大；新增或被重新引入的 error 会使 `:app:lintOssDebug` 失败。CI 只在 `ci.yml` 的 `needs.changes.outputs.full == 'true'`（nightly/release）时把 `app:lintOssDebug` 加进 `android-build` 的 tasks，PR 的验证任务集不变。本机跑 `./gradlew --no-build-cache :app:lintOssDebug :app:testOssDebugUnitTest` 即为完整门禁。验证新 error 仍会失败：临时改一行制造新 error → lint 失败 → 撤回。
 
 验证命令（CI 门禁等价）：
 

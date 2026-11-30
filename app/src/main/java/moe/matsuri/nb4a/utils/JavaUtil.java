@@ -3,6 +3,7 @@ package moe.matsuri.nb4a.utils;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Application;
+import androidx.annotation.RequiresApi;
 import android.content.Context;
 import android.os.Build;
 import android.text.TextUtils;
@@ -68,7 +69,7 @@ public class JavaUtil {
         }
     }
 
-    @TargetApi(Build.VERSION_CODES.P)
+    @RequiresApi(Build.VERSION_CODES.P)
     private static void tryLockOrRecreateFile(File file) {
         try {
             FileLock tryLock = new RandomAccessFile(file, "rw").getChannel().tryLock();

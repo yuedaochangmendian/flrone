@@ -113,7 +113,9 @@ jobs:
           # report + floor; a PR keeps the plain test/build. Adding the tasks to
           # this invocation means JaCoCo reads the .exec the test task just
           # produced -- no second, duplicate JVM test run.
-          tasks: app:testOssDebugUnitTest app:assembleOssDebug ${{ needs.changes.outputs.full == 'true' && 'app:jacocoTestReport app:jacocoTestCoverageVerification' || '' }}
+          # Android lint is frozen in app/lint-baseline.xml; it joins the same
+          # nightly/full gate so PR builds keep their current task set.
+          tasks: app:testOssDebugUnitTest app:assembleOssDebug ${{ needs.changes.outputs.full == 'true' && 'app:lintOssDebug app:jacocoTestReport app:jacocoTestCoverageVerification' || '' }}
           # Only a full (release-gate) run has a downstream consumer, so only it pays
           # the ~220 MB upload. A PR or nightly run would upload an artifact nobody
           # downloads.

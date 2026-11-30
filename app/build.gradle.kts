@@ -81,6 +81,11 @@ val generateRootLicenseAsset by tasks.registering(Copy::class) {
 }
 
 android {
+    lint {
+        // Historical findings are frozen in app/lint-baseline.xml; the baseline may only shrink.
+        // Any new or reintroduced error fails lintOssDebug (and the nightly/release CI gate).
+        baseline = file("lint-baseline.xml")
+    }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
     }
