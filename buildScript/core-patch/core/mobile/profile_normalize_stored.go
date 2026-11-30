@@ -44,8 +44,13 @@ type profileStoredNormalizeResult struct {
 
 type profileStoredNormalizer func(object map[string]any) (canonical string, reason string, err error)
 
-// profileStoredNormalizers is the closed set this slice normalises. It is the
-// same type set profileNewOutbound can template, minus the refusals below.
+// profileStoredNormalizers is the closed set this slice normalises: one entry
+// per canonical stored type (configOutboundSpecs, the stored-only constructs)
+// plus the openvpn-client row alias and the hysteria2 alias, which keep their
+// own entries here because the stored document's type field is written
+// verbatim. The membership equality with the canonical registry is pinned by
+// the coverage test (TestCoverageStoredNormalizersMatchRegistry in
+// config_build_coverage_test.go).
 var profileStoredNormalizers = map[string]profileStoredNormalizer{
 	"direct":       profileStoredNormalizeSimple,
 	"http":         profileStoredNormalizeSimple,
