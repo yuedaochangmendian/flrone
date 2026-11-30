@@ -25,7 +25,7 @@ is a bug waiting to drift.
 | Proxies node rows | bulk lane while the screen is open; 50 KiB decides inline vs `Isolate.run` | `FlronePlatformBridge.pushState`, `BoxController.bulkEventTypes` / `_applyGroups` | aligned (wave 2) |
 | Process lookup concurrency | 8 in flight, cached paths take no slot | `flutter/lib/box.dart` (`maxConcurrentProcessLookups`), `common/async_gate.dart` | aligned (wave 2) |
 | Connections feed ceiling | 1000 rows (the host page is a live session plus its 200-row closed ring) | `BoxController.maxConnectionRows` | aligned (wave 2) |
-| UI visibility signal | `ui.visible` on every lifecycle change; hidden skips the 1 s rates sample | `main.dart`, `FlronePlatformBridge` (`uiVisible`) | aligned (wave 2) |
+| UI visibility signal | `ui.visible` on every lifecycle change; hidden skips the 1 s rates sample | `flutter/lib/app.dart`, `FlronePlatformBridge` (`uiVisible`) | aligned (wave 2) |
 | IPC lag report threshold | 100 ms send→receive | `flutter/lib/core/kernel_proxy.dart` (`_lagReportMs`) | aligned |
 | Frame stall / loop stall logging | 100 ms stall, 12 ms frame work, 25 ms loop tick — **removed from the app** with `frame_watch.dart` (v4.17.2); the remaining `turn_profiler.dart` only measures one start-toggle turn (>25/>50 ms gap, 25 ms drift) and is not a general watchdog | former `flutter/lib/core/frame_watch.dart` (deleted), current `flutter/lib/core/turn_profiler.dart` | excluded (recorder removed; v4.17.2) |
 | Traffic cadence | 1 Hz core status (`rates` rides along) | `flutter/lib/core/kernel_worker.dart` heartbeat | aligned |
