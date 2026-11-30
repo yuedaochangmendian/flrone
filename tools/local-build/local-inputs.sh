@@ -21,10 +21,10 @@
 #   dashboard      app/src/main/assets/sb-dashboard/index.html
 #
 # All remote pulls use the pins the workflows use (THRONE_CORE_REF in
-# nb4a.properties, BETT_RULES_REF/PROFILE_REF in the routeprofiles action,
-# DASHBOARD_REF in the dashboard action), so a local build is the same snapshot
-# CI builds. The bett-rules catalog generator uses a blob-less partial clone of
-# the pinned commit, so it needs git and network but no GitHub API token.
+# nb4a.properties, BETT_RULES_REF in the routeprofiles action, DASHBOARD_REF in
+# the dashboard action), so a local build is the same snapshot CI builds. The
+# bett-rules catalog generator uses a blob-less partial clone of the pinned
+# commit, so it needs git and network but no GitHub API token.
 
 set -euo pipefail
 
@@ -126,8 +126,8 @@ route_input_stamp() {
     local action=".github/actions/routeprofiles/action.yml"
     {
         hash_tracked "$action" tools/local-build/gen_srslist.py \
-            tools/local-build/check_routeprofiles.py buildScript/routeprofiles/bett-compat.json
-        printf 'bett=%s profile=%s\n' "$(pin_from "$action" BETT_RULES_REF)" "$(pin_from "$action" PROFILE_REF)"
+            tools/local-build/check_routeprofiles.py buildScript/routeprofiles/templates/*.json
+        printf 'bett=%s\n' "$(pin_from "$action" BETT_RULES_REF)"
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -215,10 +215,9 @@ step_schema() {
 
 step_routeprofiles() {
     local action=".github/actions/routeprofiles/action.yml"
-    local bett profile stamp
+    local bett stamp
     bett="$(pin_from "$action" BETT_RULES_REF)"
-    profile="$(pin_from "$action" PROFILE_REF)"
-    test -n "$bett" && test -n "$profile" || die "BETT_RULES_REF/PROFILE_REF missing in $action"
+    test -n "$bett" || die "BETT_RULES_REF missing in $action"
     stamp="$(route_input_stamp)"
     if [ "${FORCE_ROUTE:-false}" != true ] && [ -s "$ROUTE_DEST/srslist.h" ] \
         && [ -d "$ROUTE_DEST/profile" ] && [ -f "$ROUTE_STAMP" ] \
@@ -227,19 +226,14 @@ step_routeprofiles() {
         return
     fi
 
-    say "routeprofiles inputs (bett-rules $bett, profile $profile)"
+    say "routeprofiles inputs (bett-rules $bett)"
     rm -rf "$ROUTE_DEST"
     mkdir -p "$ROUTE_DEST/profile"
     "$PYTHON" tools/local-build/gen_srslist.py \
         --ref "$bett" \
-        --out "$ROUTE_DEST/srslist.h" \
-        --compat buildScript/routeprofiles/bett-compat.json
+        --out "$ROUTE_DEST/srslist.h"
     test -s "$ROUTE_DEST/srslist.h" || die "srslist.h is missing or empty"
-    local tmp
-    tmp="$(mktemp -d)"
-    local_build_curl "https://codeload.github.com/throneproj/routeprofiles/tar.gz/$profile" -o "$tmp/profile.tgz"
-    tar -xzf "$tmp/profile.tgz" --strip-components=1 -C "$ROUTE_DEST/profile"
-    rm -rf "$tmp"
+    cp buildScript/routeprofiles/templates/*.json "$ROUTE_DEST/profile/"
     "$PYTHON" tools/local-build/check_routeprofiles.py --assets "$ROUTE_DEST"
     mkdir -p "$STAMP_DIR"
     printf '%s\n' "$stamp" > "$ROUTE_STAMP"

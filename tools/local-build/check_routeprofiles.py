@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Validate the generated srslist.h catalog and the bundled route profiles.
 
-The route profiles are tag-only: every non-URL ``rule_set`` entry must resolve
-through ``srslist.h`` or the Go config builder fails at start. This check runs
+The catalog is bett-rules only and the bundled route profiles are tag-only:
+every ``rule_set`` entry must resolve through ``srslist.h``. This check runs
 after gen_srslist.py in CI and in local-inputs.sh, so a catalog swap cannot ship
 a profile that only breaks on a device.
 """
@@ -13,18 +13,15 @@ import argparse
 import json
 import re
 import sys
-import urllib.parse
 from pathlib import Path
 
 ENTRY = re.compile(r'\{\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}')
 BETT_PREFIX = "https://raw.githubusercontent.com/appshubcc/bett-rules/"
-PINNED_RE = re.compile(r"^https://raw\.githubusercontent\.com/[^/]+/[^/]+/[0-9a-f]{40}/.+$")
 
-# Exact counts for the pinned BETT_RULES_REF + bett-compat.json. Bump them
-# together with the pin: a partial tree that still parses must not silently
-# drop rule sets. 2,290 bett-rules + 42 compatibility = 2,332.
+# Exact count for the pinned BETT_RULES_REF. Bump it together with the pin: a
+# partial tree that still parses must not silently drop rule sets. bett only.
 EXPECTED_BETT_ENTRIES = 2290
-EXPECTED_CATALOG_ENTRIES = 2332
+EXPECTED_CATALOG_ENTRIES = 2290
 
 
 def load_catalog(path: Path) -> dict[str, str]:
@@ -40,10 +37,8 @@ def load_catalog(path: Path) -> dict[str, str]:
             f"{EXPECTED_CATALOG_ENTRIES} for the pinned catalog"
         )
     for name, url in entries.items():
-        if url.startswith(BETT_PREFIX):
-            continue
-        if not PINNED_RE.fullmatch(url):
-            raise SystemExit(f"error: compatibility entry {name!r} is not pinned to a commit: {url}")
+        if not url.startswith(BETT_PREFIX):
+            raise SystemExit(f"error: catalog entry {name!r} is not from bett-rules: {url}")
     return entries
 
 
@@ -105,9 +100,6 @@ def main(argv: list[str] | None = None) -> int:
     for profile, tags in profile_tags(args.assets / "profile").items():
         for tag in sorted(tags):
             total += 1
-            parsed = urllib.parse.urlparse(tag)
-            if parsed.scheme in ("http", "https") and parsed.path.endswith(".srs"):
-                continue
             if tag not in catalog:
                 unresolved.append(f"{profile}: {tag}")
     if unresolved:

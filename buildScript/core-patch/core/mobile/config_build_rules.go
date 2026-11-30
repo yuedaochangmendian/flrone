@@ -45,7 +45,8 @@ const (
 
 const (
 	configAdblockTag = "throne-adblocksingbox"
-	configAdblockURL = "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingbox.srs"
+	configAdblockURL = "https://raw.githubusercontent.com/appshubcc/bett-rules/" +
+		"6c94c585ffd997c9748508fad991c39377c6e333/geo/geosite/category-ads-all.srs"
 )
 
 var configSelectorPrefixes = []string{"ruleset:", "domain:", "suffix:", "keyword:", "regex:", "ip:"}

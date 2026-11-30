@@ -8,7 +8,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 - 内核：`THRONE_CORE_REF`（`nb4a.properties`）钉上游 throneproj/Throne 提交；patch 在 `buildScript/core-patch/`；内核侧日志噪音不在本仓库修；热路径 Go，不引入 Rust（ADR 0007）。
 - 数据单写者（ADR 0005/0006）：无 Room，每份数据一个文件、一个写者。Dart 独占 `documents/profiles.json`（`ProfileStore`；Kotlin 只读 `DartProfileStore`，写走 `DartProfileWriter.applyDocument`）与 `documents/profile_selection.json`；Kotlin `SettingsJsonStore` 独占 `settings.json` / `markers.json`；Go 独占 `documents/route_*.json`（含 `global_route_rules.json`）。`.thrbackup` 恢复仍是支持路径。
 - 跨语言数据面：Go action bus（`profileImport`/`Normalize`/`Validate`/`Export`/`NewOutbound`/`Migrate`/`Merge`、`configBuild`、`autoSelector*` 等）+ `profiles.platform` ops。新增/改名 op 必须同步 Dart/Kotlin/Go 两端，并跑 `action_contract` / `platform_duty_audit`。
-- 规则集目录：`srslist.h` 由 `tools/local-build/gen_srslist.py` 从 bett-rules 固定提交经 blob-less partial clone 生成（无 API token；2,290 条 + 42 条旧 tag 兼容，见 `buildScript/routeprofiles/bett-compat.json`，兼容 URL 也 pin 40 位 SHA）；CI/local-inputs 生成后跑 `check_routeprofiles.py`（精确条数 2,332）。运行时 `RouteRepo.ensureCatalog` 用 `seedIfChanged` 覆盖旧 `filesDir` 副本，不能退回 `seedIfMissing`。
+- 规则集目录：`srslist.h` 由 `tools/local-build/gen_srslist.py` 从 bett-rules 固定提交经 blob-less partial clone 生成（无 API token；**仅 bett-rules，2,290 条**）；CI/local-inputs 生成后跑 `check_routeprofiles.py`（精确条数 2,290）。内置 profile 模板在 `buildScript/routeprofiles/templates/`（4 个，只引用 bett tag）；广告拦截也改用 bett `category-ads-all`。运行时 `RouteRepo.ensureCatalog` 用 `seedIfChanged` 覆盖旧 `filesDir` 副本，不能退回 `seedIfMissing`。
 - 关键目录：`app/src/main/java/io/flrone/`（桥接与宿主）、`flutter/lib/`（UI/服务/数据层；`flutter/lib/ui/` 为 vendored Prism）、`buildScript/core-patch/`（内核覆盖）、`tools/diagnostics/`（契约审计）、`tools/local-build/`（构建发版）、`docs/adr/`。
 
 ## 当前状态（2026-11-30）

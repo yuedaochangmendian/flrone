@@ -120,17 +120,17 @@ over an existing release. `dist/` is gitignored and rewritten on every run.
 | `dashboard` | `app/src/main/assets/sb-dashboard/` | `sing-box-dashboard` action |
 
 Every remote pull uses the pin the workflow uses — `THRONE_CORE_REF` in
-`nb4a.properties`, `BETT_RULES_REF`/`PROFILE_REF` in the routeprofiles action,
-`DASHBOARD_REF` in the dashboard action — so a local build is the same snapshot
-CI builds. `srslist.h` is not downloaded: `gen_srslist.py` reads the pinned
-bett-rules `geo/geosite` and `geo/geoip` trees through a blob-less partial clone
-(no GitHub API or token) and merges the checked-in
-`buildScript/routeprofiles/bett-compat.json` for tags bett-rules does not
-publish; `check_routeprofiles.py` then proves every bundled profile tag resolves
-and the exact entry counts match the pin. The kernel checkout is fetched as a
-codeload tarball (no git history, no `.git` needed) and cached under
-`LOCAL_BUILD_CACHE` (`E:/hu/Temp/local-build-cache` by default); delete that
-directory to rebuild from scratch.
+`nb4a.properties`, `BETT_RULES_REF` in the routeprofiles action, `DASHBOARD_REF`
+in the dashboard action — so a local build is the same snapshot CI builds.
+`srslist.h` is not downloaded: `gen_srslist.py` reads the pinned bett-rules
+`geo/geosite` and `geo/geoip` trees through a blob-less partial clone (no GitHub
+API or token). The profile templates are checked in under
+`buildScript/routeprofiles/templates/` and only use tags the catalog publishes;
+`check_routeprofiles.py` then proves every template tag resolves and the exact
+entry count matches the pin. The kernel checkout is fetched as a codeload
+tarball (no git history, no `.git` needed) and cached under `LOCAL_BUILD_CACHE`
+(`E:/hu/Temp/local-build-cache` by default); delete that directory to rebuild
+from scratch.
 
 `core` must run before `schema` (the schema generator runs inside the patched
 checkout). The script enforces the order.

@@ -36,22 +36,18 @@ die() { echo "error: $*" >&2; exit 1; }
 
 ROUTE_ACTION=".github/actions/routeprofiles/action.yml"
 BETT_RULES_REF=$(pin_from "$ROUTE_ACTION" BETT_RULES_REF)
-PROFILE_REF=$(pin_from "$ROUTE_ACTION" PROFILE_REF)
-[ -n "$BETT_RULES_REF" ] && [ -n "$PROFILE_REF" ] \
-    || die "BETT_RULES_REF/PROFILE_REF missing in $ROUTE_ACTION"
+[ -n "$BETT_RULES_REF" ] || die "BETT_RULES_REF missing in $ROUTE_ACTION"
 
-# Bundle the generated bett-rules catalog and the throneproj/routeprofiles profiles
+# Bundle the generated bett-rules catalog and the checked-in bett-only templates
 # (same as .github/actions/routeprofiles).
 ROUTES="$PWD/app/src/main/assets/routeprofiles"
 rm -rf "$ROUTES"
 mkdir -p "$ROUTES/profile"
 python3 tools/local-build/gen_srslist.py \
     --ref "$BETT_RULES_REF" \
-    --out "$ROUTES/srslist.h" \
-    --compat buildScript/routeprofiles/bett-compat.json
+    --out "$ROUTES/srslist.h"
 test -s "$ROUTES/srslist.h" || die "srslist.h is missing or empty"
-curl -fsSL --retry 3 "https://codeload.github.com/throneproj/routeprofiles/tar.gz/$PROFILE_REF" \
-    | tar -xz --strip-components=1 -C "$ROUTES/profile"
+cp buildScript/routeprofiles/templates/*.json "$ROUTES/profile/"
 python3 tools/local-build/check_routeprofiles.py --assets "$ROUTES"
 
 # Bundle the sing-box dashboard (same as .github/actions/sing-box-dashboard).

@@ -12,11 +12,9 @@ The tree is read with a blob-less partial ``git`` clone of the pinned commit
 rate limit). The clone downloads commit/tree objects only; the 93k-file ASN
 directory contributes no blobs.
 
-Tags that bett-rules does not publish (the Iran/Russia extras and a few
-service-specific sets) are read from the checked-in compatibility file and keep
-their original source, so existing profiles and user-authored rules keep
-resolving instead of failing with "Unknown rule-set". Compat URLs must pin a
-full 40-hex commit: a branch there would make the catalog non-deterministic.
+The catalog is bett-rules only: there is no compatibility merge from other
+sources. Tags bett-rules does not publish are not part of the catalog, and the
+bundled route-profile templates are restricted to tags it does publish.
 
 The output is deterministic: the commit SHA is part of every URL, entries are
 sorted by key, and no timestamp is written. ``--ref`` must be a full 40-hex
@@ -27,7 +25,6 @@ commit (never a branch name); pin it in
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import subprocess
@@ -40,7 +37,6 @@ REPO_URL = f"https://github.com/{REPO}.git"
 RAW = "https://raw.githubusercontent.com"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9._@!+~-]+$")
-COMPAT_URL_RE = re.compile(r"^https://raw\.githubusercontent\.com/[^/]+/[^/]+/[0-9a-f]{40}/.+$")
 GIT_TIMEOUT = 180
 
 
@@ -123,44 +119,6 @@ def bett_entries(commit: str) -> dict[str, str]:
     return _parse_tree_paths(_tree_paths(commit), commit)
 
 
-def load_compat(path: Path) -> dict[str, str]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as error:
-        raise CatalogError(f"cannot read the compatibility file {path}: {error}") from error
-    except json.JSONDecodeError as error:
-        raise CatalogError(f"{path} is not valid JSON: {error}") from error
-    entries = data.get("entries")
-    if not isinstance(entries, list):
-        raise CatalogError(f"{path} must contain an 'entries' array")
-    result: dict[str, str] = {}
-    for index, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            raise CatalogError(f"{path}: entries[{index}] is not an object")
-        name = entry.get("name")
-        url = entry.get("url")
-        if not isinstance(name, str) or not name:
-            raise CatalogError(f"{path}: entries[{index}].name is missing")
-        if not isinstance(url, str) or not url:
-            raise CatalogError(f"{path}: entries[{index}].url is missing")
-        if not COMPAT_URL_RE.fullmatch(url):
-            raise CatalogError(
-                f"{path}: entries[{index}].url must pin a full 40-hex commit: {url}"
-            )
-        if name in result:
-            raise CatalogError(f"{path}: duplicate compatibility entry {name!r}")
-        result[name] = url
-    return result
-
-
-def merge_entries(bett: dict[str, str], compat: dict[str, str]) -> dict[str, str]:
-    """bett-rules wins; compatibility entries only fill names it does not publish."""
-    merged = dict(bett)
-    for name, url in compat.items():
-        merged.setdefault(name, url)
-    return merged
-
-
 def _literal(value: str) -> str:
     if any(character in value for character in ('"', "\\", "\n", "\r")):
         raise CatalogError(f"refusing a value that cannot be a C++ string literal: {value!r}")
@@ -195,15 +153,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref", required=True, help="bett-rules sing commit SHA (40 hex)")
     parser.add_argument("--out", required=True, type=Path, help="srslist.h to write")
-    parser.add_argument("--compat", type=Path, help="checked-in JSON with tags bett-rules does not publish")
     parser.add_argument("--check", action="store_true", help="compare instead of writing")
     args = parser.parse_args(argv)
 
     try:
         commit = pinned_commit(args.ref)
-        bett = bett_entries(commit)
-        compat = load_compat(args.compat) if args.compat else {}
-        catalog = merge_entries(bett, compat)
+        catalog = bett_entries(commit)
         rendered = render_catalog(catalog)
     except CatalogError as error:
         print(f"error: {error}", file=sys.stderr)
@@ -222,10 +177,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(rendered, encoding="utf-8", newline="\n")
-    print(
-        f"wrote {args.out}: {len(bett)} bett-rules + "
-        f"{len(catalog) - len(bett)} compatibility = {len(catalog)} entries at {commit}"
-    )
+    print(f"wrote {args.out}: {len(catalog)} bett-rules entries at {commit}")
     return 0
 
 

@@ -1,8 +1,7 @@
 name: Generate routeprofiles inputs
 description: >-
-  Generates srslist.h from the pinned appshubcc/bett-rules sing commit and downloads the profile branch of
-  throneproj/routeprofiles into app/src/main/assets/routeprofiles/ (gitignored), the rule-set catalog and
-  route profiles the app bundles.
+  Generates srslist.h from the pinned appshubcc/bett-rules sing commit and copies the bundled, bett-only route
+  profile templates into app/src/main/assets/routeprofiles/ (gitignored).
 runs:
   using: composite
   steps:
@@ -13,21 +12,17 @@ runs:
         DEST=app/src/main/assets/routeprofiles
         rm -rf "$DEST"
         mkdir -p "$DEST/profile"
-        # Pinned like THRONE_CORE_REF / DASHBOARD_REF: the rule-set catalog and
-        # profile branch heads are moving targets, so an unpinned fetch made
-        # every build bundle a different snapshot. Bump BETT_RULES_REF /
-        # PROFILE_REF consciously.
+        # Pinned like THRONE_CORE_REF / DASHBOARD_REF: the rule-set catalog is a
+        # moving target, so an unpinned fetch made every build bundle a different
+        # snapshot. Bump BETT_RULES_REF consciously.
         BETT_RULES_REF=6c94c585ffd997c9748508fad991c39377c6e333 # bett-rules sing HEAD
-        PROFILE_REF=c0b4aafeda58d85bb607c7895f39dcdeb3e943ba    # routeprofiles profile HEAD
         python3 tools/local-build/gen_srslist.py \
           --ref "$BETT_RULES_REF" \
-          --out "$DEST/srslist.h" \
-          --compat buildScript/routeprofiles/bett-compat.json
+          --out "$DEST/srslist.h"
         if [ ! -s "$DEST/srslist.h" ]; then
           echo "::error::srslist.h is missing or empty"
           exit 1
         fi
-        curl -fsSL --retry 3 "https://codeload.github.com/throneproj/routeprofiles/tar.gz/$PROFILE_REF" \
-          | tar -xz --strip-components=1 -C "$DEST/profile"
+        cp buildScript/routeprofiles/templates/*.json "$DEST/profile/"
         python3 tools/local-build/check_routeprofiles.py --assets "$DEST"
         ls -l "$DEST" "$DEST/profile"
