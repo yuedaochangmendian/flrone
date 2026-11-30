@@ -39,6 +39,20 @@ test -n "$GO_VERSION" || { echo "error: go-version missing from .github/actions/
 # pins in throne-core are already covered by ACTION_HASH, this action is not.
 NDK_VERSION="$(sed -n 's/.*sdkmanager" \(--install[[:space:]]\+\)\?"ndk;\([^"]*\)".*/\2/p' .github/actions/android-build/action.yml | head -1)"
 test -n "$NDK_VERSION" || { echo "error: ndk pin missing from .github/actions/android-build/action.yml" >&2; exit 1; }
+# The pin is duplicated by construction (Gradle asks for it, three actions
+# install/path it). Hash inputs that drift from the one that compiles the .so
+# would produce a stale-cache false hit, so fail loudly instead.
+HELPERS_NDK="$(sed -n 's/^[[:space:]]*ndkVersion = "\([^"]*\)"$/\1/p' buildSrc/src/main/kotlin/Helpers.kt | head -1)"
+THRONE_NDK="$(sed -n 's|.*/ndk/\([0-9][^/"]*\).*|\1|p' .github/actions/throne-core/action.yml | head -1)"
+CI_NDK="$(sed -n 's|.*/ndk/\([0-9][^/"]*\).*|\1|p' .github/workflows/ci.yml | head -1)"
+for pin in "Helpers.kt=$HELPERS_NDK" "throne-core/action.yml=$THRONE_NDK" "ci.yml=$CI_NDK"; do
+    name="${pin%%=*}"
+    value="${pin#*=}"
+    if [ "$value" != "$NDK_VERSION" ]; then
+        echo "error: NDK pin drift: $name has '${value:-<missing>}', android-build has $NDK_VERSION" >&2
+        exit 1
+    fi
+done
 CMAKE_VERSION="$(sed -n 's/.*sdkmanager" "cmake;\([^"]*\)".*/\1/p' .github/actions/android-build/action.yml | head -1)"
 test -n "$CMAKE_VERSION" || { echo "error: cmake pin missing from .github/actions/android-build/action.yml" >&2; exit 1; }
 # The overlay also replaces this upstream build script; its TAGS= line drives the
