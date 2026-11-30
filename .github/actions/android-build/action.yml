@@ -93,7 +93,7 @@ runs:
         for abi in arm64-v8a armeabi-v7a x86_64; do
           so="deployment/android-cshared/$abi/libthrone.so"
           test -s "$so" || { echo "::error::reused inputs are missing $so"; exit 1; }
-          for symbol in throne_register_callbacks throne_host_call throne_run_action; do
+          for symbol in throne_register_callbacks throne_host_call throne_run_action throne_invoke_action; do
             grep -aq "$symbol" "$so" || { echo "::error::$so has no $symbol"; exit 1; }
           done
         done
@@ -158,6 +158,13 @@ runs:
         set -euo pipefail
         mkdir -p flutter/assets/schema
         cp app/src/main/assets/schema/sing-box.json flutter/assets/schema/sing-box.json
+        # The Flutter tests can run in a parallel job against the committed copy.
+        # Fail the build here when the generated schema differs, so the two copies
+        # can never silently drift (ci.yml's flutter-tests job consumes this copy).
+        if ! git diff --exit-code -- flutter/assets/schema/sing-box.json; then
+          echo "::error::generated sing-box schema differs from flutter/assets/schema/sing-box.json; regenerate both (local-inputs --only=schema) and commit"
+          exit 1
+        fi
     # The app links io.flrone.ui:flutter_release:1.0 from flutter/build/host/outputs/repo, which the
     # repository ignores; without this step the Gradle build cannot resolve the B-box interface at all.
     - name: Setup Flutter

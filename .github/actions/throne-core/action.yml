@@ -219,7 +219,7 @@ runs:
         for abi in arm64-v8a armeabi-v7a x86_64; do
           so="deployment/android-cshared/$abi/libthrone.so"
           test -s "$so" || { echo "::error::missing $so"; exit 1; }
-          for symbol in throne_register_callbacks throne_host_call throne_run_action; do
+          for symbol in throne_register_callbacks throne_host_call throne_run_action throne_invoke_action; do
             grep -aq "$symbol" "$so" \
               || { echo "::error::$so has no $symbol"; exit 1; }
           done

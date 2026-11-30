@@ -70,6 +70,8 @@ jobs:
         env:
           # Inputs go through the environment, never interpolated into the shell.
           REQUESTED_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           declared=$(sed -n 's/^VERSION_NAME=//p' nb4a.properties | tr -d '\r[:space:]')
@@ -78,10 +80,47 @@ jobs:
             echo "::error::nb4a.properties says $declared but the dispatch asked for $REQUESTED_VERSION"
             exit 1
           fi
+          # release_notes.sh proves the changelog contains this version's section;
+          # this check additionally proves it is the TOP section (the same rule
+          # github_governance.py enforces for VERSION_NAME).
+          top_version=$(sed -n 's/^####[[:space:]]\+\([^[:space:]]\+\).*/\1/p' CHANGELOG.md | head -1)
+          if [ "$top_version" != "$declared" ]; then
+            echo "::error::CHANGELOG top section is $top_version but nb4a.properties says $declared"
+            exit 1
+          fi
           bash buildScript/release_notes.sh "$declared" > /dev/null
           if git rev-parse -q --verify "refs/tags/v$declared" > /dev/null; then
             echo "::error::tag v$declared already exists"
             exit 1
+          fi
+          # A stable build is versionCode = VERSION_CODE * 1000 + 999; the updater
+          # compares that number, so a bump that only changes VERSION_NAME silently
+          # ships an update no device will accept. Compare against the manifest of
+          # the current stable release (releases/latest), but only warn if the API
+          # cannot read it: a transient GitHub failure must not block a release.
+          code=$(sed -n 's/^VERSION_CODE=//p' nb4a.properties | tr -d '\r[:space:]')
+          case "$code" in
+            ''|*[!0-9]*) echo "::error::VERSION_CODE is not a positive integer: $code"; exit 1 ;;
+          esac
+          new_code=$((code * 1000 + 999))
+          latest_tag=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$latest_tag" ]; then
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            if gh release download "$latest_tag" --pattern 'throne-update.json' --dir "$tmp" >/dev/null 2>&1; then
+              latest_code=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$tmp/throne-update.json")
+              case "$latest_code" in
+                ''|*[!0-9]*) echo "::warning::latest stable manifest has no numeric versionCode; skipping comparison" ;;
+                *)
+                  if [ "$new_code" -le "$latest_code" ]; then
+                    echo "::error::VERSION_CODE $code gives stable versionCode $new_code, not greater than latest stable $latest_code; bump VERSION_CODE"
+                    exit 1
+                  fi
+                  ;;
+              esac
+            else
+              echo "::warning::could not read $latest_tag's throne-update.json; skipping versionCode comparison"
+            fi
           fi
       - name: Build
         uses: ./.github/actions/android-build
@@ -105,3 +144,15 @@ jobs:
         run: |
           bash buildScript/publish_release.sh
           gh release edit "$TAG" --latest
+      # publish_release.sh keeps dist/ on failure, but without an upload step the
+      # signed APKs die with the runner and the documented local-recovery path
+      # (docs/release-runbook.md) has nothing to download. Upload only on failure,
+      # with a short retention; runbook uses this exact name.
+      - name: Upload failed publish artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Flrone-v${{ inputs.version }}-publish-failed
+          path: dist/
+          retention-days: 3
+          if-no-files-found: warn

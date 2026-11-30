@@ -14,7 +14,8 @@
 # Why the key is provable:
 #  * PROD_HASH is the value .github/actions/throne-core names its caches with,
 #    computed by the same script (buildScript/ci/throne-inputs-hash.sh) from the
-#    overlay, the build script and the c-shared wrapper.
+#    overlay, the build script, the c-shared wrapper and the pinned Go/NDK/CMake
+#    toolchain, so a toolchain bump cannot reuse an old .so or schema.
 #  * The Flutter hash covers exactly the files the action's actions/cache key
 #    covers (flutter/lib, assets, shaders, pubspec, the manifest), plus the SDK
 #    version the action pins: another AAR cannot carry the same key.

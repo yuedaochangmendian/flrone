@@ -29,6 +29,16 @@ ACTION_HASH="$(sha256sum .github/actions/throne-core/action.yml | cut -d' ' -f1)
 APPLY_HASH="$(sha256sum buildScript/apply-core-patch.sh | cut -d' ' -f1)"
 # The c-shared build script and its package-main wrapper decide the binary.
 BUILD_HASH="$(sha256sum buildScript/build-cshared.sh buildScript/cgoentry/main.go | sha256sum | cut -d' ' -f1)"
+# Toolchain pins are part of the artifact: Go's compiler and the NDK's clang
+# change the .so bytes and the generated schema, so a toolchain bump must miss
+# the throne-core/throne-tree/go-build caches and the build-inputs artifact.
+# Read the pins from the actions that install them (one source of truth).
+GO_VERSION="$(sed -n "s/.*go-version: '\([^']*\)'.*/\1/p" .github/actions/throne-core/action.yml | head -1)"
+test -n "$GO_VERSION" || { echo "error: go-version missing from .github/actions/throne-core/action.yml" >&2; exit 1; }
+NDK_VERSION="$(sed -n 's/^[[:space:]]*ndkVersion = "\([^"]*\)"$/\1/p' buildSrc/src/main/kotlin/Helpers.kt | head -1)"
+test -n "$NDK_VERSION" || { echo "error: ndkVersion missing from buildSrc/src/main/kotlin/Helpers.kt" >&2; exit 1; }
+CMAKE_VERSION="$(sed -n 's/.*sdkmanager" "cmake;\([^"]*\)".*/\1/p' .github/actions/android-build/action.yml | head -1)"
+test -n "$CMAKE_VERSION" || { echo "error: cmake pin missing from .github/actions/android-build/action.yml" >&2; exit 1; }
 # The overlay also replaces this upstream build script; its TAGS= line drives the
 # generated schema, so it belongs in both keys.
 CORE_SCRIPT_HASH="$(sha256sum "$PATCH_DIR/script/build_android.sh" | cut -d' ' -f1)"
@@ -44,6 +54,9 @@ PROD_HASH="$({
     echo "apply:$APPLY_HASH"
     echo "build:$BUILD_HASH"
     echo "core-script:$CORE_SCRIPT_HASH"
+    echo "go=$GO_VERSION"
+    echo "ndk=$NDK_VERSION"
+    echo "cmake=$CMAKE_VERSION"
     find "$PATCH_DIR" -type f ! -name '*_test.go' -print0 | sort -z | xargs -0 sha256sum
 } | sha256sum | cut -d' ' -f1)"
 
@@ -53,6 +66,9 @@ OVERLAY_HASH="$({
     echo "action:$ACTION_HASH"
     echo "apply:$APPLY_HASH"
     echo "core-script:$CORE_SCRIPT_HASH"
+    echo "go=$GO_VERSION"
+    echo "ndk=$NDK_VERSION"
+    echo "cmake=$CMAKE_VERSION"
     find "$PATCH_DIR" -type f -print0 | sort -z | xargs -0 sha256sum
 } | sha256sum | cut -d' ' -f1)"
 
