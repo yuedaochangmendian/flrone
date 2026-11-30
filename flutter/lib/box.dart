@@ -28,6 +28,7 @@ import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
 import 'data/box_catalog_state.dart' show BoxCatalogState;
 import 'data/auto_apply_controller.dart' show AutoApplyController;
+import 'data/lan_state.dart' show LanState;
 import 'data/selection_restore.dart' show SelectionRestore;
 import 'data/subscription_run_state.dart' show SubscriptionRunState;
 import 'data/rule_set_catalog.dart'
@@ -194,6 +195,16 @@ class BoxController extends ChangeNotifier implements KernelHost {
               ),
             )
           : await act('service.reload'),
+      notifyState: () => _notify([BoxAspect.state]),
+    );
+    lanState = LanState(
+      isDisposed: () => _disposed,
+      isRemote: () => remote,
+      isTransitioning: () => transitioning,
+      isRunning: () => running,
+      selectedConfigurationId: () => selectedConfigurationId,
+      call: call,
+      report: report,
       notifyState: () => _notify([BoxAspect.state]),
     );
     subscriptionRun = SubscriptionRunState();
@@ -534,7 +545,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Kept so a sheet opened after a challenge arrived can render at once; it
   /// never holds submitted answers or credentials.
   List<Json> vpnStatusSnapshot = const <Json>[];
-  Json memory = {}, lan = {};
+  Json memory = {};
   @override
   List<Json> get configurations => catalog.configurations;
   set configurations(List<Json> value) => catalog.configurations = value;
@@ -679,7 +690,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
   int sampleRevision = 0;
   bool _disposed = false;
   bool ready = false;
-  bool lanChanging = false;
   bool serviceSettingsChanging = false;
   String? startupError;
   final pendingIntents = <String>[];
@@ -1166,90 +1176,32 @@ class BoxController extends ChangeNotifier implements KernelHost {
     return configurationSelect(id);
   }
 
-  List<String> get lanAddresses =>
-      (lan['addresses'] as List? ?? []).whereType<String>().toList();
-  bool get canSetLanProxy =>
-      !remote &&
-      !transitioning &&
-      !lanChanging &&
-      lan['canToggle'] == true &&
-      lan['profileId'] == selectedConfigurationId;
-  List<String> get lanProxyEndpoints =>
-      remote || !running || lan['running'] != true
-      ? []
-      : rows(lan['activeBindings'])
-            .expand(
-              (binding) =>
-                  (binding['endpoints'] as List? ?? []).whereType<String>(),
-            )
-            .toSet()
-            .toList();
+  /// The LAN state owns the host's snapshot, the toggle's in-flight flag and
+  /// their decision rules; these accessors keep the existing controller surface.
+  late final LanState lanState;
 
-  String? get lanCopyText {
-    final addresses = lanAddresses, endpoints = lanProxyEndpoints;
-    for (final address in addresses) {
-      for (final endpoint in endpoints) {
-        if (endpoint.startsWith('$address:') ||
-            endpoint.startsWith('[$address]:')) {
-          return endpoint;
-        }
-      }
-    }
-    return endpoints.isNotEmpty
-        ? endpoints.first
-        : addresses.isNotEmpty
-        ? addresses.first
-        : null;
-  }
+  Json get lan => lanState.lan;
+  set lan(Json value) => lanState.lan = value;
+  bool get lanChanging => lanState.changing;
+  set lanChanging(bool value) => lanState.changing = value;
 
-  Future<void> refreshLan() async {
-    try {
-      final value = await call('dashboard.lan.refresh');
-      if (!_disposed && value is Map) {
-        lan = json(value);
-        _notify([BoxAspect.state]);
-      }
-    } catch (error) {
-      report(error);
-    }
-  }
+  List<String> get lanAddresses => lanState.addresses;
+  bool get canSetLanProxy => lanState.canSetProxy;
+  List<String> get lanProxyEndpoints => lanState.proxyEndpoints;
+  String? get lanCopyText => lanState.copyText;
 
+  Future<void> refreshLan() => lanState.refresh();
   Future<bool> setLanProxy(
     bool enabled, {
     int? port,
     int? profileId,
     String? revision,
-  }) async {
-    if (!canSetLanProxy) return false;
-    final target = profileId ?? selectedConfigurationId;
-    if (target != selectedConfigurationId) {
-      report(StateError('Selected profile changed; reload it before saving'));
-      return false;
-    }
-    lanChanging = true;
-    _notify([BoxAspect.state]);
-    try {
-      final value = json(
-        await call('dashboard.lan.set', {
-          'profileId': target,
-          'revision': revision ?? lan['revision'],
-          'enabled': enabled,
-          'port': ?port,
-        }),
-      );
-      if (!_disposed && !remote && selectedConfigurationId == target) {
-        lan = value;
-      }
-      return true;
-    } catch (error) {
-      report(error);
-      if (!_disposed) await refreshLan();
-      return false;
-    } finally {
-      lanChanging = false;
-      if (!_disposed) _notify([BoxAspect.state]);
-    }
-  }
+  }) => lanState.setProxy(
+    enabled,
+    port: port,
+    profileId: profileId,
+    revision: revision,
+  );
 
   Future<void> initialize() async {
     startupError = null;
