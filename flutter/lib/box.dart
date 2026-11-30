@@ -26,6 +26,7 @@ import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
+import 'data/selection_restore.dart' show SelectionRestore;
 import 'data/rule_set_catalog.dart'
     show RuleSetCatalogSource, readRuleSetCatalogText;
 import 'data/configuration_store.dart'
@@ -162,6 +163,19 @@ class BoxController extends ChangeNotifier implements KernelHost {
         return attached.invoke<Object?>(method, data: data);
       },
       onChanged: () => _dispatch(const [BoxAspect.connections], true),
+    );
+    selectionRestore = SelectionRestore(
+      isRemote: () => remote,
+      selectedConfigurationId: () => selectedConfigurationId,
+      configurations: () => configurations,
+      profilesMode: () => (preferences['profilesMode'] as num?)?.toInt(),
+      savedProfileId: () =>
+          (preferences[lastConfigurationKey] as num?)?.toInt() ?? 0,
+      isSingleNodeContainer: (id) => configurations.any(
+        (profile) =>
+            (profile['id'] as num?)?.toInt() == id && profile['single'] == true,
+      ),
+      selectQuietly: _selectConfigurationQuietly,
     );
   }
 
@@ -520,6 +534,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// demand and its serial send chain. Its [ConnectionsFeed.onChanged] hook is
   /// this controller's `_dispatch`, so the feed never needs to know BoxAspect.
   late final ConnectionsFeed connectionsFeed;
+
+  /// The one-shot restore of the remembered profile selection. State and
+  /// decision rules live in the helper; the controller supplies the live state
+  /// through callbacks and still owns the selection itself.
+  late final SelectionRestore selectionRestore;
 
   List<Json> get logs => logBuffer.logs;
   List<Json> get logcat => logBuffer.logcat;
@@ -1096,64 +1115,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   /// The preference holding the profile last picked on the profiles screen.
-  /// Written there, restored by [_restoreSelectionOnce] when a session starts
+  /// Written there, restored by [SelectionRestore] when a session starts
   /// with nothing selected (a restore, a picked node-container left behind by
   /// the node page, or a host whose setting was cleared).
   static const lastConfigurationKey = 'lastProfileId';
-
-  bool _dashboardSeen = false;
-  bool _selectionRestored = false;
-  int _selectionRestoreAttempts = 0;
-
-  /// Restores the remembered profile choice once per session. Runs from the
-  /// profiles and dashboard events, which can arrive in either order: it waits
-  /// for a dashboard that actually carries `selectedConfigurationId`, then acts when
-  /// the host reports no selection (a restore, a cleared setting) or only the
-  /// single-node container — a mode the node page left as the current
-  /// configuration, not a profile the user picked. The remembered id must
-  /// still exist in the catalog.
-  void _restoreSelectionOnce() {
-    // A remote profile owns the selection while it runs; the local memory must
-    // not switch (and reload) the local configuration underneath it.
-    if (_selectionRestored || !_dashboardSeen || remote) return;
-    // The Profiles screen reopened in its node mode: the single-node container
-    // is the mode the user left, not a leftover to correct. Leaving node mode
-    // restores the remembered profile there.
-    if ((preferences['profilesMode'] as num?)?.toInt() == 1) {
-      _selectionRestored = true;
-      return;
-    }
-    final saved = (preferences[lastConfigurationKey] as num?)?.toInt() ?? 0;
-    if (saved <= 0) {
-      _selectionRestored = true;
-      return;
-    }
-    // The catalog has not arrived yet: profiles is empty, not "the id is gone".
-    if (configurations.isEmpty) return;
-    if (configurations.every(
-      (profile) => (profile['id'] as num?)?.toInt() != saved,
-    )) {
-      _selectionRestored = true;
-      return;
-    }
-    _selectionRestored = true;
-    final current = selectedConfigurationId;
-    if (current > 0 && !_isSingleNodeContainer(current)) return;
-    unawaited(() async {
-      final ok = await _selectConfigurationQuietly(saved);
-      // A transient failure (channel busy, engine restarting) leaves the door
-      // open for a later event; a hard refusal is not retried forever.
-      if (!ok && _selectionRestoreAttempts < 3) {
-        _selectionRestoreAttempts++;
-        _selectionRestored = false;
-      }
-    }());
-  }
-
-  bool _isSingleNodeContainer(int id) => configurations.any(
-    (profile) =>
-        (profile['id'] as num?)?.toInt() == id && profile['single'] == true,
-  );
 
   Future<bool> _selectConfigurationQuietly(int id) async {
     // Dart-owned selection (ADR 0008 S4): resolve the group's member, mirror the
@@ -1908,7 +1873,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
             : const [BoxAspect.state, BoxAspect.traffic];
         final wasRunning = running;
         dashboard = nextDashboard;
-        _dashboardSeen = true;
+        selectionRestore.dashboardArrived();
         // ADR 0008 P1-5: the dashboard is the authoritative state event for a
         // selection change (it carries the current group id), so publish the
         // shared selection document from here. Go/Kotlin read the file; writing
@@ -1918,7 +1883,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // The selection the profiles screen remembered is restored here, from
         // a state event that actually carries `selectedConfigurationId` (a profiles
         // event alone cannot tell whether the host has a selection).
-        _restoreSelectionOnce();
+        selectionRestore.maybeRestore();
         // The tunnel is up but this UI engine has not attached to the service
         // engine yet (cold UI start, or a UI engine recreated while the core kept
         // running). Attaching is idempotent.
@@ -1952,7 +1917,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         configurationStore.invalidate();
         _profileStats.clear();
         configurations = rows(value);
-        _restoreSelectionOnce();
+        selectionRestore.maybeRestore();
       case 'groups':
         _applyGroups(value);
         return;

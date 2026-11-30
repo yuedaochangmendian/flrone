@@ -900,9 +900,9 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
                   final id = profile['id'];
                   if (await box.configurationSelect(id)) {
                     // Remember the choice across restarts; restoring it is
-                    // BoxController._restoreSelectionOnce. The node page's container
-                    // selection never comes through this path, so a visit to it
-                    // cannot overwrite what the user actually picked here.
+                    // SelectionRestore.maybeRestore on BoxController. The node page's
+                    // container selection never comes through this path, so a visit
+                    // to it cannot overwrite what the user actually picked here.
                     unawaited(
                       box.setPreference(BoxController.lastConfigurationKey, id),
                     );
