@@ -38,8 +38,10 @@ import (
 
 // profileNewOutboundTypes is OutboundFactory.ALL_TYPES minus tailscale/extracore,
 // in the factory's order, with the hysteria2 alias kept as an input name. That is
-// 25 types: the 21 configOutboundSpecs entries (hysteria2 included) plus direct,
-// custom, chain and autoselector.
+// 25 types: the 21 configOutboundSpecs entries (hysteria2 included) plus the
+// four stored-only constructs (configStoredConstructs). The membership equality
+// with the canonical registry is pinned by the coverage test
+// (TestCoverageProfileNewOutboundMatchesRegistry in config_build_coverage_test.go).
 var profileNewOutboundTypes = []string{
 	"socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan",
 	"vless", "hysteria", "hysteria2", "tuic", "juicity", "trusttunnel", "anytls",
@@ -50,11 +52,9 @@ var profileNewOutboundTypes = []string{
 // profileNewOutboundAliases is OutboundFactory.canonicalType for the two stored
 // aliases. hysteria2 canonicalises to Hysteria, whose blank protocol_version is
 // "1": a fresh hysteria2 node therefore exports type "hysteria" (the populated
-// node switches the type once the editor sets protocol version 2).
-var profileNewOutboundAliases = map[string]string{
-	"hysteria2":      "hysteria",
-	"openvpn-client": "openvpn",
-}
+// node switches the type once the editor sets protocol version 2). It reads the
+// shared alias table (configFactoryAliases, config_build_registry.go).
+var profileNewOutboundAliases = configFactoryAliases
 
 // profileNewOutboundTemplates is the canonical blank stored document per
 // canonical type. Every literal below is a Kotlin exportToJson().toCompact()

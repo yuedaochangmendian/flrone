@@ -1,18 +1,61 @@
 // The per-type registry of the config builder: one entry per stored outbound
 // type with its accepted key set, ParseFromJson adapter and Build adapter.
 //
-// The builder's dispatch, the test-config skip list and the coverage test read
-// this table instead of maintaining parallel switches. Types whose parse/build
-// happen before the table (direct, custom, chain, autoselector) stay in
-// config_build_outbound.go.
+// This table is the canonical stored-type list of the whole Go overlay. The
+// builder's dispatch, the test-config skip list, the new-outbound template list
+// and the coverage test read it (through the derived sets below) instead of
+// maintaining parallel switches. Types whose parse/build happen before the
+// table (direct, custom, chain, autoselector) stay in config_build_outbound.go
+// and are carried here as configStoredConstructs.
 package mobile
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+)
 
 type configOutboundSpec struct {
 	keys  []string
 	parse func(map[string]any) (any, error)
 	build func(configOutbound, any, simpleConfigSettings) (map[string]any, error)
+}
+
+// configFactoryAliases is OutboundFactory.canonicalType, the stored aliases the
+// Kotlin factory resolves before it picks a class. Every registry below
+// canonicalises through configCanonicalStoredType, so an alias needs its own
+// spec entry only where the builder deliberately splits it (hysteria2 parses as
+// version 2). The single source of truth for "which stored strings are aliases"
+// lives here.
+//
+//   - hysteria2: the factory maps it to Hysteria, but this builder keeps a
+//     separate spec because its parser selects protocol version 2.
+//   - openvpn-client: both a stored row type and the kernel endpoint name; the
+//     builder, the test skip list and the normalizers all treat it as openvpn.
+var configFactoryAliases = map[string]string{
+	"hysteria2":      "hysteria",
+	"openvpn-client": "openvpn",
+}
+
+// configStoredConstructs are Throne's own stored constructs the config builder
+// expands itself: they are not kernel outbound types and have no per-type spec
+// (parse/build happen before the table lookup in config_build_outbound.go).
+// They are creatable in the factory and testable as candidates, so every
+// derived "known type" set includes them.
+var configStoredConstructs = []string{"custom", "direct", "chain", "autoselector"}
+
+// configStoredAliasExtra lists the stored-row strings an alias resolution must
+// also accept even though no spec or template carries them: `openvpn-client` is
+// a row type Kotlin wrote (the VPN exporter's storage shape) that the builder
+// canonicalises to openvpn. Each entry is dispatched explicitly by name.
+var configStoredAliasExtra = []string{"openvpn-client"}
+
+// configCanonicalStoredType is OutboundFactory.canonicalType for the two stored
+// aliases; the derived registries below canonicalise through it.
+func configCanonicalStoredType(profileType string) string {
+	if canonical, ok := configFactoryAliases[profileType]; ok && profileType != "hysteria2" {
+		return canonical
+	}
+	return profileType
 }
 
 // configOutboundSpecFor resolves the factory string to a spec. The
@@ -24,6 +67,35 @@ func configOutboundSpecFor(profileType string) (configOutboundSpec, bool) {
 	}
 	spec, ok := configOutboundSpecs[profileType]
 	return spec, ok
+}
+
+// configOutboundSpecTypes is the sorted spec-key list of the canonical table.
+func configOutboundSpecTypes() []string {
+	types := make([]string, 0, len(configOutboundSpecs))
+	for typeName := range configOutboundSpecs {
+		types = append(types, typeName)
+	}
+	sort.Strings(types)
+	return types
+}
+
+// configOutboundKnownTypes is the closed set of stored type strings the overlay
+// knows: every configOutboundSpecs entry (hysteria2 included), the stored-only
+// constructs, and the stored-row alias extra. The test-config skip list, the
+// new-outbound template list and the stored normalizers derive their membership
+// from this table.
+func configOutboundKnownTypes() map[string]bool {
+	known := make(map[string]bool, len(configOutboundSpecs)+len(configStoredConstructs)+len(configStoredAliasExtra))
+	for typeName := range configOutboundSpecs {
+		known[typeName] = true
+	}
+	for _, typeName := range configStoredConstructs {
+		known[typeName] = true
+	}
+	for _, typeName := range configStoredAliasExtra {
+		known[typeName] = true
+	}
+	return known
 }
 
 var configOutboundSpecs = map[string]configOutboundSpec{

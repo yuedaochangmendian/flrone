@@ -64,47 +64,36 @@ type configTestBuildResult struct {
 const tagTestChainPrefix = "proxy"
 
 // configTestKnownOutboundTypes is the set OutboundFactory.newByType resolves to
-// a real outbound: the builtin table plus CONVENTION_CLASSES. Everything else
-// (unknown strings, "extracore") yields the invalid placeholder in Kotlin, and
-// buildTest then skips it as "Unsupported profile type". A known type this port
-// cannot build is a hard failure instead, never a skip.
-var configTestKnownOutboundTypes = map[string]bool{
-	"socks":        true,
-	"http":         true,
-	"shadowsocks":  true,
-	"vless":        true,
-	"vmess":        true,
-	"trojan":       true,
-	"hysteria":     true,
-	"tuic":         true,
-	"juicity":      true,
-	"trusttunnel":  true,
-	"anytls":       true,
-	"mieru":        true,
-	"snell":        true,
-	"shadowtls":    true,
-	"wireguard":    true,
-	"masque":       true,
-	"openvpn":      true,
-	"openconnect":  true,
-	"ssh":          true,
-	"naive":        true,
-	"custom":       true,
-	"direct":       true,
-	"chain":        true,
-	"autoselector": true,
+// a real outbound: the canonical stored-type table (configOutboundSpecs plus
+// the stored-only constructs, configStoredConstructs) plus the openvpn-client
+// row alias (configStoredAliasExtra). Everything else (unknown strings,
+// "extracore") yields the invalid placeholder in Kotlin, and buildTest then
+// skips it as "Unsupported profile type". A known type this port cannot build
+// is a hard failure instead, never a skip.
+//
+// The set is derived in configBuildTestKnownTypes at init time so a type added
+// to the canonical table is testable without touching this file.
+var configTestKnownOutboundTypes = configBuildTestKnownTypes()
+
+// configBuildTestKnownTypes derives the test skip-list membership from the
+// canonical registry in config_build_registry.go.
+func configBuildTestKnownTypes() map[string]bool {
+	known := configOutboundKnownTypes()
+	// The canonical table keys the builder's spec dispatch; the test-config
+	// builder additionally knows the alias strings the factory resolves
+	// (configFactoryAliases minus the hysteria2 split, which has its own spec).
+	for alias := range configFactoryAliases {
+		known[alias] = true
+	}
+	return known
 }
 
 // configTestCanonicalType is OutboundFactory.canonicalType, the aliases the
-// factory resolves before it picks a class.
+// factory resolves before it picks a class. It reads the shared alias table
+// (configFactoryAliases) with the builder's one deliberate split: hysteria2
+// keeps its own parser entry, so the test skip list reports it verbatim.
 func configTestCanonicalType(profileType string) string {
-	switch profileType {
-	case "hysteria2":
-		return "hysteria"
-	case "openvpn-client":
-		return "openvpn"
-	}
-	return profileType
+	return configCanonicalStoredType(profileType)
 }
 
 func configTestKnownOutboundType(profileType string) bool {
