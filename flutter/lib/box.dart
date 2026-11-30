@@ -15,9 +15,7 @@ import 'capabilities.dart';
 import 'common/async_gate.dart';
 import 'common/byte_text.dart';
 import 'common/egress_cache.dart';
-import 'common/fixed_list.dart';
 import 'common/ip_quality_cache.dart';
-import 'common/log_level.dart';
 import 'common/refresh_gate.dart';
 import 'core/action.dart';
 import 'core/kernel_control.dart';
@@ -27,6 +25,7 @@ import 'core/kernel_worker.dart';
 import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
+import 'data/box_log_buffer.dart' show BoxLogBuffer;
 import 'data/rule_set_catalog.dart'
     show RuleSetCatalogSource, readRuleSetCatalogText;
 import 'data/configuration_store.dart'
@@ -135,6 +134,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // In-process by default: a widget test (and the service engine itself) gets
     // the local driver. Production passes a KernelProxy explicitly in main().
     kernel = kernelControl ?? KernelService(this);
+    logBuffer = BoxLogBuffer(
+      hostLogLevel: () => _hostSettings['logLevel'] as String?,
+      onLogsChanged: () => _dispatch(const [BoxAspect.logs], true),
+      onLogcatChanged: () => _dispatch(const [BoxAspect.logcat], true),
+    );
     // When a test injects a store but no relay, fall back to a loopback that
     // runs the document op against that store with this controller's host seams.
     // This keeps the pre-S6 widget tests meaningful; production always supplies
@@ -345,16 +349,17 @@ class BoxController extends ChangeNotifier implements KernelHost {
       _eventsOf<IntentAvailableEvent>();
   StreamSubscription<dynamic>? _subscription;
   StreamSubscription<Map<String, dynamic>>? _kernelEvents;
-  int _kernelLogId = 0;
-  int _nextLogSeq = 1;
+
+  /// The logs/logcat tails, their kernel single-line buffer and flush timer, and
+  /// the shared arrival sequence. Notification policy still lives here: the
+  /// buffer calls back into `_dispatch` with the same aspects the old methods did.
+  late final BoxLogBuffer logBuffer;
 
   /// Kernel lines arrive one IPC message at a time. Appending to the public
   /// list per line copied the whole 512-row window for every line and handed
   /// the UI a new identity mid-start; this buffer lets one short timer merge a
   /// burst (and its notification) into one list replacement.
   static const kernelLogBatchWindow = logBatchWindow;
-  final _pendingKernelLogs = <Json>[];
-  Timer? _kernelLogTimer;
 
   /// In production a KernelProxy that talks to the service engine; tests and the
   /// service engine itself get an in-process KernelService.
@@ -510,21 +515,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// The Proxies page distinguishes "catalog not delivered yet" from a genuinely
   /// empty catalog with this, instead of showing a false empty state.
   bool groupsReceived = false;
-  // The three high-frequency feeds. A burst arrives as batches, and each batch
-  // used to replace the field with a freshly built list (slice of the old tail
-  // plus the new rows); a FixedList appends into one buffer and hands the pages
-  // a snapshot whose identity is stable until the next mutation. Only this
-  // controller writes them; the getters keep the read surface pages already use.
-  final _logs = FixedList<Json>(capacity: maxLogLength);
-  final _logcat = FixedList<Json>(capacity: maxLogLength);
 
   /// The connections page's real state: bounded rows plus the core-side watch
   /// demand and its serial send chain. Its [ConnectionsFeed.onChanged] hook is
   /// this controller's `_dispatch`, so the feed never needs to know BoxAspect.
   late final ConnectionsFeed connectionsFeed;
 
-  List<Json> get logs => _logs.list;
-  List<Json> get logcat => _logcat.list;
+  List<Json> get logs => logBuffer.logs;
+  List<Json> get logcat => logBuffer.logcat;
   List<Json> get connections => connectionsFeed.rows;
   Json testSession = {};
 
@@ -546,7 +544,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// caller must clear it in a `finally`; a leftover collector would silence
   /// every later report.
   SubscriptionReportCollector? subscriptionCollector;
-  String? defaultLogLevel;
+
+  /// The recording floor reported by the channel's `logs` state. Owned by the
+  /// buffer, read through here so pages and tests keep the same surface.
+  String? get defaultLogLevel => logBuffer.defaultLogLevel;
   final uploadHistory = <double>[];
   final downloadHistory = <double>[];
 
@@ -1344,7 +1345,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     _kernelEvents = kernel.events.listen((event) {
       // Log lines are a service-engine concern; the UI only renders them.
       if (event['type'] == 'kernelLog') {
-        _onKernelLog(json(event['value']));
+        logBuffer.onKernelLog(json(event['value']));
         return;
       }
       if (event['type'] == 'kernelLogs') {
@@ -1352,14 +1353,17 @@ class BoxController extends ChangeNotifier implements KernelHost {
         if (value is Map) {
           final payload = value['payload'];
           if (payload is String) {
-            _onKernelLogsPayload(payload, reset: value['reset'] == true);
+            logBuffer.onKernelLogsPayload(
+              payload,
+              reset: value['reset'] == true,
+            );
           }
           return;
         }
         // The list shape is what older peers sent (and what the handshake tests feed).
         if (value is List) {
           for (final line in value) {
-            _onKernelLog(json(line));
+            logBuffer.onKernelLog(json(line));
           }
         }
         return;
@@ -2097,94 +2101,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
     _dispatch(aspects, _batchedTypes.contains(item['type']));
   }
 
-  /// Kernel logs arriving through the FFI message port (dual path: only when
-  /// the rebuilt core is present). Same entry shape the channel pushes.
-  /// The id uses a high offset to stay clear of the channel's id space;
-  /// receivedAt is milliseconds since epoch to match the channel wire format.
-  static const _kernelLogIdBase = 0x10000000;
-
-  /// True for a line that came through the FFI port rather than the channel. The two
-  /// id spaces overlap unless they are told apart, and the delta merge must only ever
-  /// compare channel ids with channel ids.
-  static bool _isKernelLog(Json entry) =>
-      ((entry['id'] as num?)?.toInt() ?? 0) >= _kernelLogIdBase;
-
-  /// A process-local arrival order shared by the kernel and logcat tails.
-  /// Their clocks and id spaces differ, so the merged screen cannot recover
-  /// the true write order from either field alone.
-  void _stampLogSeq(Iterable<Json> entries) {
-    for (final entry in entries) {
-      entry.putIfAbsent('seq', () => _nextLogSeq++);
-    }
-  }
-
-  void _onKernelLog(Json data) {
-    if (_disposed) return;
-    final level = logLevelName(data['level']);
-    // The recording floor is the logLevel setting, shared by both tails.
-    final floor = _hostSettings['logLevel'] ?? defaultLogLevel;
-    // The FFI port does not go through CoreRuntime.appendCoreLog, so this is
-    // the first place the recording level can be applied to that path.
-    if (floor != null && !logLevelAllowed(level, floor)) return;
-    _pendingKernelLogs.add({
-      'id': _kernelLogIdBase + _kernelLogId++,
-      // The FFI port carries sing-box's numeric log.Level; normalise it here so the row,
-      // its badge and every level filter see the same word the channel path sends.
-      'level': level,
-      'message': data['message'],
-      'receivedAt': DateTime.now().millisecondsSinceEpoch,
-      'seq': _nextLogSeq++,
-    });
-    if (_pendingKernelLogs.length > maxLogLength) {
-      _pendingKernelLogs.removeRange(
-        0,
-        _pendingKernelLogs.length - maxLogLength,
-      );
-    }
-    _kernelLogTimer ??= Timer(kernelLogBatchWindow, _flushKernelLogs);
-  }
-
-  /// One encoded batch from the service engine: `receivedAt<tab>level<tab>message` lines.
-  ///
-  /// The service encodes once and sends one string, so a start's log burst costs one copy
-  /// across the isolate boundary instead of a map per line. The decode is a single pass
-  /// here; [reset] marks the ring snapshot the service replays when the log screen opens,
-  /// which replaces the kernel rows and leaves the Android tail alone.
-  void _onKernelLogsPayload(String payload, {required bool reset}) {
-    if (_disposed) return;
-    final floor = _hostSettings['logLevel'] ?? defaultLogLevel;
-    final rows = <Json>[];
-    for (final line in payload.split('\n')) {
-      if (line.isEmpty) continue;
-      final first = line.indexOf('\t');
-      final second = first < 0 ? -1 : line.indexOf('\t', first + 1);
-      final at = first < 0 ? 0 : int.tryParse(line.substring(0, first)) ?? 0;
-      final level = logLevelName(
-        second < 0 ? '' : line.substring(first + 1, second),
-      );
-      if (floor != null && !logLevelAllowed(level, floor)) continue;
-      rows.add({
-        'id': _kernelLogIdBase + _kernelLogId++,
-        'level': level,
-        'message': second < 0 ? line : line.substring(second + 1),
-        'receivedAt': at > 0 ? at : DateTime.now().millisecondsSinceEpoch,
-        'seq': _nextLogSeq++,
-      });
-    }
-    if (rows.isEmpty && !reset) return;
-    // One pass over the existing window, then append into the result: the old shape filtered
-    // the list into a temporary and spread both into a third, i.e. ~5 copies of up to 512 rows
-    // per event — during a log burst that is the busiest list in the controller.
-    final merged = <Json>[];
-    for (final entry in logs) {
-      if (reset && _isKernelLog(entry)) continue;
-      merged.add(entry);
-    }
-    merged.addAll(rows);
-    _logs.replaceAll(merged);
-    _dispatch(const [BoxAspect.logs], true);
-  }
-
   /// Bulk feeds decode in arrival order: an isolate hop is long enough for a later batch to
   /// overtake the one before it, and both log tails are ordered streams.
   Future<void> _bulkQueue = Future<void>.value();
@@ -2280,115 +2196,20 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   /// One batch of the host's own log tail (`core.log`), with the channel/kernel id-space rule.
-  void _applyLogs(Object? value) {
-    final logState = json(value);
-    final entries = rows(logState['entries']);
-    _stampLogSeq(entries);
-    // Channel and kernel logs share this list but not an id space: the channel numbers from 1,
-    // the kernel from _kernelLogIdBase. Reading "the newest id" off the tail therefore compared
-    // the two: after a handover back to the channel every new channel entry looked older than
-    // the kernel ids and was dropped, and a channel reset replaced the list wholesale, wiping
-    // the kernel's lines. Keep the channel delta relative to the channel entries only and leave
-    // the kernel ones in place.
-    final channel = <Json>[];
-    final kernel = <Json>[];
-    for (final entry in logs) {
-      if (_isKernelLog(entry)) {
-        kernel.add(entry);
-      } else {
-        channel.add(entry);
-      }
-    }
-    int? idOf(Json entry) => (entry['id'] as num?)?.toInt();
-    final next = <Json>[];
-    if (logState['reset'] == false) {
-      final firstId = (logState['firstId'] as num?)?.toInt();
-      if (firstId != null) {
-        for (final entry in channel) {
-          if ((idOf(entry) ?? -1) >= firstId) next.add(entry);
-        }
-      }
-      final lastId = channel.isEmpty ? -1 : (idOf(channel.last) ?? -1);
-      for (final entry in entries) {
-        if ((idOf(entry) ?? -1) > lastId) next.add(entry);
-      }
-    } else {
-      next.addAll(entries);
-    }
-    next.addAll(kernel);
-    _logs.replaceAll(next);
-    defaultLogLevel = logState['defaultLogLevel'] as String?;
-    _dispatch(const [BoxAspect.logs], true);
-  }
+  void _applyLogs(Object? value) => logBuffer.applyLogs(value);
 
   /// Drops this process's FFI kernel rows and any pending kernel lines.
-  ///
-  /// A channel `logs` reset owns the channel id space and deliberately keeps the
-  /// high-id kernel rows (a channel tail reconnecting must not wipe the FFI
-  /// tail). `logs.clear` is different: the host clears the file both tails
-  /// represent, so those kernel rows must go too. New lines that arrive after
-  /// the clear are not removed.
-  void clearKernelLogs() {
-    if (_disposed) return;
-    _pendingKernelLogs.clear();
-    _kernelLogTimer?.cancel();
-    _kernelLogTimer = null;
-    _logs.replaceAll(logs.where((entry) => !_isKernelLog(entry)).toList());
-    _dispatch(const [BoxAspect.logs], true);
-  }
+  void clearKernelLogs() => logBuffer.clearKernelLogs();
 
   /// One batch of the Android logcat ring.
-  void _applyLogcat(Object? value) {
-    final logState = json(value);
-    final entries = rows(logState['entries']);
-    _stampLogSeq(entries);
-    if (logState['reset'] == false) {
-      final firstId = (logState['firstId'] as num?)?.toInt();
-      final window = logcat;
-      final retained = firstId == null
-          ? <Json>[]
-          : window.where(
-              (entry) => ((entry['id'] as num?)?.toInt() ?? -1) >= firstId,
-            );
-      final lastId = window.isEmpty
-          ? -1
-          : ((window.last['id'] as num?)?.toInt() ?? -1);
-      _logcat.replaceAll([
-        ...retained,
-        ...entries.where(
-          (entry) => ((entry['id'] as num?)?.toInt() ?? -1) > lastId,
-        ),
-      ]);
-    } else {
-      _logcat.replaceAll(entries);
-    }
-    _dispatch(const [BoxAspect.logcat], true);
-  }
-
-  void _flushKernelLogs() {
-    _kernelLogTimer = null;
-    if (_disposed) {
-      _pendingKernelLogs.clear();
-      return;
-    }
-    if (_pendingKernelLogs.isEmpty) return;
-    final pending = List<Json>.of(_pendingKernelLogs);
-    _pendingKernelLogs.clear();
-    // The append-only path: the window's retained tail stays in the buffer and
-    // only the rows leaving the front move, instead of a new list per batch.
-    _logs.appendAll(pending);
-    // The public list is current now; the UI notification keeps its existing
-    // coalescing window and background gate.
-    _dispatch(const [BoxAspect.logs], true);
-  }
+  void _applyLogcat(Object? value) => logBuffer.applyLogcat(value);
 
   @override
   void dispose() {
     _disposed = true;
     _cancelAutoApply();
     _batchTimer?.cancel();
-    _kernelLogTimer?.cancel();
-    _pendingKernelLogs.clear();
+    logBuffer.dispose();
     refreshGate.dispose();
     _subscription?.cancel();
     _kernelEvents?.cancel();
