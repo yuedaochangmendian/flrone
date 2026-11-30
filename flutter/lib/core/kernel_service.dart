@@ -16,11 +16,14 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../data/profile_document_service.dart'
     show ProfileSelectionDocument, StaleSelectionWriteException;
 import 'action.dart';
+import 'applied_config_record.dart';
 import 'kernel_control.dart';
 import 'kernel_memory.dart';
 import 'kernel_worker.dart';
 import 'platform_value.dart';
 import 'throne_kernel.dart';
+
+export 'applied_config_record.dart' show isCompleteAppliedOptions;
 
 /// Drives the core through dart:ffi instead of the Android service.
 ///
@@ -56,7 +59,15 @@ class KernelService implements KernelControl, ActionInvoker {
        _clock = clock,
        _memoryStatsReader = memoryStatsReader {
     _eventSink = sink ?? _localEvents.add;
+    appliedConfig = AppliedConfigRecord(
+      host: host,
+      note: note,
+      timeout: _hostStopTimeout,
+    );
   }
+
+  /// The A15 accepted-build record's host-side reader/writer.
+  late final AppliedConfigRecord appliedConfig;
 
   final KernelHost host;
   late final KernelEventSink _eventSink;
@@ -648,7 +659,7 @@ class KernelService implements KernelControl, ActionInvoker {
       if (!active) return;
       // The stamp is sampled *before* the build: an edit that lands mid-reload then misses on
       // the next launch instead of pairing this config with a newer stamp (A15).
-      final fingerprint = await _appliedFingerprint();
+      final fingerprint = await appliedConfig.fingerprint();
       // Build first and compare: when the rebuild would produce the config
       // already running, stopping the core is pure jank.
       final built = await _buildConfig();
@@ -824,76 +835,6 @@ class KernelService implements KernelControl, ActionInvoker {
     }
   }
 
-  /// The stamp of everything the config build reads, from the host: the profile/settings/route
-  /// documents' sizes and mtimes plus the selected profile and route. Null when the host cannot
-  /// answer (an older bridge, a test host) — which just means "build as before".
-  Future<String?> _appliedFingerprint() async {
-    try {
-      final value = await host
-          .call('config.fingerprint')
-          .timeout(_hostStopTimeout);
-      return value is String && value.isNotEmpty ? value : null;
-    } catch (error) {
-      note('applied config: no fingerprint: $error');
-      return null;
-    }
-  }
-
-  /// The build recorded under [fingerprint], or null when there is none, it belongs to other
-  /// inputs, or it is too incomplete to hand to `createInstance`.
-  Future<Map<String, dynamic>?> _acceptedOptions(String fingerprint) async {
-    try {
-      final raw = await host
-          .call('config.appliedGet')
-          .timeout(_hostStopTimeout);
-      if (raw == null) return null;
-      final record = asStringKeyedMap(raw, context: 'config.appliedGet');
-      if (record['fingerprint'] != fingerprint) return null;
-      final options = asStringKeyedMap(
-        record['options'],
-        context: 'config.appliedOptions',
-      );
-      if (!isCompleteAppliedOptions(options)) {
-        note('applied config: the stored options are incomplete; rebuilding');
-        return null;
-      }
-      note(
-        'applied config: the inputs are unchanged; reusing the accepted build',
-      );
-      return options;
-    } catch (error) {
-      note('applied config: no record: $error');
-      return null;
-    }
-  }
-
-  /// Clears the persisted record before a new config is pushed (FlClash's rule: a start that
-  /// dies half way must not leave a record claiming a config it never applied).
-  Future<void> _clearApplied() async {
-    try {
-      await host.call('config.appliedClear').timeout(_hostStopTimeout);
-    } catch (error) {
-      note('applied config: the record was not cleared: $error');
-    }
-  }
-
-  /// Writes the record — only ever called after `worker.start()` succeeded.
-  Future<void> _storeApplied(
-    String fingerprint,
-    Map<String, dynamic> options,
-  ) async {
-    try {
-      await host
-          .call('config.appliedSet', {
-            'fingerprint': fingerprint,
-            'options': options,
-          })
-          .timeout(_hostStopTimeout);
-    } catch (error) {
-      note('applied config: the record was not written: $error');
-    }
-  }
-
   /// The rule-set update result the core already reports, surfaced as a UI
   /// status event. Wire: `{type:'ruleSets', value:{updated, error, at}}` —
   /// `at` is milliseconds since epoch, stamped where the attempt completes.
@@ -1060,8 +1001,10 @@ class KernelService implements KernelControl, ActionInvoker {
       // through to a real build. A reload hands its own [prebuilt]/[fingerprint] instead.
       Map<String, dynamic>? recorded;
       if (prebuilt == null) {
-        fingerprint ??= await _appliedFingerprint();
-        if (fingerprint != null) recorded = await _acceptedOptions(fingerprint);
+        fingerprint ??= await appliedConfig.fingerprint();
+        if (fingerprint != null) {
+          recorded = await appliedConfig.accepted(fingerprint);
+        }
         reused = recorded != null;
       }
       // The native DB owns the selection (DataStore.selectedProxy). The Flutter
@@ -1112,7 +1055,7 @@ class KernelService implements KernelControl, ActionInvoker {
       final readyMs = clock.elapsedMilliseconds;
       // FlClash's clear-before-push: the record must never describe a config that did not
       // start. Written again only after worker.start() below succeeded.
-      if (fingerprint != null && !reused) await _clearApplied();
+      if (fingerprint != null && !reused) await appliedConfig.clear();
       final handle = await worker.createInstance(built);
       _instanceHandle = handle;
       final instanceMs = clock.elapsedMilliseconds;
@@ -1141,7 +1084,7 @@ class KernelService implements KernelControl, ActionInvoker {
       // The accepted config, now that the start held (A15's second rule). The stamp is the one
       // sampled before the build, so inputs that moved meanwhile miss on the next launch.
       if (fingerprint != null && !reused) {
-        await _storeApplied(fingerprint, built);
+        await appliedConfig.store(fingerprint, built);
       }
       // What the service used to write right after proxy.init(). Running a chain is not only the
       // box's business: ProfileManager.runningUses refuses to delete a node a running config still
@@ -1641,20 +1584,6 @@ class KernelService implements KernelControl, ActionInvoker {
     _kernel = null;
     _instanceHandle = null;
   }
-}
-
-/// Whether a persisted built map carries everything `createInstance` reads (A15).
-///
-/// A record written by an older build — or one truncated by a crash — must never be handed to
-/// the core: the start would fail on a missing key with a config nobody can inspect.
-/// `coreConfig` is essential, and the profile ids are what `state.markRunning` reports after the
-/// start. `routeId` is deliberately not required: the retired per-route identity is gone, the
-/// build reply never includes it, and demanding it disabled the whole A15 reuse path.
-bool isCompleteAppliedOptions(Map<String, dynamic> options) {
-  final coreConfig = options['coreConfig'];
-  return coreConfig is String &&
-      coreConfig.isNotEmpty &&
-      options['involvedProfileIds'] is List;
 }
 
 /// The driver's in-flight lifecycle transition.
