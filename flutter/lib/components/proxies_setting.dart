@@ -1,17 +1,19 @@
 // FlClash's ProxiesSetting sheet: every display choice in one place.
 //
-// The exclusive choices are dock-style sliders: one continuous pill rides the
-// track under the finger, the labels warm toward the on-primary colour as the
-// pill arrives, and both a tap and a drag select an option. The behaviour
-// switches are Prism list toggles.
+// The exclusive choices are dock-style sliders: a floating track, a lens that
+// springs between labels and lifts while pressed, and labels that take the
+// primary tint and magnify as the lens arrives. Tap or drag selects an option.
+// The behaviour switches are Prism list toggles.
 
+import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
 
-/// One exclusive choice drawn like the navigation dock's lens: a track, a
-/// sliding pill, and labels whose colour and scale follow the pill.
+/// One exclusive choice drawn like the navigation dock's lens: a floating
+/// track, a lens that springs between the labels, and content that takes the
+/// primary tint and grows while the lens is lifted.
 class _DockSlider extends StatefulWidget {
   const _DockSlider({
     required this.options,
@@ -28,23 +30,22 @@ class _DockSlider extends StatefulWidget {
 }
 
 class _DockSliderState extends State<_DockSlider>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const _inset = 4.0;
-  static const _height = 44.0;
-  static const _slide = Duration(milliseconds: 220);
+  static const _height = 52.0;
+  static const _lensGrowth = 5.0;
+  static final _travel = SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 400),
+    bounce: 0.15,
+  );
 
-  late final _controller = AnimationController(vsync: this, duration: _slide)
-    ..addListener(() => setState(() {}))
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        _value = _target ?? _value;
-        _target = null;
-      }
-    });
+  late final _lens = AnimationController.unbounded(vsync: this)
+    ..addListener(() => setState(() {}));
+  late final _lift = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+  )..addListener(() => setState(() {}));
 
-  late double _value;
-  double? _target;
-  double _from = 0;
   bool _dragging = false;
 
   int get _index {
@@ -52,41 +53,47 @@ class _DockSliderState extends State<_DockSlider>
     return index < 0 ? 0 : index;
   }
 
-  double get _shown => _target == null
-      ? _value
-      : _from +
-            (_target! - _from) *
-                Curves.easeOutCubic.transform(_controller.value);
+  double get _last => (widget.options.length - 1).toDouble();
+
+  double get _shown => _lens.value.clamp(0.0, _last);
+
+  double get _lifted => Curves.easeOutCubic.transform(_lift.value);
 
   @override
   void initState() {
     super.initState();
-    _value = _index.toDouble();
+    _lens.value = _index.toDouble();
   }
 
   @override
   void didUpdateWidget(_DockSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_dragging && widget.value != oldWidget.value) {
-      _animateTo(_index.toDouble());
+      _springTo(_index.toDouble());
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _lens.dispose();
+    _lift.dispose();
     super.dispose();
   }
 
-  void _animateTo(double target) {
-    _from = _shown;
-    _target = target;
-    _controller.forward(from: 0);
+  void _springTo(double target, {double velocity = 0}) {
+    _lens.stop();
+    _lens.animateWith(SpringSimulation(_travel, _lens.value, target, velocity));
+  }
+
+  void _pulseLift() {
+    _lift.forward(from: 0).whenComplete(() {
+      if (mounted) _lift.reverse();
+    });
   }
 
   void _select(double position, {required int count}) {
     final index = position.round().clamp(0, count - 1);
-    _animateTo(index.toDouble());
+    _springTo(index.toDouble());
     if (index != _index) widget.onChanged(widget.options[index]);
   }
 
@@ -94,22 +101,27 @@ class _DockSliderState extends State<_DockSlider>
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final count = widget.options.length;
+    final level = SurfaceLevel.floatingOf(scheme);
     return SizedBox(
       height: _height,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final inner = constraints.maxWidth - _inset * 2;
           final segment = inner / count;
-          final shown = _shown.clamp(0.0, (count - 1).toDouble());
-          void dragTo(Offset local) {
+          final shown = _shown;
+          final lift = _lifted;
+          final growth = _lensGrowth * 2 * lift;
+          final lensHeight = _height - _inset * 2 + growth;
+          final lensTop = (_height - lensHeight) / 2;
+
+          void place(Offset local) {
             final x = (local.dx - _inset).clamp(0.0, inner);
-            setState(() => _value = x / segment);
+            _lens.value = count <= 1 ? 0 : x / segment;
           }
 
           void beginDrag() {
-            _value = _shown;
-            _controller.stop();
-            _target = null;
+            _lens.stop();
+            _lift.forward();
             _dragging = true;
           }
 
@@ -117,35 +129,42 @@ class _DockSliderState extends State<_DockSlider>
             behavior: HitTestBehavior.opaque,
             onTapUp: (details) {
               beginDrag();
-              dragTo(details.localPosition);
+              place(details.localPosition);
               _dragging = false;
-              _select(_value, count: count);
+              _pulseLift();
+              _select(_lens.value, count: count);
             },
             onHorizontalDragStart: (_) => beginDrag(),
-            onHorizontalDragUpdate: (details) => dragTo(details.localPosition),
-            onHorizontalDragEnd: (_) {
+            onHorizontalDragUpdate: (details) => place(details.localPosition),
+            onHorizontalDragEnd: (details) {
               _dragging = false;
-              _select(_value, count: count);
+              _lift.reverse();
+              final velocity =
+                  (details.primaryVelocity ?? 0) / (segment * 1000);
+              _select(_lens.value + velocity * 0.12, count: count);
             },
             onHorizontalDragCancel: () {
               _dragging = false;
-              _animateTo(_index.toDouble());
+              _lift.reverse();
+              _springTo(_index.toDouble());
             },
             child: DecoratedBox(
               decoration: ShapeDecoration(
-                color: context.raisedSurfaceLevel.colorOf(scheme),
+                color: level.colorOf(scheme),
                 shape: AppShape.full,
+                shadows: dockShadows(scheme),
               ),
               child: Stack(
+                clipBehavior: Clip.none,
                 children: [
                   Positioned(
-                    left: _inset + segment * shown,
-                    top: _inset,
-                    width: segment,
-                    height: _height - _inset * 2,
+                    left: _inset + segment * shown - growth / 2,
+                    top: lensTop,
+                    width: segment + growth,
+                    height: lensHeight,
                     child: DecoratedBox(
                       decoration: ShapeDecoration(
-                        color: scheme.primary,
+                        color: level.next.colorOf(scheme),
                         shape: AppShape.full,
                       ),
                     ),
@@ -160,7 +179,7 @@ class _DockSliderState extends State<_DockSlider>
                                 final weight = (1 - (shown - index).abs())
                                     .clamp(0.0, 1.0);
                                 return Transform.scale(
-                                  scale: 1 + 0.06 * weight,
+                                  scale: 1 + 0.16 * lift * weight,
                                   child: Text(
                                     context.tr(widget.options[index]),
                                     maxLines: 1,
@@ -170,7 +189,7 @@ class _DockSliderState extends State<_DockSlider>
                                         .copyWith(
                                           color: Color.lerp(
                                             scheme.onSurfaceVariant,
-                                            scheme.onPrimary,
+                                            scheme.primary,
                                             weight,
                                           ),
                                         ),
@@ -192,7 +211,7 @@ class _DockSliderState extends State<_DockSlider>
   }
 }
 
-/// One exclusive choice: a label, the current value, and the dock-style slider.
+/// One exclusive choice: a label and the dock-style slider under it.
 class _DockSliderRow extends StatelessWidget {
   const _DockSliderRow({
     required this.title,
@@ -213,12 +232,7 @@ class _DockSliderRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(title, style: context.listCaptionStyle)),
-              Text(context.tr(value), style: context.listCaptionStyle),
-            ],
-          ),
+          Text(title, style: context.listCaptionStyle),
           const SizedBox(height: 8),
           _DockSlider(options: options, value: value, onChanged: onChanged),
         ],
