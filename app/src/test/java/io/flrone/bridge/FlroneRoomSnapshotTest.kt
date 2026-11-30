@@ -9,6 +9,7 @@ import org.junit.Before
 import org.junit.Test
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 /**
@@ -352,5 +353,32 @@ class FlroneRoomSnapshotTest {
         assertTrue("the live document is untouched", settings.isFile)
         assertEquals(live.toList(), settings.readBytes().toList())
         assertEquals("live", SettingsJsonStore.get("remote_dns"))
+    }
+
+    @Test
+    fun `a failed rollback write is reported and leaves the restored document in place`() {
+        SettingsJsonStore.putAll(mapOf("remote_dns" to "live"))
+        val before = FlroneRoomSnapshot.snapshotDocuments()
+        SettingsJsonStore.putAll(mapOf("remote_dns" to "restored"))
+
+        // The rename fails twice (the atomic writer's retry): the rollback must
+        // report the document as not restored, and the file it could not
+        // replace keeps the restore's value rather than a half-written one.
+        val original = DocumentAtomicWrite.move
+        DocumentAtomicWrite.move = DocumentAtomicWrite.Move { _, _ ->
+            throw IOException("forced move failure")
+        }
+        try {
+            val notes = FlroneRoomSnapshot.restoreDocuments(
+                mapOf(
+                    "settings" to (before["settings"] as ByteArray),
+                    "markers" to null,
+                ),
+            )
+            assertTrue(notes.contains("The previous settings document could not be restored"))
+        } finally {
+            DocumentAtomicWrite.move = original
+        }
+        assertEquals("restored", SettingsJsonStore.get("remote_dns"))
     }
 }

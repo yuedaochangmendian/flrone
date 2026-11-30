@@ -41,15 +41,25 @@ import '../data/sqlite.dart' show SqlRow;
 List<int> tolerantBase64Decode(String text) =>
     base64Decode(text.replaceAll(RegExp(r'\s'), ''));
 
-/// The settings and markers documents as whole-file bytes, captured before a
+/// The settings and markers documents as whole-file bytes, and the three UI
+/// documents as the raw JSON strings the bridge stores, captured before a
 /// restore overwrites them and put back verbatim if a later step fails. Null
 /// members are a document that did not exist yet: restore snapshots delete the
-/// file they created so "absent before" is truly absent again.
+/// file/key they created so "absent before" is truly absent again.
 class HostDocumentsSnapshot {
-  const HostDocumentsSnapshot(this.settings, this.markers);
+  const HostDocumentsSnapshot(
+    this.settings,
+    this.markers, {
+    this.uiPreferences,
+    this.uiSettings,
+    this.uiQuality,
+  });
 
   final List<int>? settings;
   final List<int>? markers;
+  final String? uiPreferences;
+  final String? uiSettings;
+  final String? uiQuality;
 }
 
 /// A handle to a backup container the host opened. Opaque to Dart; passed back
@@ -152,7 +162,18 @@ class RoomSnapshotHost {
       return null;
     }
 
-    return HostDocumentsSnapshot(bytes('settings'), bytes('markers'));
+    String? text(Object? key) {
+      final value = reply[key];
+      return value is String ? value : null;
+    }
+
+    return HostDocumentsSnapshot(
+      bytes('settings'),
+      bytes('markers'),
+      uiPreferences: text('uiPreferences'),
+      uiSettings: text('uiSettings'),
+      uiQuality: text('uiQuality'),
+    );
   }
 
   /// Puts a captured document set back after a failed restore. The host deletes
@@ -162,6 +183,9 @@ class RoomSnapshotHost {
     final reply = await call('settings.documents.restore', <String, Object?>{
       'settings': snapshot.settings == null ? null : encode(snapshot.settings!),
       'markers': snapshot.markers == null ? null : encode(snapshot.markers!),
+      'uiPreferences': snapshot.uiPreferences,
+      'uiSettings': snapshot.uiSettings,
+      'uiQuality': snapshot.uiQuality,
     });
     return reply is String ? reply : '$reply';
   }

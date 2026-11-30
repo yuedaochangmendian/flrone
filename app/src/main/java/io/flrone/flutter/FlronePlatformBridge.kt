@@ -1170,14 +1170,18 @@ class FlronePlatformBridge(
                     null
                 }
                 // Symmetric rollback for a failed restore: capture the two
-                // settings documents before the first write, put them back on
-                // failure (raw bytes, so an absent document stays absent).
+                // settings documents and the three UI documents before the
+                // first write, put them back on failure (settings/markers as
+                // raw bytes so an absent document stays absent; UI documents
+                // as the raw JSON strings the bridge stores them as).
                 "settings.documents.snapshot" -> result.respondIo {
-                    FlroneRoomSnapshot.snapshotDocuments()
+                    FlroneRoomSnapshot.snapshotDocuments() + uiDocumentsSnapshot()
                 }
                 "settings.documents.restore" -> result.respondIo {
                     val args = (call.arguments as? Map<String, Any?>).orEmpty()
-                    FlroneRoomSnapshot.restoreDocuments(args)
+                    val documents = FlroneRoomSnapshot.restoreDocuments(args)
+                    val ui = restoreUiDocuments(args)
+                    listOf(documents, ui).filter { it.isNotEmpty() }.joinToString(" ")
                 }
                 // Attaching the documents directory: establish the read-only views of
                 // the Go/Dart-owned documents and publish host facts (batteryExempt)
@@ -2025,6 +2029,67 @@ class FlronePlatformBridge(
     }
 
     private fun readPreferences(): Map<String, Any?> = readJsonMap(PREFERENCES_KEY)
+
+    /**
+     * The three UI documents a full-scope restore rewrites, as the raw JSON
+     * strings this bridge keeps in `bbox_ui`. Captured in the same snapshot as
+     * settings/markers, so a rollback also undoes the `applyBackupUi` writes.
+     * Null means the key was absent and the rollback removes it again.
+     */
+    private fun uiDocumentsSnapshot(): Map<String, String?> = mapOf(
+        "uiPreferences" to preferences.getString(PREFERENCES_KEY, null),
+        "uiSettings" to preferences.getString(SETTINGS_KEY, null),
+        "uiQuality" to preferences.getString(QUALITY_KEY, null),
+    )
+
+    /**
+     * Puts the three UI documents back after a later restore step failed, then
+     * re-runs the mirrors `writePreferences` maintains (the boot marker and
+     * the night theme are derived from these documents) and emits the state
+     * lane so the screens drop the restored values without a restart. A
+     * commit (not apply) makes the rollback synchronous, so the note the
+     * caller appends describes what actually landed.
+     */
+    private fun restoreUiDocuments(args: Map<String, Any?>): String {
+        val documents = listOf(
+            "uiPreferences" to PREFERENCES_KEY,
+            "uiSettings" to SETTINGS_KEY,
+            "uiQuality" to QUALITY_KEY,
+        )
+        if (documents.none { args.containsKey(it.first) }) {
+            // A caller that predates the UI capture: leave the UI documents
+            // alone rather than reading every key as "absent before".
+            return ""
+        }
+        val edit = preferences.edit()
+        for ((argument, key) in documents) {
+            when (val raw = args[argument]) {
+                is String -> edit.putString(key, raw)
+                null -> edit.remove(key)
+                else -> return "The previous UI documents could not be restored " +
+                    "(unexpected $argument payload); the restored ones are still in place."
+            }
+        }
+        if (!edit.commit()) {
+            return "The previous UI documents could not be restored; " +
+                "the restored ones are still in place."
+        }
+        val restored = readPreferences()
+        if (!BootGate.mirror(BootGate.mirrorFile(activity.filesDir), restored[BootGate.PREFERENCE_KEY])) {
+            Logs.w("preferences: could not mirror the boot marker during rollback")
+        }
+        (restored["theme"] as? String)?.let { theme ->
+            val mode = when (theme) {
+                "light" -> 2   // MODE_NIGHT_NO
+                "dark" -> 1    // MODE_NIGHT_YES
+                else -> 0      // MODE_NIGHT_FOLLOW_SYSTEM
+            }
+            if (DataStore.nightTheme != mode) DataStore.nightTheme = mode
+        }
+        emit("preferences", restored, EventPump.Lane.STATE)
+        emit("settings", settingsWire(), EventPump.Lane.STATE)
+        return "The previous UI documents were restored."
+    }
 
     /**
      * Preferences embedded in a backup's `flrone_ui` meta. The account carries a

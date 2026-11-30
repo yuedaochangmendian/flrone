@@ -134,8 +134,12 @@ class FakeBackupHost {
         return <String, dynamic>{
           for (final entry in sink.snapshotDocuments().entries)
             entry.key: entry.value == null ? null : base64.encode(entry.value!),
+          ...sink.snapshotUiDocuments(),
         };
       case 'settings.documents.restore':
+        if (sink.failDocumentRestore) {
+          throw StateError('host restore rejected');
+        }
         return sink.restoreDocuments(args);
       case 'backup.container':
         return _containerSql(args);

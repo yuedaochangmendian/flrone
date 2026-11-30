@@ -1388,18 +1388,16 @@ class RestoreResult {
 /// (derived from [BackupEnvironment.databasePath]) and the document sinks. No
 /// live database is opened (ADR 0006 stage C2c2a).
 ///
-/// Every *data-plane* document a restore can overwrite (profiles, routes,
-/// settings, markers) is captured BEFORE the first write. Any failure in any
-/// later step rolls all four back, so the caller never observes a half-applied
-/// restore and the "Restore complete" dialog is only shown after every section
-/// committed. A rollback failure is appended to the thrown
-/// [BackupWriteException] instead of being swallowed, so the caller can tell a
-/// clean rollback from a partial one.
-///
-/// The trailing UI payload (`applyUi`, scope `all`) is applied last and is not
-/// part of that four-document rollback: those keys are host preferences, not the
-/// catalog, and a failure while applying them still rolls the four documents
-/// back to their pre-restore state.
+/// Every document a restore can overwrite — profiles, routes, settings,
+/// markers and the three UI documents (`applyUi`, scope `all`) — is captured
+/// BEFORE the first write. Any failure in any later step rolls them all back,
+/// so the caller never observes a half-applied restore and the "Restore
+/// complete" dialog is only shown after every section committed. A rollback
+/// failure is appended to the thrown [BackupWriteException] instead of being
+/// swallowed, so the caller can tell a clean rollback from a partial one. The
+/// UI documents ride the same host snapshot as settings/markers; when the host
+/// cannot snapshot them (a harness without the op none of the writers has),
+/// the four data-plane documents still roll back.
 Future<RestoreResult> restoreBackup({
   required BackupEnvironment env,
   required List<int> bytes,
@@ -1476,8 +1474,9 @@ Future<RestoreResult> restoreBackup({
     // Capture every document that any later step may overwrite BEFORE the first
     // write. Nothing below starts committing until the snapshots exist, so a
     // failure in a snapshot read leaves every live document untouched. The
-    // settings/markers capture is raw bytes (host files); profiles/routes are
-    // captured through their own writers.
+    // host capture covers settings/markers as raw bytes and the three UI
+    // documents as the bridge's raw JSON strings; profiles/routes are captured
+    // through their own writers.
     ProfilesDocument? previous;
     if (choice.profiles) {
       try {
@@ -1502,7 +1501,10 @@ Future<RestoreResult> restoreBackup({
     }
     HostDocumentsSnapshot? hostBefore;
     if (effectiveHost != null &&
-        (choice.profiles || choice.routes || choice.settings)) {
+        (choice.profiles ||
+            choice.routes ||
+            choice.settings ||
+            applyUi != null)) {
       try {
         hostBefore = await effectiveHost.snapshotDocuments();
       } on Object catch (error) {

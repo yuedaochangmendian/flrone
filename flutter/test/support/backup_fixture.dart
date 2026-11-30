@@ -237,20 +237,33 @@ class BackupSink {
   BackupSink({
     Map<String, String>? settings,
     List<Map<String, Object?>>? markers,
+    Map<String, String?>? uiDocuments,
   }) : settings = Map<String, String>.from(
          settings ?? const <String, String>{},
        ),
        markers = [
          for (final row in markers ?? const <Map<String, Object?>>[])
            Map<String, Object?>.from(row),
-       ];
+       ],
+       uiDocuments = Map<String, String?>.from(
+         uiDocuments ?? const <String, String?>{},
+       );
 
   Map<String, String> settings;
   List<Map<String, Object?>> markers;
+
+  /// The bridge's three UI documents (`uiPreferences`/`uiSettings`/
+  /// `uiQuality`), as the raw JSON strings the host stores. A null value is an
+  /// absent key; the rollback must remove it again.
+  Map<String, String?> uiDocuments;
   int settingsRestores = 0;
   int markerRestores = 0;
   int settingsSnapshots = 0;
   int markerSnapshots = 0;
+
+  /// Forces the host's `settings.documents.restore` op to fail, so the
+  /// restore's own rollback-failure note is reachable in a test.
+  bool failDocumentRestore = false;
 
   Map<String, String> snapshotSettings() {
     settingsSnapshots++;
@@ -350,6 +363,12 @@ class BackupSink {
     ),
   };
 
+  /// The three UI documents the host snapshot carries alongside the two file
+  /// documents. Raw strings, not bytes: the bridge stores one JSON string per
+  /// key.
+  Map<String, String?> snapshotUiDocuments() =>
+      Map<String, String?>.from(uiDocuments);
+
   String restoreDocuments(Map<String, Object?> args) {
     List<Map<String, Object?>> decode(String key) {
       final raw = args[key];
@@ -368,8 +387,17 @@ class BackupSink {
       for (final row in decode('settings')) '${row['key']}': '${row['value']}',
     };
     markers = decode('markers');
+    for (final key in const ['uiPreferences', 'uiSettings', 'uiQuality']) {
+      final raw = args[key];
+      if (raw == null) {
+        uiDocuments.remove(key);
+      } else if (raw is String) {
+        uiDocuments[key] = raw;
+      }
+    }
     return 'The previous settings document was restored. '
-        'The previous markers document was restored.';
+        'The previous markers document was restored. '
+        'The previous UI documents were restored.';
   }
 }
 

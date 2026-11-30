@@ -886,7 +886,7 @@ void main() {
     );
 
     test(
-      'the host snapshot restores settings/markers after a UI-apply failure',
+      'the host snapshot restores settings/markers/UI after a UI-apply failure',
       () async {
         final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
         addTearDown(source.dispose);
@@ -912,6 +912,13 @@ void main() {
           markers: [
             {'key': 'old-marker', 'marked_at': 1},
           ],
+          uiDocuments: {
+            'uiPreferences': '{"theme":"light"}',
+            'uiSettings': '{"language":"en"}',
+            // The quality document did not exist before: the rollback removes
+            // the key the restore created.
+            'uiQuality': null,
+          },
         );
         final fake = FakeBackupHost(_openSqlite(), sink: sink);
         final host = fake.toHost();
@@ -923,7 +930,12 @@ void main() {
             scope: 'all',
             strategy: 'Override',
             host: host,
-            applyUi: (ui) async => throw StateError('ui rejected'),
+            applyUi: (ui) async {
+              // The native writer commits some keys before it fails.
+              sink.uiDocuments['uiPreferences'] = '{"theme":"dark"}';
+              sink.uiDocuments['uiQuality'] = '{"score":9}';
+              throw StateError('ui rejected');
+            },
           );
         } on Object catch (error) {
           result = error;
@@ -940,8 +952,58 @@ void main() {
           (await restoredDocument(target.path)).profiles.single.name,
           'old-node',
         );
+        expect(sink.uiDocuments['uiPreferences'], '{"theme":"light"}');
+        expect(sink.uiDocuments['uiSettings'], '{"language":"en"}');
+        expect(
+          sink.uiDocuments.containsKey('uiQuality'),
+          isFalse,
+          reason: 'an absent-before UI document is removed again',
+        );
         expect(fake.methods, contains('settings.documents.snapshot'));
         expect(fake.methods, contains('settings.documents.restore'));
+      },
+    );
+
+    test(
+      'a host rollback failure is reported without masking the cause',
+      () async {
+        final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
+        addTearDown(source.dispose);
+        final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
+        addTearDown(target.dispose);
+        await seedDocument(source.path, sampleDocument());
+        seedRouteDocuments(source.path);
+        final envelope = await createBackup(
+          env: envFor(
+            source.path,
+            sink: BackupSink(settings: {'remote_dns': 'new'}),
+          ),
+          scope: 'all',
+          sqlite: _openSqlite(),
+        );
+
+        await seedDocument(target.path, oldCatalogDocument());
+        final sink = BackupSink(settings: {'remote_dns': 'old'})
+          ..failDocumentRestore = true;
+        final fake = FakeBackupHost(_openSqlite(), sink: sink);
+        final host = fake.toHost();
+        Object? result;
+        try {
+          await restoreBackup(
+            env: hostEnv(target.path, host),
+            bytes: base64Decode(envelope['thr'] as String),
+            scope: 'all',
+            strategy: 'Override',
+            host: host,
+            applyUi: (ui) async => throw StateError('ui rejected'),
+          );
+        } on Object catch (error) {
+          result = error;
+        }
+        expect(result, isA<BackupWriteException>());
+        final message = (result as BackupWriteException).message;
+        expect(message, contains('ui rejected'));
+        expect(message, contains('could not be restored'));
       },
     );
 
