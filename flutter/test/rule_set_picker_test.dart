@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flrone/core/action.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/pages/route_rule_editor_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';

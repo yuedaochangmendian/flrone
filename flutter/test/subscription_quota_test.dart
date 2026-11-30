@@ -10,7 +10,7 @@ import 'package:flrone/components/configuration_card.dart';
 import 'package:flrone/components/form.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/pages/configuration_details.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';

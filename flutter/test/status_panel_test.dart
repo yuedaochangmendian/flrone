@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/start_toggle.dart';
 import 'package:flrone/components/status_panel.dart';

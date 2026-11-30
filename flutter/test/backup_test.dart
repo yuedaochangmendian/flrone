@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/data/configuration_document_status.dart';
 import 'package:flrone/pages/backup.dart';

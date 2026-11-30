@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flrone/core/action.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
