@@ -114,6 +114,21 @@ class ProfileSelectionState {
   final int updatedAt;
 }
 
+/// A write was refused because the on-disk selection moved since the caller
+/// last read it ([ProfileSelectionDocument.writeObserved]). [current] carries
+/// the on-disk state that won, so the loser can adopt it instead of retrying
+/// blind.
+class StaleSelectionWriteException implements Exception {
+  const StaleSelectionWriteException(this.current);
+
+  final ProfileSelectionState? current;
+
+  @override
+  String toString() =>
+      'stale profile_selection write; the document holds '
+      '${current == null ? 'no selection' : 'profile ${current!.selectedProfileId} in group ${current!.currentGroupId}'}';
+}
+
 /// The Dart-owned selection document and its one atomic writer.
 ///
 /// A [ConfigurationStoreFs] seam keeps it testable in memory; production uses
@@ -166,6 +181,9 @@ class ProfileSelectionDocument {
   /// Atomically writes the selection. The caller passes the already-resolved
   /// ids and a clock so tests can pin [updatedAt]; production passes
   /// [DateTime.now].
+  ///
+  /// Unguarded: use [writeObserved] when the write must not land over a
+  /// selection another engine wrote after this caller's last read.
   Future<void> write({
     required int selectedProfileId,
     required int currentGroupId,
@@ -179,6 +197,53 @@ class ProfileSelectionDocument {
       'updatedAt': updatedAt,
     });
     await _fs.write(path, payload);
+  }
+
+  /// The guarded write both production writers use: compare the on-disk
+  /// document against the state the caller observed, then write.
+  ///
+  /// Two writers share this document from two engines of one process: the
+  /// UI's [SelectionDocumentPublisher] and the service engine's
+  /// prepared-selection projection (`kernel_service.dart`). Their
+  /// read-decide-write sequences interleave: the service reads (A), the UI
+  /// writes (B), the service writes (A) and B's newer selection is lost — the
+  /// next build starts the profile the user just left. The guard closes the
+  /// window on the disk state, the one thing both engines observe identically:
+  /// the caller passes the [ProfileSelectionState] it read (or null when it
+  /// read an absent document) and the write is refused with a
+  /// [StaleSelectionWriteException] — carrying the current on-disk state —
+  /// the moment the file no longer matches that observation.
+  ///
+  /// The read-compare sequence contains no `await` between the comparison and
+  /// the write itself, so within one isolate no other writer's turn can
+  /// interleave inside the guard. Across isolates the guard degrades to
+  /// "observe immediately before writing", which still shrinks the race to
+  /// the microseconds between the two fs calls instead of the whole
+  /// projection round trip.
+  ///
+  /// The caller passes a clock so tests can pin [updatedAt]; production
+  /// passes [DateTime.now].
+  Future<void> writeObserved({
+    required ProfileSelectionState? observed,
+    required int selectedProfileId,
+    required int currentGroupId,
+    DateTime? now,
+  }) async {
+    final current = await read();
+    final same = current == null
+        ? observed == null
+        : observed != null &&
+              current.selectedProfileId == observed.selectedProfileId &&
+              current.currentGroupId == observed.currentGroupId &&
+              current.updatedAt == observed.updatedAt;
+    if (!same) {
+      throw StaleSelectionWriteException(current);
+    }
+    await write(
+      selectedProfileId: selectedProfileId,
+      currentGroupId: currentGroupId,
+      now: now,
+    );
   }
 }
 
@@ -216,6 +281,12 @@ class SelectionDocumentPublisher {
   /// selection. Returns true when a write was enqueued (useful in tests).
   /// Writes serialize on [_tail]; a failure resets the cache so a later frame
   /// can retry, without touching a newer selection that arrived meanwhile.
+  ///
+  /// The write goes through [ProfileSelectionDocument.writeObserved] with the
+  /// state the publisher just read, so a write whose decision was made before
+  /// the service engine's projection landed is refused instead of overwriting
+  /// that projection (and vice versa: the publisher's own later write wins
+  /// over a projection that read an older document).
   Future<bool> publish({
     required int profileId,
     required int groupId,
@@ -229,11 +300,40 @@ class SelectionDocumentPublisher {
     _groupId = groupId;
     final write = _tail.catchError((_) {}).then((_) async {
       try {
-        await document.write(
-          selectedProfileId: profileId,
-          currentGroupId: groupId,
-        );
+        // Read at write time, inside the serialized chain: the observed state
+        // must describe the disk the write lands on, not the one the frame
+        // that decided this selection saw. One retry with a fresh observation
+        // covers the microseconds-wide window where another engine's write
+        // landed between this write's read and write with a *different*
+        // selection: that foreign state is not this caller's intent, so it is
+        // overwritten once — a second refusal means a writer is actively
+        // racing us and adopting its state (below) is the only stable move.
+        var observed = await document.read();
+        try {
+          await document.writeObserved(
+            observed: observed,
+            selectedProfileId: profileId,
+            currentGroupId: groupId,
+          );
+          return;
+        } on StaleSelectionWriteException {
+          observed = await document.read();
+          await document.writeObserved(
+            observed: observed,
+            selectedProfileId: profileId,
+            currentGroupId: groupId,
+          );
+          return;
+        }
       } on Object catch (error) {
+        if (error is StaleSelectionWriteException) {
+          // A second writer is actively winning the race. Its state is on
+          // disk now; adopt it as ours so the next frame with the same
+          // selection is deduped against reality rather than rewriting it.
+          _profileId = error.current?.selectedProfileId ?? -1;
+          _groupId = error.current?.currentGroupId ?? -1;
+          return;
+        }
         // Only roll back the cache if no newer selection has superseded this
         // write; otherwise the newer ids must stay so a frame can retry them.
         if (_profileId == profileId && _groupId == groupId) {

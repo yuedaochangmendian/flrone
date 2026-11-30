@@ -350,6 +350,57 @@ void main() {
       expect(decoded['updatedAt'], isA<int>());
     });
 
+    test('the projection cannot overwrite a newer UI selection', () async {
+      // The P1 interleaving: the UI engine wrote a fresh selection while this
+      // engine was inside config.prepare. The projection's answer (profile 1)
+      // is older intent than what is on disk (profile 9); the guard must
+      // refuse, and the build must proceed on the document the user chose.
+      final directory = Directory.systemTemp.createTempSync(
+        'flrone-selection-guard-',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final selectionFile = File('${directory.path}/profile_selection.json');
+      // A UI selection stamped in the future relative to the driver's
+      // (injected-free) clock: any real projection must see it as newer.
+      final futureStamp = DateTime.now().millisecondsSinceEpoch + 60_000;
+      selectionFile.writeAsStringSync(
+        jsonEncode(<String, dynamic>{
+          'version': 1,
+          'selectedProfileId': 9,
+          'currentGroupId': 7,
+          'updatedAt': futureStamp,
+        }),
+      );
+      final sequence = <String>[];
+      final host = Host('test.selection.guard', sequence)
+        ..builds.add(build('{"a":1}'));
+      host.prepared = <String, dynamic>{
+        'selectedProfileId': 1,
+        'currentGroupId': 7,
+        'documentsDir': directory.path,
+        'deferRuleSets': false,
+      };
+      host.install();
+      addTearDown(host.tearDown);
+
+      final service = KernelService(host.box);
+      addTearDown(service.dispose);
+      service.debugAttach(
+        FakeKernel(
+          const Stream.empty(),
+          () => host.buildFor(host.buildCount++),
+        ),
+        RecordingWorker(sequence),
+      );
+      await service.startService();
+
+      // The build ran; the UI selection survived it untouched.
+      expect(host.buildCount, 1);
+      final decoded = jsonDecode(selectionFile.readAsStringSync()) as Map;
+      expect(decoded['selectedProfileId'], 9);
+      expect(decoded['updatedAt'], futureStamp);
+    });
+
     test('an incomplete record is never handed to the core', () async {
       final sequence = <String>[];
       final host = Host('test.applied.incomplete', sequence)

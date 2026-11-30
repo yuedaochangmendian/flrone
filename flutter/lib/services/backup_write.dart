@@ -176,6 +176,7 @@ class BackupEnvironment {
     this.markersSnapshot,
     this.restoreSettings,
     this.restoreMarkers,
+    this.restoreGlobalRules,
   });
 
   final String databasePath;
@@ -222,6 +223,16 @@ class BackupEnvironment {
   /// C2c2a: one host call that replaces the markers document
   /// (`markers.restore`).
   final Future<void> Function(List<SqlRow> rows)? restoreMarkers;
+
+  /// The kernel's `restoreGlobalRules` action: the backup restore's route
+  /// replace goes through Go's writer so `routeStoreMu` serialises it against
+  /// concurrent saves and the rows pass through the same normalisation the
+  /// editor path uses. Null means this environment has no kernel bus (the
+  /// desktop/CI harness, a test fixture); the restore then falls back to
+  /// [RouteDocuments.restore]'s direct file write — the pre-kernel path, kept
+  /// explicitly because the fallback must stay visible, not accidental.
+  final Future<Object?> Function(List<Map<String, Object?>> rows)?
+  restoreGlobalRules;
 
   Map<String, Object?> get uiPayload => backupUiDocument(<String, Object?>{
     'preferences': preferences,
@@ -1556,12 +1567,29 @@ Future<RestoreResult> restoreBackup({
       if (choice.routes && staged.globalRouteRules != null) {
         // null = the container carried no route table at all: leave the live
         // document alone. An empty table genuinely means "no rules".
-        final rules = _tableToMaps(staged.globalRouteRules);
+        final globalRules = _tableToMaps(staged.globalRouteRules);
         final override = restoreRouteDocumentsOverride;
         if (override != null) {
-          await override(env.databasePath, rules);
+          // Test seam: fail the route write after settings/markers were
+          // applied so the four-document rollback is reachable.
+          await override(env.databasePath, globalRules);
+        } else if (env.restoreGlobalRules != null) {
+          // The kernel path: Go's writer normalises the rows, serialises
+          // against concurrent saves under routeStoreMu and bumps the
+          // revision, so an editor snapshot older than this restore is
+          // refused by the patch path instead of overwriting the restored
+          // rows. The action answers the post-write envelope; a null reply
+          // means Go had nothing to write (defensive — the caller above
+          // already filtered the no-container case).
+          await env.restoreGlobalRules!(globalRules);
         } else {
-          await _restoreRouteDocumentsOffUi(env.databasePath, rules);
+          // No kernel bus (desktop/CI harness, test fixture): the direct
+          // file write — the pre-kernel path. It keeps the same atomic
+          // temp+rename and revision bump; what it cannot do is serialise
+          // against a running kernel's saves, which is why the kernel path
+          // is preferred wherever a bus exists. This fallback is deliberate
+          // and stays: the harness has no libthrone to invoke.
+          await _restoreRouteDocumentsOffUi(env.databasePath, globalRules);
         }
       }
 

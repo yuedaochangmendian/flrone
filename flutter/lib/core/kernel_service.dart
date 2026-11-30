@@ -13,7 +13,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import '../data/profile_document_service.dart' show ProfileSelectionDocument;
+import '../data/profile_document_service.dart'
+    show ProfileSelectionDocument, StaleSelectionWriteException;
 import 'action.dart';
 import 'kernel_control.dart';
 import 'kernel_memory.dart';
@@ -768,6 +769,14 @@ class KernelService implements KernelControl, ActionInvoker {
     if (selected <= 0) {
       throw StateError('config.prepare answered no selected profile');
     }
+    // The prepared answer predates this call by the whole prepare round trip.
+    // A UI selection that lands on disk after that moment is newer intent and
+    // must win, so the projection is stamped at `projectedAt` (the injected
+    // clock, tests included) and refused when the on-disk document already
+    // carries a stamp at or after that moment. The ids check below still
+    // covers the unchanged case (no write, A15 fingerprint preserved); the
+    // stamp guard covers the stale-overwrite case the ids cannot see.
+    final projectedAt = _now.millisecondsSinceEpoch;
     var document = _selectionDocument;
     if (document == null || document.documentsDir != documentsDir) {
       document = ProfileSelectionDocument(documentsDir);
@@ -779,7 +788,33 @@ class KernelService implements KernelControl, ActionInvoker {
         current.currentGroupId == group) {
       return;
     }
-    await document.write(selectedProfileId: selected, currentGroupId: group);
+    if (current != null && current.updatedAt >= projectedAt) {
+      // A UI selection landed while config.prepare was running: it is newer
+      // intent than this whole build. Skip the projection — the build that
+      // consumes the document reads what the user chose, and a later build
+      // projects the then-current settings.
+      note(
+        'selection projection: the document holds a newer UI selection; '
+        'leaving it in place',
+      );
+      return;
+    }
+    try {
+      await document.writeObserved(
+        observed: current,
+        selectedProfileId: selected,
+        currentGroupId: group,
+        now: DateTime.fromMillisecondsSinceEpoch(projectedAt),
+      );
+    } on StaleSelectionWriteException {
+      // The UI publisher wrote between the read and the write: its selection
+      // is the newer intent and stays. The build proceeds on the document it
+      // finds; a later start projects the settings again.
+      note(
+        'selection projection: the UI selection landed mid-projection; '
+        'keeping it',
+      );
+    }
   }
 
   /// The stamp of everything the config build reads, from the host: the profile/settings/route

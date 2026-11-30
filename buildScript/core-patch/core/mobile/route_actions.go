@@ -55,6 +55,7 @@ const (
 	saveGlobalRulesMethod      Method = "saveGlobalRules"
 	deleteGlobalRuleMethod     Method = "deleteGlobalRule"
 	saveGlobalRulesPatchMethod Method = "saveGlobalRulesPatch"
+	restoreGlobalRulesMethod   Method = "restoreGlobalRules"
 )
 
 func init() {
@@ -62,6 +63,7 @@ func init() {
 	register(saveGlobalRulesMethod, handleSaveGlobalRules)
 	register(deleteGlobalRuleMethod, handleDeleteGlobalRule)
 	register(saveGlobalRulesPatchMethod, handleSaveGlobalRulesPatch)
+	register(restoreGlobalRulesMethod, handleRestoreGlobalRules)
 }
 
 // --- the single rule table ----------------------------------------------------
@@ -329,6 +331,74 @@ func handleDeleteGlobalRule(data json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return nil, nil
+}
+
+// handleRestoreGlobalRules is the backup restore's whole-set replace: the one
+// privileged write a caller outside the editor performs, moved here from the
+// direct file writes the Dart restore used to make.
+//
+// Restoring through the kernel's own writer keeps every invariant the editor
+// path enforces — `routeStoreMu` serialises against concurrent saves, rows
+// pass through `ruleRowFromWire` (so a short list name a backup carried is
+// mapped onto its stored column instead of building as a match-all), ids are
+// re-allocated when the payload omits or duplicates them, and the revision
+// bumps past the current value so any editor snapshot taken before the
+// restore is refused by the patch path instead of overwriting the restored
+// rows with its stale view.
+//
+// The Dart restore keeps a raw-bytes snapshot/rollback around this call, so
+// the wire contract is minimal: `null` rows means "the container carried no
+// route table" and is a no-op (the live document survives), an empty array
+// genuinely means "no rules" and replaces the document. The reply is the same
+// envelope `getGlobalRules` answers, so the restore can log what landed.
+func handleRestoreGlobalRules(data json.RawMessage) (any, error) {
+	var payload struct {
+		Rules *[]map[string]any `json:"rules"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return nil, err
+	}
+	if payload.Rules == nil {
+		// A container predating the global table: the restore decided this
+		// before calling; the live document survives untouched.
+		return nil, nil
+	}
+	routeStoreMu.Lock()
+	defer routeStoreMu.Unlock()
+
+	rows := make([]row, 0, len(*payload.Rules))
+	maxID := int64(0)
+	for _, incoming := range *payload.Rules {
+		if candidate := int64Of(incoming["id"]); candidate > maxID {
+			maxID = candidate
+		}
+	}
+	used := map[int64]bool{}
+	for index, incoming := range *payload.Rules {
+		id := int64Of(incoming["id"])
+		if id <= 0 || used[id] {
+			// A row without an id (or a duplicate): allocate the next free one,
+			// the same allocation path the whole-table save uses.
+			for used[maxID+1] {
+				maxID++
+			}
+			maxID++
+			id = maxID
+		}
+		used[id] = true
+		stored := ruleRowFromWire(index, incoming, nil)
+		stored["id"] = id
+		stored["rule_order"] = index
+		rows = append(rows, stored)
+	}
+	_, revision, err := readGlobalRulesLocked()
+	if err != nil {
+		return nil, err
+	}
+	if err := writeDocument(globalRulesDoc, rows, revision+1); err != nil {
+		return nil, err
+	}
+	return globalRulesPayloadLocked()
 }
 
 // handleSaveGlobalRulesPatch applies an incremental edit to the one rule table.
