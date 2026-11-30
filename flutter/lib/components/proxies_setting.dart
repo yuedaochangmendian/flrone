@@ -1,19 +1,200 @@
 // FlClash's ProxiesSetting sheet: every display choice in one place.
 //
-// The exclusive choices are Prism sliders with one stop per option, and the
-// behaviour switches are Prism list rows. This keeps the sheet on the same
-// surface/shape/typography language as the rest of the Prism UI instead of the
-// FlClash segmented buttons it was ported from.
+// The exclusive choices are dock-style sliders: one continuous pill rides the
+// track under the finger, the labels warm toward the on-primary colour as the
+// pill arrives, and both a tap and a drag select an option. The behaviour
+// switches are Prism list toggles.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
 
-/// One exclusive choice: a label, the current value, and a discrete Prism
-/// slider. The write happens on release so a drag does not spam preferences.
-class _SliderRow extends StatefulWidget {
-  const _SliderRow({
+/// One exclusive choice drawn like the navigation dock's lens: a track, a
+/// sliding pill, and labels whose colour and scale follow the pill.
+class _DockSlider extends StatefulWidget {
+  const _DockSlider({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<String> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_DockSlider> createState() => _DockSliderState();
+}
+
+class _DockSliderState extends State<_DockSlider>
+    with SingleTickerProviderStateMixin {
+  static const _inset = 4.0;
+  static const _height = 44.0;
+  static const _slide = Duration(milliseconds: 220);
+
+  late final _controller = AnimationController(vsync: this, duration: _slide)
+    ..addListener(() => setState(() {}))
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _value = _target ?? _value;
+        _target = null;
+      }
+    });
+
+  late double _value;
+  double? _target;
+  double _from = 0;
+  bool _dragging = false;
+
+  int get _index {
+    final index = widget.options.indexOf(widget.value);
+    return index < 0 ? 0 : index;
+  }
+
+  double get _shown => _target == null
+      ? _value
+      : _from +
+            (_target! - _from) *
+                Curves.easeOutCubic.transform(_controller.value);
+
+  @override
+  void initState() {
+    super.initState();
+    _value = _index.toDouble();
+  }
+
+  @override
+  void didUpdateWidget(_DockSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dragging && widget.value != oldWidget.value) {
+      _animateTo(_index.toDouble());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _animateTo(double target) {
+    _from = _shown;
+    _target = target;
+    _controller.forward(from: 0);
+  }
+
+  void _select(double position, {required int count}) {
+    final index = position.round().clamp(0, count - 1);
+    _animateTo(index.toDouble());
+    if (index != _index) widget.onChanged(widget.options[index]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final count = widget.options.length;
+    return SizedBox(
+      height: _height,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final inner = constraints.maxWidth - _inset * 2;
+          final segment = inner / count;
+          final shown = _shown.clamp(0.0, (count - 1).toDouble());
+          void dragTo(Offset local) {
+            final x = (local.dx - _inset).clamp(0.0, inner);
+            setState(() => _value = x / segment);
+          }
+
+          void beginDrag() {
+            _value = _shown;
+            _controller.stop();
+            _target = null;
+            _dragging = true;
+          }
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (details) {
+              beginDrag();
+              dragTo(details.localPosition);
+              _dragging = false;
+              _select(_value, count: count);
+            },
+            onHorizontalDragStart: (_) => beginDrag(),
+            onHorizontalDragUpdate: (details) => dragTo(details.localPosition),
+            onHorizontalDragEnd: (_) {
+              _dragging = false;
+              _select(_value, count: count);
+            },
+            onHorizontalDragCancel: () {
+              _dragging = false;
+              _animateTo(_index.toDouble());
+            },
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: context.raisedSurfaceLevel.colorOf(scheme),
+                shape: AppShape.full,
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: _inset + segment * shown,
+                    top: _inset,
+                    width: segment,
+                    height: _height - _inset * 2,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: scheme.primary,
+                        shape: AppShape.full,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var index = 0; index < count; index++)
+                        Expanded(
+                          child: Center(
+                            child: Builder(
+                              builder: (context) {
+                                final weight = (1 - (shown - index).abs())
+                                    .clamp(0.0, 1.0);
+                                return Transform.scale(
+                                  scale: 1 + 0.06 * weight,
+                                  child: Text(
+                                    context.tr(widget.options[index]),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyle.subheadline
+                                        .of(context)
+                                        .copyWith(
+                                          color: Color.lerp(
+                                            scheme.onSurfaceVariant,
+                                            scheme.onPrimary,
+                                            weight,
+                                          ),
+                                        ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// One exclusive choice: a label, the current value, and the dock-style slider.
+class _DockSliderRow extends StatelessWidget {
+  const _DockSliderRow({
     required this.title,
     required this.value,
     required this.options,
@@ -26,21 +207,7 @@ class _SliderRow extends StatefulWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  State<_SliderRow> createState() => _SliderRowState();
-}
-
-class _SliderRowState extends State<_SliderRow> {
-  double? _draft;
-
-  int get _index {
-    final index = widget.options.indexOf(widget.value);
-    return index < 0 ? 0 : index;
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final selected = _draft?.round() ?? _index;
-    final max = (widget.options.length - 1).toDouble();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Column(
@@ -48,45 +215,12 @@ class _SliderRowState extends State<_SliderRow> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(widget.title, style: context.listCaptionStyle),
-              ),
-              Text(
-                context.tr(widget.options[selected]),
-                style: context.listCaptionStyle,
-              ),
+              Expanded(child: Text(title, style: context.listCaptionStyle)),
+              Text(context.tr(value), style: context.listCaptionStyle),
             ],
           ),
-          Slider(
-            value: selected.toDouble(),
-            min: 0,
-            max: max <= 0 ? 1 : max,
-            divisions: max <= 0 ? 1 : max.toInt(),
-            label: context.tr(widget.options[selected]),
-            onChanged: (value) => setState(() => _draft = value),
-            onChangeEnd: (value) {
-              final option = widget
-                  .options[value.round().clamp(0, widget.options.length - 1)];
-              setState(() => _draft = null);
-              if (option != widget.value) widget.onChanged(option);
-            },
-          ),
-          Row(
-            children: [
-              for (final option in widget.options)
-                Expanded(
-                  child: Text(
-                    context.tr(option),
-                    textAlign: option == widget.options.first
-                        ? TextAlign.left
-                        : option == widget.options.last
-                        ? TextAlign.right
-                        : TextAlign.center,
-                    style: context.listCaptionStyle,
-                  ),
-                ),
-            ],
-          ),
+          const SizedBox(height: 8),
+          _DockSlider(options: options, value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -117,32 +251,32 @@ class ProxiesSettingSheet extends ConsumerWidget {
         generateSection(
           title: context.tr('Appearance'),
           items: [
-            _SliderRow(
+            _DockSliderRow(
               title: context.tr('Style'),
               value: read('proxyLayout', 'Tabs'),
               options: const ['Tabs', 'List'],
               onChanged: (value) => write('proxyLayout', value),
             ),
-            _SliderRow(
+            _DockSliderRow(
               title: context.tr('Sort'),
               value: read('proxySort', 'Default'),
               options: const ['Default', 'Latency', 'Name'],
               onChanged: (value) => write('proxySort', value),
             ),
-            _SliderRow(
+            _DockSliderRow(
               title: context.tr('Layout'),
               value: read('proxyDensity', 'Standard'),
               options: const ['Tight', 'Standard', 'Loose'],
               onChanged: (value) => write('proxyDensity', value),
             ),
-            _SliderRow(
+            _DockSliderRow(
               title: context.tr('Size'),
               value: read('proxyCardSize', 'Standard'),
               options: const ['Compact', 'Standard', 'Loose'],
               onChanged: (value) => write('proxyCardSize', value),
             ),
             if (list)
-              _SliderRow(
+              _DockSliderRow(
                 title: context.tr('Icon style'),
                 value: read('proxyIconStyle', 'Filled'),
                 options: const ['Filled', 'Plain', 'Hidden'],

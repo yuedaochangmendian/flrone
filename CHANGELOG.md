@@ -52,9 +52,10 @@ diagnostics that used to need adb into a one-tap export.
   `filesDir/site_icons`. Google's favicon endpoint is no longer used; misses are
   remembered for a week, and a site's icon is never fetched from a private,
   loopback or reserved address.
-* **Proxy display settings.** The sheet's exclusive choices are Prism sliders
-  with one stop per option, and the behaviour rows are Prism list toggles,
-  replacing the ported FlClash segmented buttons.
+* **Proxy display settings.** The sheet's exclusive choices are dock-style
+  sliders: one continuous pill rides the track, the labels warm as it arrives,
+  and a tap or a drag selects an option. The behaviour rows are Prism list
+  toggles.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
