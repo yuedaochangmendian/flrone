@@ -390,8 +390,14 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
     PopupMenuItem(
       glyph: AppGlyphs.edit,
       label: context.tr('Edit'),
-      onPressed: () =>
-          openForm(context, ConfigurationDetailsPage(profile: profile)),
+      onPressed: () => openForm(
+        context,
+        ConfigurationDetailsPage(
+          profile: profile,
+          openProfilesPicker: (pickerContext) =>
+              openForm(pickerContext, const ConfigurationsPage(picker: true)),
+        ),
+      ),
     ),
     if (profile['remote'] == true)
       PopupMenuItem(

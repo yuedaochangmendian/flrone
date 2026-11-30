@@ -17,8 +17,19 @@ import '../providers/box_providers.dart';
 /// editable here: changes save on a short debounce (text) or immediately
 /// (switch), so there is no separate edit step or edit button.
 class ConfigurationDetailsPage extends ConsumerStatefulWidget {
-  const ConfigurationDetailsPage({super.key, this.profile});
+  const ConfigurationDetailsPage({
+    super.key,
+    this.profile,
+    this.openProfilesPicker,
+  });
+
   final Json? profile;
+
+  /// Forwarded to [ProfileConfigurationPage]; see its doc comment. The
+  /// configurations page supplies it so the profile-less branch can still open
+  /// the picker without this file importing that page.
+  final void Function(BuildContext context)? openProfilesPicker;
+
   @override
   ConsumerState<ConfigurationDetailsPage> createState() =>
       _ConfigurationDetailsPageState();
@@ -312,7 +323,10 @@ class _ConfigurationDetailsPageState
             ListItem.open(
               leading: const GlyphIcon(AppGlyphs.customize),
               title: Text(context.tr('Advanced configuration')),
-              widget: ProfileConfigurationPage(profile: p),
+              widget: ProfileConfigurationPage(
+                profile: p,
+                openProfilesPicker: widget.openProfilesPicker,
+              ),
             ),
             ListItem.open(
               leading: const GlyphIcon(AppGlyphs.code),

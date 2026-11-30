@@ -1,5 +1,4 @@
 import '../widgets.dart';
-import 'configurations.dart';
 import 'configuration_editor.dart';
 import 'profile_config_store.dart';
 import 'routing_page.dart';
@@ -13,8 +12,21 @@ import '../providers/box_providers.dart';
 /// settings are app settings — the same split Throne keeps — so the page shows the nodes and
 /// points at the app pages that own everything else.
 class ProfileConfigurationPage extends ConsumerStatefulWidget {
-  const ProfileConfigurationPage({super.key, this.profile});
+  const ProfileConfigurationPage({
+    super.key,
+    this.profile,
+    this.openProfilesPicker,
+  });
+
   final Json? profile;
+
+  /// Opens the profile picker when there is no profile to show. Injected by
+  /// the callers that can reach the profiles page (the details page and the
+  /// dashboard panel) so this page does not import `configurations.dart` — that
+  /// import was one side of an import cycle. Null hides the picker action, so a
+  /// caller that only ever passes a profile keeps the old screen.
+  final void Function(BuildContext context)? openProfilesPicker;
+
   @override
   ConsumerState<ProfileConfigurationPage> createState() =>
       _ProfileConfigurationPageState();
@@ -56,14 +68,13 @@ class _ProfileConfigurationPageState
                 : 'No profile',
           ),
           illustration: NullStatusIllustration.profile,
-          action: remote
+          action: remote || widget.openProfilesPicker == null
               ? null
               : TonalButton(
                   size: TonalButtonSize.bar,
                   glyph: AppGlyphs.profiles,
                   label: context.tr('Profiles'),
-                  onPressed: () =>
-                      openForm(context, const ConfigurationsPage(picker: true)),
+                  onPressed: () => widget.openProfilesPicker!(context),
                 ),
         ),
       );

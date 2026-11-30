@@ -13,9 +13,9 @@
 import 'dart:async';
 
 import '../widgets.dart';
+import 'route_engine_settings.dart';
 import 'route_rule_editor_page.dart';
 import 'route_texts.dart';
-import 'routing_page.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -35,7 +35,7 @@ int? ruleId(Json rule) {
 }
 
 /// The single global rule list. `settings.dart` and `configuration.dart` open
-/// [RoutingPage], which is this page; the name here says what it edits.
+/// RoutingPage, which is this page; the name there says what it edits.
 class GlobalRulesPage extends ConsumerStatefulWidget {
   const GlobalRulesPage({super.key});
 
