@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flrone/data/auto_selector_document.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flrone/pages/protocol_form.dart';
 import 'package:flrone/pages/auto_selector.dart';

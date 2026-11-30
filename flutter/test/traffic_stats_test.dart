@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/pages/tools.dart';
 import 'package:flrone/pages/traffic_stats.dart';
 import 'package:flrone/services/traffic_stats.dart';

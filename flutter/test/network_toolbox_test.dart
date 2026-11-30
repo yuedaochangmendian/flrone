@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flrone/pages/connectivity/connectivity_page.dart';
 import 'package:flrone/components/tool_icon.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/pages/network_toolbox.dart';
 import 'package:flrone/pages/traffic_stats.dart';
 import 'package:flrone/services/traffic_stats.dart';

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flrone/components/record.dart';
 import 'package:flrone/core/action.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/pages/connections.dart';
 import 'package:flutter/services.dart';

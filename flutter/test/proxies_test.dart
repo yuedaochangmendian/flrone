@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/pages/proxies.dart';
 import 'package:flrone/pages/speed_test.dart';
 import 'package:flrone/pages/test_panel_page.dart';

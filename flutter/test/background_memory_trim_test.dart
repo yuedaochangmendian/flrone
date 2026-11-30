@@ -10,7 +10,7 @@ import 'package:flrone/box.dart';
 import 'package:flrone/core/action.dart';
 import 'package:flrone/core/kernel_control.dart';
 import 'package:flrone/core/kernel_memory.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';

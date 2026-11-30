@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/pages/connections.dart';
 import 'package:flrone/pages/logs.dart';

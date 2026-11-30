@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flrone/main.dart';
+import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/pages/appearance.dart';
 import 'package:flrone/theme_settings.dart';
