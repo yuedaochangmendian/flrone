@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import '../widgets.dart';
-import '../components/profile_panel.dart';
+import '../components/profile_stats.dart';
 import '../components/configuration_card.dart';
 import 'configuration_editor.dart';
 import 'profile_configuration.dart';
