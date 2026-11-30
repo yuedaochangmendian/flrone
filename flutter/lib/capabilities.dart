@@ -1,5 +1,3 @@
-import 'box.dart';
-
 /// What the host can actually answer.
 ///
 /// The host advertises a manifest on `ready` and the navigation prunes itself from it, so a screen
@@ -12,11 +10,18 @@ import 'box.dart';
 class BoxCapabilities {
   const BoxCapabilities(this.values);
 
-  final Json values;
+  final Map<String, dynamic> values;
 
   static const empty = BoxCapabilities(<String, dynamic>{});
 
-  factory BoxCapabilities.parse(Object? value) => BoxCapabilities(json(value));
+  factory BoxCapabilities.parse(Object? value) {
+    if (value is Map) {
+      return BoxCapabilities(<String, dynamic>{
+        for (final entry in value.entries) '${entry.key}': entry.value,
+      });
+    }
+    return empty;
+  }
 
   bool get known => values.isNotEmpty;
 
