@@ -35,6 +35,7 @@ import 'data/configuration_store_source.dart'
     show AppliedProfilesDocument, ConfigurationStoreSource;
 import 'data/configuration_document_status.dart'
     show ConfigurationDocumentStatus;
+import 'data/connections_feed.dart' show ConnectionsFeed;
 import 'data/profile_document_service.dart'
     show
         ProfileDocumentService,
@@ -141,6 +142,23 @@ class BoxController extends ChangeNotifier implements KernelHost {
     documentRelay ??= configurationStoreSource == null
         ? null
         : _loopbackDocumentRelay(configurationStoreSource);
+    connectionsFeed = ConnectionsFeed(
+      attached: () =>
+          _connectionActionOverride != null || kernel.attached != null,
+      invoke: (method, data) {
+        final override = _connectionActionOverride;
+        if (override != null) return override(method, data);
+        final attached = kernel.attached;
+        if (attached == null) {
+          throw const KernelProxyException(
+            'The core is still starting. Try again in a moment.',
+            unanswered: true,
+          );
+        }
+        return attached.invoke<Object?>(method, data: data);
+      },
+      onChanged: () => _dispatch(const [BoxAspect.connections], true),
+    );
   }
 
   /// Builds an in-process stand-in for the owner from an injected test store.
@@ -499,30 +517,15 @@ class BoxController extends ChangeNotifier implements KernelHost {
   // controller writes them; the getters keep the read surface pages already use.
   final _logs = FixedList<Json>(capacity: maxLogLength);
   final _logcat = FixedList<Json>(capacity: maxLogLength);
-  // The core pushes the connections page whole (it bounds its closed ring at
-  // 200), so there is nothing to append to; the FixedList still earns its keep
-  // as the one read contract here, and its cap is only a ceiling against a
-  // pathological live count — retaining the newest rows.
-  final _connections = FixedList<Json>(capacity: maxConnectionRows);
 
-  /// The last demand sent for each core feed (`rows` / `attribution`). Kept
-  /// across an engine reconnect so [attachKernel] can re-arm a watch the new
-  /// service engine never saw.
-  final Map<String, Json> _connectionFeedWatches = {};
+  /// The connections page's real state: bounded rows plus the core-side watch
+  /// demand and its serial send chain. Its [ConnectionsFeed.onChanged] hook is
+  /// this controller's `_dispatch`, so the feed never needs to know BoxAspect.
+  late final ConnectionsFeed connectionsFeed;
 
-  /// The last demand acknowledged per feed; unchanged feeds are not re-sent
-  /// (a repeated rows watch would reset the core's rate window).
-  final Map<String, Json> _connectionFeedSent = {};
-
-  /// Set before a queued send that must bypass the acknowledged-demand cache
-  /// (a new service engine has none of the old watches).
-  bool _connectionFeedForce = false;
-
-  /// Serializes feed-demand action sends; see [_sendConnectionFeedWatches].
-  Future<void> _connectionFeedChain = Future<void>.value();
   List<Json> get logs => _logs.list;
   List<Json> get logcat => _logcat.list;
-  List<Json> get connections => _connections.list;
+  List<Json> get connections => connectionsFeed.rows;
   Json testSession = {};
 
   /// Last rule-set update reported by the kernel worker. Wire shape
@@ -817,7 +820,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// The connections feed's ceiling. The page is a live session's rows plus the
   /// host's closed ring (200), so this never trims in practice; it only stops a
   /// pathological connection count from growing the list without bound.
-  static const maxConnectionRows = 1000;
+  static const maxConnectionRows = ConnectionsFeed.defaultCapacity;
 
   /// The high-frequency list events whose notifications are worth merging: a burst of
   /// these arriving inside one [batchWindow] rebuilds the UI once instead of once each.
@@ -1377,80 +1380,20 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // A service-engine restart loses the Go-side watch state. Re-arm whatever
     // the page and the traffic ledger last asked for; this is idempotent, and
     // the feed replies with its current demand instead of a snapshot.
-    _connectionFeedSent.clear();
-    _connectionFeedForce = true;
-    unawaited(_sendConnectionFeedWatches());
+    unawaited(connectionsFeed.rearm());
   }
 
-  /// Records the demand for one core feed (`rows` or `attribution`) and sends
-  /// it when a kernel is attached. A demand made before the engine is up is
-  /// replayed by [attachKernel], so page-open and settings changes never wait
-  /// for a handshake.
   Future<bool> watchConnectionFeed(
     String feed,
     bool enabled, {
     int intervalMs = 0,
     bool details = false,
-  }) {
-    _connectionFeedWatches[feed] = {
-      'feed': feed,
-      'enabled': enabled,
-      if (enabled && intervalMs > 0) 'intervalMs': intervalMs,
-      if (enabled && details) 'details': true,
-    };
-    return _sendConnectionFeedWatches();
-  }
-
-  Future<bool> _sendConnectionFeedWatches() {
-    // Rapid activity-gate transitions (park -> full -> off while a request is
-    // in flight) must not let an older action land after a newer one. Serialize
-    // the sends; each queued send re-reads the latest demand map, so the last
-    // request the user's page made is the one the core ends with.
-    final result = Completer<bool>();
-    _connectionFeedChain = _connectionFeedChain
-        .then((_) async {
-          result.complete(await _sendConnectionFeedWatchesNow());
-        })
-        .catchError((Object error) {
-          if (!result.isCompleted) result.complete(false);
-        });
-    return result.future;
-  }
-
-  Future<bool> _sendConnectionFeedWatchesNow() async {
-    final force = _connectionFeedForce;
-    _connectionFeedForce = false;
-    final override = _connectionActionOverride;
-    final attached = override == null ? kernel.attached : null;
-    if (override == null && attached == null) return false;
-    var sent = true;
-    for (final request in _connectionFeedWatches.values) {
-      final feed = '${request['feed']}';
-      if (!force &&
-          const DeepCollectionEquality().equals(
-            _connectionFeedSent[feed],
-            request,
-          )) {
-        continue;
-      }
-      try {
-        if (override != null) {
-          await override(ActionMethod.connectionsWatch, request);
-        } else {
-          await attached!.invoke<Object?>(
-            ActionMethod.connectionsWatch,
-            data: request,
-          );
-        }
-        _connectionFeedSent[feed] = request;
-      } catch (_) {
-        // The next hello (or the page's next open) re-arms it. A watch is a
-        // demand signal, not a user action, so a transient failure is silent.
-        sent = false;
-      }
-    }
-    return sent;
-  }
+  }) => connectionsFeed.watch(
+    feed,
+    enabled,
+    intervalMs: intervalMs,
+    details: details,
+  );
 
   /// Runs one connection control against the running core. The page's close
   /// button and "close all" used to go through the Clash API; the tracker is
@@ -1488,9 +1431,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Drops the rendered rows after the page's feed is turned off, so a later
   /// open cannot flash the previous session's list before the first snapshot.
   void clearConnections() {
-    if (_connections.list.isEmpty) return;
-    _connections.replaceAll(const <Json>[]);
-    _dispatch(const [BoxAspect.connections], true);
+    // The feed's onChanged hook is this controller's dispatch, so a non-empty
+    // clear notifies exactly once; a second dispatch here would rebuild twice.
+    connectionsFeed.clear();
   }
 
   /// How long an on-demand attach waits for the service engine's port.
@@ -1978,7 +1921,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         if (running && !remote) unawaited(_reconnectKernel());
         // A service-engine restart re-created the Go feed; re-arm the demand on
         // the transition into a running core, not only on the next page open.
-        if (!wasRunning && running) unawaited(_sendConnectionFeedWatches());
+        if (!wasRunning && running) unawaited(connectionsFeed.send());
         // Bettbox clears its traffic window and totals when the session ends, so the next start
         // draws a curve of its own instead of continuing the one the previous session left.
         if (wasRunning && !running) {
@@ -2294,8 +2237,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// One page of connections, whole. Split out of the event switch so the encoded bulk path
   /// and the map path share exactly one implementation.
   void _applyConnections(Object? value) {
-    _connections.replaceAll(rows(value));
-    _dispatch(const [BoxAspect.connections], true);
+    connectionsFeed.replace(rows(value));
   }
 
   /// The group rows, whole. Both shapes land here: the counts-only map every other screen
