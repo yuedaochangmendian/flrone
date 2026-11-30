@@ -144,6 +144,16 @@ object DartProfileWriter {
         drainPending("profiles_doc engine detached ($current)")
     }
 
+    /**
+     * The bounded owner-election window a structural write waits through before
+     * it is declared unwritable: a boot/prewarm write racing the service
+     * engine's attach resolves here instead of failing. Short by design — a
+     * genuinely absent engine is reported, not parked. Mutable so a JVM test
+     * need not sleep.
+     */
+    @Volatile
+    internal var ownerElectionTimeoutMs: Long = 2_000L
+
     /** True while a Dart engine is attached to receive writes. */
     fun attached(): Boolean = channel != null || testTransport != null
 
@@ -192,8 +202,27 @@ object DartProfileWriter {
     @Volatile
     internal var testTransport: (suspend (String, Any?) -> Any?)? = null
 
-    /** Whether a write can land anywhere: the live channel or a test transport. */
-    private fun writable(): Boolean = channel != null || testTransport != null
+    /**
+     * Whether a write has somewhere to land right now (the live channel or the
+     * test transport). Used as a fast pre-check by the typed writes so a
+     * no-owner failure reports the typed error before any document read.
+     */
+    private fun writableNow(): Boolean = channel != null || testTransport != null
+
+    /**
+     * The pre-check for a typed write: when nothing is writable, run the same
+     * bounded election wait [callOwner] would and then report the typed error.
+     * True means proceed (something writable exists — the election window only
+     * matters for the channel path, which [callOwner] guards again anyway).
+     */
+    private suspend fun writableAfterElection(): Boolean {
+        if (writableNow()) return true
+        ensureOwner(ownerElectionTimeoutMs)
+        return writableNow()
+    }
+
+    private fun noOwner(method: String) =
+        ProfilesDocumentOwnerUnavailable("profiles document owner is unavailable: $method")
 
     // ---------------------------------------------------------------------------- row mapping
 
@@ -254,6 +283,15 @@ object DartProfileWriter {
      * instead of answering null, so the caller cannot mistake success for a
      * no-op. Kotlin's legacy row writes stay inert when no engine is attached
      * (bridge mode), preserving their in-memory-entity behaviour.
+     *
+     * Fail closed with the bounded owner-election window intact: before an
+     * owner is declared unavailable, [ensureOwner] polls for
+     * [ownerElectionTimeoutMs] — a prewarm/boot write racing the service
+     * engine's attach resolves there instead of failing. Only a genuinely
+     * absent owner surfaces [ProfilesDocumentOwnerUnavailable] when
+     * [structural] (all document mutations and the relay are structural).
+     *
+     * @param ownerElectionTimeoutMs the bounded wait before "unavailable".
      */
     suspend fun callOwner(method: String, args: Map<String, Any?>, structural: Boolean = false): Any? {
         val transport = testTransport
@@ -261,10 +299,22 @@ object DartProfileWriter {
             @Suppress("UNCHECKED_CAST")
             return transport(method, args)
         }
-        val ch = ensureOwner()
+        var ch = ensureOwner()
+        if (ch == null) {
+            // The owner-election window: a boot write can race the service
+            // engine's attach; poll briefly so a short startup race resolves.
+            ensureOwner(ownerElectionTimeoutMs)
+            testTransport?.let { late ->
+                @Suppress("UNCHECKED_CAST")
+                return late(method, args)
+            }
+            ch = ensureOwner()
+        }
         if (ch == null) {
             if (structural) {
-                throw IllegalStateException("profiles document owner is unavailable: $method")
+                throw ProfilesDocumentOwnerUnavailable(
+                    "profiles document owner is unavailable: $method",
+                )
             }
             return null
         }
@@ -309,8 +359,13 @@ object DartProfileWriter {
      * The one and only Kotlin row-write request. A single document edit may
      * combine a replace, deletes, row upserts, per-column patches and a reorder;
      * Dart runs them in order against its one in-memory copy and persists
-     * atomically. Returns the ack Dart wrote back, or null when no engine is
-     * attached (legacy bridge-mode behaviour).
+     * atomically. Returns the ack Dart wrote back.
+     *
+     * Fail closed: with no writable owner — after the bounded owner-election
+     * wait in [callOwner] — the mutation throws
+     * [ProfilesDocumentOwnerUnavailable] instead of answering null, so a typed
+     * write can never silently vanish (the caller's entity would stay in
+     * memory only while the document looks unchanged).
      */
     suspend fun applyDocument(
         profiles: List<Map<String, Any?>> = emptyList(),
@@ -327,8 +382,7 @@ object DartProfileWriter {
         reorderProfileIds: Collection<Long>? = null,
         reorderGroups: Boolean = false,
         trafficDeltas: Map<Long, Pair<Long, Long>> = emptyMap(),
-    ): WriteResult? {
-        if (!writable()) return null
+    ): WriteResult {
         // Plain Map/List, not JSONObject: MethodChannel uses StandardMethodCodec,
         // which only accepts the codec's own primitives/maps/lists. Nulls are
         // legal map values here and mean "clear this Room column" on the Dart
@@ -359,7 +413,14 @@ object DartProfileWriter {
             if (nextProfileId != null) put("nextProfileId", nextProfileId)
             if (nextGroupId != null) put("nextGroupId", nextGroupId)
         }
-        val raw = callOwner(APPLY, args) as? Map<*, *> ?: return null
+        // Every row mutation is data-bearing: a lost write must throw, never
+        // answer null (the structural contract of [callOwner]). Dart's
+        // applyDocument always acks the id map, so a non-Map reply is a broken
+        // owner, not a success.
+        val raw = callOwner(APPLY, args, structural = true) as? Map<*, *>
+            ?: throw ProfilesDocumentOwnerUnavailable(
+                "profiles document write returned no ack: $APPLY",
+            )
         return WriteResult(
             nextProfileId = (raw["nextProfileId"] as? Number)?.toLong() ?: 0L,
             nextGroupId = (raw["nextGroupId"] as? Number)?.toLong() ?: 0L,
@@ -373,10 +434,16 @@ object DartProfileWriter {
     /** Inserts [profiles] as new rows in [gid], assigning dense user_order
      * positions after the current members. Because Dart owns the id counter the
      * rows are sent with a temporary negative id and the real id is written back
-     * into the entities from the ack. No-op (entities untouched) when no engine
-     * is attached. */
+     * into the entities from the ack. Throws [ProfilesDocumentOwnerUnavailable]
+     * when no owner can be elected (the ids are restored first, so the caller's
+     * entities stay untouched). */
     suspend fun addProfiles(profiles: List<ProxyEntity>, gid: Long): List<ProxyEntity> {
-        if (profiles.isEmpty() || !writable()) return profiles
+        if (profiles.isEmpty()) return profiles
+        // Fail closed before the store read: with no owner the member lookup
+        // would surface the reader's ProfilesDocumentUnavailable and mask the
+        // real cause (no writer). The bounded election window below still
+        // applies to the write itself.
+        if (!writableAfterElection()) throw noOwner("addProfiles")
         val existing = DartProfileStore.memberIds(gid)
         // Captured BEFORE the ids are rewritten to temporary negatives — the
         // old order captured after the rewrite, so the failure path "restored"
@@ -400,8 +467,10 @@ object DartProfileWriter {
             throw failure
         }
         if (ack == null) {
+            // Unreachable while applyDocument fails closed; kept as a guard so a
+            // future ack-less path cannot hand out temporary negative ids.
             profiles.forEachIndexed { i, p -> p.id = originalIds[i] }
-            return profiles
+            throw ProfilesDocumentOwnerUnavailable("profiles document write returned no ack")
         }
         val ids = ack.profileIds
         for (p in profiles) {
@@ -410,9 +479,11 @@ object DartProfileWriter {
         return profiles
     }
 
-    /** Inserts groups with a temporary negative id (Dart assigns the real one). */
+    /** Inserts groups with a temporary negative id (Dart assigns the real one).
+     * Throws [ProfilesDocumentOwnerUnavailable] when no owner can be elected
+     * (the ids are restored first). */
     suspend fun addGroups(groups: List<ProxyGroup>): List<ProxyGroup> {
-        if (groups.isEmpty() || !writable()) return groups
+        if (groups.isEmpty()) return groups
         val originalIds = groups.map { it.id }
         var temp = -1L
         val rows = ArrayList<Map<String, Any?>>(groups.size)
@@ -431,7 +502,7 @@ object DartProfileWriter {
         }
         if (ack == null) {
             groups.forEachIndexed { i, g -> g.id = originalIds[i] }
-            return groups
+            throw ProfilesDocumentOwnerUnavailable("profiles document write returned no ack")
         }
         val ids = ack.groupIds
         for (g in groups) {
@@ -598,6 +669,13 @@ object DartProfileWriter {
             }
         }
 }
+
+/**
+ * Thrown when a document mutation has no writable owner — the caller must
+ * surface a clear error rather than treat the mutation as a successful no-op
+ * (a lost typed write is silent data loss: the entity stays in memory only).
+ */
+class ProfilesDocumentOwnerUnavailable(message: String) : IllegalStateException(message)
 
 /** A one-shot settlement flag for a channel reply. [claim] is true exactly once. */
 internal class ReplyGate {

@@ -675,7 +675,9 @@ class FlronePlatformBridge(
                     // wait is suspending, so this runs off the channel thread.
                     result.respond {
                         if (!ServiceEngineManager.ensureDocumentOwner()) {
-                            throw IllegalStateException("profiles document owner is unavailable")
+                            throw io.flrone.bridge.ProfilesDocumentOwnerUnavailable(
+                                "profiles document owner is unavailable",
+                            )
                         }
                         // The owner's answer (Map/Boolean/null) is the relay's
                         // reply; the wrapper must not replace it with Unit.

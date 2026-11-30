@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.database
 
 import io.flrone.bridge.DartProfileStore
 import io.flrone.bridge.DartProfileWriter
+import io.flrone.bridge.ProfilesDocumentOwnerUnavailable
 import io.flrone.bridge.ProfilesDocumentUnavailable
 import io.nekohasekai.sagernet.database.preference.SettingsStore
 import kotlinx.coroutines.runBlocking
@@ -201,6 +202,24 @@ class GroupRepoTest {
         assertEquals("Default", row["name"])
         assertEquals(1L, row["display_order"])
         assertEquals(true, row["single"])
+    }
+
+    @Test
+    fun `ensureDefault without a writable owner surfaces the typed error`() {
+        // Fail closed: the hidden-empty-group guard must come from the writer's
+        // typed error, not from handing out a temporary negative id. Shorten
+        // the election window so the test does not park for two seconds.
+        writeDocument(groups = "[]")
+        DartProfileWriter.testTransport = null
+        DartProfileWriter.ownerElectionTimeoutMs = 100L
+        try {
+            val error = assertThrows(
+                ProfilesDocumentOwnerUnavailable::class.java,
+            ) { GroupRepo.ensureDefault() }
+            assertTrue(error.message!!.contains("owner"))
+        } finally {
+            DartProfileWriter.ownerElectionTimeoutMs = 2_000L
+        }
     }
 
     @Test

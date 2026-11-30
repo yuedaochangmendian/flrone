@@ -317,6 +317,11 @@ object ProfileManager {
      * [runBlocking] here is deliberate: callers run on IO threads (TestRunner's
      * persist dispatcher / the speed test service) and are synchronous, so the
      * short channel round-trip is bridged; it never blocks the main thread.
+     *
+     * Fail closed: with no document owner (after the writer's bounded election
+     * window) the write throws [io.flrone.bridge.ProfilesDocumentOwnerUnavailable]
+     * instead of silently dropping the result; the test runners' persist loops
+     * log it and keep the session's remaining results.
      */
     fun saveTestResult(profile: ProxyEntity) {
         val patch = mapOf<String, Any?>(
@@ -328,7 +333,12 @@ object ProfileManager {
             "ip_out" to profile.ipOut,
             "test_error" to profile.testError,
         )
-        runBlocking(Dispatchers.IO) { DartProfileWriter.patchProfiles(mapOf(profile.id to patch)) }
+        try {
+            runBlocking(Dispatchers.IO) { DartProfileWriter.patchProfiles(mapOf(profile.id to patch)) }
+        } catch (e: io.flrone.bridge.ProfilesDocumentOwnerUnavailable) {
+            Logs.w("test result for profile ${profile.id} was not persisted: ${e.message}")
+            throw e
+        }
     }
 
     /** TestRunner::applyUrlResult; returns the updated profile, null when it no longer exists. */

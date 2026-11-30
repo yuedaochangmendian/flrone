@@ -127,12 +127,15 @@ object GroupRepo {
             displayOrder = 1L,
         ).apply { single = true }
         kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-            DartProfileWriter.addGroups(listOf(group))
+            // Fail closed: the writer throws ProfilesDocumentOwnerUnavailable
+            // when no owner can be elected (after its bounded election window),
+            // so this runBlocking either lands the write or surfaces the error.
+            io.flrone.bridge.DartProfileWriter.addGroups(listOf(group))
         }
-        // A write with no Dart engine attached is inert (DartProfileWriter keeps
-        // the temporary negative id). Returning it would hand out a "current
-        // group" that no document contains — exactly the hidden empty group this
-        // method must not create — so surface the missing writer instead.
+        // A write that did not land (the writer threw above) never reaches here;
+        // this check stays as a guard so an ack-less reply can never hand out a
+        // temporary negative id as a "current group" — exactly the hidden empty
+        // group this method must not create.
         check(group.id > 0L) {
             "the profiles.json document is not writable (Dart engine detached): cannot create the Default group"
         }
