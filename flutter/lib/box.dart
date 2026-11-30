@@ -26,11 +26,14 @@ import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
+import 'data/bulk_decoder.dart' show BulkDecoder;
 import 'data/box_catalog_state.dart' show BoxCatalogState;
 import 'data/auto_apply_controller.dart' show AutoApplyController;
 import 'data/lan_state.dart' show LanState;
 import 'data/selection_restore.dart' show SelectionRestore;
+import 'data/profile_stats_cache.dart' show ProfileStatsCache;
 import 'data/subscription_run_state.dart' show SubscriptionRunState;
+import 'data/traffic_history.dart' show TrafficHistory;
 import 'data/visibility_owners.dart' show VisibilityOwners;
 import 'data/rule_set_catalog.dart'
     show RuleSetCatalogSource, readRuleSetCatalogText;
@@ -209,7 +212,27 @@ class BoxController extends ChangeNotifier implements KernelHost {
       report: report,
       notifyState: () => _notify([BoxAspect.state]),
     );
+    traffic = TrafficHistory();
     subscriptionRun = SubscriptionRunState();
+    profileStatsCache = ProfileStatsCache(
+      read: (id) => profileDocuments.stats(id),
+    );
+    bulkDecoder = BulkDecoder(
+      isDisposed: () => _disposed,
+      apply: (type, value) {
+        switch (type) {
+          case 'connections':
+            _applyConnections(value);
+          case 'groups':
+            _applyGroups(value);
+          case 'logs':
+            _applyLogs(value);
+          case 'logcat':
+            _applyLogcat(value);
+        }
+      },
+      report: report,
+    );
   }
 
   /// Builds an in-process stand-in for the owner from an injected test store.
@@ -484,7 +507,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   Json _hostSettings = {};
   Json get settings => mergeSettings(_hostSettings, preferences);
   set settings(Json value) => _hostSettings = value;
-  Json preferences = {}, rates = {};
+  Json preferences = {};
 
   /// Dashboard fields the FFI driver owns while it runs the core. In that mode the service
   /// side has no box of its own: its meter has no TrafficUpdater and its status is the
@@ -618,13 +641,20 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// The recording floor reported by the channel's `logs` state. Owned by the
   /// buffer, read through here so pages and tests keep the same surface.
   String? get defaultLogLevel => logBuffer.defaultLogLevel;
-  final uploadHistory = <double>[];
-  final downloadHistory = <double>[];
+
+  /// The speed card's latest rates and two sparkline windows. The state lives
+  /// in [TrafficHistory]; the controller keeps these accessors so pages and
+  /// tests see the same surface as before.
+  late final TrafficHistory traffic;
+  Json get rates => traffic.rates;
+  set rates(Json value) => traffic.rates = value;
+  List<double> get uploadHistory => traffic.upload;
+  List<double> get downloadHistory => traffic.download;
+  int get sampleRevision => traffic.revision;
 
   /// Bettbox keeps a 30 point window sampled once a second, so the chart spans half a minute.
-  static const trafficWindow = 30;
-  static const trafficSampleGap = Duration(milliseconds: 700);
-  DateTime? _lastSample;
+  static const trafficWindow = TrafficHistory.defaultWindow;
+  static const trafficSampleGap = TrafficHistory.defaultGap;
 
   // Speed-pipeline diagnostics for the card's long-press panel. The card can
   // only distinguish "no sample" (`--`) from a measured zero; these counters
@@ -671,14 +701,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
     'kernelPhase': kernel.kernelPhase.name,
   };
 
-  /// Appends the current rates to the two sparkline windows, dropping the oldest point.
-  void _sampleTraffic() {
-    uploadHistory.add((rates['upload'] as num? ?? 0).toDouble());
-    downloadHistory.add((rates['download'] as num? ?? 0).toDouble());
-    if (uploadHistory.length > trafficWindow) uploadHistory.removeAt(0);
-    if (downloadHistory.length > trafficWindow) downloadHistory.removeAt(0);
-  }
-
   String version = '', coreVersion = '';
 
   /// The upstream commit the core was built from (`BuildConfig.THRONE_CORE_REF`).
@@ -688,7 +710,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
   String get coreRefShort =>
       coreRef.length > 7 ? coreRef.substring(0, 7) : coreRef;
   int systemAccentColor = 0xff007aff;
-  int sampleRevision = 0;
   bool _disposed = false;
   bool ready = false;
   bool serviceSettingsChanging = false;
@@ -732,7 +753,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// platform thread's queue at eight; a cached path never reaches it.
   static const maxConcurrentProcessLookups = 8;
   final _processGate = AsyncGate(limit: maxConcurrentProcessLookups);
-  final _profileStats = <int, Future<Json>>{};
+  late final ProfileStatsCache profileStatsCache;
+
+  /// The encoded bulk-feed decode queue; the apply switch and failure sink are
+  /// supplied by this controller.
 
   /// ADR 0005 final stage: the Dart-owned profiles/groups document. Kotlin reads
   /// the same file directly (DartProfileStore.kt) to build the core config; this
@@ -1045,30 +1069,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     }
   }
 
-  /// One profile-stats read from the Dart-owned document (the counts are the
-  /// group's membership and the build's stale-filtered global rules).
-  Future<Json> _readProfileStats(int id) => profileDocuments.stats(id);
-
-  Future<Json> profileStats(int id) {
-    final cached = _profileStats[id];
-    if (cached != null) return cached;
-    // Single flight, and a failure is evicted rather than cached: only a 'profiles' event
-    // clears this map, so a stored failed future would answer every later read of the card
-    // with the same error and it would show '—' until the next profile refresh.
-    final completer = Completer<Json>();
-    final future = completer.future;
-    _profileStats[id] = future;
-    unawaited(
-      _readProfileStats(id).then(
-        completer.complete,
-        onError: (Object error, StackTrace stack) {
-          if (identical(_profileStats[id], future)) _profileStats.remove(id);
-          completer.completeError(error, stack);
-        },
-      ),
-    );
-    return future;
-  }
+  Future<Json> profileStats(int id) => profileStatsCache.stats(id);
 
   Future<Uint8List?> appIcon(String package) {
     // Oldest-first eviction: insertion order is the closest thing this map has to an LRU, and
@@ -1697,7 +1698,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
       // is this isolate's decision (see [bulkDecodeBytes]). Own a copy before queueing: the
       // codec returns a view into the event's envelope buffer, and the decode runs after this
       // dispatch returns (or on another isolate).
-      _enqueueBulk(type, Uint8List.fromList(value));
+      bulkDecoder.enqueue(type, Uint8List.fromList(value));
       return;
     }
     if (fromDriver) {
@@ -1803,11 +1804,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // Bettbox clears its traffic window and totals when the session ends, so the next start
         // draws a curve of its own instead of continuing the one the previous session left.
         if (wasRunning && !running) {
-          uploadHistory.clear();
-          downloadHistory.clear();
-          rates = {};
-          sampleRevision++;
-          _lastSample = null;
+          traffic.reset();
         }
         // A rules-only change waiting for the tunnel: a start that finishes arms
         // its window (the build it ran may predate the change), a stop drops it.
@@ -1817,7 +1814,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // the next read reparses the new bytes (the catalog wire itself only
         // carries the rows, not the full document).
         configurationStore.invalidate();
-        _profileStats.clear();
+        profileStatsCache.clear();
         catalog.replaceConfigurations(rows(value));
         selectionRestore.maybeRestore();
       case 'groups':
@@ -1866,17 +1863,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // channel's copy is the service meter's, which has no TrafficUpdater in FFI mode and
         // would alternate with the real rates once a second.
         if (channelIsStale) return;
-        rates = json(value);
-        // One point per second, whoever pushes it: the channel's tick and the FFI status feed can
-        // both report the same second, and a doubled sample would halve the window's span. The
-        // revision tracks the append, so the chart's own delta stays one value per increment.
-        final now = DateTime.now();
-        if (_lastSample == null ||
-            now.difference(_lastSample!) >= trafficSampleGap) {
-          _lastSample = now;
-          _sampleTraffic();
-          sampleRevision++;
-        }
+        traffic.sample(json(value));
         aspects = const [BoxAspect.traffic];
       case 'error':
         eventBus.emit(BoxMessageEvent(value.toString()));
@@ -1962,53 +1949,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   /// Bulk feeds decode in arrival order: an isolate hop is long enough for a later batch to
-  /// overtake the one before it, and both log tails are ordered streams.
-  Future<void> _bulkQueue = Future<void>.value();
-
-  /// Payload types whose malformed frames were already reported this run, so a persistent
-  /// stream problem leaves one line instead of a banner per tick.
-  final _bulkFailures = <String>{};
-
-  /// Decodes one encoded bulk payload and applies it — inline below [bulkDecodeBytes], on a
-  /// background isolate above it. From `FlronePlatformBridge.emitBulk`.
-  void _enqueueBulk(String type, Uint8List bytes) {
-    _bulkQueue = _bulkQueue
-        .then((_) async {
-          if (_disposed) return;
-          Object? value;
-          try {
-            value = bytes.length < bulkDecodeBytes
-                ? decodeBulkPayload(bytes)
-                : await decodeBulkPayloadIsolated(bytes);
-          } catch (error) {
-            // A frame that does not decode is dropped, not surfaced as a bare "Message corrupted":
-            // the next tick sends the whole list again, so one bad frame costs one refresh. The try
-            // covers the decode alone, so anything caught here is a malformed payload — a bad type
-            // byte (FormatException) or a truncated one (RangeError). The diagnostic keeps the first
-            // occurrence (and its size) visible in the log page.
-            if (_bulkFailures.add(type)) {
-              report(
-                FormatException(
-                  '$type payload dropped (${bytes.length} B): $error',
-                ),
-              );
-            }
-            return;
-          }
-          if (_disposed || value == null) return;
-          switch (type) {
-            case 'connections':
-              _applyConnections(value);
-            case 'groups':
-              _applyGroups(value);
-            case 'logs':
-              _applyLogs(value);
-            case 'logcat':
-              _applyLogcat(value);
-          }
-        })
-        .catchError(report);
-  }
+  /// overtake the one before it, and both log tails are ordered streams. The queue itself
+  /// lives in [BulkDecoder].
+  late final BulkDecoder bulkDecoder;
 
   /// One page of connections, whole. Split out of the event switch so the encoded bulk path
   /// and the map path share exactly one implementation.
