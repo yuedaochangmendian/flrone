@@ -584,10 +584,10 @@ abstract class ConfigurationStoreFs {
   /// reparse instead of serving a stale cached document.
   Future<DateTime?> modified(String path) async => null;
 
-  /// Runs [action] under an exclusive cross-isolate/process lock named after
-  /// [path] (a sibling `$path.lock` file). The default is a no-op so in-memory
-  /// and test filesystems keep their existing behaviour; only [IoConfigurationStoreFs]
-  /// has a real file to lock.
+  /// Runs [action] under a cross-isolate/process lock named after [path] (a
+  /// sibling `$path.lock` file acquired by atomic exclusive creation). The
+  /// default is a no-op so in-memory and test filesystems keep their existing
+  /// behaviour; only [IoConfigurationStoreFs] has real files to create.
   ///
   /// Callers must perform their whole read-decide-write sequence inside
   /// [action]; the lock is released only when the returned future settles.
@@ -667,17 +667,16 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
     }
   }
 
-  // `FileLock.exclusive` is a try-lock: a second holder is refused with a
-  // FileSystemException instead of waiting. Contention is the normal case when
-  // the two engines write at once, so retry those codes for a bounded time;
-  // anything else (or a lock held pathologically long) degrades to an unlocked
-  // action — availability first, the guard still serialises single-isolate
-  // writes (see ConfigurationStoreFs.withExclusiveLock). The codes cover
-  // EAGAIN/EACCES on POSIX and ERROR_SHARING_VIOLATION/ERROR_LOCK_VIOLATION on
-  // Windows; other OS codes degrade rather than being mistaken for contention.
-  static const _lockContentionCodes = <int>{11, 13, 32, 33};
+  // Atomic exclusive creation is the one lock primitive whose semantics are
+  // identical on every platform: it works across isolates and processes,
+  // needs no open handle, and is released by deleting the file. Contention is
+  // normal when the two engines write at once, so retry on "already exists"
+  // for a bounded time. If the holder died without cleaning up, its lock can
+  // be reclaimed once its mtime is older than the stale threshold.
+  static const _lockExistsCodes = <int>{17, 80}; // EEXIST / ERROR_FILE_EXISTS
   static const _lockRetryLimit = Duration(seconds: 5);
   static const _lockRetryStep = Duration(milliseconds: 10);
+  static const _lockStaleAge = Duration(seconds: 10);
 
   @override
   Future<T> withExclusiveLock<T>(
@@ -685,63 +684,59 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
     Future<T> Function() action,
   ) async {
     final lockFile = File('$path.lock');
-    RandomAccessFile? handle;
-    var locked = false;
+    var acquired = false;
     try {
       final parent = lockFile.parent;
       if (!await parent.exists()) await parent.create(recursive: true);
-      final opened = await lockFile.open(mode: FileMode.write);
-      handle = opened;
       final deadline = DateTime.now().add(_lockRetryLimit);
       while (true) {
         try {
-          await opened.lock(FileLock.exclusive);
-          locked = true;
+          await lockFile.create(exclusive: true);
+          acquired = true;
           break;
         } on FileSystemException catch (e) {
           final code = e.osError?.errorCode;
-          if (code != null &&
-              _lockContentionCodes.contains(code) &&
-              DateTime.now().isBefore(deadline)) {
-            await Future<void>.delayed(_lockRetryStep);
-            continue;
+          // Contention is signalled by "file already exists" (EEXIST on POSIX,
+          // ERROR_FILE_EXISTS on Windows). A missing OS code with the file
+          // present is treated as contention too. Every other failure —
+          // read-only directory, permission denied, etc. — means locks cannot
+          // be created here, so degrade immediately rather than spin.
+          final alreadyExists =
+              (code != null && _lockExistsCodes.contains(code)) ||
+              (code == null && await lockFile.exists());
+          if (!alreadyExists || DateTime.now().isAfter(deadline)) {
+            return await action();
           }
-          // A filesystem that refuses the lock for any other reason must not
-          // take down the write: fall back to the unlocked sequence.
-          await opened.close();
-          handle = null;
-          return await action();
+          try {
+            final modified = await lockFile.lastModified();
+            if (DateTime.now().difference(modified) > _lockStaleAge) {
+              await lockFile.delete();
+            }
+          } on FileSystemException {
+            // The holder removed/replaced it between the create and the stat;
+            // the next loop iteration retries from a fresh create.
+          }
+          await Future<void>.delayed(_lockRetryStep);
         } on UnsupportedError {
-          // Same degradation where locking is simply unsupported (Dart throws
-          // UnsupportedError instead of a FileSystemException there).
-          await opened.close();
-          handle = null;
           return await action();
         }
       }
     } on FileSystemException {
-      // Opening the lock file failed (e.g. a read-only filesystem): degrade.
-      await handle?.close();
-      handle = null;
+      // The parent directory cannot be created/read: degrade.
       return await action();
     } on UnsupportedError {
-      await handle?.close();
-      handle = null;
       return await action();
     }
     try {
       return await action();
     } finally {
-      final held = handle!;
-      if (locked) {
+      if (acquired) {
         try {
-          await held.unlock();
+          await lockFile.delete();
         } on FileSystemException {
-          // The lock is released when the handle closes anyway; a failed
-          // explicit unlock must not mask the action's result.
+          // A stale-lock reaper may have removed it; nothing left to clean.
         }
       }
-      await held.close();
     }
   }
 }

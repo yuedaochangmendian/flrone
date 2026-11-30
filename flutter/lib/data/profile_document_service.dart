@@ -206,10 +206,11 @@ class ProfileSelectionDocument {
   /// with a [StaleSelectionWriteException] — carrying the current on-disk
   /// state — the moment the file no longer matches that observation.
   ///
-  /// The whole read-compare-write sequence runs under an exclusive file lock
-  /// ([ConfigurationStoreFs.withExclusiveLock]) on `$path.lock`, so the
-  /// microsecond window between the comparison and the write is closed even
-  /// when the other engine runs on a separate isolate (or process). The
+  /// The whole read-compare-write sequence runs inside
+  /// [ConfigurationStoreFs.withExclusiveLock], which acquires `$path.lock` by
+  /// atomic exclusive creation: the guard is cross-isolate and cross-process
+  /// on every platform, so the window between the comparison and the write is
+  /// closed even when the other engine writes from a separate isolate. The
   /// comparison reads the disk again *inside* the lock: a write observed
   /// before waiting for the lock must not overwrite a selection that landed
   /// while it waited. [write] itself stays unguarded (it is the write this
