@@ -332,7 +332,7 @@
     <string name="webdav_path">Backup path</string>
     <string name="webdav_test">Test connection</string>
     <string name="webdav_test_success">Connection successful</string>
-    <string name="webdav_test_failed" formatted="false">Connection failed: %s</string>
+    <string name="webdav_test_failed">Connection failed: %s</string>
     <string name="backup_to_webdav">Back up to WebDAV</string>
     <string name="restore_from_webdav">Restore from WebDAV</string>
     <string name="webdav_backup_failed">Backup to WebDAV failed: %s</string>

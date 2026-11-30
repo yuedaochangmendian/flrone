@@ -64,7 +64,6 @@
     <application
         android:name="io.nekohasekai.sagernet.SagerNet"
         android:allowBackup="false"
-        android:autoRevokePermissions="allowed"
         android:banner="@drawable/tv_banner"
         android:hardwareAccelerated="true"
         android:hasFragileUserData="true"
