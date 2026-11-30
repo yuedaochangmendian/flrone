@@ -34,9 +34,11 @@
   与远程 profile 包全部移除；4 个内置模板只引用 bett tag，广告拦截改用
   bett-rules 的 category-ads-all。升级时 `seedIfChanged` 会替换旧
   `filesDir` 目录。
+* **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
+  切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1331 个 Flutter 测试通过，
-539 个 JVM 测试通过且 JaCoCo 行覆盖 21.94%（地板 18%），16 个目录工具测试
+**验证**：`flutter analyze --fatal-infos` 干净，1342 个 Flutter 测试通过，
+539 个 JVM 测试通过且 JaCoCo 行覆盖 21.94%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
 套件、action/channel/platform/symbol 审计全绿。未做设备矩阵验证。

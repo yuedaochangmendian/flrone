@@ -46,9 +46,12 @@ diagnostics that used to need adb into a one-tap export.
   four bundled templates reference only bett-rules tags, and adblock uses the
   bett-rules category-ads-all set. On upgrade, `seedIfChanged` replaces a
   previous release's `filesDir` catalog.
+* **Bettbox mode-switch parity.** The existing "Close connections after
+  switching" preference now also applies when the outbound mode changes,
+  matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1331 Flutter tests,
-539 JVM tests with JaCoCo line coverage 21.94% (floor 18%), 16 catalog-tool
+**Verification**: `flutter analyze --fatal-infos` clean, 1342 Flutter tests,
+539 JVM tests with JaCoCo line coverage 21.94% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
 and config golden suites, and the action/channel/platform/symbol audits are

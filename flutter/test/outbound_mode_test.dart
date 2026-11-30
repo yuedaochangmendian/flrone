@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flrone/core/action.dart';
 import 'package:flrone/main.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +26,7 @@ void main() {
         final events = StreamController<dynamic>.broadcast();
         const channel = MethodChannel('test.outbound-mode');
         final calls = <MethodCall>[];
+        final actions = <ActionMethod>[];
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(channel, (call) async {
@@ -33,7 +35,10 @@ void main() {
             return {
               'version': 'test',
               'coreVersion': 'test',
-              'preferences': {'fontScale': scale},
+              'preferences': {
+                'fontScale': scale,
+                'closeConnectionsOnSelect': true,
+              },
               'dashboard': {
                 'status': 'Started',
                 'modes': provided,
@@ -47,12 +52,17 @@ void main() {
           return null;
         });
         addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-        await tester.pumpWidget(
-          BoxApp(
-            controller: BoxController(channel: channel, events: events.stream),
-          ),
+        final controller = BoxController(
+          channel: channel,
+          events: events.stream,
+          connectionActionOverride: (method, _) async {
+            actions.add(method);
+            return true;
+          },
         );
+        await tester.pumpWidget(BoxApp(controller: controller));
         await tester.pumpAndSettle();
+        controller.preferences['closeConnectionsOnSelect'] = true;
         final labels = locale == 'zh'
             ? ['规则', '全局', '直连']
             : ['Rule', 'Global', 'Direct'];
@@ -103,6 +113,11 @@ void main() {
             .where((call) => call.method == 'mode.set')
             .toList();
         expect(changes, hasLength(1));
+        expect(
+          actions.where((method) => method == ActionMethod.connectionsCloseAll),
+          hasLength(1),
+          reason: 'The close-connections setting applies to a mode switch too.',
+        );
         expect(
           (changes.single.arguments as Map)['mode'],
           provided[1],

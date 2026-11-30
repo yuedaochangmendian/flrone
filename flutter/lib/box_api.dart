@@ -1429,11 +1429,17 @@ extension MiscApi on BoxController {
       call('updates.install', {'path': path});
   Future<bool> systemProxySet(bool enabled) =>
       act('systemProxy.set', {'enabled': enabled});
+
+  /// Switches the outbound mode and, like Bettbox's quick-response setting, drops
+  /// the existing connections afterwards when the user asked for it.
   Future<bool> modeSet(dynamic mode) async {
-    if (kernel.ffiMode) {
-      return _kernelOp(this, () => kernel.setMode(mode.toString()));
+    final changed = kernel.ffiMode
+        ? await _kernelOp(this, () => kernel.setMode(mode.toString()))
+        : await act('mode.set', {'mode': mode});
+    if (changed && preferences['closeConnectionsOnSelect'] == true) {
+      await connectionsCloseAll();
     }
-    return act('mode.set', {'mode': mode});
+    return changed;
   }
 
   Future<dynamic> filesOpen(String uri) => call('files.open', {'uri': uri});
