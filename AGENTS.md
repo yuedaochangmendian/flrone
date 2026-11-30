@@ -53,9 +53,12 @@ python tools/diagnostics/ffi_regression_test.py
 python tools/diagnostics/github_governance.py
 python tools/diagnostics/profile_corpus.py --check
 python tools/diagnostics/config_golden.py --check
+python tools/diagnostics/import_cycle_audit.py
+python tools/diagnostics/import_cycle_audit.py --self-test
 ```
 
 - 其余审计（`settings_audit`、`i18n_coverage`、`core_patch_audit`、`coverage_gate`、`aar_channel_audit`、`workflow_path_audit`、`legacy_reader_audit` 等）由 `ci.yml` 运行；`prism_diff.py` / `core_pin_report.py` 是手工工具，CI 不跑。
+- `flutter/lib`（vendored `lib/ui/**` 除外）不得出现 import 环：`import_cycle_audit.py` 按库（`part` 归并）算 SCC，任何环都会让 CI 失败。
 - 迭代时按改动面跑测试（`flutter test test/<相关>_test.dart`），提交/发版前跑全量；不要为提速删测试。按家族名看起来重复的测试文件各自守不同失效面，不要按家族删。
 - dart format 门禁排除 `lib/ui/**`（vendored Prism）与 `lib/core/throne_ffi.dart`（bindgen 输出，另有 idempotence 校验）；其余 `lib`/`test` 必须格式干净。
 - Android lint：`app/lint-baseline.xml` 冻结历史 findings，基线**只许缩小**（`updateLintBaselineOssDebug` 重新生成后必须 review diff）；新增 error 会使 `:app:lintOssDebug` 失败。PR 不跑 lint，nightly/full 才跑。

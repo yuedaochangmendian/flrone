@@ -269,6 +269,12 @@ jobs:
           # fixtures, so a broken audit cannot pass by finding nothing.
           python3 tools/diagnostics/legacy_reader_audit.py --self-test
           python3 tools/diagnostics/legacy_reader_audit.py
+          # First-party Dart libraries must stay acyclic. The vendored prism
+          # layer (lib/ui) is excluded; `part` files are folded into their
+          # owning library. A new cycle fails here instead of only showing up
+          # as an untestable knot later.
+          python3 tools/diagnostics/import_cycle_audit.py --self-test
+          python3 tools/diagnostics/import_cycle_audit.py
           # The JVM accepts regexes Android's ICU rejects; see the pre.17 crash.
           python3 tools/diagnostics/kotlin_regex_audit.py
           # The core patch overlay wins silently over upstream. Its checks are exercised
