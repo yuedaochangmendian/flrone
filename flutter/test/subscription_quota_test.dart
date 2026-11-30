@@ -21,11 +21,11 @@ import 'support/test_app.dart';
 const _full = <String, dynamic>{
   'id': 1, 'name': 'Remote A', 'remote': true,
   'url': 'https://example.org/config.json', 'autoUpdate': true,
-  'traffic': '12.3 GB / 100 GB', 'expiry': 'Until Nov 30, 2026',
+  'traffic': '12.3 GB / 100 GB', 'expiry': 'Until Jan 1, 2030',
   // FlClash-style raw card fields: used / total bytes and epoch seconds.
   'trafficUsed': 13207024435,
   'trafficTotal': 107374182400,
-  'expiryAt': 1795996800,
+  'expiryAt': 1893456000,
 };
 
 Future<void> _pumpCard(
@@ -149,7 +149,7 @@ void main() {
   test('the raw wire fields become the facts the details page needs', () {
     final full = SubscriptionQuota.of(_full);
     expect(full.traffic, '87.7 GB');
-    expect(full.expires, '2026-11-30');
+    expect(full.expires, '2030-01-01');
     expect(full.expired, isFalse);
     expect(full.permanent, isFalse);
     expect(full.isEmpty, isFalse);
@@ -242,7 +242,7 @@ void main() {
   ) async {
     await _pumpCard(tester, _full);
     expect(find.text('12.3GB / 100GB'), findsOneWidget);
-    expect(find.text('2026-11-30'), findsOneWidget);
+    expect(find.text('2030-01-01'), findsOneWidget);
     expect(find.byType(ExpireChip), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -309,7 +309,7 @@ void main() {
   ) async {
     await _pumpCard(tester, _full, locale: const Locale('zh'));
     expect(find.text('12.3GB / 100GB'), findsOneWidget);
-    expect(find.text('2026-11-30'), findsOneWidget);
+    expect(find.text('2030-01-01'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -325,7 +325,7 @@ void main() {
     expect(find.text('Remaining'), findsOneWidget);
     expect(find.text('87.7 GB'), findsOneWidget);
     expect(find.text('Expires'), findsOneWidget);
-    expect(find.text('2026-11-30'), findsOneWidget);
+    expect(find.text('2030-01-01'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
