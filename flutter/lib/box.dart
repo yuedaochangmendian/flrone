@@ -1,5 +1,10 @@
 import 'dart:async';
-import 'dart:isolate';
+import 'dart:convert' show base64Encode;
+
+import 'box_events.dart';
+import 'box_types.dart';
+export 'box_events.dart';
+export 'box_types.dart';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -63,159 +68,14 @@ import 'services/backup_write.dart'
 import 'services/room_snapshot_host.dart'
     show RoomSnapshotHost, tolerantBase64Decode;
 
-import 'dart:convert' show base64Encode;
-
-part 'box_api.dart';
-
-typedef Json = Map<String, dynamic>;
-
-/// StandardMessageCodec yields `_Map<Object?, Object?>` for native maps, and nested maps keep
-/// that shape, so the two boundaries (`call` and the event stream) normalize the whole tree.
-/// Everything downstream is already normalized, which is why [json] and [rows] only cast: doing
-/// it again here copied the entire startup payload a second time.
-Json json(Object? value) {
-  if (value is Json) return value;
-  // A map from somewhere that did not go through the boundary (a test, a raw channel reply):
-  // normalize rather than drop it.
-  if (value is Map) {
-    final normalized = normalizePlatformValue(value);
-    if (normalized is Json) return normalized;
-  }
-  return <String, dynamic>{};
-}
-
-/// Bulk feeds (`logs`, `logcat`, `connections`, `groups`) arrive as one codec payload instead
-/// of a map per row — see `FlronePlatformBridge.emitBulk` / `BulkWire`.
-///
-/// Above this size the decode moves to a background isolate (FlClash's
-/// `coreIsolateDecodeBytes`): it is work proportional to the payload, and the UI isolate is
-/// where frames are built. The isolate runs in this engine's group, so a pause it provokes is
-/// the same group GC any allocation here would risk — the win is that the CPU work is not on
-/// the frame thread.
-///
-/// `groups` is on this list only while the Proxies screen is open (the host sends counts as a
-/// plain map otherwise): node rows are ~134 B each, the largest payload the bridge carries, and
-/// they are why no further spill exists — above this threshold they already leave the frame
-/// thread, and no other UI payload is bigger.
-const bulkDecodeBytes = 50 * 1024;
-
-/// The bulk feeds [BoxController] decodes off the channel's map path.
-const bulkEventTypes = {'logs', 'logcat', 'connections', 'groups'};
-
-/// Decodes one bulk payload. Top level and primitive-in/out so `Isolate.run` can carry it.
-Object? decodeBulkPayload(Uint8List bytes) =>
-    const StandardMessageCodec().decodeMessage(ByteData.sublistView(bytes));
-
-/// [decodeBulkPayload] on a background isolate.
-///
-/// The wrapper is top level on purpose: a closure written inside a method or a test body drags
-/// its enclosing scope context along, and `Isolate.run` rejects the message when that context
-/// holds anything unsendable (a controller, a Future) — the isolate-offload lesson from the
-/// config-build work, now enforced by the shape of this call.
-Future<Object?> decodeBulkPayloadIsolated(Uint8List bytes) =>
-    Isolate.run(() => decodeBulkPayload(bytes));
-
-/// The rows of a channel list, with the same one-copy rule as [json].
-List<Json> rows(Object? value) {
-  if (value is! List) return <Json>[];
-  final out = <Json>[];
-  for (final item in value) {
-    if (item is Json) {
-      out.add(item);
-    } else if (item is Map) {
-      final normalized = normalizePlatformValue(item);
-      if (normalized is Json) out.add(normalized);
-    }
-  }
-  return out;
-}
-
-enum BoxAspect {
-  state,
-  appearance,
-  traffic,
-  memory,
-  connections,
-  logs,
-  logcat,
-  testSession,
-  ruleSetsStatus,
-}
-
-enum BoxData { memory, logs, logcat, testSession }
-
-/// A single event flowing from the backend / core to the UI, mirroring Bettbox's
-/// `ClashMessage` bus: one typed stream instead of several ad-hoc controllers. A listener
-/// subscribes to the subset it cares about with `where((event) => event is X)`.
-sealed class BoxEvent {
-  const BoxEvent();
-}
-
-/// A banner / snackbar message: backend `error`/`openUrl`, the non-popup branch of a
-/// subscription report, and UI-initiated notices.
-class BoxMessageEvent extends BoxEvent {
-  const BoxMessageEvent(this.text);
-  final String text;
-}
-
-/// A subscription update's change window that should open the report dialog.
-class SubscriptionReportEvent extends BoxEvent {
-  const SubscriptionReportEvent(this.report);
-  final Json report;
-}
-
-/// The reports of one multi-profile refresh, held instead of shown.
-///
-/// "Update all" installs a collector for the span of its run: the per-item
-/// snackbar / change-window surfaces are suppressed while it is installed, and
-/// the caller folds what it collected into one result. The reports keep the
-/// wire shape the backend sent (`kind` error/status/popup, `groupName`, `text`),
-/// so the aggregate can name the profile each failure belongs to.
-class SubscriptionReportCollector {
-  final _reports = <Json>[];
-
-  /// The reports received so far, oldest first.
-  List<Json> get reports => List<Json>.unmodifiable(_reports);
-
-  void add(Json report) => _reports.add(report);
-}
-
-/// An external intent (share / import) is waiting to be drained.
-class IntentAvailableEvent extends BoxEvent {
-  const IntentAvailableEvent();
-}
-
-/// One attribution delta from the host's traffic poller (hosts / nodes / rules / apps).
-class BoxTrafficDeltaEvent extends BoxEvent {
-  const BoxTrafficDeltaEvent(this.payload);
-  final Json payload;
-}
-
-/// A pushed OpenVPN/OpenConnect status list from Go. Each event carries only
-/// the JSON array of endpoint statuses — never a credential. The sheet and the
-/// dashboard hint subscribe to this stream; the latest snapshot is also cached
-/// on the controller so a page opened mid-challenge can paint immediately.
-class VpnStatusEvent extends BoxEvent {
-  const VpnStatusEvent(this.statuses);
-  final List<Json> statuses;
-}
-
-/// Pluggable event bus, one-way from backend to UI.
-class BoxEventBus {
-  final _controller = StreamController<BoxEvent>.broadcast();
-  Stream<BoxEvent> get stream => _controller.stream;
-  bool _closed = false;
-  void emit(BoxEvent event) {
-    if (_closed) return;
-    _controller.add(event);
-  }
-
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
-    await _controller.close();
-  }
-}
+part 'box_api/configurations_api.dart';
+part 'box_api/routes_settings_api.dart';
+part 'box_api/backup_api.dart';
+part 'box_api/logs_groups_api.dart';
+part 'box_api/webdav_api.dart';
+part 'box_api/network_api.dart';
+part 'box_api/platform_api.dart';
+part 'box_api/dashboard_api.dart';
 
 /// The UI engine's controller. It doubles as the UI-side [KernelHost] so the
 /// in-process `KernelService` can be driven directly in tests; in production

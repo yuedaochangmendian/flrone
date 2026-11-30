@@ -1,0 +1,264 @@
+part of '../box.dart';
+
+extension DashboardApi on BoxController {
+  /// ART / decoded-image trim only. The host handler (FlronePlatformBridge's
+  /// `dashboard.releaseMemory`) calls `FlroneMemory.release()`, which trims the
+  /// ART heap and asks Flutter to drop decoded images — it never touches the Go
+  /// heap. Callers that must also collect the core must pair this with
+  /// [KernelMemoryApi.forceGc] and measure the freed Go bytes themselves (the
+  /// memory panel does exactly this). The wire name stays `dashboard.releaseMemory`
+  /// for bridge compatibility.
+  Future<bool> dashboardTrimArtMemory() => act('dashboard.releaseMemory');
+
+  Future<dynamic> dashboardProbeOpen(dynamic id) =>
+      call('dashboard.probe.open', {'id': id});
+  Future<dynamic> dashboardProbeGet(
+    dynamic id,
+    String url,
+    int timeoutMillis,
+  ) => call('dashboard.probe.get', {
+    'id': id,
+    'url': url,
+    'timeoutMillis': timeoutMillis,
+  });
+  Future<dynamic> dashboardProbeClose(dynamic id) =>
+      call('dashboard.probe.close', {'id': id});
+  Future<dynamic> dashboardEgress(dynamic id, {bool force = false}) =>
+      call('dashboard.egress', {'id': id, if (force) 'force': true});
+}
+
+extension BackupApi on BoxController {
+  /// ADR 0005 phase 4: the Room snapshot and THRN packing are Dart-owned.
+  /// The host contributes only facts Dart cannot derive (via `data.path`);
+  /// the envelope shape is unchanged so BackupPage and the WebDAV transport
+  /// need no edit.
+  Future<BackupEnvironment> _environment() =>
+      backupEnvironment?.call() ?? resolveBackupEnvironment();
+
+  Future<dynamic> backupCreate([String scope = 'all']) async {
+    final injected = backupCreateFn;
+    if (injected != null) return injected(scope);
+    final env = await _environment();
+    return createBackup(env: env, scope: scope, host: roomSnapshotHost);
+  }
+
+  Future<dynamic> backupRestore(
+    dynamic backup,
+    dynamic scope,
+    dynamic strategy,
+  ) async {
+    final injected = backupRestoreFn;
+    if (injected != null) return injected(backup, '$scope', '$strategy');
+    final payload = json(backup);
+    final encoded = payload['thr'];
+    if (encoded is! String || encoded.isEmpty) {
+      throw const FormatException('Backup envelope has no container');
+    }
+    final env = await _environment();
+    final result = await restoreBackup(
+      env: env,
+      // Tolerant decode: Kotlin's `Base64.DEFAULT` wraps at 76 columns and a
+      // `.thrbackup` staged through the host carries those newlines.
+      bytes: tolerantBase64Decode(encoded),
+      scope: '$scope',
+      strategy: '$strategy',
+      host: roomSnapshotHost,
+      // The native bridge refreshed the catalog after a restore; keep that
+      // contract so the proxies/profiles screens redraw the new rows.
+      refresh: () => call('data.refresh'),
+      // A full-scope restore restores the UI documents through the narrow host
+      // writer; the WebDAV account (a credential) is never restored.
+      applyUi: '$scope' == 'all'
+          ? (ui) => call('data.applyBackupUi', {'ui': ui})
+          : null,
+    );
+    if (result.warnings.isNotEmpty) {
+      report(result.warnings.join('\n'));
+    }
+    // A wording-only note: the restore's profile part is a document write that
+    // fails before anything else commits, so there is no "committed but stale"
+    // state left to report here.
+    return result;
+  }
+}
+
+extension MiscApi on BoxController {
+  Future<dynamic> updatesCheck() => call('updates.check');
+
+  /// Asks the host to install a verified APK downloaded into the update directory
+  /// (the host re-verifies it against the release manifest before the session commits).
+  Future<dynamic> updatesInstall(String path) =>
+      call('updates.install', {'path': path});
+  Future<bool> systemProxySet(bool enabled) =>
+      act('systemProxy.set', {'enabled': enabled});
+
+  /// Switches the outbound mode and, like Bettbox's quick-response setting, drops
+  /// the existing connections afterwards when the user asked for it.
+  Future<bool> modeSet(dynamic mode) async {
+    final changed = kernel.ffiMode
+        ? await _kernelOp(this, () => kernel.setMode(mode.toString()))
+        : await act('mode.set', {'mode': mode});
+    if (changed && preferences['closeConnectionsOnSelect'] == true) {
+      await connectionsCloseAll();
+    }
+    return changed;
+  }
+
+  Future<dynamic> filesOpen(String uri) => call('files.open', {'uri': uri});
+  Future<dynamic> dnsSuggestions() => call('dns.suggestions');
+  Future<bool> batteryOpen() => act('battery.open');
+  Future<dynamic> configCheck(String content) =>
+      call('config.check', {'content': content});
+}
+
+/// OpenVPN / OpenConnect sign-in challenges.
+///
+/// The three control calls are Dart-driven through the JSON action bus. Status
+/// *changes* are pushed by Go as `vpnStatus` message-port events, forwarded by
+/// KernelService to BoxEventBus; a screen can subscribe without polling, and a
+/// sheet opened later reads the latest snapshot with [vpnStatus]. No answers or
+/// credentials are cached here — the sheet owns the fields for its lifetime.
+extension VpnAuthApi on BoxController {
+  Future<ActionInvoker> _vpnKernel() async {
+    final attached = kernel.attached;
+    if (attached != null) return attached;
+    try {
+      await attachKernel(timeout: BoxController.kernelAttachTimeout);
+    } catch (_) {
+      // The engine may still be booting; the typed precondition below is the
+      // one the UI shows, not the transport's internal wording.
+    }
+    return kernel.attached ??
+        (throw const KernelProxyException(
+          'The core is still starting. Try again in a moment.',
+          unanswered: true,
+        ));
+  }
+
+  /// The current endpoint statuses; `timeoutMs > 0` waits for a still-handshaking
+  /// endpoint to settle. The wire is the core's raw JSON array.
+  Future<List<Json>> vpnStatus({int timeoutMs = 0}) async {
+    final raw = await (await _vpnKernel()).invoke<Object?>(
+      ActionMethod.vpnStatus,
+      data: timeoutMs > 0
+          ? {'timeoutMs': timeoutMs}
+          : const <String, dynamic>{},
+    );
+    if (raw is List) {
+      return [
+        for (final item in raw)
+          if (item is Map) json(item),
+      ];
+    }
+    return const <Json>[];
+  }
+
+  /// Installs the Go watcher. The first call posts one status push immediately;
+  /// every later endpoint change is pushed as another `vpnStatus` event.
+  Future<bool> vpnWatchStatus() async {
+    final reply = json(
+      await (await _vpnKernel()).invoke<Object?>(ActionMethod.vpnWatchStatus),
+    );
+    return reply['watching'] == true;
+  }
+
+  /// Answers one challenge. [answer] holds only the four documented keys —
+  /// never log or persist it.
+  Future<void> vpnSubmitChallenge(String tag, String id, Json answer) async {
+    await (await _vpnKernel()).invoke<Object?>(
+      ActionMethod.submitVPNChallenge,
+      data: {'tag': tag, 'id': id, 'answer': answer},
+    );
+  }
+
+  /// Gives up on one challenge.
+  Future<void> vpnCancelChallenge(String tag, String id) async {
+    await (await _vpnKernel()).invoke<Object?>(
+      ActionMethod.cancelVPNChallenge,
+      data: {'tag': tag, 'id': id},
+    );
+  }
+}
+
+/// The manual "Update resources" action, the Throne half of FlClash's
+/// `ResourcesAction.updateAll` (lib/providers/actions/resources.dart): the core
+/// refetches the running config's remote rule-sets.
+extension ResourcesApi on BoxController {
+  /// Runs the refetch and folds the answer into what the banner shows.
+  ///
+  /// Rule sets need a live instance: with the tunnel stopped the work is skipped
+  /// ([ResourceUpdateReport.ruleSetsSkipped] says so) instead of producing the
+  /// control's typed refusal.
+  Future<ResourceUpdateReport> updateResources() async {
+    final coreRunning = running;
+    Map<String, dynamic>? ruleSets;
+    Object? ruleSetsFailure;
+    if (coreRunning) {
+      try {
+        ruleSets = await kernel.updateRuleSets();
+      } catch (error) {
+        ruleSetsFailure = error;
+      }
+    }
+    return foldResourceUpdate(
+      coreRunning: coreRunning,
+      ruleSets: ruleSets,
+      ruleSetsFailure: ruleSetsFailure,
+    );
+  }
+}
+
+/// One manual "Update resources" run, as the routing screen reports it.
+///
+/// Pure data: the page decides the wording, this type only says what happened.
+class ResourceUpdateReport {
+  const ResourceUpdateReport({
+    required this.coreRunning,
+    required this.ruleSetsUpdated,
+    required this.ruleSetsError,
+    required this.ruleSetsFailure,
+  });
+
+  /// The dashboard said the tunnel was up when the action started.
+  final bool coreRunning;
+
+  /// Rule sets the core fetched and cached.
+  final int ruleSetsUpdated;
+
+  /// The core's own failure text for individual sets (empty when every one was
+  /// fetched); the update partially succeeded, [ruleSetsUpdated] still counts.
+  final String ruleSetsError;
+
+  /// The rule-set call itself failed (no instance / transport): user-facing text
+  /// from [BoxController.describe]. No count exists then.
+  final String? ruleSetsFailure;
+
+  /// Rule sets were not attempted because the core is stopped.
+  bool get ruleSetsSkipped => !coreRunning;
+
+  /// Everything that was attempted fully succeeded.
+  bool get clean => ruleSetsFailure == null && ruleSetsError.isEmpty;
+}
+
+/// Folds the raw answer of a manual "Update resources" run into
+/// [ResourceUpdateReport]. Extracted so the counting is unit-testable without a
+/// core or a channel.
+ResourceUpdateReport foldResourceUpdate({
+  required bool coreRunning,
+  Map<String, dynamic>? ruleSets,
+  Object? ruleSetsFailure,
+}) {
+  final rulesAnswer = ruleSets ?? const <String, dynamic>{};
+  return ResourceUpdateReport(
+    coreRunning: coreRunning,
+    ruleSetsUpdated: coreRunning && ruleSetsFailure == null
+        ? (rulesAnswer['updated'] as num?)?.toInt() ?? 0
+        : 0,
+    ruleSetsError: coreRunning && ruleSetsFailure == null
+        ? rulesAnswer['error']?.toString() ?? ''
+        : '',
+    ruleSetsFailure: ruleSetsFailure == null
+        ? null
+        : BoxController.describe(ruleSetsFailure),
+  );
+}

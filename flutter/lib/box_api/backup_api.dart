@@ -1,0 +1,108 @@
+part of '../box.dart';
+
+extension DataApi on BoxController {
+  Future<dynamic> dataPath() => call('data.path');
+
+  /// The production [BackupEnvironmentFactory] bound to this controller.
+  Future<BackupEnvironment> resolveBackupEnvironment() async {
+    final reply = json(await dataPath());
+    final ui = reply['backupUi'] is Map
+        ? json(reply['backupUi'])
+        : <String, dynamic>{};
+    Map<String, Object?> doc(String key) =>
+        ui[key] is Map ? json(ui[key]) : <String, Object>{};
+
+    return BackupEnvironment(
+      databasePath: '${reply['path']}',
+      appVersion: '${reply['appVersion'] ?? version}',
+      deviceId: '${reply['deviceId'] ?? ''}',
+      deviceName: '${reply['deviceName'] ?? ''}',
+      defaultGroupName: '${reply['defaultGroupName'] ?? 'Default'}',
+      preferences:
+          ui['preferences'] is Map
+                ? json(ui['preferences'])
+                : <String, Object?>{...preferences}
+            ..remove('webdavAccount'),
+      settingsDocument: doc('settings'),
+      qualityDocument: doc('quality'),
+      // ADR 0005: profiles/groups are Dart-owned; backups must export the
+      // document, not the unwritten Room tables. ADR 0006 stage B: a restore
+      // replaces the document directly (the staged rows' only sink), so the UI
+      // sees the new catalog with no Room round-trip.
+      profileDocument: () async {
+        try {
+          final store = await configurationStore.store();
+          // A fresh document is synthesised when the file is absent; that is
+          // a pre-migration install whose Room tables are still authoritative,
+          // so report "no document" and let export fall back to Room.
+          if (!await store.exists()) return null;
+          return await store.document;
+        } on Object {
+          return null; // unreadable document or no data.path: fall back to Room
+        }
+      },
+      applyRestoredProfiles: (document) async {
+        // S6: a backup restore is a whole-document write; it goes through the
+        // owner like every other structural write. Encode the ProfilesDocument
+        // to its JSON rows so the isolate/channel hop stays plain maps.
+        await relayDocument('applyRestoredProfiles', <String, dynamic>{
+          'document': document.toJson(),
+        });
+      },
+      // P14/Android: the host owns the framework SQLite and the settings/
+      // markers documents, where dart:ffi cannot load SQLite. These seams are
+      // always wired; the writer falls back to ffi for the container on
+      // desktop/CI (where Sqlite.open() works) and only uses the host when it
+      // must. ADR 0006 stage C2c2a: the backup data plane no longer reads or
+      // writes Room — settings/markers go through their documents.
+      settingsSnapshot: () => roomSnapshotHost.settingsSnapshot(),
+      markersSnapshot: () => roomSnapshotHost.markersSnapshot(),
+      restoreSettings: (request) => roomSnapshotHost.restoreSettings(
+        settings: request.settings,
+        fromAndroid: request.fromAndroid,
+        restoredProfiles: request.restoredProfiles,
+        groupIds: request.groupIds,
+        profileIds: request.profileIds,
+      ),
+      restoreMarkers: (rows) => roomSnapshotHost.restoreMarkers(rows),
+      // The restore's route replace goes through the kernel's
+      // `restoreGlobalRules` action when a bus is attached: Go's writer
+      // serialises against concurrent saves and normalises the rows the same
+      // way the editor path does. A restore with no attached bus (desktop/
+      // CI, the kernel not started) answers null here, which the writer
+      // treats as "use the direct file write" — that fallback is the
+      // environment's explicit shape, not an error path.
+      restoreGlobalRules: (rows) async {
+        final invoker = kernel.attached;
+        if (invoker == null) return null;
+        return invoker.invoke<Object?>(
+          ActionMethod.restoreGlobalRules,
+          data: <String, dynamic>{'rules': rows},
+        );
+      },
+    );
+  }
+
+  /// Attaches the documents directory on the host and publishes host facts.
+  ///
+  /// ADR 0005 phase 3: the routing screen used to need a one-time seed of the
+  /// kernel's route documents from Room. That legacy chain is retired — a missing
+  /// document is an empty document and Go self-seeds the Default profile — so the
+  /// call now only mounts the host's read-only views and publishes host facts
+  /// (e.g. `battery_exempt`) that Go's settingsWire reads. No return value is
+  /// consumed; earlier versions answered a `seeded` flag nobody used.
+  Future<void> dataSeedDocuments() async {
+    await call('data.documents');
+  }
+}
+
+/// Kernel-side log reading (LogsApi).
+///
+/// Two streams exist and both are answered by the host:
+///  * `logs.visible` — sing-box's own log tail (`FlroneLogs`, polled).
+///  * `logs.logcat.visible` — the Android logcat ring (`FlroneLogcat`), which is where
+///    Kotlin-and-native problems show up. Nothing consumed it until now, so the whole
+///    native path ran without a way to read it from the app.
+///
+/// Visibility is reference-counted through `BoxData`, so one page request per screen
+/// (see [BoxDataSubscription]) and the host starts/stops sampling on the transition.
