@@ -583,6 +583,16 @@ abstract class ConfigurationStoreFs {
   /// notice an external write (the owner engine on the other isolate) and
   /// reparse instead of serving a stale cached document.
   Future<DateTime?> modified(String path) async => null;
+
+  /// Runs [action] under an exclusive cross-isolate/process lock named after
+  /// [path] (a sibling `$path.lock` file). The default is a no-op so in-memory
+  /// and test filesystems keep their existing behaviour; only [IoConfigurationStoreFs]
+  /// has a real file to lock.
+  ///
+  /// Callers must perform their whole read-decide-write sequence inside
+  /// [action]; the lock is released only when the returned future settles.
+  Future<T> withExclusiveLock<T>(String path, Future<T> Function() action) =>
+      action();
 }
 
 /// The mtime+length signature of the document. Two reads with the same stamp
@@ -656,6 +666,84 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
       }
     }
   }
+
+  // `FileLock.exclusive` is a try-lock: a second holder is refused with a
+  // FileSystemException instead of waiting. Contention is the normal case when
+  // the two engines write at once, so retry those codes for a bounded time;
+  // anything else (or a lock held pathologically long) degrades to an unlocked
+  // action — availability first, the guard still serialises single-isolate
+  // writes (see ConfigurationStoreFs.withExclusiveLock). The codes cover
+  // EAGAIN/EACCES on POSIX and ERROR_SHARING_VIOLATION/ERROR_LOCK_VIOLATION on
+  // Windows; other OS codes degrade rather than being mistaken for contention.
+  static const _lockContentionCodes = <int>{11, 13, 32, 33};
+  static const _lockRetryLimit = Duration(seconds: 5);
+  static const _lockRetryStep = Duration(milliseconds: 10);
+
+  @override
+  Future<T> withExclusiveLock<T>(
+    String path,
+    Future<T> Function() action,
+  ) async {
+    final lockFile = File('$path.lock');
+    RandomAccessFile? handle;
+    var locked = false;
+    try {
+      final parent = lockFile.parent;
+      if (!await parent.exists()) await parent.create(recursive: true);
+      final opened = await lockFile.open(mode: FileMode.write);
+      handle = opened;
+      final deadline = DateTime.now().add(_lockRetryLimit);
+      while (true) {
+        try {
+          await opened.lock(FileLock.exclusive);
+          locked = true;
+          break;
+        } on FileSystemException catch (e) {
+          final code = e.osError?.errorCode;
+          if (code != null &&
+              _lockContentionCodes.contains(code) &&
+              DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(_lockRetryStep);
+            continue;
+          }
+          // A filesystem that refuses the lock for any other reason must not
+          // take down the write: fall back to the unlocked sequence.
+          await opened.close();
+          handle = null;
+          return await action();
+        } on UnsupportedError {
+          // Same degradation where locking is simply unsupported (Dart throws
+          // UnsupportedError instead of a FileSystemException there).
+          await opened.close();
+          handle = null;
+          return await action();
+        }
+      }
+    } on FileSystemException {
+      // Opening the lock file failed (e.g. a read-only filesystem): degrade.
+      await handle?.close();
+      handle = null;
+      return await action();
+    } on UnsupportedError {
+      await handle?.close();
+      handle = null;
+      return await action();
+    }
+    try {
+      return await action();
+    } finally {
+      final held = handle!;
+      if (locked) {
+        try {
+          await held.unlock();
+        } on FileSystemException {
+          // The lock is released when the handle closes anyway; a failed
+          // explicit unlock must not mask the action's result.
+        }
+      }
+      await held.close();
+    }
+  }
 }
 
 /// Derives the documents directory from the app data path published by
@@ -676,6 +764,11 @@ class MemoryConfigurationStoreFs implements ConfigurationStoreFs {
 
   @override
   Future<bool> exists(String path) async => files.containsKey(path);
+
+  // No real file to lock: the in-memory fs keeps the default no-op behaviour.
+  @override
+  Future<T> withExclusiveLock<T>(String path, Future<T> Function() action) =>
+      action();
 
   @override
   Future<String> read(String path) async {

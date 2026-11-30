@@ -199,27 +199,24 @@ class ProfileSelectionDocument {
     await _fs.write(path, payload);
   }
 
-  /// The guarded write both production writers use: compare the on-disk
-  /// document against the state the caller observed, then write.
+  /// The two engine isolates share this document from one process. A write
+  /// whose decision was made before another engine wrote must not land over
+  /// that newer selection: the caller passes the [ProfileSelectionState] it
+  /// read (or null when it read an absent document) and the write is refused
+  /// with a [StaleSelectionWriteException] — carrying the current on-disk
+  /// state — the moment the file no longer matches that observation.
   ///
-  /// Two writers share this document from two engines of one process: the
-  /// UI's [SelectionDocumentPublisher] and the service engine's
-  /// prepared-selection projection (`kernel_service.dart`). Their
-  /// read-decide-write sequences interleave: the service reads (A), the UI
-  /// writes (B), the service writes (A) and B's newer selection is lost — the
-  /// next build starts the profile the user just left. The guard closes the
-  /// window on the disk state, the one thing both engines observe identically:
-  /// the caller passes the [ProfileSelectionState] it read (or null when it
-  /// read an absent document) and the write is refused with a
-  /// [StaleSelectionWriteException] — carrying the current on-disk state —
-  /// the moment the file no longer matches that observation.
+  /// The whole read-compare-write sequence runs under an exclusive file lock
+  /// ([ConfigurationStoreFs.withExclusiveLock]) on `$path.lock`, so the
+  /// microsecond window between the comparison and the write is closed even
+  /// when the other engine runs on a separate isolate (or process). The
+  /// comparison reads the disk again *inside* the lock: a write observed
+  /// before waiting for the lock must not overwrite a selection that landed
+  /// while it waited. [write] itself stays unguarded (it is the write this
+  /// method calls while holding the lock; locking there would deadlock).
   ///
-  /// The read-compare sequence contains no `await` between the comparison and
-  /// the write itself, so within one isolate no other writer's turn can
-  /// interleave inside the guard. Across isolates the guard degrades to
-  /// "observe immediately before writing", which still shrinks the race to
-  /// the microseconds between the two fs calls instead of the whole
-  /// projection round trip.
+  /// A filesystem on which the lock cannot be obtained is a degraded but
+  /// usable path: the guard falls back to the unlocked sequence.
   ///
   /// The caller passes a clock so tests can pin [updatedAt]; production
   /// passes [DateTime.now].
@@ -228,7 +225,7 @@ class ProfileSelectionDocument {
     required int selectedProfileId,
     required int currentGroupId,
     DateTime? now,
-  }) async {
+  }) => _fs.withExclusiveLock(path, () async {
     final current = await read();
     final same = current == null
         ? observed == null
@@ -244,7 +241,7 @@ class ProfileSelectionDocument {
       currentGroupId: currentGroupId,
       now: now,
     );
-  }
+  });
 }
 
 /// Dedup + serialized-write controller for [ProfileSelectionDocument].

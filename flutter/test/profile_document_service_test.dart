@@ -7,6 +7,7 @@
 // narrow GroupSort reposition) are all observable without a device.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
@@ -1397,6 +1398,117 @@ void main() {
         expect((await doc.read())!.selectedProfileId, 9);
       },
     );
+
+    test('an exclusive lock on the sibling lock file blocks writeObserved until released', () async {
+      // Real filesystem: an external holder (another isolate/process) owns
+      // the sibling lock file. writeObserved must wait for it rather than
+      // reading and writing inside the window.
+      final dir = await Directory.systemTemp.createTemp('selection_lock');
+      try {
+        final fs = const IoConfigurationStoreFs();
+        final doc = ProfileSelectionDocument(dir.path, fs: fs);
+        final when = DateTime.fromMillisecondsSinceEpoch(9_000);
+        await doc.write(selectedProfileId: 1, currentGroupId: 7, now: when);
+        final observed = await doc.read();
+
+        final lockHandle = await File('${doc.path}.lock')
+            .open(mode: FileMode.write);
+        await lockHandle.lock(FileLock.exclusive);
+        var completed = false;
+        final pending = doc
+            .writeObserved(
+              observed: observed,
+              selectedProfileId: 2,
+              currentGroupId: 7,
+              now: DateTime.fromMillisecondsSinceEpoch(9_100),
+            )
+            .then((_) => completed = true);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(completed, isFalse, reason: 'the lock must gate the write');
+
+        await lockHandle.unlock();
+        await lockHandle.close();
+        await pending;
+        expect(completed, isTrue);
+        final state = (await doc.read())!;
+        expect(state.selectedProfileId, 2);
+        expect(state.currentGroupId, 7);
+        expect(state.updatedAt, 9_100);
+      } finally {
+        // Windows can hold the .lock handle briefly after the last close;
+        // retry until the filesystem releases it.
+        for (var attempt = 0; attempt < 20; attempt++) {
+          try {
+            dir.deleteSync(recursive: true);
+            break;
+          } on FileSystemException catch (_) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+        }
+      }
+    });
+
+    test('a write that waited on the lock sees an external change made while it waited', () async {
+      // Holding the lock alone is not enough: the comparison read happens
+      // inside the lock, so a write observed before waiting must refuse to
+      // overwrite a selection that landed in the meantime.
+      final dir = await Directory.systemTemp.createTemp('selection_lock');
+      try {
+        final fs = const IoConfigurationStoreFs();
+        final doc = ProfileSelectionDocument(dir.path, fs: fs);
+        await doc.write(
+          selectedProfileId: 1,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(10_000),
+        );
+        final observed = await doc.read();
+
+        final lockHandle = await File('${doc.path}.lock')
+            .open(mode: FileMode.write);
+        await lockHandle.lock(FileLock.exclusive);
+        final pending = doc.writeObserved(
+          observed: observed,
+          selectedProfileId: 2,
+          currentGroupId: 7,
+          now: DateTime.fromMillisecondsSinceEpoch(10_100),
+        );
+
+        // An external writer replaces the document while our write waits.
+        const foreign =
+            '{"version":1,"selectedProfileId":3,"currentGroupId":7,"updatedAt":10150}';
+        await File(doc.path).writeAsString(foreign);
+        await lockHandle.unlock();
+        await lockHandle.close();
+
+        await expectLater(
+          pending,
+          throwsA(isA<StaleSelectionWriteException>()),
+        );
+        expect(await File(doc.path).readAsString(), foreign);
+        // On Windows the lock handle can keep the temp directory alive
+        // briefly after the waiter finishes; take and release it once more
+        // so the directory is cleanly deletable.
+        final waitHandle = await File('${doc.path}.lock')
+            .open(mode: FileMode.write);
+        try {
+          await waitHandle.lock(FileLock.exclusive);
+        } on FileSystemException catch (_) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        await waitHandle.close();
+      } finally {
+        // Windows can hold the .lock handle briefly after the last close;
+        // retry until the filesystem releases it.
+        for (var attempt = 0; attempt < 20; attempt++) {
+          try {
+            dir.deleteSync(recursive: true);
+            break;
+          } on FileSystemException catch (_) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+        }
+      }
+    });
 
     test(
       'publisher refuses to rewrite when the disk moved under it twice',
