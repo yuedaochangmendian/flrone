@@ -186,7 +186,7 @@ void main() {
     }
   });
 
-  // The IP card now shows a city-only summary, so exact FlClash snapshots no longer apply.
+  // The IP card now shows the country and city as one location line, so exact FlClash snapshots no longer apply.
   for (final scenario in const [
     _Scenario('zh-light-business'),
     _Scenario('en-light-business', locale: 'en', city: 'Paris'),
@@ -225,7 +225,7 @@ void main() {
     _Scenario('stopped-pending', running: false, pendingIP: true),
     _Scenario('stopped-failed', running: false, failIP: true),
   ]) {
-    testWidgets('status card renders the city-only summary: ${scenario.name}', (
+    testWidgets('status card renders the location summary: ${scenario.name}', (
       tester,
     ) async {
       reportFlutterErrors();
@@ -321,7 +321,7 @@ void main() {
         expect(find.text('商业').hitTestable(), findsOneWidget);
       }
       if (!scenario.pendingIP && !scenario.failIP) {
-        expect(find.text(scenario.city), findsOneWidget);
+        expect(find.textContaining(scenario.city), findsOneWidget);
         expect(find.text('Example ISP'), findsNothing);
         expect(find.text('Example Business'), findsNothing);
       }

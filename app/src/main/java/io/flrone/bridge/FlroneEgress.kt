@@ -26,6 +26,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.UnknownHostException
+import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -65,17 +66,25 @@ object FlroneEgress {
         val isEmpty: Boolean get() = ip.isNullOrBlank()
     }
 
-    // ipwho.is answers the richest set (country name, region, city, ISP, ASN) over HTTPS; the
-    // rest are fallbacks for when it rate-limits, is slow or is unreachable. The order is the
-    // preference order, not the order they are tried: every source is asked at once (Bettbox's
-    // race), so a blocked source costs latency only until another one answers.
-    private val endpoints: List<Pair<String, (JSONObject) -> Info>> = listOf(
-        "https://ipwho.is/" to ::parseIpWhoIs,
-        "https://uapis.cn/api/v1/network/myip" to ::parseUapis,
-        "https://get.geojs.io/v1/ip/geo.json" to ::parseGeojs,
-        "https://api.ip.sb/geoip" to ::parseIpSb,
-        "https://ipinfo.io/json" to ::parseIpInfo,
-    )
+    // Bettbox's home probe: ip-api first because it localizes the country, region and city
+    // for the app's language, with geojs as the fallback that answers when ip-api is
+    // rate-limited or blocked. The other parsers stay as extra fallbacks for networks where
+    // both of those are unreachable.
+    private fun ipApiEndpoint(): Pair<String, (JSONObject) -> Info> {
+        val zh = Locale.getDefault().language.equals("zh", ignoreCase = true)
+        return (if (zh) "http://ip-api.com/json/?lang=zh-CN" else "http://ip-api.com/json") to
+            ::parseIpApi
+    }
+
+    private val defaultEndpoints: List<Pair<String, (JSONObject) -> Info>>
+        get() = listOf(
+            ipApiEndpoint(),
+            "https://get.geojs.io/v1/ip/geo.json" to ::parseGeojs,
+            "https://ipwho.is/" to ::parseIpWhoIs,
+            "https://uapis.cn/api/v1/network/myip" to ::parseUapis,
+            "https://api.ip.sb/geoip" to ::parseIpSb,
+            "https://ipinfo.io/json" to ::parseIpInfo,
+        )
 
     /**
      * The source the speed-test screen's "Lookup provider" picks, moved to the front of the race.
@@ -87,10 +96,11 @@ object FlroneEgress {
      * `internal` (rather than private) so `FlroneEgressParseTest` can pin the ordering.
      */
     internal fun endpointsFor(provider: String): List<Pair<String, (JSONObject) -> Info>> {
+        val endpoints = defaultEndpoints
         val chosen: Pair<String, (JSONObject) -> Info> = when (provider) {
+            "ip-api" -> ipApiEndpoint()
             "ipwho" -> "https://ipwho.is/" to ::parseIpWhoIs
             "ipinfo" -> "https://ipinfo.io/json" to ::parseIpInfo
-            "ip-api" -> "http://ip-api.com/json" to ::parseIpApi
             "ipapi-co" -> "https://ipapi.co/json/" to ::parseIpApiCo
             "freeipapi" -> "https://freeipapi.com/api/json" to ::parseFreeIpApi
             else -> return endpoints
@@ -439,6 +449,84 @@ object FlroneEgress {
         }
     }
 
+    private val taiwanAliases = setOf(
+        "tw", "twn", "taiwan", "taiwan (china)", "taiwan, china",
+        "taiwan, province of china", "republic of china",
+        "republic of china (taiwan)", "taiwan (roc)", "taiwan, roc", "roc",
+        "台湾", "台灣", "臺灣", "台湾省", "臺灣省", "台湾 (中国)", "台灣 (中国)",
+        "臺灣 (中国)", "中国台湾", "中國台灣", "中國臺灣", "中华民国", "中華民國",
+    )
+
+    private val hongKongAliases = setOf(
+        "hk", "hkg", "hong kong", "hongkong", "香港", "中国香港", "中國香港",
+    )
+
+    private val macauAliases = setOf(
+        "mo", "mac", "macau", "macao", "澳门", "澳門", "中国澳门", "中國澳門",
+    )
+
+    private fun matchesAlias(text: String?, aliases: Set<String>): Boolean {
+        val value = text?.trim().orEmpty()
+        if (value.isEmpty()) return false
+        val lower = value.lowercase(Locale.ROOT)
+        if (lower in aliases) return true
+        return aliases.any { it.isNotEmpty() && it.first() > '\u007f' && value.contains(it) }
+    }
+
+    /**
+     * Bettbox's country-code normalization. Domestic providers answer `CN` for a
+     * Hong Kong, Macau or Taiwan address, and some answer only the region text; the flag and
+     * country row must follow the address's actual region. Kept free of Android APIs so the
+     * JVM parser test can pin it.
+     */
+    internal fun normalizeCountryCode(
+        countryCode: String?,
+        country: String?,
+        province: String?,
+    ): String {
+        val clean = countryCode?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        if (clean.length == 2 && clean.all { it in 'A'..'Z' }) {
+            if (clean == "CN") {
+                if (matchesAlias(province, taiwanAliases) || matchesAlias(country, taiwanAliases)) return "TW"
+                if (matchesAlias(province, hongKongAliases) || matchesAlias(country, hongKongAliases)) return "HK"
+                if (matchesAlias(province, macauAliases) || matchesAlias(country, macauAliases)) return "MO"
+            }
+            return clean
+        }
+        if (matchesAlias(clean, taiwanAliases) || matchesAlias(country, taiwanAliases) ||
+            matchesAlias(province, taiwanAliases)
+        ) {
+            return "TW"
+        }
+        if (matchesAlias(clean, hongKongAliases) || matchesAlias(country, hongKongAliases) ||
+            matchesAlias(province, hongKongAliases)
+        ) {
+            return "HK"
+        }
+        if (matchesAlias(clean, macauAliases) || matchesAlias(country, macauAliases) ||
+            matchesAlias(province, macauAliases)
+        ) {
+            return "MO"
+        }
+        return clean
+    }
+
+    /** The country name matching [normalizeCountryCode]'s Taiwan correction. */
+    internal fun normalizeCountry(
+        country: String?,
+        countryCode: String,
+        province: String?,
+    ): String? {
+        val value = country?.trim().orEmpty()
+        if (countryCode == "TW" &&
+            (value.isEmpty() || matchesAlias(value, taiwanAliases) ||
+                value == "中国" || value == "中國")
+        ) {
+            return "台湾 (中国)"
+        }
+        return value.takeIf { it.isNotEmpty() }
+    }
+
     private fun parseIpSb(json: JSONObject): Info = Info(
         ip = json.optString("ip").takeIf { it.isNotBlank() },
         country = json.optString("country").takeIf { it.isNotBlank() },
@@ -451,7 +539,7 @@ object FlroneEgress {
      * uapis.cn answers a flat object with the region as one string ("中国 广东 广州"), the operator and the
      * AS number. It carries no ISO country code, so the card shows the country name instead of a flag.
      */
-    private fun parseUapis(json: JSONObject): Info {
+    internal fun parseUapis(json: JSONObject): Info {
         val region = json.optString("region").split(' ', '　').filter { it.isNotBlank() }
         return Info(
             ip = json.optString("ip").takeIf { it.isNotBlank() },
@@ -495,8 +583,9 @@ object FlroneEgress {
     internal fun parseIpApi(json: JSONObject): Info {
         if (json.optString("status") != "success") return Info()
         val asField = json.optString("as")
+        val ip = json.optString("query").takeIf { it.isNotBlank() }
         return Info(
-            ip = json.optString("query").takeIf { it.isNotBlank() },
+            ip = ip,
             country = json.optString("countryCode").takeIf { it.isNotBlank() },
             countryName = json.optString("country").takeIf { it.isNotBlank() },
             region = json.optString("regionName").takeIf { it.isNotBlank() },
@@ -504,6 +593,8 @@ object FlroneEgress {
             isp = json.optString("isp").takeIf { it.isNotBlank() },
             organization = json.optString("org").takeIf { it.isNotBlank() },
             asn = asField.substringBefore(' ').takeIf { it.startsWith("AS") },
+            // ip-api does not name the address family; the card's type chip needs one.
+            type = if (ip?.contains(':') == true) "IPv6" else "IPv4",
         )
     }
 

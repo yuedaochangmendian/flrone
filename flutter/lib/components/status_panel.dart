@@ -686,13 +686,18 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final qualityReady = info?['type'] != null || info?['quality'] != null;
     final loading =
         (ipLoading && ip == null) || (_qualityChecking && !qualityReady);
-    final city =
-        [
-          info?['city'] as String?,
-          info?['countryName'] as String?,
-          info?['country'] as String?,
-        ].whereType<String>().where((item) => item.isNotEmpty).firstOrNull ??
-        '';
+    // Bettbox's card reads "country · city": the country is what the flag and the route
+    // actually identify, and a provider that leaves the city out still has a location line.
+    final country =
+        ((info?['countryName'] as String?)?.trim().isNotEmpty == true
+                ? info!['countryName'] as String
+                : (info?['country'] as String? ?? ''))
+            .trim();
+    final city = ((info?['city'] as String?) ?? '').trim();
+    final location = [
+      country,
+      if (city.isNotEmpty && city != country) city,
+    ].where((part) => part.isNotEmpty).join(' · ');
     return Semantics(
       container: true,
       label: context.tr('Status'),
@@ -1033,10 +1038,10 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                             ),
                             Expanded(
                               child: _StatusCell(
-                                label: 'City',
-                                child: city.isNotEmpty
+                                label: 'Location',
+                                child: location.isNotEmpty
                                     ? Text(
-                                        city,
+                                        location,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: _statusCellStyle(context),

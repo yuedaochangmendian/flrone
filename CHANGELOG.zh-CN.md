@@ -28,6 +28,10 @@
   只影响出口卡片。
 * **签名。** 发布包在 v2 之外增加 APK Signature Scheme v3，为将来轮换签名
   密钥铺路。
+* **出口卡片对齐 Bettbox。** 首页 IP 卡片优先使用 ip-api（按语言返回国家/地区/
+  城市名），geojs 作为备用；更宽的多源竞速与按路由缓存的机制保留。CN 码或
+  “中国 + 台湾/香港/澳门”地区文本会归一化为 TW/HK/MO，位置行改为
+  `国家 · 城市`，不再只显示城市。
 * **内置启动默认。** 全新安装从内置分流方案出厂：改写后的 6 条规则（DNS、私有
   IP、私有域名、FakeDNS 所需的 resolve、AI、China）就是默认全局规则表（路由页
   直接可见、可编辑；删除全部后表保持为空，不会重新回填），FakeDNS 与 DNS/TUN/
@@ -69,7 +73,7 @@
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1492 个 Flutter 测试通过，
+**验证**：`flutter analyze --fatal-infos` 干净，1493 个 Flutter 测试通过，
 551 个 JVM 测试通过且 JaCoCo 行覆盖 22.42%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden

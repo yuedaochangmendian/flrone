@@ -110,7 +110,7 @@ class FlroneEgressParseTest {
 
         assertEquals("https://ipinfo.io/json", sources.first().first)
         // one chosen + the rest of the default list, without a duplicate of the chosen URL
-        assertEquals(5, sources.size)
+        assertEquals(6, sources.size)
         assertEquals(1, sources.count { it.first == "https://ipinfo.io/json" })
         assertTrue(sources.drop(1).any { it.first == "https://ipwho.is/" })
     }
@@ -120,25 +120,87 @@ class FlroneEgressParseTest {
         val sources = FlroneEgress.endpointsFor("freeipapi")
 
         assertEquals("https://freeipapi.com/api/json", sources.first().first)
-        assertEquals(6, sources.size)
+        assertEquals(7, sources.size)
     }
 
     @Test
     fun `unknown providers keep the default order`() {
         val sources = FlroneEgress.endpointsFor("ip2location")
 
-        assertEquals("https://ipwho.is/", sources.first().first)
-        assertEquals(5, sources.size)
+        assertTrue(sources.first().first.startsWith("http://ip-api.com/json"))
+        assertEquals(6, sources.size)
     }
 
     @Test
     fun `ip-api is the only plaintext source`() {
         val sources = FlroneEgress.endpointsFor("ip-api")
 
-        assertEquals("http://ip-api.com/json", sources.first().first)
+        assertTrue(sources.first().first.startsWith("http://ip-api.com/json"))
         assertTrue(
             "the UI labels this provider as cleartext; keep the assertion if it is ever upgraded to HTTPS",
             sources.first().first.startsWith("http://"),
+        )
+    }
+
+    @Test
+    fun `domestic answers on a Taiwan, Hong Kong or Macau address change region`() {
+        assertEquals(
+            "TW",
+            FlroneEgress.normalizeCountryCode(null, "中国", "台湾"),
+        )
+        assertEquals(
+            "HK",
+            FlroneEgress.normalizeCountryCode("CN", "中国", "香港"),
+        )
+        assertEquals(
+            "MO",
+            FlroneEgress.normalizeCountryCode("CN", "中国", "澳門"),
+        )
+        assertEquals(
+            "TW",
+            FlroneEgress.normalizeCountryCode(null, "Taiwan", null),
+        )
+        assertEquals(
+            "CN",
+            FlroneEgress.normalizeCountryCode("CN", "中国", "广东"),
+        )
+    }
+
+    @Test
+    fun `the Taiwan country name is normalized with its code`() {
+        assertEquals(
+            "台湾 (中国)",
+            FlroneEgress.normalizeCountry("中国", "TW", "台湾"),
+        )
+        assertEquals(
+            "台湾 (中国)",
+            FlroneEgress.normalizeCountry("Taiwan", "TW", null),
+        )
+        assertEquals(
+            "中国",
+            FlroneEgress.normalizeCountry("中国", "CN", "广东"),
+        )
+    }
+
+    @Test
+    fun `uapis region text feeds the normalized country`() {
+        val info = FlroneEgress.parseUapis(
+            JSONObject(
+                """{"ip":"203.0.113.8","region":"中国 台湾 台北","llc":"Example","asn":"AS12345"}""",
+            ),
+        )
+
+        assertEquals("203.0.113.8", info.ip)
+        assertEquals("中国", info.countryName)
+        assertEquals("台湾", info.region)
+        assertEquals("台北", info.city)
+        assertEquals(
+            "TW",
+            FlroneEgress.normalizeCountryCode(info.country, info.countryName, info.region),
+        )
+        assertEquals(
+            "台湾 (中国)",
+            FlroneEgress.normalizeCountry(info.countryName, "TW", info.region),
         )
     }
 }

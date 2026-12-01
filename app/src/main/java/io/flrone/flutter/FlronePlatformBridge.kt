@@ -1445,6 +1445,19 @@ class FlronePlatformBridge(
         // from the same answer, only the country fields are withheld. Without
         // this the toggle was stored and never read.
         val countryOn = DataStore.exitCountryLookup
+        // Bettbox's normalization: a domestic provider labels a Hong Kong, Macau or Taiwan
+        // address CN (or supplies only the region text), so the flag and country row derive
+        // the real region before the card sees them.
+        val countryCode = FlroneEgress.normalizeCountryCode(
+            info.country,
+            info.countryName,
+            info.region,
+        )
+        val countryName = FlroneEgress.normalizeCountry(
+            info.countryName,
+            countryCode,
+            info.region,
+        )
         // S7: the route version this answer belongs to, read after the probe finished. A route
         // that moved while the request was in flight (a proxy switch, a mode change, a reload)
         // stamps a newer version here than the one the card started under, so the card discards
@@ -1452,8 +1465,8 @@ class FlronePlatformBridge(
         val routeVersion = FlroneBridge.routeVersion()
         mapOf(
             "ip" to info.ip,
-            "country" to info.country.takeIf { countryOn },
-            "countryName" to info.countryName.takeIf { countryOn },
+            "country" to countryCode.takeIf { countryOn && it.isNotEmpty() },
+            "countryName" to countryName?.takeIf { countryOn },
             "region" to info.region,
             "city" to info.city,
             "isp" to info.isp,
@@ -1463,7 +1476,7 @@ class FlronePlatformBridge(
             // Honest by construction: the probe only fills this slot over the mixed inbound, so a cached answer from
             // an earlier connected session is not shown as a direct one, and a failed tunnel probe never lands here.
             "direct" to direct,
-            "ipSource" to (info.source?.substringAfter("://")?.substringBefore('/') ?: "ipwho.is"),
+            "ipSource" to (info.source?.substringAfter("://")?.substringBefore('/') ?: "ip-api.com"),
             // A fresh probe carries the moment it was measured; a normal cache hit keeps that
             // honest time, while a forced failure above never reaches this wire at all.
             "checkedAt" to (reportedAt.takeIf { it > 0 } ?: System.currentTimeMillis()),

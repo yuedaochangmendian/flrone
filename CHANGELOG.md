@@ -39,6 +39,11 @@ diagnostics that used to need adb into a one-tap export.
   drives IP test batches, not just the egress card.
 * **Signing.** Release builds are signed with APK Signature Scheme v3 in
   addition to v2, ready for a future signing-key rotation.
+* **Exit card follows Bettbox.** The home IP card now probes ip-api first with
+  language-aware country/region/city names and keeps geojs as its fallback (the
+  wider race and route-keyed cache stay), derives TW/HK/MO from a CN code or
+  region text, and shows one `country · city` location line instead of a
+  city-only slot.
 * **Bundled startup defaults.** A fresh install starts from the bundled split:
   the six converted rules (DNS, private IPs, private domains, the FakeDNS
   resolve action, AI, China) are the default global rule table (the editor
@@ -100,7 +105,7 @@ diagnostics that used to need adb into a one-tap export.
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1492 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1493 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
