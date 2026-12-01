@@ -10,9 +10,11 @@ pinned in `.github/actions/routeprofiles/action.yml`.
 
 It routes private and CN traffic direct, proxies the AI/Telegram/foreign sets,
 rejects ads and YouTube QUIC, and leaves the exit choice to the profile's
-`final` outbound. The source template's two `clash_mode` rules are omitted:
-Flrone's rule store has no clash-mode field, and the app's outbound-mode switch
-owns that decision.
+`final` outbound. An explicit `resolve` action follows the private/reject rules
+and precedes the proxy/CN rules: FakeDNS destinations need real addresses before
+the router selects an outbound. The source template's two `clash_mode` rules are
+omitted: Flrone's rule store has no clash-mode field, and the app's
+outbound-mode switch owns that decision.
 
 The four upstream Throne `routeprofiles` templates (`Bypass_China`,
 `Bypass_Iran`, `Bypass_Russia`, `Proxy_China_Blocked`) are intentionally not

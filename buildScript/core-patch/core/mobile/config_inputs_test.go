@@ -248,13 +248,16 @@ func TestLoadSimpleConfigInputsMissingOptionalDocuments(t *testing.T) {
 	if inputs.DeferRuleSets {
 		t.Fatal("missing startWithoutRuleSets must be false")
 	}
-	if len(inputs.RouteRules) != 9 {
+	if len(inputs.RouteRules) != 10 {
 		t.Fatalf("missing global rules must yield the Yixuan defaults, got %d rows", len(inputs.RouteRules))
 	}
 	if got := inputs.RouteRules[0].Action; got != "hijack-dns" {
 		t.Fatalf("default rule 0 action = %q", got)
 	}
-	if got := inputs.RouteRules[8].OutboundID; got != OutboundDirect {
+	if got := inputs.RouteRules[5].Action; got != "resolve" {
+		t.Fatalf("default rule 5 action = %q", got)
+	}
+	if got := inputs.RouteRules[9].OutboundID; got != OutboundDirect {
 		t.Fatalf("default China rule outbound = %d", got)
 	}
 	if inputs.RuleSetCatalog.Size() != 0 {

@@ -30,6 +30,9 @@
         ]
     },
     {
+        "action": "resolve"
+    },
+    {
         "action": "route",
         "outbound": "proxy",
         "rule_set": [

@@ -28,9 +28,10 @@
   只影响出口卡片。
 * **签名。** 发布包在 v2 之外增加 APK Signature Scheme v3，为将来轮换签名
   密钥铺路。
-* **Yixuan 启动默认。** 全新安装从 Yixuan 分流出厂：改写后的 9 条规则就是默认
-  全局规则表（路由页直接可见、可编辑；删除全部后表保持为空，不会重新回填），
-  FakeDNS 与 DNS/TUN/端口默认值也对齐模板——DNS 对象默认开启，包含
+* **Yixuan 启动默认。** 全新安装从 Yixuan 分流出厂：改写后的 10 条规则（含
+  FakeDNS 所需的 resolve）就是默认全局规则表（路由页直接可见、可编辑；删除全部
+  后表保持为空，不会重新回填），FakeDNS 与 DNS/TUN/端口默认值也对齐模板——DNS
+  对象默认开启，包含
   `dns-direct`/`dns-remote`/`udp-dns`/`fakeip` 独立服务器，国内查询走 UDP
   AliDNS、远端走 Google DoH、final direct，缓存 4096 条 / 2s 并持久化、预置
   ali/google hosts、TUN `172.19.0.1/30` + `fdfe:dcba:9876::1/126` 且开 IPv6、

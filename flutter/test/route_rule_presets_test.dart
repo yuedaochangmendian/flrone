@@ -9,9 +9,10 @@ void main() {
 
   test('the Yixuan preset expands to the converted route rules', () {
     final rules = RouteRulePreset.yixuanSplit.rules();
-    expect(rules, hasLength(9));
+    expect(rules, hasLength(10));
     expect(rules.first['action'], 'hijack-dns');
     expect(rules.first['protocol'], 'dns');
+    expect(rules[5]['action'], 'resolve');
     expect(rules.any((rule) => rule.containsKey('clash_mode')), isFalse);
 
     final privateIp = rules.firstWhere((rule) => rule['ip_is_private'] == true);
@@ -88,7 +89,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
-    expect(result, hasLength(9));
+    expect(result, hasLength(10));
     expect(result!.first['action'], 'hijack-dns');
     expect(
       result!.any(

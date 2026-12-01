@@ -35,6 +35,7 @@ enum RouteRulePreset {
         port: ['443'],
         ruleSet: ['geosite-youtube'],
       ),
+      _rule(action: 'resolve'),
       _rule(outboundId: -1, ruleSet: ['geosite-category-ai-!cn']),
       _rule(outboundId: -1, ruleSet: ['geosite-telegram', 'geoip-telegram']),
       _rule(

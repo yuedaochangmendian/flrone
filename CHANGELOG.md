@@ -40,9 +40,9 @@ diagnostics that used to need adb into a one-tap export.
 * **Signing.** Release builds are signed with APK Signature Scheme v3 in
   addition to v2, ready for a future signing-key rotation.
 * **Yixuan startup defaults.** A fresh install starts from the Yixuan split:
-  the nine converted rules are the default global rule table (the editor shows
-  them; deleting every rule leaves the table empty instead of re-seeding), and
-  FakeDNS, the DNS/TUN/port defaults follow the template — the DNS object is on
+  the ten converted rules (including the FakeDNS resolve action) are the default
+  global rule table (the editor shows them; deleting every rule leaves the table
+  empty instead of re-seeding), and FakeDNS, the DNS/TUN/port defaults follow the template — the DNS object is on
   by default with separate `dns-direct`/`dns-remote`/`udp-dns`/`fakeip` servers,
   CN queries go to the UDP AliDNS server, Google DoH is the remote server,
   final is direct, the cache is 4096 entries with a 2s timeout and persistence,
