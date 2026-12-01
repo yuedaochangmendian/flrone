@@ -173,21 +173,50 @@ const _maxDarkAccentTone = 75.0;
   Hct seed,
   bool dark,
 ) {
-  final tone = dark
+  var tone = dark
       ? clampDouble(
           seed.tone + _darkAccentLift,
           _minDarkAccentTone,
           _maxDarkAccentTone,
         )
       : clampDouble(seed.tone, _minAccentTone, _maxAccentTone);
-  return (
-    primary: tone == seed.tone
-        ? seedColor
-        : Color(Hct.from(seed.hue, seed.chroma, tone).toInt()),
-    onPrimary: tone <= _maxAccentTone
-        ? Colors.white
-        : Color(TonalPalette.of(seed.hue, seed.chroma).get(10)),
-  );
+  Color primaryAt(double tone) => tone == seed.tone
+      ? seedColor
+      : Color(Hct.from(seed.hue, seed.chroma, tone).toInt());
+  var primary = primaryAt(tone);
+  final darkInk = Color(TonalPalette.of(seed.hue, seed.chroma).get(10));
+  // Pick the ink by measured contrast, not by a tone threshold: a clamped
+  // light accent (yellow, green, grey) at tone 60 is too bright for white
+  // text, while the same tone on blue still is not. White is kept on a near
+  // tie so the brand accents keep their usual white label.
+  final whiteContrast = _contrastRatio(primary, Colors.white);
+  final darkContrast = _contrastRatio(primary, darkInk);
+  final useWhite = whiteContrast >= darkContrast - _inkTieMargin;
+  final ink = useWhite ? Colors.white : darkInk;
+  // Move the tone toward the ink (darker under white, lighter under the dark
+  // ink) until the pair reaches body-text contrast. The nudge is at most a
+  // few tones for the shipped accents.
+  for (
+    var i = 0;
+    i < _maxInkAdjustments && _contrastRatio(primary, ink) < _minInkContrast;
+    i++
+  ) {
+    final next = clampDouble(tone + (useWhite ? -1 : 1), 10, 95);
+    if (next == tone) break;
+    tone = next;
+    primary = primaryAt(tone);
+  }
+  return (primary: primary, onPrimary: ink);
+}
+
+const _inkTieMargin = 0.4;
+const _minInkContrast = 4.5;
+const _maxInkAdjustments = 40;
+
+double _contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (max(la, lb) + 0.05) / (min(la, lb) + 0.05);
 }
 
 DynamicScheme? _lastScheme;

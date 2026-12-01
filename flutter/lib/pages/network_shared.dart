@@ -933,7 +933,7 @@ class _ToolCardState extends State<_ToolCard> {
     ) => ListenableBuilder(
       listenable: _states,
       builder: (context, _) => TweenAnimationBuilder<Color?>(
-        duration: const Duration(milliseconds: 180),
+        duration: context.motionDuration(const Duration(milliseconds: 180)),
         curve: Curves.easeOut,
         tween: ColorTween(end: _active ? active : idle),
         builder: (_, color, _) => builder(color ?? idle),

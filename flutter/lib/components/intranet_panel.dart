@@ -145,7 +145,7 @@ class IntranetPanel extends ConsumerWidget {
           if (remote)
             Material(
               color: SurfaceLevel.block.colorOf(context.colorScheme),
-              shape: AppShape.all(20),
+              shape: AppShape.lg,
               child: ListItem(
                 leading: const GlyphIcon(AppGlyphs.wifi, size: 32),
                 title: Text(context.tr('This device')),
@@ -201,7 +201,7 @@ class LANProxyRow extends StatelessWidget {
         measurement.dispose();
         return Material(
           color: SurfaceLevel.block.colorOf(scheme),
-          shape: AppShape.all(20),
+          shape: AppShape.lg,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onChanged == null ? null : () => onChanged!(!value),

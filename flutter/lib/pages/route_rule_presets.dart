@@ -169,7 +169,7 @@ class _RouteRulePresetDialogState extends State<RouteRulePresetDialog> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.caption1
                       .of(context)
-                      .copyWith(fontFamily: 'JetBrainsMono', fontSize: 12),
+                      .copyWith(fontFamily: 'JetBrainsMono', fontSize: 13),
                 ),
                 onChanged: (value) => setState(() {
                   if (value == true) {
@@ -205,7 +205,7 @@ class _RouteRulePresetDialogState extends State<RouteRulePresetDialog> {
                             .of(context)
                             .copyWith(
                               fontFamily: 'JetBrainsMono',
-                              fontSize: 12,
+                              fontSize: 13,
                             ),
                       ),
                     ),
@@ -216,7 +216,7 @@ class _RouteRulePresetDialogState extends State<RouteRulePresetDialog> {
                             .of(context)
                             .copyWith(
                               fontFamily: 'JetBrainsMono',
-                              fontSize: 12,
+                              fontSize: 13,
                             ),
                       ),
                     ),

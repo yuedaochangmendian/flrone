@@ -142,7 +142,7 @@ class _GroupIconStack extends StatelessWidget {
                 padding: const EdgeInsets.all(6),
                 decoration: ShapeDecoration(
                   color: SurfaceLevel.inset.colorOf(colors),
-                  shape: AppShape.all(14).copyWith(
+                  shape: AppShape.md.copyWith(
                     side: BorderSide(
                       color: SurfaceLevel.card.colorOf(colors),
                       width: 3,
@@ -170,7 +170,7 @@ class _GroupIconStack extends StatelessWidget {
                 height: 40,
                 decoration: ShapeDecoration(
                   color: SurfaceLevel.block.colorOf(colors),
-                  shape: AppShape.all(14).copyWith(
+                  shape: AppShape.md.copyWith(
                     side: BorderSide(
                       color: SurfaceLevel.card.colorOf(colors),
                       width: 3,

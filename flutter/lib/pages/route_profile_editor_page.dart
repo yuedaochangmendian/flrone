@@ -763,7 +763,7 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: mono.copyWith(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: targetColor,
                 ),
@@ -775,7 +775,7 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: mono.copyWith(
-              fontSize: 12,
+              fontSize: 13,
               color: context.listSubtitleStyle.color,
             ),
           ),

@@ -84,12 +84,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Preset rules'), findsOneWidget);
     expect(find.text('Yixuan split'), findsOneWidget);
-    // The full rule list is visible before the preset is added.
-    expect(find.textContaining('rule_set=geosite-private'), findsOneWidget);
-    expect(find.textContaining('resolve'), findsOneWidget);
 
     await tester.tap(find.text('Yixuan split'));
     await tester.pumpAndSettle();
+    // The full rule list is visible before the preset is added.
+    expect(find.textContaining('rule_set=geosite-private'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('resolve'),
+      80,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('resolve'), findsOneWidget);
+
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
 

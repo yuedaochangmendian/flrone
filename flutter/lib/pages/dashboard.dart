@@ -613,7 +613,7 @@ class _SpeedTile extends ConsumerWidget {
           clipBehavior: Clip.antiAlias,
           decoration: ShapeDecoration(
             color: SurfaceLevel.block.colorOf(colors),
-            shape: AppShape.all(22),
+            shape: AppShape.xl,
           ),
           child: Stack(
             children: [

@@ -84,7 +84,7 @@ class _PaletteState extends State<Palette> {
         ),
         const SizedBox(height: 16),
         AnimatedSize(
-          duration: const Duration(milliseconds: 250),
+          duration: context.motionDuration(const Duration(milliseconds: 250)),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: ValueListenableBuilder(

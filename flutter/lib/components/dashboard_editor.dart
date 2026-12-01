@@ -581,7 +581,7 @@ class _AddRow extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 8, 0),
       decoration: ShapeDecoration(
         color: cardColor.withValues(alpha: 0.55),
-        shape: AppShape.all(22),
+        shape: AppShape.xl,
       ),
       child: Row(
         spacing: 12,
@@ -596,10 +596,7 @@ class _AddRow extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: ShapeDecoration(
-              color: cardColor,
-              shape: AppShape.all(14),
-            ),
+            decoration: ShapeDecoration(color: cardColor, shape: AppShape.md),
             child: Center(
               child: GlyphIcon(
                 glyph,
