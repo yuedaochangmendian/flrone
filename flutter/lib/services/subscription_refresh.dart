@@ -431,6 +431,45 @@ class SubscriptionCreateResult {
       'name=$name, added=$added)';
 }
 
+/// The shared result of the fetch→parse→refuse→name-filter→dedup validation
+/// stage. Both [SubscriptionRefreshService.refresh] and
+/// [SubscriptionRefreshService.create] consume exactly the same value; the only
+/// difference is how each caller turns a refusal into its public result.
+class _ValidatedSubscriptionBody {
+  const _ValidatedSubscriptionBody._({
+    this.fetched,
+    this.parsed,
+    this.arrivals,
+    this.refusal,
+  });
+
+  /// Success: the fetched body, its parse result and deduped arrivals.
+  factory _ValidatedSubscriptionBody.accepted(
+    SubscriptionFetchResult fetched,
+    ProfileImportResult parsed,
+    List<ProfileImportNode> arrivals,
+  ) => _ValidatedSubscriptionBody._(
+    fetched: fetched,
+    parsed: parsed,
+    arrivals: arrivals,
+  );
+
+  /// Refusal: the outcome and the exact message a caller must surface.
+  factory _ValidatedSubscriptionBody.rejected(
+    SubscriptionRefreshOutcome outcome,
+    String message,
+  ) => _ValidatedSubscriptionBody._(
+    refusal: (outcome: outcome, message: message),
+  );
+
+  final SubscriptionFetchResult? fetched;
+  final ProfileImportResult? parsed;
+  final List<ProfileImportNode>? arrivals;
+  final ({SubscriptionRefreshOutcome outcome, String message})? refusal;
+
+  bool get accepted => refusal == null;
+}
+
 /// One reconcile/apply plan shared by the refresh and create paths.
 class _PlannedSubscriptionApply {
   const _PlannedSubscriptionApply({
@@ -490,6 +529,12 @@ class SubscriptionRefreshService {
   final SubscriptionBodyParser? _parser;
   final int Function() _nowSeconds;
 
+  /// One decode per distinct options JSON string per service instance. Refresh
+  /// previously decoded `subOptionsJson` three times (headers, `skippedFeatures`
+  /// and the name filter); all three now share the same map instance.
+  String? _decodedOptionsKey;
+  Map<String, dynamic>? _decodedOptionsValue;
+
   /// Queue-state callback: `SubscriptionQueueStates.running` on entry,
   /// `idle` on exit. The queue itself remains the owner of `queued`.
   final void Function(int gid, int state)? onState;
@@ -516,6 +561,107 @@ class SubscriptionRefreshService {
   /// discards the answer.
   final Future<bool> Function(int gid, int ticket)? isCurrentIntent;
 
+  /// Fetches one body, returning either the result or a redacted fetch failure.
+  /// Shared by both entry points so fetch errors are reported identically.
+  Future<_ValidatedSubscriptionBody> _fetchBody(
+    Future<SubscriptionFetchResult> Function() fetch,
+  ) async {
+    try {
+      return _ValidatedSubscriptionBody._(fetched: await fetch());
+    } on Object catch (error) {
+      return _ValidatedSubscriptionBody.rejected(
+        SubscriptionRefreshOutcome.fetchFailed,
+        SubscriptionHttpTransport.redact('$error'),
+      );
+    }
+  }
+
+  /// Parses a fetched body and runs the refusal/normalisation chain shared by
+  /// [refresh] and [create]: parse (including bridge refusal), empty/webpage,
+  /// name filters and `distinctNodes` dedup. Refusals are returned as an
+  /// outcome+message pair for the caller to surface in its own shape.
+  ///
+  /// The stale check (a refresh-only concern) stays with the caller, between
+  /// [_fetchBody] and this helper, so no callback is reordered.
+  Future<_ValidatedSubscriptionBody> _validateFetchedBody(
+    SubscriptionFetchResult fetched,
+    Map<String, dynamic>? options, {
+    required int filterGid,
+  }) async {
+    final parser = _parser ?? _missingParser;
+    late final ProfileImportResult parsed;
+    try {
+      parsed = await parser(fetched.body);
+    } on Object catch (error) {
+      return _ValidatedSubscriptionBody.rejected(
+        SubscriptionRefreshOutcome.parseRefused,
+        'Subscription parse failed: '
+        '${SubscriptionHttpTransport.redact('$error')}',
+      );
+    }
+    if (!parsed.supported) {
+      return _ValidatedSubscriptionBody.rejected(
+        SubscriptionRefreshOutcome.parseRefused,
+        parsed.text.isEmpty
+            ? 'Subscription body is not supported by this build'
+            : parsed.text,
+      );
+    }
+    if (parsed.nodes.isEmpty) {
+      final webPage = looksLikeWebPage(fetched.body);
+      return _ValidatedSubscriptionBody.rejected(
+        webPage
+            ? SubscriptionRefreshOutcome.webPage
+            : SubscriptionRefreshOutcome.empty,
+        webPage
+            ? 'Subscription URL returned a web page, not a subscription'
+            : 'Subscription is empty',
+      );
+    }
+
+    // Kotlin applies the group's include/exclude patterns before dedup.
+    final named = filterSubscriptionNodeNamesDecoded(
+      parsed.nodes,
+      options,
+      onInvalidPattern: (pattern, error) {
+        onUnsupportedFeature?.call(
+          filterGid,
+          'invalid name filter "$pattern": $error',
+        );
+      },
+    );
+    if (named.isEmpty) {
+      return _ValidatedSubscriptionBody.rejected(
+        SubscriptionRefreshOutcome.filtered,
+        'All ${parsed.nodes.length} nodes were filtered by name rules',
+      );
+    }
+
+    // Kotlin's `distinctNodes`: first occurrence wins, unparseable nodes are
+    // kept (the caller supplies an explicit dedupKey for those).
+    final arrivals = <ProfileImportNode>[];
+    final seen = <String>{};
+    for (final node in named) {
+      final key = node.dedupKey.isNotEmpty
+          ? node.dedupKey
+          : '${node.type}|${node.identity}';
+      if (!seen.add(key)) continue;
+      arrivals.add(node);
+    }
+    if (arrivals.isEmpty) {
+      return _ValidatedSubscriptionBody.rejected(
+        SubscriptionRefreshOutcome.filtered,
+        'All ${named.length} nodes were rejected or repeated',
+      );
+    }
+
+    return _ValidatedSubscriptionBody.accepted(
+      fetched,
+      parsed,
+      List<ProfileImportNode>.unmodifiable(arrivals),
+    );
+  }
+
   /// Fetches, validates, parses, reconciles and applies one subscription group.
   ///
   /// [surface] controls reporting only (log = callbacks only, diff/report =
@@ -534,7 +680,8 @@ class SubscriptionRefreshService {
           outcome: SubscriptionRefreshOutcome.noop,
         );
       }
-      final skipped = _skippedFeatures(group);
+      final options = _optionsOf(group.subOptionsJson);
+      final skipped = _skippedFeatures(group, options: options);
       for (final feature in skipped) {
         onUnsupportedFeature?.call(gid, feature);
       }
@@ -548,26 +695,25 @@ class SubscriptionRefreshService {
           intentTicket = null;
         }
       }
-      late final SubscriptionFetchResult fetched;
-      try {
-        fetched = await _fetchGroup(group);
-      } on Object catch (error) {
-        final message = SubscriptionHttpTransport.redact('$error');
+      final fetchedResult = await _fetchBody(() => _fetchGroup(group));
+      if (!fetchedResult.accepted) {
+        final refusal = fetchedResult.refusal!;
         _reportError(
           gid,
           group.name,
-          message,
+          refusal.message,
           surface,
           notifyErrors,
           fatal: true,
         );
         return SubscriptionRefreshResult(
           gid: gid,
-          outcome: SubscriptionRefreshOutcome.fetchFailed,
-          error: message,
+          outcome: refusal.outcome,
+          error: refusal.message,
           skippedFeatures: skipped,
         );
       }
+      final fetched = fetchedResult.fetched!;
 
       // The group may have been deleted/edited while the body downloaded.
       final current = await gateway.groupByGid(gid);
@@ -584,97 +730,25 @@ class SubscriptionRefreshService {
         );
       }
 
-      final parser = _parser ?? _missingParser;
-      late final ProfileImportResult parsed;
-      try {
-        parsed = await parser(fetched.body);
-      } on Object catch (error) {
-        return _reject(
-          gid,
-          group,
-          SubscriptionRefreshOutcome.parseRefused,
-          'Subscription parse failed: ${SubscriptionHttpTransport.redact('$error')}',
-          surface,
-          notifyErrors,
-          skipped,
-        );
-      }
-      if (!parsed.supported) {
-        return _reject(
-          gid,
-          group,
-          SubscriptionRefreshOutcome.parseRefused,
-          parsed.text.isEmpty
-              ? 'Subscription body is not supported by this build'
-              : parsed.text,
-          surface,
-          notifyErrors,
-          skipped,
-        );
-      }
-      if (parsed.nodes.isEmpty) {
-        final reason = looksLikeWebPage(fetched.body)
-            ? SubscriptionRefreshOutcome.webPage
-            : SubscriptionRefreshOutcome.empty;
-        return _reject(
-          gid,
-          group,
-          reason,
-          reason == SubscriptionRefreshOutcome.webPage
-              ? 'Subscription URL returned a web page, not a subscription'
-              : 'Subscription is empty',
-          surface,
-          notifyErrors,
-          skipped,
-        );
-      }
-
-      // Kotlin applies the group's include/exclude patterns before dedup.
-      final named = filterSubscriptionNodeNames(
-        parsed.nodes,
-        group.subOptionsJson,
-        onInvalidPattern: (pattern, error) {
-          onUnsupportedFeature?.call(
-            gid,
-            'invalid name filter "$pattern": $error',
-          );
-        },
+      final validated = await _validateFetchedBody(
+        fetched,
+        options,
+        filterGid: gid,
       );
-      if (named.isEmpty) {
+      if (!validated.accepted) {
+        final refusal = validated.refusal!;
         return _reject(
           gid,
           group,
-          SubscriptionRefreshOutcome.filtered,
-          'All ${parsed.nodes.length} nodes were filtered by name rules',
+          refusal.outcome,
+          refusal.message,
           surface,
           notifyErrors,
           skipped,
         );
       }
-
-      // Kotlin's `distinctNodes`: first occurrence wins, unparseable nodes are
-      // kept (the caller supplies an explicit dedupKey for those).
-      final arrivals = <ProfileImportNode>[];
-      final seen = <String>{};
-      for (final node in named) {
-        final key = node.dedupKey.isNotEmpty
-            ? node.dedupKey
-            : '${node.type}|${node.identity}';
-        if (!seen.add(key)) continue;
-        arrivals.add(node);
-      }
-      if (arrivals.isEmpty) {
-        return _reject(
-          gid,
-          group,
-          SubscriptionRefreshOutcome.filtered,
-          'All ${named.length} nodes were rejected or repeated',
-          surface,
-          notifyErrors,
-          skipped,
-        );
-      }
-
+      final parsed = validated.parsed!;
+      final arrivals = validated.arrivals!;
       final planned = await _planApply(
         gid,
         arrivals,
@@ -785,75 +859,27 @@ class SubscriptionRefreshService {
         SubscriptionRefreshOutcome.parseRefused,
       );
     }
-    late final SubscriptionFetchResult fetched;
-    try {
-      fetched = await _fetchCreate(trimmedUrl, subOptionsJson);
-    } on Object catch (error) {
-      throw SubscriptionCreateException(
-        SubscriptionHttpTransport.redact('$error'),
-        SubscriptionRefreshOutcome.fetchFailed,
-      );
-    }
-
-    final parser = _parser ?? _missingParser;
-    late final ProfileImportResult parsed;
-    try {
-      parsed = await parser(fetched.body);
-    } on Object catch (error) {
-      throw SubscriptionCreateException(
-        'Subscription parse failed: ${SubscriptionHttpTransport.redact('$error')}',
-        SubscriptionRefreshOutcome.parseRefused,
-      );
-    }
-    if (!parsed.supported) {
-      throw SubscriptionCreateException(
-        parsed.text.isEmpty
-            ? 'Subscription body is not supported by this build'
-            : parsed.text,
-        SubscriptionRefreshOutcome.parseRefused,
-      );
-    }
-    if (parsed.nodes.isEmpty) {
-      final webPage = looksLikeWebPage(fetched.body);
-      throw SubscriptionCreateException(
-        webPage
-            ? 'Subscription URL returned a web page, not a subscription'
-            : 'Subscription is empty',
-        webPage
-            ? SubscriptionRefreshOutcome.webPage
-            : SubscriptionRefreshOutcome.empty,
-      );
-    }
-
-    final named = filterSubscriptionNodeNames(
-      parsed.nodes,
-      subOptionsJson,
-      onInvalidPattern: (pattern, error) {
-        onUnsupportedFeature?.call(0, 'invalid name filter "$pattern": $error');
-      },
+    final options = _optionsOf(subOptionsJson);
+    final fetchedResult = await _fetchBody(
+      () => _fetchCreate(trimmedUrl, subOptionsJson, options: options),
     );
-    if (named.isEmpty) {
-      throw SubscriptionCreateException(
-        'All ${parsed.nodes.length} nodes were filtered by name rules',
-        SubscriptionRefreshOutcome.filtered,
-      );
+    if (!fetchedResult.accepted) {
+      final refusal = fetchedResult.refusal!;
+      throw SubscriptionCreateException(refusal.message, refusal.outcome);
     }
+    final fetched = fetchedResult.fetched!;
 
-    final arrivals = <ProfileImportNode>[];
-    final seen = <String>{};
-    for (final node in named) {
-      final key = node.dedupKey.isNotEmpty
-          ? node.dedupKey
-          : '${node.type}|${node.identity}';
-      if (!seen.add(key)) continue;
-      arrivals.add(node);
+    final validated = await _validateFetchedBody(
+      fetched,
+      options,
+      filterGid: 0,
+    );
+    if (!validated.accepted) {
+      final refusal = validated.refusal!;
+      throw SubscriptionCreateException(refusal.message, refusal.outcome);
     }
-    if (arrivals.isEmpty) {
-      throw SubscriptionCreateException(
-        'All ${named.length} nodes were rejected or repeated',
-        SubscriptionRefreshOutcome.filtered,
-      );
-    }
+    final parsed = validated.parsed!;
+    final arrivals = validated.arrivals!;
 
     final resolvedName = _createName(name, fetched);
     final gid = await gateway.createSubscriptionGroup(
@@ -927,13 +953,29 @@ class SubscriptionRefreshService {
     return cleaned.isEmpty ? 'Subscription' : cleaned;
   }
 
-  Map<String, String> _headersFromOptionsJson(String subOptionsJson) {
-    final options = _decodeObject(subOptionsJson);
+  /// Kotlin `RequestIdentity.headers` without the device half: the user agent
+  /// is a stored group option, while dynamic HWID/TLS/HTTP2 stay host duties
+  /// (and are listed in [skippedFeatures]). The single implementation takes the
+  /// already-decoded options so both entry points share one decode.
+  Map<String, String> _requestHeadersFromOptions(
+    Map<String, dynamic>? options,
+  ) {
     final userAgent = options?['user_agent'];
     if (userAgent is String && userAgent.trim().isNotEmpty) {
       return <String, String>{'user-agent': userAgent.trim()};
     }
     return const <String, String>{};
+  }
+
+  /// Decodes subscription options at most once per distinct JSON string. The
+  /// refresh previously decoded it three times (headers, skipped features and
+  /// the name filter); all three now share this same map instance.
+  Map<String, dynamic>? _optionsOf(String subOptionsJson) {
+    if (subOptionsJson == _decodedOptionsKey) return _decodedOptionsValue;
+    final decoded = _decodeObject(subOptionsJson);
+    _decodedOptionsKey = subOptionsJson;
+    _decodedOptionsValue = decoded;
+    return decoded;
   }
 
   /// Builds one apply plan from the CURRENT group rows. Shared verbatim by the
@@ -1051,8 +1093,11 @@ class SubscriptionRefreshService {
   /// the host seam when it was injected, and every other URL stays Dart.
   Future<SubscriptionFetchResult> _fetchGroup(ConfigurationRow group) {
     final url = group.url.trim();
+    final headers = _requestHeadersFromOptions(
+      _optionsOf(group.subOptionsJson),
+    );
     final fetcher = _fetcher;
-    if (fetcher != null) return fetcher(url, headers: _requestHeaders(group));
+    if (fetcher != null) return fetcher(url, headers: headers);
     final hostFetcher = _hostFetcher;
     if (hostFetcher != null && _hostFetchNeeded(group)) {
       return hostFetcher(
@@ -1061,27 +1106,24 @@ class SubscriptionRefreshService {
         gid: group.id,
       );
     }
-    return _defaultFetcher(url, headers: _requestHeaders(group));
+    return _defaultFetcher(url, headers: headers);
   }
 
   /// The create's one fetch: the group does not exist yet, so a content:// URL
   /// (or a test-injected fetcher) is the only reason to leave Dart.
   Future<SubscriptionFetchResult> _fetchCreate(
     String url,
-    String subOptionsJson,
-  ) {
+    String subOptionsJson, {
+    Map<String, dynamic>? options,
+  }) {
+    final headers = _requestHeadersFromOptions(options);
     final fetcher = _fetcher;
-    if (fetcher != null) {
-      return fetcher(url, headers: _headersFromOptionsJson(subOptionsJson));
-    }
+    if (fetcher != null) return fetcher(url, headers: headers);
     final hostFetcher = _hostFetcher;
     if (hostFetcher != null && subscriptionUrlNeedsHost(url)) {
       return hostFetcher(url, subOptionsJson: subOptionsJson, gid: 0);
     }
-    return _defaultFetcher(
-      url,
-      headers: _headersFromOptionsJson(subOptionsJson),
-    );
+    return _defaultFetcher(url, headers: headers);
   }
 
   /// A group whose one-shot body needs the host reader: `content://` (no
@@ -1104,37 +1146,28 @@ class SubscriptionRefreshService {
     throw StateError('No profileImport parser was injected');
   }
 
-  /// Kotlin `RequestIdentity.headers` without the device half: the user agent
-  /// is a stored group option, while dynamic HWID/TLS/HTTP2 stay host duties
-  /// (and are listed in [skippedFeatures]).
-  Map<String, String> _requestHeaders(ConfigurationRow group) {
-    final headers = <String, String>{};
-    final options = _decodeObject(group.subOptionsJson);
-    final userAgent = options?['user_agent'];
-    if (userAgent is String && userAgent.trim().isNotEmpty) {
-      headers['user-agent'] = userAgent.trim();
-    }
-    return headers;
-  }
-
-  List<String> _skippedFeatures(ConfigurationRow group) {
+  List<String> _skippedFeatures(
+    ConfigurationRow group, {
+    Map<String, dynamic>? options,
+  }) {
     final skipped = <String>[];
-    final options = _decodeObject(group.subOptionsJson) ?? <String, dynamic>{};
+    final resolved =
+        options ?? _optionsOf(group.subOptionsJson) ?? <String, dynamic>{};
     // The host seam runs Kotlin's RequestIdentity, so a group it serves also
     // honours its HWID/TLS/HTTP overrides; a direct-Dart group does not.
     final hostCoversFetch = _hostFetcher != null && _hostFetchNeeded(group);
-    if (options['url_test'] == true) {
+    if (resolved['url_test'] == true) {
       skipped.add(SubscriptionUnsupportedFeature.urlTestFollowUp.name);
     }
     if (!hostCoversFetch &&
-        (options['hwid'] != null ||
-            options['hwid_os'] != null ||
-            options['hwid_os_version'] != null ||
-            options['hwid_model'] != null)) {
+        (resolved['hwid'] != null ||
+            resolved['hwid_os'] != null ||
+            resolved['hwid_os_version'] != null ||
+            resolved['hwid_model'] != null)) {
       skipped.add(SubscriptionUnsupportedFeature.dynamicHwid.name);
     }
     if (!hostCoversFetch &&
-        (options['tls_version'] != null || options['http_version'] != null)) {
+        (resolved['tls_version'] != null || resolved['http_version'] != null)) {
       skipped.add(SubscriptionUnsupportedFeature.http2TlsPinning.name);
     }
     // With the host seam wired (production), content:// and front/landing
@@ -1245,8 +1278,19 @@ List<ProfileImportNode> filterSubscriptionNodeNames(
   List<ProfileImportNode> nodes,
   String subOptionsJson, {
   void Function(String pattern, String error)? onInvalidPattern,
+}) => filterSubscriptionNodeNamesDecoded(
+  nodes,
+  _decodeObject(subOptionsJson),
+  onInvalidPattern: onInvalidPattern,
+);
+
+/// Same filter as [filterSubscriptionNodeNames] but takes the already-decoded
+/// options map, so the refresh/create paths can reuse their single decode.
+List<ProfileImportNode> filterSubscriptionNodeNamesDecoded(
+  List<ProfileImportNode> nodes,
+  Map<String, dynamic>? options, {
+  void Function(String pattern, String error)? onInvalidPattern,
 }) {
-  final options = _decodeObject(subOptionsJson);
   final includeText = options?['name_include'];
   final excludeText = options?['name_exclude'];
   final include = includeText is String

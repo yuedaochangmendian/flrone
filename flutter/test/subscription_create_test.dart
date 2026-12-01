@@ -206,6 +206,65 @@ void main() {
   });
 
   group('validation leaves no group', () {
+    test(
+      'a name rule that rejects every node refuses with the exact message',
+      () async {
+        final gateway = CreateRecordingGateway();
+        final service = serviceFor(
+          gateway,
+          fetch: (_) => fetched(aJson),
+          parse: (_) =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        );
+        await expectLater(
+          service.create(
+            name: 'S',
+            url: 'https://provider.example/sub',
+            subOptionsJson: r'{"name_include":"^Z$"}',
+          ),
+          throwsA(
+            isA<SubscriptionCreateException>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'All 1 nodes were filtered by name rules',
+                )
+                .having(
+                  (e) => e.outcome,
+                  'outcome',
+                  SubscriptionRefreshOutcome.filtered,
+                ),
+          ),
+        );
+        expect(gateway.createdNames, isEmpty);
+      },
+    );
+
+    test(
+      'an invalid name pattern reports against gid 0 and is ignored',
+      () async {
+        final gateway = CreateRecordingGateway();
+        final features = <String>[];
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (_) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+          onUnsupportedFeature: (gid, feature) => features.add('$gid|$feature'),
+        );
+        final result = await service.create(
+          name: 'S',
+          url: 'https://provider.example/sub',
+          subOptionsJson: r'{"name_include":"["}',
+        );
+        expect(result.applied, isTrue);
+        expect(gateway.rows.single.name, 'A');
+        expect(features, hasLength(1));
+        expect(features.single, startsWith('0|invalid name filter "["'));
+      },
+    );
+
     Future<void> expectRefusal(
       SubscriptionFetchResult Function(String url) fetch,
       ProfileImportResult Function(String body) parse, {
