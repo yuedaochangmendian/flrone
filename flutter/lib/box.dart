@@ -39,10 +39,9 @@ import 'data/traffic_history.dart' show TrafficHistory;
 import 'data/visibility_owners.dart' show VisibilityOwners;
 import 'data/rule_set_catalog.dart'
     show RuleSetCatalogSource, readRuleSetCatalogText;
-import 'data/configuration_store.dart'
-    show ConfigurationRow, NodeRow, ProfilesDocument, profilesFileName;
-import 'data/configuration_store_source.dart'
-    show AppliedProfilesDocument, ConfigurationStoreSource;
+import 'data/configuration_store.dart' show profilesFileName;
+import 'data/configuration_store_source.dart' show ConfigurationStoreSource;
+import 'data/loopback_document_relay.dart' show buildLoopbackDocumentRelay;
 import 'data/configuration_document_status.dart'
     show ConfigurationDocumentStatus;
 import 'data/connections_feed.dart' show ConnectionsFeed;
@@ -257,91 +256,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Builds an in-process stand-in for the owner from an injected test store.
   /// Host seams route back through this controller so a test still observes
   /// data.refresh / revision.edit / sort.reposition / subscription.schedule.
+  /// The implementation lives in `data/loopback_document_relay.dart`.
   Future<dynamic> Function(String method, Map<String, dynamic> args)
-  _loopbackDocumentRelay(ConfigurationStoreSource source) {
-    final owner = ProfileDocumentService(
-      storeSource: source,
-      refreshCatalog: () async {
-        try {
-          await call('data.refresh');
-        } catch (_) {}
-      },
-      repositionTestResults: (groupId) async =>
-          configurationPlatform('sort.reposition', {'id': groupId}),
-      beginGroupEdit: (groupId) async =>
-          configurationPlatform('revision.edit', {'id': groupId}),
-      rescheduleSubscriptions: () async =>
-          configurationPlatform('subscription.schedule'),
-      readDefaultGroupName: _hostDefaultGroupName,
-    );
-    return (method, args) async {
-      switch (method) {
-        case 'configurationWrite':
-          return await owner.write(
-            (args['id'] as num?)?.toInt() ?? 0,
-            args['revision'] as String?,
-            '${args['content'] ?? ''}',
-          );
-        case 'configurationClearTestResults':
-          await owner.clearTestResults((args['id'] as num?)?.toInt() ?? 0);
-          return true;
-        case 'nodeReorder':
-          await owner.reorderNodes((args['groupId'] as num?)?.toInt() ?? 0, [
-            for (final id in (args['ids'] as List? ?? const []))
-              (id as num).toInt(),
-          ]);
-          return true;
-        case 'configurationReorder':
-          await owner.reorderGroups([
-            for (final id in (args['ids'] as List? ?? const []))
-              (id as num).toInt(),
-          ]);
-          return true;
-        case 'configurationNodeList':
-          return await owner.nodeList();
-        case 'autoSelectorSave':
-          final values = args['value'] is Map
-              ? Map<String, dynamic>.from(args['value'] as Map)
-              : <String, dynamic>{};
-          return await owner.autoSelectorSave(
-            (args['id'] as num?)?.toInt() ?? 0,
-            values,
-          );
-        case 'autoSelectorPin':
-          return await owner.autoSelectorPin(
-            (args['id'] as num?)?.toInt() ?? 0,
-            (args['memberId'] as num?)?.toInt() ?? -1,
-          );
-        case 'autoSelectorCreate':
-          return await owner.autoSelectorCreate(
-            (args['groupId'] as num?)?.toInt(),
-            args['name'] as String?,
-          );
-        case 'profileMergeCreate':
-          return await owner.createMergedProfile(
-            '${args['name'] ?? ''}',
-            '${args['json'] ?? ''}',
-          );
-        case 'applyRestoredProfiles':
-          final doc = AppliedProfilesDocument.parse(args['document'])!;
-          await (await source.store()).replaceAll(
-            ProfilesDocument(
-              profiles: (doc.profiles ?? const [])
-                  .map(NodeRow.fromJson)
-                  .toList(),
-              groups: (doc.groups ?? const [])
-                  .map(ConfigurationRow.fromJson)
-                  .toList(),
-              nextProfileId: doc.nextProfileId ?? 1,
-              nextGroupId: doc.nextGroupId ?? 1,
-            ),
-          );
-          return true;
-        default:
-          throw UnsupportedError('loopback document relay has no op $method');
-      }
-    };
-  }
+  _loopbackDocumentRelay(ConfigurationStoreSource source) =>
+      buildLoopbackDocumentRelay(
+        source,
+        call: call,
+        readDefaultGroupName: _hostDefaultGroupName,
+      );
 
   final MethodChannel _channel;
   final Stream<dynamic> _events;
@@ -424,11 +346,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   Stream<T> _eventsOf<T extends BoxEvent>() =>
       eventBus.stream.where((event) => event is T).cast<T>();
 
-  /// The typed message stream keeps the banner severity; [messages] remains
-  /// the string view older callers and tests consume.
+  /// The typed message stream keeps the banner severity. Consumers that only
+  /// need the text derive it with `messageEvents.map((event) => event.text)`.
   late final Stream<BoxMessageEvent> messageEvents =
       _eventsOf<BoxMessageEvent>();
-  late final Stream<String> messages = messageEvents.map((event) => event.text);
   late final Stream<Json> subscriptionReports =
       _eventsOf<SubscriptionReportEvent>().map((event) => event.report);
   late final Stream<Json> trafficDeltas = _eventsOf<BoxTrafficDeltaEvent>().map(
@@ -1488,7 +1409,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     }
   }
 
-  /// UI-initiated banner message (previously written directly into `messages`).
+  /// UI-initiated banner message, emitted on [messageEvents].
   void showMessage(String text) {
     if (!_disposed) eventBus.emit(BoxMessageEvent(text));
   }

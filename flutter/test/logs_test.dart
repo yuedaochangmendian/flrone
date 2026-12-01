@@ -106,7 +106,9 @@ void main() {
       return null;
     });
     box = BoxController(channel: channel, events: events.stream);
-    final messageSubscription = box.messages.listen(messages.add);
+    final messageSubscription = box.messageEvents
+        .map((e) => e.text)
+        .listen(messages.add);
     await tester.pumpWidget(BoxApp(controller: box));
     await tester.pumpAndSettle();
     addTearDown(() async {
