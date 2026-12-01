@@ -202,6 +202,31 @@ func TestConfigBuildActionIsRegistered(t *testing.T) {
 	}
 }
 
+func TestConfigBuildDefaultRouteFinalIsProxy(t *testing.T) {
+	writeConfigBuildFixture(t, `{
+	  "version": 1,
+	  "profiles": [{"id": 1, "type": "direct", "name": "direct out", "gid": 0, "outbound_json": "{\"type\":\"direct\"}"}],
+	  "groups": []
+	}`, baseSettingsJSON(t, "1", nil), `[]`)
+
+	data, code := configBuildActionWire(t, `{}`)
+	if code != actionCodeSuccess {
+		t.Fatalf("action code = %d", code)
+	}
+	coreConfig, _, _ := configBuildReplyDecode(t, data)
+	var config map[string]any
+	if err := json.Unmarshal([]byte(coreConfig), &config); err != nil {
+		t.Fatalf("decode core config: %v", err)
+	}
+	route, ok := config["route"].(map[string]any)
+	if !ok {
+		t.Fatalf("core config has no route object: %s", coreConfig)
+	}
+	if route["final"] != tagProxy {
+		t.Fatalf("default route final = %#v, want %q", route["final"], tagProxy)
+	}
+}
+
 func TestConfigBuildActionReplyShape(t *testing.T) {
 	writeConfigBuildFixture(t, `{
 	  "version": 1,
