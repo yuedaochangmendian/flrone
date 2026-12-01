@@ -155,19 +155,11 @@ dependencies {
     implementation("com.google.code.gson:gson:2.15.0")
 
     implementation("com.github.jenly1314:zxing-lite:3.5.0")
-    // 0.24.x compiles with the host's Kotlin 2.4 toolchain and no longer needs a stdlib exclusion.
-    implementation("io.github.rosemoe:editor:0.24.7")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("com.github.daniel-stoneuk:material-about-library:3.2.0-rc01")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20231013")
-
-    implementation("com.simplecityapps:recyclerview-fastscroll:2.0.1") {
-        exclude(group = "androidx.recyclerview")
-        exclude(group = "androidx.appcompat")
-    }
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
 }

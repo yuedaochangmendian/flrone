@@ -98,10 +98,24 @@ runs:
         done
         python3 -c 'import json, sys; json.load(open(sys.argv[1]))' app/src/main/assets/schema/sing-box.json
         echo "reused the Flutter AAR and ThroneCore c-shared from ${{ inputs.inputs-artifact }}"
+    # The NDK and CMake are SDK components, not Gradle/JDK caches; setup-gradle and
+    # setup-java do not touch them. Cache both directories on their pinned versions
+    # so a cache hit skips the flaky sdkmanager downloads entirely. Misses restore
+    # the existing directory-check + three-try install logic below unchanged.
+    - name: Cache NDK and CMake
+      id: ndk-cmake-cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          ${{ env.ANDROID_HOME }}/cmake/3.22.1
+        key: android-ndk-cmake-${{ runner.os }}-ndk-28.2.13676358-cmake-3.22.1
+
     # The NDK the app's ndkVersion asks for, installed before the Flutter AAR: without it the
     # first Gradle build auto-installs it mid-build, where a truncated dl.google.com download
     # (seen 2026-11-02) fails the run with no retry. Three tries ride out a flaky CDN.
     - name: Install NDK
+      if: steps.ndk-cmake-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -126,6 +140,7 @@ runs:
     # mid-build install failed with InstallFailedException (release v4.15.1-pre.30).
     # Install it before Gradle with the same retry/licence handling as the NDK.
     - name: Install CMake
+      if: steps.ndk-cmake-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail
