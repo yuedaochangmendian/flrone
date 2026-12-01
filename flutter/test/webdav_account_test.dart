@@ -433,7 +433,7 @@ void main() {
           'password': 'enc:v1:from-another-install',
         };
         box.preferences = Map<String, dynamic>.from(prefs);
-        final message = box.messages.first;
+        final message = box.messageEvents.map((e) => e.text).first;
         expect(await box.webdavCheck(), isTrue);
         expect(probedAccount!['password'], '');
         expect(await message, contains('cannot be decrypted'));

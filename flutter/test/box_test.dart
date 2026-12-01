@@ -522,7 +522,7 @@ void main() {
 
   test('a malformed bulk frame is dropped with one diagnostic', () async {
     final messages = <String>[];
-    final sub = box.messages.listen(messages.add);
+    final sub = box.messageEvents.map((e) => e.text).listen(messages.add);
     addTearDown(sub.cancel);
     // 0xFF is not a StandardMessageCodec type: the decode throws "Message corrupted".
     box.handleEvent({
@@ -674,7 +674,7 @@ void main() {
       final calls = <MethodCall>[];
       final kernel = _FakeKernel();
       final live = await withKernel(kernel, calls, dutyError: 'no member');
-      final message = live.messages.first;
+      final message = live.messageEvents.map((e) => e.text).first;
 
       expect(await live.groupSelect('Group A', 'Node B'), false);
       expect(await message, contains('no member'));
@@ -830,7 +830,7 @@ void main() {
         (_) async =>
             throw PlatformException(code: 'core', message: 'automatic group'),
       );
-      final error = box.messages.first;
+      final error = box.messageEvents.map((e) => e.text).first;
       expect(await box.act('groups.test', {'tag': 'node'}), false);
       expect(await error, 'automatic group');
     },
@@ -927,7 +927,7 @@ void main() {
     });
     await box.initialize();
     box.applyRequired = 'Restart';
-    final error = box.messages.first;
+    final error = box.messageEvents.map((e) => e.text).first;
     final saving = box.setSetting('allowBypass', true, autoRestart: true);
     await Future<void>.delayed(Duration.zero);
     expect(box.settings['allowBypass'], true);
@@ -994,7 +994,7 @@ void main() {
     }
 
     test('the derived slices are cached rather than rebuilt on every read', () {
-      expect(identical(box.messages, box.messages), true);
+      expect(identical(box.messageEvents, box.messageEvents), true);
       expect(identical(box.subscriptionReports, box.subscriptionReports), true);
       expect(identical(box.intents, box.intents), true);
     });
@@ -1008,7 +1008,7 @@ void main() {
       final messages = <String>[];
       final reports = <Json>[];
       final intents = <IntentAvailableEvent>[];
-      box.messages.listen(messages.add);
+      box.messageEvents.map((e) => e.text).listen(messages.add);
       box.subscriptionReports.listen(reports.add);
       box.intents.listen(intents.add);
 
@@ -1032,7 +1032,7 @@ void main() {
       await box.initialize();
       final messages = <String>[];
       final reports = <Json>[];
-      box.messages.listen(messages.add);
+      box.messageEvents.map((e) => e.text).listen(messages.add);
       box.subscriptionReports.listen(reports.add);
 
       events.add({
@@ -1056,7 +1056,7 @@ void main() {
     test(
       'a UI notice goes to the banner stream without touching the backend',
       () async {
-        final banner = box.messages.first;
+        final banner = box.messageEvents.map((e) => e.text).first;
         box.showMessage('copied');
         expect(await banner, 'copied');
       },
@@ -1078,7 +1078,7 @@ void main() {
     test('closing the controller ends every slice', () async {
       final local = BoxController(channel: channel, events: events.stream);
       final ended = Future.wait([
-        local.messages.toList(),
+        local.messageEvents.map((e) => e.text).toList(),
         local.subscriptionReports.toList(),
         local.intents.toList(),
       ]);
