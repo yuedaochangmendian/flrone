@@ -261,9 +261,9 @@ void main() {
       expect(container.read(runningProvider), box.running);
       expect(container.read(boxControllerProvider), same(box));
       expect(
-        container.read(boxAspectsChangesProvider(
-          const <BoxAspect>{BoxAspect.state},
-        )),
+        container.read(
+          boxAspectsChangesProvider(const <BoxAspect>{BoxAspect.state}),
+        ),
         isNotNull,
       );
     });
@@ -284,9 +284,9 @@ void main() {
         throwsA(isA<UnimplementedError>()),
       );
       expect(
-        () => container.read(boxAspectsChangesProvider(
-          const <BoxAspect>{BoxAspect.state},
-        )),
+        () => container.read(
+          boxAspectsChangesProvider(const <BoxAspect>{BoxAspect.state}),
+        ),
         throwsA(isA<UnimplementedError>()),
       );
     });

@@ -12,6 +12,11 @@
   校验 SHA-256 后交给系统安装器；宿主会再次校验大小、摘要、包名、版本、
   签名与签名指纹才提交 PackageInstaller 会话。没有清单的旧版本仍走浏览器
   下载。
+* **更新下载断点续传。** 传输中断会留下 `.part` 文件与一份小 sidecar（URL、
+  摘要、大小、ETag），下次尝试在服务器仍是同一版本时用 `Range`/`If-Range`
+  从断点继续；资源已变、Content-Range 不匹配或返回 416 则干净地从头重来。
+  续传对可保留一周（更旧的残留会被清理），显式取消与大小/校验拒绝仍会删除；
+  续传前会先分块重算已有字节的哈希，最终 SHA-256 与大小门禁不变。
 * **诊断包。** 日志页可导出一份结构化文本：应用/内核/设备信息、内存指标、
   最近崩溃记录、白名单设置摘要与脱敏后的日志尾部。凭据与订阅 URL 不会进入
   文件，保存时还会再走一遍原生日志脱敏。
@@ -77,8 +82,8 @@
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1495 个 Flutter 测试通过，
-551 个 JVM 测试通过且 JaCoCo 行覆盖 22.42%（地板 18%），19 个目录工具测试
+**验证**：`flutter analyze --fatal-infos` 干净，1509 个 Flutter 测试通过，
+559 个 JVM 测试通过且 JaCoCo 行覆盖 22.64%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
 套件、action/channel/platform/symbol 审计全绿。未做设备矩阵验证。

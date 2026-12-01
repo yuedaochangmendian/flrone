@@ -109,8 +109,11 @@ class _PartMeta {
     if (etag != null) 'etag': etag,
   };
 
-  bool matches({required String url, required String sha256, required int size}) =>
-      this.url == url && this.sha256 == sha256 && this.size == size;
+  bool matches({
+    required String url,
+    required String sha256,
+    required int size,
+  }) => this.url == url && this.sha256 == sha256 && this.size == size;
 
   void saveTo(File file) {
     // Built fully in memory before touching the file, so a failure cannot truncate it.
@@ -269,7 +272,9 @@ class UpdateDownloader {
           continue;
         }
         if (offset > 0 && status == 206) {
-          final range = _parseContentRange(response.headers.value('Content-Range'));
+          final range = _parseContentRange(
+            response.headers.value('Content-Range'),
+          );
           final total = range?.total;
           if (range == null ||
               range.start != offset ||
@@ -415,7 +420,9 @@ class UpdateDownloader {
       const chunkSize = 1 << 16;
       var remaining = offset;
       while (remaining > 0) {
-        final bytes = await random.read(remaining < chunkSize ? remaining : chunkSize);
+        final bytes = await random.read(
+          remaining < chunkSize ? remaining : chunkSize,
+        );
         if (bytes.isEmpty) break; // torn tail; the final size check catches it
         digest.update(bytes);
         remaining -= bytes.length;
@@ -430,12 +437,14 @@ class UpdateDownloader {
   /// server sent `*` (unknown length).
   static ({int start, int? total})? _parseContentRange(String? contentRange) {
     if (contentRange == null) return null;
-    final match = RegExp(
-      r'^bytes\s+(\d+)-\d+/(\d+|\*)$',
-    ).firstMatch(contentRange.trim());
+    final match = RegExp(r'^bytes\s+(\d+)-\d+/(\d+|\*)$')
+        .firstMatch(contentRange.trim());
     if (match == null) return null;
     final totalGroup = match.group(2)!;
-    return (start: int.parse(match.group(1)!), total: totalGroup == '*' ? null : int.parse(totalGroup));
+    return (
+      start: int.parse(match.group(1)!),
+      total: totalGroup == '*' ? null : int.parse(totalGroup),
+    );
   }
 
   static void _saveMeta(

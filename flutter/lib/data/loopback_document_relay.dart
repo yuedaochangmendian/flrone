@@ -97,9 +97,7 @@ buildLoopbackDocumentRelay(
         final doc = AppliedProfilesDocument.parse(args['document'])!;
         await (await source.store()).replaceAll(
           ProfilesDocument(
-            profiles: (doc.profiles ?? const [])
-                .map(NodeRow.fromJson)
-                .toList(),
+            profiles: (doc.profiles ?? const []).map(NodeRow.fromJson).toList(),
             groups: (doc.groups ?? const [])
                 .map(ConfigurationRow.fromJson)
                 .toList(),

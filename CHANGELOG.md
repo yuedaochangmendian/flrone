@@ -16,6 +16,14 @@ diagnostics that used to need adb into a one-tap export.
   hands it to the system installer. The host re-checks size, digest, package
   identity, version, signature and signer before the PackageInstaller session;
   a browser fallback stays for releases without the manifest.
+* **Update downloads resume.** An interrupted transfer leaves a `.part` file
+  and a small sidecar (URL, digest, size, ETag), and the next attempt continues
+  with `Range`/`If-Range` when the server still serves the same revision; a
+  changed resource, a range mismatch or a 416 restarts cleanly. The resume pair
+  survives an app restart for up to a week (older leftovers are cleared), while
+  cancels and checksum/size refusals still delete it. A resumed download
+  re-hashes the bytes already on disk before streaming the remainder, so the
+  final SHA-256 and size gates are unchanged.
 * **Diagnostics bundle.** The Logs page can export one structured text file
   with app/core/device facts, the memory metrics, the newest crash record, an
   allow-listed settings summary and the redacted log tail. Credentials and
@@ -111,8 +119,8 @@ diagnostics that used to need adb into a one-tap export.
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1495 Flutter tests,
-551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
+**Verification**: `flutter analyze --fatal-infos` clean, 1509 Flutter tests,
+559 JVM tests with JaCoCo line coverage 22.64% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
 and config golden suites, and the action/channel/platform/symbol audits are
