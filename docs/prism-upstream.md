@@ -55,6 +55,14 @@ of a page losing every earlier refresh except the last. Both files had local
 patches before this sync; the vendored copies keep them and only the two hunks
 above changed, with `flutter/flclash-manifest.json`'s hashes updated.
 
+One deliberate local extension now lives in `navigation_dock.dart`:
+`NavigationDockDestination.glyph` is optional and `FloatingNavigationBar` has a
+`labelOnly` mode (a 15sp label token, no glyph column). The proxy display
+settings mount that bar directly for their option rows, so the lens, springs,
+drag/fling, haptics, RTL and selected-label tint stay the dock's rather than a
+second imitation. The bottom dock still passes glyphs and is unchanged; a
+future upstream sync must preserve this hunk.
+
 ## Why vendored
 
 The kit was vendored rather than consumed from pub.dev because the app adds product
