@@ -67,6 +67,37 @@ class WebDavResponse {
   }
 }
 
+/// Maps an HTTP status to the Kotlin-mirrored [WebDavException] text. Shared
+/// with `backup_webdav.dart` so the two layers cannot drift on error wording.
+void requireWebDavOk(int code, String? location) {
+  if (code >= 200 && code < 300) return;
+  if (code >= 300 && code <= 399) {
+    throw WebDavException(
+      'The WebDAV server redirected to $location',
+      statusCode: code,
+    );
+  }
+  switch (code) {
+    case 401:
+      throw const WebDavException(
+        'WebDAV authentication failed',
+        statusCode: 401,
+      );
+    case 403:
+      throw const WebDavException('WebDAV access denied', statusCode: 403);
+    case 404:
+      throw const WebDavException(
+        'The WebDAV folder was not found',
+        statusCode: 404,
+      );
+    default:
+      throw WebDavException(
+        'The WebDAV server returned an error ($code)',
+        statusCode: code,
+      );
+  }
+}
+
 /// Minimal WebDAV client for the backup folder. Files are plain bytes; this
 /// owns only the HTTP transport (PROPFIND/MKCOL/GET/PUT/DELETE), while the THRN
 /// container and the `throne_backups.json` index are owned by `backup_webdav.dart`.
@@ -137,6 +168,33 @@ class WebDavClient {
     ..connectionTimeout = connectionTimeout
     ..idleTimeout = requestTimeout;
 
+  /// Owns the client lifecycle and the transport exception mapping for every
+  /// HTTP verb. [mapHttpExceptions] is false for the byte-buffering verbs,
+  /// which historically let a malformed response body surface as a raw
+  /// [HttpException] rather than a WebDAV one — keep that distinction intact.
+  Future<T> _run<T>(
+    Future<T> Function(HttpClient client) action, {
+    bool mapHttpExceptions = true,
+  }) async {
+    final client = _newClient();
+    try {
+      return await action(client);
+    } on WebDavException {
+      rethrow;
+    } on SocketException {
+      throw const WebDavException('Could not connect to the WebDAV server');
+    } on TimeoutException {
+      throw const WebDavException('The WebDAV server did not respond in time');
+    } on HttpException {
+      if (!mapHttpExceptions) rethrow;
+      throw const WebDavException(
+        'The WebDAV server returned an invalid response',
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<HttpClientRequest> _open(
     String method,
     Uri url,
@@ -152,46 +210,31 @@ class WebDavClient {
   /// `webdav.check`: reach the folder, creating it when it does not exist.
   /// Returns true only when the folder is reachable; any HTTP/auth/transport
   /// error becomes a [WebDavException].
-  Future<bool> check() async {
-    final client = _newClient();
-    try {
-      final probe = await _open('PROPFIND', directory, client);
-      probe.headers.set('Depth', '0');
-      final response = await probe.close().timeout(requestTimeout);
-      await response.drain<void>();
-      final missing = response.statusCode == 404;
-      if (!missing) {
-        _requireOk(response.statusCode, response.headers.value('location'));
-        return true;
-      }
-      for (var depth = 1; depth <= _segments.length; depth++) {
-        final mkcol = await _open('MKCOL', _collection(depth), client);
-        final made = await mkcol.close().timeout(requestTimeout);
-        await made.drain<void>();
-        final code = made.statusCode;
-        if (code == 405) continue; // already a collection
-        if ((code >= 300 && code <= 399) || code == 401 || code == 403) {
-          _requireOk(code, made.headers.value('location'));
-        }
-        if (code < 200 || code >= 300) {
-          throw const WebDavException('Could not create the WebDAV directory');
-        }
-      }
+  Future<bool> check() => _run((client) async {
+    final probe = await _open('PROPFIND', directory, client);
+    probe.headers.set('Depth', '0');
+    final response = await probe.close().timeout(requestTimeout);
+    await response.drain<void>();
+    final missing = response.statusCode == 404;
+    if (!missing) {
+      _requireOk(response.statusCode, response.headers.value('location'));
       return true;
-    } on WebDavException {
-      rethrow;
-    } on SocketException {
-      throw const WebDavException('Could not connect to the WebDAV server');
-    } on TimeoutException {
-      throw const WebDavException('The WebDAV server did not respond in time');
-    } on HttpException {
-      throw const WebDavException(
-        'The WebDAV server returned an invalid response',
-      );
-    } finally {
-      client.close(force: true);
     }
-  }
+    for (var depth = 1; depth <= _segments.length; depth++) {
+      final mkcol = await _open('MKCOL', _collection(depth), client);
+      final made = await mkcol.close().timeout(requestTimeout);
+      await made.drain<void>();
+      final code = made.statusCode;
+      if (code == 405) continue; // already a collection
+      if ((code >= 300 && code <= 399) || code == 401 || code == 403) {
+        _requireOk(code, made.headers.value('location'));
+      }
+      if (code < 200 || code >= 300) {
+        throw const WebDavException('Could not create the WebDAV directory');
+      }
+    }
+    return true;
+  });
 
   /// Downloads a remote backup file as bytes. Throws a 404 [WebDavException]
   /// when the file is missing. Kept for the backup phase so it can reuse the
@@ -201,46 +244,35 @@ class WebDavClient {
   /// their own per-entry caps; this is the outer one that covers the bytes before they run.
   static const maxDownloadBytes = 256 << 20;
 
-  Future<List<int>> downloadBytes(String name) async {
-    final client = _newClient();
-    try {
-      final request = await _open('GET', fileUrl(name), client);
-      final response = await request.close().timeout(requestTimeout);
-      if (response.statusCode == 404) {
-        await response.drain<void>();
-        throw WebDavException(
-          'The remote backup file is missing',
-          statusCode: 404,
-        );
-      }
-      _requireOk(response.statusCode, response.headers.value('location'));
-      final declared = response.contentLength;
-      if (declared > maxDownloadBytes) {
-        await response.drain<void>();
+  Future<List<int>> downloadBytes(String name) => _run((client) async {
+    final request = await _open('GET', fileUrl(name), client);
+    final response = await request.close().timeout(requestTimeout);
+    if (response.statusCode == 404) {
+      await response.drain<void>();
+      throw WebDavException(
+        'The remote backup file is missing',
+        statusCode: 404,
+      );
+    }
+    _requireOk(response.statusCode, response.headers.value('location'));
+    final declared = response.contentLength;
+    if (declared > maxDownloadBytes) {
+      await response.drain<void>();
+      throw WebDavException(
+        'The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)',
+      );
+    }
+    final buffer = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(requestTimeout)) {
+      buffer.add(chunk);
+      if (buffer.length > maxDownloadBytes) {
         throw WebDavException(
           'The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)',
         );
       }
-      final buffer = BytesBuilder(copy: false);
-      await for (final chunk in response.timeout(requestTimeout)) {
-        buffer.add(chunk);
-        if (buffer.length > maxDownloadBytes) {
-          throw WebDavException(
-            'The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)',
-          );
-        }
-      }
-      return buffer.takeBytes();
-    } on WebDavException {
-      rethrow;
-    } on SocketException {
-      throw const WebDavException('Could not connect to the WebDAV server');
-    } on TimeoutException {
-      throw const WebDavException('The WebDAV server did not respond in time');
-    } finally {
-      client.close(force: true);
     }
-  }
+    return buffer.takeBytes();
+  }, mapHttpExceptions: false);
 
   /// Downloads into [target], creating parent directories. `file not found`
   /// on the server throws before the file is touched.
@@ -259,75 +291,50 @@ class WebDavClient {
     List<int> body = const <int>[],
     String? contentType,
     Map<String, String> headers = const <String, String>{},
-  }) async {
-    final client = _newClient();
-    try {
-      final request = await _open(method, fileUrl(name), client);
-      headers.forEach((key, value) => request.headers.set(key, value));
-      if (contentType != null) {
-        request.headers.contentType = ContentType.parse(contentType);
-      }
-      if (body.isNotEmpty || method == 'PUT') {
-        request.contentLength = body.length;
-        request.add(body);
-      }
-      final response = await request.close().timeout(requestTimeout);
-      final buffer = BytesBuilder(copy: false);
-      await for (final chunk in response.timeout(requestTimeout)) {
-        buffer.add(chunk);
-      }
-      return WebDavResponse(
-        response.statusCode,
-        buffer.takeBytes(),
-        _headersOf(response.headers),
-      );
-    } on SocketException {
-      throw const WebDavException('Could not connect to the WebDAV server');
-    } on TimeoutException {
-      throw const WebDavException('The WebDAV server did not respond in time');
-    } on HttpException {
-      throw const WebDavException(
-        'The WebDAV server returned an invalid response',
-      );
-    } finally {
-      client.close(force: true);
-    }
-  }
+  }) =>
+      _run((client) async {
+        final request = await _open(method, fileUrl(name), client);
+        headers.forEach((key, value) => request.headers.set(key, value));
+        if (contentType != null) {
+          request.headers.contentType = ContentType.parse(contentType);
+        }
+        if (body.isNotEmpty || method == 'PUT') {
+          request.contentLength = body.length;
+          request.add(body);
+        }
+        final response = await request.close().timeout(requestTimeout);
+        final buffer = BytesBuilder(copy: false);
+        await for (final chunk in response.timeout(requestTimeout)) {
+          buffer.add(chunk);
+        }
+        return WebDavResponse(
+          response.statusCode,
+          buffer.takeBytes(),
+          _headersOf(response.headers),
+        );
+      });
 
   /// PROPFIND [depth] on the backup folder and return the raw multistatus
   /// response. A 404 (folder does not exist) comes back as a response, not an
   /// exception, so callers can treat "no folder yet" as an empty listing.
-  Future<WebDavResponse> propfindFolder(int depth) async {
-    final client = _newClient();
-    try {
-      final request = await _open('PROPFIND', directory, client);
-      request.headers.set('Depth', '$depth');
-      request.headers.contentType = ContentType.parse(
-        'application/xml; charset=utf-8',
-      );
-      request.add(utf8.encode(_propfindBody));
-      final response = await request.close().timeout(requestTimeout);
-      final buffer = BytesBuilder(copy: false);
-      await for (final chunk in response.timeout(requestTimeout)) {
-        buffer.add(chunk);
-      }
-      return WebDavResponse(
-        response.statusCode,
-        buffer.takeBytes(),
-        _headersOf(response.headers),
-      );
-    } on SocketException {
-      throw const WebDavException('Could not connect to the WebDAV server');
-    } on TimeoutException {
-      throw const WebDavException('The WebDAV server did not respond in time');
-    } on HttpException {
-      throw const WebDavException(
-        'The WebDAV server returned an invalid response',
-      );
-    } finally {
-      client.close(force: true);
+  Future<WebDavResponse> propfindFolder(int depth) => _run((client) async {
+    final request = await _open('PROPFIND', directory, client);
+    request.headers.set('Depth', '$depth');
+    request.headers.contentType = ContentType.parse(
+      'application/xml; charset=utf-8',
+    );
+    request.add(utf8.encode(_propfindBody));
+    final response = await request.close().timeout(requestTimeout);
+    final buffer = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(requestTimeout)) {
+      buffer.add(chunk);
     }
-  }
+    return WebDavResponse(
+      response.statusCode,
+      buffer.takeBytes(),
+      _headersOf(response.headers),
+    );
+  });
 
   static const _propfindBody =
       '<?xml version="1.0" encoding="utf-8"?>'
@@ -335,26 +342,15 @@ class WebDavClient {
       '<d:getlastmodified/><d:getetag/></d:prop></d:propfind>';
 
   /// Uploads finished container bytes under [name].
-  Future<void> uploadBytes(String name, List<int> bytes) async {
-    final client = _newClient();
-    try {
-      final request = await _open('PUT', fileUrl(name), client);
-      request.headers.contentType = ContentType.binary;
-      request.contentLength = bytes.length;
-      request.add(bytes);
-      final response = await request.close().timeout(requestTimeout);
-      await response.drain<void>();
-      _requireOk(response.statusCode, response.headers.value('location'));
-    } on WebDavException {
-      rethrow;
-    } on SocketException {
-      throw const WebDavException('Could not connect to the WebDAV server');
-    } on TimeoutException {
-      throw const WebDavException('The WebDAV server did not respond in time');
-    } finally {
-      client.close(force: true);
-    }
-  }
+  Future<void> uploadBytes(String name, List<int> bytes) => _run((client) async {
+    final request = await _open('PUT', fileUrl(name), client);
+    request.headers.contentType = ContentType.binary;
+    request.contentLength = bytes.length;
+    request.add(bytes);
+    final response = await request.close().timeout(requestTimeout);
+    await response.drain<void>();
+    _requireOk(response.statusCode, response.headers.value('location'));
+  }, mapHttpExceptions: false);
 
   /// Uploads from a local file; a missing local file throws a
   /// [WebDavException] before any request is made.
@@ -365,34 +361,8 @@ class WebDavClient {
     return uploadBytes(name, await source.readAsBytes());
   }
 
-  static void _requireOk(int code, String? location) {
-    if (code >= 200 && code < 300) return;
-    if (code >= 300 && code <= 399) {
-      throw WebDavException(
-        'The WebDAV server redirected to $location',
-        statusCode: code,
-      );
-    }
-    switch (code) {
-      case 401:
-        throw const WebDavException(
-          'WebDAV authentication failed',
-          statusCode: 401,
-        );
-      case 403:
-        throw const WebDavException('WebDAV access denied', statusCode: 403);
-      case 404:
-        throw const WebDavException(
-          'The WebDAV folder was not found',
-          statusCode: 404,
-        );
-      default:
-        throw WebDavException(
-          'The WebDAV server returned an error ($code)',
-          statusCode: code,
-        );
-    }
-  }
+  static void _requireOk(int code, String? location) =>
+      requireWebDavOk(code, location);
 }
 
 /// The default [WebDavChecker] used by [BoxController]. Connection failures are
