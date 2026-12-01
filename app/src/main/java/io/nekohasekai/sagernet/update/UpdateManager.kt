@@ -88,9 +88,28 @@ object UpdateManager {
 
     /** Main-process start: leftovers of a finished or interrupted update. */
     fun onAppStart(context: Context) {
-        scope.launch { updateDir(context).deleteRecursively() }
+        scope.launch {
+            val dir = updateDir(context)
+            val now = System.currentTimeMillis()
+            dir.listFiles()?.forEach { file ->
+                // The Dart updater keeps `<name>.part` + `<name>.part.json` so an interrupted
+                // transfer can resume in a later session; a verified APK or any other artifact
+                // is still cleared. Resume state older than a week is not worth its disk usage.
+                if (!keepUpdateLeftover(file.name, file.lastModified(), now)) {
+                    file.deleteRecursively()
+                }
+            }
+        }
         if (BuildConfig.IN_APP_UPDATER) UpdateScheduler.schedule(keepExisting = true)
     }
+
+    /** Whether [onAppStart] must leave an artifact for the Dart updater to resume from. */
+    internal fun keepUpdateLeftover(name: String, lastModified: Long, now: Long): Boolean {
+        if (!name.endsWith(".part") && !name.endsWith(".part.json")) return false
+        return now - lastModified <= UPDATE_RESUME_MAX_AGE_MS
+    }
+
+    private const val UPDATE_RESUME_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
     @Synchronized
     fun check() {
