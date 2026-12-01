@@ -28,6 +28,7 @@ void main() {
       'cilium/ebpf': 'cilium-ebpf-LICENSE',
       'ulikunitz/xz': 'xz-LICENSE',
       'JetBrains Mono': 'JetBrainsMono-OFL.txt',
+      'Twemoji (Mozilla)': 'Twemoji-Mozilla.txt',
     }.entries) {
       yield LicenseEntryWithLineBreaks([
         entry.key,

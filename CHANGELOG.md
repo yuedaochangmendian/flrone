@@ -43,7 +43,9 @@ diagnostics that used to need adb into a one-tap export.
   language-aware country/region/city names and keeps geojs as its fallback (the
   wider race and route-keyed cache stay), derives TW/HK/MO from a CN code or
   region text, and shows one `country · city` location line instead of a
-  city-only slot.
+  city-only slot. Flags use the bundled Twemoji font, so a ROM whose system font
+  has no flag glyphs no longer draws two boxed letters (the font's Apache-2.0 /
+  CC-BY-4.0 notice is registered in the license page).
 * **Bundled startup defaults.** A fresh install starts from the bundled split:
   the six converted rules (DNS, private IPs, private domains, the FakeDNS
   resolve action, AI, China) are the default global rule table (the editor

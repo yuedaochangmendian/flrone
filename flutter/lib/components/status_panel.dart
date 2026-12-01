@@ -1247,7 +1247,13 @@ class _CountryBadgeState extends State<_CountryBadge>
                       child: Text(
                         _countryCodeToEmoji(code),
                         key: const Key('country-badge-flag'),
-                        style: const TextStyle(fontSize: 24),
+                        // Bundled Twemoji: Android ROMs without flag emoji in their
+                        // system font would otherwise render two boxed letters.
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontFamily: 'Twemoji',
+                          fontFamilyFallback: ['Twemoji'],
+                        ),
                       ),
                     )
                   : Text(
