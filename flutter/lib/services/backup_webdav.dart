@@ -16,7 +16,8 @@ import 'dart:convert';
 
 import '../services/backup_store.dart'
     show thrnSha256Hex, thrnDecode, ThrnFormatException;
-import 'webdav_client.dart' show WebDavClient, WebDavException, WebDavResponse;
+import 'webdav_client.dart'
+    show WebDavClient, WebDavException, WebDavResponse, requireWebDavOk;
 
 const String backupExtension = '.thrbackup';
 const String backupIndexFile = 'throne_backups.json';
@@ -469,29 +470,8 @@ class WebDavBackupService implements WebDavBackupTransport {
 
   // ---------------------------------------------------------------------- helpers
 
-  static void _requireOk(WebDavResponse response) {
-    final code = response.statusCode;
-    // 207 Multi-Status is the successful PROPFIND answer and falls in this range.
-    if (code >= 200 && code < 300) return;
-    final location = response.headers['location'];
-    throw WebDavException(_describeStatus(code, location), statusCode: code);
-  }
-
-  static String _describeStatus(int code, String? location) {
-    if (code >= 300 && code <= 399) {
-      return 'The WebDAV server redirected to $location';
-    }
-    switch (code) {
-      case 401:
-        return 'WebDAV authentication failed';
-      case 403:
-        return 'WebDAV access denied';
-      case 404:
-        return 'The WebDAV folder was not found';
-      default:
-        return 'The WebDAV server returned an error ($code)';
-    }
-  }
+  static void _requireOk(WebDavResponse response) =>
+      requireWebDavOk(response.statusCode, response.headers['location']);
 }
 
 class WebDavUploadResult {
