@@ -430,7 +430,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Active/Closed/All menu labels carry derived counts', (
+  testWidgets('the sort menu keeps only sorts; counts live on the selector', (
     tester,
   ) async {
     final h = await _Harness.mount(tester, name: 'test.connections.counts');
@@ -443,10 +443,20 @@ void main() {
           )
           .first,
     );
+    // The legacy Active/Closed/All filter menu is gone; the menu keeps the sorts.
     final labels = scaffold.menuItems.map((item) => item.label).toList();
-    expect(labels, contains('Active 2'));
-    expect(labels, contains('Closed 1'));
-    expect(labels, contains('All 3'));
+    expect(labels, ['Speed', 'Created', 'Upload', 'Download']);
+    // The status counts moved onto the segmented control.
+    final segments = tester
+        .widgetList<SegmentedControl<RequestStatus>>(
+          find.byType(SegmentedControl<RequestStatus>),
+        )
+        .single;
+    expect(segments.segments.map((s) => s.$2), [
+      'All 3',
+      'Active 2',
+      'Failed 1',
+    ]);
   });
 
   testWidgets(
@@ -765,16 +775,18 @@ void main() {
       afterPush,
       reason: 'unrelated state events must not regroup the connection rows',
     );
-    // Counts and search keys stay correct after the cached rebuild.
-    final scaffold = tester.widget<Scaffold>(
-      find
-          .descendant(
-            of: find.byType(ConnectionsPage),
-            matching: find.byType(Scaffold),
+    // Counts and search keys stay correct after the cached rebuild. The counts
+    // live on the segmented control; the menu keeps only the sort entries.
+    expect(
+      tester
+          .widgetList<SegmentedControl<RequestStatus>>(
+            find.byType(SegmentedControl<RequestStatus>),
           )
-          .first,
+          .single
+          .segments
+          .map((s) => s.$2),
+      ['All 3', 'Active 3', 'Failed 0'],
     );
-    expect(scaffold.menuItems.map((item) => item.label), contains('All 3'));
     expect(find.byType(RecordListItem), findsNWidgets(3));
     // A real feed change invalidates the cache and regroups once.
     await h.push(tester, [
