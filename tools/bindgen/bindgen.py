@@ -1242,8 +1242,7 @@ func throne_status_snapshot(handle C.int64_t) (out *C.char) {{
 \t// The UI consumes the pushed event as a fixed-width FLS1 binary frame;
 \t// the return value remains the same JSON map for the heartbeat read. Do not
 \t// reorder these keys: statusFieldOrder in status_frame.go mirrors them slot
-\t// for slot. A host that still needs the JSON push can install
-\t// sendStatusJSONEvent instead (emitStatusFrame is the seam).
+\t// for slot.
 \temitStatusFrame(snap)
 \tb, _ := json.Marshal(snap)
 \treturn C.CString(string(b))
