@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// Bettbox's `MediaUnlockChecker`, ported to plain `dart:io` (no Dio, no proxy
 /// adapter). The app's VPN already routes this process's traffic, so each check
 /// measures exactly the exit the speed/status cards measure.
@@ -261,6 +263,196 @@ class _ProbeResponse {
   String headerList(String name) => headers[name]?.join('; ') ?? '';
 }
 
+/// Table row for the homogeneous checks: a `/cdn-cgi/trace` probe against
+/// [domain] (with optional mirrors/fallback) or a single probe of [url] with a
+/// pure status rule. The checker's `switch` stays in charge of dispatch; the
+/// table only carries the per-service parameters so id/domain/unsupported
+/// mappings can be locked by test.
+///
+/// The row type is exported (read-only view via [ProbeSpecView]) so tests can
+/// lock the table content without touching the network.
+class ProbeSpecView {
+  const ProbeSpecView._(ProbeSpec spec) : _spec = spec;
+
+  final ProbeSpec _spec;
+
+  bool get isCloudflareTrace => _spec.domain != null;
+  String? get domain => _spec.domain;
+  List<String> get fallbackDomains => _spec.fallbackDomains;
+  Set<String>? get unsupported => _spec.unsupported;
+  String? get fallbackUrl => _spec.fallbackUrl;
+  String? get url => _spec.url;
+  bool get head => _spec.head;
+  String? get fixedRegion => _spec.fixedRegion;
+  bool get unlockedOnlyRegion => _spec.unlockedOnlyRegion;
+  MediaUnlockStatus? get inconclusiveStatus => _spec.inconclusiveStatus;
+  ProbeSpecStatus? get status => switch (_spec.status) {
+    StatusRule.statusCode => ProbeSpecStatus.statusCode,
+    StatusRule.statusCodeAndRegion => ProbeSpecStatus.statusCodeAndRegion,
+    null => null,
+  };
+}
+
+/// Public mirror of the package-private status rule, for tests.
+enum ProbeSpecStatus { statusCode, statusCodeAndRegion }
+
+class ProbeSpec {
+  const ProbeSpec.cloudflareTrace(
+    this.domain, {
+    this.fallbackDomains = const [],
+    this.unsupported,
+    this.fallbackUrl,
+  }) : url = null,
+       status = null,
+       bodyLimit = null,
+       head = false,
+       followRedirects = true,
+       fixedRegion = null,
+       unlockedOnlyRegion = false,
+       inconclusiveStatus = MediaUnlockStatus.blocked;
+
+  /// `GET/HEAD [url]` then map the status code: `ok (2xx/3xx) -> unlocked`,
+  /// otherwise [inconclusiveStatus] (blocked unless the row overrides it —
+  /// the China rows answer `failed` when neither the IP header nor a 200
+  /// confirms the probe, matching the dedicated probes they replaced).
+  const ProbeSpec.status(
+    this.url, {
+    this.head = false,
+    this.bodyLimit,
+    this.fixedRegion,
+    bool requireRegionConfirmation = false,
+    this.unlockedOnlyRegion = false,
+    this.inconclusiveStatus = MediaUnlockStatus.blocked,
+  }) : domain = null,
+       fallbackDomains = const [],
+       unsupported = null,
+       fallbackUrl = null,
+       followRedirects = true,
+       status = requireRegionConfirmation
+           ? StatusRule.statusCodeAndRegion
+           : StatusRule.statusCode;
+
+  final String? domain;
+  final List<String> fallbackDomains;
+  final Set<String>? unsupported;
+  final String? fallbackUrl;
+
+  final String? url;
+  final bool head;
+  final int? bodyLimit;
+
+  /// Status mapping for the non-trace variants.
+  final StatusRule? status;
+
+  /// Region a service always reports regardless of the probe answer.
+  final String? fixedRegion;
+
+  /// Whether [fixedRegion] is only reported when the status rule confirms
+  /// unlocking (HK rows). China rows report their region unconditionally.
+  final bool unlockedOnlyRegion;
+
+  /// Status a row reports when its rule does not confirm unlocking. The
+  /// default `blocked` matches a plain status-code probe; the China rows
+  /// override it with `failed` (no answer rather than a rejection).
+  final MediaUnlockStatus inconclusiveStatus;
+
+  final bool followRedirects;
+
+  bool get isCloudflareTrace => domain != null;
+}
+
+enum StatusRule { statusCode, statusCodeAndRegion }
+
+/// The homogeneous checks, keyed by the `ConnectivityService.id` the page
+/// uses. `_cloudflareTrace` consumes the trace rows directly; the
+/// `StatusRule` rows share one probe-and-map helper (`_probeStatus`). Ids
+/// match Bettbox's `MediaPlatform.name` so the bundled SVGs are the same
+/// assets.
+///
+/// Region note: the two China rows report `region: 'CN'` even when the probe
+/// fails or is inconclusive (pre-refactor behaviour); the HK rows only report
+/// `'HK'` when the status rule confirms unlocking. `unlockedOnlyRegion`
+/// records which rule each row follows.
+const probeSpecs = <String, ProbeSpec>{
+  'openai': ProbeSpec.cloudflareTrace(
+    'chatgpt.com',
+    unsupported: _openaiUnsupportedRegions,
+  ),
+  'claude': ProbeSpec.cloudflareTrace(
+    'api.anthropic.com',
+    unsupported: _claudeUnsupportedRegions,
+  ),
+  'grok': ProbeSpec.cloudflareTrace('api.x.ai'),
+  'openrouter': ProbeSpec.cloudflareTrace('openrouter.ai'),
+  'poe': ProbeSpec.cloudflareTrace('poe.com'),
+  'suno': ProbeSpec.cloudflareTrace('suno.com'),
+  'cloudflare': ProbeSpec.cloudflareTrace('api.cloudflare.com'),
+  'perplexity': ProbeSpec.cloudflareTrace('www.perplexity.ai'),
+  'crunchyroll': ProbeSpec.cloudflareTrace('crunchyroll.com'),
+  'missav': ProbeSpec.cloudflareTrace(
+    'missav.ws',
+    fallbackDomains: ['missav.ai'],
+  ),
+  'ehentai': ProbeSpec.cloudflareTrace('e-hentai.org'),
+  'cloudflarecn': ProbeSpec.cloudflareTrace('www.cloudflare-cn.com'),
+  'x': ProbeSpec.cloudflareTrace('x.com', fallbackUrl: 'https://x.com/'),
+  'discord': ProbeSpec.cloudflareTrace('gateway.discord.gg'),
+  'v2ex': ProbeSpec.cloudflareTrace('v2ex.com'),
+  'medium': ProbeSpec.cloudflareTrace('medium.com'),
+  'stackoverflow': ProbeSpec.cloudflareTrace('stackoverflow.com'),
+  'quora': ProbeSpec.cloudflareTrace('www.quora.com'),
+  'gitlab': ProbeSpec.cloudflareTrace('gitlab.com'),
+  'npm': ProbeSpec.cloudflareTrace('registry.npmjs.org'),
+  'cdnjs': ProbeSpec.cloudflareTrace('cdnjs.cloudflare.com'),
+  'unpkg': ProbeSpec.cloudflareTrace('unpkg.com'),
+  'nodejs': ProbeSpec.cloudflareTrace('nodejs.org'),
+  'epic': ProbeSpec.cloudflareTrace('store.epicgames.com'),
+  'ubisoft': ProbeSpec.cloudflareTrace('store.ubisoft.com'),
+  'humblebundle': ProbeSpec.cloudflareTrace('humblebundle.com'),
+  'coinbase': ProbeSpec.cloudflareTrace('www.coinbase.com'),
+  'okx': ProbeSpec.cloudflareTrace('www.okx.com'),
+  'kraken': ProbeSpec.cloudflareTrace('www.kraken.com'),
+  'cryptocom': ProbeSpec.cloudflareTrace('crypto.com'),
+  'phantom': ProbeSpec.cloudflareTrace('phantom.com'),
+  'netease': ProbeSpec.status(
+    'https://necaptcha.nosdn.127.net/ab7f4275c1744aa28e0a8f3a1c58c532.png',
+    head: true,
+    fixedRegion: 'CN',
+    requireRegionConfirmation: true,
+    unlockedOnlyRegion: false,
+    inconclusiveStatus: MediaUnlockStatus.failed,
+  ),
+  'douyin': ProbeSpec.status(
+    'https://perfops.byte-test.com/500b-bench.jpg',
+    head: true,
+    fixedRegion: 'CN',
+    requireRegionConfirmation: true,
+    unlockedOnlyRegion: false,
+    inconclusiveStatus: MediaUnlockStatus.failed,
+  ),
+  'viutv': ProbeSpec.status(
+    'https://www.viu.com/ott/hk/en/',
+    bodyLimit: 64 * 1024,
+    fixedRegion: 'HK',
+    requireRegionConfirmation: true,
+    unlockedOnlyRegion: true,
+  ),
+  'hoytv': ProbeSpec.status(
+    'https://hoy.tv/',
+    bodyLimit: 64 * 1024,
+    fixedRegion: 'HK',
+    requireRegionConfirmation: true,
+    unlockedOnlyRegion: true,
+  ),
+  'rthk': ProbeSpec.status(
+    'https://www.rthk.hk/',
+    bodyLimit: 64 * 1024,
+    fixedRegion: 'HK',
+    requireRegionConfirmation: true,
+    unlockedOnlyRegion: true,
+  ),
+};
+
 /// Bettbox's per-platform checks, keyed by the `ConnectivityService.id` the
 /// page uses. Ids match Bettbox's `MediaPlatform.name` so the bundled SVGs are
 /// the same assets.
@@ -269,23 +461,27 @@ class ConnectivityChecker {
 
   final Duration timeout;
 
+  /// Read-only view of the homogeneous probe table, for tests that lock the
+  /// per-service probe parameters (domains, mirrors, unsupported sets, probe
+  /// URLs) without any network traffic.
+  @visibleForTesting
+  static Map<String, ProbeSpecView> get probeSpecsForTest =>
+      probeSpecs.map((id, spec) => MapEntry(id, ProbeSpecView._(spec)));
+
   Future<MediaUnlockResult> check(String id) {
+    final spec = probeSpecs[id];
     final future = switch (id) {
-      'openai' => _cloudflareTrace(
-        'chatgpt.com',
-        unsupported: _openaiUnsupportedRegions,
-      ),
-      'claude' => _cloudflareTrace(
-        'api.anthropic.com',
-        unsupported: _claudeUnsupportedRegions,
-      ),
+      // Table-driven homogeneous services (trace + status-rule rows).
+      _ when spec != null =>
+        spec.isCloudflareTrace
+            ? _cloudflareTrace(
+                spec.domain!,
+                fallbackDomains: spec.fallbackDomains,
+                unsupported: spec.unsupported,
+                fallbackUrl: spec.fallbackUrl,
+              )
+            : _probeStatus(spec),
       'gemini' => _gemini(),
-      'grok' => _cloudflareTrace('api.x.ai'),
-      'openrouter' => _cloudflareTrace('openrouter.ai'),
-      'poe' => _cloudflareTrace('poe.com'),
-      'suno' => _cloudflareTrace('suno.com'),
-      'cloudflare' => _cloudflareTrace('api.cloudflare.com'),
-      'perplexity' => _cloudflareTrace('www.perplexity.ai'),
       'netflix' => _netflix(),
       'disney' => _disney(),
       'youtube' => _youtube(premium: true),
@@ -294,48 +490,17 @@ class ConnectivityChecker {
       'tiktok' => _tiktok(),
       'bilibili' => _bilibili(),
       'iqiyi' => _iqiyi(),
-      'crunchyroll' => _cloudflareTrace('crunchyroll.com'),
-      'missav' => _cloudflareTrace(
-        'missav.ws',
-        fallbackDomains: const ['missav.ai'],
-      ),
-      'ehentai' => _cloudflareTrace('e-hentai.org'),
       'tencent' => _tencent(),
       'alibaba' => _alibaba(),
-      'netease' => _netease(),
-      'douyin' => _douyin(),
-      'cloudflarecn' => _cloudflareTrace('www.cloudflare-cn.com'),
       'reddit' => _reddit(),
-      'x' => _cloudflareTrace('x.com', fallbackUrl: 'https://x.com/'),
-      'discord' => _cloudflareTrace('gateway.discord.gg'),
-      'v2ex' => _cloudflareTrace('v2ex.com'),
-      'medium' => _cloudflareTrace('medium.com'),
-      'stackoverflow' => _cloudflareTrace('stackoverflow.com'),
-      'quora' => _cloudflareTrace('www.quora.com'),
       'telegram' => _telegram(),
       'github' => _github(),
       'wikipedia' => _wikipedia(),
       'apple' => _apple(),
       'onetrust' => _onetrust(),
-      'gitlab' => _cloudflareTrace('gitlab.com'),
-      'npm' => _cloudflareTrace('registry.npmjs.org'),
-      'cdnjs' => _cloudflareTrace('cdnjs.cloudflare.com'),
-      'unpkg' => _cloudflareTrace('unpkg.com'),
-      'nodejs' => _cloudflareTrace('nodejs.org'),
       'steam' => _steam(),
-      'epic' => _cloudflareTrace('store.epicgames.com'),
-      'ubisoft' => _cloudflareTrace('store.ubisoft.com'),
-      'humblebundle' => _cloudflareTrace('humblebundle.com'),
-      'coinbase' => _cloudflareTrace('www.coinbase.com'),
-      'okx' => _cloudflareTrace('www.okx.com'),
-      'kraken' => _cloudflareTrace('www.kraken.com'),
-      'cryptocom' => _cloudflareTrace('crypto.com'),
-      'phantom' => _cloudflareTrace('phantom.com'),
       'paypal' => _paypal(),
       'mytvsuper' => _mytvsuper(),
-      'viutv' => _viutv(),
-      'hoytv' => _hoytv(),
-      'rthk' => _rthk(),
       _ => Future.value(
         const MediaUnlockResult(
           MediaUnlockStatus.failed,
@@ -810,44 +975,57 @@ class ConnectivityChecker {
     }
   }
 
-  Future<MediaUnlockResult> _netease() async {
+  /// The shared probe for the [`StatusRule`] table rows: one request, then
+  /// `ok -> unlocked`, otherwise the row's [ProbeSpec.inconclusiveStatus]
+  /// (`blocked` by default; the China rows answer `failed` when neither the
+  /// IP header nor a 200 confirms the probe). Rows with
+  /// [`StatusRule.statusCodeAndRegion`] additionally need a region
+  /// confirmation: netease the `cdn-user-ip` header, douyin the
+  /// `x-request-ip`/`x-response-cinfo` header, viutv/hoytv/rthk a 200 body.
+  Future<MediaUnlockResult> _probeStatus(ProbeSpec spec) async {
     final watch = Stopwatch()..start();
+    final url = spec.url!;
     try {
-      final res = await (_Probe(
-        url: 'https://necaptcha.nosdn.127.net/ab7f4275c1744aa28e0a8f3a1c58c532.png',
-        head: true,
-      )).send(timeout: const Duration(seconds: 4));
-      final ip = res.header('cdn-user-ip');
+      final res =
+          await (_Probe(
+            url: url,
+            head: spec.head,
+            followRedirects: spec.followRedirects,
+          )).send(
+            // Fixed 4s like the dedicated probes this table replaced; the
+            // checker's own [timeout] is not used by any status row.
+            timeout: const Duration(seconds: 4),
+            bodyLimit: spec.bodyLimit ?? 150 * 1024,
+          );
+      final confirmed = switch (spec.status) {
+        StatusRule.statusCode => res.ok,
+        StatusRule.statusCodeAndRegion => switch (url) {
+          final netease
+              when netease.startsWith('https://necaptcha.nosdn.127.net/') =>
+            (res.header('cdn-user-ip') ?? '').isNotEmpty ||
+                res.statusCode == 200,
+          final douyin
+              when douyin.startsWith('https://perfops.byte-test.com/') =>
+            (res.header('x-request-ip') ?? res.header('x-response-cinfo') ?? '')
+                    .isNotEmpty ||
+                res.statusCode == 200,
+          _ => res.statusCode == 200,
+        },
+        null => res.ok,
+      };
+      // The China rows echo the exit IP in the result, as the dedicated
+      // probes they replace did.
+      final ip = switch (url) {
+        final netease
+            when netease.startsWith('https://necaptcha.nosdn.127.net/') =>
+          res.header('cdn-user-ip'),
+        final douyin when douyin.startsWith('https://perfops.byte-test.com/') =>
+          res.header('x-request-ip') ?? res.header('x-response-cinfo'),
+        _ => null,
+      };
       return MediaUnlockResult(
-        (ip != null && ip.isNotEmpty) || res.statusCode == 200
-            ? MediaUnlockStatus.unlocked
-            : MediaUnlockStatus.failed,
-        region: 'CN',
-        ip: ip,
-        latencyMs: watch.elapsedMilliseconds,
-      );
-    } catch (error) {
-      return MediaUnlockResult(
-        MediaUnlockStatus.failed,
-        latencyMs: watch.elapsedMilliseconds,
-        error: '$error',
-      );
-    }
-  }
-
-  Future<MediaUnlockResult> _douyin() async {
-    final watch = Stopwatch()..start();
-    try {
-      final res = await (_Probe(
-        url: 'https://perfops.byte-test.com/500b-bench.jpg',
-        head: true,
-      )).send(timeout: const Duration(seconds: 4));
-      final ip = res.header('x-request-ip') ?? res.header('x-response-cinfo');
-      return MediaUnlockResult(
-        (ip != null && ip.isNotEmpty) || res.statusCode == 200
-            ? MediaUnlockStatus.unlocked
-            : MediaUnlockStatus.failed,
-        region: 'CN',
+        confirmed ? MediaUnlockStatus.unlocked : spec.inconclusiveStatus,
+        region: confirmed || !spec.unlockedOnlyRegion ? spec.fixedRegion : null,
         ip: ip,
         latencyMs: watch.elapsedMilliseconds,
       );
@@ -1239,69 +1417,6 @@ class ConnectivityChecker {
             ? MediaUnlockStatus.unlocked
             : MediaUnlockStatus.blocked,
         region: data?['country_code']?.toString().toUpperCase(),
-        latencyMs: watch.elapsedMilliseconds,
-      );
-    } catch (error) {
-      return MediaUnlockResult(
-        MediaUnlockStatus.failed,
-        latencyMs: watch.elapsedMilliseconds,
-        error: '$error',
-      );
-    }
-  }
-
-  Future<MediaUnlockResult> _viutv() async {
-    final watch = Stopwatch()..start();
-    try {
-      final res = await (_Probe(url: 'https://www.viu.com/ott/hk/en/'))
-          .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
-      return MediaUnlockResult(
-        res.statusCode == 200
-            ? MediaUnlockStatus.unlocked
-            : MediaUnlockStatus.blocked,
-        region: res.statusCode == 200 ? 'HK' : null,
-        latencyMs: watch.elapsedMilliseconds,
-      );
-    } catch (error) {
-      return MediaUnlockResult(
-        MediaUnlockStatus.failed,
-        latencyMs: watch.elapsedMilliseconds,
-        error: '$error',
-      );
-    }
-  }
-
-  Future<MediaUnlockResult> _hoytv() async {
-    final watch = Stopwatch()..start();
-    try {
-      final res = await (_Probe(url: 'https://hoy.tv/'))
-          .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
-      return MediaUnlockResult(
-        res.statusCode == 200
-            ? MediaUnlockStatus.unlocked
-            : MediaUnlockStatus.blocked,
-        region: res.statusCode == 200 ? 'HK' : null,
-        latencyMs: watch.elapsedMilliseconds,
-      );
-    } catch (error) {
-      return MediaUnlockResult(
-        MediaUnlockStatus.failed,
-        latencyMs: watch.elapsedMilliseconds,
-        error: '$error',
-      );
-    }
-  }
-
-  Future<MediaUnlockResult> _rthk() async {
-    final watch = Stopwatch()..start();
-    try {
-      final res = await (_Probe(url: 'https://www.rthk.hk/'))
-          .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
-      return MediaUnlockResult(
-        res.statusCode == 200
-            ? MediaUnlockStatus.unlocked
-            : MediaUnlockStatus.blocked,
-        region: res.statusCode == 200 ? 'HK' : null,
         latencyMs: watch.elapsedMilliseconds,
       );
     } catch (error) {
