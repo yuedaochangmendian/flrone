@@ -1,0 +1,62 @@
+// Accessibility contracts for transient feedback. A screen reader cannot see a
+// banner drop in or an inline form error appear, so both must be live regions;
+// these tests read the real semantics tree rather than the widget types.
+
+import 'package:flrone/widgets.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/test_app.dart';
+
+bool _hasLiveRegion(SemanticsNode node, String text) {
+  final data = node.getSemanticsData();
+  if (data.flagsCollection.isLiveRegion && data.label.contains(text)) {
+    return true;
+  }
+  var found = false;
+  node.visitChildren((child) {
+    if (!found) found = _hasLiveRegion(child, text);
+    return !found;
+  });
+  return found;
+}
+
+void main() {
+  testWidgets('a banner is announced as a live region', (tester) async {
+    final semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(
+      HostApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            title: 'Test',
+            body: Center(
+              child: TextButton(
+                onPressed: () => showAppBanner(context, 'Backup saved'),
+                child: const Text('show'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('show'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Backup saved'), findsOneWidget);
+    final root = tester
+        .binding
+        .renderViews
+        .first
+        .owner!
+        .semanticsOwner!
+        .rootSemanticsNode!;
+    expect(
+      _hasLiveRegion(root, 'Backup saved'),
+      isTrue,
+      reason:
+          'a banner must be a live region so it is announced when it appears',
+    );
+    semantics.dispose();
+  });
+}

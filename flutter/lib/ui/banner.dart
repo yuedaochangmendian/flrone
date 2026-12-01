@@ -653,17 +653,24 @@ class _BannerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          message.text,
-          maxLines: 3,
-          style: AppTextStyle.subheadline
-              .of(context, emphasized: true)
-              .copyWith(color: message.level.contentOf(context.colorScheme)),
-          overflow: TextOverflow.ellipsis,
+    // A transient notice has no focusable control; a live region is what tells
+    // a screen reader it appeared, and the container keeps each banner its own
+    // announcement rather than merging it into the page behind.
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            message.text,
+            maxLines: 3,
+            style: AppTextStyle.subheadline
+                .of(context, emphasized: true)
+                .copyWith(color: message.level.contentOf(context.colorScheme)),
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ),
     );

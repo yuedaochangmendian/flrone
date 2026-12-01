@@ -938,11 +938,14 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
                   ],
                   if (errorText != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      errorText,
-                      textAlign: TextAlign.center,
-                      style: context.listCaptionStyle.copyWith(
-                        color: scheme.error,
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        errorText,
+                        textAlign: TextAlign.center,
+                        style: context.listCaptionStyle.copyWith(
+                          color: scheme.error,
+                        ),
                       ),
                     ),
                   ],

@@ -104,9 +104,12 @@ class _ProfileConfigurationPageState
             if (store.error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: SelectableText(
-                  store.error!,
-                  style: TextStyle(color: context.colorScheme.error),
+                child: Semantics(
+                  liveRegion: true,
+                  child: SelectableText(
+                    store.error!,
+                    style: TextStyle(color: context.colorScheme.error),
+                  ),
                 ),
               ),
             generateSection(

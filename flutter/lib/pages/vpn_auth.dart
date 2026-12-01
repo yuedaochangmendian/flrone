@@ -372,10 +372,13 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
       body.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            challenge.error,
-            style: context.listCaptionStyle.copyWith(
-              color: context.colorScheme.error,
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              challenge.error,
+              style: context.listCaptionStyle.copyWith(
+                color: context.colorScheme.error,
+              ),
             ),
           ),
         ),
@@ -385,10 +388,13 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
       body.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            _error!,
-            style: context.listCaptionStyle.copyWith(
-              color: context.colorScheme.error,
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: context.listCaptionStyle.copyWith(
+                color: context.colorScheme.error,
+              ),
             ),
           ),
         ),
@@ -489,14 +495,19 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
       body.add(
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            _expired
-                ? context.tr('This sign-in request has expired.')
-                : context
-                      .tr('Expires in {seconds} s')
-                      .replaceAll('{seconds}', '$remaining'),
-            style: context.listCaptionStyle.copyWith(
-              color: _expired ? context.colorScheme.error : null,
+          // Only the transition to expired is announced: the countdown itself
+          // changes every second and would flood a live region.
+          child: Semantics(
+            liveRegion: _expired,
+            child: Text(
+              _expired
+                  ? context.tr('This sign-in request has expired.')
+                  : context
+                        .tr('Expires in {seconds} s')
+                        .replaceAll('{seconds}', '$remaining'),
+              style: context.listCaptionStyle.copyWith(
+                color: _expired ? context.colorScheme.error : null,
+              ),
             ),
           ),
         ),

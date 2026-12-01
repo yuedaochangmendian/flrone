@@ -655,21 +655,19 @@ class _RoundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: 28,
-      child: IconButton(
-        tooltip: tooltip,
-        padding: EdgeInsets.zero,
-        iconSize: 16,
-        style: ButtonStyle.from(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          minimumSize: const Size.square(28),
-          fixedSize: const Size.square(28),
-        ),
-        onPressed: onPressed,
-        icon: GlyphIcon(glyph, size: 16, color: foreground),
+    // The chip is 28 across, but the button keeps the theme's 48 tap target:
+    // a corner action this small was otherwise hard to hit on a phone.
+    return IconButton(
+      tooltip: tooltip,
+      padding: EdgeInsets.zero,
+      iconSize: 16,
+      style: ButtonStyle.from(
+        backgroundColor: background,
+        foregroundColor: foreground,
+        minimumSize: const Size.square(28),
       ),
+      onPressed: onPressed,
+      icon: GlyphIcon(glyph, size: 16, color: foreground),
     );
   }
 }

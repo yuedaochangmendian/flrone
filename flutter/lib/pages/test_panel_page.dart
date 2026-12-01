@@ -495,20 +495,25 @@ class _TestPanelPageState extends ConsumerState<TestPanelPage> {
                         if (!running &&
                             (session['failure']?.toString() ?? 'NONE') !=
                                 'NONE')
-                          Text(
-                            switch (session['failure'].toString()) {
-                              'EMPTY' => context.tr('Nothing to test'),
-                              'BUSY' => context.tr('A test is already running'),
-                              'UNREACHABLE' => context.tr(
-                                'The core service is unreachable',
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              switch (session['failure'].toString()) {
+                                'EMPTY' => context.tr('Nothing to test'),
+                                'BUSY' => context.tr(
+                                  'A test is already running',
+                                ),
+                                'UNREACHABLE' => context.tr(
+                                  'The core service is unreachable',
+                                ),
+                                'CORE_DIED' => context.tr(
+                                  'The core service died',
+                                ),
+                                _ => context.tr('The test did not finish'),
+                              },
+                              style: context.listCaptionStyle.copyWith(
+                                color: context.colorScheme.error,
                               ),
-                              'CORE_DIED' => context.tr(
-                                'The core service died',
-                              ),
-                              _ => context.tr('The test did not finish'),
-                            },
-                            style: context.listCaptionStyle.copyWith(
-                              color: context.colorScheme.error,
                             ),
                           ),
                       ],

@@ -1,5 +1,4 @@
 // Adapted from FlClash v0.9.2 intranet_ip.dart and card.dart (GPL-3.0).
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
@@ -87,29 +86,26 @@ class IntranetPanel extends ConsumerWidget {
             'Intranet IP',
             AppGlyphs.devices,
             trailing: Transform.translate(
-              offset: const Offset(8, 0),
-              child: SizedBox(
-                width: 32,
-                child: OverflowBox(
-                  fit: OverflowBoxFit.deferToChild,
-                  minHeight: 32,
-                  maxHeight: 32,
-                  child: IconButton(
-                    tooltip: context.tr('Copy'),
-                    padding: EdgeInsets.zero,
-                    iconSize: 18,
-                    style: ButtonStyle.from(
-                      foregroundColor: context.colorScheme.onSurfaceVariant,
-                    ),
-                    icon: const GlyphIcon(AppGlyphs.copy, size: 18),
-                    onPressed: copy == null
-                        ? null
-                        : () {
-                            final text = box.lanCopyText;
-                            if (text != null) _copy(context, text);
-                          },
-                  ),
+              // The 48dp tap target centres its 32dp visual, so the shift to
+              // the header's edge gains the 8dp the centring took away.
+              offset: const Offset(16, 0),
+              // 32dp visual, 48dp tap target: the title row grows to the
+              // target instead of clipping the button to its glyph.
+              child: IconButton(
+                tooltip: context.tr('Copy'),
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                style: ButtonStyle.from(
+                  foregroundColor: context.colorScheme.onSurfaceVariant,
+                  minimumSize: const Size.square(32),
                 ),
+                icon: const GlyphIcon(AppGlyphs.copy, size: 18),
+                onPressed: copy == null
+                    ? null
+                    : () {
+                        final text = box.lanCopyText;
+                        if (text != null) _copy(context, text);
+                      },
               ),
             ),
           ),

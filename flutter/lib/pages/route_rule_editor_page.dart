@@ -388,11 +388,14 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
           if (_fieldIssue != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _fieldIssue!.describe(context.tr),
-                key: const Key('route-rule-field-error'),
-                style: context.listCaptionStyle.copyWith(
-                  color: context.colorScheme.error,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _fieldIssue!.describe(context.tr),
+                  key: const Key('route-rule-field-error'),
+                  style: context.listCaptionStyle.copyWith(
+                    color: context.colorScheme.error,
+                  ),
                 ),
               ),
             ),

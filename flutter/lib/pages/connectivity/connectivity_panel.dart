@@ -85,29 +85,29 @@ class _ConnectivityPanelState extends ConsumerState<ConnectivityPanel> {
                   spacing: 2,
                   children: [
                     ?verdict,
-                    SizedBox(
-                      width: 30,
-                      height: 26,
-                      child: IconButton(
-                        tooltip: context.tr('Refresh'),
-                        padding: EdgeInsets.zero,
-                        icon: store.running
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const GlyphIcon(AppGlyphs.refresh, size: 19),
-                        onPressed: store.running
-                            ? null
-                            : () => store.runAll(
-                                ids: services
-                                    .map((service) => service.id)
-                                    .toList(),
-                              ),
+                    // 32dp visual, 48dp tap target: the title row grows to the
+                    // target rather than squeezing the button into 26dp.
+                    IconButton(
+                      tooltip: context.tr('Refresh'),
+                      padding: EdgeInsets.zero,
+                      iconSize: 19,
+                      style: ButtonStyle.from(
+                        minimumSize: const Size.square(32),
                       ),
+                      icon: store.running
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const GlyphIcon(AppGlyphs.refresh, size: 19),
+                      onPressed: store.running
+                          ? null
+                          : () => store.runAll(
+                              ids: services
+                                  .map((service) => service.id)
+                                  .toList(),
+                            ),
                     ),
                   ],
                 ),

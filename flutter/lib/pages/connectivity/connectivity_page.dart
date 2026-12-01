@@ -417,25 +417,24 @@ class _ServiceRow extends ConsumerWidget {
             ),
             _StatusBadge(status: result.status),
             const SizedBox(width: 8),
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: IconButton(
-                tooltip: context.tr('Retry'),
-                padding: EdgeInsets.zero,
-                icon: testing
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const GlyphIcon(AppGlyphs.refresh, size: 18),
-                onPressed: testing
-                    ? null
-                    : () => ref
-                          .read(connectivityStoreProvider)
-                          .runOne(service.id),
-              ),
+            // A 32dp visual with the theme's 48dp tap target around it: the
+            // row is dense, but the retry must still be easy to hit.
+            IconButton(
+              tooltip: context.tr('Retry'),
+              padding: EdgeInsets.zero,
+              iconSize: 18,
+              style: ButtonStyle.from(minimumSize: const Size.square(32)),
+              icon: testing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const GlyphIcon(AppGlyphs.refresh, size: 18),
+              onPressed: testing
+                  ? null
+                  : () =>
+                        ref.read(connectivityStoreProvider).runOne(service.id),
             ),
           ],
         ),

@@ -452,8 +452,10 @@ class PanelTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final states = PressTintScope.of(context);
     final base = AppTextStyle.subheadline.of(context, emphasized: true);
-    Widget content(Set<WidgetState> values) => SizedBox(
-      height: 26 * MediaQuery.textScalerOf(context).scale(1),
+    Widget content(Set<WidgetState> values) => ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: 26 * MediaQuery.textScalerOf(context).scale(1),
+      ),
       child: Row(
         children: [
           PressTintIcon(glyph),

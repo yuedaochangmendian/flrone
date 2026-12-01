@@ -583,10 +583,13 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
         if (_formError != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              _formError!,
-              style: context.listCaptionStyle.copyWith(
-                color: context.colorScheme.error,
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _formError!,
+                style: context.listCaptionStyle.copyWith(
+                  color: context.colorScheme.error,
+                ),
               ),
             ),
           ),

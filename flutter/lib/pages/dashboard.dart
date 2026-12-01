@@ -623,15 +623,23 @@ class _SpeedTile extends ConsumerWidget {
                 top: chartTop,
                 bottom: -_bleed,
                 child: RepaintBoundary(
-                  child: LineChart(
-                    values: List.of(
-                      upload ? box.uploadHistory : box.downloadHistory,
+                  child: Semantics(
+                    image: true,
+                    label: context.tr(
+                      upload ? 'Upload history' : 'Download history',
                     ),
-                    revision: box.sampleRevision,
-                    capacity: BoxController.trafficWindow,
-                    minScale: 8 * 1024,
-                    baselineRatio: 1,
-                    color: color,
+                    child: ExcludeSemantics(
+                      child: LineChart(
+                        values: List.of(
+                          upload ? box.uploadHistory : box.downloadHistory,
+                        ),
+                        revision: box.sampleRevision,
+                        capacity: BoxController.trafficWindow,
+                        minScale: 8 * 1024,
+                        baselineRatio: 1,
+                        color: color,
+                      ),
+                    ),
                   ),
                 ),
               ),

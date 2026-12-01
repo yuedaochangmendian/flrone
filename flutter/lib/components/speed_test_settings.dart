@@ -89,7 +89,7 @@ class _SpeedTestSettingsDialogState extends State<_SpeedTestSettingsDialog> {
         ),
       ],
       child: SizedBox(
-        width: 360,
+        width: double.maxFinite,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -350,7 +350,9 @@ class _HistoryItem extends StatelessWidget {
             ),
           ],
           child: SizedBox(
-            width: 340,
+            // Fills the dialog's own width; a fixed 340 overflowed on a
+            // narrow phone before AlertDialog could shrink it.
+            width: double.maxFinite,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

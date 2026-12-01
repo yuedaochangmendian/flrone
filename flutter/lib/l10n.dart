@@ -846,6 +846,8 @@ const _zh = <String, String>{
   'Route': '路由',
   'Speed test settings': '测速设置',
   'Speed test history': '测速历史',
+  'Download history': '下载历史',
+  'Upload history': '上传历史',
   'No speed tests yet': '还没有测速记录',
   'Speed test result': '测速结果',
   'Core stopped': '内核未启动',
