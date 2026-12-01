@@ -346,14 +346,19 @@ object FlroneCorePlatform : CorePlatform {
             )
             .setAutoCancel(true)
         val openUrl = field("OpenURL")
-        if (openUrl.isNotBlank()) {
-            builder.setContentIntent(
+        // Every notification lands somewhere. A core notice with no URL used to
+        // carry no content intent at all, so tapping it did nothing; it now
+        // opens the app's only screen.
+        builder.setContentIntent(
+            if (openUrl.isNotBlank()) {
                 android.app.PendingIntent.getActivity(
                     app, 0, Intent(Intent.ACTION_VIEW, openUrl.toUri()),
                     android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-                ),
-            )
-        }
+                )
+            } else {
+                SagerNet.configureIntent(app)
+            },
+        )
         SagerNet.notification.notify(field("Identifier"), o.optInt("TypeID"), builder.build())
         return ""
     }
