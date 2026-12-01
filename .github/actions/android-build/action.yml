@@ -53,7 +53,6 @@ runs:
       with:
         distribution: temurin
         java-version: '17'
-        cache: gradle
     # Reuse: download the inputs a previous job in this run published, before the
     # SDK installs -- a job that reuses them needs neither the Flutter SDK nor a
     # fresh AAR build. Both steps are best-effort: a miss, or a manifest that does

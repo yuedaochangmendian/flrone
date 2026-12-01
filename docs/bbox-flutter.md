@@ -65,8 +65,8 @@ Things that bite, and their fixes:
   once first; without it Gradle walks up and finds the host app's `settings.gradle.kts` and refuses the build.
 * `flutter build aar` must run where no parent `settings.gradle.kts` shadows it. Building a copy outside the repo and
   copying `build/host/outputs/repo` back works.
-* The Gradle wrapper pulls `gradle-9.3.1-all.zip` from `services.gradle.org`, which redirects to GitHub; where GitHub
-  is unreachable, pre-seed `$GRADLE_USER_HOME/wrapper/dists/gradle-9.3.1-all/<hash>/` from a mirror instead.
+* The Gradle wrapper pulls `gradle-8.14.7-bin.zip` from `services.gradle.org`, which redirects to GitHub; where GitHub
+  is unreachable, pre-seed `$GRADLE_USER_HOME/wrapper/dists/gradle-8.14.7-bin/<hash>/` from a mirror instead.
 * Engine artifacts (`io.flutter:flutter_embedding_*`, `io.flutter:<abi>_<mode>`) come from
   `https://storage.flutter-io.cn/download.flutter.io` (or `storage.googleapis.com/download.flutter.io`). On a slow
   network set `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn` before building. If the consuming app must

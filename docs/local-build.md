@@ -15,7 +15,7 @@ and Gradle then runs the same tasks CI runs.
 
 | Component | Version used | Where this machine keeps it |
 |---|---|---|
-| JDK | 21 (Temurin); the build compiles to JVM 17 | `/e/hu/toolchain/jdk21` |
+| JDK | 21 (Temurin) locally (see `local-env.sh`); CI pins JDK 17 in `.github/actions/android-build/action.yml`. The build compiles to JVM 17 (`buildSrc/…/Helpers.kt`) | `/e/hu/toolchain/jdk21` |
 | Gradle | **8.14.7** — the version `gradle/wrapper/gradle-wrapper.properties` pins (AGP 8.13.2 needs ≥ 8.13; Gradle 9 is not supported). Use `./gradlew`, which downloads that exact distribution; do not substitute the older `gradle-8.14.5` alias | `./gradlew` (wrapper distribution) |
 | Android SDK | platform 37, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1 | `/e/hu/toolchain/android-sdk` |
 | Go | **1.27.4** — the version CI pins in `.github/actions/throne-core/action.yml` and the toolchain Throne 1.4.5 builds with; `build-cshared.sh` runs `GOTOOLCHAIN=local` | `/e/hu/toolchain/go-1.27.4` (versioned); `/e/hu/toolchain/go` is the shared alias |
@@ -163,14 +163,17 @@ concurrently and keeps the cross-APK validation sequential.
 
 ## Verification
 
+Match the floors CI enforces in `.github/workflows/ci.yml` (full/nightly runs):
+
 ```bash
 source tools/local-build/local-env.sh
 bash tools/local-build/local-inputs.sh --check
 
 cd flutter && flutter analyze --fatal-infos && flutter test --coverage && cd ..
 python tools/diagnostics/coverage_gate.py flutter/coverage/lcov.info \
-  --min 60 --exclude 'lib/core/throne_ffi.dart' --exclude 'lib/ui/**' \
-  --min-dir lib/box_api.dart:32 --min-dir lib/pages:50
+  --min 65 --exclude 'lib/core/throne_ffi.dart' --exclude 'lib/ui/**' \
+  --min-dir lib/box_api.dart:60 --min-dir lib/pages:65 --min-dir lib/services:70 \
+  --min-dir lib/core:65 --min-dir lib/components:70 --min-dir lib/service_entry.dart:70
 
 python tools/diagnostics/channel_audit.py
 python tools/diagnostics/symbol_audit.py
