@@ -26,6 +26,7 @@ import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
+import 'data/box_notifications.dart' show BoxNotifications;
 import 'data/bulk_decoder.dart' show BulkDecoder;
 import 'data/box_catalog_state.dart' show BoxCatalogState;
 import 'data/auto_apply_controller.dart' show AutoApplyController;
@@ -140,6 +141,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
        // Test seam: a memory-backed document store keeps the Dart-owned
        // profile ops (stats/nodeList/reorder) off the real filesystem.
        _configurationStoreOverride = configurationStoreSource {
+    // Notification unit first: every callback installed below (and the field
+    // initializers) may call `_notify`/`_dispatch` as soon as they run.
+    notifications = BoxNotifications(
+      onAllChanged: _notifyAllListeners,
+      isDisposed: () => _disposed,
+    );
     // In-process by default: a widget test (and the service engine itself) gets
     // the local driver. Production passes a KernelProxy explicitly in main().
     visibility = VisibilityOwners();
@@ -447,31 +454,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
     return service;
   }
 
-  final _revisions = List<int>.filled(BoxAspect.values.length, 0);
-
-  /// One notifier per aspect. `_notify` fires exactly the notifiers whose
-  /// aspects landed in that call, so a Riverpod bridge can subscribe to a set
-  /// of aspects instead of the all-aspect `ChangeNotifier` this controller is.
-  /// They are disposed with the controller; never hand them out directly.
-  final _aspectChanges = List<ChangeNotifier>.generate(
-    BoxAspect.values.length,
-    (_) => ChangeNotifier(),
-  );
-
-  /// Cached views keyed by an aspect bit mask. `changesFor` is idempotent: the
-  /// same set of aspects always returns the same [Listenable], so a provider
-  /// family can key on the returned object without churning subscriptions.
-  final _aspectSetChanges = <int, _AspectSetChanges>{};
-  final _noAspectsChanges = ChangeNotifier();
-
-  /// Monotonic token for one `_notify` call. An aspect-set view delivers at
-  /// most one notification per call even when several of its aspects change
-  /// together (e.g. `state` + `traffic` on a dashboard push).
-  int _notificationSequence = 0;
+  /// The notification/dispatch unit: revisions, aspect notifiers, cached
+  /// aspect-set views, batching and background deferral live here. Every
+  /// notification path on the controller delegates to it.
+  late final BoxNotifications notifications;
 
   /// The per-aspect revision vector. Mirrors `BoxScope`'s snapshot so a
   /// non-UI consumer can ask what changed without subscribing to all aspects.
-  int revisionOf(BoxAspect aspect) => _revisions[aspect.index];
+  int revisionOf(BoxAspect aspect) => notifications.revisionOf(aspect);
 
   /// A [Listenable] that fires only when one of [aspects] changes.
   ///
@@ -479,24 +469,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// are irrelevant), holds no data, and is disposed with this controller.
   /// Existing `BoxScope`/`ChangeNotifier` consumers keep using
   /// `notifyListeners()` — this is an additional, narrower fan-out.
-  Listenable changesFor(Set<BoxAspect> aspects) {
-    if (aspects.isEmpty) return _noAspectsChanges;
-    final mask = aspects.fold<int>(
-      0,
-      (value, aspect) => value | (1 << aspect.index),
-    );
-    return _aspectSetChanges.putIfAbsent(
-      mask,
-      () => _AspectSetChanges(this, Set<BoxAspect>.unmodifiable(aspects)),
-    );
-  }
+  Listenable changesFor(Set<BoxAspect> aspects) =>
+      notifications.changesFor(aspects);
 
-  final _stateChanges = ChangeNotifier();
   // More than one ProxiesPage can be alive at once (the dock tab and a nested
   // sheet opened from the dashboard). A plain bool lets the nested page's
   // dispose switch off the rows the still-mounted tab is reading.
   late final VisibilityOwners visibility;
-  Listenable get stateChanges => _stateChanges;
+  Listenable get stateChanges => notifications.stateChanges;
   @override
   Json dashboard = {};
   // ADR 0005 phase 2: the host snapshot holds only the authoritative (Room/Throne)
@@ -919,37 +899,16 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// The high-frequency list events whose notifications are worth merging: a burst of
   /// these arriving inside one [batchWindow] rebuilds the UI once instead of once each.
   static const _batchedTypes = {'logs', 'logcat', 'connections'};
-  static const batchWindow = Duration(milliseconds: 300);
-  final _pendingAspects = <BoxAspect>{};
-  Timer? _batchTimer;
+  static const batchWindow = BoxNotifications.batchWindow;
 
-  /// Coalesces repeated bridge round-trips (visibility toggles, refreshes) and
-  /// gates high-frequency rebuilds while the app is backgrounded. Both are the
-  /// pure-Dart parts of Bettbox's refresh/performance work; neither changes the
-  /// data the Kotlin side pushes, only when the UI reacts to it.
-  final RefreshGate refreshGate = RefreshGate();
-  static const _deferrableAspects = <BoxAspect>{
-    BoxAspect.traffic,
-    BoxAspect.connections,
-    BoxAspect.logs,
-    BoxAspect.logcat,
-    BoxAspect.memory,
-    BoxAspect.testSession,
-  };
-  final _deferredAspects = <BoxAspect>{};
+  RefreshGate get refreshGate => notifications.refreshGate;
 
   /// Replays aspects that arrived while the app was hidden. Called on resume so
   /// the first frame back shows current data instead of a stale dashboard.
-  void resumeRefreshes() {
-    refreshGate.setForeground(true);
-    if (_deferredAspects.isEmpty) return;
-    final aspects = _deferredAspects.toList();
-    _deferredAspects.clear();
-    _notify(aspects);
-  }
+  void resumeRefreshes() => notifications.resume();
 
   /// Stops tick-driven rebuilds while hidden. Data still lands in the fields.
-  void suspendRefreshes() => refreshGate.setForeground(false);
+  void suspendRefreshes() => notifications.suspend();
 
   /// Tells the host whether the UI can be seen.
   ///
@@ -965,60 +924,19 @@ class BoxController extends ChangeNotifier implements KernelHost {
     );
   }
 
+  /// Only the controller itself may call its superclass notification, so the
+  /// unit receives this tear-off instead of calling `super` itself.
+  void _notifyAllListeners() => super.notifyListeners();
+
   /// Routes an event's aspects through the visibility gate.
-  void _dispatch(Iterable<BoxAspect> aspects, bool batched) {
-    if (!refreshGate.shouldRebuild &&
-        aspects.every(_deferrableAspects.contains)) {
-      _deferredAspects.addAll(aspects);
-      return;
-    }
-    if (batched) {
-      _notifyBatched(aspects);
-    } else {
-      _notify(aspects);
-    }
-  }
+  void _dispatch(Iterable<BoxAspect> aspects, bool batched) =>
+      notifications.dispatch(aspects, batched);
 
-  void _notify(Iterable<BoxAspect> aspects) {
-    if (_disposed) return;
-    _notificationSequence++;
-    // A bitmask keeps a repeated aspect in one call from incrementing the
-    // revision twice or notifying its listeners twice. Every source passes a
-    // set of distinct aspects today, but the guard is cheap and makes the
-    // "exactly once per call" contract explicit for future callers.
-    var mask = 0;
-    for (final aspect in aspects) {
-      final bit = 1 << aspect.index;
-      if (mask & bit != 0) continue;
-      mask |= bit;
-      _revisions[aspect.index]++;
-      _aspectChanges[aspect.index].notifyListeners();
-    }
-    if (mask & (1 << BoxAspect.state.index) != 0) {
-      _stateChanges.notifyListeners();
-    }
-    super.notifyListeners();
-  }
-
-  /// Applies the state now so reads are never stale, but holds the rebuild until the
-  /// window closes — the Bettbox pending-buffer pattern, taken at the notify step.
-  void _notifyBatched(Iterable<BoxAspect> aspects) {
-    if (_disposed) return;
-    _pendingAspects.addAll(aspects);
-    _batchTimer ??= Timer(batchWindow, _flushBatch);
-  }
-
-  void _flushBatch() {
-    _batchTimer = null;
-    if (_disposed || _pendingAspects.isEmpty) return;
-    final aspects = _pendingAspects.toList();
-    _pendingAspects.clear();
-    _notify(aspects);
-  }
+  void _notify(Iterable<BoxAspect> aspects) => notifications.notify(aspects);
 
   // Preserve explicit notifications for callers that mutate several fields.
   @override
-  void notifyListeners() => _notify(BoxAspect.values);
+  void notifyListeners() => notifications.notifyAll();
 
   void setDataVisible(BoxData data, Object owner, bool visible) {
     if (_disposed) return;
@@ -1987,60 +1905,17 @@ class BoxController extends ChangeNotifier implements KernelHost {
   void dispose() {
     _disposed = true;
     autoApply.cancel();
-    _batchTimer?.cancel();
     logBuffer.dispose();
-    refreshGate.dispose();
     _subscription?.cancel();
     _kernelEvents?.cancel();
     configurationStore.dispose();
     kernel.dispose();
     catalog.clearCaches();
     eventBus.close();
-    // Views first: their dispose removes listeners from the per-aspect
-    // notifiers, which must still be alive to accept removeListener.
-    for (final view in _aspectSetChanges.values) {
-      view.dispose();
-    }
-    _aspectSetChanges.clear();
-    for (final notifier in _aspectChanges) {
-      notifier.dispose();
-    }
-    _noAspectsChanges.dispose();
-    _stateChanges.dispose();
-    super.dispose();
-  }
-}
-
-/// A cached [Listenable] over a set of aspects of one [BoxController].
-///
-/// It subscribes to each per-aspect notifier and coalesces a call that lands
-/// on several of them into one notification. Riverpod bridges wrap this with a
-/// `ChangeNotifierProvider`, so there is no listener left behind when a
-/// provider scope goes away — the subscription lives only as long as the view.
-class _AspectSetChanges extends ChangeNotifier {
-  _AspectSetChanges(this._box, this.aspects) {
-    for (final aspect in aspects) {
-      _box._aspectChanges[aspect.index].addListener(_onChanged);
-    }
-  }
-
-  final BoxController _box;
-  final Set<BoxAspect> aspects;
-  int _lastSequence = -1;
-
-  void _onChanged() {
-    // Several aspects can land in one `_notify` call. Forward one notification
-    // so dependent providers re-read once, after every field has been updated.
-    if (_box._notificationSequence == _lastSequence) return;
-    _lastSequence = _box._notificationSequence;
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    for (final aspect in aspects) {
-      _box._aspectChanges[aspect.index].removeListener(_onChanged);
-    }
+    // The unit must be released after the other units but before the
+    // controller's own ChangeNotifier: once disposed, no callback can fire a
+    // notification through this controller again.
+    notifications.dispose();
     super.dispose();
   }
 }
@@ -2055,7 +1930,7 @@ class BoxScope extends StatelessWidget {
     child: child,
     builder: (_, child) => _BoxState(
       controller: controller,
-      revisions: List<int>.of(controller._revisions),
+      revisions: List<int>.of(controller.notifications.revisions),
       child: child!,
     ),
   );
