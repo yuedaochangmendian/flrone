@@ -3,7 +3,6 @@ import 'dart:async';
 import '../widgets.dart';
 import '../components/data_subscription.dart';
 import '../components/proxy_card.dart';
-import '../components/proxy_list.dart';
 import '../components/proxy_motion.dart';
 import '../components/proxies_setting.dart';
 import '../core/proxy_memory.dart';
@@ -477,7 +476,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
   /// repeating its name here was the "not one-to-one" the screen kept showing.
   /// The Profiles screen's mode switch (profiles ⇄ single nodes) changes the
   /// selection, so this screen follows it without a second source of truth.
-  Widget _proxiesBody(List<Json> groups, bool list, BoxController box) {
+  Widget _proxiesBody(List<Json> groups, BoxController box) {
     final noSelection = !box.remote && box.selectedConfigurationId <= 0;
     // The dashboard lane can arrive before the bulk groups lane. In that gap the
     // new selectedConfigurationId matches no group yet; showing "No proxy groups"
@@ -486,9 +485,6 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
         !noSelection &&
         box.selectedConfigurationId > 0 &&
         (!box.groupsReceived || box.groups.isNotEmpty);
-    final profileKey = box.remote
-        ? 'remote:${box.dashboard['remote']}'
-        : 'local:${box.selectedConfigurationId}';
     return groups.isEmpty
         ? NullStatus(
             label: context.tr(
@@ -506,16 +502,6 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
                   )
                 : null,
             illustration: NullStatusIllustration.proxies,
-          )
-        : list
-        ? ProxyListView(
-            key: ValueKey(profileKey),
-            profileKey: profileKey,
-            groups: [
-              for (final group in groups) ProxyListGroup(group, _nodes(group)),
-            ],
-            cardBuilder: _card,
-            onTest: _testGroup,
           )
         : Padding(
             padding: EdgeInsets.only(top: context.contentTopPadding),
@@ -775,7 +761,6 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
         }
       });
     }
-    final list = box.preferences['proxyLayout'] == 'List';
     return BoxDataSubscription(
       data: BoxData.testSession,
       child: Scaffold(
@@ -784,12 +769,11 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
           onSearch: (query) => setState(() => _query = query),
         ),
         iconActions: [
-          if (!list)
-            IconButtonData(
-              glyph: AppGlyphs.locate,
-              tooltip: context.tr('Scroll to selected'),
-              onPressed: groups.isEmpty ? null : _locate,
-            ),
+          IconButtonData(
+            glyph: AppGlyphs.locate,
+            tooltip: context.tr('Scroll to selected'),
+            onPressed: groups.isEmpty ? null : _locate,
+          ),
         ],
         menuItems: [
           PopupMenuItem(
@@ -852,7 +836,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
         ],
         body: Stack(
           children: [
-            Positioned.fill(child: _proxiesBody(groups, list, box)),
+            Positioned.fill(child: _proxiesBody(groups, box)),
             // Both layouts get the group's test button: it used to live in the
             // group header, which the one-configuration page no longer draws.
             if (groups.isNotEmpty) _delayTestFab(),

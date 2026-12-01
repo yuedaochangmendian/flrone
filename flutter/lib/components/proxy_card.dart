@@ -16,10 +16,7 @@ enum ProxyTestPhase { idle, queued, running }
 
 class ProxyCardMetrics {
   ProxyCardMetrics.of(BuildContext context, Json preferences)
-    : compact =
-          preferences['proxyCardSize'] == 'Compact' ||
-          preferences['proxyCardSize'] == null &&
-              preferences['proxyLayout'] == 'Compact',
+    : compact = preferences['proxyCardSize'] == 'Compact',
       loose = preferences['proxyCardSize'] == 'Loose',
       measure = MeasureScope.of(context);
 
