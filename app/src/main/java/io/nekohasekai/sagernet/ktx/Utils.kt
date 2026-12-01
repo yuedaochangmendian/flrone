@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.ktx
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,7 +11,6 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.activity.result.ActivityResultLauncher
 import androidx.annotation.AttrRes
 import androidx.annotation.ColorRes
 import androidx.core.content.ContextCompat
@@ -144,28 +142,6 @@ fun Fragment.safeSnackbar(text: CharSequence) {
         }
     }
     Toast.makeText(app, text, Toast.LENGTH_LONG).show()
-}
-
-fun ThemedActivity.startFilesForResult(
-    launcher: ActivityResultLauncher<String>, input: String
-) {
-    try {
-        return launcher.launch(input)
-    } catch (_: ActivityNotFoundException) {
-    } catch (_: SecurityException) {
-    }
-    snackbar(getString(R.string.file_manager_missing)).show()
-}
-
-fun Fragment.startFilesForResult(
-    launcher: ActivityResultLauncher<String>, input: String
-) {
-    try {
-        return launcher.launch(input)
-    } catch (_: ActivityNotFoundException) {
-    } catch (_: SecurityException) {
-    }
-    (requireActivity() as ThemedActivity).snackbar(getString(R.string.file_manager_missing)).show()
 }
 
 fun Fragment.needReload() {
