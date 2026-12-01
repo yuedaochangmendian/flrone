@@ -79,7 +79,14 @@ diagnostics that used to need adb into a one-tap export.
   TV-width windows; controller errors use an error-level banner; dashboard
   layout save failures and route-refresh discards are surfaced; and a timed-out
   bulk update no longer counts unfinished profiles as updated. Text scale stays
-  capped at 1.4 by product decision.
+  capped at 1.4 by product decision. Later passes made banners and inline form
+  errors live regions, restored the 48dp tap target on small icon buttons while
+  keeping their 28–32dp visual, stopped bar actions staying hidden after a
+  dialog closed, labelled the traffic charts, let the speed-test dialogs fit a
+  narrow phone, chose `onPrimary` by measured contrast (4.5:1 for every shipped
+  accent), moved ad-hoc corners and mono sizes onto the shape/type scale, and
+  narrowed page rebuilds to the fields they draw (Proxies, proxy cards,
+  settings, backup, appearance).
 * **Preset rules.** The routing page's rule action is now FlClash's
   quick-action dialog. It lists every rule in the bundled Yixuan split
   (private/CN direct, AI/Telegram/foreign proxy, ads and YouTube QUIC rejected)
@@ -89,7 +96,7 @@ diagnostics that used to need adb into a one-tap export.
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1487 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1491 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus

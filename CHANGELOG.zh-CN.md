@@ -56,7 +56,11 @@
 * **UI 审查修复。** 应用级对话框改由根 Navigator 打开（不再使用 BannerHost 的
   context）；平板/TV 宽度自动启用 Prism remoteFocus；控制器错误使用 error 级
   banner；仪表盘布局保存失败与路由刷新丢弃会提示；批量更新超时不再把未完成配置
-  计入成功。字号上限按产品决定保持 1.4。
+  计入成功。字号上限按产品决定保持 1.4。后续两轮：banner 与表单内联错误改为
+  live region；小图标按钮恢复 48dp 点击目标（视觉仍为 28–32dp）；对话框关闭后
+  右上角按钮不再保持隐藏；流量图表补充语义标签；测速对话框适配窄屏；`onPrimary`
+  按实测对比度选择（全部内置强调色 ≥4.5:1）；零散圆角与等宽字号归入设计 token；
+  Proxies、代理卡、设置、备份与外观页只订阅自己绘制的字段。
 * **预置规则。** 路由页的规则按钮改为 FlClash 的快捷操作对话框：先列出 Yixuan
   分流预置的全部规则（私有/国内直连、AI/Telegram/境外代理、广告与 YouTube QUIC
   拒绝），选中后追加到全局规则列表；关闭对话框后路由页右上角的操作按钮保持，
@@ -64,7 +68,7 @@
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1487 个 Flutter 测试通过，
+**验证**：`flutter analyze --fatal-infos` 干净，1491 个 Flutter 测试通过，
 551 个 JVM 测试通过且 JaCoCo 行覆盖 22.42%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
