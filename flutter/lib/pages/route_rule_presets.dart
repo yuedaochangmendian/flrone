@@ -1,16 +1,30 @@
 import '../widgets.dart';
 import 'route_texts.dart';
 
-/// The preset rules bundled from the converted Yixuan sing-box template.
+/// The preset rules the routing page's quick actions offer.
 ///
-/// This mirrors `buildScript/routeprofiles/templates/Split_CN_Direct.json` in
-/// Flrone's rule shape: private/CN traffic goes direct, AI/Telegram/foreign
+/// `yixuanSplit` mirrors `buildScript/routeprofiles/templates/Split_CN_Direct.json`
+/// in Flrone's rule shape: private/CN traffic goes direct, AI/Telegram/foreign
 /// sets go through the proxy selector, and ads and YouTube QUIC are rejected.
 /// The template's two `clash_mode` rules are not carried over: the route store
 /// has no clash-mode field and the app's outbound-mode switch owns that
 /// decision. Keep the two files in sync when the routing policy moves.
+///
+/// The other seven mirror FlClash's `RulePreset` quick actions (v0.9.5,
+/// `lib/features/form/rule_preset.dart`) as sing-box route rules. FlClash's
+/// raw Clash clauses that sing-box has no field for are noted on the preset:
+/// no `no-resolve` (sing-box route matching has no such flag) and no
+/// `process-name-regex` (Flrone is Android-only; the tracker rule sets carry
+/// the BitTorrent policy).
 enum RouteRulePreset {
-  yixuanSplit(AppGlyphs.rules);
+  yixuanSplit(AppGlyphs.rules),
+  blockQuic(AppGlyphs.block),
+  blockStun(AppGlyphs.eyeOff),
+  blockDot(AppGlyphs.dns),
+  blockLoopback(AppGlyphs.sync),
+  lanDirect(AppGlyphs.wifi),
+  systemServicesDirect(AppGlyphs.devices),
+  bittorrentDirect(AppGlyphs.cloudDownload);
 
   const RouteRulePreset(this.glyph);
 
@@ -18,10 +32,13 @@ enum RouteRulePreset {
 
   String get label => switch (this) {
     RouteRulePreset.yixuanSplit => 'Yixuan split',
-  };
-
-  String get detail => switch (this) {
-    RouteRulePreset.yixuanSplit => 'Private/CN direct; AI/Telegram/foreign proxy; ads and YouTube QUIC rejected',
+    RouteRulePreset.blockQuic => 'Block QUIC',
+    RouteRulePreset.blockStun => 'Block STUN',
+    RouteRulePreset.blockDot => 'Block DNS over TLS',
+    RouteRulePreset.blockLoopback => 'Prevent proxy loopback',
+    RouteRulePreset.lanDirect => 'LAN direct',
+    RouteRulePreset.systemServicesDirect => 'Apple and Microsoft direct',
+    RouteRulePreset.bittorrentDirect => 'BitTorrent direct',
   };
 
   List<Json> rules() => switch (this) {
@@ -63,6 +80,51 @@ enum RouteRulePreset {
         name: 'China',
         ruleSet: ['geosite-cn', 'geosite-geolocation-cn', 'geoip-cn'],
       ),
+    ],
+    RouteRulePreset.blockQuic => [
+      _rule(
+        name: 'Block QUIC',
+        action: 'reject',
+        network: 'udp',
+        port: ['443'],
+        drop: true,
+      ),
+    ],
+    RouteRulePreset.blockStun => [
+      _rule(
+        name: 'Block STUN',
+        action: 'reject',
+        network: 'udp',
+        port: ['3478', '19302'],
+        drop: true,
+      ),
+    ],
+    RouteRulePreset.blockDot => [
+      _rule(name: 'Block DoT', action: 'reject', port: ['853']),
+    ],
+    RouteRulePreset.blockLoopback => [
+      // FlClash also adds a TUN-only DoT clause; blockDot is the global
+      // version of that rule, so it is not duplicated here.
+      _rule(
+        name: 'Block loopback',
+        action: 'reject',
+        ipCidr: ['127.0.0.0/8', '0.0.0.0/32', '::1/128', '::/128'],
+      ),
+    ],
+    RouteRulePreset.lanDirect => [
+      _rule(name: 'Private domains', ruleSet: ['geosite-private']),
+      _rule(name: 'Private IPs', ipIsPrivate: true),
+    ],
+    RouteRulePreset.systemServicesDirect => [
+      _rule(name: 'Apple direct', ruleSet: ['geosite-apple']),
+      _rule(name: 'Microsoft direct', ruleSet: ['geosite-microsoft']),
+    ],
+    RouteRulePreset.bittorrentDirect => [
+      _rule(
+        name: 'Public trackers',
+        ruleSet: ['geosite-category-public-tracker'],
+      ),
+      _rule(name: 'Private trackers', ruleSet: ['geosite-category-pt']),
     ],
   };
 }
@@ -119,57 +181,65 @@ String presetRuleDetail(Json rule) {
   ].join(' · ');
 }
 
-/// The preset picker: the preset row selects it, and the full rule list is
-/// shown below so the policy is inspectable before it is appended.
-class RouteRulePresetDialog extends StatefulWidget {
-  const RouteRulePresetDialog({super.key});
+/// The quick-action sheet: each preset shows every rule it would add, and the
+/// app-bar confirmation only appears once something is selected. Selections
+/// expand in [RouteRulePreset.values] order, so a multi-preset add is
+/// deterministic (FlClash's sheet behaves the same way).
+class RouteRulePresetSheet extends StatefulWidget {
+  const RouteRulePresetSheet({super.key});
 
   @override
-  State<RouteRulePresetDialog> createState() => _RouteRulePresetDialogState();
+  State<RouteRulePresetSheet> createState() => _RouteRulePresetSheetState();
 }
 
-class _RouteRulePresetDialogState extends State<RouteRulePresetDialog> {
+class _RouteRulePresetSheetState extends State<RouteRulePresetSheet> {
   final _selected = <RouteRulePreset>{};
 
-  @override
-  Widget build(BuildContext context) {
+  void _confirm() {
     final rules = [
       for (final preset in RouteRulePreset.values)
         if (_selected.contains(preset)) ...preset.rules(),
     ];
-    final preview = RouteRulePreset.yixuanSplit.rules();
-    return AlertDialog(
-      hasFields: true,
-      title: context.tr('Preset rules'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.tr('Cancel')),
-        ),
-        TextButton(
-          onPressed: _selected.isEmpty
-              ? null
-              : () => Navigator.pop(context, rules),
-          child: Text(context.tr('Add')),
-        ),
-      ],
-      child: SizedBox(
-        width: double.maxFinite,
-        height: MediaQuery.sizeOf(context).height * 0.55,
-        child: ListView(
-          children: [
+    Navigator.pop(context, rules);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detailStyle = AppTextStyle.caption1
+        .of(context)
+        .copyWith(
+          fontFamily: 'JetBrainsMono',
+          fontSize: 13,
+          color: context.colorScheme.tertiary,
+        );
+    return BoxPage(
+      title: 'Quick actions',
+      confirmationAction: _selected.isEmpty
+          ? null
+          : IconButtonData(
+              glyph: AppGlyphs.check,
+              tooltip: context.tr('Add'),
+              onPressed: _confirm,
+            ),
+      children: [
+        generateSection(
+          items: [
             for (final preset in RouteRulePreset.values)
               ListItem.checkbox(
                 leading: GlyphIcon(preset.glyph),
                 value: _selected.contains(preset),
                 title: Text(context.tr(preset.label)),
-                subtitle: Text(
-                  context.tr(preset.detail),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(fontFamily: 'JetBrainsMono', fontSize: 13),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final rule in preset.rules())
+                      Text(
+                        presetRuleDetail(rule),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: detailStyle,
+                      ),
+                  ],
                 ),
                 onChanged: (value) => setState(() {
                   if (value == true) {
@@ -179,60 +249,12 @@ class _RouteRulePresetDialogState extends State<RouteRulePresetDialog> {
                   }
                 }),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Text(
-                '${context.tr('Rules')} (${preview.length})',
-                style: AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            for (final (index, rule) in preview.indexed)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 5,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 24,
-                      child: Text(
-                        '${index + 1}.',
-                        style: AppTextStyle.caption1
-                            .of(context)
-                            .copyWith(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 13,
-                            ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        presetRuleDetail(rule),
-                        style: AppTextStyle.caption1
-                            .of(context)
-                            .copyWith(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 13,
-                            ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Text(
-                context.tr('Selected presets append their rules to the list.'),
-                style: AppTextStyle.caption1.of(context),
-              ),
-            ),
           ],
+          footer: context.tr(
+            'Selected presets are applied ahead of the policy rules.',
+          ),
         ),
-      ),
+      ],
     );
   }
 }

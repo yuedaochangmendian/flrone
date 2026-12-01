@@ -887,10 +887,17 @@ const _zh = <String, String>{
   'Rule deleted': '规则已删除',
 
   'Preset rules': '预置规则',
-  'Selected presets append their rules to the list.': '选中的预置规则会追加到列表。',
+  'Selected presets are applied ahead of the policy rules.':
+      '选中的预置规则会插入到策略规则之前。',
+  'Quick actions': '快捷操作',
   'Yixuan split': 'Yixuan 分流',
-  'Private/CN direct; AI/Telegram/foreign proxy; ads and YouTube QUIC rejected':
-      '私有/国内直连；AI/Telegram/境外走代理；广告与 YouTube QUIC 拒绝',
+  'Block QUIC': '屏蔽 QUIC',
+  'Block STUN': '屏蔽 STUN',
+  'Block DNS over TLS': '屏蔽 DNS over TLS',
+  'Prevent proxy loopback': '防止代理回环',
+  'LAN direct': '局域网直连',
+  'Apple and Microsoft direct': 'Apple 与 Microsoft 直连',
+  'BitTorrent direct': 'BT 下载直连',
 
   'Keep the connection open': '保持连接不断开',
   'Move': '移动',

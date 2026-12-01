@@ -467,20 +467,28 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
     });
   }
 
-  /// Opens the preset dialog and appends the selected presets.
+  /// Opens the quick-action sheet and inserts the selected presets.
   /// Selection order follows the enum, so a multi-preset add is deterministic.
   Future<void> _addPresetRules() async {
-    final added = await showAppDialog<List<Json>>(
+    final added = await openForm<List<Json>>(
       context,
-      child: const RouteRulePresetDialog(),
+      const RouteRulePresetSheet(),
     );
     if (!mounted) return;
-    // Rebuild the page even on cancel: the dialog route can leave Prism's bar
+    // Rebuild the page even on cancel: the sheet route can leave Prism's bar
     // presence layer holding its pre-dialog snapshot, which hides the action
     // buttons until something else rebuilds the scaffold.
     setState(() {});
     if (added == null || added.isEmpty) return;
-    _changed(() => _rules = [..._rules, ...added]);
+    // Presets must sit ahead of the policy routes: a block appended after the
+    // China/foreign routes would never match. Keep leading hijack-dns rules
+    // first so DNS is still intercepted, then insert the block; FlClash's
+    // added rules are prepended for the same reason.
+    final firstPolicy = _rules.indexWhere(
+      (rule) => rule['action'] != 'hijack-dns',
+    );
+    final at = firstPolicy < 0 ? _rules.length : firstPolicy;
+    _changed(() => _rules = [..._rules.take(at), ...added, ..._rules.skip(at)]);
     if (mounted) {
       showAppBanner(context, '${context.tr('Rules added')}: ${added.length}');
     }

@@ -88,15 +88,18 @@ diagnostics that used to need adb into a one-tap export.
   narrowed page rebuilds to the fields they draw (Proxies, proxy cards,
   settings, backup, appearance).
 * **Preset rules.** The routing page's rule action is now FlClash's
-  quick-action dialog. It lists every rule in the bundled Yixuan split
-  (private/CN direct, AI/Telegram/foreign proxy, ads and YouTube QUIC rejected)
-  before adding them to the global list, and closing it leaves the routing
-  page's action buttons intact. The old free-text bulk-add dialog is gone.
+  quick-action sheet. It offers the bundled Yixuan split plus the seven FlClash
+  presets (block QUIC/STUN/DoT, proxy-loopback guard, LAN direct,
+  Apple/Microsoft direct, BitTorrent direct) and shows every rule a preset
+  expands to before it is added. Selected sets are inserted ahead of the policy
+  rules but keep leading `hijack-dns` rules first: a block appended after the
+  China/foreign routes would never match. Closing the sheet leaves the routing
+  page's action buttons intact, and the old free-text bulk-add dialog is gone.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1491 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1492 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus

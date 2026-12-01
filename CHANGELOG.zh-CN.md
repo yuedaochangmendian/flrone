@@ -61,14 +61,16 @@
   右上角按钮不再保持隐藏；流量图表补充语义标签；测速对话框适配窄屏；`onPrimary`
   按实测对比度选择（全部内置强调色 ≥4.5:1）；零散圆角与等宽字号归入设计 token；
   Proxies、代理卡、设置、备份与外观页只订阅自己绘制的字段。
-* **预置规则。** 路由页的规则按钮改为 FlClash 的快捷操作对话框：先列出 Yixuan
-  分流预置的全部规则（私有/国内直连、AI/Telegram/境外代理、广告与 YouTube QUIC
-  拒绝），选中后追加到全局规则列表；关闭对话框后路由页右上角的操作按钮保持，
-  旧的文本批量添加对话框移除。
+* **预置规则。** 路由页的规则按钮改为 FlClash 的快捷操作 sheet：除 Yixuan 分流
+  外，还提供 FlClash 的 7 个预置（屏蔽 QUIC/STUN/DoT、防止代理回环、局域网直连、
+  Apple/Microsoft 直连、BT 直连），每个预置在添加前逐条展开其规则。选中项插入到
+  策略规则之前，但保留开头的 `hijack-dns` 规则（追加在国内外路由之后会被先行
+  匹配、永远不生效）；关闭 sheet 后路由页右上角按钮保持，旧的文本批量添加对话框
+  移除。
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1491 个 Flutter 测试通过，
+**验证**：`flutter analyze --fatal-infos` 干净，1492 个 Flutter 测试通过，
 551 个 JVM 测试通过且 JaCoCo 行覆盖 22.42%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
