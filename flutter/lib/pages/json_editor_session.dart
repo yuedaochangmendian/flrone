@@ -24,11 +24,8 @@ class JsonEditorSession {
     if (revision != null) this.revision = revision;
   }
 
-  void markSaved(String content, {String? revision}) {
-    text.text = content;
-    original = content;
-    if (revision != null) this.revision = revision;
-  }
+  void markSaved(String content, {String? revision}) =>
+      adopt(content, revision: revision);
 
   void dispose() {
     text.dispose();

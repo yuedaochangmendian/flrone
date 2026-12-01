@@ -166,7 +166,6 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     String query,
     Object? keywords,
     String status,
-    String filter,
     String sort,
     bool running,
     int active,
@@ -206,7 +205,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
   }
 
   BoxController? _box;
-  String _query = '', _filter = 'All', _sort = 'Speed';
+  String _query = '', _sort = 'Speed';
   RequestStatus _status = RequestStatus.all;
 
   /// The host feed mode this page last asked for, so a gate that flips back and forth
@@ -444,7 +443,6 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
         cached.query == _query &&
         identical(cached.keywords, keywords) &&
         cached.status == _status.name &&
-        cached.filter == _filter &&
         cached.sort == _sort &&
         cached.running == running) {
       // Unrelated state/preference rebuilds reuse the same filtered+sorted rows.
@@ -481,16 +479,11 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
       }
     }
     final list = searched.where((connection) {
-      // New status selector: the feed only stamps closed rows, so Failed = closed.
+      // The status selector: the feed only stamps closed rows, so Failed = closed.
       if (_status == RequestStatus.active && _isClosed(connection)) {
         return false;
       }
       if (_status == RequestStatus.failed && !_isFailed(connection)) {
-        return false;
-      }
-      // Legacy Active/Closed filter (kept so existing chip/menu flows still work).
-      if (_filter == 'Active' && _isClosed(connection) ||
-          _filter == 'Closed' && !_isClosed(connection)) {
         return false;
       }
       return true;
@@ -511,7 +504,6 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
       query: _query,
       keywords: keywords,
       status: _status.name,
-      filter: _filter,
       sort: _sort,
       running: running,
       active: active,
@@ -557,20 +549,6 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
         ),
       ],
       menuItems: [
-        for (final filter in ['Active', 'Closed', 'All'])
-          PopupMenuItem(
-            label:
-                '${context.tr(filter)} ${switch (filter) {
-                  'Active' => active,
-                  'Closed' => closed,
-                  _ => active + closed,
-                }}',
-            checked: filter == _filter,
-            section: filter == 'Active'
-                ? PopupMenuSection(title: context.tr('Requests'))
-                : null,
-            onPressed: () => setState(() => _filter = filter),
-          ),
         for (final sort in ['Speed', 'Created', 'Upload', 'Download'])
           PopupMenuItem(
             glyph: AppGlyphs.sort,

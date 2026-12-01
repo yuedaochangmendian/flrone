@@ -210,31 +210,35 @@ class _SpeedGaugeState extends State<SpeedGauge> with TickerProviderStateMixin {
     return SizedBox(
       width: size,
       height: size * .92,
-      child: AnimatedBuilder(
-        // The needle and the connecting sweep are independent; either one ticking
-        // must repaint the same gauge.
-        animation: Listenable.merge([_controller, _spinController]),
-        builder: (context, _) => CustomPaint(
-          painter: SpeedGaugePainter(
-            fraction: _chase.value,
-            color: widget.color,
-            accentColor: widget.accentColor ?? secondSeriesColor(context),
-            trackColor: widget.trackColor ?? scheme.surfaceContainerHighest,
-            needleColor: widget.needleColor ?? scheme.onSurface,
-            passedLabelColor: widget.passedLabelColor ?? scheme.onSurface,
-            labelStyle:
-                widget.labelStyle ??
-                AppTextStyle.caption2
-                    .of(context)
-                    .copyWith(
-                      fontSize: size / 20,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.outline.withValues(alpha: .75),
-                    ),
-            spin: widget.spinning ? _spinController.value : null,
-            showNeedle: widget.showNeedle,
+      // The gauge animates on its own controllers and repaints every frame;
+      // a boundary keeps that churn inside its own layer.
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          // The needle and the connecting sweep are independent; either one ticking
+          // must repaint the same gauge.
+          animation: Listenable.merge([_controller, _spinController]),
+          builder: (context, _) => CustomPaint(
+            painter: SpeedGaugePainter(
+              fraction: _chase.value,
+              color: widget.color,
+              accentColor: widget.accentColor ?? secondSeriesColor(context),
+              trackColor: widget.trackColor ?? scheme.surfaceContainerHighest,
+              needleColor: widget.needleColor ?? scheme.onSurface,
+              passedLabelColor: widget.passedLabelColor ?? scheme.onSurface,
+              labelStyle:
+                  widget.labelStyle ??
+                  AppTextStyle.caption2
+                      .of(context)
+                      .copyWith(
+                        fontSize: size / 20,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.outline.withValues(alpha: .75),
+                      ),
+              spin: widget.spinning ? _spinController.value : null,
+              showNeedle: widget.showNeedle,
+            ),
+            child: const SizedBox.shrink(),
           ),
-          child: const SizedBox.shrink(),
         ),
       ),
     );
