@@ -423,9 +423,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
   final eventBus = BoxEventBus();
   Stream<T> _eventsOf<T extends BoxEvent>() =>
       eventBus.stream.where((event) => event is T).cast<T>();
-  late final Stream<String> messages = _eventsOf<BoxMessageEvent>().map(
-    (event) => event.text,
-  );
+
+  /// The typed message stream keeps the banner severity; [messages] remains
+  /// the string view older callers and tests consume.
+  late final Stream<BoxMessageEvent> messageEvents =
+      _eventsOf<BoxMessageEvent>();
+  late final Stream<String> messages = messageEvents.map((event) => event.text);
   late final Stream<Json> subscriptionReports =
       _eventsOf<SubscriptionReportEvent>().map((event) => event.report);
   late final Stream<Json> trafficDeltas = _eventsOf<BoxTrafficDeltaEvent>().map(
@@ -1478,7 +1481,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   void report(Object error) {
-    if (!_disposed) eventBus.emit(BoxMessageEvent(describe(error)));
+    if (!_disposed) {
+      eventBus.emit(
+        BoxMessageEvent(describe(error), level: BoxMessageLevel.error),
+      );
+    }
   }
 
   /// UI-initiated banner message (previously written directly into `messages`).
@@ -1787,6 +1794,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
               group.isEmpty
                   ? report['text'].toString()
                   : '$group: ${report['text']}',
+              level: report['kind'] == 'error'
+                  ? BoxMessageLevel.error
+                  : BoxMessageLevel.info,
             ),
           );
         }

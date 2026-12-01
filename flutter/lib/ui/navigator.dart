@@ -11,8 +11,6 @@ import 'package:flrone/ui/page_transition.dart';
 import 'package:flrone/ui/route_scope.dart';
 import 'package:flrone/ui/sheet_navigator.dart';
 
-final rootNavigatorKey = GlobalKey<NavigatorState>();
-
 class BaseNavigator {
   static PageRoute<T> _routeOf<T>(BuildContext context, Widget child) {
     if (!context.isMobileView) {
@@ -96,9 +94,8 @@ Future<void> whenRouteSettled(BuildContext context) async {
   }
 }
 
-bool isRouteArriving(BuildContext context) => routesCarrying(
-  context,
-).any((route) => route.offstage || (route.animation?.isAnimating ?? false));
+bool isRouteArriving(BuildContext context) => routesCarrying(context)
+    .any((route) => route.offstage || (route.animation?.isAnimating ?? false));
 
 /// Completes once the route [context] is on stops moving under the route
 /// above it, as while that route still leaves after its pop.

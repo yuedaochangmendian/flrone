@@ -81,7 +81,9 @@ code, JSON and terminal content. Do not add hard-coded UI font sizes.
 
 Keyboard and remote focus retain Prism's 2 dp primary ring and its stand-off.
 Icon-only buttons need tooltips. Text scaling from 0.8 through 1.4, light/dark,
-pure black and Liquid Glass remain supported.
+pure black and Liquid Glass remain supported. The 1.4 cap is a product decision
+(2026-12-01): WCAG 200% text scaling is not a target until the responsive
+layout matrix passes at that size, and the settings slider keeps the same bound.
 
 ## Components and routes
 

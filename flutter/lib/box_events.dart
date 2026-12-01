@@ -9,11 +9,16 @@ sealed class BoxEvent {
   const BoxEvent();
 }
 
+/// The visual weight of a banner message. The event layer keeps this UI-neutral
+/// so a controller error does not have to import the widget layer.
+enum BoxMessageLevel { info, warning, error }
+
 /// A banner / snackbar message: backend `error`/`openUrl`, the non-popup branch of a
 /// subscription report, and UI-initiated notices.
 class BoxMessageEvent extends BoxEvent {
-  const BoxMessageEvent(this.text);
+  const BoxMessageEvent(this.text, {this.level = BoxMessageLevel.info});
   final String text;
+  final BoxMessageLevel level;
 }
 
 /// A subscription update's change window that should open the report dialog.

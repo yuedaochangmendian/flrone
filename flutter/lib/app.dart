@@ -35,7 +35,8 @@ class BoxApp extends StatefulWidget {
 
 class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
   final _banner = GlobalKey<BannerHostState>();
-  StreamSubscription<String>? _messages;
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  StreamSubscription<BoxMessageEvent>? _messages;
   StreamSubscription<Json>? _reports;
 
   /// The watcher belongs to a Go Instance, so a stop/start (or a reload that
@@ -101,7 +102,8 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
   /// this host decides: a successful submit/cancel closes it and clears the
   /// hint, a failed one throws back into the sheet so its fields stay put.
   Future<void> _presentVpnChallenge(VpnChallenge challenge) async {
-    final outerContext = _banner.currentState?.context;
+    // BannerHost sits above the Navigator, so its context cannot push a dialog.
+    final outerContext = _navigatorKey.currentContext;
     if (outerContext == null) return;
     final box = widget.controller;
     // The hint tracks what is on screen so a tap can reopen it.
@@ -145,12 +147,19 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     // The traffic ledger samples the core's cumulative totals; attaching before the controller
     // is ready is safe (it starts once `ready` flips) and keeps the first session covered.
     TrafficStatsStore.instance.attach(widget.controller);
-    _messages = widget.controller.messages.listen((message) {
-      _banner.currentState?.show(message);
+    _messages = widget.controller.messageEvents.listen((message) {
+      _banner.currentState?.show(
+        message.text,
+        level: switch (message.level) {
+          BoxMessageLevel.info => BannerLevel.info,
+          BoxMessageLevel.warning => BannerLevel.warning,
+          BoxMessageLevel.error => BannerLevel.error,
+        },
+      );
     }); // A subscription update's change window (SubscriptionReportDialog): the report body selectable,
     // a copy action beside OK.
     _reports = widget.controller.subscriptionReports.listen((report) {
-      final context = _banner.currentState?.context;
+      final context = _navigatorKey.currentContext;
       if (context == null || !mounted) return;
       final text = report['text']?.toString() ?? '';
       // The listener captures its context synchronously; the dialog owns the
@@ -441,8 +450,13 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
           ).clamp(.8, 1.4);
           final glass = (prefs['liquidGlass'] ?? 'none');
           return PrismApp(
+            navigatorKey: _navigatorKey,
             title: 'Flrone',
             debugShowCheckedModeBanner: false,
+            // Phones get the ordinary touch layout; tablets, desktop-width
+            // windows and Android TV (typically 960x540 or wider) get Prism's
+            // remote-focus traversal and visible focus ring.
+            remoteFocus: media.size.width >= 600,
             theme: _theme(Brightness.light),
             darkTheme: _theme(Brightness.dark),
             themeMode: ThemeMode.values.firstWhere(

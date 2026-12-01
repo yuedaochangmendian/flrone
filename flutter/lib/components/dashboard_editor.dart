@@ -128,7 +128,16 @@ class DashboardEditorState extends State<DashboardEditor>
 
   Future<void> finish() async {
     if (_saving) return;
-    if (_dirty && !await _save()) return;
+    if (_dirty && !await _save()) {
+      if (mounted) {
+        showAppBanner(
+          context,
+          context.tr('Failed to save the layout'),
+          level: BannerLevel.error,
+        );
+      }
+      return;
+    }
     if (mounted) widget.onDone();
   }
 

@@ -170,6 +170,7 @@ const _zh = <String, String>{
   'Invalid value': '值无效',
   'Undo': '撤销', 'Redo': '重做', 'Add': '添加', 'Timeout': '超时',
   'Edit dashboard': '编辑仪表盘', 'Remove': '移除', 'Available cards': '可添加的卡片',
+  'Failed to save the layout': '布局保存失败',
   'App and core memory': '应用和内核的内存占用',
   'Upload and download traffic': '上传和下载流量',
   'Selected sing-box configuration': '当前 sing-box 配置',

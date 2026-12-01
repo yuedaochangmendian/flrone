@@ -523,7 +523,8 @@ void main() {
       await tester.enterText(fields.at(2), 'synthetic');
       await tester.tap(find.byTooltip('Save'));
       await tester.pumpAndSettle();
-      expect(find.text('Synthetic account save failed'), findsOneWidget);
+      // The form shows the inline error and the error-level banner echoes it.
+      expect(find.text('Synthetic account save failed'), findsWidgets);
       final formContext = tester.element(find.byType(WebDAVForm));
       final dismissed = SheetDismissScope.of(formContext)!.value!();
       await tester.pumpAndSettle();

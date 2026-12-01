@@ -74,6 +74,12 @@ diagnostics that used to need adb into a one-tap export.
   tool test timeouts/concurrency/URLs. Their stored keys and defaults are
   unchanged, so an existing value keeps applying; `useDnsObject` remains the
   DNS escape hatch.
+* **UI audit fixes.** App-level dialogs now push on the root navigator instead of
+  the banner host's context; Prism remote focus turns on for tablets and
+  TV-width windows; controller errors use an error-level banner; dashboard
+  layout save failures and route-refresh discards are surfaced; and a timed-out
+  bulk update no longer counts unfinished profiles as updated. Text scale stays
+  capped at 1.4 by product decision.
 * **Preset rules.** The routing page's rule action is now FlClash's
   quick-action dialog. It lists every rule in the bundled Yixuan split
   (private/CN direct, AI/Telegram/foreign proxy, ads and YouTube QUIC rejected)
@@ -83,7 +89,7 @@ diagnostics that used to need adb into a one-tap export.
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1484 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1487 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus

@@ -11,6 +11,7 @@
 // keeps its own previous list for the banner's undo; cards reorder by drag.
 
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 
 import '../widgets.dart';
 import 'route_engine_settings.dart';
@@ -171,8 +172,25 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
     );
   }
 
-  Future<void> _load() async {
+  bool _draftChanged() {
+    if (_base == null) return _rules.isNotEmpty;
+    if (_rules.length != _baseRules.length) return true;
+    for (var index = 0; index < _rules.length; index++) {
+      if (jsonEncode(ruleToWire(_rules[index])) !=
+          jsonEncode(ruleToWire(_baseRules[index]))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _load({bool confirmDiscard = false}) async {
     if (!mounted) return;
+    if (confirmDiscard &&
+        _draftChanged() &&
+        !await confirm(context, 'Discard changes?', action: 'Discard')) {
+      return;
+    }
     final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
@@ -547,7 +565,7 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
         PopupMenuItem(
           glyph: AppGlyphs.refresh,
           label: context.tr('Refresh'),
-          onPressed: _loading ? null : _load,
+          onPressed: _loading ? null : () => _load(confirmDiscard: true),
         ),
       ],
       body: _body(context),

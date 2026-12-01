@@ -141,6 +141,7 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
     // They are still shown, beside the named failures.
     final otherErrors = <String>[];
     final targets = <int>{};
+    final namesById = <int, String>{};
     try {
       // Native profile writes share a mutex; keep updates serialized.
       for (final profile in profiles) {
@@ -148,7 +149,10 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
         if (!mounted || box.remote) break;
         final name = _nameOf(profile);
         final id = (profile['id'] as num?)?.toInt() ?? 0;
-        if (id > 0) targets.add(id);
+        if (id > 0) {
+          targets.add(id);
+          namesById[id] = name;
+        }
         attempted.add(name);
         final error = await _enqueue(box, profile);
         if (error != null) {
@@ -158,7 +162,21 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
       }
       // The enqueues alone say nothing about the downloads: wait for the queue
       // to let them go before the summary claims a result.
-      if (mounted && !box.remote) await _awaitRun(box, targets);
+      if (mounted && !box.remote) {
+        final completed = await _awaitRun(box, targets);
+        if (!mounted) return;
+        if (!completed) {
+          // Still queued at the deadline is not a success. Name those profiles
+          // so the summary cannot count them as updated.
+          for (final id in targets) {
+            if (!box.subscriptionStates.containsKey(id)) continue;
+            final name = namesById[id] ?? '$id';
+            if (failedNames.add(name)) {
+              failures.add('$name: ${context.tr('Timeout')}');
+            }
+          }
+        }
+      }
     } finally {
       // One-shot seam: a leftover collector would silence every later report.
       if (identical(box.subscriptionCollector, collector)) {
@@ -185,22 +203,26 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
   /// Waits until no target group is queued or running, so the aggregate can
   /// tell a finished download from a queued one. Bounded by [_runTimeout].
   ///
+  /// Answers whether every target left the queue. A false answer means the
+  /// caller must not count the still-queued profiles as updated.
+  ///
   /// The window is counted in polls, not wall-clock time: the delay is what
   /// drives it (a widget test's fake clock advances `Future.delayed` but not
   /// `DateTime.now()`, which would make the loop spin for real minutes).
-  Future<void> _awaitRun(BoxController box, Set<int> targets) async {
-    if (targets.isEmpty) return;
+  Future<bool> _awaitRun(BoxController box, Set<int> targets) async {
+    if (targets.isEmpty) return true;
     final gracePolls =
         _stateGrace.inMilliseconds ~/ _pollInterval.inMilliseconds;
     final maxPolls = _runTimeout.inMilliseconds ~/ _pollInterval.inMilliseconds;
     var queued = false;
     for (var poll = 0; poll < maxPolls; poll++) {
-      if (!mounted || box.remote) return;
+      if (!mounted || box.remote) return false;
       final busy = targets.any(box.subscriptionStates.containsKey);
       queued = queued || busy;
-      if (!busy && (queued || poll >= gracePolls)) return;
+      if (!busy && (queued || poll >= gracePolls)) return true;
       await Future<void>.delayed(_pollInterval);
     }
+    return false;
   }
 
   /// Folds the run's held reports into the same failure list as the enqueue
