@@ -109,18 +109,18 @@ class FlroneEgressParseTest {
         val sources = FlroneEgress.endpointsFor("ipinfo")
 
         assertEquals("https://ipinfo.io/json", sources.first().first)
-        // one chosen + the rest of the default list, without a duplicate of the chosen URL
-        assertEquals(6, sources.size)
+        // one chosen + the two location defaults, without a duplicate of the chosen URL
+        assertEquals(3, sources.size)
         assertEquals(1, sources.count { it.first == "https://ipinfo.io/json" })
-        assertTrue(sources.drop(1).any { it.first == "https://ipwho.is/" })
+        assertTrue(sources.drop(1).any { it.first == "https://freeipapi.com/api/json" })
     }
 
     @Test
     fun `a provider that is not in the default list is prepended`() {
-        val sources = FlroneEgress.endpointsFor("freeipapi")
+        val sources = FlroneEgress.endpointsFor("ipwho")
 
-        assertEquals("https://freeipapi.com/api/json", sources.first().first)
-        assertEquals(7, sources.size)
+        assertEquals("https://ipwho.is/", sources.first().first)
+        assertEquals(3, sources.size)
     }
 
     @Test
@@ -128,7 +128,17 @@ class FlroneEgressParseTest {
         val sources = FlroneEgress.endpointsFor("ip2location")
 
         assertTrue(sources.first().first.startsWith("http://ip-api.com/json"))
-        assertEquals(6, sources.size)
+        assertEquals(2, sources.size)
+    }
+
+    @Test
+    fun `organization-heavy parsers are not automatic location fallbacks`() {
+        val urls = FlroneEgress.endpointsFor("auto").map { it.first }
+
+        assertFalse(urls.any { it.contains("ipwho.is") })
+        assertFalse(urls.any { it.contains("geojs.io") })
+        assertFalse(urls.any { it.contains("api.ip.sb") })
+        assertFalse(urls.any { it.contains("ipinfo.io") })
     }
 
     @Test
@@ -140,6 +150,7 @@ class FlroneEgressParseTest {
             "the UI labels this provider as cleartext; keep the assertion if it is ever upgraded to HTTPS",
             sources.first().first.startsWith("http://"),
         )
+        assertEquals(2, sources.size)
     }
 
     @Test
@@ -179,28 +190,6 @@ class FlroneEgressParseTest {
         assertEquals(
             "中国",
             FlroneEgress.normalizeCountry("中国", "CN", "广东"),
-        )
-    }
-
-    @Test
-    fun `uapis region text feeds the normalized country`() {
-        val info = FlroneEgress.parseUapis(
-            JSONObject(
-                """{"ip":"203.0.113.8","region":"中国 台湾 台北","llc":"Example","asn":"AS12345"}""",
-            ),
-        )
-
-        assertEquals("203.0.113.8", info.ip)
-        assertEquals("中国", info.countryName)
-        assertEquals("台湾", info.region)
-        assertEquals("台北", info.city)
-        assertEquals(
-            "TW",
-            FlroneEgress.normalizeCountryCode(info.country, info.countryName, info.region),
-        )
-        assertEquals(
-            "台湾 (中国)",
-            FlroneEgress.normalizeCountry(info.countryName, "TW", info.region),
         )
     }
 }

@@ -66,24 +66,21 @@ object FlroneEgress {
         val isEmpty: Boolean get() = ip.isNullOrBlank()
     }
 
-    // Bettbox's home probe: ip-api first because it localizes the country, region and city
-    // for the app's language, with geojs as the fallback that answers when ip-api is
-    // rate-limited or blocked. The other parsers stay as extra fallbacks for networks where
-    // both of those are unreachable.
     private fun ipApiEndpoint(): Pair<String, (JSONObject) -> Info> {
         val zh = Locale.getDefault().language.equals("zh", ignoreCase = true)
         return (if (zh) "http://ip-api.com/json/?lang=zh-CN" else "http://ip-api.com/json") to
             ::parseIpApi
     }
 
+    // Location sources only. ip-api reports the address's edge location while ipwho,
+    // ipinfo and ipapi.co answer the organization's registered country for non-native
+    // (anycast / leased) blocks — Cloudflare 104.28.0.1 is CA/Toronto on ip-api and
+    // freeipapi but US/San Francisco on ipwho. Those organization-heavy providers stay
+    // selectable through the Lookup provider setting, never as automatic fallbacks.
     private val defaultEndpoints: List<Pair<String, (JSONObject) -> Info>>
         get() = listOf(
             ipApiEndpoint(),
-            "https://get.geojs.io/v1/ip/geo.json" to ::parseGeojs,
-            "https://ipwho.is/" to ::parseIpWhoIs,
-            "https://uapis.cn/api/v1/network/myip" to ::parseUapis,
-            "https://api.ip.sb/geoip" to ::parseIpSb,
-            "https://ipinfo.io/json" to ::parseIpInfo,
+            "https://freeipapi.com/api/json" to ::parseFreeIpApi,
         )
 
     /**
@@ -525,46 +522,6 @@ object FlroneEgress {
             return "台湾 (中国)"
         }
         return value.takeIf { it.isNotEmpty() }
-    }
-
-    private fun parseIpSb(json: JSONObject): Info = Info(
-        ip = json.optString("ip").takeIf { it.isNotBlank() },
-        country = json.optString("country").takeIf { it.isNotBlank() },
-        organization = json.optString("organization").takeIf { it.isNotBlank() },
-        asn = json.optString("asn").takeIf { it.isNotBlank() },
-        type = json.optString("type").takeIf { it.isNotBlank() } ?: "IPv4",
-    )
-
-    /**
-     * uapis.cn answers a flat object with the region as one string ("中国 广东 广州"), the operator and the
-     * AS number. It carries no ISO country code, so the card shows the country name instead of a flag.
-     */
-    internal fun parseUapis(json: JSONObject): Info {
-        val region = json.optString("region").split(' ', '　').filter { it.isNotBlank() }
-        return Info(
-            ip = json.optString("ip").takeIf { it.isNotBlank() },
-            countryName = region.getOrNull(0),
-            region = region.getOrNull(1),
-            city = region.getOrNull(2),
-            isp = json.optString("isp").takeIf { it.isNotBlank() },
-            organization = json.optString("llc").takeIf { it.isNotBlank() },
-            asn = json.optString("asn").takeIf { it.isNotBlank() },
-        )
-    }
-
-    /** geojs.io keys the AS number as a bare integer and repeats the operator in two fields. */
-    private fun parseGeojs(json: JSONObject): Info {
-        val asn = json.optString("asn").takeIf { it.isNotBlank() }?.let { if (it.startsWith("AS")) it else "AS$it" }
-        val organization = json.optString("organization_name").ifBlank { json.optString("organization") }
-        return Info(
-            ip = json.optString("ip").takeIf { it.isNotBlank() },
-            country = json.optString("country_code").takeIf { it.isNotBlank() },
-            countryName = json.optString("country").takeIf { it.isNotBlank() },
-            region = json.optString("region").takeIf { it.isNotBlank() },
-            city = json.optString("city").takeIf { it.isNotBlank() },
-            organization = organization.takeIf { it.isNotBlank() },
-            asn = asn,
-        )
     }
 
     private fun parseIpInfo(json: JSONObject): Info {

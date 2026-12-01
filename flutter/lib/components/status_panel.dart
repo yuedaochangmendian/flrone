@@ -16,7 +16,6 @@ import 'shape_badge.dart';
 import 'dashboard_chip.dart';
 import '../common/egress_cache.dart';
 import '../common/ip_quality.dart';
-import '../common/ip_quality_cache.dart';
 import '../common/routed_ip_probe.dart';
 
 /// Route provenance for the status card's probes (S7).
@@ -109,7 +108,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   String? _error, _qualityError, _stamp;
   BoxController? _box;
   RoutedIpProbe? _probe;
-  Timer? _qualityExpiry, _cooldown, _settle;
+  Timer? _cooldown, _settle;
   Timer? _routeSync;
 
   /// S7: the version a probe started under and the unconfirmed-failure state it carries.
@@ -132,10 +131,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   bool _turnRunning = false;
   TurnProfiler? _turnProfile;
   bool _foreground = true, _refreshScheduled = false;
-  bool _ipDue = true,
-      _qualityDue = false,
-      _manual = false,
-      _routeChanged = false;
+  bool _ipDue = true, _manual = false, _routeChanged = false;
   static bool _visible(AppLifecycleState? state) =>
       state == null ||
       state == AppLifecycleState.resumed ||
@@ -210,20 +206,31 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     _generation++;
     _probe?.cancel();
     _probe = null;
-    _qualityExpiry?.cancel();
     // The route moved: an unconfirmed failure belonged to the old one.
     _failureRetry?.cancel();
     _failureRetry = null;
     _freshness.success();
     setState(() {
-      _egress = null;
+      // A start/stop or a remote session is a different transport, not the same
+      // exit under a new selection: the old answer must not stay on screen. A
+      // plain route change keeps it until the new probe says whether the IP
+      // actually moved.
+      final status = box.dashboard['status']?.toString();
+      final remote =
+          box.remote ||
+          (box.dashboard['remote']?.toString().isNotEmpty ?? false);
+      if (remote ||
+          box.transitioning ||
+          status == 'Starting' ||
+          status == 'Stopping') {
+        _egress = null;
+        _qualityError = null;
+      }
       _error = null;
-      _qualityError = null;
       _checking = false;
       _qualityChecking = false;
       _cacheWait = false;
       _ipDue = true;
-      _qualityDue = false;
       _manual = false;
       _routeChanged = changed;
     });
@@ -312,8 +319,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         (_settle != null || (!_routeChanged && _cooldown != null))) {
       return;
     }
-    if (_ipDue || _qualityDue) {
-      unawaited(_refresh(readIp: _ipDue, manual: _manual));
+    if (_ipDue) {
+      unawaited(_refresh(readIp: true, manual: _manual));
     }
   }
 
@@ -390,7 +397,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       }
     }
     _ipDue = false;
-    _qualityDue = false;
     _manual = false;
     _routeChanged = false;
     if (readIp && remembered == null) {
@@ -401,7 +407,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       });
     }
     final generation = ++_generation;
-    _qualityExpiry?.cancel();
     final probe = RoutedIpProbe(box);
     _probe?.cancel();
     _probe = probe;
@@ -457,13 +462,41 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         // the stored copy is taken before the quality merge mutates this one.
         box.egressCache.store(key, result);
       }
+      final previous = _egress;
+      final previousIp = previous?['ip'] as String?;
+      // The exit did not move: its location and quality are already measured.
+      // Only a manual refresh looks them up again; an automatic route/foreground
+      // event reuses the previous quality instead of grading the same address.
+      final sameIp = previousIp != null && previousIp == ip;
+      if (sameIp) {
+        for (final field in const [
+          'organization',
+          'asn',
+          'type',
+          'quality',
+          'source',
+          'qualityCheckedAt',
+          'isProxy',
+          'isVpn',
+          'isTor',
+          'isAbuser',
+          'qualityError',
+          'qualityFailures',
+        ]) {
+          if (!result.containsKey(field) && previous!.containsKey(field)) {
+            result[field] = previous[field];
+          }
+        }
+      }
+      final qualityNeeded = !sameIp || manual;
       setState(() {
         _egress = result.isEmpty ? null : result;
         _checking = false;
-        _qualityChecking = ip != null && !direct;
+        _qualityChecking = ip != null && !direct && qualityNeeded;
+        _qualityError = result['qualityError'] as String?;
       });
       _detailsRevision.value++;
-      if (ip == null || direct) return;
+      if (ip == null || direct || !qualityNeeded) return;
       try {
         // The transport opens its native session on first get, so the lookup works on both the
         // fresh-IP path (no session opened yet) and the quality-only path. Each answer the lookup
@@ -472,7 +505,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         final record = await box.ipQualities.lookup(
           probe,
           ip,
-          refresh: !readIp || ip == retryQualityFor,
+          refresh: manual || !readIp || ip == retryQualityFor,
           onAnswer: (quality) {
             if (!mounted || generation != _generation) return;
             setState(() {
@@ -489,20 +522,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
           result.remove('qualityFailures');
           result.addAll(record.quality.toDashboard(record.checkedAt));
           _qualityChecking = false;
+          _qualityError = null;
         });
         _detailsRevision.value++;
-        final remaining = record.checkedAt
-            .add(IpQualityCache.maxAge)
-            .difference(DateTime.now());
-        _qualityExpiry = Timer(
-          remaining.isNegative ? Duration.zero : remaining,
-          () {
-            if (mounted && generation == _generation) {
-              _qualityDue = true;
-              _scheduleRefresh();
-            }
-          },
-        );
       } catch (error) {
         if (mounted && generation == _generation) {
           setState(() {
@@ -574,7 +596,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
           _qualityChecking = false;
           _probe = null;
         });
-        if (_ipDue || _qualityDue) _scheduleRefresh();
+        if (_ipDue) _scheduleRefresh();
       }
     }
   }
@@ -585,7 +607,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     _box?.stateChanges.removeListener(_scheduleRouteSync);
     _generation++;
     _probe?.cancel();
-    _qualityExpiry?.cancel();
     _cooldown?.cancel();
     _settle?.cancel();
     _routeSync?.cancel();

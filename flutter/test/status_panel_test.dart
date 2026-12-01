@@ -1155,40 +1155,68 @@ void main() {
     },
   );
 
-  testWidgets(
-    'quality expiry updates only quality and waits for the foreground',
-    (tester) async {
-      final dashboard = _Dashboard()
-        ..status = 'Stopped'
-        ..autoQuality = true
-        ..cachedQualityAt = DateTime.now()
-            .subtract(const Duration(days: 3))
-            .add(const Duration(seconds: 10));
-      await dashboard.mount(tester);
-      await tester.pump();
-      expect(find.textContaining('London'), findsOneWidget);
-      expect(
-        dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
-        isEmpty,
-      );
-      addTearDown(
-        () => tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        ),
-      );
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump(const Duration(seconds: 20));
-      expect(dashboard.opened, isEmpty);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(dashboard.ids, hasLength(1));
-      expect(dashboard.opened, hasLength(1));
-      expect(dashboard.closed, contains(dashboard.opened.single));
-      expect(find.text('203.0.113.9'), findsOneWidget);
-      expect(find.textContaining('London'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('expired quality stays until a manual refresh', (tester) async {
+    final dashboard = _Dashboard()
+      ..status = 'Stopped'
+      ..autoQuality = true
+      ..cachedQualityAt = DateTime.now()
+          .subtract(const Duration(days: 3))
+          .add(const Duration(seconds: 10));
+    await dashboard.mount(tester);
+    await tester.pump();
+    expect(find.textContaining('London'), findsOneWidget);
+    expect(
+      dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
+      isEmpty,
+    );
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 20));
+    expect(dashboard.opened, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    // The cache age has passed, but an unchanged IP is not re-graded
+    // automatically: the card keeps the last quality until the user asks.
+    expect(dashboard.ids, hasLength(1));
+    expect(dashboard.opened, isEmpty);
+    await tester.tap(find.byTooltip('Retry'));
+    await tester.pumpAndSettle();
+    expect(dashboard.ids, hasLength(2));
+    expect(dashboard.opened, hasLength(1));
+    expect(dashboard.closed, contains(dashboard.opened.single));
+    expect(find.text('203.0.113.9'), findsOneWidget);
+    expect(find.textContaining('London'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a route change that keeps the IP does not regrade quality', (
+    tester,
+  ) async {
+    final dashboard = _Dashboard()..autoQuality = true;
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+    final qualityCalls = dashboard.calls
+        .where((call) => call.method == 'dashboard.probe.get')
+        .length;
+    expect(qualityCalls, greaterThan(0));
+
+    dashboard.changeRoute();
+    await tester.pumpAndSettle();
+
+    expect(dashboard.ids, hasLength(2));
+    expect(
+      dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
+      hasLength(qualityCalls),
+      reason: 'the same exit address keeps its measured quality',
+    );
+    expect(find.text('203.0.113.9'), findsOneWidget);
+    expect(find.text('Quality Good'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'rapid route changes coalesce and bypass a previous IP failure cooldown',
