@@ -1,74 +1,53 @@
 import '../widgets.dart';
 
-/// The quick-action rules FlClash's rule screen offers. Each preset expands to
-/// one or more rules in the editor's flat map shape; the conditions and targets
-/// use Flrone's route-rule fields, and every rule-set tag is bett-rules.
+/// The preset rules bundled from the converted Yixuan sing-box template.
+///
+/// This mirrors `buildScript/routeprofiles/templates/Split_CN_Direct.json` in
+/// Flrone's rule shape: private/CN traffic goes direct, AI/Telegram/foreign
+/// sets go through the proxy selector, and ads and YouTube QUIC are rejected.
+/// Keep the two in sync when the routing policy moves.
 enum RouteRulePreset {
-  blockQuic(AppGlyphs.block),
-  blockStun(AppGlyphs.eyeOff),
-  blockDot(AppGlyphs.dns),
-  blockLoopback(AppGlyphs.sync),
-  lanDirect(AppGlyphs.wifi),
-  systemServicesDirect(AppGlyphs.devices),
-  bittorrentDirect(AppGlyphs.cloudDownload);
+  yixuanSplit(AppGlyphs.rules);
 
   const RouteRulePreset(this.glyph);
 
   final Glyph glyph;
 
   String get label => switch (this) {
-    RouteRulePreset.blockQuic => 'Block QUIC',
-    RouteRulePreset.blockStun => 'Block STUN',
-    RouteRulePreset.blockDot => 'Block DoT',
-    RouteRulePreset.blockLoopback => 'Block loopback',
-    RouteRulePreset.lanDirect => 'LAN direct',
-    RouteRulePreset.systemServicesDirect => 'Apple/Microsoft direct',
-    RouteRulePreset.bittorrentDirect => 'BitTorrent direct',
+    RouteRulePreset.yixuanSplit => 'Yixuan split',
   };
 
   String get detail => switch (this) {
-    RouteRulePreset.blockQuic => 'UDP 443 → reject (drop)',
-    RouteRulePreset.blockStun => 'UDP 3478 and 19302 → reject (drop)',
-    RouteRulePreset.blockDot => 'Port 853 → reject',
-    RouteRulePreset.blockLoopback => 'Loopback addresses → reject',
-    RouteRulePreset.lanDirect => 'Private domains and IPs → direct',
-    RouteRulePreset.systemServicesDirect =>
-      'Apple and Microsoft services → direct',
-    RouteRulePreset.bittorrentDirect => 'Public trackers and PT → direct',
+    RouteRulePreset.yixuanSplit => 'Private/CN direct; AI/Telegram/foreign proxy; ads and YouTube QUIC rejected',
   };
 
   List<Json> rules() => switch (this) {
-    RouteRulePreset.blockQuic => [
-      _rule(action: 'reject', network: 'udp', port: ['443'], drop: true),
-    ],
-    RouteRulePreset.blockStun => [
+    RouteRulePreset.yixuanSplit => [
+      _rule(action: 'hijack-dns', protocol: 'dns'),
+      _rule(ipIsPrivate: true),
+      _rule(ruleSet: ['geosite-private']),
+      _rule(outboundId: -1, clashMode: 'Global'),
+      _rule(outboundId: -2, clashMode: 'Direct'),
+      _rule(action: 'reject', ruleSet: ['geosite-category-ads-all']),
       _rule(
         action: 'reject',
         network: 'udp',
-        port: ['3478', '19302'],
-        drop: true,
+        port: ['443'],
+        ruleSet: ['geosite-youtube'],
       ),
-    ],
-    RouteRulePreset.blockDot => [
-      _rule(action: 'reject', port: ['853']),
-    ],
-    RouteRulePreset.blockLoopback => [
+      _rule(outboundId: -1, ruleSet: ['geosite-category-ai-!cn']),
+      _rule(outboundId: -1, ruleSet: ['geosite-telegram', 'geoip-telegram']),
       _rule(
-        action: 'reject',
-        ipCidr: ['127.0.0.0/8', '0.0.0.0/32', '::1/128', '::/128'],
+        outboundId: -1,
+        ruleSet: [
+          'geosite-github',
+          'geosite-twitter',
+          'geosite-youtube',
+          'geosite-google',
+          'geosite-gfw',
+        ],
       ),
-    ],
-    RouteRulePreset.lanDirect => [
-      _rule(ruleSet: ['geosite-private']),
-      _rule(ipIsPrivate: true),
-    ],
-    RouteRulePreset.systemServicesDirect => [
-      _rule(ruleSet: ['geosite-apple', 'geosite-microsoft']),
-    ],
-    RouteRulePreset.bittorrentDirect => [
-      _rule(
-        ruleSet: ['geosite-category-public-tracker', 'geosite-category-pt'],
-      ),
+      _rule(ruleSet: ['geosite-cn', 'geosite-geolocation-cn', 'geoip-cn']),
     ],
   };
 }
@@ -76,10 +55,12 @@ enum RouteRulePreset {
 Json _rule({
   String action = 'route',
   int outboundId = -2,
+  String? protocol,
   String? network,
   List<String>? port,
   List<String>? ipCidr,
   List<String>? ruleSet,
+  String? clashMode,
   bool ipIsPrivate = false,
   bool drop = false,
 }) {
@@ -90,10 +71,12 @@ Json _rule({
     'action': action,
   };
   if (action == 'route') rule['outbound_id'] = outboundId;
+  if (protocol != null) rule['protocol'] = protocol;
   if (network != null) rule['network'] = network;
   if (port != null) rule['port'] = port;
   if (ipCidr != null) rule['ip_cidr'] = ipCidr;
   if (ruleSet != null) rule['rule_set'] = ruleSet;
+  if (clashMode != null) rule['clash_mode'] = clashMode;
   if (ipIsPrivate) rule['ip_is_private'] = true;
   if (drop) rule['reject_method'] = 'drop';
   return rule;

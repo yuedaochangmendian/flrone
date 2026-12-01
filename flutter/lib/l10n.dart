@@ -885,20 +885,9 @@ const _zh = <String, String>{
 
   'Preset rules': '预置规则',
   'Selected presets append their rules to the list.': '选中的预置规则会追加到列表。',
-  'Block QUIC': '阻止 QUIC',
-  'UDP 443 → reject (drop)': 'UDP 443 → 拒绝（drop）',
-  'Block STUN': '阻止 STUN',
-  'UDP 3478 and 19302 → reject (drop)': 'UDP 3478/19302 → 拒绝（drop）',
-  'Block DoT': '阻止 DoT',
-  'Port 853 → reject': '端口 853 → 拒绝',
-  'Block loopback': '阻止回环',
-  'Loopback addresses → reject': '回环地址 → 拒绝',
-  'LAN direct': '局域网直连',
-  'Private domains and IPs → direct': '私有域名与 IP → 直连',
-  'Apple/Microsoft direct': 'Apple/Microsoft 直连',
-  'Apple and Microsoft services → direct': 'Apple 与 Microsoft 服务 → 直连',
-  'BitTorrent direct': 'BitTorrent 直连',
-  'Public trackers and PT → direct': '公共 Tracker 与 PT → 直连',
+  'Yixuan split': 'Yixuan 分流',
+  'Private/CN direct; AI/Telegram/foreign proxy; ads and YouTube QUIC rejected':
+      '私有/国内直连；AI/Telegram/境外走代理；广告与 YouTube QUIC 拒绝',
 
   'Keep the connection open': '保持连接不断开',
   'Move': '移动',

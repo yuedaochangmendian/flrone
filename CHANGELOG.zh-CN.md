@@ -45,9 +45,9 @@
   DNS、TUN 地址、NTP 端口/间隔/出站、Mux Brutal、HTTP/2 与 QUIC 调参、订阅
   TLS/HTTP 版本与自定义 HWID、工具箱测速超时/并发/URL。存储键与默认值不变，
   已有值继续生效；DNS 高级需求仍可用 `useDnsObject`。
-* **预置规则。** 路由页的规则按钮改为 FlClash 的快捷操作面板：阻止 QUIC/STUN/
-  DoT/回环，以及局域网/Apple/Microsoft/BitTorrent 直连，选中后按固定顺序追加到
-  全局规则列表；旧的文本批量添加对话框移除。
+* **预置规则。** 路由页的规则按钮改为 FlClash 的快捷操作面板：内置 Yixuan 分流
+  预置（私有/国内直连、AI/Telegram/境外代理、广告与 YouTube QUIC 拒绝）选中后
+  把改写后的规则追加到全局规则列表；旧的文本批量添加对话框移除。
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 

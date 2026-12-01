@@ -212,8 +212,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Preset rules'));
     await tester.pumpAndSettle();
-    expect(find.text('Block QUIC'), findsOneWidget);
-    expect(find.text('BitTorrent direct'), findsOneWidget);
+    expect(find.text('Yixuan split'), findsOneWidget);
     expect(find.byKey(const Key('route-batch-add-field')), findsNothing);
     expect(tester.takeException(), isNull);
   });

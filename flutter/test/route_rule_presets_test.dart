@@ -7,26 +7,43 @@ import 'support/test_app.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('presets expand to route rules with bett-rules tags', () {
-    expect(RouteRulePreset.blockQuic.rules(), hasLength(1));
-    final quic = RouteRulePreset.blockQuic.rules().single;
-    expect(quic['action'], 'reject');
-    expect(quic['network'], 'udp');
-    expect(quic['port'], ['443']);
-    expect(quic['reject_method'], 'drop');
+  test('the Yixuan preset expands to the converted route rules', () {
+    final rules = RouteRulePreset.yixuanSplit.rules();
+    expect(rules, hasLength(11));
+    expect(rules.first['action'], 'hijack-dns');
+    expect(rules.first['protocol'], 'dns');
 
-    final lan = RouteRulePreset.lanDirect.rules();
-    expect(lan, hasLength(2));
-    expect(lan.first['rule_set'], ['geosite-private']);
-    expect(lan.last['ip_is_private'], isTrue);
-    expect(lan.last['outbound_id'], -2);
+    final privateIp = rules.firstWhere((rule) => rule['ip_is_private'] == true);
+    expect(privateIp['outbound_id'], -2);
+
+    final lan = rules.firstWhere((rule) {
+      final tag = (rule['rule_set'] as List?)?.single;
+      return tag == 'geosite-private';
+    });
+    expect(lan['outbound_id'], -2);
+
+    final quic = rules.firstWhere(
+      (rule) => rule['network'] == 'udp' && rule['action'] == 'reject',
+    );
+    expect(quic['port'], ['443']);
+    expect(quic['rule_set'], ['geosite-youtube']);
 
     final tags = <String>{
-      for (final preset in RouteRulePreset.values)
-        for (final rule in preset.rules())
-          ...((rule['rule_set'] as List?)?.cast<String>() ?? const <String>[]),
+      for (final rule in rules)
+        ...((rule['rule_set'] as List?)?.cast<String>() ?? const <String>[]),
     };
-    expect(tags, containsAll(['geosite-private', 'geosite-apple']));
+    expect(
+      tags,
+      containsAll([
+        'geosite-private',
+        'geosite-category-ai-!cn',
+        'geosite-telegram',
+        'geoip-telegram',
+        'geosite-category-ads-all',
+        'geosite-cn',
+        'geoip-cn',
+      ]),
+    );
     expect(
       tags.every(
         (tag) => tag.startsWith('geosite-') || tag.startsWith('geoip-'),
@@ -35,9 +52,7 @@ void main() {
     );
   });
 
-  testWidgets('the preset sheet returns the ticked presets in enum order', (
-    tester,
-  ) async {
+  testWidgets('the preset sheet returns the Yixuan rules', (tester) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -64,22 +79,23 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Preset rules'), findsOneWidget);
-    expect(find.text('Block QUIC'), findsOneWidget);
-    expect(find.text('BitTorrent direct'), findsOneWidget);
+    expect(find.text('Yixuan split'), findsOneWidget);
 
-    // Tick the later preset first: the sheet still returns enum order.
-    await tester.tap(find.text('LAN direct'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Block QUIC'));
+    await tester.tap(find.text('Yixuan split'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add'));
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
-    expect(result, hasLength(3));
-    expect(result!.first['action'], 'reject');
-    expect(result![1]['rule_set'], ['geosite-private']);
-    expect(result![2]['ip_is_private'], isTrue);
+    expect(result, hasLength(11));
+    expect(result!.first['action'], 'hijack-dns');
+    expect(
+      result!.any(
+        (rule) =>
+            (rule['rule_set'] as List?)?.contains('geosite-private') == true,
+      ),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 }
