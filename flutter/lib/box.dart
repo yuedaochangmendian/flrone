@@ -26,6 +26,7 @@ import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/box_log_buffer.dart' show BoxLogBuffer;
+import 'data/box_lifecycle.dart' show BoxLifecycle;
 import 'data/box_notifications.dart' show BoxNotifications;
 import 'data/bulk_decoder.dart' show BulkDecoder;
 import 'data/box_catalog_state.dart' show BoxCatalogState;
@@ -180,6 +181,17 @@ class BoxController extends ChangeNotifier implements KernelHost {
         return attached.invoke<Object?>(method, data: data);
       },
       onChanged: () => _dispatch(const [BoxAspect.connections], true),
+    );
+    lifecycle = BoxLifecycle(
+      events: _events,
+      kernel: () => kernel,
+      isDisposed: () => _disposed,
+      onEvent: _onEvent,
+      onKernelEvent: _onKernelEvent,
+      onError: report,
+      onConnectFailed: notifyListeners,
+      rearmConnections: () => connectionsFeed.rearm(),
+      call: call,
     );
     selectionRestore = SelectionRestore(
       isRemote: () => remote,
@@ -424,8 +436,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
   );
   late final Stream<IntentAvailableEvent> intents =
       _eventsOf<IntentAvailableEvent>();
-  StreamSubscription<dynamic>? _subscription;
-  StreamSubscription<Map<String, dynamic>>? _kernelEvents;
+
+  /// The kernel attach/lifecycle unit: both subscriptions, the startup
+  /// warm-up retry, reconnect and the UI visibility report live here. The
+  /// controller keeps the public `attachKernel`/`setUiVisible` surface and the
+  /// `ready`-result application.
+  late final BoxLifecycle lifecycle;
 
   /// The logs/logcat tails, their kernel single-line buffer and flush timer, and
   /// the shared arrival sequence. Notification policy still lives here: the
@@ -656,7 +672,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // Connected is not enough: a `connect()` that completes without installing
     // the event listener drops every driver event on the broadcast floor while
     // `active` still reports true (the exact bug this panel was built for).
-    'eventsAttached': _kernelEvents != null,
+    'eventsAttached': lifecycle.eventsAttached,
     'events': driverEventCount,
     'lastEventAgo': lastDriverEventAt == null
         ? -1
@@ -918,11 +934,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// tick after resume pushes a fresh sample. Fire-and-forget on purpose — a
   /// lifecycle callback must not wait on a channel round trip, and the host
   /// defaults to visible, so a lost call costs one ignored sample at most.
-  void setUiVisible(bool visible) {
-    unawaited(
-      call('ui.visible', {'visible': visible}).catchError((Object _) {}),
-    );
-  }
+  void setUiVisible(bool visible) => lifecycle.setUiVisible(visible);
 
   /// Only the controller itself may call its superclass notification, so the
   /// unit receives this tear-off instead of calling `super` itself.
@@ -1115,8 +1127,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
   Future<void> initialize() async {
     startupError = null;
     notifyListeners();
-    await _subscription?.cancel();
-    _subscription = _events.listen(_onEvent, onError: report);
     // S6: the UI engine no longer owns the document. The service engine's
     // kernelWorker is the single writer; the UI reads a stamp-checked local
     // view and relays every structural write through [documentRelay]. There is
@@ -1124,116 +1134,93 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // make this engine a second owner.
     // The kernel now lives in the service Flutter engine. The UI engine only
     // resolves its port and subscribes to the forwarded event stream; it never
-    // opens libthrone.so or the native logs port itself.
-    //
-    // The listener goes in BEFORE the connect. The connect can fail at boot
-    // (the service engine is still spinning up) and a later path — the start
-    // call's own connect, say — can succeed without passing through here; a
-    // connected proxy with no listener then drops every driver event on its
-    // broadcast controller while `active` still reports true (the status
-    // tracker sees the events). Attaching first makes any connect path safe.
-    await _kernelEvents?.cancel();
-    _kernelEvents = null;
-    _attachKernelEvents();
+    // opens libthrone.so or the native logs port itself. The lifecycle unit
+    // installs both listeners before the connect, makes the non-blocking first
+    // attach and (for a remote kernel) schedules the one prewarm retry.
+    await lifecycle.start();
     try {
-      await kernel.connect();
-    } catch (error) {
-      // The kernel service engine is optional (unit tests, an engine that has
-      // not started yet, or a platform that did not spawn it). Everything but
-      // the kernel runs on the channel, so this is not a startup error — only
-      // a kernel call would report the unavailable service.
-      notifyListeners();
-    }
-    // The action bus (route documents and the rest) attaches before the tunnel
-    // starts; a launch that beat the host's engine prewarm gets one background
-    // retry so the routing screen normally opens onto a ready bus. Unawaited:
-    // nothing here may delay `ready`, and nothing here starts the box.
-    if (kernel.remote) unawaited(_warmKernelAttach());
-    try {
-      final result = json(await call('ready'));
-      version = result['version'] as String? ?? '';
-      coreVersion = result['coreVersion'] as String? ?? '';
-      coreRef = result['coreRef'] as String? ?? '';
-      systemAccentColor =
-          (result['systemAccentColor'] as num?)?.toInt() ?? 0xff007aff;
-      dashboard = json(result['dashboard']);
-      catalog.replaceConfigurations(rows(result['profiles']));
-      // `ready` already carries the catalog's group rows and the host baselines
-      // them so the pump stays silent; seed them here or the Proxies screen
-      // renders its empty state until a visibility toggle or catalog bump.
-      if (result['groups'] is List) {
-        catalog.seedGroups(rows(result['groups']));
-      }
-      // Order matters: the host snapshot is authoritative for its own keys; the
-      // Dart preferences overlay is layered on top by the `settings` getter.
-      _hostSettings = json(result['settings']);
-      capabilities = BoxCapabilities.parse(result['capabilities']);
-      preferences = json(result['preferences']);
-      if (result['lan'] is Map) lan = json(result['lan']);
-      final intent = result['intent'] as String?;
-      if (intent != null) pendingIntents.add(intent);
-      // A low-RAM device gets a smaller decoded-image budget than the desktop-sized default.
-      imageCache.maximumSizeBytes = (result['lowRam'] == true ? 24 : 50) << 20;
-      // An AppRestart-level write or reset from before this attach; a reload does not clear it.
-      applyRequired = result['applyRequired'] as String?;
-      ready = true;
-      // ADR 0002 phase 3c: mount the host's document views and publish host facts
-      // before the first route read, which now goes to Go. The legacy one-time
-      // route seed was retired with the Room chain; a failed attach is not fatal —
-      // the kernel answers an empty set and the routing screen shows the Default.
-      try {
-        await dataSeedDocuments();
-      } catch (error) {
-        report(error);
-      }
-      for (final data in visibility.dataKeys) {
-        _syncData(data);
-      }
-      // A Proxies page can mount before `ready` completes; its first
-      // setGroupsVisible saw ready=false and sent nothing. Re-assert the
-      // negotiated state now that the bridge is attached.
-      if (visibility.groupsVisible) {
-        unawaited(act('groups.visible', {'visible': true}));
-      }
+      await _applyReady(json(await call('ready')));
     } catch (error) {
       startupError = describe(error);
     }
     notifyListeners();
   }
 
-  /// Subscribes this UI engine to the kernel events the service engine forwards.
-  /// Split out so a late reconnect installs the same listener [initialize]
-  /// would. Idempotent: two installs would double-count every event.
-  void _attachKernelEvents() {
-    if (_kernelEvents != null) return;
-    _kernelEvents = kernel.events.listen((event) {
-      // Log lines are a service-engine concern; the UI only renders them.
-      if (event['type'] == 'kernelLog') {
-        logBuffer.onKernelLog(json(event['value']));
+  /// Applies the `ready` answer. Kept as one method so `initialize` still wraps
+  /// the whole result in one try/catch and notifies exactly once at the end.
+  Future<void> _applyReady(Json result) async {
+    version = result['version'] as String? ?? '';
+    coreVersion = result['coreVersion'] as String? ?? '';
+    coreRef = result['coreRef'] as String? ?? '';
+    systemAccentColor =
+        (result['systemAccentColor'] as num?)?.toInt() ?? 0xff007aff;
+    dashboard = json(result['dashboard']);
+    catalog.replaceConfigurations(rows(result['profiles']));
+    // `ready` already carries the catalog's group rows and the host baselines
+    // them so the pump stays silent; seed them here or the Proxies screen
+    // renders its empty state until a visibility toggle or catalog bump.
+    if (result['groups'] is List) {
+      catalog.seedGroups(rows(result['groups']));
+    }
+    // Order matters: the host snapshot is authoritative for its own keys; the
+    // Dart preferences overlay is layered on top by the `settings` getter.
+    _hostSettings = json(result['settings']);
+    capabilities = BoxCapabilities.parse(result['capabilities']);
+    preferences = json(result['preferences']);
+    if (result['lan'] is Map) lan = json(result['lan']);
+    final intent = result['intent'] as String?;
+    if (intent != null) pendingIntents.add(intent);
+    // A low-RAM device gets a smaller decoded-image budget than the desktop-sized default.
+    imageCache.maximumSizeBytes = (result['lowRam'] == true ? 24 : 50) << 20;
+    // An AppRestart-level write or reset from before this attach; a reload does not clear it.
+    applyRequired = result['applyRequired'] as String?;
+    ready = true;
+    // ADR 0002 phase 3c: mount the host's document views and publish host facts
+    // before the first route read, which now goes to Go. The legacy one-time
+    // route seed was retired with the Room chain; a failed attach is not fatal —
+    // the kernel answers an empty set and the routing screen shows the Default.
+    try {
+      await dataSeedDocuments();
+    } catch (error) {
+      report(error);
+    }
+    for (final data in visibility.dataKeys) {
+      _syncData(data);
+    }
+    // A Proxies page can mount before `ready` completes; its first
+    // setGroupsVisible saw ready=false and sent nothing. Re-assert the
+    // negotiated state now that the bridge is attached.
+    if (visibility.groupsVisible) {
+      unawaited(act('groups.visible', {'visible': true}));
+    }
+  }
+
+  /// Kernel-event policy that stays with the controller: log lines are a
+  /// service-engine concern, so they go straight into [logBuffer] instead of
+  /// the general event application path. Every other event is a driver event.
+  void _onKernelEvent(Map<String, dynamic> event) {
+    if (event['type'] == 'kernelLog') {
+      logBuffer.onKernelLog(json(event['value']));
+      return;
+    }
+    if (event['type'] == 'kernelLogs') {
+      final value = event['value'];
+      if (value is Map) {
+        final payload = value['payload'];
+        if (payload is String) {
+          logBuffer.onKernelLogsPayload(payload, reset: value['reset'] == true);
+        }
         return;
       }
-      if (event['type'] == 'kernelLogs') {
-        final value = event['value'];
-        if (value is Map) {
-          final payload = value['payload'];
-          if (payload is String) {
-            logBuffer.onKernelLogsPayload(
-              payload,
-              reset: value['reset'] == true,
-            );
-          }
-          return;
+      // The list shape is what older peers sent (and what the handshake tests feed).
+      if (value is List) {
+        for (final line in value) {
+          logBuffer.onKernelLog(json(line));
         }
-        // The list shape is what older peers sent (and what the handshake tests feed).
-        if (value is List) {
-          for (final line in value) {
-            logBuffer.onKernelLog(json(line));
-          }
-        }
-        return;
       }
-      _onEvent(event, fromDriver: true);
-    }, onError: report);
+      return;
+    }
+    _onEvent(event, fromDriver: true);
   }
 
   /// Connects the kernel proxy and guarantees the event listener is installed,
@@ -1242,14 +1229,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// service engine was up, but nothing subscribed `kernel.events`, so every
   /// driver event was dropped by the broadcast controller — the speed card
   /// counted zero while the proxy reported an active, started core.
-  Future<void> attachKernel({Duration timeout = Duration.zero}) async {
-    _attachKernelEvents();
-    await kernel.connect(timeout: timeout);
-    // A service-engine restart loses the Go-side watch state. Re-arm whatever
-    // the page and the traffic ledger last asked for; this is idempotent, and
-    // the feed replies with its current demand instead of a snapshot.
-    unawaited(connectionsFeed.rearm());
-  }
+  Future<void> attachKernel({Duration timeout = Duration.zero}) =>
+      lifecycle.attach(timeout: timeout);
 
   Future<bool> watchConnectionFeed(
     String feed,
@@ -1311,60 +1292,22 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// reporting the engine unavailable. Attaching does not start the tunnel:
   /// `KernelProxy.connect` only resolves the port and says hello, and the
   /// prewarmed engine opened the FFI driver on its own.
-  static const kernelAttachTimeout = Duration(seconds: 10);
+  static const kernelAttachTimeout = BoxLifecycle.attachTimeout;
 
   /// The wait before the startup attach's one retry, behind the prewarm window
   /// (`SagerNet.kt` prewarms 3 s after `Application.onCreate`). A mutable seam
-  /// only so a test need not sleep through it.
+  /// only so a test need not sleep through it. Kept as a getter/setter pair so
+  /// existing test seams keep working while the value lives in the unit.
   @visibleForTesting
-  static Duration kernelAttachRetryDelay = const Duration(seconds: 3);
-
-  /// The one startup warm-up chain, so a second `initialize()` cannot stack one.
-  Future<void>? _warmAttach;
-
-  /// Attaches the cross-engine action bus in the background, once.
-  ///
-  /// The route store and the rest of the action-bus surface are usable before
-  /// the tunnel starts; they only need the service engine, which the host
-  /// prewarms. `initialize` already made the non-blocking first attempt, so this
-  /// is the one retry for a launch that beat the prewarm — strictly unawaited,
-  /// because the first frame must not wait for an engine, and a failure is not a
-  /// startup error (a route call attaches on demand, the start path reconnects).
-  /// Never starts the box.
-  Future<void> _warmKernelAttach() {
-    final pending = _warmAttach;
-    if (pending != null) return pending;
-    final future = _runKernelWarmup();
-    _warmAttach = future;
-    return future.whenComplete(() {
-      if (identical(_warmAttach, future)) _warmAttach = null;
-    });
-  }
-
-  Future<void> _runKernelWarmup() async {
-    try {
-      if (kernel.attached != null || _disposed) return;
-      await Future<void>.delayed(kernelAttachRetryDelay);
-      if (kernel.attached != null || _disposed) return;
-      await attachKernel(timeout: kernelAttachTimeout);
-    } catch (_) {
-      // Still no engine (or the launch is going away): a route call attaches on
-      // demand later, so there is nothing to report at launch.
-    }
-  }
-
-  /// The dashboard says the tunnel is up but the proxy is not delivering yet:
-  /// not connected, or connected by a path that never installed the listener.
-  /// Cheap to retry and idempotent: a failed lookup means the engine is still
-  /// booting, and the next dashboard change tries again.
-  Future<void> _reconnectKernel() async {
-    if (_kernelEvents != null && kernel.ffiMode) return;
-    try {
-      await attachKernel();
-    } catch (_) {
-      // The next dashboard event retries.
-    }
-  }
+  static Duration get kernelAttachRetryDelay =>
+      // The forwarding getter is itself the test seam; the unit's field is
+      // annotated for direct tests of the extracted unit.
+      // ignore: invalid_use_of_visible_for_testing_member
+      BoxLifecycle.attachRetryDelay;
+  @visibleForTesting
+  static set kernelAttachRetryDelay(Duration value) =>
+      // ignore: invalid_use_of_visible_for_testing_member
+      BoxLifecycle.attachRetryDelay = value;
 
   /// Every method-channel reply is normalized here. Without this, callers that
   /// cast a reply to `Json` fail with
@@ -1715,7 +1658,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // The tunnel is up but this UI engine has not attached to the service
         // engine yet (cold UI start, or a UI engine recreated while the core kept
         // running). Attaching is idempotent.
-        if (running && !remote) unawaited(_reconnectKernel());
+        if (running && !remote) unawaited(lifecycle.reconnect());
         // A service-engine restart re-created the Go feed; re-arm the demand on
         // the transition into a running core, not only on the next page open.
         if (!wasRunning && running) unawaited(connectionsFeed.send());
@@ -1906,8 +1849,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     _disposed = true;
     autoApply.cancel();
     logBuffer.dispose();
-    _subscription?.cancel();
-    _kernelEvents?.cancel();
+    lifecycle.dispose();
     configurationStore.dispose();
     kernel.dispose();
     catalog.clearCaches();
