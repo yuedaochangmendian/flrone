@@ -36,7 +36,9 @@
 * **出口卡片对齐 Bettbox。** 首页 IP 卡片优先使用 ip-api（按语言返回国家/地区/
   城市名），freeipapi 作为位置备用源；更宽的多源竞速与按路由缓存的机制保留。
   ipwho/geojs/ip.sb 对非原生/anycast 地址常返回组织注册地，因此只保留为手动
-  选择的查询源，不再自动兜底。CN 码或“中国 + 台湾/香港/澳门”地区文本会归一化
+  选择的查询源，不再自动兜底；即使手动选中，其国家/地区/城市也会被
+  ip-api 的边缘位置结果覆盖（ISP/ASN 仍来自所选源），国旗不会跟随 ASN 公司的
+  注册国家。CN 码或“中国 + 台湾/香港/澳门”地区文本会归一化
   为 TW/HK/MO，位置行改为 `国家 · 城市`。同一 IP 的重复探测会沿用已有质量，
   自动事件不再重新评分；只有手动刷新才强制重新检测 IP 与质量。国旗使用内置
   Twemoji 字体，系统字体没有旗帜字形时不再显示成两个方框字母（字体
@@ -83,7 +85,7 @@
   切换，与 Bettbox v1.20.2 一致。
 
 **验证**：`flutter analyze --fatal-infos` 干净，1509 个 Flutter 测试通过，
-559 个 JVM 测试通过且 JaCoCo 行覆盖 22.64%（地板 18%），19 个目录工具测试
+566 个 JVM 测试通过且 JaCoCo 行覆盖 22.68%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
 套件、action/channel/platform/symbol 审计全绿。未做设备矩阵验证。

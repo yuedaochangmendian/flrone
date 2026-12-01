@@ -51,7 +51,10 @@ diagnostics that used to need adb into a one-tap export.
   language-aware country/region/city names and keeps freeipapi as the location
   fallback (the wider race and route-keyed cache stay). ipwho/geojs/ip.sb are
   organization-heavy for non-native or anycast addresses, so they are selectable
-  through the lookup-provider setting instead of automatic fallbacks. TW/HK/MO
+  through the lookup-provider setting instead of automatic fallbacks; even then
+  their country/region/city are overlaid with ip-api's edge location (the
+  provider keeps supplying ISP/ASN), so the flag follows the exit rather
+  than the ASN holder's registered country. TW/HK/MO
   are derived from a CN code or region text, and the card shows one
   `country · city` line. A repeated probe that returns the same address keeps
   its quality; automatic events no longer regrade it — only a manual refresh
@@ -120,7 +123,7 @@ diagnostics that used to need adb into a one-tap export.
   matching Bettbox v1.20.2.
 
 **Verification**: `flutter analyze --fatal-infos` clean, 1509 Flutter tests,
-559 JVM tests with JaCoCo line coverage 22.64% (floor 18%), 19 catalog-tool
+566 JVM tests with JaCoCo line coverage 22.68% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
 and config golden suites, and the action/channel/platform/symbol audits are

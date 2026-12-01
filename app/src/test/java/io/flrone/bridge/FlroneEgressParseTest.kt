@@ -192,4 +192,143 @@ class FlroneEgressParseTest {
             FlroneEgress.normalizeCountry("中国", "CN", "广东"),
         )
     }
+
+    @Test
+    fun `location overrides the ASN holder country and keeps identity fields`() {
+        val identity = FlroneEgress.Info(
+            ip = "104.28.0.1",
+            country = "US",
+            countryName = "United States",
+            region = "California",
+            city = "San Francisco",
+            isp = "Cloudflare, Inc.",
+            organization = "Cloudflare, Inc.",
+            asn = "AS13335",
+            source = "https://ipwho.is/",
+        )
+        val location = FlroneEgress.Info(
+            ip = "104.28.0.1",
+            country = "CA",
+            countryName = "Canada",
+            region = "Ontario",
+            city = "Toronto",
+            source = "https://freeipapi.com/api/json",
+        )
+
+        val merged = identity.withLocationFrom(location)
+
+        assertEquals("CA", merged.country)
+        assertEquals("Canada", merged.countryName)
+        assertEquals("Ontario", merged.region)
+        assertEquals("Toronto", merged.city)
+        // The identity source still names the operator; only the location moved.
+        assertEquals("Cloudflare, Inc.", merged.isp)
+        assertEquals("Cloudflare, Inc.", merged.organization)
+        assertEquals("AS13335", merged.asn)
+        assertEquals("https://ipwho.is/", merged.source)
+    }
+
+    @Test
+    fun `a country move drops the old city instead of pairing it with the new flag`() {
+        val identity = FlroneEgress.Info(
+            ip = "203.0.113.9",
+            country = "US",
+            countryName = "United States",
+            region = "California",
+            city = "San Francisco",
+        )
+        val location = FlroneEgress.Info(ip = "203.0.113.9", country = "JP")
+
+        val merged = identity.withLocationFrom(location)
+
+        assertEquals("JP", merged.country)
+        assertNull(merged.countryName)
+        assertNull(merged.region)
+        assertNull(merged.city)
+    }
+
+    @Test
+    fun `a same-country location keeps identity fields the location source omitted`() {
+        val identity = FlroneEgress.Info(
+            ip = "198.51.100.7",
+            country = "US",
+            countryName = "United States",
+            region = "Colorado",
+            city = "Denver",
+            type = "IPv4",
+        )
+        val location = FlroneEgress.Info(country = "us")
+
+        val merged = identity.withLocationFrom(location)
+
+        assertEquals("United States", merged.countryName)
+        assertEquals("Colorado", merged.region)
+        assertEquals("Denver", merged.city)
+        assertEquals("IPv4", merged.type)
+    }
+
+    @Test
+    fun `a same-country location only fills location fields the identity omitted`() {
+        val identity = FlroneEgress.Info(
+            ip = "198.51.100.8",
+            country = "US",
+            countryName = "United States",
+        )
+        val location = FlroneEgress.Info(
+            country = "US",
+            countryName = "United States",
+            region = "New York",
+            city = "New York",
+        )
+
+        val merged = identity.withLocationFrom(location)
+
+        assertEquals("New York", merged.region)
+        assertEquals("New York", merged.city)
+    }
+
+    @Test
+    fun `a missing location leaves the identity answer untouched`() {
+        val identity = FlroneEgress.Info(
+            ip = "198.51.100.9",
+            country = "DE",
+            countryName = "Germany",
+            city = "Berlin",
+        )
+
+        assertEquals(identity, identity.withLocationFrom(null))
+        assertEquals(identity, identity.withLocationFrom(FlroneEgress.Info()))
+    }
+
+    @Test
+    fun `a same-country edge location replaces the identity city`() {
+        val identity = FlroneEgress.Info(
+            ip = "198.51.100.10",
+            country = "US",
+            region = "California",
+            city = "San Francisco",
+        )
+        val location = FlroneEgress.Info(
+            country = "US",
+            region = "New York",
+            city = "New York",
+        )
+
+        val merged = identity.withLocationFrom(location)
+
+        assertEquals("New York", merged.region)
+        assertEquals("New York", merged.city)
+    }
+
+    @Test
+    fun `a location-only answer fills the address type`() {
+        val identity = FlroneEgress.Info(ip = "2001:db8::1", country = "DE")
+        val location = FlroneEgress.Info(
+            ip = "2001:db8::1",
+            country = "DE",
+            type = "IPv6",
+        )
+
+        assertEquals("IPv6", identity.withLocationFrom(location).type)
+    }
 }

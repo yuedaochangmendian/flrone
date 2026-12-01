@@ -2,6 +2,7 @@ package io.flrone.bridge
 
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -64,6 +65,29 @@ object FlroneEgress {
         val source: String? = null,
     ) {
         val isEmpty: Boolean get() = ip.isNullOrBlank()
+
+        /**
+         * Replaces the location fields with the edge-location answer, keeping this answer's identity
+         * (ISP/organization/ASN). The location source wins whenever it has a value; when the two countries
+         * disagree the identity city/region are dropped instead of being paired with the new flag, because
+         * they came from the ASN holder's registration and would name a place in the old country. When the
+         * countries agree, identity still fills whatever the location answer omitted.
+         */
+        internal fun withLocationFrom(location: Info?): Info {
+            if (location == null) return this
+            val locationCountry = location.country?.trim()?.takeIf { it.isNotEmpty() } ?: return this
+            val countryMoved = country != null && !locationCountry.equals(country, ignoreCase = true)
+            fun keepOrDrop(identity: String?): String? =
+                identity?.trim()?.takeIf { it.isNotEmpty() && !countryMoved }
+            return copy(
+                country = locationCountry,
+                countryName = location.countryName?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: keepOrDrop(countryName),
+                region = location.region?.trim()?.takeIf { it.isNotEmpty() } ?: keepOrDrop(region),
+                city = location.city?.trim()?.takeIf { it.isNotEmpty() } ?: keepOrDrop(city),
+                type = type ?: location.type,
+            )
+        }
     }
 
     private fun ipApiEndpoint(): Pair<String, (JSONObject) -> Info> {
@@ -76,11 +100,13 @@ object FlroneEgress {
     // ipinfo and ipapi.co answer the organization's registered country for non-native
     // (anycast / leased) blocks — Cloudflare 104.28.0.1 is CA/Toronto on ip-api and
     // freeipapi but US/San Francisco on ipwho. Those organization-heavy providers stay
-    // selectable through the Lookup provider setting, never as automatic fallbacks.
+    // selectable through the Lookup provider setting, never as automatic fallbacks, and
+    // `race` overlays ip-api's edge location on their answer so the flag cannot follow the
+    // ASN holder's country.
     private val defaultEndpoints: List<Pair<String, (JSONObject) -> Info>>
         get() = listOf(
             ipApiEndpoint(),
-            "https://freeipapi.com/api/json" to ::parseFreeIpApi,
+            FREEIPAPI_URL to ::parseFreeIpApi,
         )
 
     /**
@@ -99,7 +125,7 @@ object FlroneEgress {
             "ipwho" -> "https://ipwho.is/" to ::parseIpWhoIs
             "ipinfo" -> "https://ipinfo.io/json" to ::parseIpInfo
             "ipapi-co" -> "https://ipapi.co/json/" to ::parseIpApiCo
-            "freeipapi" -> "https://freeipapi.com/api/json" to ::parseFreeIpApi
+            "freeipapi" -> FREEIPAPI_URL to ::parseFreeIpApi
             else -> return endpoints
         }
         return listOf(chosen) + endpoints.filter { it.first != chosen.first }
@@ -117,6 +143,22 @@ object FlroneEgress {
      * "the IP takes a while to show up" meant on a network where ipwho.is does not answer.
      */
     private const val PRIMARY_BUDGET_MS = 1_200L
+
+    /**
+     * How long the location overlay may hold the answer after the identity source has replied. It runs in
+     * parallel from the start, so in the common case it is already done; a miss falls back to the provider's
+     * own location fields.
+     */
+    private const val LOCATION_BUDGET_MS = 1_200L
+
+    private const val FREEIPAPI_URL = "https://freeipapi.com/api/json"
+
+    /**
+     * Providers that answer the ASN holder's registered country for non-native or anycast blocks. Selecting
+     * one for its ISP/ASN detail must not move the flag, so their answer is overlaid with ip-api's edge
+     * location (the same source `auto` already prefers).
+     */
+    private val organizationHeavyProviders = setOf("ipwho", "ipinfo", "ipapi-co")
 
     /**
      * Why a connected session could not be probed through the tunnel. The card shows it instead of an address, because
@@ -254,11 +296,35 @@ object FlroneEgress {
     /**
      * Asks every source at once. The preferred source gets [PRIMARY_BUDGET_MS] on its own; if it has not answered by
      * then, the first fallback that did wins. Nothing may outlive [PROBE_BUDGET_MS].
+     *
+     * Some providers (ipwho, ipinfo, ipapi.co) answer the ASN holder's registered country for non-native or
+     * anycast blocks — the flag would then show the carrier's headquarters instead of the exit. When one of
+     * them is selected, ip-api runs in parallel as a location overlay: the chosen provider still supplies
+     * ISP/ASN, but country/region/city come from the edge-location answer once it lands;
+     * [Info.withLocationFrom] drops the identity city when the two countries disagree, so the card never
+     * pairs a city with the wrong flag. `auto` and `ip-api` need no overlay — ip-api is already their source.
      */
     private suspend fun race(http: OkHttpClient, failure: AtomicReference<String?>): Info? = coroutineScope {
         val calls = CopyOnWriteArrayList<Call>()
+        val locationCalls = CopyOnWriteArrayList<Call>()
+        val startedAt = System.currentTimeMillis()
+        var locationJob: Deferred<Info?>? = null
         try {
-            val sources = endpointsFor(DataStore.exitLookupProvider)
+            val provider = DataStore.exitLookupProvider
+            val allSources = endpointsFor(provider)
+            val locationEndpoint = ipApiEndpoint()
+            val locationEnabled = provider in organizationHeavyProviders &&
+                allSources.first().first != locationEndpoint.first
+            val sources = if (locationEnabled) {
+                allSources.filter { it.first != locationEndpoint.first }
+            } else {
+                allSources
+            }
+            if (locationEnabled) {
+                locationJob = async {
+                    fetch(http, locationEndpoint.first, locationEndpoint.second, locationCalls, failure)
+                }
+            }
             val (primaryUrl, primaryParse) = sources.first()
             val primary = async { fetch(http, primaryUrl, primaryParse, calls, failure) }
             val fallbacks = Channel<Info>(Channel.UNLIMITED)
@@ -266,15 +332,28 @@ object FlroneEgress {
                 launch { fetch(http, url, parse, calls, failure)?.let { fallbacks.send(it) } }
             }
             val preferred = withTimeoutOrNull(PRIMARY_BUDGET_MS) { primary.await() }
-            if (preferred != null) return@coroutineScope preferred
-            val remaining = PROBE_BUDGET_MS - PRIMARY_BUDGET_MS
-            val fallback = withTimeoutOrNull(remaining) { fallbacks.receive() }
+            val identity = if (preferred != null) {
+                preferred
+            } else {
+                val remaining = PROBE_BUDGET_MS - (System.currentTimeMillis() - startedAt)
+                withTimeoutOrNull(remaining.coerceAtLeast(0)) { fallbacks.receive() }
+            }
             rest.forEach { it.cancel() }
-            fallback
+            val remaining = PROBE_BUDGET_MS - (System.currentTimeMillis() - startedAt)
+            val location = locationJob?.let { job ->
+                if (remaining <= 0) {
+                    null
+                } else {
+                    withTimeoutOrNull(minOf(LOCATION_BUDGET_MS, remaining)) { job.await() }
+                        .also { if (it == null) job.cancel() }
+                }
+            }
+            identity?.withLocationFrom(location) ?: location
         } finally {
             // Whatever is still in flight is no longer wanted: cancelling the calls unblocks the
             // threads that a cancelled coroutine cannot interrupt on its own.
             calls.forEach { runCatching { it.cancel() } }
+            locationCalls.forEach { runCatching { it.cancel() } }
         }
     }
 
