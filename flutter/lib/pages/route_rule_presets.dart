@@ -4,41 +4,31 @@ import 'route_texts.dart';
 /// The preset rules the routing page's quick actions offer.
 ///
 /// `yixuanSplit` mirrors `buildScript/routeprofiles/templates/Split_CN_Direct.json`
-/// in Flrone's rule shape: private/CN traffic goes direct, AI/Telegram/foreign
-/// sets go through the proxy selector, and ads and YouTube QUIC are rejected.
-/// The template's two `clash_mode` rules are not carried over: the route store
-/// has no clash-mode field and the app's outbound-mode switch owns that
-/// decision. Keep the two files in sync when the routing policy moves.
+/// in Flrone's rule shape: private/CN traffic goes direct, AI goes through the
+/// proxy selector, and the rest falls to the route final. The template's
+/// `clash_mode` rules are not carried over: the route store has no clash-mode
+/// field and the app's outbound-mode switch owns that decision. Keep the two
+/// files in sync when the routing policy moves.
 ///
-/// The other seven mirror FlClash's `RulePreset` quick actions (v0.9.5,
-/// `lib/features/form/rule_preset.dart`) as sing-box route rules. FlClash's
-/// raw Clash clauses that sing-box has no field for are noted on the preset:
-/// no `no-resolve` (sing-box route matching has no such flag) and no
-/// `process-name-regex` (Flrone is Android-only; the tracker rule sets carry
-/// the BitTorrent policy).
+/// The other three mirror the FlClash `RulePreset` quick actions that need no
+/// field sing-box lacks: FlClash's STUN/DoT/Apple/Microsoft/BitTorrent entries
+/// were removed. FlClash's `no-resolve` and `process-name-regex` clauses also
+/// have no sing-box equivalent here.
 enum RouteRulePreset {
   yixuanSplit(AppGlyphs.rules),
   blockQuic(AppGlyphs.block),
-  blockStun(AppGlyphs.eyeOff),
-  blockDot(AppGlyphs.dns),
   blockLoopback(AppGlyphs.sync),
-  lanDirect(AppGlyphs.wifi),
-  systemServicesDirect(AppGlyphs.devices),
-  bittorrentDirect(AppGlyphs.cloudDownload);
+  lanDirect(AppGlyphs.wifi);
 
   const RouteRulePreset(this.glyph);
 
   final Glyph glyph;
 
   String get label => switch (this) {
-    RouteRulePreset.yixuanSplit => 'Yixuan split',
+    RouteRulePreset.yixuanSplit => 'Private/CN split',
     RouteRulePreset.blockQuic => 'Block QUIC',
-    RouteRulePreset.blockStun => 'Block STUN',
-    RouteRulePreset.blockDot => 'Block DNS over TLS',
     RouteRulePreset.blockLoopback => 'Prevent proxy loopback',
     RouteRulePreset.lanDirect => 'LAN direct',
-    RouteRulePreset.systemServicesDirect => 'Apple and Microsoft direct',
-    RouteRulePreset.bittorrentDirect => 'BitTorrent direct',
   };
 
   List<Json> rules() => switch (this) {
@@ -46,36 +36,8 @@ enum RouteRulePreset {
       _rule(name: 'DNS', action: 'hijack-dns', protocol: 'dns'),
       _rule(name: 'Private IPs', ipIsPrivate: true),
       _rule(name: 'Private domains', ruleSet: ['geosite-private']),
-      _rule(
-        name: 'Ads',
-        action: 'reject',
-        ruleSet: ['geosite-category-ads-all'],
-      ),
-      _rule(
-        name: 'YouTube QUIC',
-        action: 'reject',
-        network: 'udp',
-        port: ['443'],
-        ruleSet: ['geosite-youtube'],
-      ),
       _rule(name: 'Resolve', action: 'resolve'),
       _rule(name: 'AI', outboundId: -1, ruleSet: ['geosite-category-ai-!cn']),
-      _rule(
-        name: 'Telegram',
-        outboundId: -1,
-        ruleSet: ['geosite-telegram', 'geoip-telegram'],
-      ),
-      _rule(
-        name: 'Foreign',
-        outboundId: -1,
-        ruleSet: [
-          'geosite-github',
-          'geosite-twitter',
-          'geosite-youtube',
-          'geosite-google',
-          'geosite-gfw',
-        ],
-      ),
       _rule(
         name: 'China',
         ruleSet: ['geosite-cn', 'geosite-geolocation-cn', 'geoip-cn'],
@@ -90,21 +52,7 @@ enum RouteRulePreset {
         drop: true,
       ),
     ],
-    RouteRulePreset.blockStun => [
-      _rule(
-        name: 'Block STUN',
-        action: 'reject',
-        network: 'udp',
-        port: ['3478', '19302'],
-        drop: true,
-      ),
-    ],
-    RouteRulePreset.blockDot => [
-      _rule(name: 'Block DoT', action: 'reject', port: ['853']),
-    ],
     RouteRulePreset.blockLoopback => [
-      // FlClash also adds a TUN-only DoT clause; blockDot is the global
-      // version of that rule, so it is not duplicated here.
       _rule(
         name: 'Block loopback',
         action: 'reject',
@@ -114,17 +62,6 @@ enum RouteRulePreset {
     RouteRulePreset.lanDirect => [
       _rule(name: 'Private domains', ruleSet: ['geosite-private']),
       _rule(name: 'Private IPs', ipIsPrivate: true),
-    ],
-    RouteRulePreset.systemServicesDirect => [
-      _rule(name: 'Apple direct', ruleSet: ['geosite-apple']),
-      _rule(name: 'Microsoft direct', ruleSet: ['geosite-microsoft']),
-    ],
-    RouteRulePreset.bittorrentDirect => [
-      _rule(
-        name: 'Public trackers',
-        ruleSet: ['geosite-category-public-tracker'],
-      ),
-      _rule(name: 'Private trackers', ruleSet: ['geosite-category-pt']),
     ],
   };
 }

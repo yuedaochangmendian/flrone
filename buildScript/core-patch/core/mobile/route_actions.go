@@ -16,7 +16,7 @@
 // `getGlobalRules` still answers the whole table (with a revision + etag
 // envelope) for compatibility; the editor commits through the patch path so one
 // edit no longer ships and receives all ~200 KB of rules. There is no legacy
-// route format: a missing `global_route_rules.json` reads as the bundled Yixuan
+// route format: a missing `global_route_rules.json` reads as the bundled
 // default table (route_defaults.go); an existing empty document stays empty.
 
 package mobile
@@ -82,8 +82,8 @@ func readGlobalRulesLocked() ([]row, uint64, error) {
 }
 
 // readGlobalRulesIn loads the one rule table from an explicit directory in
-// display order plus its revision. A missing document is the bundled Yixuan
-// default table at revision 0; an existing document with empty rows stays empty,
+// display order plus its revision. A missing document is the bundled default
+// table at revision 0; an existing document with empty rows stays empty,
 // so a user who deleted every rule does not get them back.
 func readGlobalRulesIn(dir string) ([]row, uint64, error) {
 	rows, revision, err := readDocumentAt(dir, globalRulesDoc)

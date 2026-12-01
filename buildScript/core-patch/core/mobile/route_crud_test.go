@@ -61,7 +61,7 @@ func storedRevision(t *testing.T) uint64 {
 	return revision
 }
 
-func TestMissingGlobalRulesReturnsYixuanDefaults(t *testing.T) {
+func TestMissingGlobalRulesReturnsBundledDefaults(t *testing.T) {
 	withRouteStore(t)
 
 	got, err := callJSON(t, handleGetGlobalRules, "")
@@ -69,19 +69,19 @@ func TestMissingGlobalRulesReturnsYixuanDefaults(t *testing.T) {
 		t.Fatalf("get: %v", err)
 	}
 	rules := got.(map[string]any)["rules"].([]any)
-	if len(rules) != 10 {
-		t.Fatalf("missing document must yield 10 defaults, got %d", len(rules))
+	if len(rules) != 6 {
+		t.Fatalf("missing document must yield 6 defaults, got %d", len(rules))
 	}
 	first := rules[0].(map[string]any)
 	if first["action"] != "hijack-dns" || first["protocol"] != "dns" {
 		t.Fatalf("default DNS rule = %#v", first)
 	}
-	resolve := rules[5].(map[string]any)
+	resolve := rules[3].(map[string]any)
 	if resolve["action"] != "resolve" {
-		t.Fatalf("the FakeDNS resolve rule must follow the reject rules: %#v", resolve)
+		t.Fatalf("the FakeDNS resolve rule must follow the private rules: %#v", resolve)
 	}
-	last := rules[9].(map[string]any)
-	if last["name"] != "Yixuan: China" || last["outbound_id"] != OutboundDirect {
+	last := rules[5].(map[string]any)
+	if last["name"] != "China" || last["outbound_id"] != OutboundDirect {
 		t.Fatalf("default China rule = %#v", last)
 	}
 	tags := last["rule_set_json"].([]any)

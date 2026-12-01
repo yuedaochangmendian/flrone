@@ -890,14 +890,10 @@ const _zh = <String, String>{
   'Selected presets are applied ahead of the policy rules.':
       '选中的预置规则会插入到策略规则之前。',
   'Quick actions': '快捷操作',
-  'Yixuan split': 'Yixuan 分流',
+  'Private/CN split': '私有/国内分流',
   'Block QUIC': '屏蔽 QUIC',
-  'Block STUN': '屏蔽 STUN',
-  'Block DNS over TLS': '屏蔽 DNS over TLS',
   'Prevent proxy loopback': '防止代理回环',
   'LAN direct': '局域网直连',
-  'Apple and Microsoft direct': 'Apple 与 Microsoft 直连',
-  'BitTorrent direct': 'BT 下载直连',
 
   'Keep the connection open': '保持连接不断开',
   'Move': '移动',

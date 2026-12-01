@@ -243,7 +243,7 @@ type configMemberCheck func(id int64, outbound configOutbound, object map[string
 // The caller must have called Setup first; a missing profiles.json is an error
 // (Dart has not seeded it, and no other source exists), while a missing
 // settings.json means defaults, a missing global route table means the bundled
-// Yixuan default rules, and a missing srslist.h means an empty catalog — the
+// default rules, and a missing srslist.h means an empty catalog — the
 // same meanings the Kotlin readers assign. The selection comes from `profile_selection.json`: that
 // document is Dart's projection of the settled selection and the start build's
 // only selection source. A missing or invalid document is an error, never a

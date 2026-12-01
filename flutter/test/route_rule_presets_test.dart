@@ -7,12 +7,12 @@ import 'support/test_app.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('the Yixuan preset expands to the converted route rules', () {
+  test('the default split expands to the converted route rules', () {
     final rules = RouteRulePreset.yixuanSplit.rules();
-    expect(rules, hasLength(10));
+    expect(rules, hasLength(6));
     expect(rules.first['action'], 'hijack-dns');
     expect(rules.first['protocol'], 'dns');
-    expect(rules[5]['action'], 'resolve');
+    expect(rules[3]['action'], 'resolve');
     expect(rules.any((rule) => rule.containsKey('clash_mode')), isFalse);
 
     final privateIp = rules.firstWhere((rule) => rule['ip_is_private'] == true);
@@ -24,27 +24,13 @@ void main() {
     });
     expect(lan['outbound_id'], -2);
 
-    final quic = rules.firstWhere(
-      (rule) => rule['network'] == 'udp' && rule['action'] == 'reject',
-    );
-    expect(quic['port'], ['443']);
-    expect(quic['rule_set'], ['geosite-youtube']);
-
     final tags = <String>{
       for (final rule in rules)
         ...((rule['rule_set'] as List?)?.cast<String>() ?? const <String>[]),
     };
     expect(
       tags,
-      containsAll([
-        'geosite-private',
-        'geosite-category-ai-!cn',
-        'geosite-telegram',
-        'geoip-telegram',
-        'geosite-category-ads-all',
-        'geosite-cn',
-        'geoip-cn',
-      ]),
+      containsAll(['geosite-private', 'geosite-category-ai-!cn', 'geosite-cn']),
     );
     expect(
       tags.every(
@@ -55,7 +41,7 @@ void main() {
   });
 
   test('the FlClash quick actions convert to route rules', () {
-    expect(RouteRulePreset.values, hasLength(8));
+    expect(RouteRulePreset.values, hasLength(4));
     final actions = RouteRulePreset.values.where(
       (preset) => preset != RouteRulePreset.yixuanSplit,
     );
@@ -75,12 +61,6 @@ void main() {
     expect(quic['port'], ['443']);
     expect(quic['reject_method'], 'drop');
 
-    final stun = RouteRulePreset.blockStun.rules().single;
-    expect(stun['port'], ['3478', '19302']);
-
-    final dot = RouteRulePreset.blockDot.rules().single;
-    expect(dot['port'], ['853']);
-
     final loopback = RouteRulePreset.blockLoopback.rules().single;
     expect(loopback['ip_cidr'], contains('127.0.0.0/8'));
     expect(loopback['ip_cidr'], contains('::1/128'));
@@ -94,18 +74,6 @@ void main() {
       isTrue,
     );
     expect(lan.any((rule) => rule['ip_is_private'] == true), isTrue);
-
-    final system = RouteRulePreset.systemServicesDirect.rules();
-    expect({
-      for (final rule in system)
-        ...((rule['rule_set'] as List?)?.cast<String>() ?? const []),
-    }, containsAll(['geosite-apple', 'geosite-microsoft']));
-
-    final torrent = RouteRulePreset.bittorrentDirect.rules();
-    expect({
-      for (final rule in torrent)
-        ...((rule['rule_set'] as List?)?.cast<String>() ?? const []),
-    }, containsAll(['geosite-category-public-tracker', 'geosite-category-pt']));
   });
 
   testWidgets('the quick-action sheet shows the rules and returns them', (
@@ -137,10 +105,10 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Quick actions'), findsOneWidget);
-    expect(find.text('Yixuan split'), findsOneWidget);
+    expect(find.text('Private/CN split'), findsOneWidget);
     expect(find.text('Block QUIC'), findsOneWidget);
 
-    await tester.tap(find.text('Yixuan split'));
+    await tester.tap(find.text('Private/CN split'));
     await tester.pumpAndSettle();
     // The full rule list is visible before the preset is added.
     expect(find.textContaining('rule_set=geosite-private'), findsWidgets);
@@ -155,7 +123,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
-    expect(result, hasLength(10));
+    expect(result, hasLength(6));
     expect(result!.first['action'], 'hijack-dns');
     expect(
       result!.any(

@@ -212,7 +212,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Preset rules'));
     await tester.pumpAndSettle();
-    expect(find.text('Yixuan split'), findsOneWidget);
+    expect(find.text('Private/CN split'), findsOneWidget);
     expect(find.textContaining('geosite-private'), findsWidgets);
     expect(find.byKey(const Key('route-batch-add-field')), findsNothing);
     expect(tester.takeException(), isNull);
@@ -227,7 +227,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Preset rules'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Yixuan split'));
+    await tester.tap(find.text('Private/CN split'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add'));
     await tester.pumpAndSettle();
@@ -246,7 +246,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Preset rules'));
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.text('Yixuan split'))).pop();
+    Navigator.of(tester.element(find.text('Private/CN split'))).pop();
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('Preset rules'), findsOneWidget);

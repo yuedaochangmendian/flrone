@@ -39,10 +39,11 @@ diagnostics that used to need adb into a one-tap export.
   drives IP test batches, not just the egress card.
 * **Signing.** Release builds are signed with APK Signature Scheme v3 in
   addition to v2, ready for a future signing-key rotation.
-* **Yixuan startup defaults.** A fresh install starts from the Yixuan split:
-  the ten converted rules (including the FakeDNS resolve action) are the default
-  global rule table (the editor shows them; deleting every rule leaves the table
-  empty instead of re-seeding), and FakeDNS, the DNS/TUN/port defaults follow the template — the DNS object is on
+* **Bundled startup defaults.** A fresh install starts from the bundled split:
+  the six converted rules (DNS, private IPs, private domains, the FakeDNS
+  resolve action, AI, China) are the default global rule table (the editor
+  shows them; deleting every rule leaves the table empty instead of re-seeding),
+  and FakeDNS, the DNS/TUN/port defaults follow the template — the DNS object is on
   by default with separate `dns-direct`/`dns-remote`/`udp-dns`/`fakeip` servers,
   CN queries go to the UDP AliDNS server, Google DoH is the remote server,
   final is direct, the cache is 4096 entries with a 2s timeout and persistence,
@@ -88,13 +89,13 @@ diagnostics that used to need adb into a one-tap export.
   narrowed page rebuilds to the fields they draw (Proxies, proxy cards,
   settings, backup, appearance).
 * **Preset rules.** The routing page's rule action is now FlClash's
-  quick-action sheet. It offers the bundled Yixuan split plus the seven FlClash
-  presets (block QUIC/STUN/DoT, proxy-loopback guard, LAN direct,
-  Apple/Microsoft direct, BitTorrent direct) and shows every rule a preset
-  expands to before it is added. Selected sets are inserted ahead of the policy
-  rules but keep leading `hijack-dns` rules first: a block appended after the
-  China/foreign routes would never match. Closing the sheet leaves the routing
-  page's action buttons intact, and the old free-text bulk-add dialog is gone.
+  quick-action sheet. It offers the bundled "Private/CN split" plus the three
+  FlClash presets kept for this build (block QUIC, proxy-loopback guard, LAN
+  direct) and shows every rule a preset expands to before it is added. Selected
+  sets are inserted ahead of the policy rules but keep leading `hijack-dns`
+  rules first: a block appended after the China/foreign routes would never
+  match. Closing the sheet leaves the routing page's action buttons intact, and
+  the old free-text bulk-add dialog is gone.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
