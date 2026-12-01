@@ -6,7 +6,6 @@ import 'package:flrone/pages/speed_test.dart';
 import 'package:flrone/pages/test_panel_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/proxy_card.dart';
-import 'package:flrone/components/proxy_list.dart';
 import 'package:flrone/components/speed_gauge.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,109 +16,111 @@ import 'support/profile_duty.dart';
 import 'support/selection.dart';
 
 void main() {
-  testWidgets(
-    'the list style draws the selected configuration without its group header',
-    (tester) async {
-      reportFlutterErrors();
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final events = StreamController<dynamic>.broadcast();
-      const channel = MethodChannel('test.proxy-list');
-      final preferences = <String, dynamic>{
-        'locale': 'en',
-        'proxyLayout': 'List',
-      };
-      final calls = <MethodCall>[];
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        if (call.method == 'ready') {
-          return {
-            'version': 'test',
-            'coreVersion': 'test',
-            'preferences': preferences,
-            'dashboard': {'status': 'Started', 'selectedProfileId': 1},
-          };
-        }
-        if (call.method == 'preferences.set') {
-          preferences.addAll(json((call.arguments as Map)['value']));
-          return preferences;
-        }
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      await tester.pumpWidget(
-        BoxApp(
-          controller: BoxController(channel: channel, events: events.stream),
-        ),
-      );
-      await tester.pumpAndSettle();
-      events.add({
-        'type': 'groups',
-        'value': [
-          {
-            'id': 1,
-            'tag': 'Large group',
-            'type': 'Selector',
-            'selectable': true,
-            'selected': 'Node 150',
-            'selectedId': 151,
-            'items': [
-              for (var index = 0; index < 200; index++)
-                {'id': index + 1, 'tag': 'Node $index', 'type': 'Direct'},
-            ],
-          },
-        ],
-      });
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Proxies').last);
-      await tester.pumpAndSettle();
-      // The list style, and no group header: the group IS the configuration
-      // the Profiles screen selected, so its name is not repeated on screen.
-      expect(find.byType(ProxyListView), findsOneWidget);
-      expect(find.text('Large group'), findsNothing);
-      // Rows are built lazily: only what fits the viewport exists.
-      expect(
-        find.byType(ProxyNodeCard).evaluate().length,
-        inInclusiveRange(1, 40),
-      );
-      expect(
-        find.descendant(
-          of: find.byType(ProxyNodeCard),
-          matching: find.text('Node 150'),
-        ),
-        findsNothing,
-      );
-      // The group's test action floats over the page now that the header that
-      // used to carry it is gone.
-      await tester.tap(find.byTooltip('Test latency'));
-      await tester.pumpAndSettle();
-      expect(
-        (calls.lastWhere((call) => call.method == 'groups.test').arguments
-            as Map)['tag'],
-        'Large group',
-      );
-      // Moving the configuration moves the page.
-      events.add({
-        'type': 'dashboard',
-        'value': {'status': 'Started', 'selectedProfileId': 2},
-      });
-      await tester.pumpAndSettle();
-      expect(find.byType(ProxyNodeCard), findsNothing);
-      events.add({
-        'type': 'dashboard',
-        'value': {'status': 'Started', 'selectedProfileId': 1},
-      });
-      await tester.pumpAndSettle();
-      expect(find.byType(ProxyNodeCard), findsWidgets);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await events.close();
-    },
-  );
+  testWidgets('the proxies page draws the selected configuration as tabs', (
+    tester,
+  ) async {
+    reportFlutterErrors();
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final events = StreamController<dynamic>.broadcast();
+    const channel = MethodChannel('test.proxy-list');
+    final preferences = <String, dynamic>{
+      'locale': 'en',
+      // A pre-removal preference: the style switch is gone, so even a stored
+      // List value must render the tabs page.
+      'proxyLayout': 'List',
+    };
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'ready') {
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          'preferences': preferences,
+          'dashboard': {'status': 'Started', 'selectedProfileId': 1},
+        };
+      }
+      if (call.method == 'preferences.set') {
+        preferences.addAll(json((call.arguments as Map)['value']));
+        return preferences;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      BoxApp(
+        controller: BoxController(channel: channel, events: events.stream),
+      ),
+    );
+    await tester.pumpAndSettle();
+    events.add({
+      'type': 'groups',
+      'value': [
+        {
+          'id': 1,
+          'tag': 'Large group',
+          'type': 'Selector',
+          'selectable': true,
+          'selected': 'Node 150',
+          'selectedId': 151,
+          'items': [
+            for (var index = 0; index < 200; index++)
+              {'id': index + 1, 'tag': 'Node $index', 'type': 'Direct'},
+          ],
+        },
+      ],
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Proxies').last);
+    await tester.pumpAndSettle();
+    // Tabs are the only style now; the group IS the configuration the
+    // Profiles screen selected, so its name is not repeated on screen and a
+    // stale List preference changes nothing.
+    expect(find.text('Large group'), findsNothing);
+    expect(find.byType(ProxyNodeCard), findsWidgets);
+    // Rows are built lazily: only what fits the viewport exists.
+    expect(
+      find.byType(ProxyNodeCard).evaluate().length,
+      inInclusiveRange(1, 40),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(ProxyNodeCard),
+        matching: find.text('Node 150'),
+      ),
+      findsNothing,
+    );
+    // The group's test action floats over the page now that the header that
+    // used to carry it is gone.
+    await tester.tap(find.byTooltip('Test latency'));
+    await tester.pumpAndSettle();
+    expect(
+      (calls.lastWhere((call) => call.method == 'groups.test').arguments
+          as Map)['tag'],
+      'Large group',
+    );
+    // Moving the configuration moves the page.
+    events.add({
+      'type': 'dashboard',
+      'value': {'status': 'Started', 'selectedProfileId': 2},
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(ProxyNodeCard), findsNothing);
+    events.add({
+      'type': 'dashboard',
+      'value': {'status': 'Started', 'selectedProfileId': 1},
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(ProxyNodeCard), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await events.close();
+  });
 
   testWidgets('automatic groups cannot send manual selection commands', (
     tester,

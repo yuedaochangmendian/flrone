@@ -68,20 +68,12 @@ class ProxiesSettingSheet extends ConsumerWidget {
         (prefs[key] ?? fallback).toString();
     void write(String key, String value) => box.setPreference(key, value);
 
-    final list = read('proxyLayout', 'Tabs') == 'List';
-
     return BoxPage(
       title: 'Proxies settings',
       children: [
         generateSection(
           title: context.tr('Appearance'),
           items: [
-            _DockSliderRow(
-              title: context.tr('Style'),
-              value: read('proxyLayout', 'Tabs'),
-              options: const ['Tabs', 'List'],
-              onChanged: (value) => write('proxyLayout', value),
-            ),
             _DockSliderRow(
               title: context.tr('Sort'),
               value: read('proxySort', 'Default'),
@@ -100,13 +92,6 @@ class ProxiesSettingSheet extends ConsumerWidget {
               options: const ['Compact', 'Standard', 'Loose'],
               onChanged: (value) => write('proxyCardSize', value),
             ),
-            if (list)
-              _DockSliderRow(
-                title: context.tr('Icon style'),
-                value: read('proxyIconStyle', 'Filled'),
-                options: const ['Filled', 'Plain', 'Hidden'],
-                onChanged: (value) => write('proxyIconStyle', value),
-              ),
           ],
         ),
         generateSection(
