@@ -221,8 +221,8 @@ object SettingsRegistry {
     @JvmField val DNS_DISABLE_EXPIRE = bool("dns_disable_expire", false)
     @JvmField val DNS_PERSIST_CACHE = bool("dns_persist_cache", true)
     @JvmField val DNS_REVERSE_MAPPING = bool("dns_reverse_mapping", false)
-    @JvmField val USE_DNS_OBJECT = bool("use_dns_object", false)
-    @JvmField val DNS_OBJECT = string("dns_object", "")
+    @JvmField val USE_DNS_OBJECT = bool("use_dns_object", true)
+    @JvmField val DNS_OBJECT = string("dns_object", """{"servers":[{"tag":"dns-direct","type":"https","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"dns-remote","type":"https","server":"dns.google","domain_resolver":"hosts","detour":"proxy"},{"tag":"udp-dns","type":"udp","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"local","type":"local"},{"tag":"fakeip","type":"fakeip","inet4_range":"198.18.0.0/15"},{"tag":"hosts","type":"hosts","predefined":{"dns.alidns.com":["223.5.5.5","223.6.6.6"],"dns.google":["8.8.8.8","8.8.4.4"]}}],"rules":[{"clash_mode":"Global","query_type":"AAAA","action":"predefined"},{"clash_mode":"Global","action":"route","server":"dns-remote"},{"clash_mode":"Direct","action":"route","server":"dns-direct"},{"rule_set":["geosite-private"],"action":"route","server":"local"},{"query_type":["SVCB","HTTPS"],"action":"reject"},{"domain":"lancache.steamcontent.com","domain_suffix":"market.xiaomi.com","action":"route","server":"dns-direct"},{"rule_set":["geosite-gfw","geosite-category-ai-!cn","geosite-telegram","geosite-github","geosite-twitter","geosite-youtube","geosite-google"],"query_type":["A","AAAA"],"action":"route","server":"fakeip"},{"rule_set":["geosite-cn","geosite-geolocation-cn"],"action":"route","server":"udp-dns"}],"final":"dns-direct","timeout":"2s","cache_capacity":4096,"independent_cache":true}""")
 
     // ------------------------------------------------------------------------------------------------ presets
 

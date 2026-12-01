@@ -298,3 +298,29 @@ func TestBuildTestSkipsExtraCoreCandidates(t *testing.T) {
 		t.Fatalf("chain extra-core skip = %q", reasons[2])
 	}
 }
+
+func TestConfigJSONRuleSetTagsWalksNestedDNSRules(t *testing.T) {
+	document := `{
+		"servers": [{"tag": "dns-direct", "type": "udp", "server": "223.5.5.5"}],
+		"rules": [
+			{"rule_set": "geosite-a", "server": "dns-direct"},
+			{"type": "logical", "mode": "or", "rules": [
+				{"domain": ["example.com"]},
+				{"rule_set": ["geosite-b", "geosite-c"]}
+			]}
+		]
+	}`
+	got := configJSONRuleSetTags(document)
+	want := []string{"geosite-a", "geosite-b", "geosite-c"}
+	if len(got) != len(want) {
+		t.Fatalf("tags = %v, want %v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("tags = %v, want %v", got, want)
+		}
+	}
+	if tags := configJSONRuleSetTags("{"); tags != nil {
+		t.Fatalf("malformed JSON returned tags: %v", tags)
+	}
+}

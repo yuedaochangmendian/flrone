@@ -463,42 +463,100 @@ func configParseDomainSelectors(items []string, sink *configDomainSelectors) {
 // .srs URL downloads verbatim under its hashed tag, a srslist name through the
 // ruleset_mirror. Unknown names fail here instead of at core start.
 func (builder *configBuilder) collectRuleSets(route configRouteProfile) error {
-	pre := &builder.pre
 	for index, rule := range route.rules {
 		if configRuleType(rule.Type) == configRuleTypeEndpointPref {
 			continue
 		}
+		where := fmt.Sprintf("rule %q of routing profile %q", configRuleDisplayName(rule, index), route.name)
 		for _, raw := range rule.RuleSet {
-			entry := strings.TrimSpace(raw)
-			if entry == "" {
-				continue
+			if err := builder.addRuleSet(raw, where); err != nil {
+				return err
 			}
-			tag := configRuleSetTagFor(entry)
-			if pre.ruleSetTags[tag] {
-				continue
+		}
+	}
+	// A DNS object rule may reference a rule-set the route table does not, so
+	// its tags need definitions too; otherwise the core start fails on an
+	// undefined rule_set that only the DNS object names.
+	if builder.settings.UseDNSObject && !builder.deferRuleSets {
+		where := fmt.Sprintf("the DNS object of routing profile %q", route.name)
+		for _, raw := range configJSONRuleSetTags(builder.settings.DNSObject) {
+			if err := builder.addRuleSet(raw, where); err != nil {
+				return err
 			}
-			listed := ""
-			if configIsRuleSetURL(entry) {
-				listed = entry
-			} else if entry == configAdblockTag {
-				listed = configAdblockURL
-			} else if catalogURL, ok := builder.inputs.RuleSetCatalog.URLOf(entry); ok {
-				listed = catalogURL
-			}
-			if listed == "" {
-				return fmt.Errorf("Unknown rule-set %q in rule %q of routing profile %q",
-					entry, configRuleDisplayName(rule, index), route.name)
-			}
-			mirrored, err := configMirrorLink(listed, builder.settings.RuleSetMirror)
-			if err != nil {
-				return fmt.Errorf("Rule-set %q in rule %q of routing profile %q: %v",
-					entry, configRuleDisplayName(rule, index), route.name, err)
-			}
-			pre.ruleSetTags[tag] = true
-			pre.ruleSets = append(pre.ruleSets, configRuleSetDefinition{tag: tag, url: mirrored})
 		}
 	}
 	return nil
+}
+
+func (builder *configBuilder) addRuleSet(raw, where string) error {
+	pre := &builder.pre
+	entry := strings.TrimSpace(raw)
+	if entry == "" {
+		return nil
+	}
+	tag := configRuleSetTagFor(entry)
+	if pre.ruleSetTags[tag] {
+		return nil
+	}
+	listed := ""
+	if configIsRuleSetURL(entry) {
+		listed = entry
+	} else if entry == configAdblockTag {
+		listed = configAdblockURL
+	} else if catalogURL, ok := builder.inputs.RuleSetCatalog.URLOf(entry); ok {
+		listed = catalogURL
+	}
+	if listed == "" {
+		return fmt.Errorf("Unknown rule-set %q in %s", entry, where)
+	}
+	mirrored, err := configMirrorLink(listed, builder.settings.RuleSetMirror)
+	if err != nil {
+		return fmt.Errorf("Rule-set %q in %s: %v", entry, where, err)
+	}
+	pre.ruleSetTags[tag] = true
+	pre.ruleSets = append(pre.ruleSets, configRuleSetDefinition{tag: tag, url: mirrored})
+	return nil
+}
+
+// configJSONRuleSetTags walks a JSON document (a DNS object) and collects every
+// `rule_set` value, string or string array. Malformed JSON yields no tags; the
+// DNS section itself reports the parse error.
+func configJSONRuleSetTags(text string) []string {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	var document any
+	if json.Unmarshal([]byte(text), &document) != nil {
+		return nil
+	}
+	var out []string
+	var walk func(any)
+	walk = func(value any) {
+		switch typed := value.(type) {
+		case map[string]any:
+			if raw, ok := typed["rule_set"]; ok {
+				switch ruleSets := raw.(type) {
+				case string:
+					out = append(out, ruleSets)
+				case []any:
+					for _, item := range ruleSets {
+						if name, ok := item.(string); ok {
+							out = append(out, name)
+						}
+					}
+				}
+			}
+			for _, child := range typed {
+				walk(child)
+			}
+		case []any:
+			for _, child := range typed {
+				walk(child)
+			}
+		}
+	}
+	walk(document)
+	return out
 }
 
 func configRuleDisplayName(rule simpleConfigRouteRule, index int) string {

@@ -30,10 +30,11 @@
   密钥铺路。
 * **Yixuan 启动默认。** 全新安装从 Yixuan 分流出厂：改写后的 9 条规则就是默认
   全局规则表（路由页直接可见、可编辑；删除全部后表保持为空，不会重新回填），
-  FakeDNS 与 DNS/TUN/端口默认值也对齐模板——Google DoH 远端 / AliDNS DoH 直连、
-  final direct、4096 条 2s 缓存并持久化、预置 ali/google hosts、TUN
-  `172.19.0.1/30` + `fdfe:dcba:9876::1/126` 且开 IPv6、混合入站 7890、API
-  dashboard 9090。已有设置与已有规则文档始终优先于这些默认值。
+  FakeDNS 与 DNS/TUN/端口默认值也对齐模板——DNS 对象默认开启，包含
+  `dns-direct`/`dns-remote`/`udp-dns`/`fakeip` 独立服务器，国内查询走 UDP
+  AliDNS、远端走 Google DoH、final direct，缓存 4096 条 / 2s 并持久化、预置
+  ali/google hosts、TUN `172.19.0.1/30` + `fdfe:dcba:9876::1/126` 且开 IPv6、
+  混合入站 7890、API dashboard 9090。已有设置与已有规则文档始终优先于这些默认值。
 * **规则源收敛为 bett-rules。** geosite/geoip 目录只保留
   [bett-rules](https://github.com/appshubcc/bett-rules) 固定提交生成的 2,290
   条（blob-less partial clone，无 API token）。42 条兼容 tag、直链规则 profile

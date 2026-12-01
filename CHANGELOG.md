@@ -42,8 +42,10 @@ diagnostics that used to need adb into a one-tap export.
 * **Yixuan startup defaults.** A fresh install starts from the Yixuan split:
   the nine converted rules are the default global rule table (the editor shows
   them; deleting every rule leaves the table empty instead of re-seeding), and
-  FakeDNS, the DNS/TUN/port defaults follow the template — Google DoH remote /
-  AliDNS DoH direct, final direct, a 4096-entry 2s cache with persistence,
+  FakeDNS, the DNS/TUN/port defaults follow the template — the DNS object is on
+  by default with separate `dns-direct`/`dns-remote`/`udp-dns`/`fakeip` servers,
+  CN queries go to the UDP AliDNS server, Google DoH is the remote server,
+  final is direct, the cache is 4096 entries with a 2s timeout and persistence,
   predefined ali/google hosts, TUN `172.19.0.1/30` + `fdfe:dcba:9876::1/126`
   with IPv6 on, mixed inbound 7890, and the API dashboard on 9090. Existing
   settings and an existing rule document always win over the defaults.

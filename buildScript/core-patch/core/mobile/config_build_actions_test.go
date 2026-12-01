@@ -103,6 +103,10 @@ func baseSettingsJSON(t *testing.T, profileID string, extra map[string]string) m
 		"serviceMode":        "proxy",
 		"inbound_socks_port": "1080",
 		"log_level":          "info",
+		// The action fixtures carry no rule-set catalog; the production default
+		// DNS object names catalog tags, so keep these builds on the structured
+		// DNS path they were written against.
+		"use_dns_object": "false",
 	}
 	for key, value := range extra {
 		values[key] = value
