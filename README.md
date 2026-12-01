@@ -26,8 +26,9 @@ line — is owned here.
 
 ### Install and update
 
-- Releases ship three ABI splits (arm64-v8a, armeabi-v7a, x86_64) with SHA256SUMS from
-  [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases); the in-app update check
+- Stable releases ship three ABI splits (arm64-v8a, armeabi-v7a, x86_64) with SHA256SUMS from
+  [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases); preview releases
+  default to the arm64-v8a APK only (`THRONE_ABIS` overrides). The in-app update check
   verifies size and SHA-256 before offering the installer.
 - Releases from v2.0.0 on are signed with a key that Android refuses to install over a 1.x release (signature
   conflict): uninstall the old release first and import subscriptions again.

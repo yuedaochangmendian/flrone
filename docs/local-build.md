@@ -91,8 +91,8 @@ bash tools/local-build/local-release.sh --build-only # build + package into dist
 4. signs with the release key and passes `THRONE_CHANNEL=preview THRONE_BUILD=N`
    to `app:assembleOssRelease`, so `versionName` is `X.Y.Z-pre.N` and `versionCode`
    is `VERSION_CODE*1000+N` — identical metadata to the old CI previews;
-5. runs `buildScript/release_assets.py ... preview` (3 ABI APKs + `SHA256SUMS`,
-   no `throne-update.json`);
+5. runs `buildScript/release_assets.py ... preview` (arm64-v8a APK + `SHA256SUMS`,
+   no `throne-update.json`; `THRONE_ABIS` overrides the ABI list);
 6. verifies the commit is on `main` and calls `buildScript/publish_release.sh`
    (`--prerelease`, never `--latest`); `--build-only` stops before this step.
 

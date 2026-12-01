@@ -42,7 +42,7 @@
 | 触发 | 维护者本地运行 `bash tools/local-build/local-release.sh`（默认构建并上传） |
 | `versionName` / `versionCode` | `X.Y.Z-pre.N` / `VERSION_CODE*1000 + N` |
 | GitHub 标记 | `prerelease=true`，**不占 `releases/latest`** |
-| 资产 | 3 个 ABI APK + `SHA256SUMS`（preview 通道**不得**带 `throne-update.json`） |
+| 资产 | 默认 arm64-v8a APK + `SHA256SUMS`（`THRONE_ABIS` 可改 ABI 列表；preview 通道**不得**带 `throne-update.json`） |
 | 应用内更新 | 不推送（更新器只读 `releases/latest`） |
 
 - **发预览**：递增 `VERSION_NAME`（及 `VERSION_CODE`）、在 `CHANGELOG.md` 顶部补 `#### <version>` 段落、合并到 `main`，然后 `source tools/local-build/local-env.sh && bash tools/local-build/local-release.sh`（默认构建并上传；只想构建用 `--build-only`）。同一版本线内连续发预览由脚本自动递增 `N`，无需 bump。

@@ -276,14 +276,27 @@ fun Project.setupApp() {
             }
         }
 
-        // ThroneCore is built for android/arm64, android/arm and android/amd64 only.
+        // ThroneCore is built for android/arm64, android/arm and android/amd64
+        // only. Previews default to arm64-v8a alone; a stable build keeps all
+        // three, and THRONE_ABIS/-Pthrone.abis can override either list.
+        val splitAbis = buildOption("throne.abis", "THRONE_ABIS")
+            ?.split(',')
+            ?.map(String::trim)
+            ?.filter(String::isNotEmpty)
+            ?: if (preview) {
+                listOf("arm64-v8a")
+            } else {
+                listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+            }
+        val supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "x86_64")
+        if (splitAbis.isEmpty() || !supportedAbis.containsAll(splitAbis)) {
+            throw GradleException("unsupported ABI list: $splitAbis (choose from $supportedAbis)")
+        }
         splits.abi {
             reset()
             isEnable = true
             isUniversalApk = false
-            include("armeabi-v7a")
-            include("arm64-v8a")
-            include("x86_64")
+            splitAbis.forEach { include(it) }
         }
 
         flavorDimensions += "vendor"

@@ -20,7 +20,7 @@
 
    脚本以 `channel=preview` / `build-number=N` 构建（签名密钥见 `docs/local-build.md`），`N` 从 GitHub 已有预览 tag 自动递增（读取失败即中止），且要求提交已在 `main` 上。
 4. `buildScript/publish_release.sh` 创建/复用 prerelease（每次写操作重试 3 次、间隔 15s，带 `--prerelease`），**不**标记 `--latest`。
-5. 核对：`gh release view <tag> --json tagName,name,isPrerelease,isDraft,targetCommitish,assets`。必须是 prerelease、名称等于 tag、4 个 preview 资产（3 个 ABI APK + `SHA256SUMS`，**无** `throne-update.json`），且 `releases/latest` 仍指向上一个正式版。
+5. 核对：`gh release view <tag> --json tagName,name,isPrerelease,isDraft,targetCommitish,assets`。必须是 prerelease、名称等于 tag、默认 2 个 preview 资产（arm64-v8a APK + `SHA256SUMS`；`THRONE_ABIS` 可改列表，**无** `throne-update.json`），且 `releases/latest` 仍指向上一个正式版。
 
 ### 正式版（显式转正）
 

@@ -68,7 +68,7 @@ python tools/diagnostics/import_cycle_audit.py --self-test
 
 ## 发布 SOP
 
-- **预览（默认，本地构建上传）**：`source tools/local-build/local-env.sh` →（输入缺失时）`bash tools/local-build/local-inputs.sh` → `bash tools/local-build/local-release.sh`（`--build-only` 只打包到 `dist/` 不上传）。脚本按内容 stamp 自动刷新 kernel/AAR/schema，自动取该版本线最大 `vX.Y.Z-pre.N` + 1（读取失败即中止，不猜号）；签名用 `throne-release` keystore（路径/口令见 `docs/local-build.md`，换钥会使老设备无法覆盖安装）；产物 3 ABI APK + `SHA256SUMS`，不带 `throne-update.json`，`prerelease=true`，不占 `releases/latest`。发布后删除更旧的预览 release。
+- **预览（默认，本地构建上传）**：`source tools/local-build/local-env.sh` →（输入缺失时）`bash tools/local-build/local-inputs.sh` → `bash tools/local-build/local-release.sh`（`--build-only` 只打包到 `dist/` 不上传）。脚本按内容 stamp 自动刷新 kernel/AAR/schema，自动取该版本线最大 `vX.Y.Z-pre.N` + 1（读取失败即中止，不猜号）；签名用 `throne-release` keystore（路径/口令见 `docs/local-build.md`，换钥会使老设备无法覆盖安装）；**预览默认只出 arm64-v8a 单 APK**（`THRONE_ABIS` / `-Pthrone.abis` 可覆盖）+ `SHA256SUMS`，不带 `throne-update.json`，`prerelease=true`，不占 `releases/latest`。发布后删除更旧的预览 release。
 - **正式（必须用户明确要求）**：在 `main` 上 dispatch `Stable release`（输入 `version=VERSION_NAME`），先 `workflow_call` `ci.yml` 跑全量门禁，再以 `channel=stable` / `build-number=999` 重建签名，发布 `vX.Y.Z` + `--latest`，资产含 3 APK + `SHA256SUMS` + `throne-update.json`。**不要**把 `-pre.N` release 改旗标转正（`github_governance.py` 会判 `release:preview-flag` / `release:preview-manifest` 违规，且 pre 的 versionCode 更低）。CI 失败按 `docs/release-runbook.md` 本地补发。
 - 版本号：新版本线才 bump `nb4a.properties` 的 `VERSION_NAME`/`VERSION_CODE`（正则/字节级修改，保持 LF）；同一版本线连续预览由脚本自增 `N`。
 - `CHANGELOG.md` 顶部必须有对应 `#### <version>` 段（`buildScript/release_notes.sh` 强校验），`CHANGELOG.zh-CN.md` 同版本同分组；无功能性变化不发预览。

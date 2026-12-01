@@ -18,7 +18,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+STABLE_ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+PREVIEW_ABIS = ["arm64-v8a"]
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -101,10 +102,21 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def expected_abis(channel):
+    override = os.environ.get("THRONE_ABIS", "").strip()
+    abis = [item.strip() for item in override.split(",") if item.strip()] if override else (
+        PREVIEW_ABIS if channel == "preview" else STABLE_ABIS
+    )
+    if not abis or any(abi not in STABLE_ABIS for abi in abis):
+        fail(f"unsupported ABI list {abis}; choose from {STABLE_ABIS}")
+    return abis
+
+
 def main():
     if len(sys.argv) != 4 or sys.argv[3] not in ("stable", "preview"):
         fail("usage: release_assets.py <apk-dir> <dist-dir> <stable|preview>")
     apk_dir, dist, channel = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+    abis = expected_abis(channel)
     metadata = json.loads((apk_dir / "output-metadata.json").read_text())
     apksigner, aapt2 = build_tool("apksigner"), build_tool("aapt2")
 
@@ -113,13 +125,13 @@ def main():
         abi = next((f["value"] for f in element.get("filters", []) if f["filterType"] == "ABI"), None)
         if abi:
             by_abi[abi] = element
-    if sorted(by_abi) != sorted(ABIS):
-        fail(f"expected APKs for {ABIS}, output-metadata.json lists {sorted(by_abi)}")
+    if sorted(by_abi) != sorted(abis):
+        fail(f"expected APKs for {abis}, output-metadata.json lists {sorted(by_abi)}")
 
     dist.mkdir(parents=True, exist_ok=True)
 
     apks = {}
-    for abi in ABIS:
+    for abi in abis:
         element = by_abi[abi]
         apk = apk_dir / element["outputFile"]
         if apk.name.endswith("-unsigned.apk"):
@@ -142,7 +154,7 @@ def main():
 
     manifest = None
     assets = {}
-    for abi in ABIS:
+    for abi in abis:
         element, apk = apks[abi]
         info, signer, digest, size = inspected[abi]
         if info["versionCode"] != element["versionCode"] or info["versionName"] != element["versionName"]:
