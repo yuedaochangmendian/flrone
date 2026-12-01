@@ -204,18 +204,4 @@ void main() {
     expectOrdinaryKeyboard(tester, 'add rule');
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('the bulk-add field keeps a keyboard that can paste', (
-    tester,
-  ) async {
-    await mount(tester);
-    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Bulk add'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('route-batch-add-field')), findsOneWidget);
-    expectOrdinaryKeyboard(tester, 'bulk add');
-    expect(tester.takeException(), isNull);
-  });
 }

@@ -64,11 +64,15 @@ diagnostics that used to need adb into a one-tap export.
   tool test timeouts/concurrency/URLs. Their stored keys and defaults are
   unchanged, so an existing value keeps applying; `useDnsObject` remains the
   DNS escape hatch.
+* **Preset rules.** The routing page's rule action is now FlClash's
+  quick-action sheet: block QUIC/STUN/DoT/loopback and LAN/Apple/Microsoft/
+  BitTorrent direct presets append their rules to the global list. The old
+  free-text bulk-add dialog is gone.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1480 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1481 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus

@@ -15,6 +15,7 @@ import 'dart:async';
 import '../widgets.dart';
 import 'route_engine_settings.dart';
 import 'route_rule_editor_page.dart';
+import 'route_rule_presets.dart';
 import 'route_texts.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -448,81 +449,18 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
     });
   }
 
-  /// Reads `prefix:value -> outbound` lines into rules locally. The kernel's
-  /// profile-scoped batch-add action is gone with the profiles; a bulk add now
-  /// appends to the one in-memory list and rides the ordinary whole-table save.
-  Future<void> _batchAdd() async {
-    final text = await showAppDialog<String>(
+  /// Opens FlClash's quick-action sheet and appends the selected presets.
+  /// Selection order follows the enum, so a multi-preset add is deterministic.
+  Future<void> _addPresetRules() async {
+    final added = await openForm<List<Json>>(
       context,
-      child: const _BatchAddDialog(),
+      const RouteRulePresetSheet(),
     );
-    if (text == null || text.trim().isEmpty || !mounted) return;
-    final added = _parseBatch(text);
-    if (added.isEmpty) {
-      if (mounted) {
-        showAppBanner(
-          context,
-          context.tr('No rules were added'),
-          level: BannerLevel.warning,
-        );
-      }
-      return;
-    }
+    if (added == null || added.isEmpty || !mounted) return;
     _changed(() => _rules = [..._rules, ...added]);
     if (mounted) {
       showAppBanner(context, '${context.tr('Rules added')}: ${added.length}');
     }
-  }
-
-  /// The short-name aliases the dialog's prefixes stand for; `ruleFromWire`
-  /// canonicalises them into the `_json` columns on the way in.
-  static const _batchFields = <String, String>{
-    'suffix': 'domain_suffix',
-    'domain': 'domain',
-    'keyword': 'domain_keyword',
-    'regex': 'domain_regex',
-    'ip': 'ip_cidr',
-    'ip-cidr': 'ip_cidr',
-    'port': 'port',
-    'process': 'process_name',
-    'app': 'package_name',
-    'rule-set': 'rule_set',
-    'inbound': 'inbound',
-  };
-
-  List<Json> _parseBatch(String text) {
-    final out = <Json>[];
-    for (final raw in text.split(RegExp(r'[\r\n]+'))) {
-      final line = raw.trim();
-      if (line.isEmpty || line.startsWith('#')) continue;
-      final arrow = line.indexOf('->');
-      if (arrow <= 0) continue;
-      final match = line.substring(0, arrow).trim();
-      final target = line.substring(arrow + 2).trim();
-      final colon = match.indexOf(':');
-      if (colon <= 0) continue;
-      final field =
-          _batchFields[match.substring(0, colon).trim().toLowerCase()];
-      final value = match.substring(colon + 1).trim();
-      if (field == null || value.isEmpty) continue;
-      final id = switch (target.toLowerCase()) {
-        'proxy' => -1,
-        'direct' => -2,
-        'block' => -3,
-        'warp-bypass' => -5,
-        _ => int.tryParse(target) ?? -2,
-      };
-      out.add(
-        ruleFromWire(<String, dynamic>{
-          'name': '$field:$value',
-          'type': 'custom',
-          'action': 'route',
-          'outbound_id': id,
-          field: <String>[value],
-        }),
-      );
-    }
-    return out;
   }
 
   // The manual resource update: the core's remote rule-sets. A stopped tunnel
@@ -580,8 +518,8 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
         ] else ...[
           IconButtonData(
             glyph: AppGlyphs.rulePresets,
-            tooltip: context.tr('Bulk add'),
-            onPressed: _busy ? null : _batchAdd,
+            tooltip: context.tr('Preset rules'),
+            onPressed: _busy ? null : _addPresetRules,
           ),
           IconButtonData(
             glyph: AppGlyphs.addCircle,
@@ -819,65 +757,4 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       ),
     );
   }
-}
-
-/// The bulk-add sheet: `prefix:value -> outbound` lines, one rule each.
-class _BatchAddDialog extends StatefulWidget {
-  const _BatchAddDialog();
-
-  @override
-  State<_BatchAddDialog> createState() => _BatchAddDialogState();
-}
-
-class _BatchAddDialogState extends State<_BatchAddDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    hasFields: true,
-    title: context.tr('Bulk add'),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            context.tr(
-              'One rule per line: suffix:example.com -> proxy, ip:10.0.0.0/8 -> direct.',
-            ),
-            style: AppTextStyle.caption1.of(context),
-          ),
-        ),
-        TextField(
-          key: const Key('route-batch-add-field'),
-          controller: _controller,
-          minLines: 5,
-          maxLines: 10,
-          autocorrect: false,
-          keyboardType: TextInputType.multiline,
-          style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
-          decoration: const InputDecoration(
-            hintText: 'suffix:example.com -> proxy',
-          ),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('Cancel')),
-      ),
-      TextButton(
-        onPressed: () => Navigator.pop(context, _controller.text),
-        child: Text(context.tr('Add')),
-      ),
-    ],
-  );
 }

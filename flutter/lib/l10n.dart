@@ -863,7 +863,6 @@ const _zh = <String, String>{
   'Start the VPN first: the test measures through the running core.':
       '请先启动 VPN：测速通过运行中的内核进行。',
   // The single global rule table.
-  'No rules were added': '未添加规则',
   'These change how the rules resolve.': '这些设置会影响规则的解析方式。',
   // Routing UI: FlClash-style override screen (PR2).
   'Advanced settings': '高级设置',
@@ -884,7 +883,22 @@ const _zh = <String, String>{
   'Rules added': '规则已添加',
   'Rule deleted': '规则已删除',
 
-  'Bulk add': '批量添加',
+  'Preset rules': '预置规则',
+  'Selected presets append their rules to the list.': '选中的预置规则会追加到列表。',
+  'Block QUIC': '阻止 QUIC',
+  'UDP 443 → reject (drop)': 'UDP 443 → 拒绝（drop）',
+  'Block STUN': '阻止 STUN',
+  'UDP 3478 and 19302 → reject (drop)': 'UDP 3478/19302 → 拒绝（drop）',
+  'Block DoT': '阻止 DoT',
+  'Port 853 → reject': '端口 853 → 拒绝',
+  'Block loopback': '阻止回环',
+  'Loopback addresses → reject': '回环地址 → 拒绝',
+  'LAN direct': '局域网直连',
+  'Private domains and IPs → direct': '私有域名与 IP → 直连',
+  'Apple/Microsoft direct': 'Apple/Microsoft 直连',
+  'Apple and Microsoft services → direct': 'Apple 与 Microsoft 服务 → 直连',
+  'BitTorrent direct': 'BitTorrent 直连',
+  'Public trackers and PT → direct': '公共 Tracker 与 PT → 直连',
 
   'Keep the connection open': '保持连接不断开',
   'Move': '移动',
@@ -896,8 +910,6 @@ const _zh = <String, String>{
   'Metered network': '按流量计费网络',
   'WiFi network name': 'WiFi 名称',
   'WiFi access point': 'WiFi 接入点',
-  'One rule per line: suffix:example.com -> proxy, ip:10.0.0.0/8 -> direct.':
-      '每行一条规则：suffix:example.com -> proxy、ip:10.0.0.0/8 -> direct。',
 
   'Invert': '反转',
   'Add node': '添加节点',
