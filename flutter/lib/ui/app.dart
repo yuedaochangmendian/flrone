@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/banner.dart';
+import 'package:flrone/ui/bar_item_presence.dart';
 import 'package:flrone/ui/focus.dart';
 import 'package:flrone/ui/liquid_glass.dart';
 import 'package:flrone/ui/measure.dart';
@@ -30,6 +31,7 @@ class PrismApp extends StatefulWidget {
   const PrismApp({
     super.key,
     this.navigatorKey,
+    this.navigatorObservers = const <NavigatorObserver>[],
     this.home,
     this.onGenerateRoute,
     this.onNavigationNotification,
@@ -55,6 +57,7 @@ class PrismApp extends StatefulWidget {
   });
 
   final GlobalKey<NavigatorState>? navigatorKey;
+  final List<NavigatorObserver> navigatorObservers;
   final Widget? home;
   final RouteFactory? onGenerateRoute;
   final NotificationListenerCallback<NavigationNotification>?
@@ -92,6 +95,7 @@ class PrismApp extends StatefulWidget {
 
 class _PrismAppState extends State<PrismApp> {
   final _heroController = HeroController();
+  final _barPresenceObserver = BarPresenceRouteObserver();
 
   @override
   void dispose() {
@@ -173,6 +177,10 @@ class _PrismAppState extends State<PrismApp> {
         controller: _heroController,
         child: WidgetsApp(
           navigatorKey: widget.navigatorKey,
+          navigatorObservers: [
+            ...widget.navigatorObservers,
+            _barPresenceObserver,
+          ],
           home: widget.home,
           onGenerateRoute: widget.onGenerateRoute,
           onNavigationNotification: widget.onNavigationNotification,
@@ -234,11 +242,7 @@ class _TextScaler extends StatelessWidget {
       data: media.copyWith(textScaler: TextScaler.linear(factor)),
       // The viewport scope every PrismScaffold, sheet and dock branches on.
       // PrismApp derives it from the window so an app cannot forget it.
-      child: ViewScope(
-        size: size,
-        isMobile: size.width < 600,
-        child: child,
-      ),
+      child: ViewScope(size: size, isMobile: size.width < 600, child: child),
     );
   }
 }

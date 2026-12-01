@@ -63,6 +63,36 @@ const _pulseDownLag = 0.113;
 const _pulseSwell = 0.2;
 const _pulseLength = Duration(milliseconds: 900);
 
+/// A route push/pop changes `ModalRoute.isCurrent` without moving a card
+/// route's motion or animation, which is exactly the dialog-covered page case:
+/// the bar item hides while the dialog is up but has no signal to repaint once
+/// the dialog pops. Every presence state listens to this epoch and repaints
+/// when any navigator route changes.
+final _barRouteEpoch = ValueNotifier<int>(0);
+
+/// How many navigator route changes the app has reported, for a test that pins
+/// the observer to the app's navigator.
+@visibleForTesting
+int get barPresenceRouteEpoch => _barRouteEpoch.value;
+
+class BarPresenceRouteObserver extends NavigatorObserver {
+  void _bump() => _barRouteEpoch.value++;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _bump();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _bump();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _bump();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _bump();
+}
+
 double _springAt(Simulation spring, double time) =>
     time <= 0 ? 0 : spring.x(time);
 
@@ -153,6 +183,7 @@ class _BarItemPresenceState extends State<BarItemPresence>
   var _remeasureScheduled = false;
 
   var _tracking = false;
+  var _routeRepaintScheduled = false;
 
   bool get _materializes => widget._kind == _PresenceKind.item;
 
@@ -238,6 +269,18 @@ class _BarItemPresenceState extends State<BarItemPresence>
   void initState() {
     super.initState();
     _live.add(this);
+    _barRouteEpoch.addListener(_handleRouteEpoch);
+  }
+
+  /// Navigator route observers fire while the navigator is building, so the
+  /// repaint they ask for is deferred a frame rather than setState-ing here.
+  void _handleRouteEpoch() {
+    if (!mounted || _routeRepaintScheduled) return;
+    _routeRepaintScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _routeRepaintScheduled = false;
+      if (mounted) _repaint();
+    });
   }
 
   @override
@@ -308,6 +351,7 @@ class _BarItemPresenceState extends State<BarItemPresence>
 
   @override
   void dispose() {
+    _barRouteEpoch.removeListener(_handleRouteEpoch);
     _live.remove(this);
     _motion?.removeListener(_handleMotion);
     _covering?.removeListener(_handleMotion);
@@ -626,10 +670,9 @@ class _BarItemPresenceState extends State<BarItemPresence>
 
   /// Only action items get the unresolved-anchor marker; a title's own menu
   /// must keep anchoring at the title.
-  Widget _lifted(Widget overlay) =>
-      widget._kind == _PresenceKind.item
-          ? LiftedBarItemScope(child: overlay)
-          : overlay;
+  Widget _lifted(Widget overlay) => widget._kind == _PresenceKind.item
+      ? LiftedBarItemScope(child: overlay)
+      : overlay;
 
   @override
   Widget build(BuildContext context) {
@@ -667,10 +710,8 @@ class _BarItemPresenceState extends State<BarItemPresence>
             child: RepaintBoundary(
               child: ListenableBuilder(
                 listenable: _motion ?? const AlwaysStoppedAnimation(0),
-                builder: (_, child) => IgnorePointer(
-                  ignoring: !_mayPaint,
-                  child: child,
-                ),
+                builder: (_, child) =>
+                    IgnorePointer(ignoring: !_mayPaint, child: child),
                 child: _present(item),
               ),
             ),
