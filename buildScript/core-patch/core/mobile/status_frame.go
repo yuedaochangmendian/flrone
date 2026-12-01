@@ -5,8 +5,7 @@
 // other side — every second for the whole life of the tunnel. The same numbers
 // now travel as one typed-data message on the PostBytes path already used by
 // FLB1 log frames. The return value of throne_status_snapshot (the heartbeat
-// read) stays the original JSON map, and sendStatusJSONEvent keeps the old
-// push shape available for hosts that still parse it.
+// read) stays the original JSON map.
 //
 // Wire layout (little-endian throughout, 81 bytes total):
 //
@@ -109,15 +108,4 @@ func sendStatusFrame(snap map[string]int64) {
 		return
 	}
 	sendBytesToPort(port, encodeStatusFrame(snap))
-}
-
-// sendStatusJSONEvent is the retained compatibility push: the exact
-// sendEvent("status", snap) shape older Dart/kernel-service builds parse. It
-// is not installed as the production emitter (that would double the 1 Hz
-// payload), but stays wired and tested so a host needing JSON can opt in by
-// assigning it to emitStatusFrame.
-//
-//lint:ignore U1000 retained compatibility push (documented opt-in)
-func sendStatusJSONEvent(snap map[string]int64) {
-	sendEvent("status", snap)
 }

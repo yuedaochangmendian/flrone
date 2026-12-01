@@ -92,8 +92,6 @@ class FfiHardeningTests(unittest.TestCase):
             self.assertIn(f'"{field}"', snap)
         self.assertIn("emitStatusFrame(snap)", snap,
                       "the UI is driven by a pushed binary status frame, not by a poll result")
-        self.assertIn("sendStatusJSONEvent", self.runtime,
-                      "the JSON status push stays available as the compatibility seam")
 
     def test_ui_isolate_never_opens_the_ffi_library(self) -> None:
         # The service engine owns the FFI in its main isolate (Bettbox-style).
