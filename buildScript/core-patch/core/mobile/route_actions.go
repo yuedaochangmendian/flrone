@@ -43,11 +43,19 @@ const (
 
 // RuleType ids (RuleType.kt). Only the simple-address family is edited as text.
 const (
-	ruleTypeCustom           = 0
-	ruleTypeSimpleAddrProxy  = 1
-	ruleTypeSimpleAddrBypass = 2
-	ruleTypeSimpleAddrBlock  = 3
-	ruleTypeSimpleAddrWarp   = 10
+	ruleTypeCustom                      = 0
+	ruleTypeSimpleAddrProxy             = 1
+	ruleTypeSimpleAddrBypass            = 2
+	ruleTypeSimpleAddrBlock             = 3
+	ruleTypeSimpleProcessNameProxy      = 4
+	ruleTypeSimpleProcessNameBypass     = 5
+	ruleTypeSimpleProcessNameBlock      = 6
+	ruleTypeSimpleProcessPathProxy      = 7
+	ruleTypeSimpleProcessPathBypass     = 8
+	ruleTypeSimpleProcessPathBlock      = 9
+	ruleTypeSimpleAddrWarp              = 10
+	ruleTypeSimpleProcessNameWarpBypass = 11
+	ruleTypeSimpleProcessPathWarpBypass = 12
 )
 
 const (
@@ -234,6 +242,59 @@ func actionErrorData(err error) any {
 	return err.Error()
 }
 
+// ruleIDAllocator owns the id bookkeeping shared by the whole-table save and
+// the incremental patch. It is deliberately stateful: both writers scan the
+// existing table, reserve every explicit id in the incoming rows *before*
+// allocating any fresh id, and then hand out ids monotonically above the
+// highest one seen. Keeping that order in one place prevents a later row's
+// explicit id from being stolen by an earlier row that omitted one.
+//
+// occupied reports ids that must not be handed out; each caller supplies its
+// own view (the save tracks used ids in a map, the patch consults its byID map
+// and its deleted-id set).
+type ruleIDAllocator struct {
+	maxID    int64
+	occupied func(int64) bool
+}
+
+func newRuleIDAllocator(rows []row, occupied func(int64) bool) *ruleIDAllocator {
+	a := &ruleIDAllocator{occupied: occupied}
+	for _, rule := range rows {
+		if id := rowInt64(rule, "id"); id > a.maxID {
+			a.maxID = id
+		}
+	}
+	return a
+}
+
+// reserveExplicit records the explicit ids in the incoming rows, in order, and
+// raises maxID past all of them. Rows with no usable id get a zero entry.
+func (a *ruleIDAllocator) reserveExplicit(incoming []map[string]any) []int64 {
+	explicit := make([]int64, len(incoming))
+	for index, rule := range incoming {
+		if raw, ok := rule["id"]; ok {
+			if candidate := int64Of(raw); candidate > 0 {
+				explicit[index] = candidate
+				if candidate > a.maxID {
+					a.maxID = candidate
+				}
+			}
+		}
+	}
+	return explicit
+}
+
+// next returns the lowest free id strictly above the highest one seen so far,
+// marking it occupied before returning. The caller is responsible for also
+// recording the id in its own row map.
+func (a *ruleIDAllocator) next() int64 {
+	for a.occupied(a.maxID + 1) {
+		a.maxID++
+	}
+	a.maxID++
+	return a.maxID
+}
+
 // handleSaveGlobalRules replaces the whole table. Rows that echo an existing
 // id keep it (and keep every column the client did not send). Every row without
 // an explicit id is genuinely new and gets a fresh id — there is deliberately
@@ -256,30 +317,14 @@ func handleSaveGlobalRules(data json.RawMessage) (any, error) {
 	}
 	byID := map[int64]row{}
 	used := map[int64]bool{}
-	maxID := int64(0)
 	for _, rule := range existing {
 		if id := rowInt64(rule, "id"); id > 0 {
 			byID[id] = rule
 			used[id] = true
-			if id > maxID {
-				maxID = id
-			}
 		}
 	}
-	// Reserve all explicit ids before allocating new ones: a caller is allowed to
-	// send rows in any order, so a later row's id must not be handed to an earlier
-	// row that omitted one.
-	explicit := make([]int64, len(payload.Rules))
-	for index, incoming := range payload.Rules {
-		if raw, ok := incoming["id"]; ok {
-			if candidate := int64Of(raw); candidate > 0 {
-				explicit[index] = candidate
-				if candidate > maxID {
-					maxID = candidate
-				}
-			}
-		}
-	}
+	ids := newRuleIDAllocator(existing, func(id int64) bool { return used[id] })
+	explicit := ids.reserveExplicit(payload.Rules)
 
 	rows := make([]row, 0, len(payload.Rules))
 	for index, incoming := range payload.Rules {
@@ -295,11 +340,7 @@ func handleSaveGlobalRules(data json.RawMessage) (any, error) {
 			}
 		}
 		if id == 0 {
-			for used[maxID+1] {
-				maxID++
-			}
-			maxID++
-			id = maxID
+			id = ids.next()
 		}
 		used[id] = true
 		stored := ruleRowFromWire(index, incoming, preserve)
@@ -455,13 +496,9 @@ func handleSaveGlobalRulesPatch(data json.RawMessage) (any, error) {
 	}
 
 	byID := map[int64]row{}
-	maxID := int64(0)
 	for _, rule := range rows {
 		if id := rowInt64(rule, "id"); id > 0 {
 			byID[id] = rule
-			if id > maxID {
-				maxID = id
-			}
 		}
 	}
 
@@ -479,30 +516,17 @@ func handleSaveGlobalRulesPatch(data json.RawMessage) (any, error) {
 	// Reserve every explicit id in the added rows before allocating fresh ones,
 	// exactly like the whole-table save: a later row's id must not be handed to
 	// an earlier row that omitted one.
-	explicit := make([]int64, len(payload.Added))
-	for index, incoming := range payload.Added {
-		if raw, ok := incoming["id"]; ok {
-			if candidate := int64Of(raw); candidate > 0 {
-				explicit[index] = candidate
-				if candidate > maxID {
-					maxID = candidate
-				}
-			}
-		}
-	}
+	ids := newRuleIDAllocator(rows, func(id int64) bool {
+		return byID[id] != nil || deleted[id]
+	})
+	explicit := ids.reserveExplicit(payload.Added)
 	addedIDs := make([]int64, 0, len(payload.Added))
 	for index, incoming := range payload.Added {
 		id := explicit[index]
 		if id <= 0 || byID[id] != nil {
 			// No id, or a collision with a live/deleted row: allocate the next
 			// free one above every id seen so far.
-			for {
-				maxID++
-				if byID[maxID] == nil && !deleted[maxID] {
-					id = maxID
-					break
-				}
-			}
+			id = ids.next()
 		}
 		stored := ruleRowFromWire(index, incoming, nil)
 		stored["id"] = id
@@ -677,65 +701,45 @@ func wireRules(rows []row) []any {
 	return out
 }
 
+// ruleTypes is the single source of truth for the RuleType id/token pairs
+// (RuleType.kt). Order is irrelevant: both directions look entries up by key.
+var ruleTypes = [...]struct {
+	id    int
+	token string
+}{
+	{ruleTypeSimpleAddrProxy, "simple_address_proxy"},
+	{ruleTypeSimpleAddrBypass, "simple_address_bypass"},
+	{ruleTypeSimpleAddrBlock, "simple_address_block"},
+	{ruleTypeSimpleAddrWarp, "simple_address_warp_bypass"},
+	{ruleTypeSimpleProcessNameProxy, "simple_process_name_proxy"},
+	{ruleTypeSimpleProcessNameBypass, "simple_process_name_bypass"},
+	{ruleTypeSimpleProcessNameBlock, "simple_process_name_block"},
+	{ruleTypeSimpleProcessPathProxy, "simple_process_path_proxy"},
+	{ruleTypeSimpleProcessPathBypass, "simple_process_path_bypass"},
+	{ruleTypeSimpleProcessPathBlock, "simple_process_path_block"},
+	{ruleTypeSimpleProcessNameWarpBypass, "simple_process_name_warp_bypass"},
+	{ruleTypeSimpleProcessPathWarpBypass, "simple_process_path_warp_bypass"},
+	{ruleTypeCustom, "custom"},
+}
+
 // ruleTypeToken is RuleType's token for an id (RuleType.values().firstOrNull { it.id == … }).
+// An unknown id keeps the original fallback: custom.
 func ruleTypeToken(id int) string {
-	switch id {
-	case ruleTypeSimpleAddrProxy:
-		return "simple_address_proxy"
-	case ruleTypeSimpleAddrBypass:
-		return "simple_address_bypass"
-	case ruleTypeSimpleAddrBlock:
-		return "simple_address_block"
-	case ruleTypeSimpleAddrWarp:
-		return "simple_address_warp_bypass"
-	case 4:
-		return "simple_process_name_proxy"
-	case 5:
-		return "simple_process_name_bypass"
-	case 6:
-		return "simple_process_name_block"
-	case 7:
-		return "simple_process_path_proxy"
-	case 8:
-		return "simple_process_path_bypass"
-	case 9:
-		return "simple_process_path_block"
-	case 11:
-		return "simple_process_name_warp_bypass"
-	case 12:
-		return "simple_process_path_warp_bypass"
+	for _, entry := range ruleTypes {
+		if entry.id == id {
+			return entry.token
+		}
 	}
 	return "custom"
 }
 
+// ruleTypeID resolves an editor token to its stored id. Unknown tokens stay
+// custom and are reported as unknown so the caller can apply its own handling.
 func ruleTypeID(token string) (int, bool) {
-	switch token {
-	case "simple_address_proxy":
-		return ruleTypeSimpleAddrProxy, true
-	case "simple_address_bypass":
-		return ruleTypeSimpleAddrBypass, true
-	case "simple_address_block":
-		return ruleTypeSimpleAddrBlock, true
-	case "simple_address_warp_bypass":
-		return ruleTypeSimpleAddrWarp, true
-	case "simple_process_name_proxy":
-		return 4, true
-	case "simple_process_name_bypass":
-		return 5, true
-	case "simple_process_name_block":
-		return 6, true
-	case "simple_process_path_proxy":
-		return 7, true
-	case "simple_process_path_bypass":
-		return 8, true
-	case "simple_process_path_block":
-		return 9, true
-	case "simple_process_name_warp_bypass":
-		return 11, true
-	case "simple_process_path_warp_bypass":
-		return 12, true
-	case "custom":
-		return ruleTypeCustom, true
+	for _, entry := range ruleTypes {
+		if entry.token == token {
+			return entry.id, true
+		}
 	}
 	return ruleTypeCustom, false
 }
