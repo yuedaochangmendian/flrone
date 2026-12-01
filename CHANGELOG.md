@@ -43,9 +43,10 @@ diagnostics that used to need adb into a one-tap export.
   [bett-rules](https://github.com/appshubcc/bett-rules) set only: 2,290 entries
   generated from a pinned commit through a blob-less partial clone. The 42
   compatibility tags, direct-URL profiles and remote profile bundles are gone;
-  four bundled templates reference only bett-rules tags, and adblock uses the
-  bett-rules category-ads-all set. On upgrade, `seedIfChanged` replaces a
-  previous release's `filesDir` catalog.
+  one Flrone-authored bundled template references only bett-rules tags (the
+  upstream Throne `routeprofiles` templates are no longer bundled), and adblock
+  uses the bett-rules category-ads-all set. On upgrade, `seedIfChanged`
+  replaces a previous release's `filesDir` catalog.
 * **Local site icons.** Traffic statistics now fetches each domain's own
   touch icon / favicon, decodes it with the Flutter engine (including the PNG
   payload inside an ICO), squares it to 32–96 px and caches it under

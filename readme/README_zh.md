@@ -16,7 +16,7 @@ Flrone 是一款 Android 平台上的图形界面代理工具，基于 [sing-box
 
 ## 主要特性
 
-1. **与 Throne 桌面端一致的数据模型**：分组与订阅（按组过滤、更新后测速、定时更新）、共享的路由配置、`.thrbackup` 备份格式（桌面端与移动端互通，可经 WebDAV 同步）。内置 4 个路由配置模板，geosite/geoip 规则集目录在构建时按固定提交从 appshubcc/bett-rules 生成，模板只引用 bett-rules 标签；不再捆绑其他规则源。
+1. **与 Throne 桌面端一致的数据模型**：分组与订阅（按组过滤、更新后测速、定时更新）、共享的路由配置、`.thrbackup` 备份格式（桌面端与移动端互通，可经 WebDAV 同步）。内置 1 个 Flrone 自编路由配置模板，geosite/geoip 规则集目录在构建时按固定提交从 appshubcc/bett-rules 生成，模板只引用 bett-rules 标签；不再捆绑其他规则源。
 2. **Flutter 单一界面**：内置 sing-box 仪表盘（实时流量、连接、日志）、批量测速面板、sing-box 感知的 JSON 编辑器，以及桌面小部件、快捷设置磁贴、Android TV 遥控器导航。
 3. **单节点、订阅与工具箱**：手动导入的单节点有独立页面，选中项重启后保持；订阅名称可留空（服务端标题，其次 URL 主机），卡片显示剩余流量与到期时间（无到期显示「永久」）；Bettbox 风格网络工具箱。
 4. **可校验的分发与自更新**：三 ABI 分包、`SHA256SUMS` 与 `throne-update.json`（含签名证书 `signerSha256`）；该清单只由正式版（stable）发布流程生成，预览版不带。

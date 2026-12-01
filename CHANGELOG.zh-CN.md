@@ -31,7 +31,8 @@
 * **规则源收敛为 bett-rules。** geosite/geoip 目录只保留
   [bett-rules](https://github.com/appshubcc/bett-rules) 固定提交生成的 2,290
   条（blob-less partial clone，无 API token）。42 条兼容 tag、直链规则 profile
-  与远程 profile 包全部移除；4 个内置模板只引用 bett tag，广告拦截改用
+  与远程 profile 包全部移除；内置模板只保留 1 个 Flrone 自编模板（上游 Throne
+  `routeprofiles` 的 4 个模板不再捆绑），只引用 bett tag，广告拦截改用
   bett-rules 的 category-ads-all。升级时 `seedIfChanged` 会替换旧
   `filesDir` 目录。
 * **本地站点图标。** 流量统计改为抓取站点自己的 touch icon / favicon，用
