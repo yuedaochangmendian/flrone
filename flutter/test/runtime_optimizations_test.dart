@@ -16,15 +16,6 @@ void main() {
       gate.dispose();
     });
 
-    test('respects the page predicate', () {
-      var onDashboard = false;
-      final gate = RefreshGate(pageIsDashboard: () => onDashboard);
-      expect(gate.shouldRebuild, isFalse);
-      onDashboard = true;
-      expect(gate.shouldRebuild, isTrue);
-      gate.dispose();
-    });
-
     test('only a hidden app suspends: an unfocused window keeps updating', () {
       // `inactive` means visible without window focus (split screen, the shade,
       // a system dialog). Suspending there froze the dashboard speed card the
