@@ -449,14 +449,19 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
     });
   }
 
-  /// Opens FlClash's quick-action sheet and appends the selected presets.
+  /// Opens the preset dialog and appends the selected presets.
   /// Selection order follows the enum, so a multi-preset add is deterministic.
   Future<void> _addPresetRules() async {
-    final added = await openForm<List<Json>>(
+    final added = await showAppDialog<List<Json>>(
       context,
-      const RouteRulePresetSheet(),
+      child: const RouteRulePresetDialog(),
     );
-    if (added == null || added.isEmpty || !mounted) return;
+    if (!mounted) return;
+    // Rebuild the page even on cancel: the dialog route can leave Prism's bar
+    // presence layer holding its pre-dialog snapshot, which hides the action
+    // buttons until something else rebuilds the scaffold.
+    setState(() {});
+    if (added == null || added.isEmpty) return;
     _changed(() => _rules = [..._rules, ...added]);
     if (mounted) {
       showAppBanner(context, '${context.tr('Rules added')}: ${added.length}');

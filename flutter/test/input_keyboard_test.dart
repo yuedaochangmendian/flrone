@@ -213,7 +213,44 @@ void main() {
     await tester.tap(find.byTooltip('Preset rules'));
     await tester.pumpAndSettle();
     expect(find.text('Yixuan split'), findsOneWidget);
+    expect(find.textContaining('geosite-private'), findsOneWidget);
     expect(find.byKey(const Key('route-batch-add-field')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the routing actions return after closing the preset sheet', (
+    tester,
+  ) async {
+    await mount(tester);
+    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Preset rules'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yixuan split'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Preset rules'), findsOneWidget);
+    expect(find.byTooltip('Add rule'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closing the preset sheet without adding restores the actions', (
+    tester,
+  ) async {
+    await mount(tester);
+    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Preset rules'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Yixuan split'))).pop();
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Preset rules'), findsOneWidget);
+    expect(find.byTooltip('Add rule'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

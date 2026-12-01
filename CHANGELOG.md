@@ -75,15 +75,15 @@ diagnostics that used to need adb into a one-tap export.
   unchanged, so an existing value keeps applying; `useDnsObject` remains the
   DNS escape hatch.
 * **Preset rules.** The routing page's rule action is now FlClash's
-  quick-action sheet: the bundled Yixuan split preset (private/CN direct,
-  AI/Telegram/foreign proxy, ads and YouTube QUIC rejected) appends its
-  converted rules to the global list. The old free-text bulk-add dialog is
-  gone.
+  quick-action dialog. It lists every rule in the bundled Yixuan split
+  (private/CN direct, AI/Telegram/foreign proxy, ads and YouTube QUIC rejected)
+  before adding them to the global list, and closing it leaves the routing
+  page's action buttons intact. The old free-text bulk-add dialog is gone.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1482 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1484 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus

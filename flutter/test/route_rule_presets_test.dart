@@ -54,7 +54,9 @@ void main() {
     );
   });
 
-  testWidgets('the preset sheet returns the Yixuan rules', (tester) async {
+  testWidgets('the preset dialog shows the rules and returns them', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -67,9 +69,9 @@ void main() {
         child: Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              result = await openForm<List<Json>>(
+              result = await showAppDialog<List<Json>>(
                 context,
-                const RouteRulePresetSheet(),
+                child: const RouteRulePresetDialog(),
               );
             },
             child: const Text('open'),
@@ -82,10 +84,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Preset rules'), findsOneWidget);
     expect(find.text('Yixuan split'), findsOneWidget);
+    // The full rule list is visible before the preset is added.
+    expect(find.textContaining('rule_set=geosite-private'), findsOneWidget);
+    expect(find.textContaining('resolve'), findsOneWidget);
 
     await tester.tap(find.text('Yixuan split'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Add'));
+    await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
