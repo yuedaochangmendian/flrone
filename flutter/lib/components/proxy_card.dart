@@ -16,9 +16,26 @@ enum ProxyTestPhase { idle, queued, running }
 
 class ProxyCardMetrics {
   ProxyCardMetrics.of(BuildContext context, Json preferences)
-    : compact = preferences['proxyCardSize'] == 'Compact',
-      loose = preferences['proxyCardSize'] == 'Loose',
-      measure = MeasureScope.of(context);
+    : this(
+        compact: preferences['proxyCardSize'] == 'Compact',
+        loose: preferences['proxyCardSize'] == 'Loose',
+        measure: MeasureScope.of(context),
+      );
+
+  /// For a card that subscribes to the one preference it draws with, rather
+  /// than to the whole preferences map.
+  ProxyCardMetrics.fromCardSize(BuildContext context, Object? cardSize)
+    : this(
+        compact: cardSize == 'Compact',
+        loose: cardSize == 'Loose',
+        measure: MeasureScope.of(context),
+      );
+
+  ProxyCardMetrics({
+    required this.compact,
+    required this.loose,
+    required this.measure,
+  });
 
   final bool compact, loose;
   final Measure measure;
@@ -179,9 +196,9 @@ class ProxyNodeCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final metrics = ProxyCardMetrics.of(
+    final metrics = ProxyCardMetrics.fromCardSize(
       context,
-      ref.watch(preferencesProvider),
+      ref.watch(preferencesProvider.select((p) => p['proxyCardSize'])),
     );
     final selectedId = (group['selectedId'] as num?)?.toInt();
     final selected =

@@ -187,12 +187,18 @@ class DnsPage extends ConsumerWidget {
   const DnsPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    // The DNS object replaces every structured setting on this page while it is on, the way the
-    // native DNS screen disables its own categories; the toggle itself stays reachable either way.
-    // The page also gates the predefined-hosts rows on `dnsPredefinedEnable`, so it reads
-    // the state-aspect map instead of watching every state event.
-    final useObject = settings['useDnsObject'] == true;
+    // The object replaces every structured setting on this page while it is
+    // on, the way the native DNS screen disables its own categories. Only the
+    // switches that decide the layout are watched, so writing any other
+    // setting does not rebuild the page.
+    final (useObject, predefinedHosts) = ref.watch(
+      settingsProvider.select(
+        (settings) => (
+          settings['useDnsObject'] == true,
+          settings['dnsPredefinedEnable'] == true,
+        ),
+      ),
+    );
     return BoxPage(
       title: 'DNS',
       actions: [
@@ -267,7 +273,7 @@ class DnsPage extends ConsumerWidget {
               SettingToggle('Disable IPv6 for FakeIP', 'fakeipDisableIpv6'),
               SettingToggle('Use system hosts', 'dnsUseHosts'),
               SettingToggle('Predefined hosts', 'dnsPredefinedEnable'),
-              if (settings['dnsPredefinedEnable'] == true)
+              if (predefinedHosts)
                 SettingLines(
                   'Predefined hosts entries',
                   'dnsPredefinedRules',
@@ -292,9 +298,16 @@ class CorePage extends ConsumerWidget {
   const CorePage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = ref.watchBoxState();
-    final clashApi = box.settings['clashApiEnabled'] == true;
-    final boxApi = box.settings['boxApiEnabled'] == true;
+    final (clashApi, boxApi) = ref.watch(
+      settingsProvider.select(
+        (settings) => (
+          settings['clashApiEnabled'] == true,
+          settings['boxApiEnabled'] == true,
+        ),
+      ),
+    );
+    final coreVersion = ref.watch(coreVersionProvider);
+    final coreRef = ref.watch(coreRefShortProvider);
     return BoxPage(
       title: 'Core',
       actions: [
@@ -323,8 +336,8 @@ class CorePage extends ConsumerWidget {
               title: Text(context.tr('Core version')),
               subtitle: Text(
                 [
-                  box.coreVersion,
-                  box.coreRefShort,
+                  coreVersion,
+                  coreRef,
                 ].where((part) => part.isNotEmpty).join(' · '),
               ),
             ),
@@ -466,11 +479,16 @@ class PresetsPage extends ConsumerWidget {
   const PresetsPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = ref.watchBoxState();
-    final settings = box.settings;
-    final muxMode = settings['muxMode']?.toString() ?? 'max_streams';
-    final fragmentCustom = settings['fragmentImplementation'] == 'custom';
-    final fingerprint = settings['utlsFingerprint']?.toString() ?? '';
+    final (muxMode, fragmentImplementation, fingerprint) = ref.watch(
+      settingsProvider.select(
+        (settings) => (
+          settings['muxMode']?.toString() ?? 'max_streams',
+          settings['fragmentImplementation'],
+          settings['utlsFingerprint']?.toString() ?? '',
+        ),
+      ),
+    );
+    final fragmentCustom = fragmentImplementation == 'custom';
     final fingerprints = utlsFingerprints.contains(fingerprint)
         ? utlsFingerprints
         : [fingerprint, ...utlsFingerprints];
@@ -580,8 +598,9 @@ class SubscriptionPage extends ConsumerWidget {
   const SubscriptionPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = ref.watchBoxState();
-    final autoUpdate = box.settings['subAutoUpdateEnabled'] == true;
+    final autoUpdate = ref.watch(
+      settingsProvider.select((s) => s['subAutoUpdateEnabled'] == true),
+    );
     return BoxPage(
       title: 'Subscriptions',
       actions: [

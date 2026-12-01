@@ -155,11 +155,15 @@ class GeneralPage extends ConsumerWidget {
   const GeneralPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = ref.watchBoxState();
+    // The rows read the settings map; the controller is only used in callbacks.
+    // Watching it for the whole state aspect rebuilt this page on every state
+    // event just to read the restart flag.
+    final box = ref.read(boxControllerProvider);
     final settings = ref.watch(settingsProvider);
+    final changing = ref.watch(serviceSettingsChangingProvider);
     return BoxPage(
       title: 'General',
-      loading: box.serviceSettingsChanging,
+      loading: changing,
       children: [
         generateSection(
           items: [

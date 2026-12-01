@@ -388,7 +388,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   @override
   Widget build(BuildContext context) {
-    final box = ref.watchBoxState();
+    // The page paints the remote flag and the restore strategy; the controller
+    // is only needed for the writes those rows perform.
+    final box = ref.read(boxControllerProvider);
+    final remote = ref.watch(remoteProvider);
+    final restoreStrategy =
+        ref.watch(preferencesProvider.select((p) => p['restoreStrategy']))
+            as String? ??
+        'Compatible';
     final account = _account;
     // The account is a channel payload: read every field through a type check so a
     // partial map renders as an empty string instead of throwing inside build().
@@ -480,7 +487,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     ListItem(
                       key: const ValueKey('remote-restore'),
                       title: Text(context.tr('Restore')),
-                      onTap: box.remote ? null : () => _restore(true),
+                      onTap: remote ? null : () => _restore(true),
                     ),
                   ],
                 ],
@@ -496,7 +503,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   ListItem(
                     key: const ValueKey('local-restore'),
                     title: Text(context.tr('Restore')),
-                    onTap: box.remote ? null : () => _restore(false),
+                    onTap: remote ? null : () => _restore(false),
                   ),
                 ],
               ),
@@ -506,9 +513,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   ListItem<String>.options(
                     title: Text(context.tr('Restore strategy')),
                     options: const ['Compatible', 'Override'],
-                    value:
-                        box.preferences['restoreStrategy'] as String? ??
-                        'Compatible',
+                    value: restoreStrategy,
                     textBuilder: context.tr,
                     onChanged: (value) =>
                         box.setPreference('restoreStrategy', value),

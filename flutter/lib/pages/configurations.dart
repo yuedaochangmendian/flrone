@@ -1746,8 +1746,9 @@ class _ConfigurationOrderPageState
   );
   @override
   Widget build(BuildContext context) {
-    final box = ref.watchBoxState();
-    _profiles ??= List.of(box.configurations);
+    final box = ref.read(boxControllerProvider);
+    final profiles = ref.watch(configurationsProvider);
+    _profiles ??= List.of(profiles);
     return Scaffold(
       title: context.tr('Reorder'),
       confirmationAction: IconButtonData(

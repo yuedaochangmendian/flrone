@@ -18,7 +18,10 @@ class AppearancePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = ref.watchBoxState(), prefs = ref.watch(preferencesProvider);
+    // Preferences drive the preview; the controller is only written from the
+    // controls, so it is read instead of watched.
+    final box = ref.read(boxControllerProvider);
+    final prefs = ref.watch(preferencesProvider);
     final floating = prefs['floatingNavigation'] != false;
     final glass = (prefs['liquidGlass'] ?? 'none') != 'none';
     Widget preview({
@@ -227,7 +230,8 @@ class _AccentColors extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = ref.watchBoxState(), prefs = box.preferences;
+    final box = ref.read(boxControllerProvider);
+    final prefs = ref.watch(preferencesProvider);
     final colors =
         (prefs['accentColors'] as List?)?.cast<int>() ?? defaultAccentColors;
     final selected = prefs['systemColor'] == true
@@ -382,7 +386,8 @@ class _TextScaleControlState extends ConsumerState<_TextScaleControl> {
   double? _draft;
   @override
   Widget build(BuildContext context) {
-    final box = ref.watchBoxState(), prefs = box.preferences;
+    final box = ref.read(boxControllerProvider);
+    final prefs = ref.watch(preferencesProvider);
     final enabled = customFontScale(prefs);
     final scale =
         _draft ??
@@ -523,10 +528,9 @@ class _ColorSwatches extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = ref.watchBoxState();
     final colorScheme = context.colorScheme;
     final level = context.raisedSurfaceLevel;
-    final systemColor = Color(box.systemAccentColor);
+    final systemColor = Color(ref.watch(systemAccentColorProvider));
     return Container(
       padding: const EdgeInsets.all(_inset),
       decoration: ShapeDecoration(

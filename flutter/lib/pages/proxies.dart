@@ -678,7 +678,17 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
 
   @override
   Widget build(BuildContext context) {
-    final box = ref.watchBoxState();
+    // Narrow subscriptions: the page draws the catalog, the selection and the
+    // remote flag. `ref.read` keeps the controller for callbacks, so an
+    // unrelated state event (a setting write, a core state change) no longer
+    // rebuilds the whole grid when the groups list is unchanged.
+    final box = ref.read(boxControllerProvider);
+    final allGroups = ref.watch(groupsProvider);
+    final selectedId = ref.watch(selectedConfigurationIdProvider);
+    final remote = ref.watch(remoteProvider);
+    // Select returns the same string on the 1 Hz traffic ticks, so this does
+    // not rebuild the grid; it only moves when the remote profile changes.
+    final remoteTag = ref.watch(dashboardProvider.select((d) => d['remote']));
     _session = ref.watch(proxyTestSessionViewProvider);
     // Indexed once per build instead of per card: `_card` ran `rows(_session['rows'])` and a
     // linear scan for *every* visible node, so a group run over 500 nodes cost
@@ -701,8 +711,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // The single-node container is a configuration like any other, so the
     // Profiles screen's mode switch (profiles ⇄ single nodes) moves this
     // screen by moving the selection.
-    final allGroups = box.groups;
-    final selectedId = box.selectedConfigurationId;
+    // Profiles ⇄ single nodes: the selection moves this screen.
     final carriesIds = allGroups.any((group) => group['id'] != null);
     Json? target;
     if (selectedId > 0) {
@@ -728,7 +737,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // No selection, or a catalog event that has not caught up with the
     // selection yet: nothing to show. The stored rows are leftovers from the
     // previous configuration, and listing them read as if one were active.
-    final noSelection = !box.remote && selectedId <= 0;
+    final noSelection = !remote && selectedId <= 0;
     final groups = noSelection || target == null
         ? const <Json>[]
         : <Json>[target];
@@ -740,7 +749,8 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // closure and re-entering the memory check each frame.
     final restoreKey = groups.isEmpty
         ? null
-        : '${_profileKey(box)}|${groups.first['tag']}';
+        : '${remote ? 'remote:$remoteTag' : 'local:$selectedId'}|'
+              '${groups.first['tag']}';
     if (restoreKey != null && restoreKey != _restoreScheduledFor) {
       _restoreScheduledFor = restoreKey;
       WidgetsBinding.instance.addPostFrameCallback((_) {
