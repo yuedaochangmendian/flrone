@@ -5,7 +5,9 @@ import '../widgets.dart';
 /// This mirrors `buildScript/routeprofiles/templates/Split_CN_Direct.json` in
 /// Flrone's rule shape: private/CN traffic goes direct, AI/Telegram/foreign
 /// sets go through the proxy selector, and ads and YouTube QUIC are rejected.
-/// Keep the two in sync when the routing policy moves.
+/// The template's two `clash_mode` rules are not carried over: the route store
+/// has no clash-mode field and the app's outbound-mode switch owns that
+/// decision. Keep the two files in sync when the routing policy moves.
 enum RouteRulePreset {
   yixuanSplit(AppGlyphs.rules);
 
@@ -26,8 +28,6 @@ enum RouteRulePreset {
       _rule(action: 'hijack-dns', protocol: 'dns'),
       _rule(ipIsPrivate: true),
       _rule(ruleSet: ['geosite-private']),
-      _rule(outboundId: -1, clashMode: 'Global'),
-      _rule(outboundId: -2, clashMode: 'Direct'),
       _rule(action: 'reject', ruleSet: ['geosite-category-ads-all']),
       _rule(
         action: 'reject',
@@ -60,7 +60,6 @@ Json _rule({
   List<String>? port,
   List<String>? ipCidr,
   List<String>? ruleSet,
-  String? clashMode,
   bool ipIsPrivate = false,
   bool drop = false,
 }) {
@@ -76,7 +75,6 @@ Json _rule({
   if (port != null) rule['port'] = port;
   if (ipCidr != null) rule['ip_cidr'] = ipCidr;
   if (ruleSet != null) rule['rule_set'] = ruleSet;
-  if (clashMode != null) rule['clash_mode'] = clashMode;
   if (ipIsPrivate) rule['ip_is_private'] = true;
   if (drop) rule['reject_method'] = 'drop';
   return rule;

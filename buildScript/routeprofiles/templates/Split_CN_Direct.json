@@ -16,16 +16,6 @@
         ]
     },
     {
-        "action": "route",
-        "clash_mode": "Global",
-        "outbound": "proxy"
-    },
-    {
-        "action": "route",
-        "clash_mode": "Direct",
-        "outbound": "direct"
-    },
-    {
         "action": "reject",
         "rule_set": [
             "geosite-category-ads-all"
