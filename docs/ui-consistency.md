@@ -133,3 +133,38 @@ Linux. Screenshots remain under the ignored `flutter/build/screenshots/`.
 Inspect the rendered results for missing surface scopes, surviving tonal
 container fills, text overflow, contrast, keyboard focus, selection marks and
 navigation occlusion. Passing widget tests is not a substitute for that review.
+
+## Audit outcome (2026-12-01)
+
+Four batches landed; each was gated by `flutter analyze --fatal-infos`, the
+full Flutter suite (1491 tests) and `tools/diagnostics/import_cycle_audit.py`.
+
+- **Dialogs and focus.** App-level subscription/VPN dialogs push on the root
+  navigator; Prism remote focus is on at 600 dp and wider (tablet/TV).
+  Controller errors use the error-level banner; dashboard save failures and
+  discarded route edits are surfaced; a timed-out bulk update no longer counts
+  unfinished profiles.
+- **Accessibility.** Banners and inline form errors are live regions (the VPN
+  countdown only announces expiry). Small icon buttons keep their 28–32 dp
+  visual but regain the 48 dp tap target, and `PanelTitle` measures as a
+  minimum height so the target is not clipped. Traffic charts carry an image
+  label; speed-test dialogs fit a narrow phone; the text-scale cap stays 1.4 by
+  product decision.
+- **Bar items.** A route observer repaints lifted bar items when any navigator
+  route changes, so a page's top-right actions return after a dialog closes.
+- **Colour and tokens.** `onPrimary` is chosen by contrast and the accent tone
+  is nudged until every shipped accent reaches 4.5:1 (pinned by
+  `test/theme_contrast_test.dart`). Ad-hoc corners 14/20/22 use the AppShape
+  scale; the preset/profile mono lines use one 13 sp size; two animations that
+  bypassed reduce-motion now go through `motionDuration`.
+- **Rebuild scope.** Proxies, proxy cards, General/Core/Presets/Subscriptions/
+  DNS, Backup, Appearance and the reorder page subscribe only to the fields
+  they draw. `configurations.dart` and `configuration_details.dart` still
+  watch the state aspect on purpose (their forms mix catalogs, selection,
+  capabilities and subscription states).
+
+Still open, in audit order: landscape/foldable layout review needs a device
+pass; backup/restore still has no cancel path (the platform calls are not
+cancellable, so a UI-only cancel would lie). Notification landing is fixed for
+core notices without a URL. Copy/terminology review was not extended beyond the
+strings these fixes touched.
