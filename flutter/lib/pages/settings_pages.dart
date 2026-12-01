@@ -133,8 +133,6 @@ class TunPage extends ConsumerWidget {
         restoreDefaultsAction(context, const [
           'vpnMtu',
           'vpnIpv6',
-          'vpnTunIpv4Cidr',
-          'vpnTunIpv6Cidr',
           'allowBypass',
           'vpnPrivateRanges',
           'enableTunRouting',
@@ -152,8 +150,6 @@ class TunPage extends ConsumerWidget {
               autoRestart: true,
             ),
             SettingToggle('TUN IPv6', 'vpnIpv6', autoRestart: true),
-            SettingText('TUN IPv4 address', 'vpnTunIpv4Cidr'),
-            SettingText('TUN IPv6 address', 'vpnTunIpv6Cidr'),
           ],
         ),
         generateSection(
@@ -194,7 +190,7 @@ class DnsPage extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     // The DNS object replaces every structured setting on this page while it is on, the way the
     // native DNS screen disables its own categories; the toggle itself stays reachable either way.
-    // The page also gates two nested rows on `dnsPredefinedEnable` / `dnsOptimistic`, so it reads
+    // The page also gates the predefined-hosts rows on `dnsPredefinedEnable`, so it reads
     // the state-aspect map instead of watching every state event.
     final useObject = settings['useDnsObject'] == true;
     return BoxPage(
@@ -212,15 +208,6 @@ class DnsPage extends ConsumerWidget {
           'dnsUseHosts',
           'dnsPredefinedEnable',
           'dnsPredefinedRules',
-          'coreBoxUnderlyingDns',
-          'dnsReverseMapping',
-          'dnsDisableCache',
-          'dnsDisableExpire',
-          'dnsCacheCapacity',
-          'dnsPersistCache',
-          'dnsOptimistic',
-          'dnsOptimisticTimeout',
-          'dnsQueryTimeout',
           'useDnsObject',
           'dnsObject',
         ]),
@@ -286,33 +273,6 @@ class DnsPage extends ConsumerWidget {
                   'dnsPredefinedRules',
                   hint: 'One entry per line, in hosts format: "address hostname".',
                 ),
-              SettingText(
-                'Underlying DNS',
-                'coreBoxUnderlyingDns',
-                hint: 'empty means the system resolver',
-              ),
-              SettingToggle('Reverse mapping', 'dnsReverseMapping'),
-            ],
-          ),
-          generateSection(
-            title: context.tr('Cache'),
-            items: [
-              SettingToggle('Disable DNS cache', 'dnsDisableCache'),
-              SettingToggle('Disable cache expiration', 'dnsDisableExpire'),
-              SettingNumber('Cache capacity', 'dnsCacheCapacity', min: 0),
-              SettingToggle('Persist the cache', 'dnsPersistCache'),
-              SettingToggle('Optimistic cache', 'dnsOptimistic'),
-              if (settings['dnsOptimistic'] == true)
-                SettingText(
-                  'Optimistic cache timeout',
-                  'dnsOptimisticTimeout',
-                  hint: 'e.g. 3m',
-                ),
-              SettingText(
-                'Query timeout',
-                'dnsQueryTimeout',
-                hint: 'e.g. 5s, empty to use the core default',
-              ),
             ],
           ),
         ],
@@ -327,8 +287,6 @@ class DnsPage extends ConsumerWidget {
 // pages beside it; this file keeps the non-route settings surfaces.
 
 // ------------------------------------------------------------------------------------------------ core
-
-const ntpOutbounds = ['direct', 'proxy'];
 
 class CorePage extends ConsumerWidget {
   const CorePage({super.key});
@@ -352,9 +310,6 @@ class CorePage extends ConsumerWidget {
           'boxApiSecret',
           'enableNtp',
           'ntpServerAddress',
-          'ntpServerPort',
-          'ntpInterval',
-          'ntpOutbound',
         ]),
       ],
       children: [
@@ -435,18 +390,6 @@ class CorePage extends ConsumerWidget {
           items: [
             SettingToggle('Enable NTP', 'enableNtp', autoRestart: true),
             SettingText('NTP server', 'ntpServerAddress'),
-            SettingNumber('NTP port', 'ntpServerPort', min: 0, max: 65535),
-            SettingText(
-              'NTP interval',
-              'ntpInterval',
-              hint: 'e.g. 30m, empty to use the core default',
-            ),
-            SettingChoice<String>(
-              'NTP outbound',
-              'ntpOutbound',
-              options: ntpOutbounds,
-              text: (value) => value,
-            ),
           ],
         ),
         // Inbound ports, node templates and subscription profiles used to hide
@@ -525,11 +468,7 @@ class PresetsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final box = ref.watchBoxState();
     final settings = box.settings;
-    final brutal = settings['muxBrutal'] == true;
     final muxMode = settings['muxMode']?.toString() ?? 'max_streams';
-    final brutalReady =
-        (settings['muxBrutalUpMbps'] as num? ?? 0) > 0 &&
-        (settings['muxBrutalDownMbps'] as num? ?? 0) > 0;
     final fragmentCustom = settings['fragmentImplementation'] == 'custom';
     final fingerprint = settings['utlsFingerprint']?.toString() ?? '';
     final fingerprints = utlsFingerprints.contains(fingerprint)
@@ -545,9 +484,6 @@ class PresetsPage extends ConsumerWidget {
           'muxMaxConnections',
           'muxMinStreams',
           'muxPadding',
-          'muxBrutal',
-          'muxBrutalUpMbps',
-          'muxBrutalDownMbps',
           'muxDefaultOn',
           'fragmentDefaultOn',
           'fragmentImplementation',
@@ -555,13 +491,6 @@ class PresetsPage extends ConsumerWidget {
           'fragmentSleep',
           'tlsTricksDefaultOn',
           'utlsFingerprint',
-          'h2IdleTimeout',
-          'h2KeepAlivePeriod',
-          'h2StreamReceiveWindow',
-          'h2ConnectionReceiveWindow',
-          'h2MaxConcurrentStreams',
-          'quicInitialPacketSize',
-          'quicDisablePathMtuDiscovery',
         ]),
       ],
       children: [
@@ -579,47 +508,14 @@ class PresetsPage extends ConsumerWidget {
               'muxMode',
               options: muxModes,
               text: _muxModeName,
-              enabled: !brutal,
             ),
             if (muxMode == 'max_connections')
-              SettingNumber(
-                'Mux max connections',
-                'muxMaxConnections',
-                min: 1,
-                enabled: !brutal,
-              )
+              SettingNumber('Mux max connections', 'muxMaxConnections', min: 1)
             else
-              SettingNumber(
-                'Mux concurrency',
-                'muxConcurrency',
-                min: 1,
-                enabled: !brutal,
-              ),
+              SettingNumber('Mux concurrency', 'muxConcurrency', min: 1),
             if (muxMode == 'max_connections')
-              SettingNumber(
-                'Mux min streams',
-                'muxMinStreams',
-                min: 0,
-                enabled: !brutal,
-              ),
+              SettingNumber('Mux min streams', 'muxMinStreams', min: 0),
             SettingToggle('Mux padding', 'muxPadding'),
-            SettingToggle(
-              'Brutal congestion',
-              'muxBrutal',
-              enabled: brutal || brutalReady,
-            ),
-            SettingNumber(
-              'Brutal upload',
-              'muxBrutalUpMbps',
-              min: 0,
-              unit: 'Mbps',
-            ),
-            SettingNumber(
-              'Brutal download',
-              'muxBrutalDownMbps',
-              min: 0,
-              unit: 'Mbps',
-            ),
             SettingToggle('Enable Mux by default', 'muxDefaultOn'),
           ],
           footer: context.tr(
@@ -665,44 +561,6 @@ class PresetsPage extends ConsumerWidget {
             ),
           ],
         ),
-        generateSection(
-          title: context.tr('HTTP/2 and QUIC'),
-          items: [
-            SettingText(
-              'Idle timeout',
-              'h2IdleTimeout',
-              hint: 'e.g. 5m, empty to use the core default',
-            ),
-            SettingText(
-              'Keep-alive period',
-              'h2KeepAlivePeriod',
-              hint: 'e.g. 30s, empty to use the core default',
-            ),
-            SettingText('Stream receive window', 'h2StreamReceiveWindow'),
-            SettingText(
-              'Connection receive window',
-              'h2ConnectionReceiveWindow',
-            ),
-            SettingNumber(
-              'Max concurrent streams',
-              'h2MaxConcurrentStreams',
-              min: 0,
-            ),
-            SettingNumber(
-              'Initial packet size',
-              'quicInitialPacketSize',
-              min: 0,
-              unit: 'B',
-            ),
-            SettingToggle(
-              'Disable path MTU discovery',
-              'quicDisablePathMtuDiscovery',
-            ),
-          ],
-          footer: context.tr(
-            'Used by Hysteria, Hysteria2, TUIC and MASQUE profiles that leave a field empty. Empty keeps the core default.',
-          ),
-        ),
       ],
     );
   }
@@ -718,9 +576,6 @@ String _utlsFingerprintName(String value) => value.isEmpty ? 'Default' : value;
 
 // ---------------------------------------------------------------------------------------- subscriptions
 
-const subscriptionTlsVersions = [0, 1, 2];
-const subscriptionHttpVersions = [0, 1];
-
 class SubscriptionPage extends ConsumerWidget {
   const SubscriptionPage({super.key});
   @override
@@ -734,10 +589,7 @@ class SubscriptionPage extends ConsumerWidget {
           'userAgent',
           'netUseProxy',
           'netInsecure',
-          'subTlsVersion',
-          'subHttpVersion',
           'subSendHwid',
-          'subCustomHwidParams',
           'subAutoUpdateEnabled',
           'subAutoUpdateMinutes',
           'subRespectServerInterval',
@@ -757,25 +609,7 @@ class SubscriptionPage extends ConsumerWidget {
             ),
             SettingToggle('Fetch through the proxy', 'netUseProxy'),
             SettingToggle('Allow insecure TLS', 'netInsecure'),
-            SettingChoice<int>(
-              'TLS version',
-              'subTlsVersion',
-              options: subscriptionTlsVersions,
-              text: _tlsVersionName,
-            ),
-            SettingChoice<int>(
-              'HTTP version',
-              'subHttpVersion',
-              options: subscriptionHttpVersions,
-              text: _httpVersionName,
-            ),
             SettingToggle('Send device identifier', 'subSendHwid'),
-            if (box.settings['subSendHwid'] == true)
-              SettingText(
-                'Custom HWID parameters',
-                'subCustomHwidParams',
-                hint: 'key=value pairs separated by commas, sent alongside the identifier',
-              ),
           ],
         ),
         generateSection(
@@ -810,16 +644,6 @@ class SubscriptionPage extends ConsumerWidget {
     );
   }
 }
-
-String _tlsVersionName(int value) => switch (value) {
-  1 => 'TLS 1.2',
-  2 => 'TLS 1.3',
-  _ => 'Automatic',
-};
-String _httpVersionName(int value) => switch (value) {
-  1 => 'HTTP/1.1',
-  _ => 'Automatic',
-};
 
 // Update settings moved to the About page (pages/about.dart), beside the
 // version badge; there is no longer a separate Updates settings page.

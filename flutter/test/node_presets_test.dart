@@ -22,9 +22,6 @@ void main() {
         'muxProtocol': 'h2mux',
         'muxMode': 'max_streams',
         'muxConcurrency': 8,
-        'muxBrutal': false,
-        'muxBrutalUpMbps': 0,
-        'muxBrutalDownMbps': 0,
         'fragmentImplementation': 'built-in',
         'utlsFingerprint': '',
       };
@@ -57,12 +54,13 @@ void main() {
       openPage(tester.element(find.byType(HomePage)), const PresetsPage());
       await tester.pumpAndSettle();
 
-      // The active Mux mode owns the pool row, while both Brutal speed fields stay
-      // visible so they can be set before the switch is enabled.
+      // The active Mux mode owns the pool row; the advanced tuning rows were
+      // removed from the presets page.
       expect(find.text('Mux concurrency'), findsOneWidget);
       expect(find.text('Mux max connections'), findsNothing);
-      expect(find.text('Brutal upload'), findsOneWidget);
-      expect(find.text('Brutal download'), findsOneWidget);
+      expect(find.text('Brutal congestion'), findsNothing);
+      expect(find.text('Brutal upload'), findsNothing);
+      expect(find.text('Brutal download'), findsNothing);
       expect(find.text('TLS spoof'), findsNothing);
 
       await tester.scrollUntilVisible(
@@ -72,15 +70,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('uTLS'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('HTTP/2 and QUIC'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('HTTP/2 and QUIC'), findsOneWidget);
-      expect(find.text('QUIC'), findsNothing);
+      expect(find.text('HTTP/2 and QUIC'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox());

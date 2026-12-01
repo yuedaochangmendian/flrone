@@ -56,11 +56,18 @@ diagnostics that used to need adb into a one-tap export.
   proxies page always uses the card-grid tabs appearance. Sort, layout and size
   remain the navigation dock's label-only sliders, and the behaviour rows are
   Prism list toggles.
+* **Leaner settings.** The advanced tuning rows that only need their defaults
+  are gone from the settings screens: the DNS cache section, underlying/reverse
+  DNS, TUN addresses, NTP port/interval/outbound, Mux Brutal, HTTP/2 and QUIC
+  tuning, subscription TLS/HTTP versions and custom HWID parameters, and the
+  tool test timeouts/concurrency/URLs. Their stored keys and defaults are
+  unchanged, so an existing value keeps applying; `useDnsObject` remains the
+  DNS escape hatch.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1466 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1480 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus

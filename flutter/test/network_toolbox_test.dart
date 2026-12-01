@@ -150,17 +150,17 @@ void main() {
     expect(find.byType(ToolSettingsPage), findsOneWidget);
     expect(find.text('Node tests'), findsOneWidget);
     expect(find.text('Test URL'), findsOneWidget);
-    expect(find.text('Concurrent tests'), findsOneWidget);
-    expect(find.text('Direct test URL'), findsOneWidget);
+    expect(find.text('Test timeout'), findsNothing);
+    expect(find.text('Concurrent tests'), findsNothing);
+    expect(find.text('Direct test URL'), findsNothing);
     expect(find.text('Speed test settings'), findsOneWidget);
+    expect(find.text('Speed test timeout'), findsNothing);
     expect(find.text('Traffic statistics settings'), findsWidgets);
     expect(find.text('Exit detection'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mode 3 shows Simple download URL in tool settings', (
-    tester,
-  ) async {
+  testWidgets('the removed speed-test tuning rows stay absent', (tester) async {
     await mountApp(
       tester,
       'test.toolbox-speed-sheet-3',
@@ -170,22 +170,7 @@ void main() {
 
     await openToolSettings(tester);
     expect(find.text('Speed test mode'), findsOneWidget);
-    expect(find.text('Speed test timeout'), findsOneWidget);
-    expect(find.text('Simple download URL'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('other modes hide Simple download URL in tool settings', (
-    tester,
-  ) async {
-    await mountApp(
-      tester,
-      'test.toolbox-speed-sheet-0',
-      settings: {'speedTestMode': 0},
-    );
-    await openToolbox(tester);
-
-    await openToolSettings(tester);
+    expect(find.text('Speed test timeout'), findsNothing);
     expect(find.text('Simple download URL'), findsNothing);
     expect(tester.takeException(), isNull);
   });

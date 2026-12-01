@@ -40,10 +40,14 @@
   且不会向 localhost、私有网段或保留地址请求图标。
 * **代理显示设置。** 移除「样式」（标签页/列表）切换，代理页固定使用标签页卡片
   外观；排序/布局/大小仍复用底栏 label-only 滑块，行为开关为 Prism 列表开关。
+* **设置精简。** 设置页移除只需默认值的高级调参：DNS 缓存段与 underlying/reverse
+  DNS、TUN 地址、NTP 端口/间隔/出站、Mux Brutal、HTTP/2 与 QUIC 调参、订阅
+  TLS/HTTP 版本与自定义 HWID、工具箱测速超时/并发/URL。存储键与默认值不变，
+  已有值继续生效；DNS 高级需求仍可用 `useDnsObject`。
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1466 个 Flutter 测试通过，
+**验证**：`flutter analyze --fatal-infos` 干净，1480 个 Flutter 测试通过，
 551 个 JVM 测试通过且 JaCoCo 行覆盖 22.42%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden

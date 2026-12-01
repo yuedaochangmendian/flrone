@@ -10,11 +10,8 @@
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../components/speed_gauge.dart';
 import '../components/tool_icon.dart';
-import '../providers/box_providers.dart';
 import '../services/site_icon_cache.dart';
 import '../services/traffic_stats.dart';
 import '../widgets.dart';
@@ -601,15 +598,13 @@ String exitLookupProviderName(String value) =>
 
 enum _TileSize { small, wide, tall }
 
-class NetworkToolboxPage extends ConsumerWidget {
+class NetworkToolboxPage extends StatelessWidget {
   const NetworkToolboxPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // The only setting this page renders is the Simple download URL visibility,
-    // which `_SimpleDownloadRow` watches on its own inside the tool-settings
-    // sheet. The broad state watch was redundant and rebuilt the grid on every
-    // unrelated tick; this page has no per-build setting reads.
+  Widget build(BuildContext context) {
+    // The tool parameters live on their own page; this page has no per-build
+    // setting reads, so no broad state watch is needed.
     final store = TrafficStatsStore.instance;
 
     void openRetention() => showAppDialog<void>(
@@ -704,12 +699,7 @@ class NetworkToolboxPage extends ConsumerWidget {
       actions: [
         restoreDefaultsAction(context, const [
           'testUrl',
-          'urlTestTimeoutMs',
-          'testConcurrent',
-          'directTestUrl',
           'speedTestMode',
-          'speedTestTimeoutMs',
-          'simpleDlUrl',
           'exitCountryLookup',
           'exitLookupProvider',
         ]),
@@ -721,27 +711,22 @@ class NetworkToolboxPage extends ConsumerWidget {
 /// One page for the four parameter groups that used to be separate toolbox
 /// cards/sheets. Keeping them together makes the toolbox a grid of tools again
 /// while every knob stays one tap away.
-class ToolSettingsPage extends ConsumerWidget {
+class ToolSettingsPage extends StatelessWidget {
   const ToolSettingsPage({super.key, required this.openTrafficSettings});
 
   final VoidCallback openTrafficSettings;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     // Every row here watches its own setting through `settingsProvider.select`
-    // (see `Setting*` controls and `_SimpleDownloadRow`), so a broad state watch
-    // only rebuilt the static rows on unrelated state changes.
+    // (see `Setting*` controls), so a broad state watch only rebuilt the static
+    // rows on unrelated state changes.
     return BoxPage(
       title: 'Tool settings',
       actions: [
         restoreDefaultsAction(context, const [
           'testUrl',
-          'urlTestTimeoutMs',
-          'testConcurrent',
-          'directTestUrl',
           'speedTestMode',
-          'speedTestTimeoutMs',
-          'simpleDlUrl',
           'exitCountryLookup',
           'exitLookupProvider',
         ]),
@@ -749,22 +734,7 @@ class ToolSettingsPage extends ConsumerWidget {
       children: [
         generateSection(
           title: context.tr('Node tests'),
-          items: [
-            SettingText('Test URL', 'testUrl'),
-            SettingNumber(
-              'Test timeout',
-              'urlTestTimeoutMs',
-              min: 1,
-              unit: 'ms',
-            ),
-            SettingNumber(
-              'Concurrent tests',
-              'testConcurrent',
-              min: 1,
-              max: 499,
-            ),
-            SettingText('Direct test URL', 'directTestUrl'),
-          ],
+          items: [SettingText('Test URL', 'testUrl')],
         ),
         generateSection(
           title: context.tr('Speed test settings'),
@@ -775,14 +745,6 @@ class ToolSettingsPage extends ConsumerWidget {
               options: speedTestModes,
               text: speedTestModeName,
             ),
-            SettingNumber(
-              'Speed test timeout',
-              'speedTestTimeoutMs',
-              min: 1,
-              unit: 'ms',
-            ),
-            // Consumer-aware so the row appears the moment mode 3 is picked.
-            const _SimpleDownloadRow(),
           ],
         ),
         generateSection(
@@ -890,24 +852,6 @@ class _TrafficSettingsSheet extends StatelessWidget {
       ),
     ],
   );
-}
-
-/// The Simple download URL row lives in its own Consumer so it appears as soon
-/// as the mode changes, without rebuilding the whole sheet's static rows.
-class _SimpleDownloadRow extends ConsumerWidget {
-  const _SimpleDownloadRow();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mode = ref.watch(settingsProvider.select((s) => s['speedTestMode']));
-    return mode == 3
-        ? SettingText(
-            'Simple download URL',
-            'simpleDlUrl',
-            hint: 'A file of known size used to measure throughput',
-          )
-        : const SizedBox.shrink();
-  }
 }
 
 /// A grid row of `_unitHeight`-tall cells with Bettbox's 8dp gutter. The two

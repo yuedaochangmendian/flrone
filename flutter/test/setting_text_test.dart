@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/network_toolbox.dart';
+import 'package:flrone/pages/settings_pages.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,8 +20,7 @@ void main() {
       const channel = MethodChannel('test.setting-text');
       final events = StreamController<dynamic>.broadcast();
       final settings = <String, dynamic>{
-        'speedTestMode': 3,
-        'simpleDlUrl': '',
+        'userAgent': '',
         'testUrl': 'http://cp.cloudflare.com/',
       };
       final edits = <Json>[];
@@ -48,21 +47,15 @@ void main() {
       final box = BoxController(channel: channel, events: events.stream);
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(
-        tester.element(find.byType(HomePage)),
-        const NetworkToolboxPage(),
-      );
+      openPage(tester.element(find.byType(HomePage)), const SubscriptionPage());
       await tester.pumpAndSettle();
-      // The setting rows now sit in the merged Tool settings page.
-      await tester.tap(find.text('Tool settings'));
-      await tester.pumpAndSettle();
-      const example = 'A file of known size used to measure throughput';
+      const example = 'empty means the built-in user agent';
       // An unconfigured value shows the example in its place on the row.
       expect(find.text(example), findsOneWidget);
       // Configuring goes through the dialog, where the example is the field's hint.
-      await tester.ensureVisible(find.text('Simple download URL'));
+      await tester.ensureVisible(find.text('User agent'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Simple download URL'));
+      await tester.tap(find.text('User agent'));
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -83,7 +76,7 @@ void main() {
       await tester.tap(find.text('Submit'));
       await tester.pumpAndSettle();
       expect(edits.last, {
-        'key': 'simpleDlUrl',
+        'key': 'userAgent',
         'value': 'http://example.test/file',
       });
       // The row now carries the value, not the example.
