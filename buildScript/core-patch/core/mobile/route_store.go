@@ -7,8 +7,9 @@
 // same file (RouteJsonStore).
 //
 // There is no legacy route format: the retired per-profile documents are never read or
-// written here. A missing `global_route_rules.json` is simply an empty rule table, and a
-// build starts from the in-memory Default profile.
+// written here. A missing `global_route_rules.json` reads as the bundled default rule
+// table (`route_defaults.go`), while an existing document with an empty rows array stays
+// empty — deleting every default rule does not resurrect them on the next start.
 //
 // `basePath` is the app's private files directory: the host sets it in SetupOptions
 // (`CoreRuntime.setup` -> `app.filesDir`), and Setup mkdir's it before anything else runs,
@@ -101,6 +102,20 @@ func readDocumentAt(dir, name string) ([]row, uint64, error) {
 		return nil, 0, fmt.Errorf("%s.json has version %d, newer than this build", name, doc.Version)
 	}
 	return doc.Rows, doc.Revision, nil
+}
+
+// documentExistsAt distinguishes a missing document from an existing one that
+// happens to carry an empty (or null) rows array. The global rule reader uses
+// it to serve the bundled defaults only before the document exists.
+func documentExistsAt(dir, name string) (bool, error) {
+	_, err := os.Stat(filepath.Join(dir, name+".json"))
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
 }
 
 // writeDocument replaces one document atomically: temp file, flush, rename. A crash mid-write

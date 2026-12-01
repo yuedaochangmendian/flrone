@@ -48,7 +48,7 @@ line — is owned here.
 - **REALITY** on the extended kernel, including the hybrid X25519MLKEM768 key share for uTLS fingerprints that predate ML-KEM
 - About: tapping the version badge checks for updates and the GPL-3.0 badge opens the licence page
 - Backups in the desktop's `.thrbackup` format, restorable on either side: save, share or sync over WebDAV
-- Route profiles shared with desktop: one bundled Flrone-authored template references only the [bett-rules](https://github.com/appshubcc/bett-rules) catalog generated at a pinned commit; Android-only rule conditions add apps, Wi-Fi network (SSID / BSSID), network type and metered networks
+- Route profiles shared with desktop: one bundled Flrone-authored template references only the [bett-rules](https://github.com/appshubcc/bett-rules) catalog generated at a pinned commit and seeds the default global rule table on a fresh install; Android-only rule conditions add apps, Wi-Fi network (SSID / BSSID), network type and metered networks
 - Auto Selector profiles that keep the best server of one or more groups ranked and switch automatically
 - Cloudflare WARP: a built-in WARP mode for routing
 - URL, IP / country and speed tests, with a bulk-test panel (live progress, latency histogram, fastest servers, sort / remove unavailable / connect to fastest)

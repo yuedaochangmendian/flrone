@@ -97,7 +97,7 @@ var configSettingDefinitions = []configSettingDefinition{
 
 	// -------------------------------------------------------- mixed inbound
 	configStringSetting("inbound_address", "127.0.0.1", configNonBlank),
-	configIntSetting("inbound_socks_port", 2080, configPort),
+	configIntSetting("inbound_socks_port", 7890, configPort),
 	configBoolSetting("disable_mixed_inbound", false),
 	configBoolSetting("random_inbound_port", false),
 	configBoolSetting("inbound_auth", false),
@@ -117,9 +117,9 @@ var configSettingDefinitions = []configSettingDefinition{
 	// ------------------------------------------------------------------ tun
 	// Android 9000 (decision D2; desktop 1500).
 	configIntSetting("vpn_mtu", 9000, func(value int) bool { return value >= 1000 && value <= 10000 }),
-	configBoolSetting("vpn_ipv6", false),
-	configStringSetting("vpn_tun_ipv4_cidr", "172.19.0.1/24", configCIDR(false)),
-	configStringSetting("vpn_tun_ipv6_cidr", "fdfe:dcba:9876::1/96", configCIDR(true)),
+	configBoolSetting("vpn_ipv6", true),
+	configStringSetting("vpn_tun_ipv4_cidr", "172.19.0.1/30", configCIDR(false)),
+	configStringSetting("vpn_tun_ipv6_cidr", "fdfe:dcba:9876::1/126", configCIDR(true)),
 	configBoolSetting("disable_private_range_bypass", false),
 	configStringListSetting("vpn_private_ranges", []string{
 		"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4",
@@ -130,25 +130,31 @@ var configSettingDefinitions = []configSettingDefinition{
 	configBoolSetting("mux_default_on", false),
 
 	// ------------------------------------------------------------------ dns
-	configStringSetting("remote_dns", "https://8.8.8.8/dns-query", nil),
+	configStringSetting("remote_dns", "https://dns.google/dns-query", nil),
 	configBoolSetting("remote_dns_disable_ipv6", false),
-	configStringSetting("direct_dns", "localhost", nil),
+	configStringSetting("direct_dns", "https://dns.alidns.com/dns-query", nil),
 	configBoolSetting("direct_dns_disable_ipv6", false),
 	configStringSetting("core_box_underlying_dns", "", nil),
-	configStringSetting("dns_final_out", "remote", configOneOf("remote", "direct")),
+	configStringSetting("dns_final_out", "direct", configOneOf("remote", "direct")),
 	configBoolSetting("enable_dns_routing", true),
-	configBoolSetting("fakedns", false),
-	configBoolSetting("fakeip_disable_ipv6", false),
+	configBoolSetting("fakedns", true),
+	configBoolSetting("fakeip_disable_ipv6", true),
 	configBoolSetting("dns_use_hosts", false),
 	configBoolSetting("dns_predefined_enable", true),
-	configStringListSetting("dns_predefined_rules", []string{"127.0.0.1 localhost"}, configPredefinedDNS),
-	configIntSetting("dns_cache_capacity", 65536, func(value int) bool { return value >= 0 }),
-	configStringSetting("dns_query_timeout", "", configDurationOrEmpty),
+	configStringListSetting("dns_predefined_rules", []string{
+		"127.0.0.1 localhost",
+		"223.5.5.5 dns.alidns.com",
+		"223.6.6.6 dns.alidns.com",
+		"8.8.8.8 dns.google",
+		"8.8.4.4 dns.google",
+	}, configPredefinedDNS),
+	configIntSetting("dns_cache_capacity", 4096, func(value int) bool { return value >= 0 }),
+	configStringSetting("dns_query_timeout", "2s", configDurationOrEmpty),
 	configBoolSetting("dns_optimistic", false),
 	configStringSetting("dns_optimistic_timeout", "", configDurationOrEmpty),
 	configBoolSetting("dns_disable_cache", false),
 	configBoolSetting("dns_disable_expire", false),
-	configBoolSetting("dns_persist_cache", false),
+	configBoolSetting("dns_persist_cache", true),
 	configBoolSetting("dns_reverse_mapping", false),
 	configBoolSetting("use_dns_object", false),
 	configStringSetting("dns_object", "", nil),
@@ -212,7 +218,7 @@ var configSettingDefinitions = []configSettingDefinition{
 
 	// ------------------------------------------------------------------ api
 	// Sign-encoded (at most 0 is off); Android's dashboard default is 9091.
-	configIntSetting("core_box_api_port", 9091, func(value int) bool { return value >= -65535 && value <= 65535 }),
+	configIntSetting("core_box_api_port", 9090, func(value int) bool { return value >= -65535 && value <= 65535 }),
 	configStringSetting("core_box_api_secret", "", nil),
 	configIntSetting("core_box_clash_api", -9090, func(value int) bool { return value >= -65535 && value <= 65535 }),
 	configStringSetting("core_box_clash_listen_addr", "127.0.0.1", configNonBlank),

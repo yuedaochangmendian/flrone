@@ -39,6 +39,14 @@ diagnostics that used to need adb into a one-tap export.
   drives IP test batches, not just the egress card.
 * **Signing.** Release builds are signed with APK Signature Scheme v3 in
   addition to v2, ready for a future signing-key rotation.
+* **Yixuan startup defaults.** A fresh install starts from the Yixuan split:
+  the nine converted rules are the default global rule table (the editor shows
+  them; deleting every rule leaves the table empty instead of re-seeding), and
+  FakeDNS, the DNS/TUN/port defaults follow the template — Google DoH remote /
+  AliDNS DoH direct, final direct, a 4096-entry 2s cache with persistence,
+  predefined ali/google hosts, TUN `172.19.0.1/30` + `fdfe:dcba:9876::1/126`
+  with IPv6 on, mixed inbound 7890, and the API dashboard on 9090. Existing
+  settings and an existing rule document always win over the defaults.
 * **One rule-set source.** The geosite/geoip catalog is now the
   [bett-rules](https://github.com/appshubcc/bett-rules) set only: 2,290 entries
   generated from a pinned commit through a blob-less partial clone. The 42

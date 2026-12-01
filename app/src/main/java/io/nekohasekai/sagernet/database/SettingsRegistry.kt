@@ -125,8 +125,8 @@ object SettingsRegistry {
         "fc00::/7", "fe80::/10", "ff00::/8",
     )
 
-    const val DEFAULT_TUN_IPV4_CIDR = "172.19.0.1/24"
-    const val DEFAULT_TUN_IPV6_CIDR = "fdfe:dcba:9876::1/96"
+    const val DEFAULT_TUN_IPV4_CIDR = "172.19.0.1/30"
+    const val DEFAULT_TUN_IPV6_CIDR = "fdfe:dcba:9876::1/126"
     const val LOOPBACK_ADDRESS = "127.0.0.1"
     const val LAN_ADDRESS = "::"
 
@@ -146,7 +146,7 @@ object SettingsRegistry {
     // ------------------------------------------------------------------------------------------------ inbound
 
     /** Android adds the per-user offset on first use (DataStore.inboundSocksPort). */
-    @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 2080, SettingValidators::isPort)
+    @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 7890, SettingValidators::isPort)
     @JvmField val INBOUND_ADDRESS = string("inbound_address", LOOPBACK_ADDRESS) { it.isNotBlank() }
     @JvmField val DISABLE_MIXED_INBOUND = bool("disable_mixed_inbound", false)
     @JvmField val RANDOM_INBOUND_PORT = bool("random_inbound_port", false)
@@ -159,7 +159,7 @@ object SettingsRegistry {
 
     /** Android 9000 (decision D2; desktop 1500). */
     @JvmField val VPN_MTU = int("vpn_mtu", 9000) { it in 1000..10000 }
-    @JvmField val VPN_IPV6 = bool("vpn_ipv6", false)
+    @JvmField val VPN_IPV6 = bool("vpn_ipv6", true)
     @JvmField val VPN_TUN_IPV4_CIDR = string("vpn_tun_ipv4_cidr", DEFAULT_TUN_IPV4_CIDR) {
         SettingValidators.isCidr(it, ipv6 = false)
     }
@@ -188,31 +188,38 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ dns
 
-    @JvmField val REMOTE_DNS = string("remote_dns", "https://8.8.8.8/dns-query")
+    @JvmField val REMOTE_DNS = string("remote_dns", "https://dns.google/dns-query")
     @JvmField val REMOTE_DNS_DISABLE_IPV6 = bool("remote_dns_disable_ipv6", false)
-    @JvmField val DIRECT_DNS = string("direct_dns", "localhost")
+    @JvmField val DIRECT_DNS = string("direct_dns", "https://dns.alidns.com/dns-query")
     @JvmField val DIRECT_DNS_DISABLE_IPV6 = bool("direct_dns_disable_ipv6", false)
     /** Servers typed into the remote / direct DNS fields, newest first (DnsServerHistory). */
     @JvmField val REMOTE_DNS_HISTORY = stringList("remote_dns_history", emptyList())
     @JvmField val DIRECT_DNS_HISTORY = stringList("direct_dns_history", emptyList())
     @JvmField val CORE_BOX_UNDERLYING_DNS = string("core_box_underlying_dns", "")
-    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", "remote", DNS_FINAL_OUTS)
+    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", "direct", DNS_FINAL_OUTS)
     @JvmField val ENABLE_DNS_ROUTING = bool("enable_dns_routing", true)
-    /** Decision D4. */
-    @JvmField val FAKEDNS = bool("fakedns", false)
-    @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", false)
+    /** Default on: the startup route profile is the Yixuan fake-IP split. */
+    @JvmField val FAKEDNS = bool("fakedns", true)
+    @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", true)
     @JvmField val DNS_USE_HOSTS = bool("dns_use_hosts", false)
     @JvmField val DNS_PREDEFINED_ENABLE = bool("dns_predefined_enable", true)
-    @JvmField val DNS_PREDEFINED_RULES = stringList("dns_predefined_rules", listOf("127.0.0.1 localhost")) {
-        SettingValidators.isPredefinedDns(it)
-    }
-    @JvmField val DNS_CACHE_CAPACITY = int("dns_cache_capacity", 65536) { it >= 0 }
-    @JvmField val DNS_QUERY_TIMEOUT = string("dns_query_timeout", "", SettingValidators::isDurationOrEmpty)
+    @JvmField val DNS_PREDEFINED_RULES = stringList(
+        "dns_predefined_rules",
+        listOf(
+            "127.0.0.1 localhost",
+            "223.5.5.5 dns.alidns.com",
+            "223.6.6.6 dns.alidns.com",
+            "8.8.8.8 dns.google",
+            "8.8.4.4 dns.google",
+        ),
+    ) { SettingValidators.isPredefinedDns(it) }
+    @JvmField val DNS_CACHE_CAPACITY = int("dns_cache_capacity", 4096) { it >= 0 }
+    @JvmField val DNS_QUERY_TIMEOUT = string("dns_query_timeout", "2s", SettingValidators::isDurationOrEmpty)
     @JvmField val DNS_OPTIMISTIC = bool("dns_optimistic", false)
     @JvmField val DNS_OPTIMISTIC_TIMEOUT = string("dns_optimistic_timeout", "", SettingValidators::isDurationOrEmpty)
     @JvmField val DNS_DISABLE_CACHE = bool("dns_disable_cache", false)
     @JvmField val DNS_DISABLE_EXPIRE = bool("dns_disable_expire", false)
-    @JvmField val DNS_PERSIST_CACHE = bool("dns_persist_cache", false)
+    @JvmField val DNS_PERSIST_CACHE = bool("dns_persist_cache", true)
     @JvmField val DNS_REVERSE_MAPPING = bool("dns_reverse_mapping", false)
     @JvmField val USE_DNS_OBJECT = bool("use_dns_object", false)
     @JvmField val DNS_OBJECT = string("dns_object", "")
@@ -325,7 +332,7 @@ object SettingsRegistry {
      * The sing-box API / dashboard port, sign-encoded like core_box_clash_api (at most 0 is off). Android serves the
      * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091).
      */
-    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9091) { it in -65535..65535 }
+    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9090) { it in -65535..65535 }
     /** Generated on first use when empty (SettingsRepo.cpp:15-19). */
     @JvmField val CORE_BOX_API_SECRET = string("core_box_api_secret", "")
     @JvmField val CORE_DNS_IN_PORT = int("core_dns_in_port", 5533, SettingValidators::isPort)

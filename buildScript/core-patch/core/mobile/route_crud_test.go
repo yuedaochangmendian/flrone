@@ -61,6 +61,49 @@ func storedRevision(t *testing.T) uint64 {
 	return revision
 }
 
+func TestMissingGlobalRulesReturnsYixuanDefaults(t *testing.T) {
+	withRouteStore(t)
+
+	got, err := callJSON(t, handleGetGlobalRules, "")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	rules := got.(map[string]any)["rules"].([]any)
+	if len(rules) != 9 {
+		t.Fatalf("missing document must yield 9 defaults, got %d", len(rules))
+	}
+	first := rules[0].(map[string]any)
+	if first["action"] != "hijack-dns" || first["protocol"] != "dns" {
+		t.Fatalf("default DNS rule = %#v", first)
+	}
+	last := rules[8].(map[string]any)
+	if last["name"] != "Yixuan: China" || last["outbound_id"] != OutboundDirect {
+		t.Fatalf("default China rule = %#v", last)
+	}
+	tags := last["rule_set_json"].([]any)
+	if len(tags) != 3 || tags[2] != "geoip-cn" {
+		t.Fatalf("default China rule sets = %v", tags)
+	}
+	if _, err := os.Stat(filepath.Join(sBasePath, "documents", globalRulesDoc+".json")); !os.IsNotExist(err) {
+		t.Fatalf("reading defaults must not write the document: %v", err)
+	}
+}
+
+func TestExistingEmptyGlobalRulesStaysEmpty(t *testing.T) {
+	withRouteStore(t)
+	if err := writeDocument(globalRulesDoc, []row{}, 0); err != nil {
+		t.Fatalf("write empty document: %v", err)
+	}
+
+	got, err := callJSON(t, handleGetGlobalRules, "")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if rules := got.(map[string]any)["rules"].([]any); len(rules) != 0 {
+		t.Fatalf("an existing empty document must stay empty, got %d rules", len(rules))
+	}
+}
+
 // --- single table ------------------------------------------------------------
 
 // A full table round trip: every column the client sends must survive save and
