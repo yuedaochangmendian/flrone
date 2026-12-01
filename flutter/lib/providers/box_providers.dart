@@ -29,49 +29,16 @@ final connectivityStoreProvider = Provider<ConnectivityStore>((ref) {
   return ConnectivityStore.instance;
 });
 
-/// One-way notification bridge from the app-owned [BoxController] into Riverpod.
-///
-/// [BoxController] is a [ChangeNotifier], but a plain [Provider] does not
-/// rebuild when its value notifies. We deliberately do **not** turn
-/// `boxControllerProvider` into a `ChangeNotifierProvider`: Riverpod owns and
-/// disposes that notifier, while the controller is owned (and disposed) by
-/// `BoxApp`. Instead this tiny notifier only forwards `stateChanges` — the
-/// aspect that covers settings and preferences — so derived providers can
-/// re-read fresh values from the controller. It holds no data of its own: the
-/// bridge is a notification, never a second source of truth, and nothing is
-/// ever written back through it.
-final boxStateChangesProvider = ChangeNotifierProvider<ChangeNotifier>((ref) {
-  final box = ref.watch(boxControllerProvider);
-  return _BoxStateChangesBridge(box.stateChanges);
-});
-
-class _BoxStateChangesBridge extends ChangeNotifier {
-  _BoxStateChangesBridge(this._source) {
-    _source.addListener(_onChanged);
-  }
-
-  final Listenable _source;
-
-  void _onChanged() => notifyListeners();
-
-  // ChangeNotifierProvider calls dispose() on its notifier; remove our source
-  // subscription there. Never dispose the source — the controller owns itself.
-  @override
-  void dispose() {
-    _source.removeListener(_onChanged);
-    super.dispose();
-  }
-}
-
 /// The merged settings map, read fresh from [BoxController] on every rebuild.
 ///
 /// The controller recomputes `settings` as `mergeSettings(host, preferences)`
 /// on each read (ADR 0005 phase 2), so a cached whole-map copy would mask a
-/// fresh host snapshot. Watching [boxStateChangesProvider] invalidates this
-/// provider whenever settings/preferences change; the value itself is always
-/// re-read from the controller. Writes stay on `context.box.setSetting()`.
+/// fresh host snapshot. Watching the state-aspect
+/// [boxAspectsChangesProvider] invalidates this provider whenever
+/// settings/preferences change; the value itself is always re-read from the
+/// controller. Writes stay on `context.box.setSetting()`.
 final settingsProvider = Provider<Json>((ref) {
-  ref.watch(boxStateChangesProvider);
+  ref.watch(boxAspectsChangesProvider(_stateAspects));
   return ref.watch(boxControllerProvider).settings;
 });
 
@@ -81,7 +48,7 @@ final settingsProvider = Provider<Json>((ref) {
 /// reads this instead of `context.box.preferences`; writes stay on
 /// `context.box.setPreference(s)`.
 final preferencesProvider = Provider<Json>((ref) {
-  ref.watch(boxStateChangesProvider);
+  ref.watch(boxAspectsChangesProvider(_stateAspects));
   return ref.watch(boxControllerProvider).preferences;
 });
 
@@ -172,22 +139,22 @@ class _BoxAspectBridge extends ChangeNotifier {
 
 /// Watch the injected controller with the old `context.box` rebuild semantics.
 ///
-/// Watching [boxStateChangesProvider] subscribes the consumer to the bridge's
-/// notifications (a `ChangeNotifierProvider` rebuilds its watchers whenever
-/// the notifier fires), so the consumer rebuilds on every `state` event. The
-/// controller itself is read fresh from [boxControllerProvider] and is never
-/// copied or written back.
+/// Watching the state-aspect [boxAspectsChangesProvider] subscribes the
+/// consumer to the bridge's notifications (a `ChangeNotifierProvider` rebuilds
+/// its watchers whenever the notifier fires), so the consumer rebuilds on every
+/// `state` event. The controller itself is read fresh from
+/// [boxControllerProvider] and is never copied or written back.
 extension BoxStateWatch on WidgetRef {
   BoxController watchBoxState() {
-    watch(boxStateChangesProvider);
+    watch(boxAspectsChangesProvider(_stateAspects));
     return read(boxControllerProvider);
   }
 }
 
-/// [Ref] form of [BoxStateWatchon WidgetRef] for `ConsumerState` subclasses.
+/// [Ref] form of [BoxStateWatch] for `ConsumerState` subclasses.
 extension BoxStateWatchRef on Ref {
   BoxController watchBoxState() {
-    watch(boxStateChangesProvider);
+    watch(boxAspectsChangesProvider(_stateAspects));
     return read(boxControllerProvider);
   }
 }

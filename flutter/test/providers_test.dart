@@ -260,7 +260,12 @@ void main() {
       expect(container.read(versionProvider), box.version);
       expect(container.read(runningProvider), box.running);
       expect(container.read(boxControllerProvider), same(box));
-      expect(container.read(boxStateChangesProvider), isNotNull);
+      expect(
+        container.read(boxAspectsChangesProvider(
+          const <BoxAspect>{BoxAspect.state},
+        )),
+        isNotNull,
+      );
     });
 
     test('field providers throw without a controller override (no silent fallback)', () {
@@ -279,7 +284,9 @@ void main() {
         throwsA(isA<UnimplementedError>()),
       );
       expect(
-        () => container.read(boxStateChangesProvider),
+        () => container.read(boxAspectsChangesProvider(
+          const <BoxAspect>{BoxAspect.state},
+        )),
         throwsA(isA<UnimplementedError>()),
       );
     });
