@@ -10,6 +10,8 @@ import 'package:flrone/data/configuration_store.dart'
 import 'package:flrone/data/subscription_reconcile.dart'
     show subscriptionContentKey, subscriptionIdentityKey;
 import 'package:flrone/services/subscription_refresh.dart';
+import 'package:flrone/services/subscription_queue.dart'
+    show SubscriptionQueueStates;
 import 'package:flrone/services/subscription_transport.dart'
     show
         SubscriptionFetchResult,
@@ -103,8 +105,8 @@ void main() {
       );
       await service.refresh(7);
       expect(states, <int>[
-        SubscriptionRefreshStates.running,
-        SubscriptionRefreshStates.idle,
+        SubscriptionQueueStates.running,
+        SubscriptionQueueStates.idle,
       ]);
     });
   });

@@ -879,9 +879,6 @@ class ConfigurationStore {
     return loaded;
   }
 
-  /// Alias for [document] matching the store API name used by callers.
-  Future<ProfilesDocument> read() => document;
-
   Future<ProfilesDocument> _load() async {
     if (!await _fs.exists(path)) return ProfilesDocument();
     final text = await _fs.read(path);

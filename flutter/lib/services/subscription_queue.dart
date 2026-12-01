@@ -53,21 +53,6 @@ class SubscriptionJob {
   /// runner does); tests can substitute the whole runner.
   final Future<void> Function() task;
 
-  SubscriptionJob copyWith({
-    int? gid,
-    String? title,
-    bool? foreground,
-    bool? batch,
-    Future<void> Function()? task,
-  }) {
-    return SubscriptionJob(
-      gid: gid ?? this.gid,
-      title: title ?? this.title,
-      foreground: foreground ?? this.foreground,
-      batch: batch ?? this.batch,
-      task: task ?? this.task,
-    );
-  }
 }
 
 /// The in-process event sink, replacing the old oneway AIDL callback registry.

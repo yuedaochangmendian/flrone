@@ -13,16 +13,17 @@
 //     `profileImport` bridge;
 //   * digest/claim/identity pairing and the apply plan come from the existing
 //     pure port in `data/subscription_reconcile.dart` — no digest is duplicated;
-//   * queue events are plain callbacks, so neither `subscription_queue.dart`
-//     nor a platform service is needed to test the refresh.
+//   * queue events are plain callbacks, so the queue runner and platform bridge
+//     are not needed to test the refresh; `subscription_queue.dart` is imported
+//     only for its state constants;
 //
-// Deliberately NOT ported in this slice (Kotlin-only extras). They are listed
-// in [s6UnsupportedFeatures], surfaced in [SubscriptionRefreshResult.skippedFeatures]
-// and reported through [SubscriptionRefreshService.onUnsupportedFeature], so a
-// later slice can add them without silently approximating their behaviour:
-// route rebinding, auto-selector runtime updates, URL-test follow-ups,
-// multi-selector sticky rows, dynamic device HWID and HTTP/2/TLS pinning.
-// Name include/exclude filters are ported here (`filterSubscriptionNodeNames`).
+// Deliberately NOT ported in this slice (Kotlin-only extras). They are surfaced
+// in [SubscriptionRefreshResult.skippedFeatures] and reported through
+// [SubscriptionRefreshService.onUnsupportedFeature], so a later slice can add
+// them without silently approximating their behaviour: route rebinding,
+// auto-selector runtime updates, URL-test follow-ups, multi-selector sticky
+// rows, dynamic device HWID and HTTP/2/TLS pinning. Name include/exclude filters
+// are ported here (`filterSubscriptionNodeNames`).
 //
 // `content://` URLs and front/landing-proxy groups ARE served now: when a
 // [SubscriptionHostFetcher] is injected (the service engine injects the
@@ -50,6 +51,7 @@ import '../data/subscription_reconcile.dart'
         reconcileSubscription,
         subscriptionContentKey,
         subscriptionIdentityKey;
+import 'subscription_queue.dart' show SubscriptionQueueStates;
 import 'subscription_transport.dart'
     show
         SubscriptionFetchResult,
@@ -352,25 +354,6 @@ enum SubscriptionUnsupportedFeature {
   http2TlsPinning,
 }
 
-const Set<SubscriptionUnsupportedFeature> s6UnsupportedFeatures =
-    <SubscriptionUnsupportedFeature>{
-      SubscriptionUnsupportedFeature.routeRebinding,
-      SubscriptionUnsupportedFeature.autoSelectorRuntime,
-      SubscriptionUnsupportedFeature.urlTestFollowUp,
-      SubscriptionUnsupportedFeature.multiSelectorStickyRows,
-      SubscriptionUnsupportedFeature.dynamicHwid,
-      SubscriptionUnsupportedFeature.http2TlsPinning,
-    };
-
-/// Callback event states. Values match `SubscriptionQueueStates`
-/// (0 idle / 1 queued / 2 running); the constants are repeated here so this
-/// pure slice does not import the queue.
-abstract final class SubscriptionRefreshStates {
-  static const int idle = 0;
-  static const int queued = 1;
-  static const int running = 2;
-}
-
 /// What one refresh did. [applied] is true only when the document edit ran;
 /// [changed] counts structural row changes (reorder/metadata-only updates are
 /// applied but not "changed"). [storedIds] lists the group's new member ids in
@@ -507,7 +490,7 @@ class SubscriptionRefreshService {
   final SubscriptionBodyParser? _parser;
   final int Function() _nowSeconds;
 
-  /// Queue-state callback: `SubscriptionRefreshStates.running` on entry,
+  /// Queue-state callback: `SubscriptionQueueStates.running` on entry,
   /// `idle` on exit. The queue itself remains the owner of `queued`.
   final void Function(int gid, int state)? onState;
 
@@ -542,7 +525,7 @@ class SubscriptionRefreshService {
     SubscriptionRefreshSurface surface = SubscriptionRefreshSurface.log,
     bool notifyErrors = true,
   }) async {
-    onState?.call(gid, SubscriptionRefreshStates.running);
+    onState?.call(gid, SubscriptionQueueStates.running);
     try {
       final group = await gateway.groupByGid(gid);
       if (group == null || group.archive || group.url.trim().isEmpty) {
@@ -753,7 +736,7 @@ class SubscriptionRefreshService {
         skippedFeatures: skipped,
       );
     } finally {
-      onState?.call(gid, SubscriptionRefreshStates.idle);
+      onState?.call(gid, SubscriptionQueueStates.idle);
     }
   }
 
