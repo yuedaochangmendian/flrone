@@ -72,7 +72,7 @@ diagnostics that used to need adb into a one-tap export.
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1481 Flutter tests,
+**Verification**: `flutter analyze --fatal-infos` clean, 1482 Flutter tests,
 551 JVM tests with JaCoCo line coverage 22.42% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus

@@ -204,4 +204,17 @@ void main() {
     expectOrdinaryKeyboard(tester, 'add rule');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the routing rule action opens the preset sheet', (tester) async {
+    await mount(tester);
+    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Preset rules'));
+    await tester.pumpAndSettle();
+    expect(find.text('Block QUIC'), findsOneWidget);
+    expect(find.text('BitTorrent direct'), findsOneWidget);
+    expect(find.byKey(const Key('route-batch-add-field')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
