@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 )
 
@@ -170,5 +171,180 @@ func TestSelectorTagMatchesConfigBuild(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("generated auto-selector outbounds do not contain canonical member tag %q: %s", wantTag, coreConfig)
+	}
+}
+
+func writeSelectorSelectionFixture(t *testing.T, base string, selectedProfileID int64) {
+	t.Helper()
+	writeDocumentFixture(t, base, profileSelectionDocumentName,
+		fmt.Sprintf(`{"version":1,"selectedProfileId":%d,"currentGroupId":0,"updatedAt":1700000000123}`, selectedProfileID))
+}
+
+func selectorJSONInt(t *testing.T, value any) int64 {
+	t.Helper()
+	number, ok := value.(float64)
+	if !ok {
+		t.Fatalf("status field %#v is not a JSON number", value)
+	}
+	return int64(number)
+}
+
+func loadSelectorSnapshotFixture(t *testing.T, selectedProfileID int64) *selectorDocumentSnapshot {
+	t.Helper()
+	base := withConfigInputBase(t)
+	writeDocumentFixture(t, base, profilesDocumentName, selectorActionTestProfiles)
+	writeSelectorSelectionFixture(t, base, selectedProfileID)
+	snapshot, err := loadSelectorDocumentSnapshot()
+	if err != nil {
+		t.Fatalf("loadSelectorDocumentSnapshot: %v", err)
+	}
+	return snapshot
+}
+
+func TestSelectorIdentityUsesSelectionNotOutboundTag(t *testing.T) {
+	snapshot := loadSelectorSnapshotFixture(t, 10)
+
+	// The generated group tag is never a profile name. With no explicit id/name
+	// the selection document identifies Sel B, not the first autoselector row.
+	profileRow, ok := resolveSelectorRow(snapshot, autoSelectorIdentity{Tag: "proxy"})
+	if !ok || rowInt64(profileRow, "id") != 10 {
+		t.Fatalf("tag-only identity resolved id %d, want 10", rowInt64(profileRow, "id"))
+	}
+	profileRow, ok = resolveSelectorRow(snapshot, autoSelectorIdentity{Name: "Sel A"})
+	if !ok || rowInt64(profileRow, "id") != 1 {
+		t.Fatalf("explicit name resolved id %d, want 1", rowInt64(profileRow, "id"))
+	}
+	profileRow, ok = resolveSelectorRow(snapshot, autoSelectorIdentity{ProfileID: 1})
+	if !ok || rowInt64(profileRow, "id") != 1 {
+		t.Fatalf("explicit profile id resolved id %d, want 1", rowInt64(profileRow, "id"))
+	}
+}
+
+func TestSelectorStatusReportsAllSelectorsAndCorePinnedID(t *testing.T) {
+	snapshot := loadSelectorSnapshotFixture(t, 10)
+	statuses := []*AutoSelectorStatus{
+		{Tag: "proxy", Phase: "ready", Pinned: "pool-0-0", MembersTotal: 1},
+		{Tag: "custom-sel", Phase: "ready", Pinned: "", MembersTotal: 1},
+	}
+
+	reply := buildAutoSelectorStatusReply(statuses, snapshot, autoSelectorIdentity{}, nil)
+	encoded, err := json.Marshal(reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Status    string `json:"status"`
+		Selectors string `json:"selectors"`
+	}
+	if err := json.Unmarshal(encoded, &wire); err != nil {
+		t.Fatal(err)
+	}
+	var primary map[string]any
+	if err := json.Unmarshal([]byte(wire.Status), &primary); err != nil {
+		t.Fatal(err)
+	}
+	var selectors []map[string]any
+	if err := json.Unmarshal([]byte(wire.Selectors), &selectors); err != nil {
+		t.Fatal(err)
+	}
+	if len(selectors) != 2 {
+		t.Fatalf("selectors length = %d, want 2", len(selectors))
+	}
+	if primary["selector_name"] != "Sel B" || selectorJSONInt(t, primary["selector_id"]) != 10 {
+		t.Fatalf("primary selector = %v / %v, want Sel B / 10", primary["selector_name"], primary["selector_id"])
+	}
+	if got := selectorJSONInt(t, primary["pinned_id"]); got != 3 {
+		t.Fatalf("primary pinned_id = %d, want 3 from status.Pinned", got)
+	}
+	if selectors[1]["tag"] != "custom-sel" {
+		t.Fatalf("second selector tag = %v, want custom-sel", selectors[1]["tag"])
+	}
+	// Sel B's stored pin is 3, but the core reports no pin: automatic wins.
+	if got := selectorJSONInt(t, selectors[1]["pinned_id"]); got != -1 {
+		t.Fatalf("empty status.Pinned mapped to %d, want -1 (not the document pin)", got)
+	}
+	if selectors[1]["pinned_tag"] != "" {
+		t.Fatalf("pinned_tag = %v, want empty", selectors[1]["pinned_tag"])
+	}
+}
+
+func TestSelectorStatusExplicitIdentitySelectsNamedSelector(t *testing.T) {
+	snapshot := loadSelectorSnapshotFixture(t, 10)
+	statuses := []*AutoSelectorStatus{
+		{Tag: "warp-bypass", Phase: "ready", Pinned: "pool-0-0"},
+		{Tag: "custom-sel", Phase: "ready", Pinned: ""},
+	}
+	reply := buildAutoSelectorStatusReply(statuses, snapshot, autoSelectorIdentity{Name: "Sel A"}, nil)
+	encoded, _ := json.Marshal(reply)
+	var wire struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(encoded, &wire); err != nil {
+		t.Fatal(err)
+	}
+	var primary map[string]any
+	if err := json.Unmarshal([]byte(wire.Status), &primary); err != nil {
+		t.Fatal(err)
+	}
+	if primary["selector_name"] != "Sel A" || selectorJSONInt(t, primary["selector_id"]) != 1 {
+		t.Fatalf("explicit name selected %v / %v, want Sel A / 1", primary["selector_name"], primary["selector_id"])
+	}
+	if got := selectorJSONInt(t, primary["pinned_id"]); got != 2 {
+		t.Fatalf("pinned_id = %d, want 2 for Sel A pool-0-0", got)
+	}
+}
+
+func TestSelectorActionRuntimeTagResolution(t *testing.T) {
+	plain := map[string]string{"enable_warp": "0"}
+	warp := map[string]string{"enable_warp": "1"}
+
+	if tag, err := autoSelectorActionRuntimeTag(autoSelectorIdentity{Tag: "custom"}, false,
+		map[string]bool{"proxy": true}, plain); err != nil || tag != "custom" {
+		t.Fatalf("explicit tag = %q, %v; want custom, nil", tag, err)
+	}
+	if tag, err := autoSelectorActionRuntimeTag(autoSelectorIdentity{}, false,
+		map[string]bool{"proxy": true}, plain); err != nil || tag != "" {
+		t.Fatalf("unresolved implicit tag = %q, %v; want empty, nil", tag, err)
+	}
+	if tag, err := autoSelectorActionRuntimeTag(autoSelectorIdentity{}, true,
+		map[string]bool{"proxy": true}, plain); err != nil || tag != "proxy" {
+		t.Fatalf("resolved implicit tag = %q, %v; want proxy, nil", tag, err)
+	}
+	if tag, err := autoSelectorActionRuntimeTag(autoSelectorIdentity{}, true,
+		map[string]bool{"warp-bypass": true}, warp); err != nil || tag != "warp-bypass" {
+		t.Fatalf("warp implicit tag = %q, %v; want warp-bypass, nil", tag, err)
+	}
+	if _, err := autoSelectorActionRuntimeTag(autoSelectorIdentity{ProfileID: 1}, true,
+		map[string]bool{"proxy": true}, warp); err == nil {
+		t.Fatal("an explicit identity with no matching running group tag must fail")
+	}
+}
+
+func TestSelectorExplicitIdentityTagRoundTrip(t *testing.T) {
+	snapshot := loadSelectorSnapshotFixture(t, 10)
+	cases := []struct {
+		identity   autoSelectorIdentity
+		wantRowID  int64
+		wantPlanID int64
+	}{
+		{identity: autoSelectorIdentity{ProfileID: 1}, wantRowID: 1, wantPlanID: 2},
+		{identity: autoSelectorIdentity{Name: "Sel B"}, wantRowID: 10, wantPlanID: 3},
+	}
+	for _, test := range cases {
+		profileRow, ok := resolveSelectorRow(snapshot, test.identity)
+		if !ok || rowInt64(profileRow, "id") != test.wantRowID {
+			t.Fatalf("identity %#v resolved id %d, want %d", test.identity, rowInt64(profileRow, "id"), test.wantRowID)
+		}
+		plan, profile, ok := selectorPlanForRow(snapshot, profileRow)
+		if !ok || profile.ID != test.wantRowID {
+			t.Fatalf("plan for %#v: profile id %d, ok=%v", test.identity, profile.ID, ok)
+		}
+		tag := selectorPoolTagForMember(plan, test.wantPlanID)
+		if tag != "pool-0-0" {
+			t.Fatalf("pin tag for %#v = %q, want pool-0-0", test.identity, tag)
+		}
+		if got := selectorMemberID(plan, tag); got != test.wantPlanID {
+			t.Fatalf("tag round trip for %#v = %d, want %d", test.identity, got, test.wantPlanID)
+		}
 	}
 }

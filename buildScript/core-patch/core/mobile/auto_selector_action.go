@@ -19,8 +19,26 @@ type autoSelectorActionRequest struct {
 	Action string `json:"action"`
 	// MemberID is the profile id to pin; < 0 returns to automatic.
 	MemberID int64 `json:"memberId"`
-	// Tag optionally narrows to one selector (the kernel group tag).
+	// ProfileID / SelectorID / Name identify the selector profile explicitly.
+	// When absent, the Dart-owned selection document is used.
+	ProfileID  int64  `json:"profileId,omitempty"`
+	SelectorID int64  `json:"selectorId,omitempty"`
+	Name       string `json:"name,omitempty"`
+	// Tag is the kernel group tag. It is kept for explicit callers and for
+	// compatibility; it is never used to find a profile row.
 	Tag string `json:"tag,omitempty"`
+}
+
+func (request autoSelectorActionRequest) identity() autoSelectorIdentity {
+	id := request.ProfileID
+	if id == 0 {
+		id = request.SelectorID
+	}
+	return autoSelectorIdentity{
+		ProfileID: id,
+		Name:      strings.TrimSpace(request.Name),
+		Tag:       strings.TrimSpace(request.Tag),
+	}
 }
 
 func handleAutoSelectorAction(raw json.RawMessage) (any, error) {
@@ -34,7 +52,28 @@ func handleAutoSelectorAction(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, errInstanceNotRunning
 	}
-	tag := strings.TrimSpace(request.Tag)
+
+	iterator := instance.QueryAutoSelectors()
+	runtimeTags := make(map[string]bool, iterator.Len())
+	for iterator.HasNext() {
+		runtimeTags[iterator.Next().Tag] = true
+	}
+
+	snapshot, snapshotErr := loadSelectorDocumentSnapshot()
+	if snapshotErr != nil {
+		snapshot = nil
+	}
+	identity := request.identity()
+	profileRow, resolved := resolveSelectorRow(snapshot, identity)
+	var plan *configSelectorPlan
+	if resolved {
+		plan, _, _ = selectorPlanForRow(snapshot, profileRow)
+	}
+	tag, tagErr := autoSelectorActionRuntimeTag(identity, resolved, runtimeTags, loadAutoSelectorSettingsValues())
+	if tagErr != nil {
+		return nil, tagErr
+	}
+
 	switch request.Action {
 	case "recheck":
 		if err := instance.AutoSelectorAction(tag, "recheck", ""); err != nil {
@@ -44,7 +83,6 @@ func handleAutoSelectorAction(raw json.RawMessage) (any, error) {
 	case "select":
 		member := ""
 		if request.MemberID >= 0 {
-			plan := selectorPlanFor(tag)
 			poolTag := selectorPoolTagForMember(plan, request.MemberID)
 			if poolTag == "" {
 				return nil, profileUnsupported("the pinned member is not in the running selector plan")
@@ -58,6 +96,33 @@ func handleAutoSelectorAction(raw json.RawMessage) (any, error) {
 	default:
 		return nil, profileUnsupported("autoSelectorAction: action must be select or recheck")
 	}
+}
+
+// autoSelectorActionRuntimeTag selects the kernel action's group tag. An
+// explicit tag is always honored. Otherwise the generated group tag is derived
+// from settings and used only when the running core actually has it; an
+// explicit selector identity that cannot be found is an error instead of a
+// silent action on the wrong selector.
+func autoSelectorActionRuntimeTag(
+	identity autoSelectorIdentity,
+	resolved bool,
+	runtimeTags map[string]bool,
+	settingsValues map[string]string,
+) (string, error) {
+	if identity.Tag != "" {
+		return identity.Tag, nil
+	}
+	if !resolved {
+		return "", nil
+	}
+	derived := autoSelectorRuntimeTag(settingsValues)
+	if derived != "" && (len(runtimeTags) == 0 || runtimeTags[derived]) {
+		return derived, nil
+	}
+	if identity.explicit() {
+		return "", profileUnsupported("no running auto-selector matches the requested selector")
+	}
+	return "", nil
 }
 
 // selectorPoolTagForMember is the inverse of selectorMemberID: the kernel's
