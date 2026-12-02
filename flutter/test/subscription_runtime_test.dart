@@ -10,17 +10,26 @@
 //    through a service-side second writer;
 //  * the queue idles and the runtime disposes cleanly.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' as io show Platform;
 
 import 'package:flrone/core/action.dart' show ActionMethod;
 import 'package:flrone/data/configuration_store.dart'
     show ConfigurationStore, MemoryConfigurationStoreFs;
+import 'package:flrone/services/subscription_refresh.dart'
+    show SubscriptionRefreshService;
 import 'package:flrone/services/subscription_runtime.dart';
+import 'package:flrone/services/subscription_transport.dart'
+    show SubscriptionTransportException;
 import 'package:flutter_test/flutter_test.dart';
 
 class _Harness {
-  _Harness() {
+  _Harness({
+    this.hangFetch = false,
+    Duration? deadline,
+  }) : fetchDeadline =
+           deadline ?? SubscriptionRefreshService.defaultFetchDeadline {
     fs.externalWrite(path, jsonEncode(_seededDocument()));
     store = ConfigurationStore(path: path, fs: fs);
     runtime = SubscriptionRuntime(
@@ -29,6 +38,8 @@ class _Harness {
         switch (method) {
           case 'subscription.fetch':
             fetchCalls.add(Map<String, dynamic>.from(args ?? {}));
+            // A host that accepts the call but never replies.
+            if (hangFetch) return Completer<dynamic>().future;
             return fetchAnswer;
           case 'revision.ticket':
             return 7;
@@ -64,11 +75,18 @@ class _Harness {
         }
         return <String, dynamic>{'supported': true, 'identity': '{}'};
       },
+      fetchDeadline: fetchDeadline,
     );
   }
 
   static final String path =
       '/app/files/documents${io.Platform.pathSeparator}profiles.json';
+
+  /// When true the host seam accepts `subscription.fetch` but never replies.
+  final bool hangFetch;
+
+  /// The runtime's (and the refresh service's) fetch deadline.
+  final Duration fetchDeadline;
 
   final fs = MemoryConfigurationStoreFs();
   late final ConfigurationStore store;
@@ -252,5 +270,57 @@ void main() {
       // A disposed queue refuses new work instead of racing a torn-down host.
       expect(await h.runtime.refresh(1), isFalse);
     });
+
+    test(
+      'a hung host fetch is bounded by the fetch deadline',
+      () async {
+        h = _Harness(hangFetch: true, deadline: const Duration(milliseconds: 50));
+        final watch = Stopwatch()..start();
+        await expectLater(
+          h.runtime.hostSubscriptionFetch(
+            'content://test/sub',
+            subOptionsJson: '{}',
+          ),
+          throwsA(
+            isA<SubscriptionTransportException>().having(
+              (error) => error.message,
+              'message',
+              contains('timed out'),
+            ),
+          ),
+        );
+        watch.stop();
+        expect(watch.elapsedMilliseconds, lessThan(1000));
+      },
+    );
+
+    test(
+      'a hung host fetch settles the queue, and dispose stays fast',
+      () async {
+        h = _Harness(hangFetch: true, deadline: const Duration(milliseconds: 50));
+        final watch = Stopwatch()..start();
+        expect(await h.runtime.refresh(1, foreground: false), isTrue);
+        // Completes only because the fetch deadline settled the hung job; on
+        // unfixed code this hangs past any reasonable timeout.
+        await h.runtime.awaitIdle();
+        final report = h.event('subscriptionReport');
+        expect(report['kind'], 'error');
+        expect('${report['text']}', contains('timed out'));
+        // The failed refresh touched no document.
+        expect(h.document['profiles'], isEmpty);
+        // dispose() no longer depends on its 2 s awaitIdle fallback alone.
+        await h.runtime.dispose();
+        watch.stop();
+        expect(watch.elapsedMilliseconds, lessThan(2000));
+        // After dispose every host/store touch fails.
+        await expectLater(
+          h.runtime.hostSubscriptionFetch(
+            'content://test/sub',
+            subOptionsJson: '{}',
+          ),
+          throwsStateError,
+        );
+      },
+    );
   });
 }

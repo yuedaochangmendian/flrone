@@ -91,6 +91,148 @@ void main() {
     );
   });
 
+  test('the stall timer settles exactly once alongside the body cap', () async {
+    // The cap fires on the first chunk; the connection then stays open past
+    // the stall window. Only the size-limit error may surface, exactly once.
+    final server = await serve((request) async {
+      request.response.bufferOutput = false;
+      request.response.add(List<int>.filled(1024, 0x41));
+      await request.response.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    final transport = SubscriptionHttpTransport(
+      maxBodyBytes: 64,
+      readStallTimeout: const Duration(milliseconds: 100),
+    );
+    await expectLater(
+      transport.fetch(base(server)),
+      throwsA(
+        isA<SubscriptionTransportException>().having(
+          (error) => error.message,
+          'message',
+          contains('size limit'),
+        ),
+      ),
+    );
+  });
+
+  test('a slow-drip body hits the read-stall timeout', () async {
+    // One byte every 100 ms and never closed: dart:io's idle timeout is reset
+    // by each drip forever, so only the stall timer can settle this fetch.
+    // bufferOutput=false is required on Windows: with it on, the server-side
+    // response buffers the body until close and no chunk ever drips.
+    final server = await serve((request) async {
+      try {
+        request.response.bufferOutput = false;
+        for (var i = 0; i < 50; i++) {
+          request.response.add([0x41]);
+          await request.response.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        await request.response.close();
+      } on Object {
+        // The client went away after the stall timeout; nothing to report.
+      }
+    });
+    final transport = SubscriptionHttpTransport(
+      readStallTimeout: const Duration(milliseconds: 50),
+    );
+    final watch = Stopwatch()..start();
+    await expectLater(
+      transport.fetch(base(server)),
+      throwsA(
+        isA<SubscriptionTransportException>().having(
+          (error) => error.message,
+          'message',
+          contains('timed out'),
+        ),
+      ),
+    );
+    watch.stop();
+    expect(watch.elapsedMilliseconds, lessThan(1000));
+  });
+
+  test('a half-open response (headers but no body) hits the read-stall timeout',
+      () async {
+    // Headers plus one chunk, then the socket goes silent: no terminator, no
+    // onDone, and no further chunk ever arrives to reset the timer.
+    final server = await serve((request) async {
+      request.response.bufferOutput = false;
+      request.response.add([0x41]);
+      await request.response.flush();
+    });
+    final transport = SubscriptionHttpTransport(
+      readStallTimeout: const Duration(milliseconds: 50),
+    );
+    final watch = Stopwatch()..start();
+    await expectLater(
+      transport.fetch(base(server)),
+      throwsA(
+        isA<SubscriptionTransportException>().having(
+          (error) => error.message,
+          'message',
+          contains('timed out'),
+        ),
+      ),
+    );
+    watch.stop();
+    expect(watch.elapsedMilliseconds, lessThan(1000));
+  });
+
+  test('a server that never answers hits the total fetch deadline', () async {
+    // The request is accepted but never answered: the read-stall timer never
+    // starts because _readCapped is not reached, so the total deadline is the
+    // only bound.
+    final server = await serve((request) async {});
+    final transport = SubscriptionHttpTransport(
+      hungFetchTimeout: const Duration(milliseconds: 100),
+    );
+    final watch = Stopwatch()..start();
+    await expectLater(
+      transport.fetch(base(server)),
+      throwsA(
+        isA<SubscriptionTransportException>().having(
+          (error) => error.message,
+          'message',
+          contains('timed out'),
+        ),
+      ),
+    );
+    watch.stop();
+    expect(watch.elapsedMilliseconds, lessThan(1000));
+  });
+
+  test('after a stall timeout the client is released and a new fetch succeeds',
+      () async {
+    final hanging = await serve((request) async {
+      // Sends headers and one chunk, then never finishes: the read stalls and
+      // the fetch times out instead of hanging forever.
+      request.response.bufferOutput = false;
+      request.response.add([0x41]);
+      await request.response.flush();
+    });
+    final healthy = await serve((request) async {
+      request.response.write('ok');
+      await request.response.close();
+    });
+    final transport = SubscriptionHttpTransport(
+      readStallTimeout: const Duration(milliseconds: 50),
+    );
+    await expectLater(
+      transport.fetch(base(hanging)),
+      throwsA(
+        isA<SubscriptionTransportException>().having(
+          (error) => error.message,
+          'message',
+          contains('timed out'),
+        ),
+      ),
+    );
+    // The timed-out fetch must not leave a hung socket behind.
+    final result = await transport.fetch(base(healthy));
+    expect(result.body, 'ok');
+  });
+
   test('redirects keep URL credentials on the same origin and drop them cross-origin', () async {
     final captured = <String?>[];
     final serverB = await serve((request) async {

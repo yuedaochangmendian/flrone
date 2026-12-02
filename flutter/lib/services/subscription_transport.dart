@@ -86,19 +86,37 @@ class SubscriptionTransportException implements Exception {
 }
 
 /// The HTTP/decoding transport. No new dependency: `dart:io` only.
+///
+/// Two timeouts keep every fetch bounded (FD-01): [readStallTimeout] fails a
+/// body read whose bytes stop arriving, and [hungFetchTimeout] caps the whole
+/// fetch — every redirect hop plus the body read. `dart:io`'s own idle timeout
+/// is not enough against a slow drip: each small chunk resets it forever, so
+/// only these outer bounds can settle a hung server.
 class SubscriptionHttpTransport {
   SubscriptionHttpTransport({
     HttpClient Function()? clientFactory,
     this.connectTimeout = const Duration(seconds: 10),
     this.idleTimeout = const Duration(seconds: 10),
+    this.readStallTimeout = defaultReadStallTimeout,
+    this.hungFetchTimeout = defaultHungFetchTimeout,
     this.maxBodyBytes = 64 * 1024 * 1024,
     this.maxDecodedBytes = 128 * 1024 * 1024,
     this.maxRedirects = 20,
   }) : _clientFactory = clientFactory ?? HttpClient.new;
 
+  /// Fails a body read when no chunk arrives inside this window. Zero disables
+  /// the stall timer (tests only); the total deadline below still applies.
+  static const Duration defaultReadStallTimeout = Duration(seconds: 10);
+
+  /// The total deadline for one fetch, from the first request through every
+  /// redirect hop and the whole body read. Zero disables it.
+  static const Duration defaultHungFetchTimeout = Duration(seconds: 60);
+
   final HttpClient Function() _clientFactory;
   final Duration connectTimeout;
   final Duration idleTimeout;
+  final Duration readStallTimeout;
+  final Duration hungFetchTimeout;
   final int maxBodyBytes;
   final int maxDecodedBytes;
   final int maxRedirects;
@@ -114,7 +132,15 @@ class SubscriptionHttpTransport {
       ..connectionTimeout = connectTimeout
       ..idleTimeout = idleTimeout;
     try {
-      return await _fetch(client, url, headers);
+      // The total deadline spans every redirect hop and the body read. On
+      // timeout the in-flight future is abandoned and the force close below
+      // drops the socket, so nothing keeps reading in the background.
+      return await _fetch(client, url, headers).timeout(
+        hungFetchTimeout,
+        onTimeout: () => throw const SubscriptionTransportException(
+          'Subscription download timed out',
+        ),
+      );
     } on SubscriptionTransportException {
       rethrow;
     } on Object catch (error) {
@@ -226,31 +252,60 @@ class SubscriptionHttpTransport {
     final bytes = BytesBuilder(copy: false);
     final done = Completer<List<int>>();
     late final StreamSubscription<List<int>> subscription;
+    Timer? stallTimer;
+
+    // One settle per stream: every path cancels the stall timer first, so a
+    // late tick can never race onDone/onError into a second completion.
+    void complete(List<int> value) {
+      stallTimer?.cancel();
+      if (!done.isCompleted) done.complete(value);
+    }
+
+    void completeError(Object error) {
+      stallTimer?.cancel();
+      if (!done.isCompleted) done.completeError(error);
+    }
+
+    // The read stalled: cancel the stream (the force close in fetch() then
+    // drops the socket) and fail once with the redaction-safe message.
+    void stallTimeout() {
+      unawaited(subscription.cancel());
+      completeError(
+        const SubscriptionTransportException(
+          'Subscription download timed out',
+        ),
+      );
+    }
+
     subscription = response.listen(
       (chunk) {
+        // Every chunk resets the stall timer, never the total deadline.
+        stallTimer?.cancel();
+        if (readStallTimeout > Duration.zero) {
+          stallTimer = Timer(readStallTimeout, stallTimeout);
+        }
         if (bytes.length + chunk.length > maxBodyBytes) {
           subscription.cancel();
-          if (!done.isCompleted) {
-            done.completeError(
-              const SubscriptionTransportException(
-                'Subscription body exceeds the configured size limit',
-              ),
-            );
-          }
+          completeError(
+            const SubscriptionTransportException(
+              'Subscription body exceeds the configured size limit',
+            ),
+          );
           return;
         }
         bytes.add(chunk);
       },
-      onDone: () {
-        if (!done.isCompleted) done.complete(bytes.takeBytes());
-      },
+      onDone: () => complete(bytes.takeBytes()),
       onError: (Object error) {
-        if (!done.isCompleted) {
-          done.completeError(SubscriptionTransportException(_redact('$error')));
-        }
+        completeError(SubscriptionTransportException(_redact('$error')));
       },
       cancelOnError: true,
     );
+    // Covers a server that sends headers but no body: the read must still be
+    // bounded even though no chunk ever arrives to reset the timer.
+    if (readStallTimeout > Duration.zero) {
+      stallTimer = Timer(readStallTimeout, stallTimeout);
+    }
     return done.future;
   }
 
