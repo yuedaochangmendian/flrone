@@ -58,11 +58,17 @@ object FlroneKernel {
      */
     fun markRunning(involvedProfileIds: List<Long>) {
         DataStore.runningProfiles = involvedProfileIds.map { it.toString() }
+        // W3a: a started core is the headless-cleanup schedule's other half. The
+        // report can arrive with the UI up (the common path) — setUiVisible's
+        // default keeps that from scheduling anything.
+        HeadlessMemoryRuntime.setCoreRunning(true)
     }
 
     /** The stop half of [markRunning]: nothing is running, so nothing may look like it is. */
     fun clearRunning() {
         DataStore.runningProfiles = emptyList()
+        // Nothing runs any more: drop any pending 30 s / 180 s step.
+        HeadlessMemoryRuntime.setCoreRunning(false)
     }
 
     /** The mode switch's persist half; Dart reloads the core itself (FFI). */
