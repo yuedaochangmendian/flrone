@@ -89,7 +89,7 @@ func handleAutoSelectorStatus(raw json.RawMessage) (any, error) {
 }
 
 // selectorPlanFor rebuilds the selector's member plan from the profiles
-// document so the kernel's `pool-<i>` tags can answer a profile id. The plan
+// document so the kernel's `pool-<i>-0` tags can answer a profile id. The plan
 // is the same one the config builder uses; no second model.
 func selectorPlanFor(selectorTag string) *configSelectorPlan {
 	document, err := readProfilesDocument()
@@ -124,41 +124,25 @@ func selectorPlanFor(selectorTag string) *configSelectorPlan {
 	if !ok {
 		return nil
 	}
-	selector, ok := configParseSelectorProfile(profile)
-	if !ok {
+	selector, invalid := configParseSelectorProfile(profile)
+	if invalid {
 		return nil
 	}
 	return configPlanSelector(profile.ID, selector, profiles, document.Groups, time.Now().Unix())
 }
 
-// selectorMemberID maps a kernel member tag (`pool-<i>`) to the planned
-// profile id at that index; -1 when the tag or plan is not available.
+// selectorMemberID maps a canonical kernel member tag (`pool-<i>-0`) to the
+// planned profile id at that index; -1 when the tag or plan is not available.
 func selectorMemberID(plan *configSelectorPlan, tag string) int64 {
 	if plan == nil {
 		return -1
 	}
-	prefix := configSelectorPoolChainPrefix + "-"
-	if !strings.HasPrefix(tag, prefix) {
-		return -1
-	}
-	suffix := strings.TrimPrefix(tag, prefix)
-	if suffix == "" {
-		return -1
-	}
-	index := 0
-	for _, char := range suffix {
-		if char < '0' || char > '9' {
-			return -1
-		}
-		index = index*10 + int(char-'0')
-		if index >= len(plan.build) {
-			return -1
+	for index := range plan.build {
+		if configSelectorMemberTag(index) == tag {
+			return plan.build[index]
 		}
 	}
-	if index >= len(plan.build) {
-		return -1
-	}
-	return plan.build[index]
+	return -1
 }
 
 // selectorPinnedID reads the stored pin from the profiles document Dart owns.

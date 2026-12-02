@@ -5,7 +5,6 @@ package mobile
 
 import (
 	"encoding/json"
-	"strconv"
 	"strings"
 )
 
@@ -61,15 +60,15 @@ func handleAutoSelectorAction(raw json.RawMessage) (any, error) {
 	}
 }
 
-// selectorPoolTagForMember is the inverse of selectorMemberID: the kernel
-// `pool-<i>` tag for a planned profile id.
+// selectorPoolTagForMember is the inverse of selectorMemberID: the kernel's
+// canonical `pool-<i>-0` tag for a planned profile id.
 func selectorPoolTagForMember(plan *configSelectorPlan, id int64) string {
 	if plan == nil || id < 0 {
 		return ""
 	}
 	for index, memberID := range plan.build {
 		if memberID == id {
-			return configSelectorPoolChainPrefix + "-" + strconv.Itoa(index)
+			return configSelectorMemberTag(index)
 		}
 	}
 	return ""
