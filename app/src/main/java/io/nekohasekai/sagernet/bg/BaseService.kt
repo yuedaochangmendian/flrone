@@ -247,10 +247,6 @@ class BaseService {
          * from the notification or a widget never needs another foreground-service start from the background.
          */
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
-            // The revision in force when this stop command arrived. A start that
-            // lands later claims a higher one, so this stop's delayed
-            // notification is ignored instead of killing the new run.
-            val stopRevision = io.flrone.flutter.ServiceEngineManager.currentCommandRevision()
             DataStore.baseService = null
             DataStore.vpnService = null
 
@@ -266,10 +262,10 @@ class BaseService {
             val originalMessage = msg
 
             runOnMainDispatcher {
-                // A non-Dart stop (widget/tile/notification) is forwarded by the service bridge to
-                // the service engine's Dart kernel, which owns the only FFI handle and closes the
-                // core itself. A restart keeps its core — it is an in-place rebuild, not a stop.
-                if (!restart) io.flrone.bridge.FlroneKernel.onStopWanted?.invoke(stopRevision)
+                // A platform stop reaches the UI kernel through the bound
+                // callback. A restart keeps its core — it is an in-place
+                // rebuild, not a stop.
+                if (!restart) io.flrone.bridge.FlroneKernel.onStopWanted?.invoke(0L)
                 var cleanupError: Throwable? = null
                 fun recordCleanupFailure(stage: String, error: Throwable) {
                     if (cleanupError == null) {
@@ -505,9 +501,6 @@ class BaseService {
 
         /** Starts the selected profile; the notification and the receiver of a restart are reused. */
         fun startProxy() {
-            // Kept for the (unreachable) legacy branch below; the native path
-            // returns before it. Removing that branch is a later cleanup.
-            val startRevision = io.flrone.flutter.ServiceEngineManager.nextCommandRevision()
             DataStore.baseService = this
             // Args come from the intent (tile/boot/widget silent start) or the
             // pending slot.
@@ -518,105 +511,6 @@ class BaseService {
             // build/replay their config below.
             startProxyNative(engineArgs)
             return
-            // W6 native cold start: a tile/boot/always-on start after process
-            // death has no UI flag to inherit. If a complete accepted config
-            // exists (written by the last successful UI start), replay it
-            // through the native owner instead of creating a service engine.
-            // A stale/missing record falls back to the service engine, which
-            // can rebuild from the documents.
-            val nativeAutomatic = io.flrone.bridge.BootGate.isAutomaticStart(
-                engineArgs, data.alwaysOnStart,
-            ) && io.flrone.bridge.NativeTileStart.hasCurrent(
-                io.flrone.bridge.AppliedConfigStore.fingerprint(),
-            )
-            // W5b2: when the UI engine has chosen native kernel ownership, or
-            // an automatic start found a current accepted config, the service
-            // must not create or reuse a service engine — the process owner
-            // has the one core. The service still runs its normal start body
-            // (foreground notification, receiver, VpnService registration) so
-            // the native start can open the tun.
-            if (io.flrone.bridge.NativeCoreOwner.isUiKernelActive() ||
-                io.flrone.bridge.NativeCoreOwner.hasProcessCore() ||
-                nativeAutomatic
-            ) {
-                startProxyNative(engineArgs)
-                return
-            }
-            // Boot guard (wave 4): the engine's own 300 ms auto-start is the app's only launch-time
-            // automatic start, so it must not repeat a launch that died before the UI came up. The
-            // marker is a mirror of Dart's BootGuard record: this process may hold no Flutter engine
-            // at all, and the record lives in the UI's preferences document (`BootGate`).
-            val bootBlocked = io.flrone.bridge.BootGate.shouldSkipAutoStart(
-                io.flrone.bridge.BootGate.mirrorFile((this as Context).filesDir),
-                System.currentTimeMillis(),
-            )
-            // `data.alwaysOnStart` is the start that carries no flag at all: the platform's
-            // always-on VPN start. Treating it as silent is the whole point — it is exactly the
-            // repeat-a-died-launch case, and the app never issues it for the user.
-            val gatedArgs = io.flrone.bridge.BootGate.gateEngineArgs(
-                engineArgs,
-                bootBlocked,
-                data.alwaysOnStart,
-            )
-            // `true` when this call created the engine: a fresh engine's serviceMain runs the
-            // start itself from its args, while a reused one (including a prewarm that finished
-            // first) needs the explicit command. The decision is pure: a blocked automatic start
-            // is held regardless of a warm engine — the old condition only held a fresh engine
-            // whose args were gated, so a prewarm reuse let quick/boot/always-on through.
-            val createdNow = io.flrone.flutter.ServiceEngineManager.ensureStarted(gatedArgs)
-            // A held start leaves the engine idle (PREWARM), so nothing brings the core up — and
-            // startProxyBody would leave the service at Connecting waiting for `state.markRunning`
-            // from a start that never runs. Stop the service instead; that is also how a
-            // startForegroundService() caller is answered without startForeground().
-            when (
-                io.flrone.bridge.BootGate.startAction(
-                    engineArgs, data.alwaysOnStart, bootBlocked, createdNow,
-                )
-            ) {
-                io.flrone.bridge.BootGate.StartAction.Hold -> {
-                    val trigger = if (data.alwaysOnStart) "always-on" else "quick/boot/prewarm"
-                    Logs.i(
-                        "serviceEngine: boot gate held the automatic start ($trigger; " +
-                            "documents/boot_guard.json says the previous launch was still starting)"
-                    )
-                    data.startRequested = false
-                    data.changeState(State.Stopped)
-                    DataStore.baseService = null
-                    this as Service
-                    stopSelf()
-                    return
-                }
-
-                io.flrone.bridge.BootGate.StartAction.AutoStart,
-                io.flrone.bridge.BootGate.StartAction.ExplicitStart -> Unit
-            }
-            // A new start invalidates the previous run's kernel report: nothing is promoted to
-            // Connected until the kernel says this run's core started.
-            data.kernelRunning = false
-            if (!createdNow) io.flrone.flutter.ServiceBridge.startKernel(startRevision)
-            // The FFI core opens the tun through CorePlatform.openTun while it starts. Register
-            // the live VpnService here, before the core can ask for the interface.
-            if (this is VpnService) DataStore.vpnService = this
-            val data = data
-            data.startRequested = false
-            // FlClash hands the whole start to a Dispatchers.Default scope
-            // (ServiceState.requestStart -> host.scope.launch { start }); only bindService is
-            // main-bound there. Everything below reads documents, rewrites settings rows and
-            // builds the notification — none of it may run on the thread that serves Flutter
-            // frames: at tap time that cluster was the remaining start-button jank.
-            val ctx = this as Context
-            data.connectingJob?.cancel()
-            data.connectingJob = CoroutineScope(Dispatchers.Default).launch {
-                try {
-                    startProxyBody()
-                } catch (_: CancellationException) { // canceller's responsibility to call stopRunner
-                } catch (exc: Throwable) {
-                    Logs.w(exc)
-                    failRunner("${ctx.getString(R.string.service_failed)} ${exc.readableMessage}")
-                } finally {
-                    data.connectingJob = null
-                }
-            }
         }
 
         /**
