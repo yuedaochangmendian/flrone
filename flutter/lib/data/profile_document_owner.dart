@@ -198,7 +198,8 @@ class ProfileDocumentOwner {
         if (duty != null) {
           await duty(groupId);
         } else {
-          await profileDuty('subscription.schedule', {'id': groupId});
+          // The no-op host arm reads no payload keys (platform_duty_audit).
+          await profileDuty('subscription.schedule', const {});
         }
       },
       readDefaultGroupName: () async => defaultName,

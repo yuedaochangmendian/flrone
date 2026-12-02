@@ -740,7 +740,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
         }
         return;
       }
-      await configurationPlatform('subscription.schedule', {'id': groupId});
+      // The host arm is a no-op that reads no payload keys
+      // (platform_duty_audit): the edited group id is consumed by the local
+      // runtime above, never by Kotlin.
+      await configurationPlatform('subscription.schedule');
     },
     readDefaultGroupName: _hostDefaultGroupName,
   );
