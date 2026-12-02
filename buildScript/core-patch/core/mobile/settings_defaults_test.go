@@ -113,7 +113,7 @@ var handCheckedSettingDefaults = map[string]string{
 	"core_box_clash_api_secret":       "",
 	"core_dns_in_port":                "5533",
 	"serviceMode":                     "vpn",
-	"bbox_outbound_mode":              "rule",
+	"flrone_outbound_mode":            "rule",
 	"profileId":                       "0",
 	"current_group":                   "0",
 	"startWithoutRuleSets":            "0",
@@ -260,8 +260,8 @@ func TestConfigSettingDecodeMatchesKotlin(t *testing.T) {
 		{"startWithoutRuleSets", "-5", true, int64(-5)},
 		{"serviceMode", "proxy", true, "proxy"},
 		{"serviceMode", "tun", false, nil},
-		{"bbox_outbound_mode", "global", true, "global"},
-		{"bbox_outbound_mode", "auto", false, nil},
+		{"flrone_outbound_mode", "global", true, "global"},
+		{"flrone_outbound_mode", "auto", false, nil},
 		{"vpn_private_ranges", `["10.0.0.0/8","fc00::/7"]`, true, []string{"10.0.0.0/8", "fc00::/7"}},
 		{"vpn_private_ranges", `["0.0.0.0/0"]`, false, nil},
 		{"vpn_private_ranges", `["10.0.0.0/8",1]`, false, nil},
@@ -317,7 +317,7 @@ func TestInvalidAndMissingSettingsRowsFallBackToDefaults(t *testing.T) {
 		{"key": "core_box_clash_api", "value": "999999"},
 		{"key": "core_dns_in_port", "value": "0"},
 		{"key": "serviceMode", "value": "tun"},
-		{"key": "bbox_outbound_mode", "value": "auto"},
+		{"key": "flrone_outbound_mode", "value": "auto"},
 	}
 	if got := loadSimpleConfigSettings(invalid); !reflect.DeepEqual(got, defaults) {
 		t.Fatalf("invalid rows did not fall back:\n got %#v\nwant %#v", got, defaults)

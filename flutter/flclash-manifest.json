@@ -262,7 +262,7 @@
     "lib/pages/backup.dart": {
       "source": "lib/views/backup_and_restore.dart",
       "sourceSHA256": "616b6c7c23c7e3011da256db3e5f2d4b3cabb636c229c2b9d1b2788454bb8ce6",
-      "changes": "Remote/local sections, WebDAV form, connectivity indicator, restore scopes and strategy adapted to bounded bbox-1 backups. Waits for native writes and preserves edits on error."
+      "changes": "Remote/local sections, WebDAV form, connectivity indicator, restore scopes and strategy adapted to bounded flrone-1 backups. Waits for native writes and preserves edits on error."
     },
     "lib/common/ip_quality.dart": {
       "source": "lib/common/ip_quality.dart",

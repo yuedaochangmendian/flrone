@@ -137,7 +137,7 @@ func TestLoadSimpleConfigInputs(t *testing.T) {
 		"profileId":            "3",
 		"current_group":        "7",
 		"serviceMode":          "proxy",
-		"bbox_outbound_mode":   "global",
+		"flrone_outbound_mode": "global",
 		"log_level":            "debug",
 		"inbound_socks_port":   "1080",
 		"vpn_mtu":              "1500",

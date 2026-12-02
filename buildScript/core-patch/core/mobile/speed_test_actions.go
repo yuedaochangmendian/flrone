@@ -68,7 +68,7 @@ func handleSpeedTestOutbounds(_ json.RawMessage) (any, error) {
 // group, id and tag first. This is the read the speed screen actually uses to
 // resolve a chosen tag to a ProxyEntity id — the old `speedTest.outbounds` tags
 // alone could not start a session, so the current screen reads this catalog
-// instead. It is identical to BboxGroupsWire.nodes:
+// instead. It is identical to FlroneGroupsWire.nodes:
 //
 //	{"nodes": [{"id": 7, "tag": "Node A", "type": "shadowsocks", "isSelector": false}, ...]}
 //
@@ -78,7 +78,7 @@ func handleSpeedTestOutbounds(_ json.RawMessage) (any, error) {
 // error — there is no second source to fall back to, and a silent empty list
 // would only hide a broken upgrade. Unlike speedTestOutbounds this needs no
 // running box: the bus attaches on demand without starting the VPN.
-// `type` is the stored column, the same value BboxCatalog falls back to when its
+// `type` is the stored column, the same value FlroneCatalog falls back to when its
 // outbound-JSON parse fails; the speed screen only reads id and tag.
 func handleGroupNodes(_ json.RawMessage) (any, error) {
 	doc, err := readProfilesDocument()
@@ -88,7 +88,7 @@ func handleGroupNodes(_ json.RawMessage) (any, error) {
 	nodes := make([]map[string]any, 0, len(doc.Profiles))
 	for _, group := range doc.groupsInTabOrder() {
 		for _, profile := range profilesOfGroup(doc.Profiles, rowInt64(group, "id")) {
-			// BboxCatalog.node falls back to displayName() for an empty name; Go
+			// FlroneCatalog.node falls back to displayName() for an empty name; Go
 			// has no Kotlin outbound model, so an empty label is left empty rather
 			// than guessed from a config it does not parse.
 			tag := rowString(profile, "name")

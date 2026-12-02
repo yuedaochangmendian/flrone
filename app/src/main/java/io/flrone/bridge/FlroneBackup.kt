@@ -84,7 +84,7 @@ object FlroneBackup {
     private fun stage(bytes: ByteArray, ui: Map<String, Any?> = emptyMap()): Map<String, Any?> {
         // Read-only decode: stream the container's database entry to a temp file so
         // `profileNames` can preview the groups. No Room table is written here.
-        val temp = File.createTempFile("bbox-backup-preview-", ".db")
+        val temp = File.createTempFile("flrone-backup-preview-", ".db")
         try {
             val contents = runCatching {
                 ThrBackup.read(ByteArrayInputStream(bytes), temp)

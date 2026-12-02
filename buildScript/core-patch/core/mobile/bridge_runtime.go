@@ -366,7 +366,7 @@ func (p portSpeedTest) OnDone() {
 
 // platformCancelToken is the DNS cancel path folded into platform_request:
 // the ExchangeContext ctx identifies the platform-side CancellationSignal
-// registered by BboxCorePlatform.localDnsExchange.
+// registered by FlroneCorePlatform.localDnsExchange.
 type platformCancelToken struct{ ctx int64 }
 
 func (f platformCancelToken) Invoke() error {

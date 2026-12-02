@@ -3,22 +3,23 @@ package io.flrone.flutter
 import android.content.Context
 import io.flrone.bridge.BootGate
 import io.flrone.bridge.FlroneBackup
+import io.flrone.bridge.FlronePreferences
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The B-box interface documents (preferences, settings, quality) behind one store.
+ * The Flrone interface documents (preferences, settings, quality) behind one store.
  *
  * The bridge keeps the payload/business rules (settings overlays, wire shaping, event pushes);
- * this class owns only the `bbox_ui` SharedPreferences document and the mirrors that must be
+ * this class owns only the `flrone_ui` SharedPreferences document and the mirrors that must be
  * replayed whenever the preference document is rewritten. Both mirroring sites (a normal write
  * and a rollback) are kept here so they cannot drift apart.
  */
 internal class FlroneUiStore(private val appContext: Context) {
 
-    private val preferences = appContext.getSharedPreferences("bbox_ui", Context.MODE_PRIVATE)
+    private val preferences = FlronePreferences.open(appContext)
 
     /** Preferences are one JSON document so bool, number, list and nested map types survive the round trip. */
     fun writePreferences(values: Map<String, Any?>): Map<String, Any?> {

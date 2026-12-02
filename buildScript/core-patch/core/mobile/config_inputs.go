@@ -42,7 +42,7 @@ const (
 	serviceModeProxy serviceMode = "proxy"
 )
 
-// outboundMode is FlroneMode.Mode (bbox_outbound_mode): rule keeps the route
+// outboundMode is FlroneMode.Mode (flrone_outbound_mode): rule keeps the route
 // table, global sends everything to the selected profile, direct to direct.
 type outboundMode string
 
@@ -332,7 +332,7 @@ func loadSimpleConfigInputsInternal(now time.Time, requireSelection bool, source
 	if mode != serviceModeVPN && mode != serviceModeProxy {
 		mode = serviceModeVPN
 	}
-	outbound := outboundMode(configSettingStringValue(settingsValues, "bbox_outbound_mode"))
+	outbound := outboundMode(configSettingStringValue(settingsValues, "flrone_outbound_mode"))
 	if outbound != outboundModeRule && outbound != outboundModeGlobal && outbound != outboundModeDirect {
 		outbound = outboundModeRule
 	}

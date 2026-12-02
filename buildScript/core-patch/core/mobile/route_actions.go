@@ -659,7 +659,7 @@ var ruleBoolColumns = []string{
 }
 
 // wireRules renders stored rows as the editor's rule objects. Both the column-shaped names
-// (BboxRoutes.ruleToMap's STRING/LIST/BOOL field groups) and the shorthand the routing screen
+// (the old route mapper's STRING/LIST/BOOL field groups) and the shorthand the routing screen
 // reads are present, so neither caller has to guess which spelling it got.
 func wireRules(rows []row) []any {
 	out := make([]any, 0, len(rows))
@@ -803,7 +803,7 @@ func ruleRowFromWire(order int, rule map[string]any, preserve row) row {
 			if token, ok := value.(string); ok {
 				ruleType, known := ruleTypeID(token)
 				if !known && token != "" {
-					// An unknown token is a custom rule, which is what BboxRoutes did.
+					// An unknown token is a custom rule, matching the old route mapper.
 					ruleType = ruleTypeCustom
 				}
 				out["type"] = ruleType

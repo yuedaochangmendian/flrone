@@ -1,6 +1,5 @@
 package io.flrone.bridge
 
-import android.content.Context
 import io.nekohasekai.sagernet.SagerNet
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,14 +22,12 @@ import java.io.File
  *     starts, and a stale record must never win over a fresh build. The comparison is the
  *     caller's, so it is testable with a fake host; this object only stores and hands back.
  *
- * The record lives in the UI preferences (`bbox_ui`), which both Flutter engines in this
+ * The record lives in the UI preferences (`flrone_ui`), which both Flutter engines in this
  * process share. [fingerprint], the encoding helpers and the prefs plumbing are unit tested
  * (`AppliedConfigStoreTest`).
  */
 object AppliedConfigStore {
 
-    /** The preferences file the UI bridge already owns; one store per process either way. */
-    private const val PREFS = "bbox_ui"
     private const val KEY_FINGERPRINT = "kernel_applied_fingerprint"
     private const val KEY_OPTIONS = "kernel_applied_options"
 
@@ -89,7 +86,7 @@ object AppliedConfigStore {
             .apply()
     }
 
-    private fun prefs() = SagerNet.application.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs() = FlronePreferences.open(SagerNet.application)
 
     // --- JSON ---------------------------------------------------------------
     //

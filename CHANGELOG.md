@@ -32,6 +32,13 @@ diagnostics that used to need adb into a one-tap export.
   fixes; XHTTP, mKCP, VLESS Encryption and Juicity are kept. The bridge overlay
   needed two small adaptations (the upstream probe timeout helper and the scan
   request's `TraceColo` field); the regenerated schema carries the new options.
+* **B-box-era identifiers are gone.** The UI preference document is now
+  `flrone_ui` (a one-time copy migrates `bbox_ui`, then removes it), the
+  outbound-mode setting is `flrone_outbound_mode` (existing
+  `bbox_outbound_mode` rows are renamed on read and on every settings write,
+  including backup restore), and the leftover thread/temp-file/log prefixes,
+  test data and stale Bbox class files were renamed or removed. No user data
+  or settings are lost by the rename.
 * **Diagnostics bundle.** The Logs page can export one structured text file
   with app/core/device facts, the memory metrics, the newest crash record, an
   allow-listed settings summary and the redacted log tail. Credentials and
@@ -131,7 +138,7 @@ diagnostics that used to need adb into a one-tap export.
   matching Bettbox v1.20.2.
 
 **Verification**: `flutter analyze --fatal-infos` clean, 1509 Flutter tests,
-566 JVM tests with JaCoCo line coverage 22.68% (floor 18%), 19 catalog-tool
+568 JVM tests with JaCoCo line coverage 22.67% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
 and config golden suites, and the action/channel/platform/symbol audits are

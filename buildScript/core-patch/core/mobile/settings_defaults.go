@@ -229,7 +229,7 @@ var configSettingDefinitions = []configSettingDefinition{
 	// Not SettingsRegistry members: DataStore declares them directly, but the
 	// build reads them from the same settings.json rows.
 	configStringSetting("serviceMode", "vpn", configOneOf("vpn", "proxy")),
-	configStringSetting("bbox_outbound_mode", "rule", configOneOf("rule", "global", "direct")),
+	configStringSetting("flrone_outbound_mode", "rule", configOneOf("rule", "global", "direct")),
 	configLongSetting("profileId", 0, nil),
 	configLongSetting("current_group", 0, func(value int64) bool { return value >= 0 }),
 	configLongSetting("startWithoutRuleSets", 0, nil),

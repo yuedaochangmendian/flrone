@@ -124,7 +124,7 @@ FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn bash tools/local-build/lo
 | `groups.select` (gone) | The switch is now the Go `groupsSelect` action (the running core's outbound manager, no HTTP); Kotlin keeps only `profiles.platform`'s `persistSelection` (no reload) and `selectMember` (the reload path) |
 | `groups.test` | `TestSessionClient` with `TestSpec(KIND_URL, …)` |
 | `profiles.select` / `profiles.delete` | `GroupRepo.setCurrent` / `GroupRepo.delete` |
-| `preferences.set` | a `bbox_ui` `SharedPreferences` file, as B-box keeps its own |
+| `preferences.set` | the `flrone_ui` `SharedPreferences` file (migrated once from `bbox_ui`) |
 | `settings.get/set/patch` | `DataStore.proxyApps`, `DataStore.bypass`, … |
 | `url.open` | `ACTION_VIEW` |
 

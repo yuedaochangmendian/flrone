@@ -1,9 +1,10 @@
 package io.flrone.bridge
 
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SettingsJsonStore
 
 /**
- * B-box's "Outbound mode" switch. Throne has no `route.final` toggle of its own:
+ * The outbound mode switch. Throne has no `route.final` toggle of its own:
  * the route profile's default outbound and its rule list decide where traffic
  * goes. The stored mode is read by the Go config builder
  * (`config_build_rules.go`, `configBuildRouteProfile`), which applies the same
@@ -29,9 +30,9 @@ object FlroneMode {
         }
     }
 
-    private const val KEY = "bbox_outbound_mode"
+    private const val KEY = SettingsJsonStore.OUTBOUND_MODE_KEY
 
-    /** Every mode the switch offers, in the order B-box draws them. */
+    /** Every mode the switch offers, in the order the UI draws them. */
     val modes: List<String> get() = Mode.entries.map { it.id }
 
     fun get(): Mode = Mode.of(DataStore.configurationStore.getString(KEY))

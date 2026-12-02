@@ -5,7 +5,7 @@
 // relay. It forwards the Dart action's raw JSON payload to the platform's
 // `platform_request("test_session_<op>", payload)` slot and answers with the
 // Kotlin result verbatim. That keeps one implementation per operation on the
-// host (BboxTestSessions) and no second copy in Go.
+// host (FlroneTestSessions) and no second copy in Go.
 //
 // Wire shapes (the names are the Dart ActionMethod members):
 //

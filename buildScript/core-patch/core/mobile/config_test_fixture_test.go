@@ -125,7 +125,7 @@ func loadConfigTestFixture(caseDir string) (*simpleConfigInputs, []configTestCan
 	if mode != serviceModeVPN && mode != serviceModeProxy {
 		mode = serviceModeVPN
 	}
-	outbound := outboundMode(configSettingStringValue(settingsValues, "bbox_outbound_mode"))
+	outbound := outboundMode(configSettingStringValue(settingsValues, "flrone_outbound_mode"))
 	if outbound != outboundModeRule && outbound != outboundModeGlobal && outbound != outboundModeDirect {
 		outbound = outboundModeRule
 	}

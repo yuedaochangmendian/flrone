@@ -116,7 +116,7 @@ object FlroneCommands {
         val state = DataStore.serviceState
         when {
             state.canStop -> SagerNet.stopService()
-            DataStore.selectedProxy <= 0L -> Logs.w("bbox: start asked with no profile selected")
+            DataStore.selectedProxy <= 0L -> Logs.w("flrone: start asked with no profile selected")
             else -> SagerNet.startService()
         }
     }

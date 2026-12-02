@@ -16,7 +16,7 @@ import 'support/errors.dart';
 import 'support/fake_webdav_backup.dart';
 
 const _sample = {
-  'format': 'bbox-1',
+  'format': 'flrone-1',
   'profiles': [
     {'id': 1, 'name': 'Synthetic', 'content': '{}'},
   ],
@@ -243,7 +243,7 @@ void main() {
     await _mount(tester, (call) async {
       calls.add(call);
       if (call.method == 'backup.open') {
-        return {'format': 'bbox-1', 'profiles': <Json>[]};
+        return {'format': 'flrone-1', 'profiles': <Json>[]};
       }
       return null;
     });

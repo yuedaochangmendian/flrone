@@ -30,7 +30,7 @@ type configFixtureBuildFile struct {
 	ClockUnixSeconds *int64 `json:"clockUnixSeconds"`
 	// OutboundMode is ConfigGeneratorGoldenTest's case-level FlroneMode override
 	// (rule / global / direct). Absent means rule, exactly like the Kotlin
-	// oracle's optString default; the settings document's bbox_outbound_mode is
+	// oracle's optString default; the settings document's flrone_outbound_mode is
 	// not consulted here (a production build reads it in loadSimpleConfigInputs).
 	OutboundMode string `json:"outboundMode"`
 	// ExpectError marks a case whose expected.json pins the failure text.

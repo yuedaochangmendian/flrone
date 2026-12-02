@@ -36,6 +36,12 @@ object SettingsJsonStore {
     private const val SETTINGS = "settings"
     private const val MARKERS = "markers"
 
+    /** The outbound mode key, read by [io.flrone.bridge.FlroneMode] and by the Go config builder. */
+    const val OUTBOUND_MODE_KEY = "flrone_outbound_mode"
+
+    /** The pre-rename key; [ensure] moves it to [OUTBOUND_MODE_KEY] once. */
+    private const val LEGACY_OUTBOUND_MODE_KEY = "bbox_outbound_mode"
+
     /**
      * Set on every document this object writes. An empty `rows` array without it
      * is not authoritative — it is what a truncated/half-written or a foreign
@@ -146,23 +152,39 @@ object SettingsJsonStore {
 
     private fun writeRows(name: String, rows: Map<String, String>) {
         val file = fileOf(name) ?: error("settings document directory is not set")
+        val normalized = if (name == SETTINGS) migrateOutboundMode(rows) else rows
         val document = JSONObject()
         document.put("version", 1)
         document.put("name", name)
         document.put(WRITTEN, true)
         val array = JSONArray()
-        for ((key, value) in rows) {
+        for ((key, value) in normalized) {
             array.put(JSONObject().put("key", key).put("value", value))
         }
         document.put("rows", array)
         io.flrone.bridge.DocumentAtomicWrite.write(file, document.toString())
         synchronized(lock) {
             if (name == SETTINGS) {
-                settingsCache = Parsed(file.lastModified(), file.length(), LinkedHashMap(rows))
+                settingsCache = Parsed(file.lastModified(), file.length(), LinkedHashMap(normalized))
             } else {
-                markersCache = Parsed(file.lastModified(), file.length(), LinkedHashMap(rows))
+                markersCache = Parsed(file.lastModified(), file.length(), LinkedHashMap(normalized))
             }
         }
+    }
+
+    /**
+     * Renames the legacy outbound-mode row on every settings write, so a backup
+     * restore or a direct put cannot reintroduce it. An existing new value wins;
+     * the legacy row is removed either way.
+     */
+    private fun migrateOutboundMode(rows: Map<String, String>): Map<String, String> {
+        if (!rows.containsKey(LEGACY_OUTBOUND_MODE_KEY)) return rows
+        val migrated = LinkedHashMap(rows)
+        val value = migrated.remove(LEGACY_OUTBOUND_MODE_KEY)
+        if (value != null && !migrated.containsKey(OUTBOUND_MODE_KEY)) {
+            migrated[OUTBOUND_MODE_KEY] = value
+        }
+        return migrated
     }
 
     /**
@@ -175,13 +197,24 @@ object SettingsJsonStore {
      */
     fun ensure() {
         if (!mounted) return
-        if (readRows(SETTINGS) != null && readRows(MARKERS) != null) return
+        val settings = readRows(SETTINGS)
+        val legacyPending = settings?.containsKey(LEGACY_OUTBOUND_MODE_KEY) == true
+        if (settings != null && readRows(MARKERS) != null && !legacyPending) return
         withWriteLock { ensureLocked() }
     }
 
     /** [ensure] with the monitor and the file lock already held. */
     private fun ensureLocked() {
         if (readRows(SETTINGS) == null) writeRows(SETTINGS, LinkedHashMap())
+        val rows = readRows(SETTINGS)
+        if (rows?.containsKey(LEGACY_OUTBOUND_MODE_KEY) == true) {
+            val migrated = LinkedHashMap(rows)
+            val value = migrated.remove(LEGACY_OUTBOUND_MODE_KEY)
+            if (value != null && !migrated.containsKey(OUTBOUND_MODE_KEY)) {
+                migrated[OUTBOUND_MODE_KEY] = value
+            }
+            writeRows(SETTINGS, migrated)
+        }
         if (readRows(MARKERS) == null) writeRows(MARKERS, LinkedHashMap())
     }
 

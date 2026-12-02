@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * The outbound identity the status card shows.
  *
- * B-box asks libbox for the routed egress; Throne exposes the same thing as the local mixed inbound, so the probe
+ * A libbox client asks its core for the routed egress; Throne exposes the same thing as the local mixed inbound, so the probe
  * sends an HTTP request through `mixedPort` and reads what the far end sees. With the service stopped nothing answers
  * that port, so the same request goes out over the phone's own connection instead and reports the direct address.
  * A connected session whose mixed inbound is not reachable (disabled in VPN mode, no port) has no routed route at all:
@@ -498,7 +498,7 @@ object FlroneEgress {
      * the thread cannot be cancelled either; it is left to die when the resolver returns.
      */
     private val dnsPool = Executors.newCachedThreadPool { runnable ->
-        Thread(runnable, "bbox-egress-dns").apply { isDaemon = true }
+        Thread(runnable, "flrone-egress-dns").apply { isDaemon = true }
     }
 
     private val timedDns: Dns = object : Dns {

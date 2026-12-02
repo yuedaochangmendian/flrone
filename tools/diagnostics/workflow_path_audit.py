@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Audit that CI path filters still track every Gradle module.
 
-A module rename (bboxmodel -> flronemodel -> model) left the old name in the
-workflow filter, so a PR touching only the renamed module's sources no longer
-triggered any build. This check reads the same file the workflow does and fails
-when a module included by settings.gradle.kts is absent from the filter. It
-uses only the standard library: CI's python3 has no PyYAML.
+A module rename left the old name in the workflow filter, so a PR touching only
+the renamed module's sources no longer triggered any build. This check reads
+the same file the workflow does and fails when a module included by
+settings.gradle.kts is absent from the filter. It uses only the standard
+library: CI's python3 has no PyYAML.
 
 Only ci.yml is audited: it is the single workflow with a path filter since the
 automatic prerelease workflow was removed (prereleases are built locally and
