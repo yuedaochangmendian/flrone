@@ -167,7 +167,7 @@ class FfiHardeningTests(unittest.TestCase):
         # The service engine is the sole kernel owner; BaseService no longer branches on
         # FlroneKernel.ffiMode (Dart pushes it via `driver.ready` after a real attach). The
         # boundary that still matters is the job that lets the core ask for the tun.
-        ffi_return = base.index("data.connectingJob = CoroutineScope", start)
+        ffi_return = base.index("val job = CoroutineScope", start)
         self.assertIn("if (this is VpnService) DataStore.vpnService = this",
                       base[start:ffi_return],
                       "startProxy must register the VpnService before the FFI early return")
@@ -289,7 +289,7 @@ class FfiHardeningTests(unittest.TestCase):
         self.assertIn("releaseTun()", body,
                       "killProcesses must release the tun descriptor")
         destroy = vpn.index("override fun onDestroy()")
-        window = vpn[destroy:destroy + 700]
+        window = vpn[destroy:vpn.index("super.onDestroy()", destroy)]
         self.assertIn("releaseTun()", window,
                       "a service torn down without killProcesses must drop it too")
         self.assertIn("notification?.destroy()", window,
