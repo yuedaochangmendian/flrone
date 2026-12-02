@@ -59,12 +59,12 @@ object HeadlessMemoryRuntime {
     internal var scheduler: HeadlessMemoryScheduler = buildScheduler()
 
     /**
-     * Test seam: the install-time state (UI visible, core stopped, production
+     * Test seam: the install-time state (no UI yet, core stopped, production
      * scheduler). The object is process-level, so a JVM test must start each
      * case from the same facts or one test's transition leaks into the next.
      */
     internal fun resetForTest() {
-        uiVisible = true
+        uiVisible = false
         coreRunning = false
         scheduler = buildScheduler()
     }
@@ -72,18 +72,20 @@ object HeadlessMemoryRuntime {
     // --- state --------------------------------------------------------------
 
     @Volatile
-    private var uiVisible: Boolean = true
+    private var uiVisible: Boolean = false
 
     @Volatile
     private var coreRunning: Boolean = false
 
     /**
-     * The UI's visibility. A hidden app is headless; the app's own process is
-     * "visible" by default so a start while the activity is up (the common
-     * path — markRunning fires under the open UI) does not schedule anything.
-     * [setUiVisible] is only ever called by the activity callbacks.
+     * The UI's visibility. The process starts with **no UI**: a tile, boot or
+     * always-on start has no Activity, so the headless cleanup must be allowed
+     * to schedule before the first resume. The first [setUiVisible] is the
+     * activity callback; a repeated value is a no-op so it cannot invalidate a
+     * schedule that is already in flight.
      */
     fun setUiVisible(visible: Boolean) {
+        if (uiVisible == visible) return
         uiVisible = visible
         reevaluate("ui=${if (visible) "visible" else "hidden"}")
     }
@@ -93,6 +95,7 @@ object HeadlessMemoryRuntime {
      * `clearRunning` reports nothing running any more.
      */
     fun setCoreRunning(running: Boolean) {
+        if (coreRunning == running) return
         coreRunning = running
         reevaluate("core=${if (running) "running" else "stopped"}")
     }

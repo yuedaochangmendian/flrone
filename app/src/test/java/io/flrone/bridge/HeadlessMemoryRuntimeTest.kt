@@ -13,10 +13,9 @@ import org.junit.Test
  * replaced with recording fakes, so no test waits a real 180 s or touches a
  * looper, the Go runtime or the service bridge.
  *
- * The runtime's install state is "UI visible, core stopped" (the production
- * default): nothing schedules until a test first goes headless with
- * [goHeadless], which is exactly the production order (activity paused, then
- * a core reports running).
+ * The runtime's install state is "no UI, core stopped" (a tile/boot process has
+ * no Activity): a core report schedules immediately. A UI start's first resume
+ * cancels any schedule that raced the first frame; the tests pin both orders.
  */
 class HeadlessMemoryRuntimeTest {
 
@@ -168,15 +167,17 @@ class HeadlessMemoryRuntimeTest {
 
     @Test
     fun `the first resume of a fresh app schedules nothing`() {
-        // The install state is already "visible"; a resumed callback must not
-        // start a schedule (and must not cancel one either — there is none).
+        // No core and no schedule: the first resumed callback only flips the
+        // fact. Nothing may be queued by the callback alone.
         HeadlessMemoryRuntime.setUiVisible(true)
         assertEquals(0, exec.queue.size)
     }
 
     @Test
     fun `pause then resume then pause schedules once per headless span`() {
-        // Start under the open UI: nothing schedules (the install default).
+        // Start under the open UI: the first resume precedes the core report,
+        // so nothing schedules while the activity is up.
+        HeadlessMemoryRuntime.setUiVisible(true)
         HeadlessMemoryRuntime.setCoreRunning(true)
         assertEquals(0, exec.queue.size)
         // Home: headless now -> one schedule.
