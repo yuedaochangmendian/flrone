@@ -553,6 +553,13 @@ class BaseService {
                 return
             }
             data.kernelRunning = false
+            // The native config build below can outlast the 5 s
+            // startForegroundService window. Create the foreground notification
+            // first; startProxyBody refreshes its title once the profile is
+            // resolved.
+            if (data.notification == null) {
+                data.notification = createNotification(data.runningProfileName)
+            }
             // Register the live VpnService before any native start: the kernel
             // asks for the tun from inside startInstance.
             if (this is VpnService) DataStore.vpnService = this

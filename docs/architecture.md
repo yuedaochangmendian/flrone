@@ -44,7 +44,7 @@ app ──► model
 ## 数据与配置路径
 
 - `documents/profiles.json`：Dart 唯一写者，Kotlin/Go 只读；
-- `documents/profile_selection.json`：选择状态（ADR 0008 S4）——Dart 唯一写者：UI 选择路径（`select`/`switchRelative`/`persistSelection`/`selectMember` 已迁 Dart）写 `ProfileSelectionDocument`（原子写、按磁盘内容去重、串行、失败重试），驱动内核的引擎在每次 start build 前把 `config.prepare` 解析出的选择投影进该文件。`config.build` 只读该文件；缺失或非法是硬错误，不回退 settings（fixture 与 buildTest 仍走 settings，仅供测试）。Kotlin 仍是 `settings.json` 选择写者（widget/快捷开关/BaseService/订阅刷新/删除回退等平台路径），UI 选择通过 `selection.mirror` 把成员/分组镜像进 settings，`config.prepare` 以 settings 为首选、settings 无有效选择时回退文档、再回退首条配置。`currentGroupId` 是成员所属分组（可与 `current_group` 不同），当前构建无消费方；
+- `documents/profile_selection.json`：选择状态（ADR 0008 S4）——Dart 唯一常规写者：UI 选择路径（`select`/`switchRelative`/`persistSelection`/`selectMember` 已迁 Dart）写 `ProfileSelectionDocument`（原子写、按磁盘内容去重、串行、失败重试），驱动内核的引擎在每次 start build 前把 `config.prepare` 解析出的选择投影进该文件。**例外**：无 UI 的首次磁贴/开机冷启动由 `NativeConfigBuild` 在 Kotlin 写同一四键文档（没有 Dart isolate 可发布选择）。`config.build` 只读该文件；缺失或非法是硬错误，不回退 settings（fixture 与 buildTest 仍走 settings，仅供测试）。Kotlin 仍是 `settings.json` 选择写者（widget/快捷开关/BaseService/订阅刷新/删除回退等平台路径），UI 选择通过 `selection.mirror` 把成员/分组镜像进 settings，`config.prepare` 以 settings 为首选、settings 无有效选择时回退文档、再回退首条配置。`currentGroupId` 是成员所属分组（可与 `current_group` 不同），当前构建无消费方；
 - `documents/settings.json`、`markers.json`：Kotlin 唯一写者，Go 只读；
 - `documents/global_route_rules.json`：Go 唯一写者，Kotlin/Dart 只读（Kotlin 为同步读取保留 `RouteJsonStore` 只读视图，无写方法）；
 - 配置构建：Dart `KernelService` → Kotlin `config.prepare` → Go `configBuild` → 原生 `NativeCoreOwner.start`；磁贴/开机首发由 Kotlin `NativeConfigBuild` 执行同样两步。Kotlin 不生成配置。

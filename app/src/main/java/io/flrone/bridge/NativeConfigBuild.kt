@@ -58,6 +58,13 @@ internal object NativeConfigBuild {
             return@withContext null
         }
         val deferRuleSets = prepared["deferRuleSets"] == true
+        // A UI engine owns the selection document while it is attached. Writing
+        // it from here would race Dart's publisher; an automatic start in that
+        // window fails closed (the UI can start normally instead).
+        if (DartProfileWriter.attached()) {
+            Logs.w("nativeConfig: a UI document owner is attached; refusing the headless selection write")
+            return@withContext null
+        }
         if (!writeSelection(directory, selected, group)) {
             Logs.w("nativeConfig: could not persist the prepared selection")
             return@withContext null

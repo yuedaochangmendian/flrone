@@ -21,16 +21,15 @@ import kotlin.coroutines.resumeWithException
  * runners or a backup restore — funnels through the single `document` channel
  * method. There is deliberately no second write protocol and no Room mirror.
  *
- * Owner election (single-engine phase 2): the **UI engine** is the primary
- * owner. Its `FlronePlatformBridge.attach()` elects it explicitly
- * ([attachUi]); the UI engine hosts the real `io.flrone/profiles_doc`
- * handler (`flutter/lib/ui_engine.dart` runs the full document op set). The
- * dormant service engine ([io.flrone.flutter.ServiceEngineManager]) remains a
- * fallback: its [attachService] is refused while a UI owner is attached, and
- * a UI attach drains/replaces a service fallback. One writable channel at a
- * time — a second role cannot steal the owner. When the UI closes, its detach
- * fails every in-flight call and the next call either waits for a replacement
- * owner or fails loudly; a structural write is never silently lost.
+ * Owner election (single-engine): the **UI engine** is the only owner. Its
+ * `FlronePlatformBridge.attach()` elects it explicitly ([attachUi]); the UI
+ * engine hosts the real `io.flrone/profiles_doc` handler
+ * (`flutter/lib/ui_engine.dart` runs the full document op set). The former
+ * service-engine fallback is dormant code and is never created by the runtime;
+ * [attachService] is refused while a UI owner is attached. One writable channel
+ * at a time — a second role cannot steal the owner. When the UI closes, its
+ * detach fails every in-flight call and the next call either waits for a
+ * returning owner or fails loudly; a structural write is never silently lost.
  *
  * The transport is a small envelope: `invokeMethod("document", {id, method,
  * args})`, where `method` is the Dart document op (`applyDocument`,
