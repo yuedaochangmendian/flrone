@@ -29,7 +29,7 @@ import kotlin.coroutines.resumeWithException
 /**
  * The automatic subscription update (GroupUpdater::CheckAutoUpdate on PeriodicRunner, mainwindow_setup.cpp): each
  * group follows its own [interval] and is due that long after its last successful update or automatic attempt.
- * WorkManager polls at the common period of those intervals and the worker hands the due groups to the service
+ * WorkManager polls at the common period of those intervals and the worker hands the due groups to the UI
  * engine's Dart subscription queue. Anything [interval] reads changing calls [schedule]; a poll that finds the plan
  * changed reschedules itself.
  *
@@ -139,8 +139,8 @@ object SubscriptionScheduler {
     /**
      * CheckAutoUpdate (GroupUpdater.cpp:525-535) for a poll every [period] seconds: selects every group due before the
      * middle of the next period in tab order. The attempt bookkeeping is deferred until the dispatch succeeds
-     * (UpdateTask), so a failed dispatch retry selects the same groups again. Dispatching moved to the service
-     * engine's Dart queue (S6), which is the owner of documents/profiles.json.
+     * (UpdateTask), so a failed dispatch retry selects the same groups again. Dispatching goes to the UI engine's
+     * Dart queue, which is the owner of documents/profiles.json; no service engine exists in the runtime.
      */
     private fun checkAutoUpdate(period: Long): List<Long> {
         val now = nowSeconds()

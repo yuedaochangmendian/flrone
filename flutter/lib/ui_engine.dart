@@ -1,12 +1,10 @@
-// The document-owner installation for the UI engine (single-engine phase W1).
+// The document-owner installation for the single UI engine.
 //
 // This engine hosts the single writer of `documents/profiles.json`
-// ([ProfileDocumentOwner]) while the kernel stays where it is today: the
-// service engine, reached through the UI's [KernelProxy]. The kernel
-// switchover is a later phase (W5) and is deliberately NOT touched here —
-// running the FFI driver in this engine while `ServiceEngineManager` still
-// brings the service engine up on every start would produce two cores and two
-// TUNs.
+// ([ProfileDocumentOwner]) and, in the same engine, the native kernel driver
+// (`KernelService` + `NativeCoreOwner`). There is no service engine in the
+// runtime: the process owner is the only kernel handle, and this engine adopts
+// it when a tile/boot/previous UI already started one.
 //
 // Responsibilities, all installed once from `main.dart` before `runApp`:
 //
@@ -19,10 +17,9 @@
 //     to the local owner instead of the cross-engine `profiles.relay` hop —
 //     the same single writer, one fewer round trip.
 //   * The one-time legacy Xray row migration rides the owner. Its action
-//     crossing goes through the *service* kernel (`controller.kernel.attached`),
-//     exactly like every other action the UI engine issues today; a null
-//     attach throws so the owner's lazy scan fails fast and is retried once
-//     the driver attaches.
+//     crossing goes through the UI engine's attached kernel
+//     (`controller.kernel.attached`); a null attach throws so the owner's lazy
+//     scan fails fast and is retried once the driver attaches.
 //
 // Failure contract: the document handler answers failures to Kotlin (fail
 // closed) — a structural write is never silently lost.
@@ -115,19 +112,16 @@ ProfileDocumentOwner installDocumentOwner(
         controller.configurationPlatform('subscription.schedule', {}),
   );
 
-  // The subscription queue rides the owner too (single-writer S6): a refresh
+  // The subscription queue rides the owner too (single-writer): a refresh
   // writes profiles.json through this engine's document store, so the queue
-  // must live here — the W1 service-side gate (`ownerRetired`) refuses every
-  // service-side write, and a queue left in the service engine would fail on
-  // the first refresh. The shared runtime (`subscription_runtime.dart`) is the
-  // exact wiring the service worker ran; only the seams differ:
+  // must live here. The shared runtime (`subscription_runtime.dart`) is the
+  // same wiring the service worker ran; only the seams differ:
   //   * the store is the owner's own (this engine is the one writer);
   //   * the host seam is the box bridge (`subscription.fetch`,
-  //     `revision.ticket`, `revision.holds`, `subscription.foreground`),
-  //     whose Kotlin arms call the SAME objects ServiceBridge does;
+  //     `revision.ticket`, `revision.holds`, `subscription.foreground`);
   //   * events go straight into the controller's dispatcher — the same
   //     `subscriptionState` / `subscriptionReport` handling (spinners,
-  //     snackbars, the report dialog) the service engine's events fed.
+  //     snackbars, the report dialog) the old service feed produced.
   final runtime = SubscriptionRuntime(
     host: (method, [args]) => controller.call(method, args),
     storeOf: () => owner.store,

@@ -306,10 +306,9 @@ class FlronePlatformBridge(
         // there is only ever one writer.
         DartProfileWriter.registerUiMessenger(messenger)
         attachDocumentOwner()
-        // The subscription queue lives in THIS engine now (the same
-        // single-writer move): the router delivers the poller's and the
-        // editor's commands here while the UI is attached, and falls back to
-        // the dormant service engine when it is not.
+        // The subscription queue lives in THIS engine (single-writer): the
+        // router delivers the poller's and the editor's commands here while the
+        // UI is attached; with no UI there is no second engine to fall back to.
         // The UI engine's subscription queue channel: the router sends the
         // poller's and the editor's commands HERE (this messenger), where
         // `ui_engine.dart`'s Dart handler runs the local queue. Never the box
