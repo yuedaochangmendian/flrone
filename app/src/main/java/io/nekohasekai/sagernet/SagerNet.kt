@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -121,7 +122,31 @@ class SagerNet : Application(),
             )
 
             // The B-box bridge lives in the UI process: one service connection and one state snapshot for every screen.
-            if (isMainProcess) FlroneRuntime.install(this)
+            if (isMainProcess) {
+                FlroneRuntime.install(this)
+                // W3a: the UI-visible fact for the headless memory cleanup. Resumed/paused
+                // is the app's own visibility (any activity), independent of the Dart
+                // lifecycle observer, and is registered process-wide so a core started
+                // before the first frame is still accounted for. Default is "visible":
+                // a core started while the UI is open (the common path) schedules nothing
+                // until the app is actually paused.
+                registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+                    override fun onActivityResumed(activity: Activity) {
+                        io.flrone.bridge.HeadlessMemoryRuntime.setUiVisible(true)
+                    }
+
+                    override fun onActivityPaused(activity: Activity) {
+                        io.flrone.bridge.HeadlessMemoryRuntime.setUiVisible(false)
+                    }
+
+                    // The other lifecycle arms carry no visibility fact.
+                    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                    override fun onActivityStarted(activity: Activity) = Unit
+                    override fun onActivityStopped(activity: Activity) = Unit
+                    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                    override fun onActivityDestroyed(activity: Activity) = Unit
+                })
+            }
             // Zero cross-process: the core, the widgets and the tile all live beside the UI now
             // (the manifest no longer pins anything to :bg), so the old :bg-only setup runs here.
             if (isMainProcess || isBgProcess) {
