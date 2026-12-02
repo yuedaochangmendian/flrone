@@ -276,8 +276,11 @@ class FfiHardeningTests(unittest.TestCase):
         vpn = (ROOT / "app" / "src" / "main" / "java" / "io" / "nekohasekai" /
                "sagernet" / "bg" / "VpnService.kt").read_text(encoding="utf-8")
         # The idempotent releaseTun() owns the close + one-shot Core.stopTun();
-        # killProcesses and an abrupt onDestroy must both converge on it.
-        release = vpn.index("private fun releaseTun()")
+        # killProcesses and an abrupt onDestroy must both converge on it. The
+        # public entry point delegates to releaseTunLocked(), where the actual
+        # descriptor close lives.
+        self.assertIn("fun releaseTun()", vpn)
+        release = vpn.index("private fun releaseTunLocked()")
         release_body = vpn[release:vpn.index("override suspend fun killProcesses", release)]
         self.assertIn("Core.stopTun()", release_body,
                       "releaseTun must drop the cached tun descriptor")
