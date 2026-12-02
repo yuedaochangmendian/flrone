@@ -237,4 +237,41 @@ class NativeCoreOwnerConcurrencyTest {
         assertTrue(TunTokenOwner.release(gen1))
         assertEquals(1, stopCalls)
     }
+
+    @Test
+    fun `a long-stale generation stays refused after the owner advanced twice`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        val stale = NativeCoreOwner.currentGeneration()
+
+        // Two full generations pass while the old destroy thread sits queued.
+        assertTrue(NativeCoreOwner.closeProcess(stale).closed)
+        core.nextHandle = 92L
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        val current = NativeCoreOwner.currentGeneration()
+        assertTrue(current > stale)
+        assertEquals(92L, owner.nativeHandle)
+
+        // The late thread must not close the live handle.
+        assertFalse(NativeCoreOwner.closeProcess(stale).closed)
+        assertEquals(91L, core.closed.single())
+    }
+
+    @Test
+    fun `a zero-generation publish leaves the legacy one-shot gate intact`() {
+        var stopCalls = 0
+        TunTokenOwner.stopTun = { stopCalls++ }
+        // No core reserved yet (openTunJson published 0): the gate must stay
+        // in its pristine state so a legacy proxy-only stop still crosses.
+        TunTokenOwner.publish(0L)
+        assertEquals(0L, TunTokenOwner.currentGeneration())
+        assertTrue(TunTokenOwner.release(0L))
+        assertEquals(1, stopCalls)
+        // The pristine gate has no token to consume: repeated legacy stops
+        // each cross (the one-shot per descriptor is VpnService's own
+        // tunReleased flag, not this gate's job).
+        assertTrue(TunTokenOwner.release(0L))
+        assertEquals(2, stopCalls)
+    }
 }

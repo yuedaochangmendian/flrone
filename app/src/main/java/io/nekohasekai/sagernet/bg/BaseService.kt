@@ -482,6 +482,46 @@ class BaseService {
         }
 
         /**
+         * T7-03: the tail that destroy paths bypassing [stopRunner] must still
+         * run (`SagerNet.stopOtherService`, a system reclaim, `onDestroy`).
+         * Idempotent, and split by ownership on purpose:
+         *
+         *  * this instance's own resources — the action receiver, the
+         *    connecting job, the Wi-Fi monitor — are always released, so a
+         *    destroyed instance can no longer answer broadcasts or mutate
+         *    state through a stale job;
+         *  * the shared slots ([DataStore.baseService], [DataStore.vpnService]
+         *    and the published state) are cleared **only while this instance
+         *    still owns them**: an old instance destroyed after a newer one
+         *    took over must not null the new registration or stomp
+         *    `serviceState` back to Stopped.
+         */
+        fun teardownAfterDestroy() {
+            val service = this as Service
+            val job = data.connectingJob
+            data.connectingJob = null
+            job?.cancel()
+            if (data.closeReceiverRegistered) {
+                try {
+                    service.unregisterReceiver(data.receiver)
+                } catch (_: Exception) {
+                    // The system may have unregistered it already; idempotent.
+                }
+                data.closeReceiverRegistered = false
+            }
+            val monitor = data.wifiMonitor
+            data.wifiMonitor = null
+            runCatching { monitor?.stop() }
+            if (DataStore.baseService === this) {
+                DataStore.baseService = null
+                data.changeState(State.Stopped)
+            }
+            if (this is VpnService && DataStore.vpnService === this) {
+                DataStore.vpnService = null
+            }
+        }
+
+        /**
          * Wi-Fi rules (route, DNS or rule-set ones) need location access and a fresh Wi-Fi state on roaming.
          * The core that re-reads the state is Dart's; only the Android callback lives here.
          */

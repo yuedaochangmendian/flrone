@@ -347,6 +347,10 @@ class SagerNet : Application(),
          * too because an always-on VPN is started by the platform, not by a start call.
          */
         fun stopOtherService() {
+            // T7-03: the bare stopService destroy runs the target's own
+            // `teardownAfterDestroy()` tail (receiver/job, and the shared
+            // slots only while that instance still owns them), so a mode
+            // switch cannot leave the old instance's state behind.
             application.stopService(Intent(application, ServiceClasses.other(DataStore.serviceMode)))
         }
 
