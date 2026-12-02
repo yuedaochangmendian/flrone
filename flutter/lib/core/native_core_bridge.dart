@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'kernel_service.dart';
 import 'platform_value.dart';
 
 /// Typed status of the natively started core, as Kotlin reports it.
@@ -107,4 +108,52 @@ class NativeCoreBridge {
     final map = asStringKeyedMap(raw, context: 'nativeClose reply');
     return map['closed'] == true;
   }
+}
+
+/// The [KernelService.nativeStart] seam backed by [NativeCoreBridge].
+///
+/// This is the adapter the W5b2 wiring will hand to a `KernelService`
+/// constructor; nothing in `main.dart` or the engines wires it yet. [identity]
+/// is the caller's canonical description of the build inputs — the A15
+/// fingerprint when the host produced one; [KernelService._startIdentity]
+/// derives a stable stand-in from the built config when it did not, so a null
+/// identity never reaches the channel.
+Future<NativeStartOutcome> Function(String coreConfig, String identity)
+nativeStartViaBridge(NativeCoreBridge bridge) {
+  return (coreConfig, identity) async {
+    if (coreConfig.isEmpty) {
+      throw const NativeStartFailure(
+        'InvalidArgument',
+        'the built config is empty',
+      );
+    }
+    if (identity.isEmpty) {
+      throw const NativeStartFailure(
+        'InvalidArgument',
+        'no identity could be derived for this build',
+      );
+    }
+    try {
+      final started = await bridge.nativeStart(
+        coreConfig: coreConfig,
+        identity: identity,
+      );
+      return NativeStartOutcome(
+        handle: started.handle,
+        alreadyRunning: started.alreadyRunning,
+      );
+    } on NativeCoreException catch (error) {
+      // detail is native error text from the owner (never the config).
+      throw NativeStartFailure(error.reason, error.detail);
+    } on PlatformException catch (error) {
+      // The channel's own envelope: code names the failure class, message is
+      // the owner's typed reason name, details its native error text (never
+      // the config). A transport-level failure (MissingPluginException) keeps
+      // its own code so a missing handler is diagnosable.
+      throw NativeStartFailure(
+        error.message?.isNotEmpty == true ? error.message! : error.code,
+        error.details is String ? error.details as String : '',
+      );
+    }
+  };
 }

@@ -111,6 +111,10 @@ class RecordingWorker implements KernelWorker {
   Future<void> stop() async => calls.add('stop');
 
   @override
+  Future<void> adoptHandle(int handle, {required bool ownsHandle}) async =>
+      calls.add('adoptHandle:$handle');
+
+  @override
   Future<void> setHeartbeat(bool enabled) async {}
 
   @override

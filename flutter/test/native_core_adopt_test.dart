@@ -85,6 +85,87 @@ void main() {
     });
   });
 
+  group('KernelWorker.adoptHandle', () {
+    test('an existing worker keeps its FFI and never closes an adopted handle',
+        () async {
+      final logSinkCalls = <int>[];
+      final worker = await KernelWorker.spawn(ffiFactory: () {
+        logSinkCalls.add(1);
+        return _fakeFfi();
+      });
+      addTearDown(() => worker.dispose());
+
+      _aliveHandle = 55;
+      _statusJson = '{"memory":7}';
+      await worker.adoptHandle(55, ownsHandle: false);
+
+      // The already-open FFI was reused: no second log-sink registration.
+      expect(logSinkCalls.length, 1);
+      // Status and heartbeat read through the normal wrappers.
+      expect(await worker.needWifiState(), isFalse);
+
+      await worker.start(); // clock-arm only for an adopted handle
+      await worker.setHeartbeat(true);
+      await worker.stop();
+      await worker.dispose();
+      expect(
+        _closeCalls,
+        isEmpty,
+        reason: 'stop/dispose must never close a process-owned handle',
+      );
+    });
+
+    test('a start on an adopted handle does not call throne_Instance_start',
+        () async {
+      // The fake FFI here has no throne_Instance_start symbol at all: a real
+      // start crossing would throw on the lookup, so reaching here proves the
+      // adopted path never starts the instance.
+      final worker = await KernelWorker.spawn(ffiFactory: _fakeFfi);
+      addTearDown(() => worker.dispose());
+      _aliveHandle = 66;
+      await worker.adoptHandle(66, ownsHandle: false);
+      await worker.start();
+      expect(_closeCalls, isEmpty);
+    });
+
+    test('re-adopting the same handle is idempotent', () async {
+      final worker = await KernelWorker.spawn(ffiFactory: _fakeFfi);
+      addTearDown(() => worker.dispose());
+      await worker.adoptHandle(12, ownsHandle: false);
+      await worker.adoptHandle(12, ownsHandle: false);
+      expect(_closeCalls, isEmpty);
+    });
+
+    test('a conflicting second handle is rejected', () async {
+      final worker = await KernelWorker.spawn(ffiFactory: _fakeFfi);
+      addTearDown(() => worker.dispose());
+      await worker.adoptHandle(12, ownsHandle: false);
+      await expectLater(
+        worker.adoptHandle(13, ownsHandle: false),
+        throwsStateError,
+      );
+    });
+
+    test('a handle claimed as owned is rejected', () async {
+      final worker = await KernelWorker.spawn(ffiFactory: _fakeFfi);
+      addTearDown(() => worker.dispose());
+      await expectLater(
+        worker.adoptHandle(12, ownsHandle: true),
+        throwsArgumentError,
+      );
+      expect(_closeCalls, isEmpty);
+    });
+
+    test('a non-positive handle is rejected', () async {
+      final worker = await KernelWorker.spawn(ffiFactory: _fakeFfi);
+      addTearDown(() => worker.dispose());
+      await expectLater(
+        worker.adoptHandle(0, ownsHandle: false),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('NativeCoreBridge', () {
     const channel = MethodChannel('io.flrone/native_core');
     late List<MethodCall> calls;

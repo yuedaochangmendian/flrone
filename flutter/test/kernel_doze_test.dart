@@ -89,6 +89,8 @@ class _Worker implements KernelWorker {
   @override
   Future<void> stop() async {}
   @override
+  Future<void> adoptHandle(int handle, {required bool ownsHandle}) async {}
+  @override
   Future<void> setHeartbeat(bool enabled) async {}
   @override
   Future<bool> needWifiState() async => false;
