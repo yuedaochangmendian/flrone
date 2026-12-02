@@ -170,9 +170,7 @@ object ServiceEngineManager {
                 // from Dispatchers.Default; engine construction is a DartExecutor
                 // @UiThread operation, so marshal it and wait for the answer).
                 if (!DartProfileWriter.attached()) {
-                    onMainBlocking {
-                        created = ensureStarted(listOf(ARG_PREWARM), allowDocumentOnly = true)
-                    }
+                    onMainBlocking { created = ensureStarted(listOf(ARG_PREWARM)) }
                 }
                 created
             }
@@ -317,7 +315,7 @@ object ServiceEngineManager {
      * the tunnel up.
      */
     @Synchronized
-    fun ensureStarted(args: List<String>, allowDocumentOnly: Boolean = false): Boolean {
+    fun ensureStarted(args: List<String>): Boolean {
         // W5b2: when the UI engine has taken native kernel ownership, the
         // service engine must not create *or reuse* an engine. Reusing one that
         // still holds a service-owned tunnel would race the native core; the
@@ -326,14 +324,10 @@ object ServiceEngineManager {
         // deliberately not destroyed here — that would kill a running tunnel
         // behind the UI's back.
         //
-        // [allowDocumentOnly] is the one exception: after the UI engine is
-        // gone, the WorkManager subscription poll still needs a Dart document
-        // owner. A PREWARM engine created for that duty starts no core (its
-        // serviceMain auto-start is disabled), so it does not race the native
-        // kernel; it only takes the document/subscription role.
-        if (!allowDocumentOnly &&
-            (NativeCoreOwner.isUiKernelActive() || NativeCoreOwner.hasProcessCore())
-        ) {
+        // A "document-only" service engine is deliberately NOT allowed: even
+        // without an instance, its KernelService would attach the process-wide
+        // Go message port and steal the UI kernel's status/log stream.
+        if (NativeCoreOwner.isUiKernelActive() || NativeCoreOwner.hasProcessCore()) {
             Logs.i("serviceEngine: native kernel owns the process; refusing service engine")
             return false
         }

@@ -48,7 +48,7 @@ app ──► model
 - `documents/settings.json`、`markers.json`：Kotlin 唯一写者，Go 只读；
 - `documents/global_route_rules.json`：Go 唯一写者，Kotlin/Dart 只读（Kotlin 为同步读取保留 `RouteJsonStore` 只读视图，无写方法）；
 - 配置构建：Dart `KernelService` → Kotlin `config.prepare` → Go `configBuild` → 原生 `NativeCoreOwner.start`（UI 单内核路径）或 service engine 的 `createInstance`（回退路径）；Kotlin 不生成配置。
-- 内核归属：`NativeCoreOwner` 是进程级唯一原生句柄持有者；UI 引擎只 adopt，不因 Activity 销毁而关闭。磁贴/开机/always-on 在存在当前 `AppliedConfigStore` 记录时直接原生冷启动；无记录或记录过期时回退 service engine。UI 关闭后若原生核心仍在，允许一个 PREWARM 的纯文档 service engine 承载后台订阅，它不启动内核。
+- 内核归属：`NativeCoreOwner` 是进程级唯一原生句柄持有者；UI 引擎只 adopt，不因 Activity 销毁而关闭。磁贴/开机/always-on 在存在当前 `AppliedConfigStore` 记录时直接原生冷启动；无记录或记录过期时回退 service engine。**已知限制**：UI 引擎销毁后若原生核心仍在，WorkManager 的 Dart 订阅刷新没有 document owner，会明确失败并重试；不能新建“纯文档” service engine，因为其 KernelService 会抢进程级 Go message port。
 - 测试配置：Kotlin 测速会话 → `build_test_config` host call → Go `buildTestCoreConfig`。
 
 ## 构建入口
