@@ -749,8 +749,14 @@ class SubscriptionRefreshService {
             'The subscription update guard is unavailable; the downloaded '
             'body was discarded so it cannot land over a newer edit. '
             'Try again.';
-        _reportError(gid, group.name, message, surface, notifyErrors,
-            fatal: true);
+        _reportError(
+          gid,
+          group.name,
+          message,
+          surface,
+          notifyErrors,
+          fatal: true,
+        );
         return SubscriptionRefreshResult(
           gid: gid,
           outcome: SubscriptionRefreshOutcome.fetchFailed,
