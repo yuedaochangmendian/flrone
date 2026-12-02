@@ -41,6 +41,9 @@ class _FakeRuntime implements SubscriptionControl {
   @override
   Future<Map<String, dynamic>> create(Map<String, dynamic> args) async =>
       const <String, dynamic>{};
+
+  @override
+  bool isSubscriptionQueued(int gid) => false;
 }
 
 void main() {

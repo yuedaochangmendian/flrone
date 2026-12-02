@@ -386,6 +386,13 @@ class KernelService implements KernelControl, ActionInvoker {
   @override
   bool get driverReady => _kernel != null;
 
+  /// FD-14: invoked synchronously by every successful [_attach]. The document
+  /// owner binds its legacy Xray migration retry here — the lazy scan fails
+  /// fast before the driver attaches, and this is the "retried once the attach
+  /// lands" callback the wiring comments always promised. Re-attach (engine
+  /// reconnect) fires it again; the migration itself is idempotent.
+  void Function()? onDriverAttached;
+
   /// The core's own run time. A wall-clock jump cannot drift it into a negative
   /// or backwards figure the way `now - startedAt` would.
   @override
@@ -522,6 +529,10 @@ class KernelService implements KernelControl, ActionInvoker {
     // Failures are swallowed by the setters' own guards; an attach must never
     // fail because a hint could not be delivered.
     unawaited(_applyDesiredHints());
+    // FD-14: the owner's one-time legacy scan rides this callback. The hook
+    // must not be able to fail the attach, and it must run on every attach.
+    final attachedHook = onDriverAttached;
+    if (attachedHook != null) attachedHook();
   }
 
   /// Applies the remembered doze/log-stream values to the freshly attached

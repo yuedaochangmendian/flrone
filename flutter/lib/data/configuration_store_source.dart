@@ -7,6 +7,7 @@
 // pre-document installs are no longer supported, so there is no legacy row
 // source: this source only resolves the document and applies pushes from Kotlin.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show FileSystemException;
 
@@ -144,11 +145,30 @@ class ConfigurationStoreSource {
 
   ConfigurationStore? _resolved;
 
+  /// FD-11: the in-flight resolution. Concurrent first reads share one
+  /// `data.path` round trip and one store instance; a failed resolution is
+  /// evicted so the next call retries instead of replaying the error forever.
+  Future<ConfigurationStore>? _resolving;
+
   /// Resolves the store path from the host's `data.path`. Async because the
   /// channel answer is; everything after that is local file IO.
-  Future<ConfigurationStore> store() async {
+  Future<ConfigurationStore> store() {
     final existing = _resolved;
-    if (existing != null) return existing;
+    if (existing != null) return Future<ConfigurationStore>.value(existing);
+    final pending = _resolving;
+    if (pending != null) return pending;
+    final future = _resolveStore();
+    _resolving = future;
+    future.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        if (identical(_resolving, future)) _resolving = null;
+      },
+    );
+    return future;
+  }
+
+  Future<ConfigurationStore> _resolveStore() async {
     final reply = await resolvePath();
     final location = databaseLocationPath(reply);
     if (location == null) {

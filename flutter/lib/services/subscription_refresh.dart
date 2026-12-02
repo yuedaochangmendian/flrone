@@ -1009,9 +1009,15 @@ class SubscriptionRefreshService {
     bool preserveStale = false,
   }) async {
     final rows = await gateway.membersOfGroup(gid);
+    // FD-12: one host round-trip per row serialized the whole plan behind the
+    // single queue worker (a 1000-row subscription cost 1000 profileExport
+    // invocations). Resolve identities concurrently (bounded) and share one
+    // resolution per identical stored JSON.
+    final identities = await _resolveIdentities(rows);
     final old = <SubscriptionOldEntry>[];
-    for (final row in rows) {
-      final identityJson = await gateway.identityJsonOf(row);
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      final identityJson = identities[i];
       // An unknown identity must not collapse every row of one type into the
       // same `type|` key: that would let an unrelated arrival supersede the
       // first leftover. Give each unknown row a key no arrival can produce;
@@ -1097,6 +1103,57 @@ class SubscriptionRefreshService {
       reportPlan: reportPlan,
       applyPlan: applyPlan,
     );
+  }
+
+  /// FD-12: how many identity resolutions may run at once. The action bus
+  /// serializes anyway; this only bounds the in-flight window so a large
+  /// subscription cannot flood it.
+  static const identityConcurrency = 6;
+
+  /// Resolves every row's identity JSON concurrently (bounded by
+  /// [identityConcurrency]), once per distinct stored `outboundJson` — the
+  /// distinct set is computed up front, so duplicate rows share one host
+  /// round-trip deterministically. Order matches [rows].
+  Future<List<String>> _resolveIdentities(List<NodeRow> rows) async {
+    final results = List<String>.filled(rows.length, '');
+    if (rows.isEmpty) return results;
+    final firstIndexByJson = <String, int>{};
+    final distinctRows = <NodeRow>[];
+    final slotOfIndex = List<int>.filled(rows.length, -1);
+    for (var i = 0; i < rows.length; i++) {
+      final json = rows[i].outboundJson;
+      final first = firstIndexByJson[json];
+      if (first == null) {
+        firstIndexByJson[json] = i;
+        slotOfIndex[i] = distinctRows.length;
+        distinctRows.add(rows[i]);
+      } else {
+        slotOfIndex[i] = slotOfIndex[first];
+      }
+    }
+    final resolved = List<String>.filled(distinctRows.length, '');
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final index = next++;
+        if (index >= distinctRows.length) return;
+        resolved[index] = await gateway.identityJsonOf(distinctRows[index]);
+      }
+    }
+
+    final workers = <Future<void>>[
+      for (
+        var i = 0;
+        i < identityConcurrency && i < distinctRows.length;
+        i++
+      )
+        worker(),
+    ];
+    await Future.wait(workers);
+    for (var i = 0; i < rows.length; i++) {
+      results[i] = resolved[slotOfIndex[i]];
+    }
+    return results;
   }
 
   List<int> _storedIds(

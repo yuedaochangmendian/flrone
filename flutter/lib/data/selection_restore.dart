@@ -67,7 +67,15 @@ class SelectionRestore {
     final current = selectedConfigurationId();
     if (current > 0 && !isSingleNodeContainer(current)) return;
     unawaited(() async {
-      final ok = await selectQuietly(saved);
+      // FD-08: this closure is unawaited — a throw here would surface as an
+      // unhandled async error instead of the retry logic below. A failed
+      // restore behaves exactly like a refusal.
+      bool ok;
+      try {
+        ok = await selectQuietly(saved);
+      } catch (_) {
+        ok = false;
+      }
       // A transient failure (channel busy, engine restarting) leaves the door
       // open for a later event; a hard refusal is not retried forever.
       if (!ok && _selectionRestoreAttempts < 3) {

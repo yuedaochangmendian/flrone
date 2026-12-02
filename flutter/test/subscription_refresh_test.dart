@@ -830,6 +830,81 @@ void main() {
       },
     );
   });
+
+  group('identity resolution (FD-12)', () {
+    test(
+      'identities resolve concurrently and once per distinct stored JSON',
+      () async {
+        // 12 old rows sharing 6 distinct outbound JSON values: the plan needs
+        // one host round-trip per DISTINCT row, run concurrently (bounded),
+        // instead of 12 serialized profileExport invocations.
+        final rows = <NodeRow>[
+          for (var i = 1; i <= 12; i++)
+            NodeRow(
+              id: i,
+              type: 'socks',
+              gid: 7,
+              userOrder: i - 1,
+              outboundJson:
+                  '{"server":"s${(i - 1) % 6}","server_port":1080}',
+            ),
+        ];
+        final gateway = _CountingIdentityGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+          rows: rows,
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (body) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        );
+
+        final result = await service.refresh(7);
+
+        expect(result.applied, isTrue);
+        expect(gateway.calls, 6, reason: 'one round-trip per distinct JSON');
+        expect(
+          gateway.maxConcurrent,
+          greaterThan(1),
+          reason: 'resolutions overlap instead of one serial worker',
+        );
+        expect(
+          gateway.maxConcurrent,
+          lessThanOrEqualTo(SubscriptionRefreshService.identityConcurrency),
+        );
+      },
+    );
+  });
+}
+
+/// A gateway that observes how the plan resolves row identities.
+class _CountingIdentityGateway extends MemorySubscriptionGateway {
+  _CountingIdentityGateway({
+    required super.group,
+    super.rows = const <NodeRow>[],
+  });
+
+  int calls = 0;
+  int concurrent = 0;
+  int maxConcurrent = 0;
+  final callLog = <int>[];
+
+  @override
+  Future<String> identityJsonOf(NodeRow row) async {
+    calls++;
+    callLog.add(row.id);
+    concurrent++;
+    if (concurrent > maxConcurrent) maxConcurrent = concurrent;
+    // Just long enough for the other workers to pile up concurrently.
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    concurrent--;
+    return identityOf(row.id);
+  }
+
+  String identityOf(int id) =>
+      '{"server":"s${(id - 1) % 6}","server_port":1080}';
 }
 
 /// In-memory gateway with `applyCombined` semantics.

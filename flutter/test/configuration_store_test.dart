@@ -4,6 +4,7 @@
 // is injected, so every rule that protects user data — schema fidelity, atomic
 // writes, dense reordering — is checked without a device.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flrone/data/configuration_store.dart';
@@ -386,4 +387,96 @@ void main() {
       },
     );
   });
+
+  group('invalidate vs an in-flight read (FD-03)', () {
+    test(
+      'an invalidate racing the disk read cannot pin old bytes under a new stamp',
+      () async {
+        final memory = MemoryConfigurationStoreFs();
+        final fs = _GatedMemoryFs(memory);
+        final store = ConfigurationStore(path: _path, fs: fs);
+        await store.replaceAll(
+          ProfilesDocument(groups: [_group(1, name: 'old')]),
+        );
+
+        // Drop the replaceAll cache so the next read is a cache-miss load.
+        store.invalidate();
+        // The first cache-miss read starts and suspends inside the fs — the
+        // bytes it already captured are the pre-write ones.
+        fs.gateRead = Completer<void>();
+        final reading = store.document;
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (fs.readsStarted < 1) {
+          if (DateTime.now().isAfter(deadline)) {
+            fail('the store never started the first read');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+
+        // The owner writes new bytes and the event path invalidates while the
+        // read is still suspended (the race the `profiles` event hits).
+        memory.externalWrite(_path, _documentJson('new'));
+        store.invalidate();
+
+        fs.gateRead!.complete();
+        await reading;
+
+        // The generation guard retried: the cached document is the NEW bytes
+        // (the unfixed store cached the OLD document under the NEW stamp, and
+        // every later read served it).
+        final doc = await store.document;
+        expect(doc.groups.single.name, 'new');
+        expect(fs.readsStarted, 2, reason: 'one gated read plus one retry');
+      },
+    );
+  });
+}
+
+/// The serialized document shape [ProfilesDocument.fromJson] accepts, with a
+/// single group carrying [name].
+String _documentJson(String name) => jsonEncode(<String, dynamic>{
+  'version': 1,
+  'name': 'profiles',
+  'nextProfileId': 1,
+  'nextGroupId': 2,
+  'profiles': <dynamic>[],
+  'groups': <dynamic>[
+    <String, dynamic>{'id': 1, 'name': name},
+  ],
+});
+
+/// A memory fs whose `read` can be suspended AFTER the bytes are captured, so
+/// a test can land an external write + invalidate inside the store's load.
+class _GatedMemoryFs implements ConfigurationStoreFs {
+  _GatedMemoryFs(this._inner);
+
+  final MemoryConfigurationStoreFs _inner;
+  Completer<void>? gateRead;
+  int readsStarted = 0;
+
+  @override
+  Future<bool> exists(String path) => _inner.exists(path);
+
+  @override
+  Future<String> read(String path) async {
+    readsStarted++;
+    final bytes = await _inner.read(path);
+    final gate = gateRead;
+    if (gate != null) await gate.future;
+    return bytes;
+  }
+
+  @override
+  Future<void> write(String path, String content) =>
+      _inner.write(path, content);
+
+  @override
+  Future<int?> size(String path) => _inner.size(path);
+
+  @override
+  Future<DateTime?> modified(String path) => _inner.modified(path);
+
+  @override
+  Future<T> withExclusiveLock<T>(String path, Future<T> Function() action) =>
+      action();
 }

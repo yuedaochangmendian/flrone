@@ -11,6 +11,8 @@ import 'dart:async';
 import 'package:flrone/core/action.dart';
 import 'package:flrone/core/kernel_control.dart';
 import 'package:flrone/box.dart';
+import 'package:flrone/data/configuration_store.dart';
+import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -215,6 +217,54 @@ void main() {
       reason: 'an unrelated refusal must not be mistaken for a stale view',
     );
   });
+
+  test(
+    'FD-15: a saved rules patch invalidates the profile stats cache',
+    () async {
+      final store = ConfigurationStore(
+        path: '/doc/profiles.json',
+        fs: MemoryConfigurationStoreFs(),
+      );
+      await store.replaceAll(        ProfilesDocument(
+          groups: [ConfigurationRow(id: 1, name: 'Sub', url: 'https://x')],
+          profiles: [],
+        ),
+      );
+      final bus = _RecordingBus();
+      final kernel = _AttachOnConnectKernel(null)..attachedBus = bus;
+      final box = BoxController(
+        channel: const MethodChannel('test.routes-stats'),
+        events: Stream<dynamic>.empty(),
+        kernelControl: kernel,
+        configurationStoreSource: ConfigurationStoreSource(
+          resolvePath: () async => {'path': '/app/databases/sager_net.db'},
+          store: store,
+        ),
+      );
+      addTearDown(box.dispose);
+
+      // The card's stats read lands in the cache.
+      await box.profileStatsCache.stats(1);
+      expect(box.profileStatsCache.cachedCount, 1);
+
+      await box.routeSaveGlobalRulesPatch(
+        RouteRulesPatch(
+          baseVersion: 3,
+          added: [
+            {'name': 'New'},
+          ],
+        ),
+      );
+      // The rules table is a stats input and no `profiles` event fires for a
+      // rules edit: the cache must be dropped here or the rendered cards keep
+      // the old rules count until the next profile write.
+      expect(
+        box.profileStatsCache.cachedCount,
+        0,
+        reason: 'the saved patch invalidated the stats cache',
+      );
+    },
+  );
 }
 
 /// Answers the global rule actions and records what it was asked.
