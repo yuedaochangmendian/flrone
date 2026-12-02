@@ -11,7 +11,7 @@
 // is skipped by the plan rather than failing the build.
 //
 // What the plan contributes to the config: the eligible members in rank order
-// (`pool-<i>` chains, best first), the persisted pool as the ranking prior, the
+// (`pool-<i>-0` chains, best first), the persisted pool as the ranking prior, the
 // freshness window that decides which stored results count (and therefore
 // which become `warm`), the pin, and the balance block. Counters such as
 // `skipped` / `rankedByTest` only describe the editor's summary; they are kept
@@ -37,6 +37,20 @@ const (
 	// custom outbound can be a member; a full config replaces the core config.
 	configSelectorCustomOutbound = "outbound"
 )
+
+// configSelectorMemberChainPrefix is the chain prefix passed to configBuildChain
+// for member i. configBuildChain appends the hop index, so its ingress tag is
+// configSelectorMemberTag(i).
+func configSelectorMemberChainPrefix(index int) string {
+	return configHopTag(configSelectorPoolChainPrefix, index)
+}
+
+// configSelectorMemberTag is the canonical kernel tag for selector member i:
+// the ingress of its chain, `pool-<i>-0`. Both status-to-id and id-to-pin
+// directions use this single helper.
+func configSelectorMemberTag(index int) string {
+	return configHopTag(configSelectorMemberChainPrefix(index), 0)
+}
 
 // configAutoSelector is one `autoselector` profile as AutoSelector reads it.
 // Every field keeps the Kotlin member default, so a missing key or a value of
@@ -191,8 +205,8 @@ func (selector *configAutoSelector) normalize() {
 // Kotlin `invalid` flag: a JSON text that is not an object becomes an
 // InvalidOutbound, while an empty text leaves the defaults in place (like
 // ProxyEntity.parseOutbound, which skips parseFromJson for an empty object).
-func configParseSelectorProfile(profile simpleConfigProfile) (configAutoSelector, bool) {
-	selector := configSelectorDefaults()
+func configParseSelectorProfile(profile simpleConfigProfile) (selector configAutoSelector, invalid bool) {
+	selector = configSelectorDefaults()
 	text := strings.TrimSpace(profile.OutboundJSON)
 	if text == "" {
 		return selector, false
@@ -1075,7 +1089,7 @@ func (builder *configBuilder) buildAutoSelectorGroup(selector configAutoSelector
 			frontID:   entry.group.frontProxyID,
 		}
 		tag, err := configBuildChain(builder.inputs.Profiles, builder.settings, entry.hopIDs,
-			configHopTag(configSelectorPoolChainPrefix, index), false, true, false, 0,
+			configSelectorMemberChainPrefix(index), false, true, false, 0,
 			&builder.outbounds, &builder.endpoints, builder.ctx.directDomainStrategy(),
 			builder.collectECHQueryName, origin, builder.reads)
 		if err != nil {
