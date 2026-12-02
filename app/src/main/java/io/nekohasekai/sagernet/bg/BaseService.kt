@@ -257,7 +257,12 @@ class BaseService {
             // from stopRunner, so hop off main. No-op when no core is owned.
             try {
                 withContext(Dispatchers.IO) {
-                    io.flrone.bridge.NativeCoreOwner.closeProcess()
+                    // Capture before the crossing: a start that reserved a
+                    // newer generation while this stop was scheduled must
+                    // survive the stale close (CORE-02).
+                    io.flrone.bridge.NativeCoreOwner.closeProcess(
+                        io.flrone.bridge.NativeCoreOwner.currentGeneration(),
+                    )
                 }
             } catch (error: Throwable) {
                 recordCleanupFailure("native-core-close", error)

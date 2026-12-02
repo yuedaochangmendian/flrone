@@ -49,14 +49,15 @@ class VpnService : BaseVpnService(),
      * twice. [tunReleased] makes `stopTun` one-shot per established descriptor as well, so
      * the kernel's cached fd is dropped only after the fd is closed, and never twice.
      *
-     * The kernel caches the fd it was given (throne_start_tun) and reuses it on the next
-     * OpenTun. Without dropping it the second start after a stop skipped establishing the
-     * interface altogether — no tun0, no VPN network, while the UI still reported Running —
-     * because it trusted the previous, already closed descriptor.
+     * [expectedGeneration] is the core generation whose tun this descriptor
+     * belongs to. A stale destroy thread carries an older token; the
+     * [io.flrone.bridge.TunTokenOwner] gate then refuses to drop a tun that a
+     * newer generation published (CORE-02).
      */
-    fun releaseTun() = synchronized(tunLock) { releaseTunLocked() }
+    fun releaseTun(expectedGeneration: Long = io.flrone.bridge.NativeCoreOwner.currentGeneration()): Throwable? =
+        synchronized(tunLock) { releaseTunLocked(expectedGeneration) }
 
-    private fun releaseTunLocked(): Throwable? {
+    private fun releaseTunLocked(expectedGeneration: Long): Throwable? {
         var closeError: Throwable? = null
         val current = conn
         conn = null
@@ -65,8 +66,7 @@ class VpnService : BaseVpnService(),
         }
         if (!tunReleased) {
             tunReleased = true
-            runCatching { io.flrone.core.Core.stopTun() }
-                .onFailure { Logs.w("bridge: stopTun failed: ${it.message}") }
+            io.flrone.bridge.TunTokenOwner.release(expectedGeneration)
         }
         return closeError
     }
@@ -85,11 +85,14 @@ class VpnService : BaseVpnService(),
     override suspend fun killProcesses(): Throwable? {
         // W5b2 stop ordering: the Go kernel caches the tun fd it was handed,
         // so the native core must be closed before the descriptor is released.
+        // Capture the generation BEFORE closing: close bumps it, and the tun
+        // token must still match the fd we are about to drop (CORE-02).
+        val generation = io.flrone.bridge.NativeCoreOwner.currentGeneration()
         // The close is idempotent; BaseService.killProcesses (called below via
         // super) closes again as a no-op for the proxy-only path.
         try {
             withContext(Dispatchers.IO) {
-                io.flrone.bridge.NativeCoreOwner.closeProcess()
+                io.flrone.bridge.NativeCoreOwner.closeProcess(generation)
             }
         } catch (error: Throwable) {
             Logs.w("VpnLifecycleTrace stage=native-core-close failed type=${error.javaClass.name}")
@@ -98,7 +101,7 @@ class VpnService : BaseVpnService(),
             "VpnLifecycleTrace stage=tun-close begin " +
                 "hasConnection=${conn != null}"
         )
-        var cleanupError = releaseTun()
+        var cleanupError = releaseTun(generation)
         if (cleanupError == null) {
             Logs.i("VpnLifecycleTrace stage=tun-close success")
         } else {
@@ -238,6 +241,9 @@ class VpnService : BaseVpnService(),
         val fd = buildAndEstablish(JsonTunSpec(specJson))
         runCatching { io.flrone.core.Core.startTun(fd, tun) }
             .onFailure { Logs.w("bridge: startTun failed: ${it.message}") }
+        // The kernel now caches this fd. Record which core generation owns it
+        // before old service instances can try to drop it (CORE-02).
+        io.flrone.bridge.TunTokenOwner.publish(io.flrone.bridge.NativeCoreOwner.currentGeneration())
         return fd
     }
 
@@ -353,10 +359,15 @@ class VpnService : BaseVpnService(),
         // Close the cached-tun consumer before releasing the descriptor. Both
         // cross a blocking JNI close, so they run on one background thread;
         // onDestroy (main) must not wait. Process death is the final fallback.
+        // Capture ownership on the main thread, before a possible new start
+        // reserves a different generation. Both the core close and the tun
+        // drop below carry that token: a newer core/tun survives the stale
+        // destroy thread (CORE-02).
+        val generation = io.flrone.bridge.NativeCoreOwner.currentGeneration()
         Thread({
-            runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess() }
+            runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess(generation) }
                 .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
-            releaseTun()
+            releaseTun(generation)
         }, "flrone-vpn-destroy").start()
         DataStore.vpnService = null
         super.onDestroy()

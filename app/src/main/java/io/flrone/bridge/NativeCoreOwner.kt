@@ -100,8 +100,12 @@ internal class NativeCoreOwner private constructor(
     /** Typed handle read; zero means no core is currently owned. */
     data class HandleResult(val handle: Long, val ok: Boolean)
 
-    /** Typed close read; [closed] is true when this call released the handle. */
-    data class CloseResult(val closed: Boolean)
+    /**
+     * Typed close read; [closed] is true when this call released the handle.
+     * [failed] is true when the native close threw (the process still dropped
+     * the handle — retrying it would double-close); diagnostics only.
+     */
+    data class CloseResult(val closed: Boolean, val failed: Boolean = false)
 
     /**
      * The (handle, generation) pair published to readers. Immutable and
@@ -126,6 +130,15 @@ internal class NativeCoreOwner private constructor(
 
     /** Whether a start's JNI crossing is in flight; guarded by [stateLock]. */
     private var starting: Boolean = false
+
+    /**
+     * The generation reserved by the latest start, or left behind by the
+     * latest close. Unlike [snapshot] this is non-zero while a start is still
+     * crossing JNI (the tun is established mid-start), which is when a
+     * VpnService must capture its ownership token (CORE-02). Lock-free.
+     */
+    @Volatile
+    private var activeGeneration: Long = 0L
 
     /**
      * Whether the UI engine has chosen native kernel ownership. Set through
@@ -192,11 +205,22 @@ internal class NativeCoreOwner private constructor(
 
         /**
          * Service stop seam: closes the process owner if one was installed,
-         * without creating one just to close it. Idempotent and never throws;
-         * callers hop off the main thread themselves when the native close
-         * can block. A plain UI engine destroy must not call this.
+         * without creating one just to close it. A stale destroy thread passes
+         * the generation it captured before the native close: if a newer start
+         * has reserved/published a different generation, the close is refused
+         * and the newer core survives (CORE-02). Null means "close whatever is
+         * current" (the normal stop path).
          */
-        fun closeProcess(): CloseResult = instance?.close() ?: CloseResult(false)
+        fun closeProcess(expectedGeneration: Long? = null): CloseResult =
+            instance?.close(expectedGeneration) ?: CloseResult(false)
+
+        /**
+         * The generation a tun-opening caller should capture as its ownership
+         * token. Set at reservation time, so it is available while
+         * `startInstance` is still establishing the tun; zero before any start.
+         * Lock-free, safe on the platform thread.
+         */
+        fun currentGeneration(): Long = instance?.activeGeneration ?: 0L
     }
 
     /** The owned handle, or 0 when nothing is running. Diagnostics only. Lock-free. */
@@ -263,6 +287,7 @@ internal class NativeCoreOwner private constructor(
             if (starting) return StartResult.Failed(StartResult.Reason.StartInProgress, "")
             reserved = generationCounter
             starting = true
+            activeGeneration = reserved
         }
         val started = try {
             // JNI crossing with no lock held; a start can take seconds.
@@ -361,7 +386,10 @@ internal class NativeCoreOwner private constructor(
                 // Nothing published; only an in-flight start can own a handle
                 // that is not visible yet. Bump the generation so its
                 // publication loses the race; it closes the orphan itself.
-                if (starting) generationCounter += 1
+                if (starting) {
+                    generationCounter += 1
+                    activeGeneration = generationCounter
+                }
                 return CloseResult(false)
             }
             if (expectedGeneration != null && expectedGeneration != published.generation) {
@@ -369,12 +397,17 @@ internal class NativeCoreOwner private constructor(
             }
             snapshot = null
             generationCounter += 1
+            // Any further stale close carrying the just-spent generation is
+            // now rejected; a new start reserves the advanced generation.
+            activeGeneration = generationCounter
             owned = published.handle
         }
-        // JNI crossing with no lock held.
-        runCatching { adapter.closeInstance(owned) }
+        // JNI crossing with no lock held. The Go close is bounded (CORE-06);
+        // a throw is reported instead of being silently turned into success.
+        val failed = runCatching { adapter.closeInstance(owned) }
             .onFailure { Logs.w("nativeCore: closeInstance failed: ${it.javaClass.simpleName}") }
-        return CloseResult(true)
+            .isFailure
+        return CloseResult(closed = true, failed = failed)
     }
 }
 
