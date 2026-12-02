@@ -563,6 +563,22 @@ class ConfigurationStoreFormatException implements Exception {
   String toString() => 'ConfigurationStoreFormatException: $message';
 }
 
+/// FD-04: an apply's terminal-state check failed — a group the caller verified
+/// before planning was deleted or re-pointed before the write landed. Thrown
+/// from inside the store's edit lock, so the caller's check and the write
+/// share one serialized edit and nothing is persisted.
+class ConfigurationStaleGroupException implements Exception {
+  const ConfigurationStaleGroupException(this.gid, this.expectedUrl);
+
+  final int gid;
+  final String expectedUrl;
+
+  @override
+  String toString() =>
+      'ConfigurationStaleGroupException: group $gid no longer matches the '
+      'expected URL; the edit was refused';
+}
+
 // --- filesystem seam -------------------------------------------------------
 
 /// The minimal file operations the store needs. In production [IoConfigurationStoreFs]
@@ -1559,7 +1575,26 @@ class ConfigurationStore {
     List<int>? reorderNodeIds,
     bool reorderGroups = false,
     int? legacyXrayMigration,
+    Map<int, String> expectedGroupUrls = const {},
   }) => _edit((doc) {
+    if (expectedGroupUrls.isNotEmpty) {
+      // FD-04: terminal-state validation inside the SAME edit lock as the
+      // write. A group deleted or re-pointed between the caller's stale
+      // re-check and this edit would otherwise receive orphan rows (or stamp
+      // `sub_last_update` for a URL the group no longer has).
+      for (final entry in expectedGroupUrls.entries) {
+        ConfigurationRow? expected;
+        for (final group in doc.groups) {
+          if (group.id == entry.key) {
+            expected = group;
+            break;
+          }
+        }
+        if (expected == null || expected.url.trim() != entry.value) {
+          throw ConfigurationStaleGroupException(entry.key, entry.value);
+        }
+      }
+    }
     if (replaceAll) {
       // The whole document is replaced but version/name survive, and the
       // counters normalise past the largest row — `replaceAll`'s rules. A
