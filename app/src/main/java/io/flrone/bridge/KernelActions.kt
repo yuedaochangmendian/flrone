@@ -33,10 +33,21 @@ object KernelActions {
     @Volatile
     private var dozeWanted: Boolean? = null
 
+    /**
+     * Test seam: when set, [dispatch] delivers the action JSON here instead of
+     * spawning a worker thread, so JVM tests can observe doze dispatches
+     * without loading libcore.
+     */
+    @Volatile
+    internal var dispatchSink: ((action: String) -> Unit)? = null
+
     fun setDoze(enabled: Boolean) {
         dozeWanted = enabled
-        // With no core yet, remember only: applyDozeAfterStart replays it on
-        // the start thread, so Application.onCreate never dlopen()s on main.
+        // hasProcessCore() is a @Volatile snapshot read (KB-01/CORE-03): this
+        // path runs on the main thread from a doze broadcast and must never
+        // wait on a lifecycle writer or JNI. With no core yet, remember only:
+        // applyDozeAfterStart replays it on the start thread, so
+        // Application.onCreate never dlopen()s on main.
         if (!NativeCoreOwner.hasProcessCore()) return
         dispatch("setDoze", JSONObject().put("enabled", enabled))
     }
@@ -57,11 +68,21 @@ object KernelActions {
             .put("method", method)
             .put("data", data)
             .toString()
+        dispatchSink?.let { sink ->
+            sink(action)
+            return
+        }
         Thread({
             // Load inside the worker: a main-thread callback (doze broadcast,
             // trim) must not pay the first dlopen.
             if (!coreLoaded) return@Thread
             runCatching { Core.runAction(action) }
         }, "flrone-$method").start()
+    }
+
+    /** Clears doze state and the test seam between JVM tests. */
+    internal fun resetForTesting() {
+        dozeWanted = null
+        dispatchSink = null
     }
 }
