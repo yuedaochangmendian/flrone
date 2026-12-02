@@ -532,7 +532,7 @@ class BaseService {
             // Claim native ownership before any start work: the delayed
             // prewarm (3 s) or a racing document write must not create a
             // service engine that would later come up beside this core.
-            io.flrone.bridge.NativeCoreOwner.process(ctx.filesDir).uiKernelActive = true
+            io.flrone.bridge.NativeCoreOwner.process().uiKernelActive = true
             // The boot guard is engine-agnostic: a native tile/boot start must
             // not replay a launch that died before the UI came up either. A
             // held automatic start is answered by stopping the service (same
@@ -579,7 +579,7 @@ class BaseService {
                             failRunner("${ctx.getString(R.string.service_failed)}: no usable config")
                             return@launch
                         }
-                        val owner = io.flrone.bridge.NativeCoreOwner.process(ctx.filesDir)
+                        val owner = io.flrone.bridge.NativeCoreOwner.process()
                         when (owner.start(accepted.coreConfig, accepted.identity)) {
                             is io.flrone.bridge.NativeCoreOwner.StartResult.Started,
                             is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning,

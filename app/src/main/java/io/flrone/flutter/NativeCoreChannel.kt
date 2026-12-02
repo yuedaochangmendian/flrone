@@ -21,12 +21,7 @@ import io.nekohasekai.sagernet.ktx.Logs
  */
 internal class NativeCoreChannel(
     messenger: BinaryMessenger,
-    private val owner: NativeCoreOwner = NativeCoreOwner.process(
-        // Production callers pass an owner explicitly; this default mirrors the
-        // process singleton's filesDir root and is only used when a caller
-        // omits the argument in an engine that already has an app context.
-        io.nekohasekai.sagernet.ktx.app.filesDir,
-    ),
+    private val owner: NativeCoreOwner = NativeCoreOwner.process(),
 ) : MethodChannel.MethodCallHandler {
 
     companion object {

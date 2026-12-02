@@ -5,9 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
-import java.io.File
 
 /**
  * JVM contract for the process-scoped native core owner. No libcore is loaded:
@@ -15,22 +13,12 @@ import java.io.File
  */
 class NativeCoreOwnerTest {
 
-    private lateinit var dir: File
-    private lateinit var store: FlroneStartSnapshotStore
     private val config = """{"inbounds":[{"type":"mixed"}]}"""
     private val identity = "profile=7|route=default"
-
-    @Before
-    fun setUp() {
-        dir = File.createTempFile("native-owner", "").let { it.delete(); it.mkdirs(); it }
-        store = FlroneStartSnapshotStore(dir)
-        NativeCoreOwner.clearForTesting()
-    }
 
     @After
     fun tearDown() {
         NativeCoreOwner.clearForTesting()
-        dir.deleteRecursively()
     }
 
     private class FakeCore(
@@ -51,19 +39,21 @@ class NativeCoreOwnerTest {
             throwOnStart?.let { throw it }
             return startResult
         }
+
         override fun closeInstance(handle: Long) {
             closed.add(handle)
             if (throwOnClose) throw IllegalStateException("native close failed")
         }
+
         override fun instanceAlive(handle: Long): Boolean = alive
         override fun instanceStatus(handle: Long): String = statusText
         override fun lastError(): String = lastErrorText
     }
 
-    private fun owner(core: FakeCore) = NativeCoreOwner.forTesting(store, core)
+    private fun owner(core: FakeCore) = NativeCoreOwner.forTesting(core)
 
     @Test
-    fun `start owns the handle and refreshes the warm-start snapshot`() {
+    fun `start owns the handle`() {
         val core = FakeCore()
         val owner = owner(core)
         val result = owner.start(config, identity)
@@ -72,12 +62,6 @@ class NativeCoreOwnerTest {
         assertEquals(91L, owner.nativeHandle)
         assertTrue(owner.isAlive)
         assertTrue(owner.isRunning)
-        assertEquals(identity, owner.currentIdentity)
-        // W2's store is reused verbatim: the exact config is available for a
-        // future cold start, with the caller's identity.
-        val recorded = store.read()!!
-        assertEquals(config, recorded.coreConfig)
-        assertEquals(identity, recorded.identity)
     }
 
     @Test
@@ -101,11 +85,10 @@ class NativeCoreOwnerTest {
         assertFalse(owner.close().closed)
         assertEquals(listOf(91L), core.closed)
         assertEquals(0L, owner.nativeHandle)
-        assertEquals("", owner.currentIdentity)
         assertFalse(owner.isAlive)
         assertFalse(owner.isRunning)
         assertEquals(NativeCoreOwner.Status(0L, false, false, ""), owner.status())
-        // A closed owner can start again: no stale handle or snapshot lingers.
+        // A closed owner can start again: no stale handle lingers.
         assertEquals(NativeCoreOwner.StartResult.Started(91L), owner.start(config, identity))
         assertEquals(1, core.closed.size)
     }
@@ -122,8 +105,6 @@ class NativeCoreOwnerTest {
         assertTrue(status.running)
         assertEquals(core.statusText, status.snapshot)
         assertEquals(NativeCoreOwner.HandleResult(91L, true), owner.nativeHandle())
-        assertTrue(owner.isCurrent(identity))
-        assertFalse(owner.isCurrent("changed"))
     }
 
     @Test
@@ -139,8 +120,6 @@ class NativeCoreOwnerTest {
         )
         assertEquals(0L, owner.nativeHandle)
         assertTrue(core.closed.isEmpty())
-        // Nothing was stored, so a cold start cannot replay a rejected config.
-        assertEquals(null, store.read())
         assertFalse(owner.close().closed)
     }
 
@@ -175,22 +154,6 @@ class NativeCoreOwnerTest {
     }
 
     @Test
-    fun `a failed snapshot still reports a started core without turning it into a failure`() {
-        val core = FakeCore()
-        // A valid record with an unwritable target: the atomic writer cannot
-        // create its temp file in a path occupied by a directory.
-        val blocked = File(dir, FlroneStartSnapshot.FILE_NAME)
-        assertTrue(blocked.mkdirs())
-        val owner = owner(core)
-        val result = owner.start(config, identity)
-        assertEquals(NativeCoreOwner.StartResult.Started(91L, snapshotStored = false), result)
-        // The kernel is up: dropping its handle here would strand a running core.
-        assertEquals(91L, owner.nativeHandle)
-        assertTrue(owner.close().closed)
-        assertEquals(listOf(91L), core.closed)
-    }
-
-    @Test
     fun `a failing close still drops the handle and never throws`() {
         val core = FakeCore().also { it.throwOnClose = true }
         val owner = owner(core)
@@ -205,9 +168,7 @@ class NativeCoreOwnerTest {
         val core = FakeCore()
         val owner = owner(core)
         owner.start(config, identity)
-        val status = owner.status()
-        assertTrue(status.alive)
-        // A throwing alive/status probe after a good read must not escape.
+        assertTrue(owner.status().alive)
         core.alive = false
         core.statusText = ""
         assertFalse(owner.isAlive)
@@ -216,36 +177,10 @@ class NativeCoreOwnerTest {
 
     @Test
     fun `the process singleton returns one owner and testing installs an isolated one`() {
-        val process = NativeCoreOwner.process(dir)
-        assertTrue(NativeCoreOwner.process(File(dir, "ignored")) === process)
-        val isolated = NativeCoreOwner.forTesting(store, FakeCore())
+        val process = NativeCoreOwner.process()
+        assertTrue(NativeCoreOwner.process() === process)
+        val isolated = NativeCoreOwner.forTesting(FakeCore())
         assertNotEquals(process, isolated)
-        assertTrue(NativeCoreOwner.process(dir) === isolated)
-    }
-
-    @Test
-    fun `the service seam is a no-op until the wiring agent installs it`() {
-        assertEquals(NativeCoreOwner.CloseResult(false), NativeCoreServiceSeam.Disabled.stop())
-    }
-
-    @Test
-    fun `uiKernelActive is a process flag independent of the core handle`() {
-        val core = FakeCore()
-        val owner = owner(core)
-        assertFalse(owner.uiKernelActive)
-        assertFalse(owner.hasNativeCore)
-        // The UI may declare the mode before it has built a config.
-        owner.uiKernelActive = true
-        assertTrue(owner.uiKernelActive)
-        assertFalse(owner.hasNativeCore)
-        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
-        assertTrue(owner.hasNativeCore)
-        // Closing the core does not reset the mode; the service side needs the
-        // flag until the UI explicitly leaves native ownership.
-        assertTrue(owner.close().closed)
-        assertTrue(owner.uiKernelActive)
-        assertFalse(owner.hasNativeCore)
-        owner.uiKernelActive = false
-        assertFalse(owner.uiKernelActive)
+        assertTrue(NativeCoreOwner.process() === isolated)
     }
 }
