@@ -283,24 +283,19 @@ object FlroneCommands {
      * enqueued, not awaited: its outcome arrives as `subscriptionState` /
      * `subscriptionReport` events.
      */
-    fun updateSubscription(id: Long) {
+    suspend fun updateSubscription(id: Long) {
         if (id <= 0L) return
         val group = GroupRepo.get(id) ?: return
         SubscriptionHostFetch.unsupportedReason(group)?.let { reason ->
             error("Cannot update ${group.displayName()}: $reason")
         }
-        scope.launch {
-            runCatching {
-                SubscriptionRouter.dispatchSuspend(
-                    "subscription.refresh",
-                    mapOf("gid" to id, "showDiff" to true),
-                )
-            }.onFailure {
-                io.nekohasekai.sagernet.ktx.Logs.w(
-                    "subscription: manual update could not be dispatched: ${it.message}",
-                )
-            }
-        }
+        // Await the dispatch: the duty must not answer success when the queue
+        // is gone. The UI's local runtime is used when present; otherwise the
+        // command fails loudly (single-engine has no fallback).
+        SubscriptionRouter.dispatchSuspend(
+            "subscription.refresh",
+            mapOf("gid" to id, "showDiff" to true),
+        )
     }
 
     fun deleteProfile(id: Long) {

@@ -6,11 +6,10 @@ import java.io.File
 /**
  * ADR 0008 S4: the read-only Kotlin view of Dart's `profile_selection.json`.
  *
- * Dart is the ONLY writer of this document; Kotlin and Go only read it. Kotlin
- * is the fallback reader for `config.prepare` when settings carry no usable
- * selection (an upgrade/reset): settings stay the settled selection because
- * every UI choice is mirrored there and the platform paths write them directly.
- * The start build itself reads only the document. This object never writes it.
+ * Dart is the normal writer of this document; Kotlin only reads it here. The
+ * one exception is the headless first-run native bootstrap
+ * ([NativeConfigBuild]), which has no Dart isolate and writes the same four-key
+ * document before `configBuild`. This object itself never writes it.
  */
 object ProfileSelectionStore {
 

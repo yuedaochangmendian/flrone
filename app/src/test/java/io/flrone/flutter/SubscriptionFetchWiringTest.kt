@@ -140,7 +140,7 @@ class SubscriptionFetchWiringTest {
     fun `Dart routes content and proxy groups through the injected host seam`() {
         assertTrue(
             "the host call is a literal at the runtime boundary",
-            runtime.contains("host.call('subscription.fetch'"),
+            runtime.contains("_callHost('subscription.fetch'"),
         )
         assertTrue(
             "the call only carries the URL, gid and editor options",

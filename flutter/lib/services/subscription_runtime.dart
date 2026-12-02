@@ -26,7 +26,7 @@
 // UI engine's box bridge `profiles.platform` arm, or a test double); this file
 // holds no channel and no business logic of its own.
 
-import 'dart:async' show unawaited;
+import 'dart:async' show TimeoutException, unawaited;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
@@ -112,6 +112,32 @@ class SubscriptionRuntime {
   /// rethrows immediately instead of walking the attach window.
   final bool Function() driverReady;
 
+  /// Set by [dispose]. A refresh already in flight may still be finishing its
+  /// network read, but every host call and document-store acquisition after
+  /// this point fails; no new queue job can write through a dead engine.
+  bool _disposed = false;
+
+  void _checkAlive() {
+    if (_disposed) {
+      throw StateError('the subscription runtime was disposed');
+    }
+  }
+
+  Future<dynamic> _callHost(String method, [Map<String, dynamic>? args]) {
+    _checkAlive();
+    return host(method, args);
+  }
+
+  Future<ConfigurationStore> _store() {
+    _checkAlive();
+    return storeOf();
+  }
+
+  void _emitReport(String type, Map<String, dynamic> value) {
+    if (_disposed) return;
+    emit(type, value);
+  }
+
   late final SubscriptionEngine subscriptionEngine = SubscriptionEngine(
     runRefresh: (gid, surface) async {
       final result = await (await subscriptionService()).refresh(
@@ -122,7 +148,7 @@ class SubscriptionRuntime {
       if (result.applied) {
         // The owner wrote profiles.json; Kotlin's read cache and the UI catalog
         // must observe the new rows/metadata before the report dialog opens.
-        await host.call('data.refresh');
+        await _callHost('data.refresh');
       }
       return result;
     },
@@ -136,11 +162,11 @@ class SubscriptionRuntime {
       );
       // The new group and its rows were written by the owner; Kotlin's read
       // cache and the UI catalog must see them before the editor closes.
-      await host.call('data.refresh');
+      await _callHost('data.refresh');
       return result;
     },
     listGroups: () async {
-      final store = await storeOf();
+      final store = await _store();
       final groups = await store.groups();
       return <SubscriptionGroupRef>[
         for (final group in groups)
@@ -167,7 +193,9 @@ class SubscriptionRuntime {
     ActionMethod method,
     Map<String, dynamic> data,
   ) async {
+    _checkAlive();
     for (var attempt = 0; ; attempt++) {
+      _checkAlive();
       try {
         return await actionInvoke(method, data);
       } catch (_) {
@@ -242,7 +270,7 @@ class SubscriptionRuntime {
     required String subOptionsJson,
     int gid = 0,
   }) async {
-    final reply = await host.call('subscription.fetch', <String, dynamic>{
+    final reply = await _callHost('subscription.fetch', <String, dynamic>{
       'url': url,
       'gid': gid,
       'subOptionsJson': subOptionsJson,
@@ -253,7 +281,7 @@ class SubscriptionRuntime {
   Future<SubscriptionRefreshService> subscriptionService() async {
     final existing = subscriptionRefreshService;
     if (existing != null) return existing;
-    final store = await storeOf();
+    final store = await _store();
     final created = SubscriptionRefreshService(
       gateway: ConfigurationStoreSubscriptionGateway(
         store,
@@ -261,20 +289,20 @@ class SubscriptionRuntime {
       ),
       hostFetcher: hostSubscriptionFetch,
       intentTicketOf: (gid) async {
-        final reply = await host.call('revision.ticket', <String, dynamic>{
+        final reply = await _callHost('revision.ticket', <String, dynamic>{
           'payload': <String, dynamic>{'id': gid},
         });
         return (normalizePlatformValue(reply) as num?)?.toInt() ?? 0;
       },
       isCurrentIntent: (gid, ticket) async {
-        final reply = await host.call('revision.holds', <String, dynamic>{
+        final reply = await _callHost('revision.holds', <String, dynamic>{
           'payload': <String, dynamic>{'id': gid, 'ticket': ticket},
         });
         return normalizePlatformValue(reply) == true;
       },
       parser: parseSubscriptionBody,
       onReport: (gid, title, text, popup) {
-        emit('subscriptionReport', <String, dynamic>{
+        _emitReport('subscriptionReport', <String, dynamic>{
           'kind': popup ? 'popup' : 'status',
           'groupName': subscriptionEngine.groupNameOf(gid),
           'title': title,
@@ -282,7 +310,7 @@ class SubscriptionRuntime {
         });
       },
       onError: (gid, message) {
-        emit('subscriptionReport', <String, dynamic>{
+        _emitReport('subscriptionReport', <String, dynamic>{
           'kind': 'error',
           'groupName': subscriptionEngine.groupNameOf(gid),
           'text': message,
@@ -320,23 +348,30 @@ class SubscriptionRuntime {
     int gid, {
     bool showDiff = true,
     bool foreground = true,
-  }) => subscriptionEngine.refresh(
-    gid,
-    showDiff: showDiff,
-    foreground: foreground,
-  );
+  }) async {
+    if (_disposed) return false;
+    return subscriptionEngine.refresh(
+      gid,
+      showDiff: showDiff,
+      foreground: foreground,
+    );
+  }
 
   /// Fire-and-forget `subscription.refreshAll`.
-  Future<bool> refreshAll({bool onlyAllowed = false, bool foreground = true}) =>
-      subscriptionEngine.refreshAll(
-        onlyAllowed: onlyAllowed,
-        foreground: foreground,
-      );
+  Future<bool> refreshAll({bool onlyAllowed = false, bool foreground = true}) async {
+    if (_disposed) return false;
+    return subscriptionEngine.refreshAll(
+      onlyAllowed: onlyAllowed,
+      foreground: foreground,
+    );
+  }
 
   /// Awaitable `subscription.refreshMany` (the WorkManager poll's reply): the
   /// queue must idle before the caller's answer settles.
-  Future<void> refreshMany(Iterable<int> gids, {bool foreground = false}) =>
-      subscriptionEngine.refreshMany(gids, foreground: foreground);
+  Future<void> refreshMany(Iterable<int> gids, {bool foreground = false}) async {
+    if (_disposed) return;
+    await subscriptionEngine.refreshMany(gids, foreground: foreground);
+  }
 
   /// `subscription.awaitIdle`.
   Future<void> awaitIdle() => subscriptionEngine.awaitIdle();
@@ -365,5 +400,18 @@ class SubscriptionRuntime {
   /// Cancels the queue and the client's listeners. The owning engine calls
   /// this on dispose: a torn-down engine must not keep a queue whose next job
   /// would write through a dead host.
-  Future<void> dispose() => subscriptionEngine.dispose();
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    // Let the queue observe the disposed seam and settle; a hung network read
+    // must not keep the engine teardown waiting forever.
+    try {
+      await subscriptionEngine.awaitIdle().timeout(
+            const Duration(seconds: 2),
+          );
+    } on TimeoutException {
+      // The runner is still in flight; its next host/store touch now fails.
+    }
+    await subscriptionEngine.dispose();
+  }
 }
