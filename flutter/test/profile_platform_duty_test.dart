@@ -284,14 +284,15 @@ void main() {
       );
 
       // The host's poller reads its cached catalog, so the document push has to
-      // land before the re-plan: refresh, then schedule (the URL-edit hook now
-      // carries the edited group id, FD-10).
+      // land before the hook: refresh, then schedule. The schedule arm is a
+      // no-op that reads no payload keys — the edited group id is consumed by
+      // the local runtime's refresh enqueue, never by Kotlin.
       expect(_methods(calls), [
         'revision.edit',
         'data.refresh',
         'subscription.schedule',
       ]);
-      expect(dutyPayload(calls.last), {'id': 1});
+      expect(dutyPayload(calls.last), isEmpty);
     },
   );
 
@@ -486,7 +487,7 @@ class _ToggleFs extends MemoryConfigurationStoreFs {
     beginGroupEdit: (groupId) async =>
         box.configurationPlatform('revision.edit', {'id': groupId}),
     rescheduleSubscriptions: (groupId) async =>
-        box.configurationPlatform('subscription.schedule', {'id': groupId}),
+        box.configurationPlatform('subscription.schedule'),
     readDefaultGroupName: () async => 'Default',
   );
   Future<dynamic> relay(String method, Map<String, dynamic> args) async {

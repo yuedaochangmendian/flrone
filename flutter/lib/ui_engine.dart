@@ -116,10 +116,9 @@ ProfileDocumentOwner installDocumentOwner(
       final runtime = urlEditRuntime;
       if (runtime == null) {
         // No queue yet (or torn down): the host arm stays the no-op hook it
-        // was, and the next automatic poll picks the edit up.
-        await controller.configurationPlatform('subscription.schedule', {
-          'id': groupId,
-        });
+        // was (it reads no payload keys — platform_duty_audit), and the next
+        // automatic poll picks the edit up.
+        await controller.configurationPlatform('subscription.schedule');
         return;
       }
       try {

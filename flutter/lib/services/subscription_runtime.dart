@@ -273,16 +273,17 @@ class SubscriptionRuntime implements SubscriptionControl {
     // The host seam's outer deadline (FD-01): a host that never replies must
     // not hold the queue's single worker. The refresh service's own deadline
     // stays as the outermost bound for the remaining work.
-    final reply = await _callHost('subscription.fetch', <String, dynamic>{
-      'url': url,
-      'gid': gid,
-      'subOptionsJson': subOptionsJson,
-    }).timeout(
-      fetchDeadline,
-      onTimeout: () => throw const SubscriptionTransportException(
-        'Subscription download timed out',
-      ),
-    );
+    final reply =
+        await _callHost('subscription.fetch', <String, dynamic>{
+          'url': url,
+          'gid': gid,
+          'subOptionsJson': subOptionsJson,
+        }).timeout(
+          fetchDeadline,
+          onTimeout: () => throw const SubscriptionTransportException(
+            'Subscription download timed out',
+          ),
+        );
     return SubscriptionHostFetchReply.parse(normalizePlatformValue(reply));
   }
 

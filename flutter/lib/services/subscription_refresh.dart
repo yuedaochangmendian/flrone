@@ -1142,11 +1142,7 @@ class SubscriptionRefreshService {
     }
 
     final workers = <Future<void>>[
-      for (
-        var i = 0;
-        i < identityConcurrency && i < distinctRows.length;
-        i++
-      )
+      for (var i = 0; i < identityConcurrency && i < distinctRows.length; i++)
         worker(),
     ];
     await Future.wait(workers);

@@ -78,9 +78,7 @@ class PreparedSelectionProjector {
     // A stamp ahead by more than that is a clock jump (manual time change, NTP
     // correction): trusting it would skip every future projection until the
     // wall clock caught up, so it is treated as stale and projected over.
-    final ahead = current == null
-        ? -1
-        : current.updatedAt - prepareStartedAt;
+    final ahead = current == null ? -1 : current.updatedAt - prepareStartedAt;
     if (ahead >= 0 && ahead < stampDriftTolerance.inMilliseconds) {
       // A UI selection landed while config.prepare was running: it is newer
       // intent than this whole build. Skip the projection — the build that

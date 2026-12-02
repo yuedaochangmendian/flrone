@@ -43,7 +43,7 @@ buildLoopbackDocumentRelay(
     beginGroupEdit: (groupId) async =>
         platform('revision.edit', {'id': groupId}),
     rescheduleSubscriptions: (groupId) async =>
-        platform('subscription.schedule', {'id': groupId}),
+        platform('subscription.schedule'),
     readDefaultGroupName: readDefaultGroupName,
   );
   return (method, args) async {
