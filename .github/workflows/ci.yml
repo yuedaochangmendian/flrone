@@ -343,7 +343,7 @@ jobs:
             --min 65 \
             --exclude 'lib/core/throne_ffi.dart' \
             --exclude 'lib/ui/**' \
-            --min-dir lib/box_api.dart:60 \
+            --min-dir lib/box_api:60 \
             --min-dir lib/pages:65 \
             --min-dir lib/services:70 \
             --min-dir lib/core:65 \
