@@ -17,6 +17,13 @@
   从断点继续；资源已变、Content-Range 不匹配或返回 416 则干净地从头重来。
   续传对可保留一周（更旧的残留会被清理），显式取消与大小/校验拒绝仍会删除；
   续传前会先分块重算已有字节的哈希，最终 SHA-256 与大小门禁不变。
+* **内核升级到 sing-box alpha.16。** Throne pin 升到 `8cf3333e`（1.5.0 dev），
+  自维护 fork 重基为 `v1.15.0-ext.12`，基底为官方 `v1.15.0-alpha.16`。自旧基座
+  以来的 135 个内核提交带来 OpenConnect/Cloudflared/AnyTLS/ShadowTLS/Snell/
+  VMess 修复、新的 QUIC/H2/H3 包路径、FakeIP 持久化以及 Android
+  auto-redirect/TUN/DNS 修复；XHTTP、mKCP、VLESS Encryption 与 Juicity 全部保留。
+  桥接 overlay 只需两处适配（上游的 probe 超时辅助函数与 scan 请求的
+  `TraceColo` 字段），schema 已随新内核重新生成。
 * **诊断包。** 日志页可导出一份结构化文本：应用/内核/设备信息、内存指标、
   最近崩溃记录、白名单设置摘要与脱敏后的日志尾部。凭据与订阅 URL 不会进入
   文件，保存时还会再走一遍原生日志脱敏。

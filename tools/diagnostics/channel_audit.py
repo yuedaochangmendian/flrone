@@ -492,7 +492,11 @@ def backup_write_contract_failures() -> list[str]:
     if not writer.exists():
         problems.append("services/backup_write.dart is missing")
     else:
+        # The pipeline is split into `part` files under backup_write/; the
+        # library facade only carries the part directives.
         text = writer.read_text(encoding="utf-8")
+        for part in sorted((FLUTTER_LIB / "services" / "backup_write").glob("*.dart")):
+            text += part.read_text(encoding="utf-8")
         for token in ("Future<Map<String, Object?>> createBackup", "Future<RestoreResult> restoreBackup"):
             if token not in text:
                 problems.append(f"backup_write.dart no longer defines {token}")

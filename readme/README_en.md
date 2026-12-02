@@ -8,7 +8,7 @@ Flrone is an Android GUI proxy utility built on the [sing-box](https://github.co
 
 ## Relation to upstream Throne
 
-This repository is a downstream distribution of [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid). The mobile bridge is pinned per release via `THRONE_CORE_REF` in `nb4a.properties`; sing-box itself is the maintained fork [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext) (Throneproj's base plus VLESS Encryption, XHTTP, mKCP and REALITY), pinned by tag in `buildScript/apply-core-patch.sh` and built from source by CI. The interface, the bridge layer and the release line are maintained here. Upstream's own releases, documentation (throneproj.github.io) and donation options remain in the upstream repository.
+This repository is a downstream distribution of [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid). The mobile bridge is pinned per release via `THRONE_CORE_REF` in `nb4a.properties`; sing-box itself is the maintained fork [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext) — the official `v1.15.0-alpha.16` base plus Throneproj's mobile features, VLESS Encryption, XHTTP, mKCP and REALITY — pinned as `v1.15.0-ext.12` in `buildScript/apply-core-patch.sh` and built from source by CI. The interface, the bridge layer and the release line are maintained here. Upstream's own releases, documentation (throneproj.github.io) and donation options remain in the upstream repository.
 
 ## Download
 

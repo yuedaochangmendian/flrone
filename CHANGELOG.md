@@ -24,6 +24,14 @@ diagnostics that used to need adb into a one-tap export.
   cancels and checksum/size refusals still delete it. A resumed download
   re-hashes the bytes already on disk before streaming the remainder, so the
   final SHA-256 and size gates are unchanged.
+* **Kernel moves to sing-box alpha.16.** Throne is pinned to `8cf3333e`
+  (1.5.0 dev) and the maintained fork is rebased as `v1.15.0-ext.12` on its
+  official `v1.15.0-alpha.16` base. The 135 kernel commits since the old base
+  bring OpenConnect/Cloudflared/AnyTLS/ShadowTLS/Snell/VMess fixes, the new
+  QUIC/H2/H3 packet paths, FakeIP persistence and Android auto-redirect/TUN/DNS
+  fixes; XHTTP, mKCP, VLESS Encryption and Juicity are kept. The bridge overlay
+  needed two small adaptations (the upstream probe timeout helper and the scan
+  request's `TraceColo` field); the regenerated schema carries the new options.
 * **Diagnostics bundle.** The Logs page can export one structured text file
   with app/core/device facts, the memory metrics, the newest crash record, an
   allow-listed settings summary and the redacted log tail. Credentials and

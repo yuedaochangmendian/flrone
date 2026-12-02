@@ -82,19 +82,20 @@ compile error. Treat each logical change as its own reviewable commit:
 
    An immutable SHA, never a moving branch — CI cache keys are built from it.
 
-## 3. ext.11 dependency alignment
+## 3. ext.12 dependency alignment
 
 The kernel fork tag lives in `buildScript/apply-core-patch.sh`:
 
 ```text
-SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.11}"
-SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261125171526-5979c7963e80}"
+SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.12}"
+SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 ```
 
 These are the values currently applied by `apply-core-patch.sh` for the pinned
-`46e0691a` core (ext.11 is the 2026-11-29 rebase of ext.10 onto its sing-box base; ext.10 resolved the 2026-11-26 spike below). If a
-newer Throne pin needs a newer fork tag, bump all three places together or the
-build will silently use the wrong kernel:
+`8cf3333e` core (ext.12 is the 2026-12-01 rebase of ext.11 onto Throneproj's
+alpha.16 base `75157d58`, which contains official sing-box `v1.15.0-alpha.16`).
+If a newer Throne pin needs a newer fork tag, bump all three places together or
+the build will silently use the wrong kernel:
 
 1. `SINGBOX_EXT_VERSION` in `apply-core-patch.sh` → the new ext tag.
 2. The `replace github.com/sagernet/sing-box => …` line in the **patched
@@ -155,10 +156,10 @@ If a bumped pin fails a gate after merge:
 
 **Resolved history.** The spike used ext.9 to test the new `bdc8be00` core and
 stopped at the first hard failures; the resolution was to bump the fork
-versions to the ext.10 / `…5979c7963e80` pair now pinned in
-`apply-core-patch.sh` (§3). `nb4a.properties` today pins `THRONE_CORE_REF=46e0691a…` (Throne 1.4.5).
-The findings below are kept for the next core bump — do not redo the ext.9
-experiment:
+versions to the ext.10 / `…5979c7963e80` pair. The current pin is
+`THRONE_CORE_REF=8cf3333e…` with ext.12 / `…6d72dec7be91` (§3); the ext.11
+pair was the previous 1.4.5 line. The findings below are kept for the next core
+bump — do not redo the ext.9 experiment:
 
 1. **ext.9 cannot build the new dependency set.** `go mod tidy` fails because
    ext.9's `dns/transport/local/systemconfig/source_darwin.go` and

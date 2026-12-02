@@ -18,7 +18,7 @@ and Gradle then runs the same tasks CI runs.
 | JDK | 21 (Temurin) locally (see `local-env.sh`); CI pins JDK 17 in `.github/actions/android-build/action.yml`. The build compiles to JVM 17 (`buildSrc/…/Helpers.kt`) | `/e/hu/toolchain/jdk21` |
 | Gradle | **8.14.7** — the version `gradle/wrapper/gradle-wrapper.properties` pins (AGP 8.13.2 needs ≥ 8.13; Gradle 9 is not supported). Use `./gradlew`, which downloads that exact distribution; do not substitute the older `gradle-8.14.5` alias | `./gradlew` (wrapper distribution) |
 | Android SDK | platform 37, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1 | `/e/hu/toolchain/android-sdk` |
-| Go | **1.27.4** — the version CI pins in `.github/actions/throne-core/action.yml` and the toolchain Throne 1.4.5 builds with; `build-cshared.sh` runs `GOTOOLCHAIN=local` | `/e/hu/toolchain/go-1.27.4` (versioned); `/e/hu/toolchain/go` is the shared alias |
+| Go | **1.27.4** — the version CI pins in `.github/actions/throne-core/action.yml` and the toolchain Throne 1.5.0-dev builds with; `build-cshared.sh` runs `GOTOOLCHAIN=local` | `/e/hu/toolchain/go-1.27.4` (versioned); `/e/hu/toolchain/go` is the shared alias |
 | Flutter | `3.50.0` — the version CI pins in `.github/actions/android-build/action.yml` | `/e/hu/toolchain/flutter-3.50.0` (versioned); `/e/hu/toolchain/flutter` is the shared alias and may be older |
 | gomobile/gobind | only needed for the AAR path CI uses; the c-shared path does not use them | `~/go/bin` |
 

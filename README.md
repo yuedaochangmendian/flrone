@@ -20,7 +20,7 @@ line — is owned here.
 - **Xray is no longer supported**: the Xray core, the Xray-shaped VLESS profile type, the Xray multiplex
   settings, the geo data files and the XDRIVE transport are gone. VLESS — including XHTTP, mKCP and VLESS
   Encryption — runs on sing-box.
-- **Kernel is the maintained fork**: sing-box comes from [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext) — Throneproj's base plus VLESS Encryption, XHTTP, mKCP and REALITY — pinned by tag in `buildScript/apply-core-patch.sh` and built from source by CI. The Throne mobile bridge is still pinned per release by `THRONE_CORE_REF`; upstream core releases underpin the fork.
+- **Kernel is the maintained fork**: sing-box comes from [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext) — the official `v1.15.0-alpha.16` base plus Throneproj's mobile features, VLESS Encryption, XHTTP, mKCP and REALITY — pinned by `v1.15.0-ext.12` in `buildScript/apply-core-patch.sh` and built from source by CI. The Throne mobile bridge is still pinned per release by `THRONE_CORE_REF`; upstream core releases underpin the fork.
 - Upstream's own releases, docs ([throneproj.github.io](https://throneproj.github.io)) and donation options live in
   the [upstream repository](https://github.com/throneproj/ThroneForAndroid).
 

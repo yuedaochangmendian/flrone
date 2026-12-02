@@ -26,3 +26,10 @@ func startupAllowance(i Box, tag string) time.Duration {
 	})
 	return allowance
 }
+
+// routeProbeTimeout keeps the upstream probe call shape. The Xray finalmask
+// floors live in upstream's copy of this file, but this fork removes the Xray
+// sidecar, so only the sing-box DNS-tunnel allowance remains.
+func routeProbeTimeout(i Box, tag string, timeout time.Duration) (regular, startup time.Duration) {
+	return timeout, startupAllowance(i, tag)
+}

@@ -46,6 +46,9 @@ class FfiHardeningTests(unittest.TestCase):
         cls.service = (CORE / "kernel_service.dart").read_text(encoding="utf-8")
         cls.worker = (CORE / "kernel_worker.dart").read_text(encoding="utf-8")
         cls.box = (ROOT / "flutter" / "lib" / "box.dart").read_text(encoding="utf-8")
+        cls.lifecycle = (
+            ROOT / "flutter" / "lib" / "data" / "box_lifecycle.dart"
+        ).read_text(encoding="utf-8")
 
     def test_pinned_exports_are_on_the_live_surface(self) -> None:
         """Every throne_* symbol this file pins must exist in live_exports.txt.
@@ -115,13 +118,17 @@ class FfiHardeningTests(unittest.TestCase):
             self.assertIn(call, self.worker, f"missing explicit release: {call}")
 
     def test_startup_failure_is_visible_to_the_ui(self) -> None:
-        # The service-engine split renamed the driver attach from
-        # `kernel.initialize()` to `kernel.connect()`; the invariant is the same:
-        # the attach sits in a try whose failure reaches startupError.
-        init = self.box.index("await kernel.connect();")
-        catch = self.box.find("startupError = describe(error);", init)
+        # The lifecycle extraction moved the driver attach from box.dart to
+        # BoxLifecycle.start(); the invariant is the same: connect sits in a try
+        # whose failure reaches the controller, and a failed `ready` answer still
+        # lands in startupError. The kernel service itself stays optional.
+        init = self.lifecycle.index("await _kernel().connect();")
+        catch = self.lifecycle.find("_onConnectFailed();", init)
         self.assertGreater(catch, init,
-                           "kernel.connect() must be inside a try that sets startupError")
+                           "kernel.connect() must be inside a try that reports the failure")
+        self.assertIn("onConnectFailed:", self.box,
+                      "the lifecycle's connect-failure callback must stay wired to the controller")
+        self.assertIn("startupError = describe(error);", self.box)
 
     def test_lost_core_is_detected_and_recovered(self) -> None:
         self.assertIn("'type': 'lost'", self.worker)
