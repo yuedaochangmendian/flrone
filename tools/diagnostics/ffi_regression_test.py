@@ -271,29 +271,40 @@ class FfiHardeningTests(unittest.TestCase):
 
         Nothing called Core.stopTun(), so a stop left the cached descriptor behind
         and the next start skipped establishing the interface: no tun0 and no VPN
-        network while the dashboard still said Running.
+        network while the dashboard still said Running. The one-shot drop is now
+        generation-gated (CORE-02): a stale destroy must not drop a newer tun.
         """
         vpn = (ROOT / "app" / "src" / "main" / "java" / "io" / "nekohasekai" /
                "sagernet" / "bg" / "VpnService.kt").read_text(encoding="utf-8")
-        # The idempotent releaseTun() owns the close + one-shot Core.stopTun();
-        # killProcesses and an abrupt onDestroy must both converge on it. The
-        # public entry point delegates to releaseTunLocked(), where the actual
-        # descriptor close lives.
-        self.assertIn("fun releaseTun()", vpn)
-        release = vpn.index("private fun releaseTunLocked()")
+        # The idempotent releaseTun(expectedGeneration) owns the close + one-shot
+        # gated Core.stopTun(); killProcesses and an abrupt onDestroy both carry
+        # the generation they captured before the close. The public entry point
+        # delegates to releaseTunLocked(), where the descriptor close lives.
+        self.assertIn("fun releaseTun(expectedGeneration: Long = tunGeneration)", vpn,
+                      "releaseTun must compare against this instance's own tun token, "
+                      "not the process-wide generation cursor (T18-2)")
+        release = vpn.index("private fun releaseTunLocked(")
         release_body = vpn[release:vpn.index("override suspend fun killProcesses", release)]
-        self.assertIn("Core.stopTun()", release_body,
-                      "releaseTun must drop the cached tun descriptor")
+        self.assertIn("TunTokenOwner.release(expectedGeneration)", release_body,
+                      "releaseTun must gate the cached tun drop by generation")
+        self.assertIn("tunGeneration = io.flrone.bridge.NativeCoreOwner.currentGeneration()",
+                      vpn,
+                      "the instance must capture its tun generation when the fd is armed")
+        self.assertIn("TunTokenOwner.publish(tunGeneration)", vpn,
+                      "the tun must be claimed by the generation that opened it")
         kill = vpn.index("override suspend fun killProcesses()")
         body = vpn[kill:vpn.index("override fun onBind", kill)]
         self.assertIn("releaseTun()", body,
-                      "killProcesses must release the tun descriptor")
+                      "killProcesses must release the tun descriptor with the instance token")
         destroy = vpn.index("override fun onDestroy()")
         window = vpn[destroy:vpn.index("super.onDestroy()", destroy)]
         self.assertIn("releaseTun()", window,
-                      "a service torn down without killProcesses must drop it too")
+                      "a service torn down without killProcesses must drop it with the instance token")
         self.assertIn("notification?.destroy()", window,
                       "a system teardown must also release the screen receiver")
+        # The publish side must record which generation owns the cached fd.
+        self.assertIn("TunTokenOwner.publish(", vpn,
+                      "the tun must be claimed by the generation that opened it")
 
 
     def test_notification_teardown_guards_late_builds(self) -> None:
