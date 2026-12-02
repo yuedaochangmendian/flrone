@@ -261,7 +261,12 @@ class FlronePlatformBridge(
         val took = DartProfileWriter.attachUi()
         if (!took) {
             Logs.w("uiBridge: the profiles document owner election failed (no messenger?)")
+            return
         }
+        // Single-writer gate: the dormant service engine (if it exists, or is
+        // built later by a tile/boot start) must stop writing the document —
+        // its DocumentOwner refuses every write until this UI detaches.
+        ServiceBridge.notifyOwnerRetired(true)
     }
 
     /**
@@ -333,6 +338,9 @@ class FlronePlatformBridge(
         // start, and a returning UI re-elects itself in attach().
         DartProfileWriter.detach(DartProfileWriter.OwnerRole.UI)
         DartProfileWriter.clearUiMessenger()
+        // The gate reopens only when a UI owner is actually gone: a returning
+        // UI re-elects itself (and re-closes the gate) in attachDocumentOwner.
+        ServiceBridge.notifyOwnerRetired(false)
         // Deliberate flush before the sink goes away: this is a dispose path, so an event
         // produced a frame ago is worth delivering; afterwards the pump discards.
         eventPump.flushNow()
@@ -839,6 +847,23 @@ class FlronePlatformBridge(
                 }
                 // A kernel-side write to the Room profile/group tables cannot fire
                 // GroupRepo's listeners, so the catalog Dart renders would stay stale.
+                // W1: the document owner's host fact. The UI engine hosts the
+                // profiles document writer now (flutter/lib/ui_engine.dart),
+                // and the owner resolves its store path from this answer —
+                // the same shape ServiceBridge serves for the service engine:
+                // the documents directory plus the localized default group
+                // name. Failing loudly when the store is not mounted is the
+                // service arm's contract too: a missing directory fact must
+                // fail the write, never hand out a wrong path.
+                "document.path" -> result.respond {
+                    val dir = DartProfileStore.directory
+                        ?: throw IllegalStateException("documents directory is not mounted")
+                    mapOf(
+                        "directory" to dir.absolutePath,
+                        "defaultGroupName" to
+                            io.nekohasekai.sagernet.database.GroupRepo.defaultGroupName(),
+                    )
+                }
                 "data.refresh" -> {
                     // A Dart-side document write (the one-time migration, a backup
                     // restore's replaceAll) does not pass through

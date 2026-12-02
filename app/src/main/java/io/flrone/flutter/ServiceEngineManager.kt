@@ -213,6 +213,12 @@ object ServiceEngineManager {
             val took = DartProfileWriter.attachService(engine.dartExecutor.binaryMessenger)
             if (!took) {
                 Logs.i("serviceEngine: a UI document owner is attached; the engine stays a kernel fallback only")
+            } else {
+                // The gate belongs to this engine now: a retiring UI owner
+                // detached (or never existed), so the service DocumentOwner
+                // may write again. The fresh engine's Dart handler also gets
+                // the fact via ServiceBridge.attach's flushOwnerRetired.
+                ServiceBridge.notifyOwnerRetired(false)
             }
         }
     }

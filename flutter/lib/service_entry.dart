@@ -246,6 +246,18 @@ Future<void> serviceMain(List<String> args) async {
           'method': 'setDoze',
           'enabled': enabled,
         });
+      case 'ownerRetired':
+      case 'ownerResumed':
+        // W1 single-writer gate: the UI engine was elected (or dropped) as
+        // the profiles document owner. These are process-wide flags on the
+        // worker's DocumentOwner, settable before the worker even says hello
+        // (a tile/boot start can build this engine after the UI attached),
+        // so they live in a static both sides read.
+        DocumentOwner.ownerRetired = call.method == 'ownerRetired';
+        debugPrint(
+          'serviceMain: document owner ${call.method} '
+          '(retired=${DocumentOwner.ownerRetired})',
+        );
       case 'subscription.refresh':
       case 'subscription.refreshAll':
       case 'subscription.awaitIdle':
@@ -348,6 +360,35 @@ class DocumentOwner {
   ProfileDocumentService? _service;
   Future<void>? _resolving;
   Future<LegacyXrayMigrationOutcome>? _migration;
+
+  /// W1 single-writer gate: set when the UI engine is elected the document
+  /// owner (Kotlin's `DartProfileWriter.attachUi` notifies this engine via
+  /// `ServiceBridge.notify("ownerRetired")`). From that moment this object
+  /// must not touch `documents/profiles.json` again — the UI engine's
+  /// [ProfileDocumentOwner] is the one writer, and a subscription refresh or
+  /// a relayed row op running here would be a second writer racing it.
+  /// Writes refuse with the typed error below (visible in the subscription
+  /// report), reads stay allowed: a read-only snapshot cannot corrupt the
+  /// document, and the config build still needs to wait for the scan.
+  ///
+  /// Cleared when the UI detaches (`ownerResumed`), so a tile/boot window
+  /// with no UI can take the document back over.
+  static bool ownerRetired = false;
+
+  /// The typed refusal for a write that arrives after the UI owner was
+  /// elected. Fail loud (the subscription report / the relay error envelope)
+  /// rather than racing the UI owner's writes.
+  static const ownerRetiredError =
+      'the profiles document moved to the UI engine; this service-side writer '
+      'is retired for this session (the refresh must be retried from the UI '
+      'owner)';
+
+  /// The write gate every mutating path consults. Reads bypass it.
+  void _refuseIfRetired() {
+    if (DocumentOwner.ownerRetired) {
+      throw StateError(DocumentOwner.ownerRetiredError);
+    }
+  }
 
   /// Resolves the store from `document.path` once. Concurrent first writes
   /// share one resolution so the store is not created twice. Every consumer
@@ -499,6 +540,7 @@ class DocumentOwner {
   /// it through [ConfigurationStoreSubscriptionGateway] and writes through the
   /// same single edit path as every other document mutation.
   Future<ConfigurationStore> get store async {
+    _refuseIfRetired();
     await service;
     return _source!.store();
   }
@@ -508,6 +550,7 @@ class DocumentOwner {
   /// the document goes through ProfileDocumentService, whose hooks call
   /// `host.call('data.refresh')`, so Kotlin's read view is invalidated once.
   Future<Object?> perform(String method, Object? raw) async {
+    _refuseIfRetired();
     final svc = await service;
     final args = raw is Map
         ? Map<String, dynamic>.from(normalizePlatformValue(raw) as Map)
@@ -600,6 +643,7 @@ class DocumentOwner {
   /// Handles one `applyDocument` envelope. The payload is the exact Room-keyed
   /// document op the UI/Kotlin built; decode it and run one combined store edit.
   Future<Map<String, dynamic>> applyDocument(Object? raw) async {
+    _refuseIfRetired();
     final doc = decodeAppliedProfiles(normalizePlatformValue(raw));
     if (doc == null) throw ArgumentError('missing document');
     await service; // ensure the store is resolved
