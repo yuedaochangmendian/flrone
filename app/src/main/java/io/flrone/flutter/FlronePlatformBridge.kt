@@ -251,14 +251,52 @@ class FlronePlatformBridge(
     @Volatile
     private var restartPending = false
 
+    /**
+     * Elects this UI engine as the profiles document owner. Idempotent: a
+     * repeat attach (engine re-attach) keeps the same role. Runs inline — the
+     * caller is on the platform thread (FlutterJNI requires it), which is
+     * exactly where the election is safe.
+     */
+    private fun attachDocumentOwner() {
+        val took = DartProfileWriter.attachUi()
+        if (!took) {
+            Logs.w("uiBridge: the profiles document owner election failed (no messenger?)")
+        }
+    }
+
+    /**
+     * The bounded wait a racing write gives the startup election before it
+     * fails closed. The Dart handler is installed by `installSingleEngine`
+     * moments after the engine comes up, so a write in that window resolves
+     * here rather than reporting an unavailable owner. Mutable so a JVM test
+     * need not sleep.
+     */
+    @Volatile
+    internal var ownerElectionTimeoutMs: Long = 2_000L
+
+    private suspend fun ensureDocumentOwnerBounded(): Boolean {
+        if (DartProfileWriter.attached()) return true
+        val deadline = System.currentTimeMillis() + ownerElectionTimeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            delay(25)
+            if (DartProfileWriter.attached()) return true
+        }
+        return false
+    }
+
     fun attach() {
         channel.setMethodCallHandler(this)
         events.setStreamHandler(this)
-        // S6: the UI engine is only a *fallback* owner. Hand its messenger to
-        // the writer but do NOT attach here — the service engine is preferred,
-        // and the writer elects this fallback only when no service owner exists.
-        // Closing the UI must never detach a service owner (see close()).
+        // Single-engine phase 2: the UI engine hosts the profiles document
+        // owner itself (`flutter/lib/ui_engine.dart` installs the real
+        // `io.flrone/profiles_doc` handler), so this engine elects itself as
+        // the PRIMARY owner at attach. `registerUiMessenger` hands the
+        // messenger over first — the election needs it — and `attachUi` then
+        // drains/replaces any dormant service fallback. A service engine
+        // starting later is refused (DartProfileWriter.attachService), so
+        // there is only ever one writer.
         DartProfileWriter.registerUiMessenger(messenger)
+        attachDocumentOwner()
         // The bus's `visible` control and the channel subscription arm both funnel through
         // FlroneTestSessions.setVisible; this bridge owns the EventChannel sink and the poll,
         // so it registers that one hook here (and drops it on close).
@@ -288,11 +326,11 @@ class FlronePlatformBridge(
         FlroneLogcat.stop()
         channel.setMethodCallHandler(null)
         events.setStreamHandler(null)
-        // S6: the UI engine does NOT own the document any more. Detaching here
-        // used to kill a service owner when the UI closed; the service engine's
-        // manager is now the only one that detaches (on destroy/fail). If this
-        // UI was elected as the fallback owner, give it up — but never touch a
-        // service owner.
+        // Single-engine phase 2: this UI was the PRIMARY document owner.
+        // Detaching here fails every in-flight write (fail closed — a
+        // structural write is never silently lost) and leaves the ownership
+        // at NONE: the dormant service engine may take over on its next
+        // start, and a returning UI re-elects itself in attach().
         DartProfileWriter.detach(DartProfileWriter.OwnerRole.UI)
         DartProfileWriter.clearUiMessenger()
         // Deliberate flush before the sink goes away: this is a dispose path, so an event
@@ -659,20 +697,24 @@ class FlronePlatformBridge(
                     val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
                     result.respond { FlroneProfileDuty.invoke(op, payload) }
                 }
-                // S6: the UI engine is a read-only view; every structural
-                // document write is relayed here, through Kotlin's owner writer,
-                // to the service engine's kernelWorker (the single owner). The
-                // payload is forwarded opaquely — no Kotlin profile logic. A
-                // missing owner fails loudly (no silent null for a write).
+                // Single-engine phase 2: the UI engine hosts the document owner
+                // itself (`flutter/lib/ui_engine.dart`), so UI-originated
+                // structural writes land on the local owner directly — Dart's
+                // BoxController no longer routes through this arm. It stays as
+                // the self-check/legacy path: one opaque envelope, through the
+                // same single writer, no Kotlin profile logic. A missing owner
+                // fails loudly (no silent null for a write).
                 "profiles.relay" -> {
                     val method = call.argument<String>("method") ?: invalidArgument("Missing method")
                     @Suppress("UNCHECKED_CAST")
                     val args = call.argument<Map<String, Any?>>("args").orEmpty()
-                    // The UI engine never owns the document. Bring the service
-                    // engine up when a boot/prewarm write arrives before it; the
-                    // wait is suspending, so this runs off the channel thread.
                     result.respond {
-                        if (!ServiceEngineManager.ensureDocumentOwner()) {
+                        // This engine's attach() already elected it as owner;
+                        // a write racing the startup waits the bounded election
+                        // window instead of failing instantly.
+                        if (!DartProfileWriter.attached() &&
+                            !ensureDocumentOwnerBounded()
+                        ) {
                             throw io.flrone.bridge.ProfilesDocumentOwnerUnavailable(
                                 "profiles document owner is unavailable",
                             )

@@ -148,16 +148,20 @@ object ServiceEngineManager {
     @Volatile
     internal var ensureForDocument: (() -> Boolean)? = null
 
-    /** Installs the production seam: a document write may create the service engine. */
+    /** Installs the production seam: a document write may create the fallback engine. */
     @Synchronized
     fun installDocumentSeam() {
         if (ensureForDocument == null) {
             ensureForDocument = {
                 var created = false
-                // WorkManager's poll calls this from Dispatchers.Default. Engine
-                // construction/executeDartEntrypoint is a DartExecutor @UiThread
-                // operation, so marshal it and wait for the answer.
-                onMainBlocking { created = ensureStarted(listOf(ARG_PREWARM)) }
+                // The UI engine is the primary owner; when it is attached this
+                // check never runs. An ownerless boot/prewarm write brings the
+                // dormant fallback engine up (WorkManager's poll calls this
+                // from Dispatchers.Default; engine construction is a DartExecutor
+                // @UiThread operation, so marshal it and wait for the answer).
+                if (!DartProfileWriter.attached()) {
+                    onMainBlocking { created = ensureStarted(listOf(ARG_PREWARM)) }
+                }
                 created
             }
         }
@@ -197,12 +201,20 @@ object ServiceEngineManager {
     }
 
     /**
-     * Makes the freshly created service engine the single owner of
-     * `documents/profiles.json`. Called once at attach; the UI engine is only
-     * ever a fallback and must not steal ownership back on close.
+     * Makes the freshly created service engine the owner of
+     * `documents/profiles.json` — only when no UI owner is attached. The UI
+     * engine is the primary owner now (its bridge elected itself at startup);
+     * this dormant fallback takes the document over only in the engine-only
+     * window (a tile/boot start before the UI ever came up). Refused
+     * otherwise; the refusal is a normal outcome, not an error.
      */
     private fun attachDocumentOwner(engine: FlutterEngine) {
-        onMain { DartProfileWriter.attachService(engine.dartExecutor.binaryMessenger) }
+        onMain {
+            val took = DartProfileWriter.attachService(engine.dartExecutor.binaryMessenger)
+            if (!took) {
+                Logs.i("serviceEngine: a UI document owner is attached; the engine stays a kernel fallback only")
+            }
+        }
     }
 
     /**
@@ -219,30 +231,22 @@ object ServiceEngineManager {
     fun currentCommandRevision(): Long = commandRevision
 
     /**
-     * S6: ensures the service document owner is attached before a write,
-     * bounded by [ownerAttachTimeoutMs]. The UI engine is not a document owner
-     * (it has no profiles_doc handler), so a boot/prewarm write that arrives
-     * before the service engine exists brings it up through [ensureForDocument]
-     * instead of electing a broken fallback.
+     * Ensures a document owner is attached before a write, bounded by
+     * [ownerAttachTimeoutMs]. The UI engine is the primary owner now; when it
+     * is attached this answers true without touching the fallback engine. Only
+     * a genuinely ownerless write (a boot/prewarm window with no UI) brings
+     * the dormant service engine up through [ensureForDocument].
      *
      * Suspending: the caller may be the UI's main dispatcher. Engine creation
      * itself is a main-thread Flutter operation, so it is dispatched from an IO
      * coroutine; the wait yields instead of sleeping the platform thread.
      */
     suspend fun ensureDocumentOwner(): Boolean {
-        if (DartProfileWriter.currentRole() == DartProfileWriter.OwnerRole.SERVICE &&
-            DartProfileWriter.attached()
-        ) {
-            return true
-        }
+        if (DartProfileWriter.attached()) return true
         withContext(Dispatchers.IO) { ensureForDocument?.invoke() }
         val deadline = System.currentTimeMillis() + ownerAttachTimeoutMs
         while (System.currentTimeMillis() < deadline) {
-            if (DartProfileWriter.currentRole() == DartProfileWriter.OwnerRole.SERVICE &&
-                DartProfileWriter.attached()
-            ) {
-                return true
-            }
+            if (DartProfileWriter.attached()) return true
             delay(10)
         }
         return false

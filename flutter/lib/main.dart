@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart'
@@ -9,15 +8,7 @@ import 'package:flutter/widgets.dart'
 
 import 'app.dart';
 import 'box.dart';
-import 'core/kernel_proxy.dart';
-import 'service_entry.dart' as service;
-
-/// The second Flutter engine (`ServiceEngineManager.ensureStarted`) runs this
-/// by name. It must live in the root library: a library only imported by an
-/// unreachable file is not part of the AOT snapshot, so the entrypoint would
-/// be missing at runtime. The `vm:entry-point` pragma keeps it past tree-shaking.
-@pragma('vm:entry-point')
-Future<void> serviceMain(List<String> args) => service.serviceMain(args);
+import 'ui_engine.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,27 +28,11 @@ void main() {
   });
   // Cap the decoded-image cache so a long session cannot grow it without bound.
   imageCache.maximumSizeBytes = 50 << 20;
-  // Attach to the service engine without blocking the first frame: an already
-  // running tunnel is found immediately, and a cold start with no engine simply
-  // stays on the channel until the user connects (serviceStart waits for the port).
-  final proxy = KernelProxy();
-  late final BoxController controller;
-  controller = BoxController(
-    kernelControl: proxy,
-    // S6: the UI engine is a read-only view of documents/profiles.json. Every
-    // structural document write is relayed through Kotlin's owner writer to the
-    // service engine's kernelWorker (the single owner). Kotlin forwards the op
-    // opaquely; no profile logic lives in Kotlin.
-    documentRelay: (method, args) => controller.call(
-      'profiles.relay',
-      <String, dynamic>{'method': method, 'args': args},
-    ),
-  );
-  // Transport lag (send stamp to receive): the only window that covers the
-  // receiving isolate's deserialization of a service-engine message.
-  proxy.diagnose = (text) => unawaited(
-    controller.call('log.note', {'text': text}).then((_) {}, onError: (_) {}),
-  );
+  // Single engine (phase 2): this engine drives the FFI kernel directly
+  // (`KernelService(this)`, BoxController's default control) and owns the
+  // profiles document. No KernelProxy, no second engine, no IPC handshake.
+  final controller = BoxController();
+  installSingleEngine(controller);
   // Framework and engine errors reach the same banner the bridge uses, instead
   // of only going to logcat where the user never sees them.
   FlutterError.onError = (details) {
