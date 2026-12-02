@@ -1,10 +1,23 @@
 package io.flrone.flutter
 
+import io.flrone.bridge.NativeCoreOwner
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeCoreChannelTest {
+
+    @After
+    fun tearDown() {
+        NativeCoreOwner.clearForTesting()
+    }
 
     @Test
     fun `nativeStart accepts only string config and identity`() {
@@ -101,5 +114,95 @@ class NativeCoreChannelTest {
     fun `unknown methods are not implemented`() {
         assertEquals(ParsedCall.Unknown, parseNativeCoreCall("config.build", null))
         assertEquals(ParsedCall.Unknown, parseNativeCoreCall("core.nativeRestart", null))
+    }
+
+    // ---- KB-01/CORE-03: main-thread reads must not wait on a lifecycle writer ----
+
+    /**
+     * A core whose [NativeCoreOwner.CoreAdapter.startInstance] parks inside the
+     * JNI crossing until released, simulating the seconds-long tun bring-up.
+     */
+    private class BlockingStartCore : NativeCoreOwner.CoreAdapter {
+        val startEntered = CountDownLatch(1)
+        private val releaseStart = CountDownLatch(1)
+
+        fun releaseStart() {
+            releaseStart.countDown()
+        }
+
+        override fun startInstance(coreConfig: String): Long {
+            startEntered.countDown()
+            releaseStart.await(5, TimeUnit.SECONDS)
+            return 77L
+        }
+
+        override fun closeInstance(handle: Long) {}
+        override fun instanceAlive(handle: Long): Boolean = true
+        override fun instanceStatus(handle: Long): String = "{}"
+        override fun lastError(): String = ""
+    }
+
+    private class FakeMessenger : BinaryMessenger {
+        override fun send(channel: String, message: ByteBuffer?) {}
+        override fun send(channel: String, message: ByteBuffer?, callback: BinaryMessenger.BinaryReply?) {}
+        override fun setMessageHandler(channel: String, handler: BinaryMessenger.BinaryMessageHandler?) {}
+    }
+
+    private class RecordingResult : MethodChannel.Result {
+        val settled = CountDownLatch(1)
+
+        @Volatile var successValue: Any? = null
+        @Volatile var errorCode: String? = null
+
+        override fun success(result: Any?) {
+            successValue = result
+            settled.countDown()
+        }
+
+        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+            this.errorCode = errorCode
+            settled.countDown()
+        }
+
+        override fun notImplemented() {
+            settled.countDown()
+        }
+    }
+
+    @Test
+    fun `handle and ownerKind answer on the main thread while a start is blocked on JNI`() {
+        val core = BlockingStartCore()
+        val owner = NativeCoreOwner.forTesting(core)
+        val channel = NativeCoreChannel(FakeMessenger(), owner)
+
+        val startThread = Thread { owner.start("""{"inbounds":[]}""", "profile=1") }
+        startThread.start()
+        assertTrue("the start never reached the JNI crossing", core.startEntered.await(5, TimeUnit.SECONDS))
+
+        // Platform-main-thread-like reads during the crossing: the handler
+        // must answer synchronously from the volatile snapshot, never take the
+        // writer lock, and never wait on the JNI start.
+        val callsDone = CountDownLatch(1)
+        val handleResult = RecordingResult()
+        val kindResult = RecordingResult()
+        Thread {
+            channel.onMethodCall(MethodCall("core.nativeHandle", null), handleResult)
+            channel.onMethodCall(MethodCall("core.ownerKind", null), kindResult)
+            callsDone.countDown()
+        }.start()
+        assertTrue(
+            "a Handle/OwnerKind read blocked behind the in-flight start",
+            callsDone.await(100, TimeUnit.MILLISECONDS),
+        )
+        assertEquals(mapOf("handle" to 0L, "ok" to true), handleResult.successValue)
+        assertEquals("none", kindResult.successValue)
+
+        core.releaseStart()
+        startThread.join(5000)
+        assertEquals(77L, owner.nativeHandle)
+        // After publication the same synchronous reads report the live handle.
+        val published = RecordingResult()
+        channel.onMethodCall(MethodCall("core.ownerKind", null), published)
+        assertEquals("native", published.successValue)
     }
 }

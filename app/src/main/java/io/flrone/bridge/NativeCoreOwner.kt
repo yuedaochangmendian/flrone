@@ -18,9 +18,23 @@ import io.nekohasekai.sagernet.ktx.Logs
  * is `AppliedConfigStore` (written by the Dart build or [NativeConfigBuild]),
  * not a second snapshot file.
  *
- * Everything is guarded by one lock, so start/close are idempotent and cannot
- * race. A second start while one is running is rejected; no exception crosses a
- * service boundary — every failure is a typed [StartResult.Failed].
+ * Concurrency model (KB-01/CORE-03): no lock is ever held across a JNI
+ * crossing. The published state is a single immutable (handle, generation)
+ * [OwnerSnapshot] released through one `@Volatile` reference, so every reader —
+ * [nativeHandle], [isRunning], [hasNativeCore], [isAlive], [status],
+ * [nativeHandle()], the companion helpers and the main-thread channel/doze
+ * paths — observes a consistent (handle, generation) pair without taking a
+ * lock or waiting on a lifecycle writer. A short-lived [stateLock] serialises
+ * the writer state machine only (generation reservation, publication,
+ * invalidation) and is never held while JNI runs.
+ *
+ * Writer order: [start] reserves a generation under [stateLock], runs
+ * `startInstance` outside any lock, then either publishes the snapshot (when
+ * its reservation still stands) or closes the orphan handle itself. [close]
+ * clears the snapshot under [stateLock] first, then runs `closeInstance`
+ * outside any lock. A close that races an in-flight start only invalidates the
+ * reservation; the start thread closes what it opened, so a failed or
+ * cancelled start never leaks a handle.
  *
  * [adapter] is injected like the CoreAdapter used by the JVM contract tests so
  * tests never load libcore. Production uses [CoreAdapter.Native], the only
@@ -59,6 +73,18 @@ internal class NativeCoreOwner private constructor(
             KernelError,
             /** startInstance returned zero; [Failed.detail] is Core.lastError(). */
             StartFailed,
+            /**
+             * Another start's JNI crossing is still in flight; this call was
+             * rejected immediately instead of waiting behind it (no lock is
+             * held across JNI, so there is nothing to queue on).
+             */
+            StartInProgress,
+            /**
+             * A concurrent close superseded this start: the handle it opened
+             * was released and nothing was published. The caller lost the race
+             * with the process deciding to stop.
+             */
+            Cancelled,
         }
     }
 
@@ -77,8 +103,29 @@ internal class NativeCoreOwner private constructor(
     /** Typed close read; [closed] is true when this call released the handle. */
     data class CloseResult(val closed: Boolean)
 
-    private val lock = Any()
-    private var handle: Long = 0L
+    /**
+     * The (handle, generation) pair published to readers. Immutable and
+     * released through one `@Volatile` reference, so handle and generation are
+     * always observed together.
+     */
+    private data class OwnerSnapshot(val handle: Long, val generation: Long)
+
+    /**
+     * Writer state lock. Guards reservation/publication/invalidation only; it
+     * is never held while an adapter (JNI) method runs, and readers never take
+     * it (KB-01/CORE-03).
+     */
+    private val stateLock = Any()
+
+    /** The published (handle, generation) pair, or null when nothing is owned. */
+    @Volatile
+    private var snapshot: OwnerSnapshot? = null
+
+    /** The generation a start would reserve next; guarded by [stateLock]. */
+    private var generationCounter: Long = 1L
+
+    /** Whether a start's JNI crossing is in flight; guarded by [stateLock]. */
+    private var starting: Boolean = false
 
     /**
      * Whether the UI engine has chosen native kernel ownership. Set through
@@ -125,6 +172,9 @@ internal class NativeCoreOwner private constructor(
          * UI-mode flag. A UI engine that has been destroyed no longer holds the
          * mode flag, but its native core can still be running behind the
          * foreground service: the service engine must stay suppressed then.
+         *
+         * Lock-free: a `@Volatile` snapshot read, safe on the main thread even
+         * while a start or close is crossing JNI (KB-01/CORE-03).
          */
         fun hasProcessCore(): Boolean = instance?.isRunning == true
 
@@ -132,6 +182,7 @@ internal class NativeCoreOwner private constructor(
          * Called when the UI engine is torn down. With no native core left the
          * process can safely fall back to the service engine; a core that is
          * still running keeps native ownership so nothing creates a second one.
+         * Lock-free: only volatile reads/writes, no JNI, no lock.
          */
         fun onUiEngineDetached() {
             instance?.let { owner ->
@@ -148,20 +199,32 @@ internal class NativeCoreOwner private constructor(
         fun closeProcess(): CloseResult = instance?.close() ?: CloseResult(false)
     }
 
-    /** The owned handle, or 0 when nothing is running. Diagnostics only. */
-    val nativeHandle: Long get() = synchronized(lock) { handle }
+    /** The owned handle, or 0 when nothing is running. Diagnostics only. Lock-free. */
+    val nativeHandle: Long get() = snapshot?.handle ?: 0L
+
+    /**
+     * The generation of the published snapshot, or 0 when nothing is owned.
+     * Internal: the token `close(expectedGeneration)` and the T7-01/CORE-02
+     * generation-close work are built on. Lock-free.
+     */
+    internal val publishedGeneration: Long get() = snapshot?.generation ?: 0L
 
     /**
      * Whether a core is owned and its instance reports alive. Never throws.
-     * Process scope: this does not consult any engine's lifecycle.
+     * Process scope: this does not consult any engine's lifecycle. The JNI
+     * probe runs on the caller's thread against the snapshot handle, without
+     * holding any lock; a close that lands mid-probe cannot be blocked by it
+     * (the reverse ordering — a probe on a just-closed handle — is the
+     * accepted CL-02 exposure and degrades to `false` on any throw).
      */
     val isAlive: Boolean
-        get() = synchronized(lock) {
-            val owned = handle
-            owned != 0L && runCatching { adapter.instanceAlive(owned) }.getOrDefault(false)
+        get() {
+            val owned = snapshot?.handle ?: return false
+            return runCatching { adapter.instanceAlive(owned) }.getOrDefault(false)
         }
 
-    val isRunning: Boolean get() = synchronized(lock) { handle != 0L }
+    /** Lock-free: true when a (handle, generation) pair is published. */
+    val isRunning: Boolean get() = snapshot != null
 
     /** True when this process owns a native core handle, regardless of mode. */
     val hasNativeCore: Boolean get() = isRunning
@@ -172,21 +235,43 @@ internal class NativeCoreOwner private constructor(
      * description of the inputs (kept for the empty-input guard and diagnostics
      * only — the durable accepted record is AppliedConfigStore).
      *
+     * Two-phase publication (KB-01/CORE-03): a generation is reserved under
+     * [stateLock], `startInstance` runs outside any lock, then the reservation
+     * is re-checked and the snapshot published — or, if a close invalidated it
+     * meanwhile, the freshly opened handle is closed by this thread and
+     * nothing is published. A start that arrives while another one's JNI
+     * crossing is in flight is rejected immediately with
+     * [StartResult.Reason.StartInProgress] rather than queued behind it.
+     *
      * No config or error text is logged; a kernel exception is reduced to its
      * class name in the log, while [StartResult.Failed.detail] carries only the
      * native error channel's text for the UI.
      */
-    fun start(coreConfig: String, identity: String): StartResult = synchronized(lock) {
-        if (handle != 0L) return@synchronized StartResult.AlreadyRunning(handle)
+    fun start(coreConfig: String, identity: String): StartResult {
+        synchronized(stateLock) {
+            snapshot?.let { return StartResult.AlreadyRunning(it.handle) }
+            if (starting) return StartResult.Failed(StartResult.Reason.StartInProgress, "")
+        }
         if (coreConfig.isEmpty() || identity.isEmpty()) {
-            return@synchronized StartResult.Failed(StartResult.Reason.InvalidArgument, "")
+            return StartResult.Failed(StartResult.Reason.InvalidArgument, "")
+        }
+        val reserved: Long
+        synchronized(stateLock) {
+            // Re-check: a concurrent writer may have published or started
+            // while the arguments were validated.
+            snapshot?.let { return StartResult.AlreadyRunning(it.handle) }
+            if (starting) return StartResult.Failed(StartResult.Reason.StartInProgress, "")
+            reserved = generationCounter
+            starting = true
         }
         val started = try {
+            // JNI crossing with no lock held; a start can take seconds.
             adapter.startInstance(coreConfig)
         } catch (t: Throwable) {
             // The throwable's message may quote config values; log only its type.
             Logs.w("nativeCore: startInstance failed: ${t.javaClass.simpleName}")
-            return@synchronized StartResult.Failed(
+            finishStart()
+            return StartResult.Failed(
                 StartResult.Reason.KernelError,
                 runCatching { adapter.lastError() }.getOrDefault(""),
             )
@@ -194,47 +279,102 @@ internal class NativeCoreOwner private constructor(
         if (started == 0L) {
             val detail = runCatching { adapter.lastError() }.getOrDefault("")
             Logs.w("nativeCore: startInstance rejected the config")
+            finishStart()
             // No handle was returned; nothing to release.
-            return@synchronized StartResult.Failed(StartResult.Reason.StartFailed, detail)
+            return StartResult.Failed(StartResult.Reason.StartFailed, detail)
         }
-        handle = started
+        var superseded = false
+        synchronized(stateLock) {
+            // This thread owns `starting` exclusively: no other start can be
+            // in flight. A close during the JNI crossing bumped the generation
+            // counter, which is what turns this start into an orphan.
+            starting = false
+            superseded = generationCounter != reserved
+            if (!superseded) snapshot = OwnerSnapshot(started, reserved)
+        }
+        if (superseded) {
+            // The process decided to stop while the start was crossing JNI:
+            // close what this thread opened so no handle leaks.
+            Logs.w("nativeCore: start superseded by a concurrent close; closing the orphan handle")
+            runCatching { adapter.closeInstance(started) }
+                .onFailure { Logs.w("nativeCore: orphan close failed: ${it.javaClass.simpleName}") }
+            return StartResult.Failed(StartResult.Reason.Cancelled, "")
+        }
         // A doze broadcast may have arrived before this core existed; replay
-        // the last desired state now that the instance can accept it.
+        // the last desired state now that the instance can accept it. Runs
+        // after publication, outside [stateLock].
         KernelActions.applyDozeAfterStart()
-        StartResult.Started(started)
+        return StartResult.Started(started)
     }
 
-    /** Aggregate status and liveness of the owned handle. Never throws. */
-    fun status(): Status = synchronized(lock) {
-        val owned = handle
-        if (owned == 0L) return@synchronized Status(0L, false, false, "")
-        val alive = runCatching { adapter.instanceAlive(owned) }.getOrDefault(false)
-        val snapshotJson = runCatching { adapter.instanceStatus(owned) }.getOrDefault("")
-        Status(owned, alive, true, snapshotJson)
+    /**
+     * Clears the in-flight flag of a failed start. The reservation is dropped:
+     * nothing was published, and a close that raced the crossing already
+     * bumped the generation counter, which is all the invalidation a failed
+     * start needs.
+     */
+    private fun finishStart() {
+        synchronized(stateLock) {
+            // This thread owns `starting` exclusively; no close ever writes it.
+            starting = false
+        }
     }
 
-    /** The stable handle Dart adopts. Never throws. */
-    fun nativeHandle(): HandleResult = synchronized(lock) {
-        HandleResult(handle, true)
+    /**
+     * Aggregate status and liveness of the owned handle. Never throws. Reads
+     * the snapshot without a lock; the JNI probes run on the caller's thread
+     * against that handle (same accepted CL-02 exposure as [isAlive]).
+     */
+    fun status(): Status {
+        val owned = snapshot ?: return Status(0L, false, false, "")
+        val alive = runCatching { adapter.instanceAlive(owned.handle) }.getOrDefault(false)
+        val snapshotJson = runCatching { adapter.instanceStatus(owned.handle) }.getOrDefault("")
+        return Status(owned.handle, alive, true, snapshotJson)
     }
+
+    /** The stable handle Dart adopts. Never throws. Lock-free snapshot read. */
+    fun nativeHandle(): HandleResult = HandleResult(snapshot?.handle ?: 0L, true)
 
     /**
      * Service stop seam: releases the owned handle exactly once. Idempotent and
      * non-throwing, so a stop racing a destroy cannot double-close the Go
      * handle.
      *
+     * Generation protocol (KB-01/CORE-03, consumed by T7-01/CORE-02): the
+     * published snapshot carries a generation; [expectedGeneration] closes
+     * only when it still matches, so a stale `onDestroy` can never kill a
+     * newer core. With nothing published a plain [close] also invalidates an
+     * in-flight start's reservation — that start then closes its own orphan
+     * handle — while an expected-generation close of nothing is a plain no.
+     *
      * Tun ordering belongs to the caller (BaseService/VpnService): close the
      * core with [close] first, then release the VpnService fd through
      * Core.stopTun / VpnService.releaseTun. The tun fd is owned by VpnService;
      * this owner never touches it.
      */
-    fun close(): CloseResult = synchronized(lock) {
-        if (handle == 0L) return@synchronized CloseResult(false)
-        val owned = handle
-        handle = 0L
+    fun close(expectedGeneration: Long? = null): CloseResult {
+        val owned: Long
+        synchronized(stateLock) {
+            val published = snapshot
+            if (published == null) {
+                if (expectedGeneration != null) return CloseResult(false)
+                // Nothing published; only an in-flight start can own a handle
+                // that is not visible yet. Bump the generation so its
+                // publication loses the race; it closes the orphan itself.
+                if (starting) generationCounter += 1
+                return CloseResult(false)
+            }
+            if (expectedGeneration != null && expectedGeneration != published.generation) {
+                return CloseResult(false)
+            }
+            snapshot = null
+            generationCounter += 1
+            owned = published.handle
+        }
+        // JNI crossing with no lock held.
         runCatching { adapter.closeInstance(owned) }
             .onFailure { Logs.w("nativeCore: closeInstance failed: ${it.javaClass.simpleName}") }
-        CloseResult(true)
+        return CloseResult(true)
     }
 }
 
@@ -252,7 +392,10 @@ internal class NativeCoreOwner private constructor(
  *     released. [VpnService.releaseTun] closes the ParcelFileDescriptor and
  *     calls `Core.stopTun()` once per established descriptor; the Go kernel
  *     caches that fd, so stopping in this order leaves no handle or fd behind.
- *     A plain UI engine destroy must call neither.
+ *     A plain UI engine destroy must call neither. Once T7-01/CORE-02 lands,
+ *     `VpnService.onDestroy` passes the generation it observed at start
+ *     (`close(expectedGeneration)`), so a stale destroy cannot close a newer
+ *     core.
  *  3. UI engine attach: ask [NativeCoreOwner.nativeHandle] (or have the host
  *     pass the handle in the attach payload) and let Dart adopt it with
  *     `KernelWorker.adopt(handle, ownsHandle: false)`. The UI never calls

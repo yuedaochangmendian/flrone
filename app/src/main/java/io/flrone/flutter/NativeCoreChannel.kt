@@ -102,6 +102,9 @@ internal class NativeCoreChannel(
                 }
             }
             is ParsedCall.Handle -> respond(result) {
+                // Lock-free (KB-01/CORE-03): a @Volatile snapshot read on the
+                // platform main thread — it never takes the owner's writer
+                // lock or waits on an in-flight JNI start/close.
                 val read = owner.nativeHandle()
                 mapOf("handle" to read.handle, "ok" to read.ok)
             }
@@ -109,7 +112,9 @@ internal class NativeCoreChannel(
                 // Single-engine runtime: there is no service engine to report.
                 // The UI asks this before a start; "native" means a process
                 // handle is already adoptable, "none" means this engine starts
-                // one through the same owner.
+                // one through the same owner. Lock-free (KB-01/CORE-03): a
+                // @Volatile snapshot read, answered synchronously even while a
+                // start's JNI crossing is in flight.
                 if (owner.hasNativeCore) "native" else "none"
             }
             is ParsedCall.SetUiMode -> respond(result) {
