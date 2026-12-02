@@ -297,8 +297,8 @@ object ServiceEngineManager {
         // would be a second would-be kernel owner and still pay its main-thread
         // construction cost for nothing. Skip without touching any existing
         // engine (the UI stop seam decides when it may be reused again).
-        if (NativeCoreOwner.isUiKernelActive()) {
-            Logs.i("serviceEngine: native UI kernel is active; skipping prewarm")
+        if (NativeCoreOwner.isUiKernelActive() || NativeCoreOwner.hasProcessCore()) {
+            Logs.i("serviceEngine: native kernel owns the process; skipping prewarm")
             return
         }
         ensureStarted(listOf(ARG_PREWARM))
@@ -323,8 +323,8 @@ object ServiceEngineManager {
         // "service". A stale engine left from before the mode switch is
         // deliberately not destroyed here — that would kill a running tunnel
         // behind the UI's back.
-        if (NativeCoreOwner.isUiKernelActive()) {
-            Logs.i("serviceEngine: native UI kernel is active; refusing service engine")
+        if (NativeCoreOwner.isUiKernelActive() || NativeCoreOwner.hasProcessCore()) {
+            Logs.i("serviceEngine: native kernel owns the process; refusing service engine")
             return false
         }
         if (serviceEngine != null) {

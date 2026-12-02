@@ -136,6 +136,14 @@ internal class NativeCoreOwner private constructor(
         fun isUiKernelActive(): Boolean = instance?.uiKernelActive == true
 
         /**
+         * Whether the process currently owns a native core, independent of the
+         * UI-mode flag. A UI engine that has been destroyed no longer holds the
+         * mode flag, but its native core can still be running behind the
+         * foreground service: the service engine must stay suppressed then.
+         */
+        fun hasProcessCore(): Boolean = instance?.isRunning == true
+
+        /**
          * Service stop seam: closes the process owner if one was installed,
          * without creating one just to close it. Idempotent and never throws;
          * callers hop off the main thread themselves when the native close

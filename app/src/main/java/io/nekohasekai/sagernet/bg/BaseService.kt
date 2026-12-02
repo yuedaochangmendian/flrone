@@ -518,7 +518,9 @@ class BaseService {
             // the one core in this process. The service still runs its normal
             // start body (foreground notification, receiver, VpnService
             // registration) so the UI's nativeStart can open the tun.
-            if (io.flrone.bridge.NativeCoreOwner.isUiKernelActive()) {
+            if (io.flrone.bridge.NativeCoreOwner.isUiKernelActive() ||
+                io.flrone.bridge.NativeCoreOwner.hasProcessCore()
+            ) {
                 startProxyNative(engineArgs)
                 return
             }
@@ -615,6 +617,25 @@ class BaseService {
         private fun Interface.startProxyNative(engineArgs: List<String>) {
             val ctx = this as Context
             val data = data
+            // The boot guard is engine-agnostic: a native tile/boot start must
+            // not replay a launch that died before the UI came up either. A
+            // held automatic start is answered by stopping the service (same
+            // contract as the service-engine path below).
+            val bootBlocked = io.flrone.bridge.BootGate.shouldSkipAutoStart(
+                io.flrone.bridge.BootGate.mirrorFile(ctx.filesDir),
+                System.currentTimeMillis(),
+            )
+            if (io.flrone.bridge.BootGate.shouldHoldStart(
+                    engineArgs, data.alwaysOnStart, bootBlocked,
+                )
+            ) {
+                Logs.i("service: boot gate held the native automatic start")
+                data.startRequested = false
+                data.changeState(State.Stopped)
+                DataStore.baseService = null
+                (this as Service).stopSelf()
+                return
+            }
             data.kernelRunning = false
             // Register the live VpnService before any native start: the kernel
             // asks for the tun from inside startInstance.
