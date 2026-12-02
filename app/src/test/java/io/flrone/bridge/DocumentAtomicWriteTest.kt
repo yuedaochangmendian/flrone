@@ -109,4 +109,70 @@ class DocumentAtomicWriteTest {
             HostFactsStore.logger = originalLogger
         }
     }
+
+    // --- D-01: the fsync discipline ---------------------------------------------
+
+    /** Installs recording sync seams and returns the restore hook. */
+    private fun recordSyncs(order: MutableList<String>): () -> Unit {
+        val originalFile = DocumentAtomicWrite.syncFile
+        val originalDirectory = DocumentAtomicWrite.syncDirectory
+        val originalMove = DocumentAtomicWrite.move
+        DocumentAtomicWrite.syncFile = DocumentAtomicWrite.Sync { order += "sync-file" }
+        DocumentAtomicWrite.syncDirectory = DocumentAtomicWrite.Sync { order += "sync-dir" }
+        DocumentAtomicWrite.move = DocumentAtomicWrite.Move { from, to ->
+            order += "move"
+            originalMove.invoke(from, to)
+        }
+        return {
+            DocumentAtomicWrite.syncFile = originalFile
+            DocumentAtomicWrite.syncDirectory = originalDirectory
+            DocumentAtomicWrite.move = originalMove
+        }
+    }
+
+    @Test
+    fun `the durable-write order is sync file then move then sync directory`() {
+        val target = File(dir, "settings.json")
+        target.writeText("old")
+        val order = mutableListOf<String>()
+        val restore = recordSyncs(order)
+        try {
+            DocumentAtomicWrite.write(target, "new")
+            assertEquals(listOf("sync-file", "move", "sync-dir"), order)
+            assertEquals("new", target.readText())
+        } finally {
+            restore()
+        }
+    }
+
+    @Test
+    fun `a failed move must not sync the directory`() {
+        val target = File(dir, "settings.json")
+        target.writeText("old")
+        val order = mutableListOf<String>()
+        val restore = recordSyncs(order)
+        try {
+            DocumentAtomicWrite.move = DocumentAtomicWrite.Move { _, _ -> throw IOException("simulated failure") }
+            runCatching { DocumentAtomicWrite.write(target, "new") }
+            // Both retry attempts sync their fresh temp, but the directory was
+            // never replaced, so no sync-dir may appear.
+            assertEquals("the directory entry was never replaced", listOf("sync-file", "sync-file"), order)
+        } finally {
+            restore()
+        }
+    }
+
+    @Test
+    fun `writeBytes follows the same fsync order`() {
+        val target = File(dir, "markers.json")
+        val order = mutableListOf<String>()
+        val restore = recordSyncs(order)
+        try {
+            DocumentAtomicWrite.writeBytes(target, "payload".toByteArray(Charsets.UTF_8))
+            assertEquals(listOf("sync-file", "move", "sync-dir"), order)
+            assertEquals("payload", target.readText())
+        } finally {
+            restore()
+        }
+    }
 }

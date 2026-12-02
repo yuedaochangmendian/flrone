@@ -146,20 +146,27 @@ class RouteDocuments {
   }
 
   /// The atomic replacement both [writeTable] and [restoreSnapshot] use.
+  ///
+  /// WS-P2-09 (D-01): the old rename-failure fallback wrote the payload
+  /// straight into the target — exactly the truncation the temp+rename
+  /// discipline exists to prevent. The temp file now lives in the same
+  /// directory as the target, so a cross-volume rename is impossible and a
+  /// failure is surfaced to the caller with the previous document intact.
+  /// `flush: true` puts the bytes on disk before the rename; dart:io has no
+  /// directory-fsync API, so the parent-dir sync of the Kotlin/Go writers is
+  /// not reproducible here (see docs/atomic-write-protocol.md).
   void _writePayload(String table, String payload) {
     dir.createSync(recursive: true);
     final file = _file(table);
     final temp = File(
       '${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
     );
-    temp.writeAsStringSync(payload, flush: true);
     try {
+      temp.writeAsStringSync(payload, flush: true);
       temp.renameSync(file.path);
     } on FileSystemException {
-      // rename cannot cross filesystems or replace on some volumes: fall back
-      // to a direct write, the same belt the migration seeder wears.
-      file.writeAsStringSync(payload, flush: true);
-      temp.deleteSync();
+      if (temp.existsSync()) temp.deleteSync();
+      rethrow;
     }
   }
 
