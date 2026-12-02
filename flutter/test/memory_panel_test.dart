@@ -26,7 +26,7 @@ void main() {
     // A ValueNotifier-backed provider stands in for a replaced controller in
     // one scope. The monitor provider watches boxControllerProvider, so
     // swapping the controller disposes the old monitor and creates a fresh one
-    // bound to the new controller — never a second KernelProxy polling.
+    // bound to the new controller — never a second monitor polling.
     final holder = ValueNotifier<BoxController>(first);
     // The ChangeNotifierProvider below owns the holder; container.dispose()
     // (registered as a tearDown) disposes it exactly once.

@@ -6,11 +6,12 @@ import java.io.File
 
 /**
  * W1 follow-up: the subscription queue moved with the document owner. The
- * router delivers the poller's and the editor's commands to the owning
- * engine's Dart queue — the UI engine's `io.flrone/ui_subscriptions` channel
- * when its bridge is attached, the dormant service engine's
- * `io.flrone/service` channel otherwise — and a dispatch with no engine at
- * all fails loudly instead of being silently dropped.
+ * router delivers the poller's and the editor's commands to the UI engine's
+ * `io.flrone/ui_subscriptions` channel when the document owner (the UI
+ * engine's bridge) is attached; with no UI engine attached there is nothing
+ * to deliver to, so a dispatch fails loudly instead of being silently
+ * dropped — and the poller's no-owner case returns Result.success() before
+ * it ever reaches the router.
  *
  * These pieces need device engines/loopers, so — like [SubscriptionPollWiringTest]
  * — this test pins the source contract on both ends of the move.
@@ -28,9 +29,6 @@ class SubscriptionRouterWiringTest {
     }
     private val bridge by lazy {
         source("src/main/java/io/flrone/flutter/FlronePlatformBridge.kt")
-    }
-    private val scheduler by lazy {
-        source("src/main/java/io/nekohasekai/sagernet/group/SubscriptionScheduler.kt")
     }
     private val profiles by lazy {
         source("src/main/java/io/flrone/bridge/FlroneProfiles.kt")
@@ -78,7 +76,7 @@ class SubscriptionRouterWiringTest {
             !bridge.contains("SubscriptionRouter.uiBoxChannel"),
         )
         assertTrue(
-            "close must detach the router channel before the ownership falls back, " +
+            "close must detach the router channel before the document owner lets go, " +
                 "so a command cannot be routed into a dead handler",
             bridge.indexOf("SubscriptionRouter.uiChannel = null") <
                 bridge.indexOf("DartProfileWriter.detach(DartProfileWriter.OwnerRole.UI)"),
@@ -112,7 +110,7 @@ class SubscriptionRouterWiringTest {
             )
         }
         assertTrue(
-            "refreshMany must answer the poller's {ok, gids} envelope",
+            "refreshMany must answer the router's {ok, gids} envelope",
             uiEngine.contains("{'ok': true, 'gids': gids.toList()}"),
         )
         assertTrue(
@@ -143,10 +141,6 @@ class SubscriptionRouterWiringTest {
     @Test
     fun `the Kotlin callers route through the router`() {
         assertTrue(
-            "the poller dispatches through the router",
-            scheduler.contains("SubscriptionRouter.dispatchSuspendAwait("),
-        )
-        assertTrue(
             "the editor's create dispatches through the router",
             profiles.contains("SubscriptionRouter.dispatchSuspendAwait(\"subscription.create\", payload)"),
         )
@@ -162,7 +156,7 @@ class SubscriptionRouterWiringTest {
 
     @Test
     fun `the router cannot silently drop a command with no engine at all`() {
-        // No UI channel and no service fallback: fail the caller.
+        // No UI channel (the only engine in the single-engine app): fail the caller.
         assertTrue(router.contains("needs the UI engine, which is not attached"))
         // A detach between the channel read and the invoke still fails.
         assertTrue(router.contains("the UI engine detached"))

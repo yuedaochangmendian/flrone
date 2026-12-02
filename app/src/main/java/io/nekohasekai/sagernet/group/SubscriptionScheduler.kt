@@ -1,55 +1,30 @@
 package io.nekohasekai.sagernet.group
 
-import android.content.Context
-import androidx.work.Constraints
-import androidx.work.Data
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequest
-import androidx.work.WorkerParameters
-import androidx.work.multiprocess.RemoteCoroutineWorker
-import androidx.work.multiprocess.RemoteListenableWorker
-import androidx.work.multiprocess.RemoteWorkManager
-import androidx.work.multiprocess.RemoteWorkerService
-import com.google.common.util.concurrent.ListenableFuture
-import io.flrone.flutter.SubscriptionRouter
-import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
-import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import kotlinx.coroutines.suspendCancellableCoroutine
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
- * The automatic subscription update (GroupUpdater::CheckAutoUpdate on PeriodicRunner, mainwindow_setup.cpp): each
- * group follows its own [interval] and is due that long after its last successful update or automatic attempt.
- * WorkManager polls at the common period of those intervals and the worker hands the due groups to the UI
- * engine's Dart subscription queue. Anything [interval] reads changing calls [schedule]; a poll that finds the plan
- * changed reschedules itself.
+ * The automatic subscription **due selection** (Bettbox parity).
  *
- * WorkManager honours the initial delay only on the first enqueue, so the polls keep their own grid while manual
- * refreshes move the due times off it: a poll takes every group due before the middle of the next period, which never
- * skips a cycle and starts a group at most half a period early.
+ * Bettbox runs its automatic updates only while the app is in front: a 24 h
+ * profiles timer plus the resume catch-up (`checkAndUpdateMissedProfiles`,
+ * `lib/application.dart` / `lib/manager/app_manager.dart`). Flrone's cadence
+ * lives in the UI engine for the same reason — a background refresh has no
+ * document owner — so there is no WorkManager poll any more. This object keeps
+ * only the shared arithmetic: which subscriptions are due right now, which both
+ * the 24 h timer and the resume catch-up ask for through `subscription.due`.
+ *
+ * [interval] is ResolveAutoUpdate (GroupUpdater.cpp:429-440): the server's
+ * profile-update-interval when followed and sent, else the group's interval,
+ * else sub_auto_update. Nothing is automatic while sub_auto_update is off.
  */
 object SubscriptionScheduler {
 
     const val MIN_INTERVAL_MINUTES = 30
 
-    private const val WORK_NAME = "SubscriptionScheduler"
-
-    /** The per-group updater of v11 and older, whose worker class is gone. */
-    private const val LEGACY_WORK_NAME = "SubscriptionUpdater"
-
-    private const val KEY_PERIOD = "period"
-
-    /** autoAttempts (GroupUpdater.hpp): in :bg memory, so a new :bg process retries a failing group once. */
-    private val attempts = ConcurrentHashMap<Long, Long>()
+    /** Bettbox's `_isProfileUpdateNeeded`: due only a minute past the interval. */
+    private const val MISSED_UPDATE_GRACE_SECONDS = 60L
 
     /**
      * ResolveAutoUpdate (GroupUpdater.cpp:429-440) in seconds, 0 = not updated automatically: the server's
@@ -69,145 +44,47 @@ object SubscriptionScheduler {
         return global * 60L
     }
 
-    /** Whether [group]'s automatic update follows the server's interval when it sends one. */
-    fun followsServerInterval(group: ProxyGroup): Boolean =
-        group.subOptions.respectServerInterval ?: DataStore.subRespectServerInterval
+    /** The next due instant, or 0 when the group was never updated (due immediately). */
+    private fun dueAt(lastUpdate: Long, interval: Long): Long =
+        if (lastUpdate <= 0) 0 else lastUpdate + interval
 
-    /** autoUpdateDue (GroupUpdater.cpp:519-523): a failed attempt waits the interval too. */
-    private fun due(group: ProxyGroup, interval: Long): Long {
-        val last = maxOf(group.subLastUpdate, attempts[group.id] ?: 0L)
-        return if (last <= 0) 0 else last + interval
-    }
+    /**
+     * Bettbox's `checkAndUpdateMissedProfiles`: the subscriptions due right
+     * now, asked by the UI's 24 h timer and its resume catch-up. A failed
+     * attempt is not recorded: Bettbox stamps `lastUpdateDate` only on success,
+     * so the next foreground retries.
+     */
+    fun dueNow(): List<Long> = dueGroups(
+        groups = GroupRepo.all(),
+        now = nowSeconds(),
+        global = DataStore.subAutoUpdate,
+        respectServer = DataStore.subRespectServerInterval,
+    )
 
-    private class Plan(val period: Long, val initialDelay: Long)
-
-    /** The poll period is the intervals' greatest common divisor (at least [MIN_INTERVAL_MINUTES]); null = no poll. */
-    private fun plan(now: Long): Plan? {
-        val global = DataStore.subAutoUpdate
-        if (global < MIN_INTERVAL_MINUTES) return null
-        val respectServer = DataStore.subRespectServerInterval
-        var period = 0L
-        var next = Long.MAX_VALUE
-        for (group in GroupRepo.all()) {
-            val interval = interval(group, global, respectServer)
-            if (interval <= 0) continue
-            period = gcd(period, interval)
-            next = minOf(next, due(group, interval))
+    /**
+     * Pure selection behind [dueNow] (unit-testable): every group whose
+     * automatic interval is active and whose last successful update is at
+     * least one interval plus [MISSED_UPDATE_GRACE_SECONDS] old. A group that
+     * was never updated is due immediately.
+     */
+    internal fun dueGroups(
+        groups: List<ProxyGroup>,
+        now: Long,
+        global: Int,
+        respectServer: Boolean,
+    ): List<Long> {
+        if (global < MIN_INTERVAL_MINUTES) return emptyList()
+        return buildList {
+            for (group in groups) {
+                val interval = interval(group, global, respectServer)
+                if (interval <= 0) continue
+                val due = dueAt(group.subLastUpdate, interval)
+                // Bettbox: `now - (last + duration) > 1 minute`; never
+                // updated (due = 0) is due immediately.
+                if (due == 0L || due <= now - MISSED_UPDATE_GRACE_SECONDS) add(group.id)
+            }
         }
-        if (period <= 0) return null
-        period = period.coerceAtLeast(MIN_INTERVAL_MINUTES * 60L)
-        return Plan(period, (next - now).coerceIn(0L, period))
     }
-
-    private tailrec fun gcd(a: Long, b: Long): Long = if (b == 0L) a else gcd(b, a % b)
 
     private fun nowSeconds(): Long = System.currentTimeMillis() / 1000
-
-    /**
-     * Plans the periodic poll from the groups and the settings, or cancels it while nothing is updated automatically.
-     * UPDATE (app start included) registers the job again whatever happened to it, and keeps the current period's start.
-     */
-    fun schedule() {
-        runOnDefaultDispatcher {
-            try {
-                val workManager = RemoteWorkManager.getInstance(app)
-                workManager.cancelUniqueWork(LEGACY_WORK_NAME).await()
-                val plan = plan(nowSeconds())
-                if (plan == null) {
-                    workManager.cancelUniqueWork(WORK_NAME).await()
-                    return@runOnDefaultDispatcher
-                }
-                val request = PeriodicWorkRequest.Builder(UpdateTask::class.java, plan.period, TimeUnit.SECONDS)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInitialDelay(plan.initialDelay, TimeUnit.SECONDS)
-                    .setInputData(
-                        // The worker runs in the :bg process, where the queue lives.
-                        Data.Builder()
-                            .putString(RemoteListenableWorker.ARGUMENT_PACKAGE_NAME, app.packageName)
-                            .putString(RemoteListenableWorker.ARGUMENT_CLASS_NAME, RemoteWorkerService::class.java.name)
-                            .putLong(KEY_PERIOD, plan.period)
-                            .build()
-                    )
-                    .build()
-                workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request).await()
-            } catch (e: Throwable) {
-                Logs.w("SubscriptionScheduler: scheduling failed", e)
-            }
-        }
-    }
-
-    /**
-     * CheckAutoUpdate (GroupUpdater.cpp:525-535) for a poll every [period] seconds: selects every group due before the
-     * middle of the next period in tab order. The attempt bookkeeping is deferred until the dispatch succeeds
-     * (UpdateTask), so a failed dispatch retry selects the same groups again. Dispatching goes to the UI engine's
-     * Dart queue, which is the owner of documents/profiles.json; no service engine exists in the runtime.
-     */
-    private fun checkAutoUpdate(period: Long): List<Long> {
-        val now = nowSeconds()
-        val horizon = now + period / 2
-        val global = DataStore.subAutoUpdate
-        val respectServer = DataStore.subRespectServerInterval
-        val dueIds = ArrayList<Long>()
-        for (group in GroupRepo.all()) {
-            val interval = interval(group, global, respectServer)
-            if (interval <= 0 || due(group, interval) > horizon) continue
-            Logs.i(app.getString(R.string.subs_auto_update_running, group.displayName()))
-            // Failures go to the log only (the engine's log surface has no diff popup).
-            dueIds.add(group.id)
-        }
-        return dueIds
-    }
-
-    private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { cont ->
-        addListener({
-            try {
-                cont.resume(get())
-            } catch (e: Throwable) {
-                cont.resumeWithException(e)
-            }
-        }, { it.run() })
-    }
-
-    class UpdateTask(appContext: Context, params: WorkerParameters) : RemoteCoroutineWorker(appContext, params) {
-        override suspend fun doRemoteWork(): Result {
-            // Single-engine: the document owner is the UI engine. There is no
-            // service engine to elect; when the UI engine is gone the poll
-            // fails loudly and WorkManager retries.
-            if (!io.flrone.bridge.DartProfileWriter.attached()) {
-                Logs.w("SubscriptionScheduler: profiles document owner unavailable; retrying poll")
-                return Result.retry()
-            }
-            val period = inputData.getLong(KEY_PERIOD, 0L)
-            val dueIds = checkAutoUpdate(period.takeIf { it > 0 } ?: (MIN_INTERVAL_MINUTES * 60L))
-            if (dueIds.isNotEmpty()) {
-                // The Dart owner queue is the only refresh path (S6): every due
-                // group is enqueued there, including content:// and
-                // front/landing-proxy groups, which the queue serves through the
-                // `subscription.fetch` host seam. A URL that fetch cannot read
-                // (anything outside http(s)/content://) is refused by the Dart
-                // transport and reported as a `subscriptionReport` error; no
-                // Kotlin queue exists to fall back to.
-                try {
-                    // W1 follow-up: the queue moved with the document owner
-                    // (the UI engine when attached, the dormant service engine
-                    // otherwise); the router picks the channel and the poll
-                    // still only reports success after that queue idled.
-                    SubscriptionRouter.dispatchSuspendAwait(
-                        "subscription.refreshMany",
-                        mapOf("gids" to dueIds, "foreground" to false),
-                    )
-                } catch (e: Throwable) {
-                    Logs.w("SubscriptionScheduler: refresh dispatch failed; retrying poll", e)
-                    return Result.retry()
-                }
-                // Record the attempt only after the queues accepted and finished
-                // the dispatch: a Result.retry() must see the same groups due.
-                val dispatchedAt = nowSeconds()
-                for (gid in dueIds) attempts[gid] = dispatchedAt
-            }
-            // The plan moved without a reschedule (a restored backup, a server interval, a removed group): follow it.
-            if (plan(nowSeconds())?.period != period) schedule()
-            return Result.success()
-        }
-    }
 }

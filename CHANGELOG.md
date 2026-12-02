@@ -150,9 +150,21 @@ diagnostics that used to need adb into a one-tap export.
 * **Bettbox mode-switch parity.** The existing "Close connections after
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
+* **Subscription auto-update now follows Bettbox.** Automatic updates run only
+  while the app is in front: a 24 h profiles timer plus a resume catch-up (5 s
+  delay, 60 s throttle) refresh the subscriptions whose interval elapsed, with
+  the same one-minute grace and a 2 s pause between groups. The WorkManager
+  background poll is gone; a failed group retries on the next foreground
+  instead of being deferred for a full interval.
+* **Single-engine cleanup.** The dead service-engine classes
+  (`ServiceEngineManager`, `ServiceBridge`, `service_entry.dart`,
+  `KernelProxy`) are deleted; the kernel runs in the UI engine's driver and
+  adopts the process-level `NativeCoreOwner` handle. A deferred tile/boot start
+  now retries its empty rule-sets natively (15/60/300 s), so a "start without
+  waiting" launch is no longer stuck with no rules.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1511 Flutter tests,
-573 JVM tests with JaCoCo line coverage 24.23% (floor 18%), 19 catalog-tool
+**Verification**: `flutter analyze --fatal-infos` clean, 1522 Flutter tests,
+671 JVM tests with JaCoCo line coverage 24.23% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
 and config golden suites, and the action/channel/platform/symbol audits are

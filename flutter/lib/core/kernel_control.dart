@@ -1,25 +1,22 @@
-// The contract shared by the two Flutter engines (phase 1 of the engine split).
+// The kernel contract for the single Flutter engine.
 //
-// UI engine  : holds a [KernelProxy], which forwards every call over the
-//              IsolateNameServer IPC link to the service engine.
-// Service engine: holds the real [KernelService] (the FFI driver) and a
-//              [KernelHost] that talks to the Android side from that engine.
-//
-// Keeping the contract here — rather than in box.dart — means neither side
-// imports the other's engine. The service engine never imports box.dart, and
-// the UI engine never opens libthrone.so.
+// The production [KernelControl] is the in-process [KernelService] (the FFI
+// driver) held by BoxController; a [KernelHost] adapts the Android side to
+// that engine. Keeping the contract here — rather than in box.dart — lets the
+// driver, the controller and their tests share one surface without importing
+// each other's engine wiring.
 
 import 'dart:async';
 
 import 'action.dart';
 
-/// A readable failure for a call made through the engine link.
+/// A readable failure for a kernel call.
 ///
 /// One shape for both kinds of failure on purpose; they are not interchangeable:
 ///
-///  * [unanswered] — nothing answered: the link is down, the request timed out
-///    or the service engine is still booting. Retry/diagnostic territory; the
-///    work may still be running behind the silence.
+///  * [unanswered] — nothing answered: the driver is not ready yet or the
+///    request timed out. Retry/diagnostic territory; the work may still be
+///    running behind the silence.
 ///  * refused — the kernel answered with a non-zero `ActionResult` code. Final
 ///    for the call, safe to report to the user ([code] keeps the kernel's
 ///    number as `core_<n>`, [details] its payload).
@@ -78,24 +75,19 @@ class KernelProxyException implements Exception {
       : 'KernelProxyException($code): $message';
 }
 
-/// The default budget for one action crossing either the FFI or the IPC bus.
-///
-/// Both ends need the same number: the UI's [KernelProxy] bounds its wait, and
-/// the service engine bounds the FFI call it makes on the UI's behalf. The
-/// caller's value travels in the `action` envelope so the second bound cannot
-/// silently truncate a longer request (a 40 s route test used to die at 30 s).
+/// The default budget for one action crossing the FFI bus.
 const actionTimeout = Duration(seconds: 30);
 
-/// Packs one Action JSON wire plus the caller's budget for the UI→service IPC.
+/// Packs one Action JSON wire plus the caller's budget.
 ///
 /// The `Action` JSON itself is untouched — the Go action contract has no
 /// timeout field, so no handler's payload changes. The envelope is a second,
-/// transport-level layer: `{action: '<wire>', timeoutMs: N}`. The service still
-/// accepts a bare string from an older peer (see [unpackActionEnvelope]).
+/// transport-level layer: `{action: '<wire>', timeoutMs: N}`. A bare string
+/// from an older peer is still accepted (see [unpackActionEnvelope]).
 Map<String, dynamic> packActionEnvelope(String wire, Duration timeout) =>
     <String, dynamic>{'action': wire, 'timeoutMs': timeout.inMilliseconds};
 
-/// Reads an `action` IPC payload into its wire and budget.
+/// Reads an `action` payload into its wire and budget.
 ///
 /// Accepts the legacy bare Action JSON string and the envelope from
 /// [packActionEnvelope]. A malformed envelope fails loudly: guessing a wire
@@ -121,7 +113,7 @@ Map<String, dynamic> packActionEnvelope(String wire, Duration timeout) =>
 /// The distinction drives the start button: an unanswered start stays optimistic
 /// (rolling back would show "stopped" while the tunnel is still coming up), an
 /// explicit refusal rolls back and reports. One classifier for both boundaries:
-/// the engine link ([KernelProxyException]/[TimeoutException]) and the
+/// the typed kernel error ([KernelProxyException]/[TimeoutException]) and the
 /// in-process action bus ([ActionException] with `timedOut`).
 bool isUnansweredCoreError(Object? error) => switch (error) {
   TimeoutException() => true,
@@ -134,25 +126,23 @@ bool isUnansweredCoreError(Object? error) => switch (error) {
 /// paths read it as a domain question rather than an error-type test.
 bool kernelUnanswered(Object error) => isUnansweredCoreError(error);
 
-/// The error half of the engine-link reply envelope, built from one thrown
-/// error: exactly what [KernelProxyException] needs to be rebuilt on the UI
-/// side, and nothing a receiver could not decode.
+/// The error half of a kernel reply envelope, built from one thrown error:
+/// exactly what [KernelProxyException] needs to reconstruct the failure, and
+/// nothing a receiver could not decode.
 ///
 ///  * `error` — the message. A [KernelProxyException] contributes its own text
-///    (the kernel handler's explanation) rather than a `toString` prefix, so the
-///    UI reports the same sentence the service engine had.
+///    (the kernel handler's explanation) rather than a `toString` prefix.
 ///  * `kind: 'unanswered'` — only when [isUnansweredCoreError] says nothing
 ///    answered. The absence of `kind` therefore means a refusal, and an older
-///    peer's `'failed'` reads the same way (the proxy never compares to it).
+///    peer's `'failed'` reads the same way.
 ///  * `code` — the kernel's `core_<n>` when a refusal carried one. A call with
 ///    no answer has no code to report.
 ///  * `details` — the refusal payload, kept whole only when it is JSON-ish
-///    ([_isIpcSafe]); a value the isolate codec could choke on is dropped
-///    rather than turning a diagnosable failure into a transport error.
+///    ([_isIpcSafe]); a value that could choke a codec is dropped rather than
+///    turning a diagnosable failure into a transport error.
 ///
-/// One helper for the whole boundary: the service engine calls it to send, the
-/// tests assert its map, and [KernelProxyException] already knows how to read
-/// the result back ([KernelProxy] rebuilds the exception from these fields).
+/// One helper for the whole boundary: tests assert its map, and
+/// [KernelProxyException] already knows how to read the result back.
 Map<String, dynamic> coreErrorEnvelope(Object error) {
   final refusal = error is KernelProxyException ? error : null;
   final details = refusal?.details;
@@ -160,8 +150,7 @@ Map<String, dynamic> coreErrorEnvelope(Object error) {
   return <String, dynamic>{
     'error': refusal?.message ?? '$error',
     if (isUnansweredCoreError(error)) 'kind': 'unanswered',
-    // An empty code is no code: the proxy drops it on the way back, so do not
-    // put it on the wire either.
+    // An empty code is no code: do not put it on the wire either.
     if (code != null && code.isNotEmpty) 'code': code,
     if (details != null && _isIpcSafe(details)) 'details': details,
   };
@@ -186,9 +175,8 @@ bool _isIpcSafe(Object? value) {
 
 /// The action-bus surface of the kernel, independent of where it runs.
 ///
-/// [ThroneKernel] implements this in the service engine (FFI directly). The
-/// UI engine gets [ProxyActionBus] from kernel_proxy.dart, which sends the very
-/// same `Action` JSON over IPC instead of calling `throne_invoke_action`.
+/// [ThroneKernel] implements this over FFI; [KernelService] and test doubles
+/// expose the same `Action` JSON invocation surface.
 abstract class ActionInvoker {
   Future<T> invoke<T>(
     ActionMethod method, {
@@ -199,11 +187,9 @@ abstract class ActionInvoker {
 
 /// Everything the kernel driver asks of its host process.
 ///
-/// The UI-side implementation is `BoxController` itself: `call` is the channel
-/// bridge and `dashboard`/`profiles` are its cached snapshots. The service-side
-/// implementation is `ServiceBridgeClient` in service_entry.dart, which owns a
-/// MethodChannel in the service engine and keeps a local snapshot of the two
-/// display-only getters.
+/// The implementation is `BoxController` itself: `call` is the platform channel
+/// bridge and `dashboard`/`configurations` are its cached snapshots. Hosts in
+/// tests inject a local recording implementation.
 abstract class KernelHost {
   Future<dynamic> call(String method, [Map<String, dynamic>? args]);
 
@@ -216,9 +202,9 @@ abstract class KernelHost {
 
 /// A sink for the channel-shaped events (`{type, value}`) the kernel emits.
 ///
-/// The service engine injects a sink that writes to the UI over IPC; tests
-/// inject one that collects into a list. A [KernelService] with no sink keeps
-/// a local broadcast stream so it can still be driven in-process (the default
+/// The kernel injects a sink that forwards channel-shaped events; tests inject
+/// one that collects into a list. A [KernelService] with no sink keeps a local
+/// broadcast stream so it can still be driven in-process (the default
 /// `BoxController` path and the handshake tests).
 typedef KernelEventSink = void Function(Map<String, dynamic> event);
 
@@ -232,9 +218,8 @@ enum KernelPhase {
   /// No instance and no transition in flight.
   idle,
 
-  /// The host is creating or booting the service engine: the UI is waiting for
-  /// the port/`hello`, not for the core. Naming it makes the prewarm/first-start
-  /// wait explicit instead of an anonymous "not connected" window.
+  /// The host is creating or booting the native core: a prewarm/first-start
+  /// wait that is distinct from an actual core [starting].
   engineStarting,
 
   /// A start is building the config or creating the instance.
@@ -254,15 +239,11 @@ enum KernelPhase {
 }
 
 /// The public face of the kernel that `BoxController` and its API extensions
-/// actually use. Implemented by both [KernelService] (service engine) and
-/// `KernelProxy` (UI engine).
+/// actually use. Implemented by the in-process [KernelService] and by test
+/// doubles.
 abstract class KernelControl {
-  /// Establishes the transport. A no-op for the in-process driver; for the UI
-  /// proxy this resolves the service engine's port and sends `hello`.
-  ///
-  /// A non-zero [timeout] makes the proxy wait for the service engine to appear
-  /// (the Android service starts it right after `service.start`); the default
-  /// keeps the initial attach non-blocking.
+  /// Establishes the transport. A no-op for the in-process driver; a control
+  /// with an external transport overrides it to connect before use.
   Future<void> connect({Duration timeout = Duration.zero}) async {}
 
   /// Attaches the driver without starting the tunnel.
@@ -282,7 +263,7 @@ abstract class KernelControl {
   /// Fetches the running config's remote rule-sets on demand — the manual half
   /// of the deferred-start retry (`KernelService._updateRuleSetsAfterStart` is
   /// the automatic one). Answer: `{updated, error}`, the core's own count and
-  /// failure text, exactly as the worker reports them.
+  /// failure text, exactly as the driver reports them.
   ///
   /// Only a live instance can refetch them: with no instance there is nothing
   /// for the core to update, so the control answers a typed refusal
@@ -304,60 +285,52 @@ abstract class KernelControl {
   /// own — the status text, the start guard and the diagnostics each had a
   /// slightly different read. [KernelPhase] is the one derivation; the
   /// in-process driver overrides it, and a control that does not track
-  /// transitions (a test double, the UI proxy before it connects) answers
-  /// [KernelPhase.idle].
+  /// transitions (a test double) answers [KernelPhase.idle].
   KernelPhase get kernelPhase => KernelPhase.idle;
 
-  /// True when this control talks to a separate service engine (the UI proxy).
-  /// The in-process driver used by tests and the service engine itself answers
-  /// false, so a start there must not wait for a port that will never appear.
+  /// True when this control talks to a remote kernel transport. The in-process
+  /// driver answers false (as do test doubles), so a start must not wait for a
+  /// transport that will never appear.
   bool get remote => false;
 
   /// Elapsed time since the core started, or null when it is not running.
   ///
   /// The card's clock reads this instead of subtracting `startedAt` from the
   /// wall clock: a system-clock jump or a suspended ticker cannot drift it. The
-  /// in-process driver answers from its own start instant; the proxy from the
-  /// `startedAt` its dashboard events carried.
+  /// in-process driver answers from its own start instant; a control without
+  /// that information answers null.
   Duration? get uptime => null;
 
   /// True when the FFI driver is engaged (channel handlers step aside).
   bool get ffiMode;
 
-  /// True when the service engine actually attached the FFI driver (its
-  /// `KernelService.ffiMode`, i.e. `_kernel != null`). Sticky across a proxy's
-  /// reconnect window so the UI keeps driver arbitration while the service
-  /// engine is re-appearing; the service engine's own control answers its
-  /// live value. The host uses the pushed form of this fact to gate
-  /// `FlroneKernel.ffiMode` on a real attach instead of engine existence.
+  /// True when the native FFI driver actually attached (`_kernel != null`).
+  /// The host uses this pushed fact to gate `FlroneKernel.ffiMode` on a real
+  /// attach rather than on engine existence.
   bool get driverReady;
 
-  /// The action bus. Never null while the proxy is connected: a failed action
-  /// reports itself as an error rather than silently falling back.
+  /// The action bus. When this is null an action must report an error rather
+  /// than silently falling back to a channel answer.
   ActionInvoker? get attached;
 
   /// Channel-shaped events from the kernel (`dashboard`, `rates`, `error`, ...).
   Stream<Map<String, dynamic>> get events;
 
-  /// Tells the service engine whether a screen is watching the kernel's tail.
+  /// Tells the kernel whether a screen is watching its log tail.
   ///
-  /// While nobody is, the service keeps a bounded ring and sends nothing: a start's log
-  /// burst (hundreds of lines) would otherwise cross into the UI isolate and allocate rows
-  /// no visible page renders. Turning it back on replays the ring, so opening the log screen
-  /// after a start still shows what happened. The in-process driver has no UI-side tail to
-  /// gate, so the default is a no-op.
+  /// While nobody is, the core keeps a bounded ring and sends nothing: a start's log
+  /// burst (hundreds of lines) would otherwise allocate rows no visible page renders.
+  /// Turning it back on replays the ring, so opening the log screen after a start
+  /// still shows what happened. Controls without a tail to gate default to a no-op.
   Future<void> setKernelLogsVisible(bool visible) async {}
 
   void dispose();
 }
 
-/// The named port the service engine registers so a UI engine can find it.
-const String servicePortName = 'flrone.service';
-
-/// The per-UI-engine name used to resolve the native port sent in `hello`.
+/// The per-engine name used to resolve a native port sent in `hello`.
 ///
-/// `hello.data.port` is an `int` (the contract's wire shape), and Dart has no
-/// public way to turn a native port number back into a [SendPort]. Both engines
-/// share the process-wide [IsolateNameServer], so the UI registers its receive
-/// port under a name derived from that number and the service looks it up.
+/// A native port number cannot be turned back into a [SendPort] through Dart's
+/// public API; both sides of a transport share the process-wide
+/// IsolateNameServer and register/receive under a name derived from that
+/// number. Kept for transports that need this wire shape.
 String uiPortName(int nativePort) => 'flrone.ui.$nativePort';

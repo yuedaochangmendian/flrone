@@ -1,25 +1,23 @@
-// The service-engine subscription queue (ADR 0008 S6 production wiring).
+// The subscription queue (ADR 0008 S6 production wiring).
 //
 // This is the production half of `subscription_queue.dart`: it owns one queue
-// and one client inside the engine that also owns `documents/profiles.json`,
+// and one client in the engine that also owns `documents/profiles.json`,
 // turns state transitions and reports into the existing `subscriptionState` /
 // `subscriptionReport` wire events, and gives the host one narrow command
 // surface. The actual download/parse/diff/apply work stays in
 // `subscription_refresh.dart` and is injected as a runner, so this file has no
 // HTTP or document code of its own.
 //
-// The UI never talks to this class directly: `ServiceBridge` forwards
+// The host drives this class through `SubscriptionRuntime`, which forwards
 // `subscription.refresh` / `subscription.refreshAll` / `subscription.awaitIdle`
-// to the service engine, and the service engine forwards the emitted events to
-// the UI's `KernelProxy` event stream.
+// and routes the emitted events into the app's event stream.
 
 import 'subscription_client.dart';
 import 'subscription_queue.dart';
 import 'subscription_refresh.dart';
 
 /// One subscription group the queue can refresh. Kept tiny so the engine does
-/// not import the document store; the service entry maps ConfigurationRow to
-/// this shape.
+/// not import the document store; the host maps ConfigurationRow to this shape.
 class SubscriptionGroupRef {
   const SubscriptionGroupRef({
     required this.id,
@@ -96,12 +94,12 @@ class SubscriptionEngine {
   final SubscriptionCreateRunner? runCreate;
 
   /// Auto-selector / catalog follow-up for a successful refresh. Kept as a
-  /// callback because the service engine owns the host bridge.
+  /// callback because the host bridge lives with the caller.
   final Future<void> Function(int gid, List<int> disturbed)? onGroupChanged;
 
-  /// Foreground-service promotion/de-promotion, supplied by the service entry
-  /// through the Kotlin `subscription.foreground` host call. Only foreground
-  /// jobs (manual updates) request it; background polls do not.
+  /// Foreground-service promotion/de-promotion, supplied by the host through
+  /// the Kotlin `subscription.foreground` host call. Only foreground jobs
+  /// (manual updates) request it; background polls do not.
   final void Function()? onForegroundAcquire;
   final void Function()? onForegroundRelease;
 
@@ -189,6 +187,20 @@ class SubscriptionEngine {
   /// ids. Per-gid dedupe is the queue's own, so a gid already queued by a manual
   /// update is not run twice; [awaitIdle] still spans that in-flight job. Run
   /// in the log surface (no diff popup) because a poll is background work.
+  /// Bettbox waits 2 s between the profiles of one automatic batch
+  /// (`checkAndUpdateMissedProfiles` / `autoUpdateProfiles`).
+  static const autoRefreshGap = Duration(seconds: 2);
+
+  /// Enqueues exactly the [gids] the host decided are due (the 24 h foreground
+  /// timer and the resume catch-up), then waits for the queue to go idle so the
+  /// caller's answer settles only after every refresh applied.
+  ///
+  /// Eligibility mirrors [refresh] (a live, non-archived subscription): the
+  /// scheduler already applied its own interval/skip rules when it produced the
+  /// ids. Per-gid dedupe is the queue's own, so a gid already queued by a manual
+  /// update is not run twice; [awaitIdle] still spans that in-flight job. Run
+  /// in the log surface (no diff popup) because this is automatic work, and
+  /// with a 2 s pause between the jobs of the batch (Bettbox's pacing).
   Future<void> refreshMany(
     Iterable<int> gids, {
     bool foreground = false,
@@ -196,16 +208,19 @@ class SubscriptionEngine {
     final byId = <int, SubscriptionGroupRef>{
       for (final group in await listGroups()) group.id: group,
     };
+    var queued = 0;
     for (final gid in gids.toSet()) {
       final group = byId[gid];
       if (group == null || group.archive || group.url.trim().isEmpty) continue;
       _names[gid] = group.name;
-      queue.refreshGroup(
+      final added = queue.refreshGroup(
         gid,
         title: group.name,
         foreground: foreground,
+        delayBefore: queued == 0 ? Duration.zero : autoRefreshGap,
         task: () => _runGroup(gid, SubscriptionRefreshSurface.log),
       );
+      if (added) queued++;
     }
     await queue.awaitIdle();
   }

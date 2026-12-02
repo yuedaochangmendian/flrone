@@ -6,10 +6,11 @@ import org.junit.Test
 import java.io.File
 
 /**
- * S8 residual cleanup: the automatic subscription poll dispatches every due
- * group through the service engine's owner queue. The old Kotlin
- * `SubscriptionQueue` is gone, so there is no per-scheme fallback left to
- * split off: an unfetchable URL is refused/reported by the Dart queue itself.
+ * Bettbox parity for automatic subscription updates: there is no WorkManager
+ * poll any more. The cadence lives in the UI engine — a 24 h foreground timer
+ * plus the resume catch-up — and both ask the host for the due ids through
+ * `subscription.due`. The Dart queue then refreshes them with a 2 s pause
+ * between groups, exactly like Bettbox's `autoUpdateProfiles` loop.
  *
  * These pieces need a device engine/looper, so the test pins the source shape
  * (the same contract style used elsewhere in this package).
@@ -25,74 +26,35 @@ class SubscriptionPollWiringTest {
     private val scheduler by lazy {
         source("src/main/java/io/nekohasekai/sagernet/group/SubscriptionScheduler.kt")
     }
-    private val bridge by lazy { source("src/main/java/io/flrone/flutter/ServiceBridge.kt") }
-    private val entry by lazy { source("../flutter/lib/service_entry.dart") }
+    private val app by lazy { source("../flutter/lib/app.dart") }
     private val engine by lazy { source("../flutter/lib/services/subscription_engine.dart") }
-    private val router by lazy { source("src/main/java/io/flrone/flutter/SubscriptionRouter.kt") }
+    private val queue by lazy { source("../flutter/lib/services/subscription_queue.dart") }
+    private val entry by lazy { source("../flutter/lib/ui_engine.dart") }
 
     @Test
-    fun `checkAutoUpdate returns due ids and the poller sends all of them to the owner`() {
-        assertTrue(
-            "the poller must hand due ids to the owner engine",
-            scheduler.contains("private fun checkAutoUpdate(period: Long): List<Long>"),
-        )
-        assertFalse(
-            "the removed Kotlin queue must not be referenced",
-            scheduler.contains("SubscriptionQueue"),
-        )
-        assertFalse(
-            "there is no per-scheme legacy split any more",
-            scheduler.contains("subscriptionNeedsLegacyPath") || scheduler.contains("dartIds"),
-        )
-        assertTrue(
-            "the document owner must be present before any poll dispatch",
-            scheduler.contains("io.flrone.bridge.DartProfileWriter.attached()"),
-        )
-        assertTrue(
-            "a failed dispatch must retry the WorkManager job",
-            scheduler.contains("return Result.retry()"),
-        )
+    fun `there is no WorkManager poll left`() {
+        assertFalse("the WorkManager API must be gone", scheduler.contains("androidx.work"))
+        assertFalse("the remote worker must be gone", scheduler.contains("RemoteCoroutineWorker"))
+        assertFalse("there is no poll result to retry", scheduler.contains("Result.retry()"))
+        assertFalse("the foreground flag belonged to the poll", scheduler.contains("UiForeground"))
+        assertTrue("the due selection stays", scheduler.contains("fun dueNow()"))
+        assertTrue(scheduler.contains("internal fun dueGroups("))
     }
 
     @Test
-    fun `the poller awaits refreshMany with foreground false`() {
-        // The poller routes through the shared SubscriptionRouter; the UI path
-        // awaits the request/reply contract on ui_subscriptions. Single-engine
-        // no longer has a service-path fallback.
-        assertTrue(scheduler.contains("SubscriptionRouter.dispatchSuspendAwait("))
-        assertTrue(router.contains("awaitReply = true"))
-        assertFalse(router.contains("ServiceBridge.requestSubscriptionAwait"))
-        assertTrue(scheduler.contains("\"subscription.refreshMany\""))
-        assertTrue(scheduler.contains("\"gids\" to dueIds"))
-        assertTrue(scheduler.contains("\"foreground\" to false"))
+    fun `the UI engine owns the 24h foreground timer`() {
+        assertTrue(app.contains("Duration(hours: 24)"))
+        assertTrue(app.contains("Timer.periodic("))
+        assertTrue(app.contains("widget.controller.refreshDueSubscriptions()"))
     }
 
     @Test
-    fun `the host bridge exposes an awaitable subscription channel call`() {
-        assertTrue(
-            bridge.contains("suspend fun requestSubscriptionAwait("),
-        )
-        assertTrue(
-            "exactly-once settlement",
-            bridge.contains("ReplyGate()"),
-        )
-        assertTrue(
-            "a missing channel must fail the caller",
-            bridge.contains("no service channel"),
-        )
-        assertTrue(
-            "the fire-and-forget UI path stays",
-            bridge.contains("fun requestSubscription(action: String"),
-        )
-    }
-
-    @Test
-    fun `the Dart surface has a request-reply refreshMany through the worker`() {
-        assertTrue(engine.contains("Future<void> refreshMany("))
+    fun `the batch refresh pauses two seconds between groups`() {
+        assertTrue(engine.contains("autoRefreshGap = Duration(seconds: 2)"))
+        assertTrue(engine.contains("delayBefore:"))
         assertTrue(engine.contains("await queue.awaitIdle()"))
+        assertTrue(queue.contains("job.delayBefore"))
         assertTrue(entry.contains("case 'subscription.refreshMany':"))
-        assertTrue(entry.contains("case 'commandResult':"))
-        assertTrue(entry.contains("subscriptionEngine.refreshMany("))
-        assertTrue(entry.contains("'kind': 'commandResult'"))
+        assertTrue(entry.contains("await runtime.refreshMany("))
     }
 }

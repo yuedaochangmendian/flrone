@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * S8 residual cleanup: a new subscription is fetched, validated and stored only
- * by the Dart service engine (fetch → validate → create group → apply the
+ * by the UI engine's Dart runtime (fetch → validate → create group → apply the
  * nodes), and a URL neither the Dart transport nor the `subscription.fetch` host
  * seam can read is refused with the host's own sentence — the Kotlin
  * refresh/import path is gone.
@@ -32,8 +32,7 @@ class SubscriptionCreateWiringTest {
     private val host by lazy {
         source("src/main/java/io/flrone/flutter/SubscriptionHostFetch.kt")
     }
-    private val bridge by lazy { source("src/main/java/io/flrone/flutter/ServiceBridge.kt") }
-    private val entry by lazy { source("../flutter/lib/service_entry.dart") }
+    private val entry by lazy { source("../flutter/lib/ui_engine.dart") }
     private val engine by lazy { source("../flutter/lib/services/subscription_engine.dart") }
     private val refresh by lazy { source("../flutter/lib/services/subscription_refresh.dart") }
     private val runtime by lazy {
@@ -105,13 +104,11 @@ class SubscriptionCreateWiringTest {
     }
 
     @Test
-    fun `the Dart service entry has a request-reply create command`() {
-        // W1 follow-up: the create command is served by the shared runtime
-        // (the service entry still forwards to it; the UI engine hosts the
-        // same runtime beside the document owner).
+    fun `the UI engine has a request-reply create command`() {
+        // W1 follow-up: the create command is served by the shared runtime in
+        // the UI engine, which hosts it beside the document owner.
         assertTrue(entry.contains("case 'subscription.create':"))
-        assertTrue(entry.contains("'kind': 'commandResult'"))
-        assertTrue(entry.contains("subscriptionEngine.create(args)"))
+        assertTrue(entry.contains("return runtime.create(map)"))
         assertTrue(runtime.contains("'gid': created.gid"))
         assertTrue(engine.contains("Future<SubscriptionCreateResult> create("))
         assertTrue(engine.contains("SubscriptionCreateRunner"))

@@ -5,6 +5,8 @@
 - 状态：提案。本轮只落地「阶段 0：WebDAV 连通性检查」的可独立切片；其余为可执行方案。
 - 相关：[ADR 0002](adr/0002-bettbox-alignment.md)（数据权威边界）、[ADR 0004](adr/0004-strict-bettbox-parity.md)（P1–P5 范围与护栏）
 
+> 后记（2026-12-02）：单引擎切换后服务引擎不再常驻，本文中「待 service engine 常驻后」的步骤已被 NativeCoreOwner / UI 收养（UI-adopt）路径取代，历史方案不再按原文执行。
+
 ## 为什么必须分阶段（先纠正一个前提）
 
 任务描述假设 `WebDavApi`/`BackupApi` 的 7–9 个方法「只做 HTTP/文件 IO」。逐个读代码后结论是**只有 `webdav.check` 成立**：

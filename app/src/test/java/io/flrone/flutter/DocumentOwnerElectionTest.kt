@@ -16,10 +16,10 @@ import org.junit.Test
 /**
  * The owner election, single-engine phase 2. The UI engine is the **primary**
  * owner of `documents/profiles.json` (its bridge elects itself with
- * [DartProfileWriter.attachUi] at attach); the dormant service engine is a
- * fallback whose attach is refused while a UI owner is live. The tests use a
- * fake [BinaryMessenger] (only identity matters — no channel call is made
- * while the writer merely attaches/detaches).
+ * [DartProfileWriter.attachUi] at attach). The writer still models a SERVICE
+ * role so the election contract is testable, but production has no engine that
+ * attaches it. The tests use a fake [BinaryMessenger] (only identity matters —
+ * no channel call is made while the writer merely attaches/detaches).
  */
 class DocumentOwnerElectionTest {
 
@@ -32,8 +32,6 @@ class DocumentOwnerElectionTest {
         DartProfileWriter.detach()
         DartProfileWriter.clearUiMessenger()
         DartProfileWriter.registerUiMessenger(uiMessenger)
-        ServiceEngineManager.ensureForDocument = null
-        ServiceEngineManager.ownerAttachTimeoutMs = 50L
     }
 
     @After
@@ -41,8 +39,6 @@ class DocumentOwnerElectionTest {
         DartProfileWriter.testTransport = null
         DartProfileWriter.detach()
         DartProfileWriter.clearUiMessenger()
-        ServiceEngineManager.ensureForDocument = null
-        ServiceEngineManager.ownerAttachTimeoutMs = 2_000L
     }
 
     @Test
@@ -140,41 +136,6 @@ class DocumentOwnerElectionTest {
         assertFalse(DartProfileWriter.attachUi())
         assertEquals(DartProfileWriter.OwnerRole.NONE, DartProfileWriter.currentRole())
     }
-
-    @Test
-    fun `ensureDocumentOwner answers true for a live UI owner without the fallback engine`() =
-        runBlocking {
-            assertTrue(DartProfileWriter.attachUi())
-            var ensureCalls = 0
-            ServiceEngineManager.ensureForDocument = {
-                ensureCalls++
-                false
-            }
-            assertTrue(ServiceEngineManager.ensureDocumentOwner())
-            assertEquals(
-                "the live UI owner must short-circuit the fallback engine bring-up",
-                0,
-                ensureCalls,
-            )
-            assertEquals(DartProfileWriter.OwnerRole.UI, DartProfileWriter.currentRole())
-        }
-
-    @Test
-    fun `ensureDocumentOwner brings up the fallback engine only when nothing owns`() =
-        runBlocking {
-            assertEquals(DartProfileWriter.OwnerRole.NONE, DartProfileWriter.currentRole())
-            var ensureCalls = 0
-            ServiceEngineManager.ensureForDocument = {
-                ensureCalls++
-                // The fallback engine attaches only when no UI owner exists;
-                // its attachService must succeed here.
-                assertTrue(DartProfileWriter.attachService(serviceMessenger))
-                true
-            }
-            assertTrue(ServiceEngineManager.ensureDocumentOwner())
-            assertEquals(1, ensureCalls)
-            assertEquals(DartProfileWriter.OwnerRole.SERVICE, DartProfileWriter.currentRole())
-        }
 
     @Test
     fun `a reply gate settles exactly once`() {

@@ -17,8 +17,8 @@ import java.io.File
  * BY_TEST_RESULT/BY_LATENCY reposition after Dart cleared the columns, because
  * the sort keys are the parsed outbound model Dart does not have),
  * `revision.edit` (the `GroupRevisions` newest-intent bump that must precede the
- * configuration write) and `subscription.schedule` (the poller re-plan after a
- * URL edit).
+ * configuration write) and `subscription.schedule` (the URL-edit hook; a no-op
+ * now that there is no poller to re-plan).
  *
  * Like the other source contracts in this package these functions need a
  * device document store, so the JVM test pins the source shape.
@@ -83,9 +83,9 @@ class ProfileDutyOwnershipTest {
                 duty.contains("GroupRevisions.edit("),
         )
         assertTrue(
-            "the URL edit's poller re-plan must still be reachable from Dart",
+            "the URL edit's no-op hook must stay reachable from Dart (no poller to re-plan)",
             duty.contains("\"subscription.schedule\" to {") &&
-                duty.contains("SubscriptionScheduler.schedule()"),
+                !duty.contains("SubscriptionScheduler.schedule()"),
         )
         val profiles = source("bridge/FlroneProfiles.kt")
         assertTrue(

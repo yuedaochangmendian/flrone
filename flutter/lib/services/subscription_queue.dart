@@ -34,6 +34,7 @@ class SubscriptionJob {
     this.title = '',
     this.foreground = true,
     this.batch = false,
+    this.delayBefore = Duration.zero,
   });
 
   /// The subscription group id, or [subscriptionNoGid] for a group-less job.
@@ -49,10 +50,14 @@ class SubscriptionJob {
   /// Whether this job was enqueued as part of a batch.
   final bool batch;
 
+  /// A pause before this job starts (measured after the previous job finished).
+  /// Automatic multi-subscription updates use 2 s, matching Bettbox's
+  /// `checkAndUpdateMissedProfiles` / `autoUpdateProfiles` loop.
+  final Duration delayBefore;
+
   /// The group-specific work. The injected runner calls this (the default
   /// runner does); tests can substitute the whole runner.
   final Future<void> Function() task;
-
 }
 
 /// The in-process event sink, replacing the old oneway AIDL callback registry.
@@ -199,6 +204,7 @@ class SubscriptionQueue {
     int gid, {
     String title = '',
     bool foreground = true,
+    Duration delayBefore = Duration.zero,
     Future<void> Function()? task,
   }) {
     if (_disposed || _pending.contains(gid)) return false;
@@ -208,6 +214,7 @@ class SubscriptionQueue {
         gid: gid,
         title: title,
         foreground: foreground,
+        delayBefore: delayBefore,
         task: task ?? _noop,
       ),
     );
@@ -329,6 +336,13 @@ class SubscriptionQueue {
     while (true) {
       final job = _takeNextLocked();
       if (job == null) return;
+      if (job.delayBefore > Duration.zero) {
+        await Future<void>.delayed(job.delayBefore);
+        if (_disposed) {
+          _finishLocked(job);
+          continue;
+        }
+      }
       try {
         await _runner(job);
       } catch (taskError, stack) {

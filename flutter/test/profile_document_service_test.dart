@@ -1241,7 +1241,7 @@ void main() {
   });
 
   group('selection write guard (two engines, one document)', () {
-    // The regression this group pins: the service engine's prepared-selection
+    // The regression this group pins: the document owner's prepared-selection
     // projection and the UI's SelectionDocumentPublisher both write
     // profile_selection.json from different isolates. A projection whose
     // decision was made before a UI selection landed must not overwrite that

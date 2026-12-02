@@ -24,6 +24,7 @@ import 'pages/vpn_auth.dart';
 import 'theme_settings.dart';
 import 'components/page_switcher.dart';
 import 'services/boot_guard.dart';
+import 'services/missed_subscription_check.dart';
 import 'services/traffic_stats.dart';
 
 class BoxApp extends StatefulWidget {
@@ -48,6 +49,46 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     arm: () => widget.controller.vpnWatchStatus(),
     onError: (error) => widget.controller.report(error),
   );
+
+  /// Bettbox's missed-update catch-up: the subscriptions that became due while
+  /// the app was closed are refreshed when the UI comes back (5 s after
+  /// resume, at most once a minute). Bettbox arms this only on the resumed
+  /// callback, so this does too. The controller method is a no-op on an engine
+  /// without the document owner, so widget tests stay silent.
+  late final MissedSubscriptionCheck _missedSubscriptions =
+      MissedSubscriptionCheck(
+        run: () async {
+          await widget.controller.refreshDueSubscriptions();
+        },
+      );
+
+  /// Bettbox's foreground profiles timer: every 24 h while the app is in front,
+  /// refresh the subscriptions whose interval elapsed. It is cancelled when the
+  /// app leaves the foreground and recreated on the next resume (a fresh 24 h
+  /// period), exactly like `_autoUpdateProfilesTask` in Bettbox.
+  Timer? _autoRefreshTimer;
+
+  void _syncAutoRefreshTimer({AppLifecycleState? state}) {
+    final current = state ?? WidgetsBinding.instance.lifecycleState;
+    final resumed = current == null || current == AppLifecycleState.resumed;
+    final shouldRun = resumed && widget.controller.subscriptionRuntime != null;
+    if (!shouldRun) {
+      _autoRefreshTimer?.cancel();
+      _autoRefreshTimer = null;
+      return;
+    }
+    _autoRefreshTimer ??= Timer.periodic(const Duration(hours: 24), (_) {
+      unawaited(_runAutoRefresh());
+    });
+  }
+
+  Future<void> _runAutoRefresh() async {
+    try {
+      await widget.controller.refreshDueSubscriptions();
+    } catch (error) {
+      debugPrint('subscription auto-refresh failed: $error');
+    }
+  }
 
   String? _vpnWatchRunKey() {
     final box = widget.controller;
@@ -196,6 +237,7 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     // retry loop spinning behind every screen.
     _vpnAuthHost.coordinator.start(widget.controller.vpnStatuses);
     widget.controller.addListener(_maybeArmVpnWatch);
+    _syncAutoRefreshTimer();
     unawaited(_startup());
   }
 
@@ -316,6 +358,9 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     _reports?.cancel();
     widget.controller.removeListener(_maybeArmVpnWatch);
     _vpnWatchArmer.dispose();
+    _missedSubscriptions.dispose();
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
     unawaited(_vpnAuthHost.dispose());
     widget.controller.dispose();
     super.dispose();
@@ -346,6 +391,15 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     } else {
       widget.controller.resumeRefreshes();
     }
+    if (state == AppLifecycleState.resumed) {
+      // Bettbox re-checks missed subscription updates on every foreground
+      // (`_scheduleMissedUpdateCheck`) and cancels the pending check the
+      // moment the app leaves it (inactive included).
+      _missedSubscriptions.schedule();
+    } else {
+      _missedSubscriptions.cancel();
+    }
+    _syncAutoRefreshTimer(state: state);
   }
 
   /// Sends the screen-off hint only on a real transition. The kernel may not

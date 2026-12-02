@@ -59,6 +59,8 @@ Bettbox 的 core 常驻 service engine，UI engine 只重连 IPC；Throne 之前
 - `serviceMain` 持有 `KernelService` + `KernelWorker` + `ThroneKernel`（唯一 FFI 所有者），通过 `IsolateNameServer` 暴露 `flrone.service` 端口；UI 侧 `KernelProxy` 用 `{id,method,data}` / `{id,result}` / `{type:'event'}` 信封请求与收事件。
 - 平台桥分两套：UI engine 保留 `io.flrone/box`；service engine 只挂 `io.flrone/service`（~15 个内核方法），方法体抽到 `KernelServiceActions` 单份实现。
 - service engine 启动后自动 `startService()`（从持久化选择构建并启动核心）；UI 通过 dashboard 状态事件自动 `KernelProxy.connect()`，UI engine 重建只重连、不重启内核。
+
+> 后记（2026-12-02）：单引擎切换后 `serviceMain`/`ServiceBridge`/`KernelProxy` 已物理删除，`KernelService` 在 UI 引擎内运行并通过进程级 `NativeCoreOwner` adopt 内核；`io.flrone/service` 通道不复存在。
 - 删除内核所有权双路径：`ffi.mode`、`handOver`、`adoptHandle`/`closeAdoptedCore`、`ffi.handle`、`handoverPending`/`adoptService`/`abandonHandover`、worker `adoptInstance`。`FlroneKernel.ffiMode` **不**由 service engine 启动前置为 true（引擎存在不等于 FFI 驱动已附）——现仅由 Dart 在 kernelWorker 真正 attach 成功后推回的 `driver.ready` 置位，避免「幽灵驱动」窗口里速率被关、所有内核操作空转。
 - P5 同批收窄：C ABI typed 导出 **427 → 34**（`tools/bindgen/live_exports.txt` 头部的 `# Total live exports: 34` + `prune_exports.py`），三方门禁按白名单双向校验。
 
@@ -66,7 +68,7 @@ Bettbox 的 core 常驻 service engine，UI engine 只重连 IPC；Throne 之前
 
 **仍出现的同名字符串（均为注释或活代码，不是待删残留）**：`SagerConnection`/`ISagerNetService`/`ProxyInstance`/`TrafficLooper` 只在历史对照注释里出现（`FlroneBridge`、`BaseService`、`AutoSelectorClient`、`LiveStats` 等）；`CoreRuntime` 是活的日志/工作目录/运行状态工具；`DeferredRuleSets.afterStart` 仍由服务启动路径使用（远端规则集延迟下载），属保留集。P12 另删除了内核所有权交接的最后一个 JNI 残桩 `Core.closeInstance`（`throne_Instance_close` 保留，Dart 在用），以及备份写侧的 Kotlin 死代码（`BackupRestore.kt`、`SqlRows.kt`、`ThrBackup.write/androidMeta/Payload.FromFile`）。
 
-**Phase B 已完成（AIDL 同进程直调）**：widget/tile/shortcuts（Phase A）、订阅（`SubscriptionClient`/`SubscriptionQueue`）、测试会话（`TestSessionClient` → `TestEngine`，进程内 `TestSessionListener` 主线程分发）与 WARP（`WarpClient` → `WarpRegistration`/`QuicSignature`，IO 直调）全部脱离 `ICoreService`。`CoreServiceClient`、`CoreService` 的 AIDL stub 与 `ICoreService.aidl` / `ISubscriptionCallback.aidl` / `ITestSessionCallback.aidl` 已删除；`CoreService` 退为纯前台服务宿主（`onBind` 返回 null，由 `CoreForeground` 启停）。`ISagerNetService` / `SagerConnection` 及 `ISagerNetServiceCallback` 不属于本轮，保留（连接态/ServiceBridge）。
+**Phase B 已完成（AIDL 同进程直调）**：widget/tile/shortcuts（Phase A）、订阅（`SubscriptionClient`/`SubscriptionQueue`）、测试会话（`TestSessionClient` → `TestEngine`，进程内 `TestSessionListener` 主线程分发）与 WARP（`WarpClient` → `WarpRegistration`/`QuicSignature`，IO 直调）全部脱离 `ICoreService`。`CoreServiceClient`、`CoreService` 的 AIDL stub 与 `ICoreService.aidl` / `ISubscriptionCallback.aidl` / `ITestSessionCallback.aidl` 已删除；`CoreService` 退为纯前台服务宿主（`onBind` 返回 null，由 `CoreForeground` 启停）。`ISagerNetService` / `SagerConnection` 及 `ISagerNetServiceCallback` 不属于本轮，保留（连接态/ServiceBridge）。后记：Kotlin 的 `SubscriptionQueue`/`SubscriptionClient` 后被 ADR 0008 删除，订阅队列现归 Dart 所有（`subscription_runtime.dart`）。
 
 ## 后果与风险
 

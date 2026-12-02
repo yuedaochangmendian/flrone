@@ -1,11 +1,11 @@
 package io.flrone.flutter
 
 // The method bodies the FFI/kernel driver needs from the host. They live in one
-// place so the UI engine's `io.flrone/box` bridge and the service engine's
-// `io.flrone/service` bridge answer identically — no second copy of the config
-// build or the running-state writes. This object is deliberately
-// free of any Activity/FlutterEngine reference: everything it needs is either a
-// process-wide singleton (FlroneKernel, DataStore) or passed in by the caller.
+// place so the UI engine's `io.flrone/box` bridge has a single implementation —
+// no second copy of the config build or the running-state writes. This object is
+// deliberately free of any Activity/FlutterEngine reference: everything it needs
+// is either a process-wide singleton (FlroneKernel, DataStore) or passed in by
+// the caller.
 
 import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneKernel

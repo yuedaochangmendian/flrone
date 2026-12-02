@@ -13,15 +13,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * One subscription command surface for BOTH engines (W1 follow-up to the
- * single-writer move).
+ * The subscription command surface for the single engine: the UI engine owns
+ * `documents/profiles.json` and hosts the Dart subscription queue.
  *
- * W1 made the UI engine the primary owner of `documents/profiles.json` and
- * gated the service engine's own writer (`DocumentOwner.ownerRetired`) — but
- * the queue stayed in the service engine, so every automatic poll, tile-boot
- * refresh and editor create failed loudly while the UI was attached. The queue
- * now lives with the owner (the UI engine hosts the same Dart
- * `SubscriptionRuntime` the service worker ran); this router is the dispatch
+ * There is no second engine to own a queue. Dispatch fails loudly when the UI
+ * engine is not attached — there is no service-engine fallback to silently
+ * route to. The WorkManager poller checks the document owner itself and
+ * returns success without dispatching when the UI is gone; the UI catches up
+ * on resume via `subscription.due`. This router is the dispatch
  * half on the Kotlin side:
  *
  *   * **UI attached** → the command rides the `io.flrone/ui_subscriptions`
@@ -29,9 +28,8 @@ import kotlin.coroutines.resumeWithException
  *     handler for exactly these methods). NOT the `io.flrone/box` channel:
  *     that one is Dart→Kotlin only — its Dart side never installs a handler,
  *     so a command sent there would come back `notImplemented` forever.
- *   * **no UI engine** (single-engine: no second owner exists) → the reply
- *     fails loudly. WorkManager retries and the editor shows the error; there
- *     is no service-engine fallback to silently route to.
+ *   * **no UI engine** → the reply fails loudly; the editor shows the error
+ *     and there is no other owner to take the command.
  *
  * There is deliberately no business logic here: routing + delivery only. The
  * queue state machine, the reports and the document edits live in Dart.
@@ -50,8 +48,8 @@ internal object SubscriptionRouter {
     /**
      * The UI engine's subscription command channel, built on the messenger
      * `FlronePlatformBridge.attach` registered. Null before attach or after
-     * close, so a closing UI never receives a new command and the router
-     * falls back to the service engine. The channel carries ONLY the five
+     * close, so a closing UI never receives a new command and dispatch fails
+     * loudly. The channel carries ONLY the five
      * `subscription.*` commands; the Dart handler refuses anything else.
      */
     @Volatile
@@ -116,9 +114,10 @@ internal object SubscriptionRouter {
                 while (true) {
                     val channel = uiChannel
                     if (channel == null) {
-                        // The UI detached mid-dispatch: the service engine (if
-                        // any) is the document owner again; fail this reply so
-                        // the caller's retry picks the right engine.
+                        // The UI detached mid-dispatch: no document owner is
+                        // attached now, so fail this reply. The UI's resume
+                        // catch-up (`subscription.due`) covers work that was
+                        // due while it was gone.
                         throw IllegalStateException(
                             "$action was never delivered: the UI engine detached",
                         )

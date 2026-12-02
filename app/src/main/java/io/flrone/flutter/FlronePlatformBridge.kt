@@ -265,9 +265,9 @@ class FlronePlatformBridge(
             Logs.w("uiBridge: the profiles document owner election failed (no messenger?)")
             return
         }
-        // FlroneProfileDuty's document-write ops are guarded by this gate. It
-        // used to be registered by ServiceEngineManager.install; production no
-        // longer installs that manager, so the UI owner must register itself.
+        // FlroneProfileDuty's document-write ops are guarded by this gate. The
+        // old service engine registered it; with that engine deleted, the UI
+        // owner must register itself.
         io.flrone.bridge.DocumentOwnerGate.ensure = {
             DartProfileWriter.attached()
         }
@@ -324,7 +324,7 @@ class FlronePlatformBridge(
         // objects, so the decoded-image cache and the UI's own lists only shrink if Dart is told.
         stopTrimObserver = FlroneMemory.observeTrim { level -> emit("memoryTrim", mapOf("level" to level)) }
         // Subscription change reports and queue state transitions are emitted by the
-        // service engine that owns the queue (`subscriptionReport` / `subscriptionState`
+        // UI engine's Dart queue (`subscriptionReport` / `subscriptionState`
         // from `subscription_engine.dart`). This bridge no longer collects a Kotlin
         // queue: that queue is gone, and a second collector here would duplicate every
         // event the owner already delivers.
@@ -346,12 +346,13 @@ class FlronePlatformBridge(
         channel.setMethodCallHandler(null)
         events.setStreamHandler(null)
         // The subscription queue left with this engine: clear the router's
-        // channel FIRST so an in-flight or arriving command fails (or falls
-        // back to the service engine) instead of invoking into a dead handler.
+        // channel FIRST so an in-flight or arriving command fails instead of
+        // invoking into a dead handler.
         SubscriptionRouter.uiChannel = null
         // With this engine gone, a process that no longer owns a native core
-        // may fall back to the service engine; a running native core keeps
-        // native ownership so nothing creates a second one.
+        // releases native ownership; there is no service engine to fall back
+        // to. A running native core keeps native ownership so nothing creates
+        // a second one.
         io.flrone.bridge.NativeCoreOwner.onUiEngineDetached()
         // This engine's native callbacks die with it; the headless service
         // reload/stop paths take over when the callback is absent.
@@ -369,7 +370,8 @@ class FlronePlatformBridge(
         eventPump.detach()
         sink = null
         // The service bridge owns the host-stop callback; closing the UI must not
-        // clear it (the kernel is owned by the service engine, not by this Activity).
+        // clear it (the kernel belongs to the process NativeCoreOwner, not to
+        // this Activity).
     }
 
     // ------------------------------------------------------------------------------------------------ events
@@ -584,10 +586,10 @@ class FlronePlatformBridge(
             try {
                 val answer = block()
                 // The reply payload is StandardMethodCodec-encoded inside
-                // success(); ServiceBridge has answered from a background
-                // dispatcher since day one (the codec and the messenger are
-                // thread-safe), so the encode runs off the main thread — a
-                // multi-MB `backup.open` envelope must not stall UI frames.
+                // success(); the old service bridge answered from a background
+                // dispatcher (the codec and the messenger are thread-safe), so
+                // the encode runs off the main thread — a multi-MB `backup.open`
+                // envelope must not stall UI frames.
                 withContext(Dispatchers.IO) { success(answer) }
             } catch (e: CancellationException) {
                 error("cancelled", e.message ?: "Operation cancelled", null)
@@ -607,10 +609,10 @@ class FlronePlatformBridge(
 
     /**
      * [respond] for the handlers whose work is disk-bound: the block runs on [Dispatchers.IO] and the
-     * reply is encoded and sent there too (same thread-safe codec/messenger contract ServiceBridge
-     * relies on). Use this for a block that opens a database or is the first to touch a preferences
-     * file — `data.path`'s Room open can migrate on disk, and a cold `ready` loads the
-     * settings/preferences documents. Keep [respond] for blocks that touch UI, services or
+     * reply is encoded and sent there too (the codec and the messenger are thread-safe). Use this for
+     * a block that opens a database or is the first to touch a preferences file — `data.path`'s Room
+     * open can migrate on disk, and a cold `ready` loads the settings/preferences documents. Keep
+     * [respond] for blocks that touch UI, services or
      * single-threaded host state; blocks that mix both should take [respond] and switch inside.
      */
     private fun MethodChannel.Result.respondIo(block: suspend () -> Any?) {
@@ -870,13 +872,12 @@ class FlronePlatformBridge(
                 // A kernel-side write to the Room profile/group tables cannot fire
                 // GroupRepo's listeners, so the catalog Dart renders would stay stale.
                 // W1: the document owner's host fact. The UI engine hosts the
-                // profiles document writer now (flutter/lib/ui_engine.dart),
-                // and the owner resolves its store path from this answer —
-                // the same shape ServiceBridge serves for the service engine:
-                // the documents directory plus the localized default group
-                // name. Failing loudly when the store is not mounted is the
-                // service arm's contract too: a missing directory fact must
-                // fail the write, never hand out a wrong path.
+                // profiles document writer (flutter/lib/ui_engine.dart), and the
+                // owner resolves its store path from this answer: the documents
+                // directory plus the localized default group name. Failing loudly
+                // when the store is not mounted is the same contract the old
+                // service arm had: a missing directory fact must fail the write,
+                // never hand out a wrong path.
                 "document.path" -> result.respond {
                     val dir = DartProfileStore.directory
                         ?: throw IllegalStateException("documents directory is not mounted")
@@ -1029,10 +1030,10 @@ class FlronePlatformBridge(
                 }
 
                 // --- the subscription runtime's host seams (W1: the queue moved
-                // to the UI engine with the document owner). These arms call the
-                // SAME Kotlin objects ServiceBridge's arms do — SubscriptionHostFetch,
-                // FlroneProfileDuty's revision guards, CoreForeground — so the two
-                // engines differ only in which Dart queue the command reaches.
+                // to the UI engine with the document owner). These arms call
+                // SubscriptionHostFetch, FlroneProfileDuty's revision guards and
+                // CoreForeground — the same Kotlin objects the old service bridge
+                // used.
                 "subscription.fetch" -> result.respond {
                     val arguments = (call.arguments as? Map<*, *>) ?: emptyMap<Any?, Any?>()
                     withContext(Dispatchers.IO) { SubscriptionHostFetch.fetch(arguments) }
@@ -1378,8 +1379,8 @@ class FlronePlatformBridge(
                     KernelServiceActions.prepareStart()
                 }
                 // A15: the last accepted config, so a relaunch or a silent start does
-                // not pay for a build whose inputs are unchanged. Same bodies as the
-                // ServiceBridge arms (AppliedConfigStore owns the record); the kernel
+                // not pay for a build whose inputs are unchanged. Same bodies the old
+                // service bridge used (AppliedConfigStore owns the record); the kernel
                 // owns the reuse rule (fingerprint comparison, completeness,
                 // clear-before-push). The UI engine's KernelService makes these calls
                 // once it drives the core itself.
@@ -1399,17 +1400,17 @@ class FlronePlatformBridge(
                     null
                 }
                 "config.appliedClear" -> result.respondIo { AppliedConfigStore.clear(); null }
-                // The service engine pushes its real FFI-attach state after
+                // The driver pushes its real FFI-attach state after
                 // KernelService.initialize(). Engine existence alone is not proof
                 // the driver attached: initialize() returns silently when
                 // libthrone.so is absent. Gate FlroneKernel.ffiMode on this fact so a
                 // phantom driver cannot disable rates / no-op every kernel op.
-                // ServiceBridge serves the same arm for the service engine.
+                // The old service bridge served the same arm.
                 "driver.ready" -> result.respond {
                     FlroneKernel.ffiMode = call.argument<Boolean>("ready") == true
                     null
                 }
-                // A native UI kernel has no ServiceBridge to install the
+                // A native UI kernel has no service bridge to install the
                 // platform→Dart reload/stop callbacks. Bind them to this
                 // engine's event stream; a closed bridge's emit is a no-op.
                 "kernel.bindUiKernel" -> result.respond {
@@ -1439,8 +1440,8 @@ class FlronePlatformBridge(
                     KernelRunningState.clearRunning()
                     null
                 }
-                // The kernel's status snapshot from the service engine; this is the sole
-                // source of the notification's speed line (there is no service-side traffic looper).
+                // The kernel's status snapshot; this is the sole source of the
+                // notification's speed line (there is no service-side traffic looper).
                 "state.stats" -> {
                     KernelServiceActions.publishKernelStats(
                         txRate = (call.argument<Number>("txRate"))?.toLong() ?: 0L,

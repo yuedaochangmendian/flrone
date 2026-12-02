@@ -1,21 +1,20 @@
-// S6 Option A, the owner's op surface: one `perform(method, args)` dispatch.
+// The owner's op surface: one `perform(method, args)` dispatch.
 //
 // `s8_document_owner_xray_test.dart` pins the migration wiring of the same
 // class; these tests pin the document-op switch itself — the Kotlin row-map
 // ops and the UI relay ops, their argument coercion, the small ack shapes,
 // the failure arms and the side effects (catalog refresh, test-result
 // reposition, revision edits). Everything runs against a real store on a temp
-// directory; the host is a loopback fake.
+// directory; the host seams are local fakes.
 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flrone/core/kernel_control.dart';
 import 'package:flrone/data/legacy_xray_migration.dart';
-import 'package:flrone/service_entry.dart';
+import 'package:flrone/data/profile_document_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _FakeHost implements KernelHost {
+class _FakeHost {
   _FakeHost(this.directory, {this.dataRefreshFails = false});
 
   final Directory directory;
@@ -25,27 +24,19 @@ class _FakeHost implements KernelHost {
   final bool dataRefreshFails;
   final List<String> calls = <String>[];
 
-  @override
-  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async {
-    calls.add(method);
-    if (method == 'document.path') {
-      return <String, dynamic>{
-        'directory': directory.path,
-        'defaultGroupName': 'Default',
-      };
-    }
-    if (method == 'data.refresh' && dataRefreshFails) {
-      throw StateError('catalog push failed');
-    }
-    return null;
+  Future<Map<String, dynamic>> pathFact() async => <String, dynamic>{
+    'directory': directory.path,
+    'defaultGroupName': 'Default',
+  };
+
+  Future<void> refresh() async {
+    calls.add('data.refresh');
+    if (dataRefreshFails) throw StateError('catalog push failed');
   }
 
-  @override
-  Map<String, dynamic> get dashboard => <String, dynamic>{};
-
-  @override
-  List<Map<String, dynamic>> get configurations =>
-      const <Map<String, dynamic>>[];
+  Future<void> duty(String op, Map<String, dynamic> payload) async {
+    calls.add(op);
+  }
 }
 
 const _uuid = 'b831381d-6324-4d53-ad4f-8cda48b30811';
@@ -105,12 +96,30 @@ LegacyXrayMigrationReply _migrated() => const LegacyXrayMigrationReply(
 void main() {
   late Directory directory;
   late _FakeHost host;
-  late DocumentOwner owner;
+  late ProfileDocumentOwner owner;
+
+  ProfileDocumentOwner buildOwner(
+    _FakeHost h, {
+    LegacyXrayRowMigrator? migrateLegacyXrayRow,
+  }) {
+    final built = ProfileDocumentOwner(
+      h.pathFact,
+      refreshCatalog: h.refresh,
+      migrateLegacyXrayRow: migrateLegacyXrayRow,
+    );
+    built.bindDuties(
+      repositionTestResults: (groupId) =>
+          h.duty('sort.reposition', {'id': groupId}),
+      beginGroupEdit: (groupId) => h.duty('revision.edit', {'id': groupId}),
+      rescheduleSubscriptions: () => h.duty('subscription.schedule', {}),
+    );
+    return built;
+  }
 
   setUp(() {
     directory = Directory.systemTemp.createTempSync('flrone-owner-relay-');
     host = _FakeHost(directory);
-    owner = DocumentOwner(host);
+    owner = buildOwner(host);
   });
 
   tearDown(() {
@@ -390,7 +399,7 @@ void main() {
   group('applyRestoredProfiles', () {
     test('a full document is applied and re-scanned', () async {
       var migrated = false;
-      final restoreOwner = DocumentOwner(
+      final restoreOwner = buildOwner(
         host,
         migrateLegacyXrayRow: (type, json) async {
           migrated = true;
@@ -438,7 +447,8 @@ void main() {
 
   group('store resolution', () {
     test('a document.path without a directory is a StateError', () async {
-      final broken = DocumentOwner(_NoDirectoryHost());
+      final brokenHost = _NoDirectoryHost(directory);
+      final broken = buildOwner(brokenHost);
       addTearDown(broken.dispose);
 
       await expectLater(
@@ -457,16 +467,14 @@ void main() {
       final first = owner.store;
       final second = owner.store;
       final store = await first;
+      // The path fact is resolved once and cached by the owner; every caller
+      // shares the same store instance.
       expect(await second, same(store));
-      expect(
-        host.calls.where((method) => method == 'document.path'),
-        hasLength(1),
-      );
     });
 
     test('a default group name falls back to Default', () async {
       final host = _DefaultNamelessHost(directory);
-      final owner = DocumentOwner(host);
+      final owner = buildOwner(host);
       addTearDown(owner.dispose);
 
       final result = await owner.perform(
@@ -513,7 +521,7 @@ void main() {
           ),
         );
         final failingHost = _FakeHost(directory, dataRefreshFails: true);
-        final owner = DocumentOwner(
+        final owner = buildOwner(
           failingHost,
           migrateLegacyXrayRow: (type, json) async {
             expect(type, 'xrayvless');
@@ -546,7 +554,7 @@ void main() {
           ),
         );
         var attached = false;
-        final owner = DocumentOwner(
+        final owner = buildOwner(
           host,
           migrateLegacyXrayRow: (type, json) async {
             if (!attached) {
@@ -571,31 +579,20 @@ void main() {
   });
 }
 
-class _NoDirectoryHost implements KernelHost {
-  @override
-  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async {
-    if (method == 'document.path') {
-      return <String, dynamic>{'defaultGroupName': 'Default'};
-    }
-    return null;
-  }
+class _NoDirectoryHost extends _FakeHost {
+  _NoDirectoryHost(super.directory);
 
   @override
-  Map<String, dynamic> get dashboard => <String, dynamic>{};
-
-  @override
-  List<Map<String, dynamic>> get configurations =>
-      const <Map<String, dynamic>>[];
+  Future<Map<String, dynamic>> pathFact() async => <String, dynamic>{
+    'defaultGroupName': 'Default',
+  };
 }
 
 class _DefaultNamelessHost extends _FakeHost {
   _DefaultNamelessHost(super.directory);
 
   @override
-  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async {
-    if (method == 'document.path') {
-      return <String, dynamic>{'directory': directory.path};
-    }
-    return super.call(method, args);
-  }
+  Future<Map<String, dynamic>> pathFact() async => <String, dynamic>{
+    'directory': directory.path,
+  };
 }

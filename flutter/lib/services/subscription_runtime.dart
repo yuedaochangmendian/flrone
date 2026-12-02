@@ -1,12 +1,7 @@
-// The subscription queue runtime (ADR 0008 S6 production wiring), extracted
-// from the service engine's entrypoint so either engine can host it.
-//
-// The queue must live in the engine that owns `documents/profiles.json`
-// (single-writer, S6). W1 moved that ownership to the UI engine
-// (`ProfileDocumentOwner`), so the queue has to move with it — a queue left in
-// the service engine fails on every write the moment the UI owner retires the
-// service-side writer. This class is the engine-agnostic half of the wiring
-// `service_entry.dart` used to inline:
+// The subscription queue runtime (ADR 0008 S6 production wiring). The queue
+// lives in the engine that owns `documents/profiles.json` — the app's single
+// engine, via [ProfileDocumentOwner] — so its writes share the owner's
+// serialized edit path.
 //
 //   * one [SubscriptionEngine] (the pure queue + per-gid dedupe client);
 //   * one [SubscriptionRefreshService] built lazily against the host's document
@@ -14,17 +9,16 @@
 //     same serialized edit path as every other document mutation);
 //   * the Go parser via the `profileImport` action (and the row identity via
 //     `profileExport`), reached through the injected action invoker with the
-//     same driver-attach wait the service worker had;
+//     same driver-attach wait used elsewhere;
 //   * the intent-ticket seam (`revision.ticket` / `revision.holds`) and the
 //     host fetch seam (`subscription.fetch`), plus the foreground hold
-//     (`subscription.foreground`) — all one `host.call` shape both engines
-//     speak;
+//     (`subscription.foreground`) — all one `host.call` shape;
 //   * report/state emission as the wire events `subscriptionState` /
 //     `subscriptionReport` the UI's event dispatcher already consumes.
 //
-// The host decides where each seam goes (the service engine's `host.call`, the
-// UI engine's box bridge `profiles.platform` arm, or a test double); this file
-// holds no channel and no business logic of its own.
+// The host supplies each seam (in production the box bridge's `profiles.platform`
+// arm, in tests a test double); this file holds no channel and no business
+// logic of its own.
 
 import 'dart:async' show TimeoutException, unawaited;
 
@@ -33,6 +27,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import '../core/action.dart' show ActionMethod;
 import '../core/platform_value.dart' show normalizePlatformValue;
 import '../data/configuration_store.dart' show ConfigurationStore, NodeRow;
+import 'subscription_control.dart';
 import 'subscription_engine.dart';
 import 'subscription_refresh.dart'
     show
@@ -44,42 +39,36 @@ import 'subscription_refresh.dart'
 import 'subscription_transport.dart'
     show SubscriptionFetchResult, SubscriptionHostFetchReply;
 
-/// The small host-call face the runtime needs. The service engine passes its
-/// [KernelHost-like] `call`; the UI engine passes the box bridge's
-/// `controller.call`; tests record. Every method the runtime invokes is a
-/// literal name audited by `tools/diagnostics/channel_audit.py`.
+/// The small host-call face the runtime needs. Production passes the box
+/// bridge's `controller.call`; tests record. Every method the runtime invokes
+/// is a literal name audited by `tools/diagnostics/channel_audit.py`.
 typedef SubscriptionHostCall = Future<dynamic> Function(
   String method, [
   Map<String, dynamic>? args,
 ]);
 
-/// The Go action-bus face the parser and the row identity need. The service
-/// engine passes its worker's `invokeSubscriptionAction`; the UI engine passes
-/// the driver's action invoker (with the same attach wait); tests stub it.
+/// The Go action-bus face the parser and the row identity need. Production
+/// passes the driver's action invoker (with the same attach wait); tests stub it.
 typedef SubscriptionActionInvoke = Future<Object?> Function(
   ActionMethod method,
   Map<String, dynamic> data,
 );
 
-/// The engine-facing event emitter. The service engine delivers over the UI
-/// port envelope `{type: 'event', value: {type, value}}`; the UI engine routes
-/// straight into `controller.handleEvent`.
+/// The event emitter. Production routes straight into `controller.handleEvent`;
+/// tests collect the emitted wire events.
 typedef SubscriptionEmit = void Function(
   String type,
   Map<String, dynamic> value,
 );
 
-/// The document-store face. The owning engine resolves its own store lazily —
-/// the service engine's gate (`ownerRetired`) refuses writes it no longer owns,
-/// the UI engine's owner resolves its own file — so the runtime never opens a
-/// path itself.
+/// The document-store face. The owner resolves its own store lazily, so the
+/// runtime never opens a path itself.
 typedef SubscriptionStoreLookup = Future<ConfigurationStore> Function();
 
-/// One hostable subscription queue runtime. Behaviour is byte-identical to the
-/// inline service_entry wiring: same queue state machine, same reports, same
-/// create/refresh/schedule semantics, same parser via `profileImport`, same
-/// revision tickets, same foreground hold.
-class SubscriptionRuntime {
+/// One hostable subscription queue runtime: same queue state machine, same
+/// reports, same create/refresh/schedule semantics, same parser via
+/// `profileImport`, same revision tickets, same foreground hold.
+class SubscriptionRuntime implements SubscriptionControl {
   SubscriptionRuntime({
     required this.host,
     required this.storeOf,
@@ -106,9 +95,8 @@ class SubscriptionRuntime {
   /// wait baked in.
   final SubscriptionActionInvoke actionInvoke;
 
-  /// Whether the Go action bus is attached. The service engine passes its
-  /// worker's `service.driverReady`; the UI engine passes the driver proxy's
-  /// `driverReady`; a test harness passes `() => true` so an action failure
+  /// Whether the Go action bus is attached. Production passes the driver's
+  /// `driverReady`; a test harness may pass `() => true` so an action failure
   /// rethrows immediately instead of walking the attach window.
   final bool Function() driverReady;
 
@@ -187,8 +175,7 @@ class SubscriptionRuntime {
   SubscriptionRefreshService? subscriptionRefreshService;
 
   /// A subscription action can arrive before the kernel driver attached. Wait
-  /// briefly for it (the same 5 s window the service worker had); once the
-  /// driver is ready, action errors propagate unchanged.
+  /// briefly for it; once the driver is ready, action errors propagate unchanged.
   Future<Object?> invokeSubscriptionAction(
     ActionMethod method,
     Map<String, dynamic> data,
@@ -339,11 +326,12 @@ class SubscriptionRuntime {
     );
   }
 
-  // ---- the host command surface (the same arms the service engine served) ----
+  // ---- the host command surface (served by the app bridge) ----
 
   /// Fire-and-forget `subscription.refresh`. Answers false when the group is
-  /// ineligible or already queued (the per-gid dedupe), matching the service
-  /// engine's old command arm.
+  /// ineligible or already queued (the per-gid dedupe), matching the old
+  /// command arm this surface replaced.
+  @override
   Future<bool> refresh(
     int gid, {
     bool showDiff = true,
@@ -358,7 +346,11 @@ class SubscriptionRuntime {
   }
 
   /// Fire-and-forget `subscription.refreshAll`.
-  Future<bool> refreshAll({bool onlyAllowed = false, bool foreground = true}) async {
+  @override
+  Future<bool> refreshAll({
+    bool onlyAllowed = false,
+    bool foreground = true,
+  }) async {
     if (_disposed) return false;
     return subscriptionEngine.refreshAll(
       onlyAllowed: onlyAllowed,
@@ -368,16 +360,22 @@ class SubscriptionRuntime {
 
   /// Awaitable `subscription.refreshMany` (the WorkManager poll's reply): the
   /// queue must idle before the caller's answer settles.
-  Future<void> refreshMany(Iterable<int> gids, {bool foreground = false}) async {
+  @override
+  Future<void> refreshMany(
+    Iterable<int> gids, {
+    bool foreground = false,
+  }) async {
     if (_disposed) return;
     await subscriptionEngine.refreshMany(gids, foreground: foreground);
   }
 
   /// `subscription.awaitIdle`.
+  @override
   Future<void> awaitIdle() => subscriptionEngine.awaitIdle();
 
   /// Awaitable `subscription.create`: the editor blocks until validation and
   /// the document edits finished, then gets the new group id and report text.
+  @override
   Future<Map<String, dynamic>> create(Map<String, dynamic> args) async {
     final created = await subscriptionEngine.create(
       SubscriptionCreateInput(
@@ -406,9 +404,7 @@ class SubscriptionRuntime {
     // Let the queue observe the disposed seam and settle; a hung network read
     // must not keep the engine teardown waiting forever.
     try {
-      await subscriptionEngine.awaitIdle().timeout(
-            const Duration(seconds: 2),
-          );
+      await subscriptionEngine.awaitIdle().timeout(const Duration(seconds: 2));
     } on TimeoutException {
       // The runner is still in flight; its next host/store touch now fails.
     }

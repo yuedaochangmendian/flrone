@@ -2,6 +2,9 @@ package io.flrone.bridge
 
 import io.nekohasekai.sagernet.group.GroupRevisions
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
+import io.nekohasekai.sagernet.ktx.Logs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The profile editor's platform duties, behind ONE channel arm.
@@ -86,9 +89,9 @@ object FlroneProfileDuty {
         // edit is Dart's now). `revision.edit` is the user-save intent bump
         // (`GroupRevisions.edit`) and must run BEFORE Dart's document write: a
         // subscription answer already downloading for the group is stale from
-        // that moment on. `subscription.schedule` (`SubscriptionScheduler`)
-        // re-plans the poller after a URL edit, so a new subscription is picked
-        // up without a restart.
+        // that moment on. `subscription.schedule` is the document service's
+        // URL-edit hook; there is no poller to re-plan any more (the 24 h
+        // foreground timer lives in the UI engine), so it is a no-op.
         "revision.edit" to { payload ->
             GroupRevisions.edit(payload.requireLong("id"))
             null
@@ -100,9 +103,20 @@ object FlroneProfileDuty {
         "revision.holds" to { payload ->
             GroupRevisions.holds(payload.requireLong("id"), payload.requireLong("ticket"))
         },
-        "subscription.schedule" to { _ ->
-            SubscriptionScheduler.schedule()
-            null
+        "subscription.schedule" to { _ -> null },
+        // Bettbox's missed-update catch-up: the UI asks on resume which
+        // subscriptions are past their interval and refreshes them through its
+        // own queue. The host only owns the interval arithmetic (the group rows
+        // and sub_auto_update settings), never the download. The document read
+        // is disk work, so it stays off the platform thread.
+        "subscription.due" to { _ ->
+            withContext(Dispatchers.IO) {
+                val gids = SubscriptionScheduler.dueNow()
+                if (gids.isNotEmpty()) {
+                    Logs.i("subscription: resume catch-up selected ${gids.size} due group(s)")
+                }
+                mapOf("gids" to gids)
+            }
         },
         // --- group editor -------------------------------------------------
         "save" to { payload -> FlroneProfiles.save(payload) },
@@ -181,8 +195,8 @@ object FlroneProfileDuty {
     val names: Set<String> get() = handlers.keys
 
     /**
-     * Ops whose Kotlin body persists rows through `DartProfileWriter`. S6 made
-     * the service engine the only document owner; make sure it exists before
+     * Ops whose Kotlin body persists rows through `DartProfileWriter`. The
+     * Dart document owner is the UI engine; make sure it is attached before
      * the body runs so a write cannot fall into the bridge-mode no-op.
      */
     private val documentWriteOps: Set<String> = setOf(

@@ -105,9 +105,18 @@
   sheet 后路由页右上角按钮保持，旧的文本批量添加对话框移除。
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
+* **订阅自动更新改为 Bettbox 同款。** 自动更新只在应用前台运行：前台 24 h
+  定时器 + 回到前台的补漏（5 s 延迟、60 s 节流）刷新已到期的订阅，保留
+  1 分钟宽限，并在多个订阅之间间隔 2 s。WorkManager 后台轮询已移除；失败
+  的订阅在下次前台重试，不再被推迟一整个周期。
+* **单引擎收尾。** 删除已死的 service engine 类（`ServiceEngineManager`、
+  `ServiceBridge`、`service_entry.dart`、`KernelProxy`）；内核在 UI 引擎的
+  驱动中运行并 adopt 进程级 `NativeCoreOwner` 句柄。磁贴/开机原生启动若
+  选择了「不等待规则集」，现在会由原生侧按 15/60/300 s 重试，不再留下空
+  规则集。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1511 个 Flutter 测试通过，
-573 个 JVM 测试通过且 JaCoCo 行覆盖 24.23%（地板 18%），19 个目录工具测试
+**验证**：`flutter analyze --fatal-infos` 干净，1522 个 Flutter 测试通过，
+671 个 JVM 测试通过且 JaCoCo 行覆盖 24.23%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
 套件、action/channel/platform/symbol 审计全绿。未做设备矩阵验证。

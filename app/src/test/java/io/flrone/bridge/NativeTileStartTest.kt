@@ -29,6 +29,12 @@ class NativeTileStartTest {
     }
 
     @Test
+    fun `a deferred config carries the rule-set retry flag`() {
+        assertTrue(NativeTileStart.from("fp-1", options + ("deferRuleSets" to true))!!.deferRuleSets)
+        assertFalse(NativeTileStart.from("fp-1", options)!!.deferRuleSets)
+    }
+
+    @Test
     fun `a stale fingerprint is rejected`() {
         assertNull(NativeTileStart.fromStore("fp-2", { "fp-1" }, { options }))
     }

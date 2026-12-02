@@ -22,9 +22,10 @@
 //    `GroupRevisions`' newest-intent counter (Kotlin, in memory) must move
 //    *before* the document does: a subscription answer already downloading would
 //    otherwise apply over the edit. It is an intent bump, not a write.
-//  * `subscription.schedule` — a URL edit is a new subscription, so the poller is
-//    re-planned right after the write (the way Kotlin's `write` did); otherwise
-//    the old fetch time keeps it off the queue until the next restart.
+//  * `subscription.schedule` — kept as the URL-edit hook for the document
+//    service contract. There is no poller to re-plan any more (the UI engine's
+//    24 h foreground timer reads the current group rows each time), so the host
+//    arm is a no-op.
 //  * `data.refresh` — Kotlin reads the same document through DartProfileStore's
 //    mtime cache. Every write here calls the existing refresh path (which
 //    invalidates that cache and schedules the catalog push), so Kotlin readers
@@ -56,8 +57,9 @@ typedef ProfileTestResultReposition = Future<void> Function(int groupId);
 /// `GroupRevisions.edit`): an answer already downloading is stale from then on.
 typedef ProfileGroupEditBegin = Future<void> Function(int groupId);
 
-/// Re-plans the subscription poller (`profiles.platform` op
-/// `subscription.schedule`, `SubscriptionScheduler.schedule`).
+/// The URL-edit hook (`profiles.platform` op `subscription.schedule`). The
+/// host arm is a no-op now: the UI engine's 24 h foreground timer reads the
+/// current group rows, so there is no poller to re-plan.
 typedef ProfileSubscriptionReschedule = Future<void> Function();
 
 /// Reads `global_route_rules.json`'s rows, or null when the document is
@@ -893,9 +895,9 @@ class ProfileDocumentService {
   ///
   /// A successful write bumps the group's newest-intent revision *before* the
   /// document edit (`revision.edit`, the bump Kotlin ran ahead of
-  /// `GroupRepo.save`), re-plans the subscription poller when the URL changed
-  /// (`subscription.schedule`), pushes the catalog (`data.refresh`) and answers
-  /// `config(id)` — the same trailing order as the Kotlin op.
+  /// `GroupRepo.save`), calls the URL-edit hook when the URL changed
+  /// (`subscription.schedule`, a no-op now), pushes the catalog (`data.refresh`)
+  /// and answers `config(id)` — the same trailing order as the Kotlin op.
   Future<Map<String, dynamic>> write(
     int groupId,
     String? revision,
@@ -976,9 +978,9 @@ class ProfileDocumentService {
     if (updated == null) {
       throw ProfileDocumentFailure('No configuration with id $groupId');
     }
-    // The host's catalog/scheduler reads its cached view of the document. Push
-    // the new bytes before re-planning the poller: a same-length, same-ms edit
-    // is exactly the case the mtime+length cache cannot notice on its own.
+    // The host's catalog reads its cached view of the document. Push the new
+    // bytes before the URL-edit hook: a same-length, same-ms edit is exactly
+    // the case the mtime+length cache cannot notice on its own.
     await refreshCatalog();
     if (urlChanged) await rescheduleSubscriptions();
     return config(groupId);

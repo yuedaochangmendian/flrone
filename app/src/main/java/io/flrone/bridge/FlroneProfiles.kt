@@ -37,9 +37,11 @@ import kotlinx.coroutines.withContext
  * The configuration editor's group manifest (`config`/`read`/`write`) is no longer here: it only reads and edits the
  * same `profiles.json` document Dart owns, so it moved to Dart's `ProfileDocumentService` (its revision guard, key
  * whitelist and membership equality live there). What remains here needs the auto-selector runtime and the narrow side
- * effects the duty table names (`revision.edit` before a configuration save, `subscription.schedule` after a URL edit).
- * Every subscription fetch/refresh is dispatched to the service engine's Dart owner queue; the only platform fetch left
- * is the `subscription.fetch` host seam (`SubscriptionHostFetch`).
+ * effects the duty table names (`revision.edit` before a configuration save; `subscription.schedule` remains as the
+ * document service's no-op URL-edit hook).
+ * Every subscription fetch/refresh is dispatched to the UI engine's Dart
+ * owner queue; the only platform fetch left is the `subscription.fetch` host
+ * seam (`SubscriptionHostFetch`).
  *
  * S8: the node editor's document codec is the Go kernel
  * ([FlroneProfileActions]: profileNewOutbound/profileImport/profileNormalize/
@@ -106,13 +108,13 @@ object FlroneProfiles {
             val urlError = subscriptionUrlError(group.url)
             if (urlError.isNotEmpty()) error(urlError)
 
-            // S6: the create runs in the Dart service engine, which owns
+            // S6: the create runs in the Dart UI engine, which owns
             // profiles.json: fetch → validate → create group → apply nodes
             // happens there, so no empty group is left on a refusal and the
             // Kotlin fetch/queue path is gone. Plain http(s) URLs use the Dart
-            // transport; content:// rides the same create through the service
-            // engine's `subscription.fetch` host seam, whose ContentResolver
-            // read is Kotlin's own SubscriptionFetch.
+            // transport; content:// rides the same create through the host
+            // `subscription.fetch` seam, whose ContentResolver read is
+            // Kotlin's own SubscriptionFetch.
             val payload = mapOf(
                 "name" to group.name,
                 "url" to group.url.trim(),
@@ -122,13 +124,12 @@ object FlroneProfiles {
             )
             // Only the small editor payload crosses the channel. It never
             // carries credentials and is never logged.
-            // W1 follow-up: the queue moved with the document owner (the UI engine when
-            // attached, the dormant service engine otherwise); the router picks
-            // the channel, the reply semantics are unchanged.
+            // The queue lives with the document owner — the attached UI
+            // engine — and the router delivers to it; the reply semantics are
+            // unchanged. With no UI engine attached the dispatch fails loudly.
             val reply = SubscriptionRouter.dispatchSuspendAwait("subscription.create", payload)
             val gid = (reply as? Map<*, *>)?.get("gid") as? Number
                 ?: error("subscription.create did not return a group id")
-            SubscriptionScheduler.schedule()
             FlroneBridge.scheduleRefresh(immediate = true)
             return@withContext gid.toLong()
         }
@@ -196,9 +197,9 @@ object FlroneProfiles {
                 Logs.w("subscription: URL edit saved but refresh dispatch failed: ${it.message}")
             }
         }
-        // Re-plan even when the URL became empty or the group became local: a
-        // stale timer must not keep refreshing a group that no longer is one.
-        SubscriptionScheduler.schedule()
+        // A URL edit no longer re-plans anything: automatic updates run from
+        // the UI engine's 24 h foreground timer + resume catch-up, which read
+        // the current group rows each time.
         FlroneBridge.scheduleRefresh(immediate = true)
         saved
     }
@@ -734,10 +735,10 @@ object FlroneProfiles {
      * S7: the editor's document state (`info`/`save`/`pin`/`create`) moved to Dart's
      * `ProfileDocumentService` — the selector row is the same `profiles.json` document Dart owns.
      * What remains here is only the runtime shadow: this status read, [autoSelectorRuntimePin] and
-     * [autoSelectorRecheck] all belong to the kernel-backed service engine.
+     * [autoSelectorRecheck] ask the kernel (hosted by the UI engine's single process).
      */
     suspend fun autoSelectorStatus(): Any? = withContext(Dispatchers.IO) {
-        // The service engine owns the box in FFI mode; the host shadow below
+        // The UI engine's attached kernel owns the box in FFI mode; the host shadow below
         // cannot see it. Ask the kernel first and only fall back to the shadow
         // when it answers idle (no running selector / no core).
         val live = FlroneProfileActions.autoSelectorStatus()

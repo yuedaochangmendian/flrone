@@ -7,10 +7,11 @@ import java.io.File
 
 /**
  * S6 fetch seam: `content://` and front/landing-proxy subscription bodies are
- * no longer a reason to skip the Dart owner. The service engine's
- * `subscription.fetch` host call runs Kotlin's own `SubscriptionFetch`
- * (ContentResolver path, RequestIdentity, OkHttp/proxy path) and answers the
- * Dart result shape, so the routing predicate can send those groups to Dart.
+ * no longer a reason to skip the Dart owner. The `subscription.fetch` host
+ * seam — a host call made from the UI engine's Dart queue — runs Kotlin's own
+ * `SubscriptionFetch` (ContentResolver path, RequestIdentity, OkHttp/proxy
+ * path) and answers the Dart result shape, so the routing predicate can send
+ * those groups to Dart.
  *
  * The Android pieces need a device engine/ContentResolver, so — like the other
  * S6 wiring tests — this pins the source contract on both ends of the channel.
@@ -32,14 +33,15 @@ class SubscriptionFetchWiringTest {
     private val nets by lazy {
         source("src/main/java/io/nekohasekai/sagernet/ktx/Nets.kt")
     }
-    private val bridge by lazy { source("src/main/java/io/flrone/flutter/ServiceBridge.kt") }
+    private val bridge by lazy {
+        source("src/main/java/io/flrone/flutter/FlronePlatformBridge.kt")
+    }
     private val commands by lazy {
         source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
     }
     private val profiles by lazy {
         source("src/main/java/io/flrone/bridge/FlroneProfiles.kt")
     }
-    private val entry by lazy { source("../flutter/lib/service_entry.dart") }
     private val refresh by lazy { source("../flutter/lib/services/subscription_refresh.dart") }
     private val runtime by lazy {
         source("../flutter/lib/services/subscription_runtime.dart")
@@ -105,9 +107,9 @@ class SubscriptionFetchWiringTest {
     }
 
     @Test
-    fun `the service bridge exposes the host fetch on its background queue`() {
+    fun `the UI bridge exposes the host fetch off the channel thread`() {
         assertTrue(
-            "subscription.fetch must have a service-channel handler",
+            "subscription.fetch must have a bridge handler",
             bridge.contains("\"subscription.fetch\" -> result.respond"),
         )
         assertTrue(

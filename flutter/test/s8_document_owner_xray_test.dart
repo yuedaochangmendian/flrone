@@ -1,4 +1,4 @@
-// S8: the service engine's document owner runs the one-time legacy Xray scan.
+// S8: the document owner runs the one-time legacy Xray scan.
 //
 // This pins the wiring, not just the pure scan: resolving the owner's store
 // migrates the document before the first consumer reads it, and a scan that
@@ -8,9 +8,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flrone/core/kernel_control.dart';
 import 'package:flrone/data/legacy_xray_migration.dart';
-import 'package:flrone/service_entry.dart';
+import 'package:flrone/data/profile_document_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _uuid = 'b831381d-6324-4d53-ad4f-8cda48b30811';
@@ -44,30 +43,20 @@ Map<String, dynamic> _row(int id, String type, String json) =>
       'outbound_json': json,
     };
 
-class _FakeHost implements KernelHost {
+class _FakeHost {
   _FakeHost(this.directory);
 
   final Directory directory;
   final List<String> calls = <String>[];
 
-  @override
-  Future<dynamic> call(String method, [Map<String, dynamic>? args]) async {
-    calls.add(method);
-    if (method == 'document.path') {
-      return <String, dynamic>{
-        'directory': directory.path,
-        'defaultGroupName': 'Default',
-      };
-    }
-    return null;
+  Future<Map<String, dynamic>> pathFact() async => <String, dynamic>{
+    'directory': directory.path,
+    'defaultGroupName': 'Default',
+  };
+
+  Future<void> refresh() async {
+    calls.add('data.refresh');
   }
-
-  @override
-  Map<String, dynamic> get dashboard => <String, dynamic>{};
-
-  @override
-  List<Map<String, dynamic>> get configurations =>
-      const <Map<String, dynamic>>[];
 }
 
 LegacyXrayMigrationReply _migrated() => const LegacyXrayMigrationReply(
@@ -98,8 +87,9 @@ void main() {
         _document(<Map<String, dynamic>>[_row(1, 'xrayvless', _legacyJson)]),
       );
       final host = _FakeHost(directory);
-      final owner = DocumentOwner(
-        host,
+      final owner = ProfileDocumentOwner(
+        host.pathFact,
+        refreshCatalog: host.refresh,
         migrateLegacyXrayRow: (type, json) async {
           expect(type, 'xrayvless');
           expect(json, _legacyJson);
@@ -127,8 +117,9 @@ void main() {
     );
     final host = _FakeHost(directory);
     var attached = false;
-    final owner = DocumentOwner(
-      host,
+    final owner = ProfileDocumentOwner(
+      host.pathFact,
+      refreshCatalog: host.refresh,
       migrateLegacyXrayRow: (type, json) async {
         if (!attached) {
           throw StateError('the kernel action bus is not attached yet');

@@ -2,9 +2,9 @@
 //
 // This engine hosts the single writer of `documents/profiles.json`
 // ([ProfileDocumentOwner]) and, in the same engine, the native kernel driver
-// (`KernelService` + `NativeCoreOwner`). There is no service engine in the
-// runtime: the process owner is the only kernel handle, and this engine adopts
-// it when a tile/boot/previous UI already started one.
+// (`KernelService` + `NativeCoreOwner`). There is no second Flutter engine in the
+// runtime: this process owns the only kernel handle and adopts it when a
+// tile/boot/previous UI already started one.
 //
 // Responsibilities, all installed once from `main.dart` before `runApp`:
 //
@@ -50,7 +50,7 @@ const uiSubscriptionsChannel = MethodChannel('io.flrone/ui_subscriptions');
 
 /// Installs the document-owner wiring on [controller]. The kernel wiring is
 /// untouched: [BoxController.kernel] stays whatever the caller built (the
-/// production [KernelProxy] in main.dart, the in-process driver in tests).
+/// in-process driver, or an injected [KernelControl] test double).
 ///
 /// [storeFs] is a test seam: the owner's store is its own instance (the file
 /// on disk is the shared truth between it and the controller's view), so a
@@ -63,19 +63,17 @@ ProfileDocumentOwner installDocumentOwner(
   ConfigurationStoreFs? storeFs,
 }) {
   final owner = ProfileDocumentOwner(
-    // The host fact the store path comes from: the same `document.path`
-    // answer ServiceBridge serves for the service engine. The UI bridge
-    // (FlronePlatformBridge) carries the identical arm.
+    // The host fact the store path comes from, served by the platform bridge's
+    // `document.path` arm.
     () async {
       final reply = await controller.call('document.path');
       return reply is Map
           ? Map<String, dynamic>.from(reply)
           : <String, dynamic>{};
     },
-    // The scan needs the Go action bus, which lives behind the service
-    // kernel. A lazy scan before the driver attaches (or with the proxy
-    // disconnected) fails fast (no marker); the owner retries it once the
-    // attach lands — the same semantics as the service path.
+    // The scan needs the Go action bus, which lives on the attached driver.
+    // A lazy scan before the driver attaches fails fast (no marker); the owner
+    // retries it once the attach lands.
     migrateLegacyXrayRow: (type, json) async {
       final attached = controller.kernel.attached;
       if (attached == null) {
@@ -149,7 +147,7 @@ ProfileDocumentOwner installDocumentOwner(
   // Kotlin's subscription command surface into THIS engine's queue
   // (`SubscriptionRouter`): fire-and-forget refresh/refreshAll/awaitIdle and
   // the awaitable refreshMany/create the poller and the editor rely on. The
-  // reply contract is the service engine's old one, byte for byte: refreshMany
+  // reply contract is the historical queue one, byte for byte: refreshMany
   // answers `{ok, gids}` after the queue idled, create answers
   // `{ok, gid, name, added, reportText}` (or fails with the editor sentence).
   uiSubscriptionsChannel.setMethodCallHandler((call) async {

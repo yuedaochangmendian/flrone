@@ -9,12 +9,11 @@ import io.nekohasekai.sagernet.ktx.Logs
 /**
  * The one place that turns a kernel running fact into a service state transition.
  *
- * Both bridges (the UI's `io.flrone/box` and the headless `io.flrone/service`)
- * report `state.markRunning` / `state.clearRunning`, and the native tile path
- * does the same after a successful `NativeCoreOwner.start`. The fact and the
- * state rule used to be written twice in ServiceBridge; a third writer would
- * drift sooner or later, so [markRunning] and [clearRunning] own the combined
- * step now.
+ * The UI bridge (`io.flrone/box`) reports `state.markRunning` / `state.clearRunning`,
+ * and the native tile path does the same after a successful `NativeCoreOwner.start`.
+ * The fact and the state rule used to be written twice in the old service bridge;
+ * a third writer would drift sooner or later, so [markRunning] and [clearRunning]
+ * own the combined step now.
  *
  * The kernel fact is written on the caller's thread (an IO/settings write),
  * while the state transition is posted to the main looper — the same thread

@@ -52,6 +52,8 @@ import 'data/profile_document_service.dart'
         ProfileSelectionTarget,
         SelectionDocumentPublisher;
 import 'services/boot_guard.dart' show BootGuard, BootRecord, BootStage;
+import 'services/missed_subscription_check.dart' show dueGidsFromReply;
+import 'services/subscription_control.dart' show SubscriptionControl;
 import 'services/ui_overlay.dart'
     show mergeSettings, splitSettings, tunnelRestartKeys, uiOnlyKeys;
 import 'services/webdav_account.dart' show WebDavAccountStore;
@@ -88,9 +90,9 @@ part 'box_api/network_api.dart';
 part 'box_api/platform_api.dart';
 part 'box_api/dashboard_api.dart';
 
-/// The UI engine's controller. It doubles as the UI-side [KernelHost] so the
-/// in-process `KernelService` can be driven directly in tests; in production
-/// the kernel runs in the service engine and [kernel] is a [KernelProxy].
+/// The app's controller. It doubles as the [KernelHost] for the in-process
+/// `KernelService`: [kernel] is the driver built here or an injected
+/// [KernelControl] test double.
 class BoxController extends ChangeNotifier implements KernelHost {
   BoxController({
     MethodChannel? channel,
@@ -151,11 +153,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
       onAllChanged: _notifyAllListeners,
       isDisposed: () => _disposed,
     );
-    // In-process by default: a widget test (and the service engine itself) gets
-    // the local driver. Production passes a KernelProxy explicitly in main().
+    // In-process by default: tests get the local driver, main.dart may inject
+    // a different KernelControl before the app starts.
     visibility = VisibilityOwners();
     catalog = BoxCatalogState();
-    kernel = kernelControl ??
+    kernel =
+        kernelControl ??
         KernelService(this, nativeStart: nativeStart, nativeStop: nativeStop);
     logBuffer = BoxLogBuffer(
       hostLogLevel: () => _hostSettings['logLevel'] as String?,
@@ -164,8 +167,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
     );
     // When a test injects a store but no relay, fall back to a loopback that
     // runs the document op against that store with this controller's host seams.
-    // This keeps the pre-S6 widget tests meaningful; production always supplies
-    // a real relay to the service engine's owner.
+    // This keeps the pre-S6 widget tests meaningful; production supplies a
+    // real relay to the document owner.
     documentRelay ??= configurationStoreSource == null
         ? null
         : _loopbackDocumentRelay(configurationStoreSource);
@@ -383,14 +386,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// burst (and its notification) into one list replacement.
   static const kernelLogBatchWindow = logBatchWindow;
 
-  /// In production a KernelProxy that talks to the service engine; tests and the
-  /// service engine itself get an in-process KernelService.
+  /// The in-process FFI driver by default, or an injected [KernelControl].
   late KernelControl kernel;
 
-  /// Test seam: replace the proxy with an in-process [KernelService] bound to
+  /// Test seam: replace the control with an in-process [KernelService] bound to
   /// this controller and attach the fake kernel/worker. The old tests used to
   /// call `box.kernel.debugAttach(k, w)`; this is the same seam at the
-  /// controller level, since [kernel] is now the engine-agnostic control face.
+  /// controller level, since [kernel] is the engine-agnostic control face.
   @visibleForTesting
   KernelService debugAttach(ThroneKernel attached, KernelWorker worker) {
     final service = KernelService(this);
@@ -466,9 +468,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
     return merged;
   }
 
-  /// A driver dashboard event over the channel-owned map. The service engine's
-  /// wire carries only its live fields — its host snapshot is empty
-  /// (`ServiceBridgeClient.dashboard`), so `selectedConfigurationId`, `mode` and the
+  /// A driver dashboard event over the channel-owned map. The driver's wire
+  /// carries only its live fields — its host snapshot is empty
+  /// (`BoxController.dashboard`), so `selectedConfigurationId`, `mode` and the
   /// rest are simply absent from the map. Wholesale replacement (the old
   /// `return incoming`) erased the channel-owned keys on every driver event:
   /// with both feeds at 1 Hz the card's route stamp changed on every other
@@ -693,7 +695,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
       _configurationStoreOverride ??
       ConfigurationStoreSource(
         resolvePath: () => dataPath(),
-        // S6: the service engine is the only writer; this view reparses on an
+        // S6: the owner is the only writer; this view reparses on an
         // external stamp change and refuses local edits.
         readOnly: true,
       );
@@ -703,8 +705,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// the configuration editor's `config`/`read`/`write`) are Dart-owned now.
   /// They read/write the same [configurationStore] document; the host keeps only
   /// the narrow side effects — `sort.reposition` (GroupSort), `revision.edit`
-  /// (the newest-intent bump before a save), `subscription.schedule` (re-plan
-  /// the poller after a URL edit) and the `data.refresh` catalog push.
+  /// (the newest-intent bump before a save), `subscription.schedule` (the
+  /// URL-edit hook, a no-op now that there is no poller) and the `data.refresh`
+  /// catalog push.
   late final ProfileDocumentService profileDocuments = ProfileDocumentService(
     storeSource: configurationStore,
     refreshCatalog: () async {
@@ -742,7 +745,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// ADR 0008 S4: Dart is the only writer of `profile_selection.json`. It lives
   /// beside `profiles.json` — resolve its directory and filesystem through the
   /// same store so the two documents never drift, and a test store stays a test
-  /// store. The service engine projects the prepared selection just before Go
+  /// store. The document owner projects the prepared selection just before Go
   /// reads it; UI selections write it here.
   ///
   /// The directory is resolved lazily and cached: the store path is
@@ -765,8 +768,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Writes the selection document Dart owns (ADR 0008 S4). Every UI selection
   /// path calls this after the host mirrored the choice into settings, so the
   /// document is the projection Go reads at the next build. Failures are
-  /// reported, never fatal to the tap; the service engine also projects the
-  /// prepared selection before `configBuild`, which repairs a missed write.
+  /// reported, never fatal to the tap; the owner also projects the prepared
+  /// selection before `configBuild`, which repairs a missed write.
   Future<bool> recordSelection({
     required int profileId,
     required int groupId,
@@ -917,8 +920,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
         },
       ),
     );
-    // The kernel's tail is a separate producer (the service engine's worker isolate); tell
-    // it whether anybody is looking, so an unopened log screen costs the UI isolate nothing.
+    // The kernel's tail is a separate producer; tell it whether anybody is
+    // looking, so an unopened log screen costs no polling work.
     if (data == BoxData.logs) {
       unawaited(
         kernel
@@ -1056,16 +1059,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
   Future<void> initialize() async {
     startupError = null;
     notifyListeners();
-    // S6: the UI engine no longer owns the document. The service engine's
-    // kernelWorker is the single writer; the UI reads a stamp-checked local
-    // view and relays every structural write through [documentRelay]. There is
-    // no io.flrone/profiles_doc handler here any more — attaching one would
+    // S6: this controller owns the document. The UI engine reads a stamp-checked
+    // local view and relays every structural write through [documentRelay].
+    // There is no io.flrone/profiles_doc handler here — attaching one would
     // make this engine a second owner.
-    // The kernel now lives in the service Flutter engine. The UI engine only
-    // resolves its port and subscribes to the forwarded event stream; it never
-    // opens libthrone.so or the native logs port itself. The lifecycle unit
-    // installs both listeners before the connect, makes the non-blocking first
-    // attach and (for a remote kernel) schedules the one prewarm retry.
+    // The kernel lives in this process. The lifecycle unit installs the event
+    // listeners before the connect, makes the non-blocking first attach and
+    // (for a remote control) schedules the one prewarm retry.
     await lifecycle.start();
     try {
       await _applyReady(json(await call('ready')));
@@ -1125,7 +1125,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 
   /// Kernel-event policy that stays with the controller: log lines are a
-  /// service-engine concern, so they go straight into [logBuffer] instead of
+  /// kernel-log concern, so they go straight into [logBuffer] instead of
   /// the general event application path. Every other event is a driver event.
   void _onKernelEvent(Map<String, dynamic> event) {
     if (event['type'] == 'kernelLog') {
@@ -1152,12 +1152,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
     _onEvent(event, fromDriver: true);
   }
 
-  /// Connects the kernel proxy and guarantees the event listener is installed,
+  /// Connects the kernel control and guarantees the event listener is installed,
   /// whichever path needed the connection. `serviceStart` used to call
-  /// `kernel.connect()` on its own: the connect succeeded as soon as the
-  /// service engine was up, but nothing subscribed `kernel.events`, so every
-  /// driver event was dropped by the broadcast controller — the speed card
-  /// counted zero while the proxy reported an active, started core.
+  /// `kernel.connect()` on its own: the connect could succeed before anything
+  /// subscribed `kernel.events`, so every driver event was dropped by the
+  /// broadcast controller — the speed card counted zero while the kernel
+  /// reported an active, started core.
   Future<void> attachKernel({Duration timeout = Duration.zero}) =>
       lifecycle.attach(timeout: timeout);
 
@@ -1214,13 +1214,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
     connectionsFeed.clear();
   }
 
-  /// How long an on-demand attach waits for the service engine's port.
+  /// How long an on-demand attach waits for the driver to become available.
   ///
-  /// The host prewarms the engine a few seconds after `Application.onCreate`, so
-  /// a routing screen opened before that waits the window out instead of
-  /// reporting the engine unavailable. Attaching does not start the tunnel:
-  /// `KernelProxy.connect` only resolves the port and says hello, and the
-  /// prewarmed engine opened the FFI driver on its own.
+  /// A routing screen opened before startup finished uses this window instead
+  /// of reporting the kernel unavailable. Attaching does not start the tunnel:
+  /// `connect` only establishes the transport, and the prewarmed process opens
+  /// the FFI driver on its own.
   static const kernelAttachTimeout = BoxLifecycle.attachTimeout;
 
   /// The wait before the startup attach's one retry, behind the prewarm window
@@ -1247,9 +1246,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
         await _channel.invokeMethod<dynamic>(method, args),
       );
 
-  /// S6: relay one structural document op to the owner (the service engine's
-  /// kernelWorker). Kotlin's `DartProfileWriter` forwards this envelope over
-  /// `io.flrone/profiles_doc`; the owner runs the existing Dart document op and
+  /// S6: relay one structural document op to the owner. Kotlin's
+  /// `DartProfileWriter` forwards this envelope over `io.flrone/profiles_doc`; the owner runs the existing Dart document op and
   /// replies with its result/error. The error text is preserved verbatim — no
   /// silent null for a structural write. After a successful reply the local
   /// read-only view is invalidated so the next read reparses the owner's bytes.
@@ -1461,9 +1459,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// (`ui_engine.dart` sets it inside [installDocumentOwner]). UI-originated
   /// refresh/create operations call it directly — the same single-writer
   /// queue a Kotlin-routed command lands on, one round trip shorter. Null on
-  /// an engine without the owner install (the queue lives in the service
-  /// engine and the Kotlin duty routes the command instead).
-  dynamic subscriptionRuntime;
+  /// an engine without the owner install (production has no other engine to
+  /// route the command to).
+  SubscriptionControl? subscriptionRuntime;
 
   /// Releases [subscriptionRuntime] and detaches its Kotlin command handler.
   /// Set by `ui_engine.dart` (box.dart cannot import that file), so a disposed
@@ -1620,11 +1618,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // a state event that actually carries `selectedConfigurationId` (a profiles
         // event alone cannot tell whether the host has a selection).
         selectionRestore.maybeRestore();
-        // The tunnel is up but this UI engine has not attached to the service
-        // engine yet (cold UI start, or a UI engine recreated while the core kept
+        // The tunnel is up but this controller has not attached to the kernel
+        // yet (cold start, or a controller recreated while the core kept
         // running). Attaching is idempotent.
         if (running && !remote) unawaited(lifecycle.reconnect());
-        // A service-engine restart re-created the Go feed; re-arm the demand on
+        // A driver restart re-created the Go feed; re-arm the demand on
         // the transition into a running core, not only on the next page open.
         if (!wasRunning && running) unawaited(connectionsFeed.send());
         // Bettbox clears its traffic window and totals when the session ends, so the next start

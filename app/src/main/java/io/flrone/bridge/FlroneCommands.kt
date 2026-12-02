@@ -264,8 +264,8 @@ object FlroneCommands {
      * null when it can.
      *
      * The Dart refresh owns the queue and the document edit; `content://` and
-     * front/landing-proxy groups ride the service engine's `subscription.fetch`
-     * host call, which runs Kotlin's own
+     * front/landing-proxy groups use the host `subscription.fetch` seam, which
+     * runs Kotlin's own
      * [io.nekohasekai.sagernet.group.SubscriptionFetch] (ContentResolver path,
      * RequestIdentity, OkHttp/proxy path) and answers the same result shape.
      * Only a URL scheme outside http(s)/content — or an empty URL — is left, and

@@ -77,8 +77,9 @@ class BaseService {
         var kernelRunning = false
 
         /**
-         * The running profile's id and display name. Since P6 the service engine's Dart kernel owns the core, so
-         * there is no host-side ProxyInstance any more: notifications, widgets and the bridge read these instead.
+         * The running profile's id and display name. The Dart kernel (in the UI engine, or the native owner when
+         * no UI is attached) owns the core, so there is no host-side ProxyInstance any more: notifications, widgets
+         * and the bridge read these instead.
          */
         var runningProfileId: Long = 0L
         var runningProfileName: String = ""
@@ -182,7 +183,7 @@ class BaseService {
             // Same-process replacement for cbSelectorUpdate: update the shared store and let the
             // bridge republish, so the tile/notification and the UI all see the new selection.
             FlroneBridge.onSelectedProfile(id)
-            // The service engine owns the core: a profile change is a rebuild, not a selector
+            // The UI kernel owns the core: a profile change is a rebuild, not a selector
             // flip. Asking it here is what makes this platform path reach the same
             // `config.prepare` + Dart selection projection as a UI choice (ADR 0008 S4).
             val callback = io.flrone.bridge.FlroneKernel.onReloadWanted
@@ -273,8 +274,8 @@ class BaseService {
             } catch (error: Throwable) {
                 recordCleanupFailure("network-listener-stop", error)
             }
-            // There is no host-owned box to close: the service engine's Dart kernel owns and
-            // closes the core itself (onStopWanted in stopRunner).
+            // There is no host-owned box to close: the Dart kernel (or the native owner when no
+            // UI is attached) owns and closes the core itself (onStopWanted in stopRunner).
             return cleanupError
         }
 
@@ -508,7 +509,7 @@ class BaseService {
 
         fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
             DataStore.baseService = this
-            // The service engine needs the silent-start flags even when an in-place restart
+            // The start gate needs the silent-start flags even when an in-place restart
             // calls startProxy() later without an intent; keep the last ones. A null intent is
             // START_STICKY — preserve, do not clear. A new explicit intent supplies its own
             // args (empty when the user started it), which clears any previous quick/boot args.
@@ -622,13 +623,23 @@ class BaseService {
                             return@launch
                         }
                         val owner = io.flrone.bridge.NativeCoreOwner.process()
-                        when (owner.start(accepted.coreConfig, accepted.identity)) {
+                        when (val started = owner.start(accepted.coreConfig, accepted.identity)) {
                             is io.flrone.bridge.NativeCoreOwner.StartResult.Started,
                             is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning,
                             -> {
                                 // The core is up: publish the kernel fact and promote the
                                 // service through the one shared running-state rule.
                                 KernelRunningState.markRunning(accepted.involvedProfileIds)
+                                if (accepted.deferRuleSets) {
+                                    // A deferred start left the uncached rule-sets empty and
+                                    // there is no Dart kernel worker on this path to retry.
+                                    val handle = when (started) {
+                                        is io.flrone.bridge.NativeCoreOwner.StartResult.Started -> started.handle
+                                        is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning -> started.handle
+                                        else -> 0L
+                                    }
+                                    io.flrone.bridge.NativeRuleSetUpdate.schedule(handle)
+                                }
                             }
                             is io.flrone.bridge.NativeCoreOwner.StartResult.Failed -> {
                                 Logs.w("service: native automatic start failed; stopping")
@@ -725,9 +736,10 @@ class BaseService {
             // runningProfiles once the core is actually up.
             DataStore.currentProfile = profile.id
             // `Connected` is the kernel's report, not this body's guess: `state.markRunning`
-            // announces it once worker.start() succeeded (ServiceBridge). The service stays
-            // Connecting until then — an announcement here used to precede any core and left the
-            // notification, tile and VPN icon claiming a tunnel that did not exist. That report
+            // announces it once worker.start() succeeded (the UI bridge or the native owner).
+            // The service stays Connecting until then — an announcement here used to precede any
+            // core and left the notification, tile and VPN icon claiming a tunnel that did not
+            // exist. That report
             // can also land while the notification above is being built, so honour it here too.
             if (data.kernelRunning) data.changeState(State.Connected)
             lateInit()

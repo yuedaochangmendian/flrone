@@ -27,8 +27,8 @@ CI 证明「构建得出、测试过」，本清单补充「真机好用」。�
 - [ ] FFI 驱动：运行中删除被链式/分组引用的节点会被拦截；修改运行中分组的出站或路由后自动重载生效
 - [ ] FFI 驱动：强杀进程后由系统重启服务（或「始终开启 VPN」）再打开界面，自动接管重连，无两个内核抢同一 TUN
 - [ ] FFI 驱动：连接中关闭并重建 Flutter 界面后自动接管仍在运行的内核；从通知/磁贴停止后不残留 TUN，也不创建第二个内核
-- [ ] 服务引擎失活恢复（Phase 1）：用 `am kill` 或在开发者选项中关闭服务引擎 isolate 后，从磁贴/通知发起启动——引擎在约 2 秒内认定 startKernel 未送达、停止「Connecting」、下一次启动重建引擎并成功连接；无长时间卡在「Starting」、无第二个内核抢 TUN
-- [ ] 服务引擎失活恢复：正常停止后引擎保持预热（日志无 `destroy after failed engine`），再次启动复用同一引擎、无多余启动耗时
+- [ ] 单引擎冷启动：无 UI 时由磁贴/开机/always-on 原生启动内核，打开 UI 后 adopt 同一句柄，不出现第二个内核、无 TUN 抢占
+- [ ] 单引擎后台订阅：前台时 24 h 定时器刷新到期订阅（多订阅间隔 2 s）；退到后台后定时器取消、无后台下载；重新打开约 5 秒后补拉到期订阅（logcat 可见 `subscription: resume catch-up selected N due group(s)`）
 - [ ] 系统回收/突然销毁 VpnService（后台限制、always-on 重启）后不再残留旧 tun fd：再次启动时正常建立 tun0 并能访问网络
       （`onDestroy` 与正常 `killProcesses` 走同一幂等关闭路径，不会 double-close 或重复 `stopTun`；可在 `logcat` 过滤 `VpnLifecycleTrace` 观察）
 - [ ] 桌面固定的快捷方式（开关/启用/停用）在正常 HOME 启动器上点击仍生效；从第三方 App 用 `am start` 显式拉起这三个

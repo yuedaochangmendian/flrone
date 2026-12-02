@@ -20,19 +20,17 @@ is a bug waiting to drift.
 | Host event feed lanes | state 1024 / priority 256 / bulk 256 entries | `app/src/main/java/io/flrone/bridge/EventPump.kt` (`Lane`) | aligned (#237) |
 | Host event feed drain | 32 messages or 16 ms, whichever first | `EventPump.kt` (`BATCH_SIZE`, `BATCH_MILLIS`) | aligned (#237) |
 | Host event feed starvation guard | one bulk message after 8 consecutive priority ones | `EventPump.kt` (`PRIORITY_BURST`) | aligned (#237) |
-| Log batch window / batch cap | 16 ms / 512 lines per batch | `flutter/lib/core/log_batch.dart` (`logBatchWindow`, `maxKernelLogBatchLines`) — shared by both engines | aligned |
+| Log batch window / batch cap | 16 ms / 512 lines per batch | `flutter/lib/core/log_batch.dart` (`logBatchWindow`, `maxKernelLogBatchLines`) | aligned |
 | Log ring | 5000 rows (512 is only the per-batch cap) | `flutter/lib/core/log_batch.dart` (`logRingLimit`), `BoxController.maxLogLength` | aligned |
 | Proxies node rows | bulk lane while the screen is open; 50 KiB decides inline vs `Isolate.run` | `FlronePlatformBridge.pushState`, `BoxController.bulkEventTypes` / `_applyGroups` | aligned (wave 2) |
 | Process lookup concurrency | 8 in flight, cached paths take no slot | `flutter/lib/box.dart` (`maxConcurrentProcessLookups`), `common/async_gate.dart` | aligned (wave 2) |
 | Connections feed ceiling | 1000 rows (the host page is a live session plus its 200-row closed ring) | `BoxController.maxConnectionRows` | aligned (wave 2) |
 | UI visibility signal | `ui.visible` on every lifecycle change; hidden skips the 1 s rates sample | `flutter/lib/app.dart`, `FlronePlatformBridge` (`uiVisible`) | aligned (wave 2) |
-| IPC lag report threshold | 100 ms send→receive | `flutter/lib/core/kernel_proxy.dart` (`_lagReportMs`) | aligned |
 | Frame stall / loop stall logging | 100 ms stall, 12 ms frame work, 25 ms loop tick — **removed from the app** with `frame_watch.dart` (v4.17.2); the remaining `turn_profiler.dart` only measures one start-toggle turn (>25/>50 ms gap, 25 ms drift) and is not a general watchdog | former `flutter/lib/core/frame_watch.dart` (deleted), current `flutter/lib/core/turn_profiler.dart` | excluded (recorder removed; v4.17.2) |
 | Traffic cadence | 1 Hz core status (`rates` rides along) | `flutter/lib/core/kernel_worker.dart` heartbeat | aligned |
 | Traffic window | 30 points, ≥700 ms apart | `flutter/lib/box.dart` (`trafficWindow`, `trafficSampleGap`) | aligned |
 | Traffic ledger flush | 5 min (forced on background) | `flutter/lib/services/traffic_stats.dart` (`flushEvery`) | aligned |
-| Action timeouts | 30 s default / 2 min start / 1 min stop+reload | `kernel_control.dart` + `kernel_proxy.dart` call sites | aligned |
-| Link reconnect | 2 s delay, 5 attempts, then release ownership | `flutter/lib/core/kernel_proxy.dart` | aligned |
+| Action timeouts | 30 s default / 2 min start / 1 min stop+reload | `kernel_control.dart` + `kernel_service.dart` | aligned |
 | Heartbeat grace / give-up | 12 s after start / 8 s without a good beat | `flutter/lib/core/kernel_worker.dart` | aligned |
 | Recovery backoff | 10 s then 30 s | `flutter/lib/core/kernel_service.dart` | aligned |
 | Boot-guard freshness / clear threshold | 10 min / 2 consecutive unfinished launches | `flutter/lib/services/boot_guard.dart` | aligned (this PR) |
@@ -51,7 +49,7 @@ is a bug waiting to drift.
 | Service auto-start gate | A silent start after a launch that died before the UI came up creates the engine idle instead of auto-starting the tunnel; Dart's marker is mirrored to `documents/boot_guard.json`, the gate wants a fresh `stage: starting` (10 min), and the automatic starts (`quick`/`boot`, plus the platform's always-on start — the `android.net.VpnService` action, which carries no args) are gated while a user start never is | aligned (wave 4) — `app/src/main/java/io/flrone/bridge/BootGate.kt`, `BaseService.startProxy` |
 | Settings/markers document mounted in every process | A service started from a tile/boot (no Flutter attach) reads and writes the same `settings.json`/`markers.json` the UI does, not Room's frozen copy | aligned (wave 3) — `SagerNet.onCreate`; read-modify-write under an OS file lock (`DocumentWriteLock`) |
 | Settings/markers leave Room | Historical (wave 4b): the two Room entities/DAOs were retired at schema 21 via `MIGRATION_20_21` and a read-only `AndroidLegacySettingsReader` seeded documents from the old tables. **That intermediate state is gone**: ADR 0006's final pure-file data layer deleted all Room code and the `LegacyRoomReader` seed chain, so upgrading from a Room-era install no longer auto-migrates (a missing document is an empty document; `.thrbackup` restore is the supported path). Settings/markers are now document-only | aligned (ADR 0006 final state) — `SettingsStore.requireMounted` over `settings.json`/`markers.json`; see `docs/adr/0006-pure-file-data-layer.md` |
-| Structured refusal across the engine link | A `core_<n>` code and the handler's payload reach the UI through the service-engine envelope, not only in-process | aligned (wave 3) — `coreErrorEnvelope` / `service_entry.dart` |
+| Structured refusal across the kernel boundary | A `core_<n>` code and the handler's payload reach the UI through the kernel host boundary, not only in-process | aligned — `coreErrorEnvelope`; in-process since the single-engine cutover |
 | FixedList ring | O(1) bounded append, one stable snapshot per batch | aligned (wave 2) — `logs`, `logcat`, `connections` (`flutter/lib/common/fixed_list.dart`) |
 | Async gate for process lookups | A fast scroll cannot put every distinct path on the platform channel at once | aligned (wave 2) — limit 8 |
 | Foreground gate (`RefreshGate` + `ui.visible`) | Events keep arriving while hidden; rebuilds stop and the 1 s rates snapshot is not built | aligned (wave 2; the attribution poller is a deliberate data-feed exception) |
@@ -67,7 +65,10 @@ is a bug waiting to drift.
    facts (`batteryExempt`) are written by Kotlin's `HostFactsStore` to
    `host_facts.json`; the former `ui_settings.json`/`preferences.json` mirror of
    SharedPreferences has been retired. A second writer is a stop-the-line bug,
-   not a refactor (ADR 0006).
+   not a refactor (ADR 0006). Subscription auto-update rides the UI engine's
+   Dart queue only while it owns `profiles.json`: the foreground 24 h timer and
+   the resume `subscription.due` catch-up (5 s delay, 60 s throttle) fill in the
+   subscriptions that became due; there is no background poll.
 2. **No built core config crosses the UI link.** The UI edits the profile
    document; Kotlin reads the same file (`DartProfileStore`) and builds the core
    config from it. Nothing in the UI assembles or forwards a rendered config.

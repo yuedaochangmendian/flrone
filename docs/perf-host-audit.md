@@ -1,5 +1,10 @@
 # Host / release-build performance audit
 
+> Historical note (2026-12-02): this audit measured the service-engine era. The
+> service engine, `ServiceEngineManager` and `ServiceBridge` have been deleted;
+> the numbers and call-site references below are kept as a baseline, not as a
+> description of the current runtime.
+
 Phase 4 audit of the Kotlin host and Gradle release build. Companion to
 `docs/perf-baseline.md` (measurement template) and `docs/perf-bridge-audit.md`
 (bridge payload work). This document records **what the build actually does**

@@ -21,6 +21,13 @@ object NativeTileStart {
         val coreConfig: String,
         val identity: String,
         val involvedProfileIds: List<Long>,
+        /**
+         * True when the config was built with the user's "start without waiting
+         * for rule-sets" consent. The deferred sets start empty and need the
+         * native retry ([NativeRuleSetUpdate.schedule]) because no Dart kernel
+         * worker exists on this path to run the usual 15/60/300 s loop.
+         */
+        val deferRuleSets: Boolean = false,
     )
 
     /**
@@ -69,6 +76,11 @@ object NativeTileStart {
                 else -> null
             }
         }.orEmpty()
-        return Accepted(coreConfig, identity, ids)
+        return Accepted(
+            coreConfig = coreConfig,
+            identity = identity,
+            involvedProfileIds = ids,
+            deferRuleSets = options["deferRuleSets"] == true,
+        )
     }
 }

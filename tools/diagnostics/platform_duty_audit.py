@@ -75,11 +75,12 @@ OPAQUE_PAYLOADS: dict[str, str] = {
     "nodeCreate": "FlroneProfiles.commitNode(value) — the typed node form document",
 }
 
-# Ops called by the service engine's Dart via `host.call` (not
-# `profiles.platform`): the subscription queue is not on the UI channel. Their
+# Ops called by the UI engine's Dart subscription runtime via `host.call`
+# (the host-call seam, not `profiles.platform`): the subscription queue lives
+# on the UI engine, and these ops only exist as Kotlin host services. Their
 # literal op name is still checked on the Dart side.
 HOST_SERVICE_OPS: dict[str, str] = {
-    "revision.ticket": "SubscriptionRefreshService captures its intent ticket in the service engine",
+    "revision.ticket": "SubscriptionRefreshService captures its intent ticket in the host service",
     "revision.holds": "SubscriptionRefreshService checks the ticket before applying",
 }
 
@@ -91,8 +92,8 @@ HOST_SERVICE_OPS: dict[str, str] = {
 # separately-listed Kotlin side effects: `clearTestResults` asks for
 # `sort.reposition` (GroupSort's BY_TEST_RESULT/BY_LATENCY reposition) and the
 # configuration `write` asks for `revision.edit` (the newest-intent bump before
-# its document edit) and `subscription.schedule` (the poller re-plan after a URL
-# edit).
+# its document edit) and `subscription.schedule` (the URL-edit hook; a no-op now
+# that the WorkManager poller is gone).
 DART_DOCUMENT_OPS: frozenset[str] = frozenset({
     "stats",
     "reorder",

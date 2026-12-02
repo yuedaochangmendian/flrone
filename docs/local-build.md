@@ -173,7 +173,7 @@ cd flutter && flutter analyze --fatal-infos && flutter test --coverage && cd ..
 python tools/diagnostics/coverage_gate.py flutter/coverage/lcov.info \
   --min 65 --exclude 'lib/core/throne_ffi.dart' --exclude 'lib/ui/**' \
   --min-dir lib/box_api.dart:60 --min-dir lib/pages:65 --min-dir lib/services:70 \
-  --min-dir lib/core:65 --min-dir lib/components:70 --min-dir lib/service_entry.dart:70
+  --min-dir lib/core:65 --min-dir lib/components:70
 
 python tools/diagnostics/channel_audit.py
 python tools/diagnostics/symbol_audit.py

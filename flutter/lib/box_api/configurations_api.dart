@@ -196,6 +196,29 @@ extension ConfigurationsApi on BoxController {
     }
   }
 
+  /// Bettbox's missed-update catch-up (`checkAndUpdateMissedProfiles`): ask the
+  /// host which subscriptions are past their automatic interval and enqueue
+  /// them on this engine's queue. The host's due rule stamps only successful
+  /// updates and allows the same one-minute grace as Bettbox, so a failed poll
+  /// cannot defer the next foreground catch-up by a whole interval. This only
+  /// makes sense on the engine that owns the document (`installDocumentOwner`
+  /// installed the runtime); elsewhere the caller has no queue to write through
+  /// and the answer is 0.
+  ///
+  /// The refresh is automatic, so `foreground` is false: the queue only
+  /// promotes to a foreground service for user-requested updates. The returned
+  /// count is the number of gids handed to the queue, not the number of
+  /// successful downloads (those arrive later as `subscriptionReport` events).
+  Future<int> refreshDueSubscriptions() async {
+    final runtime = subscriptionRuntime;
+    if (runtime == null) return 0;
+    final reply = await configurationPlatform('subscription.due');
+    final gids = dueGidsFromReply(reply);
+    if (gids.isEmpty) return 0;
+    await runtime.refreshMany(gids, foreground: false);
+    return gids.length;
+  }
+
   /// Profile/group writes invalidate the cached node catalog even before the
   /// host pushes its state aspect. Reads (nodeConfig/nodeTuningInfo,
   /// configurationConfig) deliberately do not.
@@ -351,8 +374,8 @@ extension ConfigurationsApi on BoxController {
 
   /// Applies an edited manifest. S6: the WHOLE op runs inside the owner's
   /// write path — the revision guard, key whitelist and node-membership checks,
-  /// the `revision.edit` intent bump before the edit, the poller re-plan on a
-  /// URL edit, and the catalog push. The UI never splits this into a local
+  /// the `revision.edit` intent bump before the edit, the URL-edit hook on a
+  /// URL change, and the catalog push. The UI never splits this into a local
   /// read-then-row-upsert; one relay op carries the exact document op.
   Future<Json> configurationWrite(
     dynamic id,

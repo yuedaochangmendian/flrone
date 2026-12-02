@@ -12,8 +12,8 @@ import 'data_subscription.dart';
 import 'speed_gauge.dart';
 
 /// Whether the Go runtime's own accounting is reachable on this platform.
-/// On Android the core is in-process behind the service engine's action bus;
-/// elsewhere only the host's memory wire exists.
+/// On Android the core is in-process behind the action bus; elsewhere only the
+/// host's memory wire exists.
 bool get _kernelMemoryAvailable => !kIsWeb && Platform.isAndroid;
 
 /// Process RSS from Dart when it reports a usable number. `currentRss` throws
@@ -47,8 +47,8 @@ class KernelMemoryMonitor extends ChangeNotifier {
   bool _active = false;
 
   /// The controller this monitor polls. Exposed so a provider test can assert
-  /// a replacement controller gets a fresh monitor (not a second one sharing
-  /// the old controller's proxy).
+  /// a replacement controller gets a fresh monitor (not a second one polling
+  /// the old controller).
   @visibleForTesting
   BoxController get box => _box;
 
@@ -113,7 +113,7 @@ class KernelMemoryMonitor extends ChangeNotifier {
 /// The provider **watches** [boxControllerProvider]: a replaced controller (a
 /// scope override in tests, or a rebuilt app) disposes the old monitor — and
 /// its 2 s polling timer — before creating one bound to the new controller.
-/// Reading once with `ref.read` left a second KernelProxy polling the stale
+/// Reading once with `ref.read` left a second monitor polling the stale
 /// controller for the life of the process after a replacement.
 final kernelMemoryMonitorProvider = Provider<KernelMemoryMonitor>((ref) {
   final box = ref.watch(boxControllerProvider);

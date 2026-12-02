@@ -4,16 +4,15 @@ Cross-checks, statically, the two ends of the bridge that `flutter analyze` and
 the Kotlin compiler cannot see (the contract lives in string literals):
 
   - Dart -> Kotlin: every method the UI invokes (`box.call('…')` / `box.act('…')`,
-    dotted or bare inside BoxController) **or the service engine sends through
-    its host boundary** (`host.call('…')` / `_host.call('…')` /
-    `host.invokeMethod('…')` in kernel_service.dart / service_entry.dart) must
-    have a `when(call.method)` handler in FlronePlatformBridge.kt or
-    ServiceBridge.kt
+    dotted or bare inside BoxController) **or the in-process kernel driver sends
+    through its host boundary** (`host.call('…')` / `host.invokeMethod('…')` in
+    kernel_service.dart) must have a `when(call.method)` handler in
+    FlronePlatformBridge.kt
   - Kotlin -> Dart: every event the host emits (`emit("…", …)`) must be consumed
     by a `case '…'` in the Dart event dispatcher (flutter/lib/box.dart), and every
     MethodChannel/EventChannel name declared anywhere in flutter/lib/**/*.dart
-    must have a counterpart in io/flrone/**/*.kt (this now covers the service
-    channel, its event channel and the profiles document channel, not just box.dart)
+    must have a counterpart in io/flrone/**/*.kt (this covers the profiles
+    document channel and the secure channel, not just box.dart)
   - dispatch sites whose method is not a literal (ternaries, switch arms, widget
     arguments) are held to a declared allowlist in DYNAMIC_SITES — exact names and
     dot-terminated prefixes only — a new site or an undeclared name fails; every
@@ -69,10 +68,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FLUTTER_LIB = REPO_ROOT / "flutter" / "lib"
 BRIDGE = REPO_ROOT / "app" / "src" / "main" / "java" / "io" / "flrone" / "flutter" / "FlronePlatformBridge.kt"
-# The service engine speaks to its own MethodChannel (`io.flrone/service`) and
-# its event channel (`io.flrone/service/events`). Its host arms live here, not in
-# FlronePlatformBridge — a deleted arm used to be invisible to this audit.
-SERVICE_BRIDGE = REPO_ROOT / "app" / "src" / "main" / "java" / "io" / "flrone" / "flutter" / "ServiceBridge.kt"
 # ADR 0002 phase 3b-2: migrated domains move out of the bridge's `when` into this
 # registry. Both tables are legitimate handler sources; the bridge forwards to the
 # registry first and falls through for everything else.
@@ -91,13 +86,12 @@ ACTIVITY = REPO_ROOT / "app" / "src" / "main" / "java" / "io" / "flrone" / "flut
 # out; whitespace before the paren is allowed (`box.call ('…')`). The bare form
 # (`call('…')` inside BoxController) is matched separately.
 #
-# The service engine reaches its host through `KernelHost.call(String method)`
-# (kernel_service.dart) and a thin `MethodChannel.invokeMethod` in
-# service_entry.dart. Their receivers are `host` / `_host`, or a channel field
-# such as `_channel` / `_secureChannel`. These are the SAME contract as box.call:
-# a deleted Kotlin arm is a MissingPluginException at runtime, so the literal
-# names must count as callers. Kept in the same regexes so interpolated host
-# names are caught by the dynamic-site check too.
+# The in-process kernel driver reaches its host through `KernelHost.call(String
+# method)` (kernel_service.dart). Its receiver is `host`, or a channel field such
+# as `_secureChannel`. These are the SAME contract as box.call: a deleted Kotlin
+# arm is a MissingPluginException at runtime, so the literal names must count as
+# callers. Kept in the same regexes so interpolated host names are caught by the
+# dynamic-site check too.
 RECEIVER = r"\w*box\s*!?\??\s*\.\s*(?:call|act)"
 HOST_RECEIVER = r"(?:_?host|_?\w*[Cc]hannel)\s*\.\s*(?:call|invokeMethod)"
 BARE = r"(?<![\w?.])(?:call|act)"
@@ -143,29 +137,25 @@ DYNAMIC_SITES: dict[str, set[str]] = {
     "flutter/lib/box.dart": {"dashboard.memory.visible", "logs.logcat.visible", "groups.testSession.visible", "logs.visible"},
     "flutter/lib/components/status_panel.dart": {"service.start", "service.stop"},
     "flutter/lib/pages/logs.dart": {"logs.clear", "logs.logcat.clear"},
-    # No voucher for kernel_control.dart / service_entry.dart: their host calls
-    # are now literal `host.call('…')` / `.invokeMethod('…')` dispatch sites and
-    # are counted by CALL_RE directly. The old blanket file vouchers hid the
-    # service-engine host boundary — deleting a ServiceBridge.kt arm used to
-    # pass this gate and fail at runtime with MissingPluginException. `log.note`
-    # does NOT need a voucher either: every call site (box.dart, main.dart,
-    # status_panel.dart and the kernel's host.call) names it as a literal.
+    # No voucher for kernel_control.dart: its host calls are literal
+    # `host.call('…')` dispatch sites and are counted by CALL_RE directly. The
+    # old blanket file voucher hid the kernel host boundary — deleting a
+    # FlronePlatformBridge arm used to pass this gate and fail at runtime with
+    # MissingPluginException. `log.note` does NOT need a voucher either: every
+    # call site (box.dart, main.dart, status_panel.dart and the kernel's
+    # host.call) names it as a literal.
 }
 
 # Generated code is not dispatch-site territory; only its literal calls count.
-# The two `KernelHost.call(String method)` declarations are interface/impl
-# signatures, not dispatch sites: a literal call through the interface is
-# already counted by CALL_RE at the call site (kernel_service.dart /
-# service_entry.dart). Exempt the declaration files from site gating while
-# still letting their literal calls count.
+# The `KernelHost.call(String method)` declaration is an interface/impl
+# signature, not a dispatch site: a literal call through the interface is
+# already counted by CALL_RE at the call site (kernel_service.dart). Exempt the
+# declaration file from site gating while still letting its literal calls count.
 DYNAMIC_EXEMPT = (
     "flutter/lib/ui/generated/",
     "flutter/lib/core/kernel_control.dart",
-    "flutter/lib/service_entry.dart",
 )
-# Generated bindings hold no hand-written channel declarations. The two host
-# interface files DO declare channels (service_entry.dart owns the service
-# channel and its event channel), so they stay in the channel scan.
+# Generated bindings hold no hand-written channel declarations.
 CHANNEL_EXEMPT = ("flutter/lib/ui/generated/",)
 
 # The retired Room seed chain is gone from both sides of the bridge
@@ -224,59 +214,36 @@ def _handlers_in(text: str, start: int, end: int) -> set[str]:
     return {name for name in (match.group(1) for match in arms) if METHOD_NAME_RE.match(name)}
 
 
-def _handler_block(text: str, path: Path, *, last_member: bool) -> set[str]:
-    """Bound one bridge's `when (call.method)` and collect its arms.
+def _handler_block(text: str, path: Path) -> set[str]:
+    """Bound the bridge's `when (call.method)` and collect its arms.
 
     Brace matching cannot be used here: Kotlin's nested string interpolations
     (`"${if (x) "a" else "b"}"`) defeat every regular-expression counter. The
     boundary assumes member functions sit at exactly four spaces of indentation
     — a nested `fun` at that depth inside the when block would truncate the slice
     (fail-closed: handlers after it surface as missing, never silently excused).
-
-    The main bridge has members after `onMethodCall`; ServiceBridge's
-    `onMethodCall` is the last member in its object, so the boundary is the
-    function's closing brace at four spaces instead. In both cases an unknown
-    boundary fails loudly rather than slicing to EOF, where later `"dotted" ->`
-    mappings would leak in as phantom handlers.
+    An unknown boundary fails loudly rather than slicing to EOF, where later
+    `"dotted" ->` mappings would leak in as phantom handlers.
     """
     start = text.find("when (call.method)")
     if start < 0:
         raise SystemExit(f"channel audit: {path.name} has no `when (call.method)` block")
     tail = text[start:]
-    if last_member:
-        boundary = re.search(r"\n    \}", tail)
-        if boundary is None:
-            raise SystemExit(f"channel audit: {path.name}: no closing brace after "
-                             "`when (call.method)`; cannot bound the handler block")
-    else:
-        boundary = re.search(r"\n    (?:private |internal |override )?(?:suspend )?fun ", tail)
-        if boundary is None:
-            raise SystemExit(f"channel audit: {path.name}: no member function after "
-                             "`when (call.method)`; cannot bound the handler block; "
-                             "adjust _handler_block()")
+    boundary = re.search(r"\n    (?:private |internal |override )?(?:suspend )?fun ", tail)
+    if boundary is None:
+        raise SystemExit(f"channel audit: {path.name}: no member function after "
+                         "`when (call.method)`; cannot bound the handler block; "
+                         "adjust _handler_block()")
     return _handlers_in(text, start, start + boundary.start())
 
 
 def kotlin_handlers() -> set[str]:
-    """Union of both channel bridges' method arms (plus the action registry).
-
-    The UI bridge and the headless ServiceBridge answer different channels:
-    `config.applied*` and `driver.ready` exist only in ServiceBridge. Auditing
-    only the UI bridge left those arms invisible — a deleted ServiceBridge arm
-    would have shipped as a MissingPluginException in the service engine.
-    """
-    if not SERVICE_BRIDGE.is_file():
-        raise SystemExit("channel audit: ServiceBridge.kt is missing; the service-engine "
-                         "host-call boundary cannot be audited")
-    return (_handler_block(BRIDGE.read_text(encoding="utf-8"), BRIDGE, last_member=False)
-            | _handler_block(SERVICE_BRIDGE.read_text(encoding="utf-8"), SERVICE_BRIDGE,
-                             last_member=True))
+    """The bridge's method arms plus the action registry."""
+    return _handler_block(BRIDGE.read_text(encoding="utf-8"), BRIDGE)
 
 
 def emitted_events() -> set[str]:
-    """Events from both bridges; ServiceBridge emits `wifi.state` too."""
-    return (set(EMIT_RE.findall(BRIDGE.read_text(encoding="utf-8")))
-            | set(EMIT_RE.findall(SERVICE_BRIDGE.read_text(encoding="utf-8"))))
+    return set(EMIT_RE.findall(BRIDGE.read_text(encoding="utf-8")))
 
 
 def consumed_events() -> set[str]:
@@ -286,12 +253,10 @@ def consumed_events() -> set[str]:
 def dart_channels() -> tuple[set[str], dict[str, str]]:
     """All channel names declared under flutter/lib/**/*.dart.
 
-    box.dart is not the only owner any more: service_entry.dart declares both
-    the service MethodChannel and its EventChannel, webdav_account.dart names
-    the secure channel through a `const`, and box.dart also registers the
-    profiles document channel. Scanning only box.dart made all of those
-    invisible to the three-vs-three check. Generated bindings are skipped: they
-    hold no hand-written channel declarations.
+    box.dart is not the only owner: webdav_account.dart names the secure channel
+    through a `const`, and box.dart also registers the profiles document channel.
+    Scanning only box.dart made those invisible to the two-ends check. Generated
+    bindings are skipped: they hold no hand-written channel declarations.
 
     Returns the channel set and the const-name -> literal map used to resolve
     indirect declarations (`MethodChannel(secureChannelName)`).
@@ -322,11 +287,11 @@ def dart_channels() -> tuple[set[str], dict[str, str]]:
 def kotlin_channels() -> tuple[set[str], dict[str, str]]:
     """All channel names declared under io/flrone/**/*.kt.
 
-    Literals and `const val` references are both resolved: ServiceBridge uses
-    bare CHANNEL/EVENTS constants and SecureBox uses `SecureBox.CHANNEL`. Consts
-    are keyed by their defining file so two classes that both declare `CHANNEL`
-    (ServiceBridge vs SecureBox) cannot shadow each other. An unknown reference
-    is a hard failure rather than a silently skipped channel.
+    Literals and `const val` references are both resolved: SecureBox uses
+    `SecureBox.CHANNEL`, other classes pass bare constants. Consts are keyed by
+    their defining file so two classes that both declare `CHANNEL` cannot shadow
+    each other. An unknown reference is a hard failure rather than a silently
+    skipped channel.
     """
     consts_by_file: dict[str, dict[str, str]] = {}
     for path in BRIDGE_DIR.rglob("*.kt"):

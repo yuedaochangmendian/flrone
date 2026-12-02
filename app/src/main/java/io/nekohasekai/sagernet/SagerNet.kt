@@ -24,7 +24,6 @@ import io.nekohasekai.sagernet.bg.ServiceClasses
 import io.nekohasekai.sagernet.bg.SingBoxDashboard
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsJsonStore
-import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -88,24 +87,17 @@ class SagerNet : Application(),
             // P6 stage 1: start the Flutter loader before any engine is created (a standalone
             // engine, and any group, needs it). Process-global and on the main process.
             FlutterInjector.instance().flutterLoader().startInitialization(this)
-            // Single-engine cutover: no ServiceEngineManager.install() — it used
-            // to register a document seam that could create a second engine.
-            // Document writes are served by the UI engine's owner only.
+            // Single-engine: no service engine is installed or prewarmed.
+            // Document writes come from the UI engine's owner, and the UI engine
+            // owns the native core; an automatic start builds its config in
+            // BaseService.
             // Device doze detection lives for the app process lifetime, not the
             // engine's: screen-off/idle broadcasts must be observed even before
             // the Flutter engine attaches. Idempotent across processes/re-entry.
             DozeModule.install(this)
-            // Pre-load the core library off the main thread (ensureStarted's own
-            // System.loadLibrary on the tap path then no-ops), and pre-create the kernel
-            // engine a few seconds in: the first start otherwise pays library load +
-            // engine creation inside the tap's `service.start` on the main thread and
-            // drops frames — the start button jank. The prewarm args keep serviceMain's
-            // auto-start from bringing the tunnel up on their own.
+            // Pre-load the core library off the main thread: the first tap's
+            // System.loadLibrary would otherwise run on the main thread.
             Thread { runCatching { System.loadLibrary("throne") } }.start()
-            // Single-engine cutover: no service engine is prewarmed. The UI
-            // engine owns the native core, and an automatic start builds its
-            // config in BaseService; a cached service engine would be a second
-            // would-be kernel owner.
 
 
             // The B-box bridge lives in the UI process: one service connection and one state snapshot for every screen.
@@ -188,7 +180,6 @@ class SagerNet : Application(),
             if (DataStore.apiDashboardEnabled) {
                 runOnDefaultDispatcher { SingBoxDashboard.install() }
             }
-            SubscriptionScheduler.schedule()
             Widgets.watchSelection(this)
         }
 
@@ -361,8 +352,8 @@ class SagerNet : Application(),
 
         /**
          * The single owner of "start a service": every path funnels here — the UI bridge, the
-         * service engine, the tile/boot/widget quick start, the boot receiver and the VPN consent
-         * activity's fallback. The class comes from the saved service mode, and the *other* class
+         * tile/boot/widget quick start, the boot receiver and the VPN consent activity's fallback.
+         * The class comes from the saved service mode, and the *other* class
          * is stopped first: FlClash's ServiceController does the same (ServiceController.kt:81-85,
          * 134-141) because a mode switch otherwise leaves the previous tunnel running while the
          * app, its notification and the kernel all report the new mode. Stopping a service that is

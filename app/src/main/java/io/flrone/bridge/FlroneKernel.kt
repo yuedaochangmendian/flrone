@@ -32,10 +32,10 @@ object FlroneKernel {
     var onWifiChanged: (() -> Unit)? = null
 
     /**
-     * How a non-Dart stop (widget/tile/notification) reaches the service engine's
-     * Dart kernel: the service bridge registers this callback and it notifies the
-     * kernel over `io.flrone/service` to close the core it exclusively owns. It
-     * never falls back to a host-held handle — the host owns no FFI handle.
+     * How a non-Dart stop (widget/tile/notification) reaches the UI engine's
+     * Dart kernel: the UI bridge registers this callback and it asks the kernel
+     * to close the core it adopted. With no UI engine the service stops natively
+     * instead; the host never owns an FFI handle.
      */
     @Volatile
     var onStopWanted: ((Long) -> Unit)? = null

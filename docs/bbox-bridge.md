@@ -17,20 +17,21 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 ## Shape (P12)
 
 ```
-  UI engine (Flutter)                      service engine (headless Flutter)
-  ┌────────────────────────────┐           ┌──────────────────────────────────┐
-  │ FlroneBridge / FlroneCatalog   │           │ KernelService + KernelWorker      │
-  │ FlroneEgress / FlroneCommands  │  events   │ ThroneKernel — sole FFI owner     │
-  │ FlronePlatformBridge (channels) │◄──────────│ (start/stop/reload, status, tests) │
-  └─────────────┬──────────────┘           └──────────────────────────────────┘
-                │ io.flrone/box channel                 ▲ io.flrone/service
-                ▼                                       │ (in-process RPC)
+  UI engine (Flutter) — the only engine
+  ┌──────────────────────────────────────────────┐
+  │ FlroneBridge / FlroneCatalog                 │
+  │ FlroneEgress / FlroneCommands / FlroneKernel │
+  │ FlronePlatformBridge (channels)              │
+  │ KernelService + KernelWorker + ThroneKernel  │  (dart:ffi, adopts NativeCoreOwner)
+  └─────────────┬────────────────────────────────┘
+                │ io.flrone/box channel
+                ▼
   Android platform: VpnService fd, notifications, SAF, PackageManager, Logcat,
   prefs/data.path, profile/route documents
 ```
 
 * `Capabilities.kt` is the single manifest of which channels/actions are wired.
-* `channel_audit.py` cross-checks every Dart call — including the service engine's `host.call('…')` / `invokeMethod('…')` host boundary — against a Kotlin `when (call.method)` handler in either bridge, every Kotlin `emit` against a Dart consumer, and every channel name declared under `flutter/lib/**/*.dart` against one in `io/flrone/**/*.kt`; dynamic sites are gated by an explicit allowlist.
+* `channel_audit.py` cross-checks every Dart call — including the in-process kernel driver's `host.call('…')` host boundary — against a Kotlin `when (call.method)` handler, every Kotlin `emit` against a Dart consumer, and every channel name declared under `flutter/lib/**/*.dart` against one in `io/flrone/**/*.kt`; dynamic sites are gated by an explicit allowlist.
 * `action_contract.py` cross-checks the JSON action-bus methods (34 today) across the Go constants, Go registry and Dart `ActionMethod` enum.
 
 | File | Role |
@@ -41,10 +42,10 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 | `FlroneMode.kt` | The outbound mode switch, implemented as a routing-profile rewrite (see below). |
 | `FlroneEgress.kt` | Outbound IP / country / organisation, probed through the running mixed inbound or the phone's own connection while stopped; several sources are raced under an 8 s budget and the winner is named on the wire. |
 | `FlroneCommands.kt` | The write half: start/stop, mode, selection, tests, subscription refresh, delete, open URL. |
-| `FlroneKernel.kt` | Builds the `StartOptions` payload from the Dart-owned profile document and forwards Android-side duties (VPN fd, Wi-Fi/SSID, reload/stop signals) into the service engine. Holds no kernel handle. |
+| `FlroneKernel.kt` | Builds the `StartOptions` payload from the Dart-owned profile document and forwards Android-side duties (VPN fd, Wi-Fi/SSID, reload/stop signals) into the UI engine's kernel driver. Holds no kernel handle. |
 | `app/.../flutter/FlronePlatformBridge.kt` | The UI engine's channel host: turns the bridge state into `dashboard` / `rates` / `profiles` / `groups` events and the actions into calls the Flutter screens make. |
 | `EventPump.kt` | The one outbound queue behind every event the UI engine pushes: `state` (never evicted while there is room), 256-entry `priority` and `bulk` lanes, drained at 32 messages or every 16 ms with one bulk turn after eight priority messages. The bulk lane encodes on the producing thread and only while a listener is attached, so an unwatched feed costs nothing. Pure JVM; `FlronePlatformBridge` supplies the `Handler` adapter. |
-| `app/.../flutter/ServiceBridge.kt`, `KernelServiceActions.kt` | The service engine's channel host (15 `io.flrone/service` arms: `config.prepare`/`config.fingerprint`/`config.applied*`, `service.*`, `state.*`, `wifi.watch`, `log.note`, `driver.ready`); the implementation lives once in `KernelServiceActions`. Its arms are audited alongside `FlronePlatformBridge`'s. |
+| `app/.../flutter/KernelServiceActions.kt` | The narrow host duties the UI bridge's kernel arms call (`config.prepare`/`config.fingerprint`/`config.applied*`, `service.*`, `state.*`, `wifi.watch`); the former headless `io.flrone/service` bridge and its channel are gone. |
 
 ## Data mapping (the live snapshot)
 
@@ -61,7 +62,7 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 
 ## Actions
 
-`box.act(...)` / `box.call(...)` and the service engine's `host.call(...)` names are the channel contract; handlers live in `FlronePlatformBridge.kt` (UI engine) or `ServiceBridge.kt` (service engine) and are audited by `channel_audit.py`. Represented on the JSON action bus are 22 methods (see `action_contract.py`); the table below lists representative writes, not an exhaustive enumeration:
+`box.act(...)` / `box.call(...)` and the in-process kernel driver's `host.call(...)` names are the channel contract; handlers live in `FlronePlatformBridge.kt` and are audited by `channel_audit.py`. Represented on the JSON action bus are 22 methods (see `action_contract.py`); the table below lists representative writes, not an exhaustive enumeration:
 
 | Action | Implementation |
 | --- | --- |
@@ -73,7 +74,7 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 | `ui.visible` | The UI lifecycle observer tells the bridge whether a frame can be drawn; while hidden the 1 s rates tick skips its dashboard snapshot. The traffic attribution poller is deliberately not gated: it feeds the ledger, not a frame. |
 | `speedTest.*` | `FlroneSpeedTest` runs a Bettbox speed test in the kernel through the running instance's own outbound; query/cancel/servers/outbounds are separate actions. |
 | `backup.*` | The create/restore write path is Dart-owned (`services/backup_write.dart`); the host keeps only the read-only SAF/THRN decode (`FlroneBackup.open` / `openJson`). On stock Android (no public `libsqlite3.so`, so the Dart ffi path is null) create/restore use narrow host data-plane methods implemented by `FlroneRoomSnapshot`: `backup.container` (parameterized SQL Dart authors, host executes on the backup's own container file — ADR 0006 stage C2c1 retired `data.roomSql` and its `openRoom`; only files in the app's own storage are opened, `sager_net.db`, the documents directory and the rule-set catalog are refused), `settings.snapshot`/`markers.snapshot` (the live documents the export carries) and `settings.restore`/`markers.restore` (the merge + whole-set replace, including the selection repair). ADR 0006 stage C2c2a removed the live-Room half: profiles/groups come from Dart's `profiles.json`, routes from the kernel's route documents, settings/markers from their documents. Dart maps/stages rows and is the only writer of profiles.json. |
-| `profiles.platform` | The profile editor's ONE platform duty: `{op, payload}` into `FlroneProfileDuty` (parsing/validation, subscription queue, selection settings, auto-selector runtime, plus the narrow document side effects `sort.reposition`, `revision.edit` and `subscription.schedule`). The document-only ops (`stats`, `reorder`, `clearTestResults`, `nodeList`, `nodeReorder` and the configuration editor's `config`/`read`/`write`) are Dart's (`ProfileDocumentService`), reading/writing `profiles.json` through the `ConfigurationStore`; other data writes go through `profiles.applyDocument` into `ProfileStoreSource.apply`, so Dart stays the document's only writer. `platform_duty_audit.py` holds the op table to the Dart call sites and keeps the Dart-owned ops off the boundary. |
+| `profiles.platform` | The profile editor's ONE platform duty: `{op, payload}` into `FlroneProfileDuty` (parsing/validation, the subscription seams `subscription.schedule` and `subscription.due` — `subscription.fetch` is the separate host fetch arm — selection settings, auto-selector runtime, plus the narrow document side effects `sort.reposition` and `revision.edit`). The document-only ops (`stats`, `reorder`, `clearTestResults`, `nodeList`, `nodeReorder` and the configuration editor's `config`/`read`/`write`) are Dart's (`ProfileDocumentService`), reading/writing `profiles.json` through the `ConfigurationStore`; other data writes go through `profiles.applyDocument` into `ProfileStoreSource.apply`, so Dart stays the document's only writer. `platform_duty_audit.py` holds the op table to the Dart call sites and keeps the Dart-owned ops off the boundary. |
 
 The one-time `data.legacyRows` read was removed with the legacy seed chain
 (`LegacyRoomReader`, the Dart migration and `reMigrateFromRoom`): a missing
@@ -86,11 +87,11 @@ Throne has no `route.final` switch; a route profile's default outbound and rule 
 
 ## Kernel ownership
 
-The kernel runs in a headless service Flutter engine (`ServiceEngineManager` + `serviceMain`), not in the UI engine and not behind AIDL:
+The kernel runs in the UI engine's Dart driver and is owned process-wide by Kotlin's `NativeCoreOwner`; there is no headless service Flutter engine and no AIDL:
 
-* `KernelService` + `KernelWorker` + `ThroneKernel` (in `flutter/lib/core/`) are the sole FFI owner. The C ABI is `libthrone.so` via `throne_*` exports; `tools/bindgen/live_exports.txt` is the single source of truth — **34 live exports** (see its `# Total live exports: 34` header), checked three ways by `symbol_audit.py`.
-* The UI engine talks to it over `IsolateNameServer` (`KernelProxy`, `{id,method,data}` / `{id,result}` / `{type:'event'}` envelopes). Rebuilding the UI engine just reconnects; it does not restart the kernel.
-* Android duties (VPN fd, notifications, widget/tile/shortcuts, Wi-Fi state) are in-process. A stop/reload from a widget or notification signals the service engine through `FlroneKernel.onStopWanted` / `onReloadWanted`; there is no host-held FFI handle to close and no "adopt after engine death" path.
+* `KernelService` + `KernelWorker` + `ThroneKernel` (in `flutter/lib/core/`) adopt the process-level handle from `NativeCoreOwner`; the driver starts a core through the owner only when none is running. The C ABI is `libthrone.so` via `throne_*` exports; `tools/bindgen/live_exports.txt` is the single source of truth — **34 live exports** (see its `# Total live exports: 34` header), checked three ways by `symbol_audit.py`.
+* Closing the UI only detaches its driver: a running core keeps its handle, and the next UI engine adopts it. A tile/boot/always-on start builds its config natively (`NativeConfigBuild`) when no accepted record matches.
+* Android duties (VPN fd, notifications, widget/tile/shortcuts, Wi-Fi state) are in-process. A stop/reload from a widget or notification signals the UI kernel through `FlroneKernel.onStopWanted` / `onReloadWanted`; with no UI engine the same path rebuilds natively (`BaseService.reloadNative`), and there is no host-held FFI handle to close.
 * The kernel's status snapshot is the sole source of the notification speed line. `state.stats` publishes it into the same shape the removed service-side traffic looper produced.
 * The heartbeat asks `throne_Instance_alive` before counting a miss, so a read that races a closing box cannot trigger a false restart; lifecycle lines go to `core.log` for post-hoc diagnosis.
 

@@ -4,15 +4,15 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * The service engine's automatic-start gate (wave 4 of the FlClash alignment).
+ * The automatic-start gate (wave 4 of the FlClash alignment).
  *
- * `flutter/lib/service_entry.dart` auto-starts the tunnel 300 ms after a non-prewarm engine is
- * created. That is the app's only launch-time automatic start, so a tile, boot, widget or
- * always-on start that merely repeats the previous, dies-before-the-UI launch repeats the failure
- * too. Dart's boot guard already records the launch (`flutter/lib/services/boot_guard.dart`):
- * `evaluate()` writes `{stage: starting, startedAt, …}` before any automatic work and
- * `markRunning()` rewrites it as `running` once the first frame has painted. A marker still at
- * `starting` and fresh is the evidence that the previous launch died on its way up.
+ * A tile, boot, widget or always-on start that merely repeats the previous,
+ * dies-before-the-UI launch repeats the failure too. Dart's boot guard already
+ * records the launch (`flutter/lib/services/boot_guard.dart`): `evaluate()`
+ * writes `{stage: starting, startedAt, …}` before any automatic work and
+ * `markRunning()` rewrites it as `running` once the first frame has painted. A
+ * marker still at `starting` and fresh is the evidence that the previous launch
+ * died on its way up.
  *
  * The service side cannot read that record where it lives — the guard's store is the UI's
  * preferences document, and a tile/boot start holds no Flutter engine. So the UI mirrors the one
@@ -20,9 +20,9 @@ import java.io.File
  * (`FlronePlatformBridge.writePreferences`), and [shouldSkipAutoStart] reads that file — the same
  * `documents` directory the other cross-process documents live in.
  *
- * A gated start is deferred, not refused: the engine comes up idle ([EngineStartArgs.PREWARM],
- * so its 300 ms auto-start never runs), the service and its notification stay stopped, and the
- * user starts the tunnel deliberately — a UI start carries no silent flag and is never gated.
+ * A gated start is deferred, not refused: the automatic start is held before any core starts
+ * (`shouldHoldStart`), the service and its notification stay stopped, and the user starts the
+ * tunnel deliberately — a UI start carries no silent flag and is never gated.
  *
  * The automatic starts are the ones nobody tapped: the app's own quiet start (`quick`/`boot`, which
  * carries those args) and the platform's always-on VPN start, which carries no engine args at all
@@ -140,24 +140,6 @@ object BootGate {
     }
 
     /**
-     * The engine args for a start: a [blocked] start the user did not ask for gains
-     * [EngineStartArgs.PREWARM], so the fresh engine's 300 ms auto-start does not run.
-     *
-     * [silent] names the automatic starts that carry no flag of their own — the platform's
-     * always-on VPN start ([isPlatformAlwaysOnStart]); the app's quick/boot starts are recognised
-     * by their args. Everything else is returned unchanged: a deliberate start carries neither a
-     * flag nor [silent], and args that are already a prewarm are left alone.
-     */
-    fun gateEngineArgs(args: List<String>, blocked: Boolean, silent: Boolean): List<String> {
-        if (!blocked) return args
-        if (EngineStartArgs.PREWARM in args) return args
-        val automatic = silent ||
-            EngineStartArgs.QUICK in args ||
-            EngineStartArgs.BOOT in args
-        return if (automatic) args + EngineStartArgs.PREWARM else args
-    }
-
-    /**
      * What kind of start this is. Every silent flag counts, including [EngineStartArgs.PREWARM]:
      * a prewarm that finished first leaves a warm engine for the later start, and the warm path
      * must not be mistaken for a user's deliberate start. A start with no flags at all is a user
@@ -175,26 +157,4 @@ object BootGate {
      */
     fun shouldHoldStart(args: List<String>, alwaysOnStart: Boolean, bootBlocked: Boolean): Boolean =
         bootBlocked && isAutomaticStart(args, alwaysOnStart)
-
-    /**
-     * The engine-side action of a start, decided entirely from the start's origin and whether this
-     * call created the engine. [StartAction.Hold] wins over a warm engine: reusing a prewarmed
-     * engine (`createdNow == false`) is exactly the path that used to let a blocked automatic start
-     * through. Only a non-held start on a reused engine needs an explicit `startKernel`; a newly
-     * created engine's own entrypoint starts itself from its args.
-     */
-    enum class StartAction { Hold, AutoStart, ExplicitStart }
-
-    fun startAction(
-        args: List<String>,
-        alwaysOnStart: Boolean,
-        bootBlocked: Boolean,
-        createdNow: Boolean,
-    ): StartAction = if (shouldHoldStart(args, alwaysOnStart, bootBlocked)) {
-        StartAction.Hold
-    } else if (createdNow) {
-        StartAction.AutoStart
-    } else {
-        StartAction.ExplicitStart
-    }
 }

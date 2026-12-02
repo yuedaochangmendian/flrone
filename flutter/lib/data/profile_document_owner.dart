@@ -1,6 +1,5 @@
-// The single writer of `documents/profiles.json` (S6 Option A), extracted from
-// the service engine's entrypoint so the UI engine can host the same owner
-// without a second Flutter engine.
+// The single writer of `documents/profiles.json` (S6 Option A), hosted by the
+// app's engine.
 //
 // This isolate/engine owns the [ConfigurationStoreSource] and
 // [ProfileDocumentService]; Kotlin row writes and UI relay ops both arrive as
@@ -11,8 +10,7 @@
 // name rides in the same fact. Every owner write calls `data.refresh` so
 // Kotlin's read cache is invalidated and the catalog is pushed to the UI.
 //
-// One-time legacy Xray row migration (S8) rides the same owner, exactly as the
-// service engine's DocumentOwner did.
+// One-time legacy Xray row migration (S8) rides the same owner.
 
 import 'dart:async' show Completer;
 import 'dart:io' show Platform;
@@ -48,9 +46,8 @@ import 'profile_document_service.dart' show ProfileDocumentService;
 /// closure.
 typedef DocumentPathLookup = Future<Map<String, dynamic>> Function();
 
-/// The action-bus face the legacy row migrator needs. The UI engine passes its
-/// [KernelService]; the service engine (still alive as a fallback) passes its
-/// own; tests stub it.
+/// The action-bus face the legacy row migrator needs. Production passes the
+/// in-process [KernelService]; tests stub it.
 typedef ProfileMigrateInvoker = Future<dynamic> Function(
   ActionMethod method,
   Map<String, dynamic> data,
@@ -69,9 +66,8 @@ ProfileMigrateInvoker kernelProfileMigrator(KernelService service) =>
       return reply;
     };
 
-/// The document owner. Identical behaviour to the service engine's
-/// `DocumentOwner` (service_entry.dart), packaged so either engine — or a test
-/// harness — can host it.
+/// The document owner. One writer of `documents/profiles.json`, packaged so
+/// the app engine — or a test harness — can host it.
 class ProfileDocumentOwner {
   ProfileDocumentOwner(
     this._documentPath, {
@@ -405,7 +401,7 @@ class ProfileDocumentOwner {
 
   /// Builds the legacy row migrator wired to [kernelProfileMigrator]'s shape.
   /// Null when the host has no action-bus face (then no scan runs and the
-  /// marker stays unwritten, exactly like the service engine's lazy failure).
+  /// marker stays unwritten, exactly like a lazy failure with no action bus).
   LegacyXrayRowMigrator? buildMigrator() {
     final invoker = _migrateInvoker;
     if (invoker == null) return null;
