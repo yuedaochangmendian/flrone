@@ -298,19 +298,16 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
 
   void _flushRefresh() {
     final box = ref.read(boxControllerProvider);
-    // A tap intent means a transition is coming: starting the IP/quality probe
-    // in that window spent the morph's frame budget on network callbacks and a
-    // 60 fps flag spin (FlClash's card probes nothing while it toggles). The
-    // convergence event re-triggers this through the route stamp change. The
-    // turn gate covers the window after convergence too: the kernel reports
-    // Started before the 450 ms morph settles, and the probe used to start
-    // inside the turn's tail.
+    // A tap intent means a transition is coming; the convergence event re-triggers this
+    // through the route stamp change. The 120 ms settle gate still coalesces the route
+    // burst before the probe starts, but the 450 ms morph no longer holds the probe back:
+    // it can run underneath the turn, while the flag spin stays paused (`_turnRunning`),
+    // so a fast answer is ready when the turn ends instead of starting after it.
     if (!_foreground ||
         _checking ||
         _qualityChecking ||
         box.transitioning ||
         _tapIntent != null ||
-        _turnRunning ||
         box.remote) {
       return;
     }

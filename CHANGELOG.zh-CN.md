@@ -29,6 +29,9 @@
   `bbox_outbound_mode` 行在读取和每次设置写入时迁移，备份恢复同样生效）；
   残留的线程名、临时文件前缀、日志前缀、测试数据和旧 Bbox class 一并改名或
   删除。迁移不会丢失用户数据或设置。
+* **IP 卡片更快出结果。** 出口探测不再等 450ms 的启动形变结束，而是在形变期间
+  就开始（旗帜旋转仍暂停）；ip-api 只请求卡片实际解析的字段；路由切换会取消
+  正在飞的探测，新路由不必排在旧探测后面。
 * **诊断包。** 日志页可导出一份结构化文本：应用/内核/设备信息、内存指标、
   最近崩溃记录、白名单设置摘要与脱敏后的日志尾部。凭据与订阅 URL 不会进入
   文件，保存时还会再走一遍原生日志脱敏。
@@ -96,8 +99,8 @@
 * **Bettbox 模式切换对齐。** 现有的“切换后关闭连接”设置现在也作用于出站模式
   切换，与 Bettbox v1.20.2 一致。
 
-**验证**：`flutter analyze --fatal-infos` 干净，1509 个 Flutter 测试通过，
-568 个 JVM 测试通过且 JaCoCo 行覆盖 22.67%（地板 18%），19 个目录工具测试
+**验证**：`flutter analyze --fatal-infos` 干净，1510 个 Flutter 测试通过，
+568 个 JVM 测试通过且 JaCoCo 行覆盖 22.68%（地板 18%），19 个目录工具测试
 通过，`assembleOssDebug` 通过，Go `mobile` 测试（排除既有的 Windows
 `TestParseProfileRequest*` 路径转义失败）、profile corpus 与 config golden
 套件、action/channel/platform/symbol 审计全绿。未做设备矩阵验证。

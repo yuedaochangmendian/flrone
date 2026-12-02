@@ -147,6 +147,10 @@ class FlroneEgressParseTest {
 
         assertTrue(sources.first().first.startsWith("http://ip-api.com/json"))
         assertTrue(
+            "the IP card only needs these fields; keep the response small",
+            sources.first().first.contains("fields=status,country,countryCode,regionName,city,isp,org,as,query"),
+        )
+        assertTrue(
             "the UI labels this provider as cleartext; keep the assertion if it is ever upgraded to HTTPS",
             sources.first().first.startsWith("http://"),
         )

@@ -92,8 +92,12 @@ object FlroneEgress {
 
     private fun ipApiEndpoint(): Pair<String, (JSONObject) -> Info> {
         val zh = Locale.getDefault().language.equals("zh", ignoreCase = true)
-        return (if (zh) "http://ip-api.com/json/?lang=zh-CN" else "http://ip-api.com/json") to
-            ::parseIpApi
+        // Ask only for the fields the card parses: the default answer carries coordinates,
+        // timezone, currency and more, which costs parse time and bytes on every probe.
+        val fields = "status,country,countryCode,regionName,city,isp,org,as,query"
+        val base = if (zh) "http://ip-api.com/json/?lang=zh-CN" else "http://ip-api.com/json"
+        val separator = if (zh) "&" else "?"
+        return "$base${separator}fields=$fields" to ::parseIpApi
     }
 
     // Location sources only. ip-api reports the address's edge location while ipwho,
@@ -204,6 +208,9 @@ object FlroneEgress {
     // second one finds the cache the first just filled.
     private val gate = Mutex()
 
+    /** Calls of the probe currently holding [gate], so a route change can unblock the next one. */
+    private val activeCalls = CopyOnWriteArrayList<Call>()
+
     // Clients are per route, not per probe: building one spawns a dispatcher and a
     // pool, and shutting it down immediately after throws both away.
     @Volatile
@@ -255,8 +262,17 @@ object FlroneEgress {
      * Probes are serialised by [gate]: a forced refresh issued while one is running waits for it, which is bounded by
      * that probe's own budget (the calls are cancellable, see [runCall]), not by OkHttp's call timeout.
      */
-    suspend fun probe(force: Boolean = false, direct: Boolean = false, onError: (String) -> Unit = {}): Info =
-        gate.withLock { probeLocked(force, direct, onError) }
+    suspend fun probe(force: Boolean = false, direct: Boolean = false, onError: (String) -> Unit = {}): Info {
+        // A route change makes the in-flight answer useless; cancel it instead of letting
+        // the new probe wait behind a source that may hold the gate for the full budget.
+        if (gate.isLocked) cancelActive()
+        return gate.withLock { probeLocked(force, direct, onError) }
+    }
+
+    /** Cancels the calls of the probe currently holding [gate]; the probe returns on its own. */
+    fun cancelActive() {
+        activeCalls.forEach { runCatching { it.cancel() } }
+    }
 
     /** The client a probe runs on, or null when the tunnel has no route to run it over. */
     private suspend fun probeLocked(force: Boolean, direct: Boolean, onError: (String) -> Unit): Info {
@@ -305,8 +321,7 @@ object FlroneEgress {
      * pairs a city with the wrong flag. `auto` and `ip-api` need no overlay — ip-api is already their source.
      */
     private suspend fun race(http: OkHttpClient, failure: AtomicReference<String?>): Info? = coroutineScope {
-        val calls = CopyOnWriteArrayList<Call>()
-        val locationCalls = CopyOnWriteArrayList<Call>()
+        activeCalls.clear()
         val startedAt = System.currentTimeMillis()
         var locationJob: Deferred<Info?>? = null
         try {
@@ -322,14 +337,14 @@ object FlroneEgress {
             }
             if (locationEnabled) {
                 locationJob = async {
-                    fetch(http, locationEndpoint.first, locationEndpoint.second, locationCalls, failure)
+                    fetch(http, locationEndpoint.first, locationEndpoint.second, activeCalls, failure)
                 }
             }
             val (primaryUrl, primaryParse) = sources.first()
-            val primary = async { fetch(http, primaryUrl, primaryParse, calls, failure) }
+            val primary = async { fetch(http, primaryUrl, primaryParse, activeCalls, failure) }
             val fallbacks = Channel<Info>(Channel.UNLIMITED)
             val rest: List<Job> = sources.drop(1).map { (url, parse) ->
-                launch { fetch(http, url, parse, calls, failure)?.let { fallbacks.send(it) } }
+                launch { fetch(http, url, parse, activeCalls, failure)?.let { fallbacks.send(it) } }
             }
             val preferred = withTimeoutOrNull(PRIMARY_BUDGET_MS) { primary.await() }
             val identity = if (preferred != null) {
@@ -352,8 +367,8 @@ object FlroneEgress {
         } finally {
             // Whatever is still in flight is no longer wanted: cancelling the calls unblocks the
             // threads that a cancelled coroutine cannot interrupt on its own.
-            calls.forEach { runCatching { it.cancel() } }
-            locationCalls.forEach { runCatching { it.cancel() } }
+            activeCalls.forEach { runCatching { it.cancel() } }
+            activeCalls.clear()
         }
     }
 

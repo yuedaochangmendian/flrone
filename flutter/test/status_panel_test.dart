@@ -376,6 +376,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the IP probe starts during the start morph, not after it', (
+    tester,
+  ) async {
+    final dashboard = _Dashboard()
+      ..status = 'Stopped'
+      ..autoQuality = true;
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+    dashboard.calls.clear();
+
+    await tester.tap(find.byTooltip('Start'));
+    await tester.pump();
+    dashboard.events.add({
+      'type': 'profiles',
+      'value': [
+        {'id': 1, 'name': 'Profile'},
+      ],
+    });
+    dashboard.events.add({
+      'type': 'dashboard',
+      'value': {
+        'status': 'Started',
+        'selectedProfileId': 1,
+        'routeVersion': dashboard.routeVersion,
+      },
+    });
+    await tester.pump();
+    // The settle gate is 120 ms; the morph runs 450 ms. The probe must already be
+    // in flight while the button is still turning.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      dashboard.calls.where((call) => call.method == 'dashboard.egress'),
+      isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('start is disabled until a usable profile is selected', (
     tester,
   ) async {

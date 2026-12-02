@@ -39,6 +39,11 @@ diagnostics that used to need adb into a one-tap export.
   including backup restore), and the leftover thread/temp-file/log prefixes,
   test data and stale Bbox class files were renamed or removed. No user data
   or settings are lost by the rename.
+* **The IP card answers sooner.** The egress probe now starts during the
+  450 ms start morph instead of waiting for it to finish (the flag spin stays
+  paused), the ip-api request asks only for the fields the card parses, and a
+  route change cancels the in-flight probe so the next route does not queue
+  behind it.
 * **Diagnostics bundle.** The Logs page can export one structured text file
   with app/core/device facts, the memory metrics, the newest crash record, an
   allow-listed settings summary and the redacted log tail. Credentials and
@@ -137,8 +142,8 @@ diagnostics that used to need adb into a one-tap export.
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1509 Flutter tests,
-568 JVM tests with JaCoCo line coverage 22.67% (floor 18%), 19 catalog-tool
+**Verification**: `flutter analyze --fatal-infos` clean, 1510 Flutter tests,
+568 JVM tests with JaCoCo line coverage 22.68% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
 and config golden suites, and the action/channel/platform/symbol audits are
