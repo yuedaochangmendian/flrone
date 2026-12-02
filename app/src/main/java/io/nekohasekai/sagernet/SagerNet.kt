@@ -78,8 +78,8 @@ class SagerNet : Application(),
         // ADR 0006 stages C2b/C2c2b2: the retired settings/markers tables and their reader
         // are gone; upgrades from pre-document installs are no longer supported. A first
         // install just seeds two empty documents. Idempotent: a healthy document pair costs
-        // two file stats.
-        SettingsJsonStore.ensure()
+        // two file stats, so seeding happens on the default dispatcher below — every read
+        // path calls ensure() itself, so nothing can observe an unseeded document.
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
@@ -148,6 +148,9 @@ class SagerNet : Application(),
             JavaUtil.handleWebviewDir(this)
 
             runOnDefaultDispatcher {
+                // Cold-start disk work: the settings/markers documents' two
+                // stats (and first-install seed) do not block the first frame.
+                SettingsJsonStore.ensure()
                 // The Clash API's switch and secret are one state (ControllerSecret): an install that
                 // saved "on with no secret" gets one generated and persisted, and a secret kept for
                 // an API that is off is dropped. Idempotent and done off the main thread so the cold

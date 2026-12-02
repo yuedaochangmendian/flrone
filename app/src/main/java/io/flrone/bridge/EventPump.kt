@@ -73,6 +73,13 @@ internal class EventPump(
     private var attached = false
 
     /**
+     * Whether a listener is attached. Exposed so a producer whose encoding is
+     * expensive can skip the work entirely when nobody is watching (the pump's
+     * own [enqueue] fast path does the same check for its inline encoder).
+     */
+    val isAttached: Boolean get() = attached
+
+    /**
      * Queues one event.
      *
      * [encode] is the bulk path: it runs on the **calling** thread and only while a listener is
@@ -98,6 +105,26 @@ internal class EventPump(
             drop(lane)
             return
         }
+        queue(type, payload, lane, encodedBytes = payload is ByteArray && encode != null)
+    }
+
+    /**
+     * Queues a payload the producer already encoded on its own worker. Bulk
+     * feeds driven from the platform thread (the Proxies node rows) must not
+     * pay for `StandardMessageCodec` on the UI frame thread: they encode on a
+     * bounded worker and hand the bytes here, so this method keeps the same
+     * lane bounds, byte accounting and detach checks as the [encode] path
+     * without touching the codec.
+     */
+    fun enqueueEncoded(type: String, bytes: ByteArray, lane: Lane = Lane.BULK) {
+        if (bytes.isEmpty()) {
+            drop(lane)
+            return
+        }
+        queue(type, bytes, lane, encodedBytes = true)
+    }
+
+    private fun queue(type: String, payload: Any?, lane: Lane, encodedBytes: Boolean) {
         synchronized(lock) {
             // A detach can land between the fast-path check and here; the item then has no
             // reader, so it is dropped rather than left in a queue nobody will drain.
@@ -105,7 +132,7 @@ internal class EventPump(
                 dropped[lane.ordinal]++
                 return
             }
-            if (encode != null) bulkBytes += (payload as ByteArray).size
+            if (encodedBytes) bulkBytes += (payload as ByteArray).size
             val queue = queues[lane.ordinal]
             if (queue.size >= lane.bound) {
                 queue.removeFirst()

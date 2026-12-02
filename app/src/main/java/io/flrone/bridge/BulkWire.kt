@@ -16,8 +16,9 @@ import io.flutter.plugin.common.StandardMessageCodec
  * message rather than JSON, so the wire stays typed (longs, doubles, nested lists and nulls
  * all survive) and the encode is a buffer write instead of a re-serialization.
  *
- * The encode runs on the producing thread (the log worker / connection pump), so the
- * platform thread only copies a byte array.
+ * The encode runs off the platform thread — on the log worker for log feeds, or on the
+ * bridge's single bulk worker for main-thread producers (node rows, log clears) — so Main
+ * only enqueues the encoded bytes.
  */
 internal object BulkWire {
 

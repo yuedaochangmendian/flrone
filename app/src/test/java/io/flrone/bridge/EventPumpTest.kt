@@ -277,6 +277,35 @@ class EventPumpTest {
     }
 
     @Test
+    fun `pre-encoded bulk payloads keep byte accounting and lane bounds`() {
+        val harness = Harness()
+        harness.pump.attach()
+        repeat(258) { harness.pump.enqueueEncoded("groups", "row$it".toByteArray()) }
+        assertEquals(2, harness.pump.snapshot()["bulk.dropped"])
+        assertTrue((harness.pump.snapshot()["bulk.bytes"] as Long) > 0L)
+
+        harness.scheduler.runAll()
+        assertEquals(256, harness.delivered.size)
+        fun row(event: Map<String, Any?>) = String(event["value"] as ByteArray)
+        assertEquals("row2", row(harness.delivered.first()))
+        assertEquals("row257", row(harness.delivered.last()))
+    }
+
+    @Test
+    fun `pre-encoded bulk payloads are dropped while detached`() {
+        val harness = Harness()
+        harness.pump.enqueueEncoded("groups", ByteArray(4))
+        assertEquals(1, harness.pump.snapshot()["bulk.dropped"])
+        assertEquals(0L, harness.pump.snapshot()["bulk.bytes"])
+        harness.scheduler.assertNoArmedDrain()
+
+        harness.pump.attach()
+        harness.pump.enqueueEncoded("groups", ByteArray(4))
+        harness.scheduler.runAll()
+        assertEquals(1, harness.delivered.size)
+    }
+
+    @Test
     fun `a throwing deliver does not lose the rest of the batch`() {
         val delivered = ArrayList<String>()
         var calls = 0
