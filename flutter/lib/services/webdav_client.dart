@@ -17,6 +17,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'transport_security.dart' show cleartextPolicyError;
+
 /// An account map as the Dart account store keeps it: `{uri, user, password, fileName}`.
 /// The shape is unchanged from the old `webdav.get` answer so the form and probe
 /// need no changes (ADR 0005 phase 1).
@@ -109,7 +111,11 @@ class WebDavClient {
     String directory = '',
     this.connectionTimeout = const Duration(seconds: 15),
     this.requestTimeout = const Duration(seconds: 60),
-  }) : base = _parseUri(uri) {
+    // S-01: plain http is refused unless the caller explicitly opts in to a
+    // loopback/private-network WebDAV server. Basic auth never goes out in the
+    // clear to a public host.
+    this.allowCleartext = false,
+  }) : base = _parseUri(uri, allowLocalNetwork: allowCleartext) {
     final segments = directory
         .trim()
         .split('/')
@@ -124,9 +130,10 @@ class WebDavClient {
   final String password;
   final Duration connectionTimeout;
   final Duration requestTimeout;
+  final bool allowCleartext;
   late final List<String> _segments;
 
-  static Uri _parseUri(String raw) {
+  static Uri _parseUri(String raw, {bool allowLocalNetwork = false}) {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
@@ -138,6 +145,11 @@ class WebDavClient {
         'Enter a WebDAV HTTP or HTTPS directory address',
       );
     }
+    final reason = cleartextPolicyError(
+      uri,
+      allowLocalNetwork: allowLocalNetwork,
+    );
+    if (reason != null) throw WebDavException(reason);
     return uri;
   }
 
@@ -291,28 +303,27 @@ class WebDavClient {
     List<int> body = const <int>[],
     String? contentType,
     Map<String, String> headers = const <String, String>{},
-  }) =>
-      _run((client) async {
-        final request = await _open(method, fileUrl(name), client);
-        headers.forEach((key, value) => request.headers.set(key, value));
-        if (contentType != null) {
-          request.headers.contentType = ContentType.parse(contentType);
-        }
-        if (body.isNotEmpty || method == 'PUT') {
-          request.contentLength = body.length;
-          request.add(body);
-        }
-        final response = await request.close().timeout(requestTimeout);
-        final buffer = BytesBuilder(copy: false);
-        await for (final chunk in response.timeout(requestTimeout)) {
-          buffer.add(chunk);
-        }
-        return WebDavResponse(
-          response.statusCode,
-          buffer.takeBytes(),
-          _headersOf(response.headers),
-        );
-      });
+  }) => _run((client) async {
+    final request = await _open(method, fileUrl(name), client);
+    headers.forEach((key, value) => request.headers.set(key, value));
+    if (contentType != null) {
+      request.headers.contentType = ContentType.parse(contentType);
+    }
+    if (body.isNotEmpty || method == 'PUT') {
+      request.contentLength = body.length;
+      request.add(body);
+    }
+    final response = await request.close().timeout(requestTimeout);
+    final buffer = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(requestTimeout)) {
+      buffer.add(chunk);
+    }
+    return WebDavResponse(
+      response.statusCode,
+      buffer.takeBytes(),
+      _headersOf(response.headers),
+    );
+  });
 
   /// PROPFIND [depth] on the backup folder and return the raw multistatus
   /// response. A 404 (folder does not exist) comes back as a response, not an
@@ -342,15 +353,16 @@ class WebDavClient {
       '<d:getlastmodified/><d:getetag/></d:prop></d:propfind>';
 
   /// Uploads finished container bytes under [name].
-  Future<void> uploadBytes(String name, List<int> bytes) => _run((client) async {
-    final request = await _open('PUT', fileUrl(name), client);
-    request.headers.contentType = ContentType.binary;
-    request.contentLength = bytes.length;
-    request.add(bytes);
-    final response = await request.close().timeout(requestTimeout);
-    await response.drain<void>();
-    _requireOk(response.statusCode, response.headers.value('location'));
-  }, mapHttpExceptions: false);
+  Future<void> uploadBytes(String name, List<int> bytes) =>
+      _run((client) async {
+        final request = await _open('PUT', fileUrl(name), client);
+        request.headers.contentType = ContentType.binary;
+        request.contentLength = bytes.length;
+        request.add(bytes);
+        final response = await request.close().timeout(requestTimeout);
+        await response.drain<void>();
+        _requireOk(response.statusCode, response.headers.value('location'));
+      }, mapHttpExceptions: false);
 
   /// Uploads from a local file; a missing local file throws a
   /// [WebDavException] before any request is made.

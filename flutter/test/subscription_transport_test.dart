@@ -41,9 +41,8 @@ void main() {
       await request.response.close();
     });
 
-    final result = await SubscriptionHttpTransport().fetch(
-      '${base(server)}/sub',
-    );
+    final result = await SubscriptionHttpTransport(allowLoopbackCleartext: true)
+        .fetch('${base(server)}/sub');
     expect(result.body, contains('#profile-update-interval: 12'));
     expect(result.metadata.title, 'Node Pool');
     expect(result.metadata.upload, 10);
@@ -68,7 +67,7 @@ void main() {
       request.response.add(bytes);
       await request.response.close();
     });
-    final transport = SubscriptionHttpTransport();
+    final transport = SubscriptionHttpTransport(allowLoopbackCleartext: true);
     expect((await transport.fetch(base(gzipServer))).body, 'vmess://abc\n');
     expect((await transport.fetch(base(zlibServer))).body, 'vmess://abc\n');
   });
@@ -78,7 +77,10 @@ void main() {
       request.response.add(List<int>.filled(1024, 0x41));
       await request.response.close();
     });
-    final transport = SubscriptionHttpTransport(maxBodyBytes: 64);
+    final transport = SubscriptionHttpTransport(
+      maxBodyBytes: 64,
+      allowLoopbackCleartext: true,
+    );
     await expectLater(
       transport.fetch(base(server)),
       throwsA(
@@ -101,6 +103,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     final transport = SubscriptionHttpTransport(
+      allowLoopbackCleartext: true,
       maxBodyBytes: 64,
       readStallTimeout: const Duration(milliseconds: 100),
     );
@@ -135,6 +138,7 @@ void main() {
       }
     });
     final transport = SubscriptionHttpTransport(
+      allowLoopbackCleartext: true,
       readStallTimeout: const Duration(milliseconds: 50),
     );
     final watch = Stopwatch()..start();
@@ -152,32 +156,35 @@ void main() {
     expect(watch.elapsedMilliseconds, lessThan(1000));
   });
 
-  test('a half-open response (headers but no body) hits the read-stall timeout',
-      () async {
-    // Headers plus one chunk, then the socket goes silent: no terminator, no
-    // onDone, and no further chunk ever arrives to reset the timer.
-    final server = await serve((request) async {
-      request.response.bufferOutput = false;
-      request.response.add([0x41]);
-      await request.response.flush();
-    });
-    final transport = SubscriptionHttpTransport(
-      readStallTimeout: const Duration(milliseconds: 50),
-    );
-    final watch = Stopwatch()..start();
-    await expectLater(
-      transport.fetch(base(server)),
-      throwsA(
-        isA<SubscriptionTransportException>().having(
-          (error) => error.message,
-          'message',
-          contains('timed out'),
+  test(
+    'a half-open response (headers but no body) hits the read-stall timeout',
+    () async {
+      // Headers plus one chunk, then the socket goes silent: no terminator, no
+      // onDone, and no further chunk ever arrives to reset the timer.
+      final server = await serve((request) async {
+        request.response.bufferOutput = false;
+        request.response.add([0x41]);
+        await request.response.flush();
+      });
+      final transport = SubscriptionHttpTransport(
+        allowLoopbackCleartext: true,
+        readStallTimeout: const Duration(milliseconds: 50),
+      );
+      final watch = Stopwatch()..start();
+      await expectLater(
+        transport.fetch(base(server)),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('timed out'),
+          ),
         ),
-      ),
-    );
-    watch.stop();
-    expect(watch.elapsedMilliseconds, lessThan(1000));
-  });
+      );
+      watch.stop();
+      expect(watch.elapsedMilliseconds, lessThan(1000));
+    },
+  );
 
   test('a server that never answers hits the total fetch deadline', () async {
     // The request is accepted but never answered: the read-stall timer never
@@ -185,6 +192,7 @@ void main() {
     // only bound.
     final server = await serve((request) async {});
     final transport = SubscriptionHttpTransport(
+      allowLoopbackCleartext: true,
       hungFetchTimeout: const Duration(milliseconds: 100),
     );
     final watch = Stopwatch()..start();
@@ -202,66 +210,115 @@ void main() {
     expect(watch.elapsedMilliseconds, lessThan(1000));
   });
 
-  test('after a stall timeout the client is released and a new fetch succeeds',
-      () async {
-    final hanging = await serve((request) async {
-      // Sends headers and one chunk, then never finishes: the read stalls and
-      // the fetch times out instead of hanging forever.
-      request.response.bufferOutput = false;
-      request.response.add([0x41]);
-      await request.response.flush();
-    });
-    final healthy = await serve((request) async {
-      request.response.write('ok');
-      await request.response.close();
-    });
-    final transport = SubscriptionHttpTransport(
-      readStallTimeout: const Duration(milliseconds: 50),
-    );
-    await expectLater(
-      transport.fetch(base(hanging)),
-      throwsA(
-        isA<SubscriptionTransportException>().having(
-          (error) => error.message,
-          'message',
-          contains('timed out'),
+  test(
+    'after a stall timeout the client is released and a new fetch succeeds',
+    () async {
+      final hanging = await serve((request) async {
+        // Sends headers and one chunk, then never finishes: the read stalls and
+        // the fetch times out instead of hanging forever.
+        request.response.bufferOutput = false;
+        request.response.add([0x41]);
+        await request.response.flush();
+      });
+      final healthy = await serve((request) async {
+        request.response.write('ok');
+        await request.response.close();
+      });
+      final transport = SubscriptionHttpTransport(
+        allowLoopbackCleartext: true,
+        readStallTimeout: const Duration(milliseconds: 50),
+      );
+      await expectLater(
+        transport.fetch(base(hanging)),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('timed out'),
+          ),
         ),
-      ),
-    );
-    // The timed-out fetch must not leave a hung socket behind.
-    final result = await transport.fetch(base(healthy));
-    expect(result.body, 'ok');
-  });
+      );
+      // The timed-out fetch must not leave a hung socket behind.
+      final result = await transport.fetch(base(healthy));
+      expect(result.body, 'ok');
+    },
+  );
 
-  test('redirects keep URL credentials on the same origin and drop them cross-origin', () async {
-    final captured = <String?>[];
-    final serverB = await serve((request) async {
-      captured.add(request.headers.value(HttpHeaders.authorizationHeader));
-      request.response.write('ok');
-      await request.response.close();
-    });
-    final serverA = await serve((request) async {
-      captured.add(request.headers.value(HttpHeaders.authorizationHeader));
-      request.response.statusCode = HttpStatus.found;
-      request.response.headers.set('location', '${base(serverB)}/final');
-      await request.response.close();
-    });
+  test(
+    'redirects on an opted-in loopback hop never carry credentials',
+    () async {
+      final captured = <String?>[];
+      final serverB = await serve((request) async {
+        captured.add(request.headers.value(HttpHeaders.authorizationHeader));
+        request.response.write('ok');
+        await request.response.close();
+      });
+      final serverA = await serve((request) async {
+        captured.add(request.headers.value(HttpHeaders.authorizationHeader));
+        request.response.statusCode = HttpStatus.found;
+        request.response.headers.set('location', '${base(serverB)}/final');
+        await request.response.close();
+      });
 
-    final transport = SubscriptionHttpTransport();
-    final started = 'http://user:pass@127.0.0.1:${serverA.port}/start';
-    final result = await transport.fetch(started);
-    expect(result.body, 'ok');
-    final basic = 'Basic ${base64.encode(utf8.encode('user:pass'))}';
-    expect(
-      captured,
-      [basic, isNull],
-      reason: 'the second origin must not receive the first origin credentials',
-    );
+      final transport = SubscriptionHttpTransport(allowLoopbackCleartext: true);
+      final result = await transport.fetch(
+        '${base(serverA)}/start',
+        headers: {'authorization': 'Basic dXNlcjpwYXNz', 'x-hwid': 'device-1'},
+      );
+      expect(result.body, 'ok');
+      expect(
+        captured,
+        [isNull, isNull],
+        reason:
+            'a cleartext hop (first or redirected) must not carry credentials',
+      );
+    },
+  );
 
-    captured.clear();
-    await transport.fetch('http://user:pass@127.0.0.1:${serverB.port}/direct');
-    expect(captured.single, basic);
-  });
+  test(
+    'cleartext policy: default refusal, opt-in, public hosts and userinfo',
+    () async {
+      final server = await serve((request) async {
+        request.response.write('ok');
+        await request.response.close();
+      });
+      // Default: loopback http is refused before any socket opens.
+      await expectLater(
+        SubscriptionHttpTransport().fetch(base(server)),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('opt-in'),
+          ),
+        ),
+      );
+      // Opt-in still refuses a public cleartext host…
+      await expectLater(
+        SubscriptionHttpTransport(allowLoopbackCleartext: true)
+            .fetch('http://example.com/sub'),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('loopback or private'),
+          ),
+        ),
+      );
+      // …and URL userinfo is a credential the cleartext policy never accepts.
+      await expectLater(
+        SubscriptionHttpTransport(allowLoopbackCleartext: true)
+            .fetch('http://user:pass@127.0.0.1:${server.port}/sub'),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('Credentials cannot be sent over a cleartext connection'),
+          ),
+        ),
+      );
+    },
+  );
 
   test('the redirect cap stops a loop', () async {
     late HttpServer server;
@@ -270,7 +327,10 @@ void main() {
       request.response.headers.set('location', '${base(server)}/again');
       await request.response.close();
     });
-    final transport = SubscriptionHttpTransport(maxRedirects: 2);
+    final transport = SubscriptionHttpTransport(
+      maxRedirects: 2,
+      allowLoopbackCleartext: true,
+    );
     await expectLater(
       transport.fetch(base(server)),
       throwsA(
@@ -343,6 +403,15 @@ void main() {
     );
     expect(redacted, isNot(contains('secret')));
     expect(redacted, isNot(contains('token=abc')));
+    expect(redacted, contains('<url>'));
+  });
+
+  test('error messages redact non-http share links wholly', () {
+    final redacted = SubscriptionHttpTransport.redact(
+      'parse failed at ss://eyJ2IjoiMiJ9@example.org:443 vmess://abc',
+    );
+    expect(redacted, isNot(contains('eyJ2IjoiMiJ9')));
+    expect(redacted, isNot(contains('example.org')));
     expect(redacted, contains('<url>'));
   });
 

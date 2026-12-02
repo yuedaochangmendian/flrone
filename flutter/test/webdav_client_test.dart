@@ -48,6 +48,8 @@ void main() {
         password: 'p',
         directory: 'Backups',
         requestTimeout: requestTimeout,
+        // The fake is loopback http: the transport policy opt-in is explicit.
+        allowCleartext: true,
       );
 
   test(
@@ -210,6 +212,69 @@ void main() {
     expect(
       () => WebDavClient(uri: 'ftp://example.test'),
       throwsA(isA<WebDavException>()),
+    );
+  });
+
+  test('WebDavClient: cleartext policy defaults to HTTPS-only', () async {
+    // Loopback http without the explicit opt-in is refused up front, before
+    // any request is opened; the message carries no URL.
+    await expectLater(
+      () async => WebDavClient(
+        uri: 'http://127.0.0.1:9/dav',
+        user: 'u',
+        password: 'p',
+      ).check(),
+      throwsA(
+        isA<WebDavException>().having(
+          (e) => e.message,
+          'message',
+          contains('opt-in'),
+        ),
+      ),
+    );
+    // With the opt-in the loopback server is reachable…
+    await dav!.start((request) async {
+      request.response.statusCode = HttpStatus.multiStatus;
+      await request.response.close();
+    });
+    expect(
+      await WebDavClient(
+        uri: dav!.url,
+        user: 'u',
+        password: 'p',
+        allowCleartext: true,
+      ).check(),
+      isTrue,
+    );
+    // …but a public cleartext host stays refused even with the opt-in, and
+    // URL userinfo is never accepted.
+    await expectLater(
+      () async => WebDavClient(
+        uri: 'http://example.test/dav',
+        allowCleartext: true,
+      ).check(),
+      throwsA(
+        isA<WebDavException>().having(
+          (e) => e.message,
+          'message',
+          contains('loopback or private'),
+        ),
+      ),
+    );
+    // URL userinfo is rejected by the URI guard before the policy runs; the
+    // credential never reaches the transport.
+    await expectLater(
+      () async => WebDavClient(
+        uri: 'http://u:p@127.0.0.1/dav',
+        allowCleartext: true,
+      ).check(),
+      throwsA(
+        isA<WebDavException>().having(
+          (e) => e.message,
+          'message',
+          contains('directory address'),
+        ),
+      ),
     );
   });
 }
