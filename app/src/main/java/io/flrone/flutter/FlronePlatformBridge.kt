@@ -61,6 +61,7 @@ import io.flrone.bridge.FlroneRoomSnapshot
 import io.flrone.bridge.FlroneTestSessions
 import io.flrone.bridge.DartProfileStore
 import io.nekohasekai.sagernet.bg.CoreForeground
+import io.nekohasekai.sagernet.bg.KernelRunningState
 import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.Capabilities
 import io.flrone.bridge.Apply
@@ -1412,11 +1413,11 @@ class FlronePlatformBridge(
                 "state.markRunning" -> result.respondIo {
                     val ids = (call.argument<List<*>>("involvedProfileIds") ?: emptyList<Any?>())
                         .mapNotNull { (it as? Number)?.toLong() }
-                    KernelServiceActions.markRunning(ids)
+                    KernelRunningState.markRunning(ids)
                     null
                 }
                 "state.clearRunning" -> result.respondIo {
-                    KernelServiceActions.clearRunning()
+                    KernelRunningState.clearRunning()
                     null
                 }
                 // The kernel's status snapshot from the service engine; this is the sole

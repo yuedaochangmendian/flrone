@@ -12,6 +12,8 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.utils.PlatformNotifications
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.net.InetAddress
 import android.net.VpnService as BaseVpnService
 
@@ -81,6 +83,17 @@ class VpnService : BaseVpnService(),
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     override suspend fun killProcesses(): Throwable? {
+        // W5b2 stop ordering: the Go kernel caches the tun fd it was handed,
+        // so the native core must be closed before the descriptor is released.
+        // The close is idempotent; BaseService.killProcesses (called below via
+        // super) closes again as a no-op for the proxy-only path.
+        try {
+            withContext(Dispatchers.IO) {
+                io.flrone.bridge.NativeCoreOwner.closeProcess()
+            }
+        } catch (error: Throwable) {
+            Logs.w("VpnLifecycleTrace stage=native-core-close failed type=${error.javaClass.name}")
+        }
         Logs.i(
             "VpnLifecycleTrace stage=tun-close begin " +
                 "hasConnection=${conn != null}"

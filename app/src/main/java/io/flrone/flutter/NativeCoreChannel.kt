@@ -90,6 +90,20 @@ internal class NativeCoreChannel(
                 val read = owner.nativeHandle()
                 mapOf("handle" to read.handle, "ok" to read.ok)
             }
+            is ParsedCall.OwnerKind -> respond(result) {
+                // A native core wins over a service engine: the UI may have
+                // adopted native ownership and started a core while the old
+                // service engine is still cached. The UI checks this before
+                // switching modes; when it says "service" the UI must choose
+                // the proxy path instead of killing a live service tunnel.
+                if (owner.hasNativeCore) "native"
+                else if (ServiceEngineManager.hasEngine) "service"
+                else "none"
+            }
+            is ParsedCall.SetUiMode -> respond(result) {
+                owner.uiKernelActive = parsed.active
+                mapOf("active" to owner.uiKernelActive)
+            }
             is ParsedCall.Close -> respond(result) {
                 mapOf("closed" to owner.close().closed)
             }
@@ -114,6 +128,10 @@ internal sealed class ParsedCall {
     data class Start(val coreConfig: String, val identity: String) : ParsedCall()
     object Status : ParsedCall()
     object Handle : ParsedCall()
+    /** Read which owner currently holds the kernel: native / service / none. */
+    object OwnerKind : ParsedCall()
+    /** Declare whether the UI engine drives the kernel natively. */
+    data class SetUiMode(val active: Boolean) : ParsedCall()
     object Close : ParsedCall()
     data class Invalid(val reason: String) : ParsedCall()
     object Unknown : ParsedCall()
@@ -121,13 +139,26 @@ internal sealed class ParsedCall {
 
 /**
  * Validates one `io.flrone/native_core` call. [arguments] must be a map with
- * `coreConfig: String` and `identity: String` for `core.nativeStart`; all other
- * methods take no arguments. The config is checked only as a type — its content
- * is not parsed, logged, or included in a reason.
+ * `coreConfig: String` and `identity: String` for `core.nativeStart`, and a
+ * map with `active: Boolean` for `core.uiMode`. `core.ownerKind`,
+ * `core.nativeStatus`, `core.nativeHandle` and `core.nativeClose` take no
+ * arguments. The config is checked only as a type — its content is not parsed,
+ * logged, or included in a reason.
  */
 internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
-    if (method !in setOf("core.nativeStart", "core.nativeStatus", "core.nativeClose", "core.nativeHandle")) {
+    if (method !in setOf(
+            "core.nativeStart", "core.nativeStatus", "core.nativeClose", "core.nativeHandle",
+            "core.ownerKind", "core.uiMode",
+        )
+    ) {
         return ParsedCall.Unknown
+    }
+    if (method == "core.uiMode") {
+        val args = arguments as? Map<*, *> ?: return ParsedCall.Invalid("arguments must be a map")
+        val active = args["active"] as? Boolean
+            ?: return ParsedCall.Invalid("active must be a boolean")
+        if (args.size != 1) return ParsedCall.Invalid("unexpected arguments")
+        return ParsedCall.SetUiMode(active)
     }
     if (method != "core.nativeStart") {
         if (arguments != null && arguments !is Map<*, *>) return ParsedCall.Invalid("arguments must be a map")
@@ -135,6 +166,7 @@ internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
         return when (method) {
             "core.nativeStatus" -> ParsedCall.Status
             "core.nativeHandle" -> ParsedCall.Handle
+            "core.ownerKind" -> ParsedCall.OwnerKind
             else -> ParsedCall.Close
         }
     }

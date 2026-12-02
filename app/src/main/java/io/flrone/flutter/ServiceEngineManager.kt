@@ -9,6 +9,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.DocumentOwnerGate
 import io.flrone.bridge.EngineStartArgs
+import io.flrone.bridge.NativeCoreOwner
 import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -106,6 +107,15 @@ object ServiceEngineManager {
 
     @Volatile
     private var serviceEngine: FlutterEngine? = null
+
+    /**
+     * Whether a service engine currently exists. The native bridge reports
+     * `core.ownerKind` from this: a live engine owns the service-side kernel,
+     * and a native-mode UI must not silently take over its tunnel. A failed
+     * engine still counts as "service" here — it is replaced on the next
+     * [ensureStarted], not treated as no owner at all.
+     */
+    val hasEngine: Boolean get() = serviceEngine != null
 
     /**
      * A failed engine is *replaced*, not reused: a cached FlutterEngine whose
@@ -283,6 +293,14 @@ object ServiceEngineManager {
      * serviceMain's one-shot auto-start from bringing the tunnel up; a real start later takes
      * the reused-engine path (`ServiceBridge.startKernel()`).
      */    fun prewarm() {
+        // Native UI ownership owns the kernel process-wide: a prewarmed engine
+        // would be a second would-be kernel owner and still pay its main-thread
+        // construction cost for nothing. Skip without touching any existing
+        // engine (the UI stop seam decides when it may be reused again).
+        if (NativeCoreOwner.isUiKernelActive()) {
+            Logs.i("serviceEngine: native UI kernel is active; skipping prewarm")
+            return
+        }
         ensureStarted(listOf(ARG_PREWARM))
     }
 
@@ -298,6 +316,17 @@ object ServiceEngineManager {
      */
     @Synchronized
     fun ensureStarted(args: List<String>): Boolean {
+        // W5b2: when the UI engine has taken native kernel ownership, the
+        // service engine must not create *or reuse* an engine. Reusing one that
+        // still holds a service-owned tunnel would race the native core; the
+        // UI first asks `core.ownerKind` and chooses the proxy when it says
+        // "service". A stale engine left from before the mode switch is
+        // deliberately not destroyed here — that would kill a running tunnel
+        // behind the UI's back.
+        if (NativeCoreOwner.isUiKernelActive()) {
+            Logs.i("serviceEngine: native UI kernel is active; refusing service engine")
+            return false
+        }
         if (serviceEngine != null) {
             if (!liveness.canReuse()) {
                 // Fail closed: the cached isolate is dead. Destroy is safe here —
