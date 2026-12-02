@@ -1371,6 +1371,38 @@ class FlronePlatformBridge(
                     // reads the documents this prepared.
                     KernelServiceActions.prepareStart()
                 }
+                // A15: the last accepted config, so a relaunch or a silent start does
+                // not pay for a build whose inputs are unchanged. Same bodies as the
+                // ServiceBridge arms (AppliedConfigStore owns the record); the kernel
+                // owns the reuse rule (fingerprint comparison, completeness,
+                // clear-before-push). The UI engine's KernelService makes these calls
+                // once it drives the core itself.
+                "config.fingerprint" -> result.respondIo { AppliedConfigStore.fingerprint() }
+                "config.appliedGet" -> result.respondIo {
+                    val fingerprint = AppliedConfigStore.appliedFingerprint()
+                    val options = AppliedConfigStore.appliedOptions()
+                    if (fingerprint == null || options == null) null
+                    else mapOf("fingerprint" to fingerprint, "options" to options)
+                }
+                "config.appliedSet" -> result.respondIo {
+                    val fingerprint = call.argument<String>("fingerprint")
+                    val options = call.argument<Map<String, Any?>>("options")
+                    if (!fingerprint.isNullOrEmpty() && options != null) {
+                        AppliedConfigStore.store(fingerprint, options)
+                    }
+                    null
+                }
+                "config.appliedClear" -> result.respondIo { AppliedConfigStore.clear(); null }
+                // The service engine pushes its real FFI-attach state after
+                // KernelService.initialize(). Engine existence alone is not proof
+                // the driver attached: initialize() returns silently when
+                // libthrone.so is absent. Gate FlroneKernel.ffiMode on this fact so a
+                // phantom driver cannot disable rates / no-op every kernel op.
+                // ServiceBridge serves the same arm for the service engine.
+                "driver.ready" -> result.respond {
+                    FlroneKernel.ffiMode = call.argument<Boolean>("ready") == true
+                    null
+                }
                 "state.setMode" -> result.respondIo {
                     FlroneKernel.setMode(call.argument<String>("mode") ?: invalidArgument("Missing mode"))
                     null

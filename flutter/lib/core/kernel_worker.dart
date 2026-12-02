@@ -78,6 +78,25 @@ abstract class KernelWorker {
   /// Closes the Instance and releases its handle (the only release path).
   Future<void> stop();
 
+  /// Attaches an already-started kernel handle to *this* worker, keeping the
+  /// FFI this worker already opened.
+  ///
+  /// Unlike [adopt] — which builds a fresh worker — this is for a worker that
+  /// is already alive (the driver attached it at initialize time) and must
+  /// start using a handle someone else created, without a second
+  /// `DynamicLibrary.open` or a second log-sink registration.
+  ///
+  /// [ownsHandle] must be false for a handle owned by the process-level owner
+  /// (the Kotlin `NativeCoreOwner`): the worker then never starts the instance
+  /// ([start] only arms the heartbeat clock) and never closes or releases it —
+  /// not on [stop], not on [dispose]. The owner's explicit service stop is the
+  /// only release path.
+  ///
+  /// Idempotent: re-attaching the same unowned handle is a no-op. A second,
+  /// different handle — or the same handle claimed as owned — is rejected, so
+  /// a racing second start can never orphan or hijack the live instance.
+  Future<void> adoptHandle(int handle, {required bool ownsHandle});
+
   Future<void> setHeartbeat(bool enabled);
 
   /// Whether the running config asks for Wi-Fi state at all (a Wi-Fi-scoped route,
@@ -99,7 +118,8 @@ abstract class KernelWorker {
 /// library is opened once here. Every method still returns a Future so the
 /// driver code is unchanged from the port-driven version.
 class _LocalKernelWorker implements KernelWorker {
-  _LocalKernelWorker(this._ffiFactory, {int? adoptedHandle, this.ownsHandle = true}) {
+  _LocalKernelWorker(this._ffiFactory, {int? adoptedHandle, this.ownsHandle = true})
+      : _instanceOwned = adoptedHandle == null {
     ffi = _ffiFactory();
     ffi.throne_Mobile_setLogSink();
     if (adoptedHandle != null) {
@@ -127,7 +147,14 @@ class _LocalKernelWorker implements KernelWorker {
   /// False for an adopted process-owned handle. The only release path then is
   /// the explicit service stop in Kotlin; UI teardown must never close it.
   final bool ownsHandle;
-  bool get _adopted => !ownsHandle;
+
+  /// Whether the *current* [_instance] may be closed and released by this
+  /// worker. [ownsHandle] covers constructor-time adoption; [adoptHandle]
+  /// attaches an unowned instance to a worker built owned, so the release and
+  /// start decisions follow the live instance, not the construction time.
+  bool _instanceOwned;
+
+  bool get _adopted => !_instanceOwned;
 
   ThroneInstance? _instance;
   final heartbeatPolicy = KernelHeartbeatPolicy();
@@ -175,7 +202,7 @@ class _LocalKernelWorker implements KernelWorker {
   void _releaseInstance() {
     final current = _instance;
     _instance = null;
-    if (current == null || !ownsHandle) return;
+    if (current == null || !_instanceOwned) return;
     try {
       current.close();
     } finally {
@@ -223,6 +250,38 @@ class _LocalKernelWorker implements KernelWorker {
   Future<void> stop() async {
     heartbeatPolicy.stop();
     _releaseInstance();
+  }
+
+  @override
+  Future<void> adoptHandle(int handle, {required bool ownsHandle}) async {
+    if (handle <= 0) throw ArgumentError.value(handle, 'handle', 'must be positive');
+    if (_disposed) throw StateError('the kernel worker is disposed');
+    // An owned handle would be closed/released by this worker's stop/dispose;
+    // the whole point of adoption is that someone else owns it.
+    if (ownsHandle) {
+      throw ArgumentError.value(
+        ownsHandle,
+        'ownsHandle',
+        'an adopted handle must be owned by its native owner, not by this worker',
+      );
+    }
+    final current = _instance;
+    if (current != null) {
+      if (current.handle == handle && !_instanceOwned) {
+        // Idempotent: the same unowned handle is already attached.
+        return;
+      }
+      throw StateError(
+        'the kernel worker already holds instance ${current.handle}; '
+        'cannot adopt a different handle $handle',
+      );
+    }
+    // Wrap the existing handle without any FFI start crossing; the wrapper is
+    // unowned, so neither stop nor dispose may release it (see
+    // [ThroneInstance.adopted] and [_releaseInstance]).
+    _instance = ThroneInstance.adopted(ffi, handle);
+    _instanceOwned = false;
+    heartbeatPolicy.prepare();
   }
 
   @override

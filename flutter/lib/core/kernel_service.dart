@@ -25,6 +25,36 @@ import 'throne_kernel.dart';
 
 export 'applied_config_record.dart' show isCompleteAppliedOptions;
 
+/// The outcome of one native start through the [KernelService.nativeStart] seam.
+class NativeStartOutcome {
+  const NativeStartOutcome({required this.handle, required this.alreadyRunning});
+
+  /// The stable handle the process owner now holds; Dart adopts it unowned.
+  final int handle;
+
+  /// True when a core was already running and [handle] is that existing one:
+  /// the caller adopts it and never starts again.
+  final bool alreadyRunning;
+}
+
+/// The typed failure the native start seam reports.
+class NativeStartFailure implements Exception {
+  const NativeStartFailure(this.reason, [this.detail = '']);
+
+  /// A short reason class (e.g. a native owner's reason name); never the
+  /// config, never native error detail that could quote config values.
+  final String reason;
+
+  /// Native error text if the owner supplied one. Kept separate so a report
+  /// can show it without [reason] or a log echoing the config.
+  final String detail;
+
+  @override
+  String toString() => detail.isEmpty
+      ? 'NativeStartFailure($reason)'
+      : 'NativeStartFailure($reason): $detail';
+}
+
 /// Drives the core through dart:ffi instead of the Android service.
 ///
 /// On: Dart opens `libthrone.so` and owns the Instance lifecycle — start, stop,
@@ -55,9 +85,12 @@ class KernelService implements KernelControl, ActionInvoker {
     KernelEventSink? sink,
     DateTime Function()? clock,
     Future<KernelMemoryStats> Function()? memoryStatsReader,
+    Future<NativeStartOutcome> Function(String coreConfig, String identity)?
+        nativeStart,
   }) : _ownsEvents = sink == null,
        _clock = clock,
-       _memoryStatsReader = memoryStatsReader {
+       _memoryStatsReader = memoryStatsReader,
+       _nativeStart = nativeStart {
     _eventSink = sink ?? _localEvents.add;
     appliedConfig = AppliedConfigRecord(
       host: host,
@@ -78,6 +111,19 @@ class KernelService implements KernelControl, ActionInvoker {
   late final PreparedSelectionProjector selectionProjector;
 
   final KernelHost host;
+
+  /// The native-start seam. When supplied, [_startCore] asks the process-level
+  /// native owner to start the built config instead of calling
+  /// `worker.createInstance` + `worker.start`, then adopts the returned handle
+  /// into the existing worker unowned. Kept as a function type on purpose: the
+  /// core driver never imports MethodChannel — the bridge-backed
+  /// implementation lives beside `NativeCoreBridge` and is wired by the caller.
+  ///
+  /// A `NativeStartFailure` is a typed refusal (report + dashboard Stopped);
+  /// any other error is an ordinary start failure. Neither ever closes the
+  /// adopted handle.
+  final Future<NativeStartOutcome> Function(String coreConfig, String identity)?
+      _nativeStart;
   late final KernelEventSink _eventSink;
   final bool _ownsEvents;
   final StreamController<Map<String, dynamic>> _localEvents =
@@ -937,6 +983,22 @@ class KernelService implements KernelControl, ActionInvoker {
     return <String, dynamic>{'updated': updated, 'error': error};
   }
 
+  /// The identity the native owner records for this start (its `isCurrent`
+  /// check and the warm-start snapshot). The A15 fingerprint is the canonical
+  /// description of the build inputs; when the host could not answer one, a
+  /// stable digest of the built config stands in — identical inputs build an
+  /// identical config, so the digest is just as stable a key, and it is never
+  /// the config text itself (which must never be logged or echoed).
+  static String _startIdentity(String coreConfig, String? fingerprint) {
+    if (fingerprint != null && fingerprint.isNotEmpty) return fingerprint;
+    var hash = 0xcbf29ce484222325;
+    for (var i = 0; i < coreConfig.length; i++) {
+      hash ^= coreConfig.codeUnitAt(i);
+      hash *= 0x100000001b3;
+    }
+    return 'cfg-${hash.toRadixString(16)}';
+  }
+
   /// Starts the core. Returns whether this call left a running instance behind: a reload uses
   /// the answer to decide whether its freshly built config held (S4's restore rule).
   ///
@@ -1040,6 +1102,78 @@ class KernelService implements KernelControl, ActionInvoker {
       // FlClash's clear-before-push: the record must never describe a config that did not
       // start. Written again only after worker.start() below succeeded.
       if (fingerprint != null && !reused) await appliedConfig.clear();
+      final nativeStart = _nativeStart;
+      if (nativeStart != null) {
+        // Whether the handle this call adopted was already running (the owner
+        // answered AlreadyRunning). The built config was then NOT applied — the
+        // running core still runs its own — so the applied-record writes below
+        // are skipped for it.
+        var adoptedRunning = false;
+        // The native owner path: the process-scoped owner creates and starts
+        // the core from the built config, and this worker only wraps the
+        // handle it returns — never starts it (adopted worker.start() is a
+        // heartbeat arm) and never closes it (stop/dispose skip unowned
+        // instances; the owner's service stop is the only release).
+        final config = built['coreConfig'] as String? ?? '';
+        final outcome = await nativeStart(config, _startIdentity(config, fingerprint));
+        adoptedRunning = outcome.alreadyRunning;
+        await worker.adoptHandle(outcome.handle, ownsHandle: false);
+        _instanceHandle = outcome.handle;
+        final nativeInstanceMs = clock.elapsedMilliseconds;
+        if (adoptedRunning) {
+          note('native start: the owner already had a core running; adopted it');
+          // The tunnel is up — but with the config the owner's core was
+          // started from, not the one this call built. When the two differ
+          // (a reload whose rebuild raced the still-running previous core),
+          // say so on the event pipe instead of silently claiming the change
+          // was applied. Closing the running core is the owner's job (the
+          // service stop seam); Dart never closes an adopted handle.
+          final running = _lastAppliedConfig;
+          if (config.isNotEmpty && running != null && config != running) {
+            _emitEvent({
+              'type': 'applyFailed',
+              'value': {
+                'reason': 'the native owner is already running another '
+                    'config; the change applies once that core stops',
+              },
+            });
+          }
+        }
+        // The instance is running in the owner; arming only. The clock below
+        // then covers the adoption+arm tail, keeping the phase layout.
+        await worker.start();
+        final nativeStartMs = clock.elapsedMilliseconds;
+        _startedAt = DateTime.now();
+        _instanceLost = false;
+        await worker.setHeartbeat(true);
+        // A native start that applied a fresh config records it as accepted,
+        // exactly like the FFI path. An AlreadyRunning adoption must not:
+        // the config it describes is not the one the running core carries.
+        if (!adoptedRunning) {
+          _lastAppliedConfig = config.isNotEmpty ? config : _lastAppliedConfig;
+          _lastAcceptedBuild = built;
+        }
+        _resetRateBaseline();
+        final phases = [
+          if (bringUpService) 'service $serviceMs',
+          if (reused) 'config reused' else 'config $configMs',
+          'native ${nativeInstanceMs - readyMs}',
+          'adopt ${nativeStartMs - nativeInstanceMs}',
+        ].join(', ');
+        note(
+          'core started in ${DateTime.now().difference(beganAt).inMilliseconds}ms ($phases)',
+        );
+        _emitDashboard('Started');
+        if (fingerprint != null && !reused && !adoptedRunning) {
+          await appliedConfig.store(fingerprint, built);
+        }
+        await _markRunning(built);
+        await _watchWifiRules(worker);
+        if (built['deferRuleSets'] == true) {
+          unawaited(_updateRuleSetsAfterStart(worker));
+        }
+        return true;
+      }
       final handle = await worker.createInstance(built);
       _instanceHandle = handle;
       final instanceMs = clock.elapsedMilliseconds;
