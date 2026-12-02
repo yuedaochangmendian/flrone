@@ -5,7 +5,7 @@ package io.flrone.bridge
 // that paused the instance and starved auto-selector/URLTest/WireGuard periodic
 // recovery. Here the host watches the real PowerManager facts instead — the
 // screen must be off AND the device must be in idle maintenance — and forwards
-// the result to ServiceBridge.setDoze.
+// the result to the process-wide kernel action bus (KernelActions.setDoze).
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,7 +17,6 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
-import io.flrone.flutter.ServiceBridge
 import io.nekohasekai.sagernet.ktx.Logs
 
 /** Process-lifetime doze watcher; registered once from [SagerNet.onCreate]. */
@@ -53,7 +52,7 @@ object DozeModule {
                         // Resume immediately: cancel any pending "enter doze" and
                         // wake the instance without waiting for the debounce.
                         handler.removeCallbacks(enterDoze)
-                        ServiceBridge.setDoze(false)
+                        KernelActions.setDoze(false)
                     }
                     else -> evaluate()
                 }
@@ -77,7 +76,7 @@ object DozeModule {
 
     private val enterDoze = Runnable {
         // Re-read at fire time: the state may have changed during the debounce.
-        if (currentDoze()) ServiceBridge.setDoze(true) else ServiceBridge.setDoze(false)
+        if (currentDoze()) KernelActions.setDoze(true) else KernelActions.setDoze(false)
     }
 
     /** Re-read the PowerManager facts and apply the doze policy. */
@@ -88,7 +87,7 @@ object DozeModule {
             // pause the core's periodic work.
             handler.postDelayed(enterDoze, ENTER_DELAY_MS)
         } else {
-            ServiceBridge.setDoze(false)
+            KernelActions.setDoze(false)
         }
     }
 

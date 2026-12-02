@@ -225,6 +225,9 @@ internal class NativeCoreOwner private constructor(
         }
         handle = started
         snapshot = record
+        // A doze broadcast may have arrived before this core existed; replay
+        // the last desired state now that the instance can accept it.
+        KernelActions.applyDozeAfterStart()
         StartResult.Started(started, snapshotStored = stored)
     }
 

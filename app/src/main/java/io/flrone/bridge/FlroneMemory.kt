@@ -68,13 +68,13 @@ object FlroneMemory {
     }
 
     /**
-     * The Go runtime's heap is outside ART, so an ART trim cannot reach it. The
-     * service engine owns the core's action bus; this is a no-op when no engine
-     * is attached, and failures are swallowed because a memory-pressure hint
-     * must never crash the process.
+     * The Go runtime's heap is outside ART, so an ART trim cannot reach it.
+     * The single-engine process drives the action bus through JNI directly;
+     * failures are swallowed because a memory-pressure hint must never crash
+     * the process.
      */
     private fun forceCoreGc(full: Boolean) {
-        runCatching { io.flrone.flutter.ServiceBridge.forceGc(full) }
+        KernelActions.forceGc(full)
     }
 
     /** Application.onLowMemory: the same complete trim, including the Go core. */

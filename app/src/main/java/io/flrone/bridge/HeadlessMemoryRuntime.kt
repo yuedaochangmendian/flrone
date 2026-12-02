@@ -8,10 +8,10 @@
 //   UI visible    — Application activity-lifecycle callbacks (resumed/paused),
 //                   registered from SagerNet.onCreate so the fact exists before
 //                   any engine or service
-//   30 s GC       — FlroneMemory.gc() (ART hint) + ServiceBridge.forceGc(false)
+//   30 s GC       — FlroneMemory.gc() (ART hint) + KernelActions.forceGc(false)
 //                   (the Go heap's light runtime.GC())
 //   180 s purge   — FlroneMemory.purgeMemory() (ART trimHeap) +
-//                   ServiceBridge.forceGc(true) (debug.FreeOSMemory) +
+//                   KernelActions.forceGc(true) (debug.FreeOSMemory) +
 //                   CoreHost.purgeNativeMemory() (mallopt(M_PURGE))
 //
 // No Go export is added: every action is an existing one. Nothing here touches
@@ -123,8 +123,7 @@ object HeadlessMemoryRuntime {
     /** The 30 s step: the light collection on both heaps. Best effort, always. */
     private fun runGc() {
         runCatching { FlroneMemory.gc() }.onFailure { Logs.w(it) }
-        runCatching { io.flrone.flutter.ServiceBridge.forceGc(full = false) }
-            .onFailure { Logs.w(it) }
+        KernelActions.forceGc(full = false)
     }
 
     /**
@@ -133,8 +132,7 @@ object HeadlessMemoryRuntime {
      */
     private fun runPurge() {
         runCatching { FlroneMemory.purgeMemory() }.onFailure { Logs.w(it) }
-        runCatching { io.flrone.flutter.ServiceBridge.forceGc(full = true) }
-            .onFailure { Logs.w(it) }
+        KernelActions.forceGc(full = true)
         runCatching { CoreHost.purgeNativeMemory() }.onFailure { Logs.w(it) }
     }
 
