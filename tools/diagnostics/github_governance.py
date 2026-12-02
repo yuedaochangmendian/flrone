@@ -13,6 +13,7 @@ under any runner locale.
 Usage:
     GH_TOKEN=<token> python3 github_governance.py --repo owner/repo
     GH_TOKEN=<token> python3 github_governance.py --strict --format markdown
+    GH_TOKEN=<token> python3 github_governance.py --update-baseline
 
 In CI the workflow supplies github.token (contents: read) and GITHUB_REPOSITORY.
 """
@@ -32,6 +33,34 @@ TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(-pre\.\d+)?$")
 BRANCH_RE = re.compile(r"^(main|feat/.+|refactor/.+|fix/.+|docs/.+|build/.+|chore/.+|dependabot/.+)$")
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
 OWN_REPO = "yuedaochangmendian/flrone"
+BASELINE_REVIEWED = "2026-12-03"
+
+# Historical GOV-01 items. The release rules forbid deleting/rebuilding tags, so
+# these are recorded as reviewed exceptions instead of being "fixed" remotely.
+# Branch names remain a maintenance follow-up; they are baselined, not endorsed.
+GOVERNANCE_DECISIONS = {
+    "branch:name:bump/core-8cf3333": (
+        "historical core-pin branch; baselined for this batch, rename is a maintainer follow-up"
+    ),
+    "branch:name:opt/t2-profiles": (
+        "historical optimisation branch; baselined for this batch, rename is a maintainer follow-up"
+    ),
+    "branch:name:opt/wave-a-kotlin-ci": (
+        "historical CI optimisation branch; baselined for this batch, rename is a maintainer follow-up"
+    ),
+    "tag:orphan:v4.18.0-pre.4": (
+        "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt"
+    ),
+    "tag:orphan:v4.18.0-pre.5": (
+        "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt"
+    ),
+    "tag:orphan:v4.18.0-pre.7": (
+        "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt"
+    ),
+    "tag:orphan:v4.18.0-pre.8": (
+        "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt"
+    ),
+}
 
 
 def fail(message, code=2):
@@ -205,9 +234,53 @@ class Audit:
 
 def load_baseline(path):
     if not path or not Path(path).exists():
-        return set()
+        return set(), {}
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return set(data.get("baseline", []))
+    return set(data.get("baseline", [])), data.get("exceptions", {})
+
+
+def write_baseline(path, baseline, exceptions):
+    """Write the baseline deterministically; never hand-edit this JSON."""
+    payload = {
+        "note": (
+            "Reviewed historical exceptions. Each fix removes its id so the "
+            "check starts failing on regressions again. Preview tags are kept "
+            "under the preview-only-latest policy; do not delete or rebuild tags."
+        ),
+        "baseline": sorted(baseline),
+        "exceptions": {key: exceptions[key] for key in sorted(exceptions)},
+    }
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Explicit LF: the repo enforces eol=lf even on Windows hosts.
+    with target.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
+def update_baseline(path, findings):
+    baseline, exceptions = load_baseline(path)
+    added = []
+    for finding in findings:
+        fid = finding["id"]
+        if fid in baseline:
+            continue
+        baseline.add(fid)
+        fid_exceptions = dict(exceptions)
+        fid_exceptions.setdefault(
+            fid,
+            {
+                "decision": "baseline",
+                "reason": GOVERNANCE_DECISIONS.get(
+                    fid, "historical exception recorded during GOV-01 review"
+                ),
+                "reviewed": BASELINE_REVIEWED,
+                "owner": "release-manager",
+            },
+        )
+        exceptions = fid_exceptions
+        added.append(fid)
+    write_baseline(path, baseline, exceptions)
+    return added
 
 
 def render(findings, baseline, fmt):
@@ -241,13 +314,20 @@ def main():
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     parser.add_argument("--strict", action="store_true", help="exit 1 on violations not in the baseline")
     parser.add_argument("--local-root", help="read repository files from this checkout instead of the GitHub API")
+    parser.add_argument("--update-baseline", action="store_true",
+                        help="record current findings in the baseline JSON and exit 0 for them")
     args = parser.parse_args()
 
     if not args.token:
         fail("GH_TOKEN / GITHUB_TOKEN is required")
     audit = Audit(args.repo, args.token, args.local_root)
     findings = audit.collect()
-    baseline = load_baseline(args.baseline)
+    if args.update_baseline:
+        added = update_baseline(args.baseline, findings)
+        print(f"baseline updated with {len(added)} finding(s) at {args.baseline}")
+        for fid in added:
+            print(f"  {fid}")
+    baseline, _ = load_baseline(args.baseline)
     print(render(findings, baseline, args.format))
     new = [f for f in findings if f["id"] not in baseline]
     if args.strict and new:

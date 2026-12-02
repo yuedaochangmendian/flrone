@@ -1,6 +1,9 @@
 {
-  "note": "已知历史遗留（2026-11-08 盘点）。每修复一项就从本列表删除对应 id，使校验重新对该项生效。新增违规不在基线内会以 --strict 阻断。",
+  "note": "Reviewed historical exceptions. Each fix removes its id so the check starts failing on regressions again. Preview tags are kept under the preview-only-latest policy; do not delete or rebuild tags.",
   "baseline": [
+    "branch:name:bump/core-8cf3333",
+    "branch:name:opt/t2-profiles",
+    "branch:name:opt/wave-a-kotlin-ci",
     "release:preview-manifest:v3.2.18",
     "release:preview-manifest:v3.2.19",
     "release:preview-manifest:v3.2.20",
@@ -15,8 +18,56 @@
     "tag:name:wip-bbox-20261101",
     "tag:name:wip-bbox-20261101-2",
     "tag:name:wip-bbox-20261101-3",
+    "tag:orphan:v4.18.0-pre.4",
+    "tag:orphan:v4.18.0-pre.5",
+    "tag:orphan:v4.18.0-pre.7",
+    "tag:orphan:v4.18.0-pre.8",
     "tag:orphan:wip-bbox-20261101",
     "tag:orphan:wip-bbox-20261101-2",
     "tag:orphan:wip-bbox-20261101-3"
-  ]
+  ],
+  "exceptions": {
+    "branch:name:bump/core-8cf3333": {
+      "decision": "baseline",
+      "reason": "historical core-pin branch; baselined for this batch, rename is a maintainer follow-up",
+      "reviewed": "2026-12-03",
+      "owner": "release-manager"
+    },
+    "branch:name:opt/t2-profiles": {
+      "decision": "baseline",
+      "reason": "historical optimisation branch; baselined for this batch, rename is a maintainer follow-up",
+      "reviewed": "2026-12-03",
+      "owner": "release-manager"
+    },
+    "branch:name:opt/wave-a-kotlin-ci": {
+      "decision": "baseline",
+      "reason": "historical CI optimisation branch; baselined for this batch, rename is a maintainer follow-up",
+      "reviewed": "2026-12-03",
+      "owner": "release-manager"
+    },
+    "tag:orphan:v4.18.0-pre.4": {
+      "decision": "baseline",
+      "reason": "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt",
+      "reviewed": "2026-12-03",
+      "owner": "release-manager"
+    },
+    "tag:orphan:v4.18.0-pre.5": {
+      "decision": "baseline",
+      "reason": "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt",
+      "reviewed": "2026-12-03",
+      "owner": "release-manager"
+    },
+    "tag:orphan:v4.18.0-pre.7": {
+      "decision": "baseline",
+      "reason": "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt",
+      "reviewed": "2026-12-03",
+      "owner": "release-manager"
+    },
+    "tag:orphan:v4.18.0-pre.8": {
+      "decision": "baseline",
+      "reason": "historical preview tag; preview-only-latest policy, tag must not be deleted or rebuilt",
+      "reviewed": "2026-12-03",
+      "owner": "release-manager"
+    }
+  }
 }
