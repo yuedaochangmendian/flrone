@@ -28,11 +28,13 @@ static void bridge_set_callbacks(const throne_callbacks_t *t) {
 import "C"
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	stdlog "log"
 	"strconv"
 	"sync"
 	"time"
@@ -49,6 +51,26 @@ var (
 	bridgeTunI  unsafe.Pointer
 	messagePort int64 = -1
 )
+
+// actionSlots bounds concurrent message-port actions. A slot is acquired
+// before the goroutine is created so a burst of builds cannot grow the
+// goroutine count without limit while everyone waits on the same lock.
+const maxActionConcurrency = 8
+
+var actionSlots = make(chan struct{}, maxActionConcurrency)
+
+func acquireActionSlot() bool {
+	select {
+	case actionSlots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func releaseActionSlot() {
+	<-actionSlots
+}
 
 var (
 	errNoTunFd  = errors.New("bridge: no tun fd fed (call throne_start_tun first)")
@@ -133,16 +155,41 @@ func throne_invoke_action(actionJson *C.char, replyPort C.int64_t) {
 		return
 	}
 	result := ActionResult{Id: action.Id, Method: action.Method, Port: port}
-	go dispatchAction(action, result)
+	if !acquireActionSlot() {
+		postActionResult(ActionResult{
+			Id: action.Id, Method: action.Method, Port: port,
+			Code: actionCodeError, Data: "action bus busy: too many concurrent actions",
+		}, port)
+		return
+	}
+	go func() {
+		defer releaseActionSlot()
+		dispatchAction(action, result)
+	}()
+}
+
+// encodeActionResult marshals one ActionResult. An unencodable handler value
+// must still produce an error frame; otherwise the Dart Completer waits for
+// the full 30s timeout on what is already a completed Go action.
+func encodeActionResult(result ActionResult) []byte {
+	msg, err := result.JSON()
+	if err == nil {
+		return msg
+	}
+	fallback := ActionResult{
+		Id: result.Id, Method: result.Method, Port: result.Port,
+		Code: actionCodeError, Data: "encode action result: " + err.Error(),
+	}
+	msg, err = fallback.JSON()
+	if err == nil {
+		return msg
+	}
+	return []byte(`{"code":-1,"data":"encode action result failed"}`)
 }
 
 // postActionResult marshals one ActionResult and posts it to its reply port.
 func postActionResult(result ActionResult, port int64) {
-	msg, err := result.JSON()
-	if err != nil {
-		return
-	}
-	postRaw(port, string(msg))
+	postRaw(port, string(encodeActionResult(result)))
 }
 
 // postRaw sends an already-marshalled result without re-encoding it. The
@@ -155,33 +202,75 @@ func postRaw(port int64, msg string) {
 	sendToPort(port, msg)
 }
 
-// dispatchAction runs one Action with the same panic fence that every other Go
-// handler uses: a panic on a goroutine must become a result, never a dead
-// Completer on the Dart side.
+// dispatchAction bounds one handler by its action deadline. The handler runs
+// in a child goroutine so a timeout can answer immediately; context-aware
+// handlers also observe the cancellation and stop their own work.
 func dispatchAction(action Action, result ActionResult) {
-	defer func() {
-		if r := recover(); r != nil {
-			result.Code = actionCodeError
-			result.Data = fmt.Sprintf("panic: %v", r)
-			postActionResult(result, result.Port)
+	dispatchActionWithContext(context.Background(), action, result)
+}
+
+func dispatchActionWithContext(parent context.Context, action Action, result ActionResult) {
+	postActionResult(executeActionWithContext(parent, action, result), result.Port)
+}
+
+// executeActionWithContext is dispatchAction's testable core: it returns the
+// result instead of posting to a Dart port. The handler runs in a child
+// goroutine so an expired deadline can answer immediately.
+func executeActionWithContext(parent context.Context, action Action, result ActionResult) ActionResult {
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, actionDeadline(action))
+	defer cancel()
+	done := make(chan ActionResult, 1)
+	go func() {
+		handlerResult := result
+		defer func() {
+			if r := recover(); r != nil {
+				handlerResult.Code = actionCodeError
+				handlerResult.Data = fmt.Sprintf("panic: %v", r)
+			}
+			done <- handlerResult
+		}()
+		handler, ok := actionHandlers[action.Method]
+		if !ok {
+			handlerResult.Code = actionCodeError
+			handlerResult.Data = "unknown action method: " + string(action.Method)
+			return
+		}
+		var data any
+		var err error
+		if contextHandler, contextual := contextActionHandlers[action.Method]; contextual {
+			data, err = contextHandler(ctx, action.Data)
+		} else {
+			data, err = handler(action.Data)
+		}
+		if err != nil {
+			handlerResult.Code = actionCodeError
+			handlerResult.Data = actionErrorData(err)
+		} else {
+			handlerResult.Code = actionCodeSuccess
+			handlerResult.Data = data
 		}
 	}()
-	handler, ok := actionHandlers[action.Method]
-	if !ok {
-		result.Code = actionCodeError
-		result.Data = "unknown action method: " + string(action.Method)
-		postActionResult(result, result.Port)
-		return
+	select {
+	case handlerResult := <-done:
+		return handlerResult
+	case <-ctx.Done():
+		return ActionResult{
+			Id: action.Id, Method: action.Method, Port: result.Port,
+			Code: actionCodeError, Data: "action deadline exceeded: " + ctx.Err().Error(),
+		}
 	}
-	data, err := handler(action.Data)
-	if err != nil {
-		result.Code = actionCodeError
-		result.Data = actionErrorData(err)
-	} else {
-		result.Code = actionCodeSuccess
-		result.Data = data
+}
+
+// guardProbeAsync is the panic fence for goroutines spawned by probe/test
+// handlers. dispatchAction's recover only covers the handler's own stack, so
+// without this a panic in a probe worker would take down the whole process.
+func guardProbeAsync(name string) {
+	if r := recover(); r != nil {
+		stdlog.Printf("[test] recovered panic in %s: %v", name, r)
 	}
-	postActionResult(result, result.Port)
 }
 
 // sendEvent posts one JSON event to the attached message port (logs, ...).
@@ -192,7 +281,11 @@ func sendEvent(method string, data interface{}) {
 	if port < 0 {
 		return
 	}
-	msg, _ := json.Marshal(map[string]interface{}{"method": method, "data": data})
+	msg, err := json.Marshal(map[string]interface{}{"method": method, "data": data})
+	if err != nil {
+		stdlog.Printf("[event] encode %s: %v", method, err)
+		return
+	}
 	sendToPort(port, string(msg))
 }
 
@@ -684,6 +777,9 @@ func startIPTestLive(platform PlatformInterface, request *TestRequest, handler I
 	testCtx := probe.LiveInstance(probe.TestContext())
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
+		// Registered first so it runs last: OnDone still releases the Dart
+		// completer and env.Close still runs when the probe panics (CORE-08).
+		defer recoverGoroutine("live ip test")
 		defer handler.OnDone()
 		defer env.Close()
 		newTestReporter(env.Tags, probe.IPReporter.Results,
@@ -733,6 +829,9 @@ func startURLTestLive(currentHandle int64, platform PlatformInterface, request *
 	}
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
+		// Registered first so it runs last: OnDone still releases the Dart
+		// completer and env.Close still runs when the probe panics (CORE-08).
+		defer recoverGoroutine("live url test")
 		defer handler.OnDone()
 		defer env.Close()
 		failed := make(map[string]bool, len(env.Tags))
@@ -779,7 +878,10 @@ func throne_getAndroidVpnOptions(coreConfig *C.char) *C.char {
 func handleRelease(h int64) {
 	handlesMu.Lock()
 	defer handlesMu.Unlock()
-	delete(handles, h)
+	if _, ok := handles[h]; ok {
+		delete(handles, h)
+		handleReleased++
+	}
 }
 
 //export throne_TunOptions_toJSON

@@ -53,7 +53,10 @@ class _Harness {
         }
         throw StateError('unexpected host call: $method');
       },
-      storeOf: () async => store,
+      storeOf: () async {
+        storeLookups++;
+        return store;
+      },
       emit: (type, value) =>
           events.add(<String, dynamic>{'type': type, 'value': value}),
       actionInvoke: (method, data) async {
@@ -96,6 +99,7 @@ class _Harness {
   final foregroundCalls = <bool>[];
   final actionCalls = <String>[];
   final events = <Map<String, dynamic>>[];
+  int storeLookups = 0;
 
   Object? fetchAnswer = <String, dynamic>{
     'supported': true,
@@ -320,6 +324,42 @@ void main() {
           ),
           throwsStateError,
         );
+      },
+    );
+
+    test(
+      'FD-13: concurrent subscriptionService calls share one instance',
+      () async {
+        final first = h.runtime.subscriptionService();
+        final second = h.runtime.subscriptionService();
+        final a = await first;
+        final b = await second;
+        expect(identical(a, b), isTrue);
+        expect(h.storeLookups, 1, reason: 'one store acquisition, one service');
+      },
+    );
+
+    test(
+      'FD-05: a disposed runtime refuses service creation (fail fast)',
+      () async {
+        await h.runtime.dispose();
+        await expectLater(
+          h.runtime.subscriptionService(),
+          throwsStateError,
+        );
+      },
+    );
+
+    test(
+      'FD-07: a queued refresh is "already queued", not "no such subscription"',
+      () async {
+        h = _Harness(hangFetch: true);
+        expect(await h.runtime.refresh(1, foreground: false), isTrue);
+        // The first job holds the queue (its host fetch never replies); the
+        // second request for the same gid hits the per-gid dedupe.
+        expect(await h.runtime.refresh(1, foreground: false), isFalse);
+        expect(h.runtime.isSubscriptionQueued(1), isTrue);
+        expect(h.runtime.isSubscriptionQueued(999), isFalse);
       },
     );
   });

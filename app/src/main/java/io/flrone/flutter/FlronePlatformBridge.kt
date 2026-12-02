@@ -163,12 +163,20 @@ class FlronePlatformBridge(
      * the (reset/firstId-ordered) sequence of emitted batches intact while running off Main.
      */
     private val logWireDispatcher = Dispatchers.Default.limitedParallelism(1)
+
+    /**
+     * One worker for the `StandardMessageCodec` encoding of bulk feeds. The
+     * producers (node rows, log clears) run on Main, so the codec work is
+     * enqueued here instead; a single thread keeps the bulk lane's arrival
+     * order stable when several producers fire in one frame (KB-03).
+     */
+    private val bulkWireDispatcher = io.flrone.bridge.BridgeThreads.bulkWire
     private var sink: EventChannel.EventSink? = null
     private var stateJob: Job? = null
 
     /**
      * The one outbound queue: every push below is enqueued there, batched, and delivered on
-     * the main thread. Bulk payloads are encoded on the producing thread (see [emitBulk]).
+     * the main thread. Bulk payloads are encoded on a bounded worker off Main (see [emitBulk]).
      */
     private val eventPump = EventPump(
         scheduler = object : EventPump.Scheduler {
@@ -231,19 +239,41 @@ class FlronePlatformBridge(
      */
     private val testSessionVisibilitySink: (Boolean) -> Unit = ::setTestSessionVisible
 
+    /**
+     * Engine-scoped `FlroneKernel` hooks (KB-05). Stable instances let [close]
+     * clear only what THIS bridge installed; a fast engine re-attach must not
+     * lose the new bridge's callbacks to the old one's dispose path.
+     */
+    private val kernelClaim = Any()
+    private val wifiChangedSink: () -> Unit = { emit("wifi.state", true) }
+    private val reloadWantedSink: () -> Unit = { runCatching { emit("serviceReload", true) } }
+    private val stopWantedSink: (Long) -> Unit = { revision ->
+        runCatching { emit("serviceStop", mapOf("revision" to revision)) }
+    }
+
     @Volatile
     private var lastTestSession: Map<String, Any?>? = null
 
     /** Probe sessions: one HTTP client per id, tunneled through the running service. */
     private val probes = ConcurrentHashMap<String, FlroneProbeSession>()
 
-    /** The URI the app was opened with, handed to the UI once. */
+    /**
+     * The URI the app was opened with, handed to the UI once.
+     *
+     * KB-13: `ready` reads these on the bridge's IO thread while `intent.take`
+     * runs on the platform (main) thread, so all three intent fields are
+     * volatile — without it a take on one thread could indefinitely miss a
+     * pending set by the other.
+     */
+    @Volatile
     private var pendingIntent: String? = null
 
     /** The intent instance whose payload was already offered to the UI; a repeat take must not re-deliver it. */
+    @Volatile
     private var deliveredIntent: Intent? = null
 
     /** Set when an intent arrived while no event sink was attached; raised again in [onListen]. */
+    @Volatile
     private var intentAvailablePending = false
 
     @Volatile
@@ -355,9 +385,11 @@ class FlronePlatformBridge(
         // a second one.
         io.flrone.bridge.NativeCoreOwner.onUiEngineDetached()
         // This engine's native callbacks die with it; the headless service
-        // reload/stop paths take over when the callback is absent.
-        io.flrone.bridge.FlroneKernel.onReloadWanted = null
-        io.flrone.bridge.FlroneKernel.onStopWanted = null
+        // reload/stop paths take over when the callback is absent. Identity-
+        // guarded so a re-attach that already rebound a hook keeps its own.
+        io.flrone.bridge.FlroneKernel.releaseEngineHooks(
+            kernelClaim, wifiChangedSink, reloadWantedSink, stopWantedSink,
+        )
         // Single-engine phase 2: this UI was the PRIMARY document owner.
         // Detaching here fails every in-flight write (fail closed — a
         // structural write is never silently lost) and leaves the ownership
@@ -398,7 +430,10 @@ class FlronePlatformBridge(
                     // sample (the rates tick, or the resume arm of `ui.visible`) repeats it,
                     // so the push would buy nothing but an encoded frame nobody draws.
                     if (!shouldPushUiWire(previous, key, uiVisible)) return@collect
-                    pushState()
+                    // pushState reads settings documents for the dashboard wire;
+                    // build the whole snapshot on the bounded UI worker (KB-08)
+                    // so the 1 Hz tick and state changes do no disk I/O on Main.
+                    withContext(io.flrone.bridge.BridgeThreads.uiWire) { pushState() }
                 }
         }
         // The dashboard sparkline is a window in time, not a list of changes: Bettbox appends one
@@ -417,7 +452,9 @@ class FlronePlatformBridge(
         ratesTick = scope.launch {
             while (isActive) {
                 delay(1_000)
-                if (!FlroneKernel.ffiMode && uiVisible && DataStore.serviceState.connected) pushState(sampleRate = true)
+                if (!FlroneKernel.ffiMode && uiVisible && DataStore.serviceState.connected) {
+                    withContext(io.flrone.bridge.BridgeThreads.uiWire) { pushState(sampleRate = true) }
+                }
             }
         }
     }
@@ -451,10 +488,12 @@ class FlronePlatformBridge(
      * [emit] for a feed whose size follows the payload (log tails, the connection list, the
      * Proxies node rows).
      *
-     * The value is encoded inside the pump's [EventPump.enqueue], on the producing thread and
-     * only while a listener is attached, so an unwatched feed costs one counter increment and
-     * the platform thread only copies bytes. The UI decodes it where it can afford to — inline
-     * for a small batch, on a background isolate above 50 KiB (see [BulkWire]).
+     * The codec cost is proportional to the payload (~134 B per node, up to 5000 rows), and the
+     * producers above are on the platform thread. Encoding therefore runs on [bulkWireDispatcher]
+     * (one worker, so bulk frames stay ordered); Main only enqueues the already-encoded bytes.
+     * The pump still checks attachment at enqueue time — while it has no listener the encode is
+     * skipped. The UI decodes it where it can afford to — inline for a small batch, on a
+     * background isolate above 50 KiB (see [BulkWire]).
      */
     private fun emitBulk(type: String, value: Any?) {
         // A null value encodes to nothing; an empty frame would only fail on the UI side with a
@@ -463,7 +502,17 @@ class FlronePlatformBridge(
             Logs.w("bulk event $type encoded to nothing; dropped")
             return
         }
-        eventPump.enqueue(type, value, EventPump.Lane.BULK, encode = BulkWire::encode)
+        if (!eventPump.isAttached) return
+        scope.launch(bulkWireDispatcher) {
+            // A detach can land while this waits for the worker: enqueueEncoded
+            // drops the bytes then, so no frame reaches a dead sink.
+            val bytes = runCatching { BulkWire.encode(value) }.getOrNull()
+            if (bytes == null || bytes.isEmpty()) {
+                Logs.w("bulk event $type encoded to nothing; dropped")
+                return@launch
+            }
+            eventPump.enqueueEncoded(type, bytes)
+        }
     }
 
     /**
@@ -516,12 +565,16 @@ class FlronePlatformBridge(
     }
 
     /** The Proxies screen asks for node rows on open and gives them back on close. */
-    private fun setGroupsVisible(visible: Boolean) {
+    private suspend fun setGroupsVisible(visible: Boolean) {
         if (groupsVisible == visible) return
-        groupsVisible = visible
-        // The payload shape changes with the flag, so the previous copy is not a baseline for it.
-        lastGroups = null
-        pushState()
+        // The rebuild reads settings for the dashboard wire and encodes the
+        // largest payload the bridge sends; run it on the UI wire worker.
+        withContext(io.flrone.bridge.BridgeThreads.uiWire) {
+            groupsVisible = visible
+            // The payload shape changes with the flag, so the previous copy is not a baseline for it.
+            lastGroups = null
+            pushState()
+        }
     }
 
     /**
@@ -685,13 +738,17 @@ class FlronePlatformBridge(
                     runCatching { triggerFullRestart(app) }
                         .onFailure { Logs.w("app.restart failed: ${it.message}") }
                 }
-                "mode.set" -> {
+                "mode.set" -> result.respondIo {
                     val mode = call.argument<String>("mode") ?: invalidArgument("Missing mode")
+                    // The mode write is a whole settings.json read-modify-write under
+                    // a file lock; settings.set/patch already use respondIo for
+                    // exactly this disk work. Service reload and the debounced
+                    // catalog refresh are both background-safe.
                     FlroneCommands.setMode(mode)
                     // The mode moves the route by definition; the next wire would also see it, but
                     // a probe in flight across the tap must not answer under the old mode.
                     FlroneBridge.routeMoved()
-                    result.success(null)
+                    null
                 }
                 // A node tap is NOT here: the running core switches its own selector
                 // (`groupsSelect`, groups_actions.go -> RunAction in the kernel), and the
@@ -899,9 +956,9 @@ class FlronePlatformBridge(
                 }
                 // The Proxies screen asks for the node rows on open and gives them back on close;
                 // `ready` and every other screen only get the counts.
-                "groups.visible" -> {
+                "groups.visible" -> result.respond {
                     setGroupsVisible(call.argument<Boolean>("visible") == true)
-                    result.success(null)
+                    null
                 }
                 // The outbound picker's node catalog moved to the JSON action bus
                 // (Go `groupNodes` reads the Dart-owned profiles.json). The old
@@ -936,15 +993,18 @@ class FlronePlatformBridge(
                 // The Dart lifecycle observer's view of the app: while hidden the 1 s rates
                 // tick above stops sampling and the state collector skips a traffic-only
                 // change, because no frame would draw the result.
-                "ui.visible" -> {
+                "ui.visible" -> result.respond {
                     val visible = call.argument<Boolean>("visible") ?: invalidArgument("Missing visible")
                     val resumed = visible && !uiVisible
                     uiVisible = visible
                     // A hidden interval skipped traffic-only pushes; the first visible frame
                     // must not wait up to a second for the rates tick to carry the moved
                     // totals, so push one sample now (the tick's baseline catches up after).
-                    if (resumed) pushState(sampleRate = true)
-                    result.success(null)
+                    // Build it off Main: the dashboard wire reads settings documents.
+                    if (resumed) withContext(io.flrone.bridge.BridgeThreads.uiWire) {
+                        pushState(sampleRate = true)
+                    }
+                    null
                 }
                 "logs.visible" -> {
                     setLogsVisible(call.argument<Boolean>("visible") == true)
@@ -1134,12 +1194,14 @@ class FlronePlatformBridge(
                 // to write these inline after the Room commit; with the Room write in Dart, the host
                 // keeps only this narrow, idempotent writer around the same private helpers. The
                 // WebDAV account is stripped by the caller and is never restored from a backup.
+                // D-09: these are the restore path's only UI writes, so they commit synchronously —
+                // "Restore complete" must mean the documents are on disk, not in the apply queue.
                 "data.applyBackupUi" -> result.respondIo {
                     @Suppress("UNCHECKED_CAST")
                     val ui = call.argument<Map<String, Any?>>("ui") ?: emptyMap<String, Any?>()
-                    (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferences(it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["settings"] as? Map<*, *>)?.let { uiStore.writeMap(FlroneUiStore.SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["quality"] as? Map<*, *>)?.let { uiStore.writeMap(FlroneUiStore.QUALITY_KEY, it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferencesSync(it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["settings"] as? Map<*, *>)?.let { uiStore.writeMapSync(FlroneUiStore.SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["quality"] as? Map<*, *>)?.let { uiStore.writeMapSync(FlroneUiStore.QUALITY_KEY, it.mapKeys { (key, _) -> key.toString() }) }
                     // State lane: a restore replaces both documents wholesale and nothing
                     // re-reads them afterwards, so a lost push leaves the screens on the
                     // pre-restore values until the app is restarted.
@@ -1164,7 +1226,8 @@ class FlronePlatformBridge(
                     result.respond {
                         val text = withContext(Dispatchers.IO) {
                             if (!redact) content else {
-                                val redactor = LogRedactor(hideDestinations = false)
+                                // S-09: native log exports hide destinations by default.
+                                val redactor = LogRedactor(hideDestinations = true)
                                 content.lineSequence().joinToString("\n", transform = redactor::redact)
                             }
                         }
@@ -1357,10 +1420,12 @@ class FlronePlatformBridge(
                 // side; every change is announced so the core re-reads the SSID/BSSID.
                 "wifi.watch" -> {
                     val enabled = call.argument<Boolean>("enabled") == true
-                    FlroneKernel.onWifiChanged = if (enabled) {
-                        { emit("wifi.state", true) }
-                    } else {
-                        null
+                    // One stable sink per engine; a disable only clears ours, so
+                    // a newer engine that already rebound the hook survives.
+                    FlroneKernel.onWifiChanged = when {
+                        enabled -> wifiChangedSink
+                        FlroneKernel.onWifiChanged === wifiChangedSink -> null
+                        else -> FlroneKernel.onWifiChanged
                     }
                     DataStore.baseService?.watchWifiRules(enabled)
                     result.success(null)
@@ -1406,22 +1471,18 @@ class FlronePlatformBridge(
                 // libthrone.so is absent. Gate FlroneKernel.ffiMode on this fact so a
                 // phantom driver cannot disable rates / no-op every kernel op.
                 // The old service bridge served the same arm.
-                "driver.ready" -> result.respond {
-                    FlroneKernel.ffiMode = call.argument<Boolean>("ready") == true
-                    null
+                "driver.ready" -> {
+                    // Claim the FFI fact for this engine so close() can clear
+                    // only its own claim (KB-05).
+                    FlroneKernel.setFfiMode(call.argument<Boolean>("ready") == true, kernelClaim)
+                    result.success(null)
                 }
                 // A native UI kernel has no service bridge to install the
                 // platform→Dart reload/stop callbacks. Bind them to this
                 // engine's event stream; a closed bridge's emit is a no-op.
                 "kernel.bindUiKernel" -> result.respond {
-                    FlroneKernel.onReloadWanted = {
-                        runCatching { emit("serviceReload", true) }
-                    }
-                    FlroneKernel.onStopWanted = { revision ->
-                        runCatching {
-                            emit("serviceStop", mapOf("revision" to revision))
-                        }
-                    }
+                    FlroneKernel.onReloadWanted = reloadWantedSink
+                    FlroneKernel.onStopWanted = stopWantedSink
                     null
                 }
                 "state.setMode" -> result.respondIo {
@@ -1824,9 +1885,9 @@ class FlronePlatformBridge(
                 FlroneImports.readCapped(it, FlroneImports.MAX_BACKUP_BYTES, "The backup is too large to open")
             }
         } ?: error("The selected file cannot be read")
-        return FlroneBackup.open(bytes)
-            ?: FlroneBackup.openJson(bytes.toString(Charsets.UTF_8))
-            ?: error("This is not a Throne backup")
+        // Magic check + up to 64 MiB UTF-8 decode + JSON parse all run on IO;
+        // only the picker above needed the platform thread.
+        return FlroneBackup.openAny(bytes) ?: error("This is not a Throne backup")
     }
 
     /** A picked file becomes the same draft a pasted link becomes, so both open the same editor. */

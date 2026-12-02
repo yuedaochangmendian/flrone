@@ -86,6 +86,28 @@ object UpdateManager {
         return file
     }
 
+    /**
+     * S-08: `expected.name` comes from a remote update manifest. It must be a
+     * single file name before it is joined to the update directory: Dart's
+     * downloader has the same `_safeName` rule, the native fetch path did not.
+     */
+    fun safeAssetName(name: String): String? {
+        if (name.isBlank() || name == "." || name == "..") return null
+        if (name.any { it == '/' || it == '\\' || it == '\u0000' }) return null
+        if (".." in name || File(name).name != name) return null
+        return name
+    }
+
+    /** Resolve a remote asset name under [dir], rejecting any canonical escape. */
+    fun resolvedUpdateFile(dir: File, name: String): File? {
+        val safe = safeAssetName(name) ?: return null
+        val file = File(dir, safe)
+        val inside = runCatching {
+            file.canonicalFile.path.startsWith(dir.canonicalFile.path + File.separator)
+        }.getOrDefault(false)
+        return if (inside) file else null
+    }
+
     /** Main-process start: leftovers of a finished or interrupted update. */
     fun onAppStart(context: Context) {
         scope.launch {
@@ -196,10 +218,14 @@ object UpdateManager {
     private suspend fun fetch(offer: UpdateChecker.Offer): File {
         val expected = offer.expected!!
         val dir = updateDir(app).apply { mkdirs() }
-        val target = File(dir, expected.name)
+        // S-08: validate the remote asset name *before* any write, not only at
+        // install time — the .part file used to be creatable outside `dir`.
+        val target = resolvedUpdateFile(dir, expected.name)
+            ?: throw IOException("invalid update asset name")
         // A verified download is reused when the user retries after cancelling the system dialog.
         if (target.length() == expected.size && UpdateVerifier.sha256(target) == expected.sha256) return target
-        val part = File(dir, expected.name + ".part")
+        val part = resolvedUpdateFile(dir, expected.name + ".part")
+            ?: throw IOException("invalid update asset name")
         part.delete()
         val request = Request.Builder().url(offer.apk!!.url).header("User-Agent", USER_AGENT).build()
         val httpCall = UpdateChecker.httpClient(timeoutSeconds = 60).newCall(request)

@@ -57,7 +57,7 @@ class _Harness {
       refreshCatalog: () async => refreshes++,
       repositionTestResults: (groupId) async {},
       beginGroupEdit: (groupId) async {},
-      rescheduleSubscriptions: () async {},
+      rescheduleSubscriptions: (groupId) async {},
       readDefaultGroupName: () async => defaultName,
     );
   }

@@ -283,11 +283,16 @@ class BackupSink {
     if (incoming != null) {
       for (final key in next.keys.toList()) {
         if (backupDeviceLocalKeys.contains(key)) continue;
+        // S-02: security-sensitive settings keep this device's value — no
+        // removal when absent, no overwrite when present (mirrors the Kotlin
+        // restoreSettings' SENSITIVE_SETTINGS guard).
+        if (backupSensitiveSettingKeys.contains(key)) continue;
         if (!request.fromAndroid && backupAndroidKeys.contains(key)) continue;
         if (!incoming.containsKey(key)) next.remove(key);
       }
       incoming.forEach((key, value) {
         if (backupDeviceLocalKeys.contains(key)) return;
+        if (backupSensitiveSettingKeys.contains(key)) return;
         if (!request.fromAndroid && backupAndroidKeys.contains(key)) {
           next.putIfAbsent(key, () => value);
           return;
@@ -409,6 +414,7 @@ BackupEnvironment envFor(
   BackupSink? sink,
   void Function(ProfilesDocument doc)? onRestored,
   Map<String, Object?>? preferences,
+  Future<Object?> Function(List<Map<String, Object?>> rows)? restoreGlobalRules,
 }) {
   final documents = sink ?? BackupSink();
   return BackupEnvironment(
@@ -444,5 +450,6 @@ BackupEnvironment envFor(
     markersSnapshot: () async => documents.snapshotMarkers(),
     restoreSettings: (request) async => documents.restoreSettings(request),
     restoreMarkers: (rows) async => documents.restoreMarkers(rows),
+    restoreGlobalRules: restoreGlobalRules,
   );
 }

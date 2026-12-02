@@ -1689,6 +1689,9 @@ func startIPTestLive(platform PlatformInterface, request *TestRequest, handler I
 \ttestCtx := probe.LiveInstance(probe.TestContext())
 \ttimeout := time.Duration(request.TimeoutMs) * time.Millisecond
 \tgo func() {{
+\t\t// Registered first so it runs last: OnDone still releases the Dart
+\t\t// completer and env.Close still runs when the probe panics (CORE-08).
+\t\tdefer recoverGoroutine("live ip test")
 \t\tdefer handler.OnDone()
 \t\tdefer env.Close()
 \t\tnewTestReporter(env.Tags, probe.IPReporter.Results,
@@ -1738,6 +1741,9 @@ func startURLTestLive(currentHandle int64, platform PlatformInterface, request *
 	}}
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {{
+		// Registered first so it runs last: OnDone still releases the Dart
+		// completer and env.Close still runs when the probe panics (CORE-08).
+		defer recoverGoroutine("live url test")
 		defer handler.OnDone()
 		defer env.Close()
 		failed := make(map[string]bool, len(env.Tags))
@@ -1783,7 +1789,10 @@ func throne_getAndroidVpnOptions(coreConfig *C.char) *C.char {{
 func handleRelease(h int64) {{
 \thandlesMu.Lock()
 \tdefer handlesMu.Unlock()
-\tdelete(handles, h)
+\tif _, ok := handles[h]; ok {{
+\t\tdelete(handles, h)
+\t\thandleReleased++
+\t}}
 }}
 
 //export throne_TunOptions_toJSON

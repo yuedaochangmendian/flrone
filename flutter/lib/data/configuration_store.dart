@@ -563,6 +563,22 @@ class ConfigurationStoreFormatException implements Exception {
   String toString() => 'ConfigurationStoreFormatException: $message';
 }
 
+/// FD-04: an apply's terminal-state check failed — a group the caller verified
+/// before planning was deleted or re-pointed before the write landed. Thrown
+/// from inside the store's edit lock, so the caller's check and the write
+/// share one serialized edit and nothing is persisted.
+class ConfigurationStaleGroupException implements Exception {
+  const ConfigurationStaleGroupException(this.gid, this.expectedUrl);
+
+  final int gid;
+  final String expectedUrl;
+
+  @override
+  String toString() =>
+      'ConfigurationStaleGroupException: group $gid no longer matches the '
+      'expected URL; the edit was refused';
+}
+
 // --- filesystem seam -------------------------------------------------------
 
 /// The minimal file operations the store needs. In production [IoConfigurationStoreFs]
@@ -836,6 +852,12 @@ class ConfigurationStore {
   ConfigurationStoreStamp? _stamp;
   Future<void> _tail = Future.value();
 
+  /// FD-03: bumped by every [invalidate]. The cache-miss load below snapshots
+  /// it around each await so an invalidate racing the disk read cannot pin the
+  /// OLD bytes under a NEW stamp — the pairing that made a stale document look
+  /// fresh until the next event.
+  int _generation = 0;
+
   /// Whether a valid document is currently loaded (or has been written).
   bool get loaded => _doc != null;
 
@@ -873,10 +895,30 @@ class ConfigurationStore {
       final stamp = await _currentStamp();
       if (stamp == _stamp) return cached;
     }
-    final loaded = await _load();
-    _doc = loaded;
-    _stamp = await _currentStamp();
-    return loaded;
+    // FD-03: [invalidate] is a synchronous cache drop from the event path and
+    // does not take this lock. An invalidate landing between the disk read and
+    // the cache assignment used to install the pre-invalidate bytes with a
+    // post-invalidate stamp, which the stamp check then served indefinitely.
+    // Snapshot the generation across each await and retry while it moves.
+    for (var attempt = 0; ; attempt++) {
+      final generation = _generation;
+      final loaded = await _load();
+      if (generation == _generation) {
+        _doc = loaded;
+        final stamp = await _currentStamp();
+        if (generation == _generation) {
+          _stamp = stamp;
+          return loaded;
+        }
+        // The invalidate already cleared [_doc]/[_stamp]; the stale bytes were
+        // never paired with the new stamp, so only the stamp assignment raced.
+      }
+      if (attempt >= 2) {
+        // Persistently hot invalidation (an event storm): serve the fresh read
+        // uncached rather than risk pinning another stale snapshot.
+        return loaded;
+      }
+    }
   }
 
   Future<ProfilesDocument> _load() async {
@@ -914,6 +956,10 @@ class ConfigurationStore {
   /// alone is enough, but an explicit invalidate also covers a same-ms,
   /// same-length external write where the filesystem stamp cannot move.
   void invalidate() {
+    // FD-03: the generation bump lets the in-flight cache-miss load detect
+    // (and discard) bytes that raced this invalidation, instead of caching the
+    // old document under the stamp the next read observes.
+    _generation++;
     _doc = null;
     _stamp = null;
   }
@@ -1529,7 +1575,26 @@ class ConfigurationStore {
     List<int>? reorderNodeIds,
     bool reorderGroups = false,
     int? legacyXrayMigration,
+    Map<int, String> expectedGroupUrls = const {},
   }) => _edit((doc) {
+    if (expectedGroupUrls.isNotEmpty) {
+      // FD-04: terminal-state validation inside the SAME edit lock as the
+      // write. A group deleted or re-pointed between the caller's stale
+      // re-check and this edit would otherwise receive orphan rows (or stamp
+      // `sub_last_update` for a URL the group no longer has).
+      for (final entry in expectedGroupUrls.entries) {
+        ConfigurationRow? expected;
+        for (final group in doc.groups) {
+          if (group.id == entry.key) {
+            expected = group;
+            break;
+          }
+        }
+        if (expected == null || expected.url.trim() != entry.value) {
+          throw ConfigurationStaleGroupException(entry.key, entry.value);
+        }
+      }
+    }
     if (replaceAll) {
       // The whole document is replaced but version/name survive, and the
       // counters normalise past the largest row — `replaceAll`'s rules. A

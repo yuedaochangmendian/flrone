@@ -117,26 +117,20 @@ object BootGate {
      * record once); anything else — including the key being absent, which arrives as null — deletes
      * the file, because a mirror that disagrees with the record must never outlive the write.
      *
-     * Atomic and best-effort, the discipline the other documents use (temp + rename, with a direct
-     * write when the rename fails): the service may read the file at any moment, and a half-written
-     * record must not look like evidence. Answers whether the file is now in the intended state.
+     * Atomic and best-effort, through the shared fsync discipline
+     * ([DocumentAtomicWrite], D-01): the service may read the file at any moment, and a
+     * half-written record must not look like evidence. The old direct-write fallback on a failed
+     * rename is gone with the rest of the protocol. Answers whether the file is now in the
+     * intended state.
      */
     fun mirror(marker: File, value: Any?): Boolean {
         if (value !is String) {
             return runCatching { !marker.exists() || marker.delete() }.getOrDefault(false)
         }
-        val directory = marker.parentFile ?: return false
-        if (!directory.isDirectory && !directory.mkdirs()) return false
-        val temp = File(directory, "${marker.name}.${System.nanoTime()}.tmp")
-        return try {
-            temp.writeText(value)
-            if (!temp.renameTo(marker)) marker.writeText(value)
+        return runCatching {
+            DocumentAtomicWrite.write(marker, value)
             true
-        } catch (_: Exception) {
-            false
-        } finally {
-            temp.delete()
-        }
+        }.getOrDefault(false)
     }
 
     /**

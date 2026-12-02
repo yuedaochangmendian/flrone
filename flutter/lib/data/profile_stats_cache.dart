@@ -35,4 +35,8 @@ class ProfileStatsCache {
 
   /// A profiles event replaces the catalog; the next read reparses it.
   void clear() => _pending.clear();
+
+  /// How many ids are currently cached. Diagnostics/tests visibility: the
+  /// FD-15 invalidation (route-rules save) is observable as a drop to zero.
+  int get cachedCount => _pending.length;
 }

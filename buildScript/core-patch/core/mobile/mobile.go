@@ -6,6 +6,7 @@ package mobile
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 
@@ -67,6 +68,10 @@ func Setup(options *SetupOptions) error {
 			return E.Cause(err, "create ", dir)
 		}
 	}
+	// GO-09: a process killed between CreateTemp and Rename leaves a
+	// `global_route_rules.json.*.tmp` behind; drop the stale ones before any
+	// handler can see them.
+	cleanupDocumentTemps(filepath.Join(options.BasePath, documentsDirName))
 	setupMu.Lock()
 	sBasePath = options.BasePath
 	sWorkingPath = options.WorkingPath

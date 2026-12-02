@@ -205,6 +205,16 @@ object FlroneProfileDuty {
     )
 
     /**
+     * Ops whose Kotlin body crosses the synchronous Go `Core.runAction` JNI.
+     * They must not run on the platform thread that dispatched the channel call:
+     * `profileMerge` parses and re-serialises whole sing-box documents (hundreds
+     * of outbounds) inside the kernel. The dispatcher switch lives here, at the
+     * duty boundary, so every caller — the UI channel and the service-side duty
+     * invoker — gets the same guarantee without changing reply threading.
+     */
+    private val blockingJniOps: Set<String> = setOf("profileMerge")
+
+    /**
      * Runs [op] against [payload]. An unknown op fails loudly: a typo on the
      * Dart side must not look like "nothing to do".
      */
@@ -213,7 +223,10 @@ object FlroneProfileDuty {
         if (op in documentWriteOps && !DocumentOwnerGate.beforeWrite()) {
             error("profiles document owner is unavailable: $op")
         }
-        return handler(payload)
+        // One coroutine per channel call, so switching dispatcher here does not
+        // reorder that call's answer relative to its own payload; the channel
+        // still replies on its own dispatcher.
+        return if (op in blockingJniOps) withContext(Dispatchers.IO) { handler(payload) } else handler(payload)
     }
 }
 

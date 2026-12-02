@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Three-way contract audit for the throne_* C ABI.
+"""Three-way contract audit for the throne_* C ABI — plus the JNI export face.
 
 The self-owned bridge is split across three generated artifacts that used to be
 kept in sync by hand:
@@ -23,6 +23,12 @@ symbols, most of them dead): ``tools/bindgen/live_exports.txt`` is the single
 source of truth. ``prune_exports.py`` narrows the checked-in generated files to
 that list, and this gate asserts the three halves agree with it exactly.
 
+CORE-10: the audit also gates the JNI face — every ``Java_io_flrone_core_*``
+export in core/src/main/cpp/*.cpp must correspond to exactly one Kotlin
+``external fun`` in the :core module (and vice versa). A rename that only
+touches one side compiles everywhere and then dies at runtime with an
+UnsatisfiedLinkError that Core.lastError() swallows into "kernel unavailable".
+
 Run from the repository root:  python3 tools/diagnostics/symbol_audit.py
 Exit code 0 when every invariant holds, 1 otherwise.
 """
@@ -44,11 +50,20 @@ DART = ROOT / "flutter" / "lib" / "core" / "throne_ffi.dart"
 GENERATOR = ROOT / "tools" / "bindgen" / "bindgen.py"
 LIVE = ROOT / "tools" / "bindgen" / "live_exports.txt"
 ANALYSIS = ROOT / "flutter" / "analysis_options.yaml"
+JNI_CPP = ROOT / "core" / "src" / "main" / "cpp"
+JNI_KOTLIN_FILES = [
+    ROOT / "core" / "src" / "main" / "java" / "io" / "flrone" / "core" / "Core.kt",
+    ROOT / "core" / "src" / "main" / "java" / "io" / "flrone" / "core" / "CoreHost.kt",
+]
 
 EXPORT_RE = re.compile(r"^//export (throne_\w+)\s*$", re.M)
 HEADER_RE = re.compile(r"^\s*[\w ]+?\s*\*?\s*(throne_\w+)\s*\([^;]*\);\s*$", re.M)
 LOOKUP_RE = re.compile(r"_lookup<.*?>\('(throne_\w+)'\)")
 CLASS_RE = re.compile(r"^class (Throne\w+) \{$", re.M)
+JAVA_EXPORT_RE = re.compile(r"(Java_io_flrone_core_\w+)\s*\(")
+KOTLIN_EXTERNAL_RE = re.compile(r"^\s*(?:private\s+)?external\s+fun\s+(\w+)\s*\(", re.M)
+KOTLIN_PACKAGE_RE = re.compile(r"^package\s+([\w.]+)", re.M)
+KOTLIN_TYPE_RE = re.compile(r"^(?:object|class)\s+(\w+)\s*\{", re.M)
 
 
 def load_live_exports() -> set[str]:
@@ -167,6 +182,33 @@ def main() -> int:
     for name in sorted(set(re.findall(r'"(throne_\w+)"', generator)) & live):
         check(f"func {name}(" in go_text,
               f"bindgen.py declares live symbol {name} but no Go implementation defines it")
+
+    # --- CORE-10: the JNI export face ----------------------------------------
+    # Java_* exports in the C++ shim must match Kotlin's external funs one to
+    # one. Kt fun -> JNI name is mechanical (package/object/method, no
+    # underscores in the current surface); a fun needing name mangling is
+    # rejected so the gate never silently mis-maps.
+    native_exports: set[str] = set()
+    for path in sorted(JNI_CPP.glob("*.cpp")):
+        for m in JAVA_EXPORT_RE.finditer(path.read_text(encoding="utf-8")):
+            native_exports.add(m.group(1))
+    kotlin_exports: set[str] = set()
+    for path in JNI_KOTLIN_FILES:
+        text = path.read_text(encoding="utf-8")
+        pkg = KOTLIN_PACKAGE_RE.search(text).group(1)
+        owner = KOTLIN_TYPE_RE.search(text).group(1)
+        for m in KOTLIN_EXTERNAL_RE.finditer(text):
+            fun = m.group(1)
+            if "_" in fun:
+                failures.append(f"{path.name}: external fun {fun} needs JNI name "
+                                "mangling; extend the audit mapping first")
+                continue
+            kotlin_exports.add(f"Java_{pkg.replace('.', '_')}_{owner}_{fun}")
+    print(f"JNI exports: {len(native_exports)}   Kotlin external funs: {len(kotlin_exports)}")
+    if missing := sorted(kotlin_exports - native_exports):
+        failures.append(f"Kotlin external funs with no Java_* export: {', '.join(missing)}")
+    if extra := sorted(native_exports - kotlin_exports):
+        failures.append(f"Java_* exports with no Kotlin external fun: {', '.join(extra)}")
 
     if failures:
         print(f"\nFAIL — {len(failures)} problem(s):")

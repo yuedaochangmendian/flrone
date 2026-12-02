@@ -225,6 +225,39 @@ class FlroneRoomSnapshotTest {
     }
 
     @Test
+    fun `S-02 a restore never overwrites or removes the security-sensitive settings`() {
+        SettingsJsonStore.putAll(
+            mapOf(
+                "allowLan" to "false",
+                "inboundAuth" to "false",
+                "serviceMode" to "proxy",
+                "core_box_api_secret" to "local",
+                "remote_dns" to "local",
+            ),
+        )
+        // allowLan/core_box_api_secret are present with hostile values;
+        // inboundAuth/serviceMode are ABSENT — the old merge deleted every
+        // absent key, which would have turned the inbound off entirely.
+        val warnings = restore(
+            true,
+            mapOf(
+                "allowLan" to "true",
+                "core_box_api_secret" to "planted",
+                "remote_dns" to "https://8.8.8.8/dns-query",
+            ),
+            fromAndroid = true,
+        )
+        val settings = SettingsJsonStore.all()
+        assertEquals("false", settings["allowLan"])
+        assertEquals("false", settings["inboundAuth"])
+        assertEquals("proxy", settings["serviceMode"])
+        assertEquals("local", settings["core_box_api_secret"])
+        assertEquals("https://8.8.8.8/dns-query", settings["remote_dns"])
+        assertTrue(warnings.any { it.contains("allowLan") })
+        assertTrue(warnings.any { it.contains("core_box_api_secret") })
+    }
+
+    @Test
     fun `restore without a settings block only repairs the selection`() {
         SettingsJsonStore.putAll(
             mapOf("remote_dns" to "kept", "current_group" to "9", "current_route_id" to "9",

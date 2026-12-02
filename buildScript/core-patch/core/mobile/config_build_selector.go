@@ -1032,6 +1032,9 @@ func (builder *configBuilder) buildAutoSelectorGroup(selector configAutoSelector
 	}
 	buildIDs := make([]int64, 0, len(plan.build))
 	for _, id := range plan.build {
+		if err := configBuildBudgetError(builder.request.ctx); err != nil {
+			return err
+		}
 		reason, member, object, rejected := builder.selectorMemberError(id)
 		if !rejected && builder.inputs.MemberCheck != nil && object != nil {
 			if verdict := builder.inputs.MemberCheck(id, member, object); verdict != "" {

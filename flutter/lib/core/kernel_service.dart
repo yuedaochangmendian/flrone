@@ -27,7 +27,10 @@ export 'applied_config_record.dart' show isCompleteAppliedOptions;
 
 /// The outcome of one native start through the [KernelService.nativeStart] seam.
 class NativeStartOutcome {
-  const NativeStartOutcome({required this.handle, required this.alreadyRunning});
+  const NativeStartOutcome({
+    required this.handle,
+    required this.alreadyRunning,
+  });
 
   /// The stable handle the process owner now holds; Dart adopts it unowned.
   final int handle;
@@ -86,7 +89,7 @@ class KernelService implements KernelControl, ActionInvoker {
     DateTime Function()? clock,
     Future<KernelMemoryStats> Function()? memoryStatsReader,
     Future<NativeStartOutcome> Function(String coreConfig, String identity)?
-        nativeStart,
+    nativeStart,
     Future<void> Function()? nativeStop,
   }) : _ownsEvents = sink == null,
        _clock = clock,
@@ -125,7 +128,7 @@ class KernelService implements KernelControl, ActionInvoker {
   /// any other error is an ordinary start failure. Neither ever closes the
   /// adopted handle.
   final Future<NativeStartOutcome> Function(String coreConfig, String identity)?
-      _nativeStart;
+  _nativeStart;
 
   /// The stop half of the native owner seam. Called only by an explicit
   /// stop/reload — never by dispose: a UI engine teardown must leave the
@@ -386,6 +389,13 @@ class KernelService implements KernelControl, ActionInvoker {
   @override
   bool get driverReady => _kernel != null;
 
+  /// FD-14: invoked synchronously by every successful [_attach]. The document
+  /// owner binds its legacy Xray migration retry here — the lazy scan fails
+  /// fast before the driver attaches, and this is the "retried once the attach
+  /// lands" callback the wiring comments always promised. Re-attach (engine
+  /// reconnect) fires it again; the migration itself is idempotent.
+  void Function()? onDriverAttached;
+
   /// The core's own run time. A wall-clock jump cannot drift it into a negative
   /// or backwards figure the way `now - startedAt` would.
   @override
@@ -465,10 +475,12 @@ class KernelService implements KernelControl, ActionInvoker {
     KernelWorker? worker,
   }) async {
     if (_disposed || _kernel != null) return false;
-    final effectiveKernel = kernel ?? (ThroneKernel.isAvailable ? ThroneKernel.ensure() : null);
+    final effectiveKernel =
+        kernel ?? (ThroneKernel.isAvailable ? ThroneKernel.ensure() : null);
     if (effectiveKernel == null) return false;
     try {
-      final effectiveWorker = worker ??
+      final effectiveWorker =
+          worker ??
           await KernelWorker.adopt(
             handle,
             ownsHandle: ownsHandle,
@@ -522,6 +534,10 @@ class KernelService implements KernelControl, ActionInvoker {
     // Failures are swallowed by the setters' own guards; an attach must never
     // fail because a hint could not be delivered.
     unawaited(_applyDesiredHints());
+    // FD-14: the owner's one-time legacy scan rides this callback. The hook
+    // must not be able to fail the attach, and it must run on every attach.
+    final attachedHook = onDriverAttached;
+    if (attachedHook != null) attachedHook();
   }
 
   /// Applies the remembered doze/log-stream values to the freshly attached
@@ -1123,13 +1139,18 @@ class KernelService implements KernelControl, ActionInvoker {
         // heartbeat arm) and never closes it (stop/dispose skip unowned
         // instances; the owner's service stop is the only release).
         final config = built['coreConfig'] as String? ?? '';
-        final outcome = await nativeStart(config, _startIdentity(config, fingerprint));
+        final outcome = await nativeStart(
+          config,
+          _startIdentity(config, fingerprint),
+        );
         adoptedRunning = outcome.alreadyRunning;
         await worker.adoptHandle(outcome.handle, ownsHandle: false);
         _instanceHandle = outcome.handle;
         final nativeInstanceMs = clock.elapsedMilliseconds;
         if (adoptedRunning) {
-          note('native start: the owner already had a core running; adopted it');
+          note(
+            'native start: the owner already had a core running; adopted it',
+          );
           // The tunnel is up — but with the config the owner's core was
           // started from, not the one this call built. When the two differ
           // (a reload whose rebuild raced the still-running previous core),
@@ -1141,7 +1162,8 @@ class KernelService implements KernelControl, ActionInvoker {
             _emitEvent({
               'type': 'applyFailed',
               'value': {
-                'reason': 'the native owner is already running another '
+                'reason':
+                    'the native owner is already running another '
                     'config; the change applies once that core stops',
               },
             });

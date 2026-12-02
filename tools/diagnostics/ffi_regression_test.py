@@ -271,29 +271,40 @@ class FfiHardeningTests(unittest.TestCase):
 
         Nothing called Core.stopTun(), so a stop left the cached descriptor behind
         and the next start skipped establishing the interface: no tun0 and no VPN
-        network while the dashboard still said Running.
+        network while the dashboard still said Running. The one-shot drop is now
+        generation-gated (CORE-02): a stale destroy must not drop a newer tun.
         """
         vpn = (ROOT / "app" / "src" / "main" / "java" / "io" / "nekohasekai" /
                "sagernet" / "bg" / "VpnService.kt").read_text(encoding="utf-8")
-        # The idempotent releaseTun() owns the close + one-shot Core.stopTun();
-        # killProcesses and an abrupt onDestroy must both converge on it. The
-        # public entry point delegates to releaseTunLocked(), where the actual
-        # descriptor close lives.
-        self.assertIn("fun releaseTun()", vpn)
-        release = vpn.index("private fun releaseTunLocked()")
+        # The idempotent releaseTun(expectedGeneration) owns the close + one-shot
+        # gated Core.stopTun(); killProcesses and an abrupt onDestroy both carry
+        # the generation they captured before the close. The public entry point
+        # delegates to releaseTunLocked(), where the descriptor close lives.
+        self.assertIn("fun releaseTun(expectedGeneration: Long = tunGeneration)", vpn,
+                      "releaseTun must compare against this instance's own tun token, "
+                      "not the process-wide generation cursor (T18-2)")
+        release = vpn.index("private fun releaseTunLocked(")
         release_body = vpn[release:vpn.index("override suspend fun killProcesses", release)]
-        self.assertIn("Core.stopTun()", release_body,
-                      "releaseTun must drop the cached tun descriptor")
+        self.assertIn("TunTokenOwner.release(expectedGeneration)", release_body,
+                      "releaseTun must gate the cached tun drop by generation")
+        self.assertIn("tunGeneration = io.flrone.bridge.NativeCoreOwner.currentGeneration()",
+                      vpn,
+                      "the instance must capture its tun generation when the fd is armed")
+        self.assertIn("TunTokenOwner.publish(tunGeneration)", vpn,
+                      "the tun must be claimed by the generation that opened it")
         kill = vpn.index("override suspend fun killProcesses()")
         body = vpn[kill:vpn.index("override fun onBind", kill)]
         self.assertIn("releaseTun()", body,
-                      "killProcesses must release the tun descriptor")
+                      "killProcesses must release the tun descriptor with the instance token")
         destroy = vpn.index("override fun onDestroy()")
         window = vpn[destroy:vpn.index("super.onDestroy()", destroy)]
         self.assertIn("releaseTun()", window,
-                      "a service torn down without killProcesses must drop it too")
+                      "a service torn down without killProcesses must drop it with the instance token")
         self.assertIn("notification?.destroy()", window,
                       "a system teardown must also release the screen receiver")
+        # The publish side must record which generation owns the cached fd.
+        self.assertIn("TunTokenOwner.publish(", vpn,
+                      "the tun must be claimed by the generation that opened it")
 
 
     def test_notification_teardown_guards_late_builds(self) -> None:
@@ -357,6 +368,101 @@ class FfiHardeningTests(unittest.TestCase):
         self.assertRegex(body, r'"mode"\s+to\s+(?:mode|FlroneMode\.get\(\)\.id)\b')
         self.assertNotIn('"mode" to dashboard.mode', body)
         self.assertIn("import io.flrone.bridge.FlroneMode", bridge)
+
+
+class JniCgoBoundaryTests(unittest.TestCase):
+    """WS-P2-03 behavioural pins: the JNI shim's error/handle/panic edges.
+
+    Static contract tests like the ones above, but for the C++ shim and the
+    async goroutines (CORE-01/08/09/12/13). They run without the NDK and pin
+    the code shapes the device behaviour depends on.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.core_cpp = (ROOT / "core" / "src" / "main" / "cpp" / "core.cpp").read_text(encoding="utf-8")
+        cls.jni_helper = (ROOT / "core" / "src" / "main" / "cpp" / "jni_helper.cpp").read_text(encoding="utf-8")
+        cls.jni_header = (ROOT / "core" / "src" / "main" / "cpp" / "jni_helper.h").read_text(encoding="utf-8")
+        cls.runtime = (PATCH / "bridge_runtime.go").read_text(encoding="utf-8")
+        cls.test_go = (PATCH / "test.go").read_text(encoding="utf-8")
+        cls.instance_go = (PATCH / "instance.go").read_text(encoding="utf-8")
+
+    def test_start_failure_keeps_the_error_for_kotlin(self) -> None:
+        """CORE-01: a failed Start's reason must survive the instance close.
+
+        The Go error channel is read-once and `throne_Instance_close` clears it
+        again at entry, so the shim must buffer the text it consumed to detect
+        the failure and nativeLastError must drain that buffer first.
+        """
+        self.assertIn("static std::string g_start_error", self.core_cpp)
+        start = self.core_cpp.index("Java_io_flrone_core_Core_startInstance")
+        body = self.core_cpp[start:self.core_cpp.index("throne_Instance_close(instance)", start)]
+        self.assertIn("clear_start_error();", body,
+                      "each startInstance crossing owns the buffer slot")
+        self.assertIn("set_start_error(last)", body,
+                      "the failure text must be buffered before the close")
+        native = self.core_cpp.index("Java_io_flrone_core_Core_nativeLastError")
+        drain = self.core_cpp[native:self.core_cpp.index("JNI_OnLoad", native)]
+        self.assertIn("take_start_error()", drain)
+        self.assertLess(drain.index("take_start_error()"), drain.index("throne_last_error()"),
+                        "the buffered start error must be drained before the live channel")
+
+    def test_exchange_raw_success_never_hands_null_to_gobytes(self) -> None:
+        """CORE-13: a failed GetByteArrayElements must not reach C.GoBytes(nil, len>0)."""
+        start = self.core_cpp.index("Java_io_flrone_core_Core_exchangeRawSuccess")
+        body = self.core_cpp[start:self.core_cpp.index("Java_io_flrone_core_Core_exchangeErrorCode", start)]
+        self.assertIn("if (bytes == nullptr)", body)
+        self.assertIn("throne_ExchangeContext_errnoCode(handle, ENOMEM)", body,
+                      "a failed element fetch must become an errno failure, not a nil memmove")
+        self.assertIn("ExceptionClear()", body)
+
+    def test_jni_attach_and_lookup_failures_are_reported(self) -> None:
+        """CORE-09: attach/FindClass/GetMethodID failures are errors, not crashes."""
+        self.assertIn("bool jni_attach_thread", self.jni_helper,
+                      "attach must report success instead of leaking a null env")
+        self.assertIn("const bool _jni_attached = jni_attach_thread(&_jni);", self.jni_header)
+        for match in re.finditer(r"ATTACH_JNI\(\);", self.core_cpp):
+            window = self.core_cpp[match.end():match.end() + 120]
+            self.assertIn("if (!_jni_attached)", window,
+                          "an ATTACH_JNI call site must check the attach result")
+        onload = self.core_cpp[self.core_cpp.index("JNI_OnLoad"):]
+        self.assertIn("if (c_tun == nullptr || c_platform == nullptr)", onload,
+                      "FindClass failures must fail the load, not crash")
+        self.assertIn("m_tun_protect == nullptr", onload,
+                      "GetMethodID failures must fail the load, not crash")
+        self.assertIn("if (!initialize_jni(vm, env))", onload,
+                      "a failed String-helper registration must refuse to load")
+        self.assertIn("std::mutex g_platform_mu", self.core_cpp,
+                      "setPlatform replacement must not race concurrent platformRequest reads")
+
+    def test_callback_handle_release_counts_released(self) -> None:
+        """CORE-12: handleRelease (tun/DNS callbacks) must bump handleReleased."""
+        start = self.runtime.index("func handleRelease(")
+        body = self.runtime[start:self.runtime.index("//export throne_TunOptions_toJSON", start)]
+        self.assertIn("handleReleased++", body,
+                      "throne_handle_stats' created/released must not drift")
+        self.assertIn("if _, ok := handles[h]; ok {", body,
+                      "an unknown handle must not be counted as released")
+
+    def test_async_goroutines_are_fenced(self) -> None:
+        """CORE-08: every async goroutine registers the recover fence first.
+
+        Registered first so it runs LAST: OnDone still releases the Dart
+        completer and env.Close still runs when the body panics, and a panic in
+        the cleanup defers is caught too.
+        """
+        self.assertIn("func recoverGoroutine(what string)", self.test_go)
+        for what in ("url test", "ip test", "speed test", "test reporter"):
+            self.assertIn(f'defer recoverGoroutine("{what}")', self.test_go,
+                          f"the {what} goroutine lost its panic fence")
+        self.assertIn('defer recoverGoroutine("live ip test")', self.runtime)
+        self.assertIn('defer recoverGoroutine("live url test")', self.runtime)
+        close = self.instance_go.index("func closeBoxWithTimeout")
+        body = self.instance_go[close:]
+        self.assertIn('fmt.Errorf("box close panicked: %v", r)', body,
+                      "a panicking closer must be reported as the close error")
+        self.assertIn("close(done)\n\t\t}()", body.replace("\r", ""),
+                      "the done channel must be closed in the fence defer")
 
 
 if __name__ == "__main__":

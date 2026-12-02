@@ -83,7 +83,8 @@ class _Harness {
         // The host bump precedes the document edit; record where it landed.
         beginOrder.add('begin:$groupId');
       },
-      rescheduleSubscriptions: () async => rescheduled.add('schedule'),
+      rescheduleSubscriptions: (groupId) async =>
+          rescheduled.add('schedule:$groupId'),
       readRouteRules: (dir) async => rules,
       readDefaultGroupName: () async => defaultName,
     );
@@ -814,10 +815,10 @@ void main() {
       expect(row.info, '');
       expect(row.displayOrder, 0, reason: 'other columns stay');
 
-      // The intent bump precedes the local write, then the poller is re-planned,
-      // then the catalog is pushed.
+      // The intent bump precedes the local write, then the URL-edit refresh is
+      // enqueued for this group (FD-10), then the catalog is pushed.
       expect(harness.beginOrder, ['begin:1']);
-      expect(harness.rescheduled, ['schedule']);
+      expect(harness.rescheduled, ['schedule:1']);
       expect(harness.refreshes, 1);
       expect(harness.fs.writes, 1);
 

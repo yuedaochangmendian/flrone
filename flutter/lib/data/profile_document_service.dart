@@ -60,7 +60,10 @@ typedef ProfileGroupEditBegin = Future<void> Function(int groupId);
 /// The URL-edit hook (`profiles.platform` op `subscription.schedule`). The
 /// host arm is a no-op now: the UI engine's 24 h foreground timer reads the
 /// current group rows, so there is no poller to re-plan.
-typedef ProfileSubscriptionReschedule = Future<void> Function();
+/// FD-10: the URL-edit hook. Carries the edited group id so the UI engine can
+/// enqueue the one refresh a URL edit needs (Kotlin's form save dispatches the
+/// same `subscription.refresh` with `showDiff: false`).
+typedef ProfileSubscriptionReschedule = Future<void> Function(int groupId);
 
 /// Reads `global_route_rules.json`'s rows, or null when the document is
 /// missing/unreadable. Injected by tests; the default reads the file.
@@ -895,9 +898,11 @@ class ProfileDocumentService {
   ///
   /// A successful write bumps the group's newest-intent revision *before* the
   /// document edit (`revision.edit`, the bump Kotlin ran ahead of
-  /// `GroupRepo.save`), calls the URL-edit hook when the URL changed
-  /// (`subscription.schedule`, a no-op now), pushes the catalog (`data.refresh`)
-  /// and answers `config(id)` — the same trailing order as the Kotlin op.
+  /// `GroupRepo.save`), pushes the catalog (`data.refresh`) and answers
+  /// `config(id)` — the same trailing order as the Kotlin op. A URL change
+  /// additionally clears the old subscription's metadata/last-update inside
+  /// the edit and enqueues a refresh through the URL-edit hook (FD-10: the
+  /// same semantics as the Kotlin form save).
   Future<Map<String, dynamic>> write(
     int groupId,
     String? revision,
@@ -982,7 +987,13 @@ class ProfileDocumentService {
     // bytes before the URL-edit hook: a same-length, same-ms edit is exactly
     // the case the mtime+length cache cannot notice on its own.
     await refreshCatalog();
-    if (urlChanged) await rescheduleSubscriptions();
+    if (urlChanged) {
+      // FD-10: a URL edit invalidates the old subscription's metadata and
+      // last-update stamp (done in the edit above) AND enqueues the refresh —
+      // the same semantics the Kotlin form save has. Without this the group
+      // showed stale nodes for up to a full foreground session/24 h.
+      await rescheduleSubscriptions(groupId);
+    }
     return config(groupId);
   }
 

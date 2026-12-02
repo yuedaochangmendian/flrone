@@ -128,6 +128,7 @@ class FlroneLogcatTest {
             flushMs = 10,
             restartMs = 10,
             clearTimeoutMs = clearTimeoutMs,
+            pid = { "12345" },
             logger = { message, _ -> warnings += message },
         )
         fun enqueue(process: FakeProcess) { opens.add { process } }
@@ -178,7 +179,10 @@ class FlroneLogcatTest {
             eventually { f.readCommands.isNotEmpty() }
             // The ring records at the floor: the lines below it never enter the tail, so
             // noise cannot evict the entries the screen is open to see.
-            assertEquals(listOf("logcat", "-v", "threadtime", "-T", "500", "*:W"), f.readCommands.first())
+            assertEquals(
+                listOf("logcat", "-v", "threadtime", "-T", "500", "--pid", "12345", "*:W"),
+                f.readCommands.first(),
+            )
         }
     }
 
@@ -188,7 +192,10 @@ class FlroneLogcatTest {
             f.enqueue(FakeProcess())
             f.start()
             eventually { f.readCommands.isNotEmpty() }
-            assertEquals(listOf("logcat", "-v", "threadtime", "-T", "500"), f.readCommands.first())
+            assertEquals(
+                listOf("logcat", "-v", "threadtime", "-T", "500", "--pid", "12345"),
+                f.readCommands.first(),
+            )
         }
     }
 

@@ -22,12 +22,28 @@ internal class FlroneUiStore(private val appContext: Context) {
     private val preferences = FlronePreferences.open(appContext)
 
     /** Preferences are one JSON document so bool, number, list and nested map types survive the round trip. */
-    fun writePreferences(values: Map<String, Any?>): Map<String, Any?> {
+    fun writePreferences(values: Map<String, Any?>): Map<String, Any?> =
+        writePreferences(values, synchronous = false)
+
+    /**
+     * D-09: the restore path writes through [commit], not [apply]. The restore
+     * emits "Restore complete" right after these writes; an `apply` only
+     * guarantees the in-memory update, so a crash right after "Restore
+     * complete" could leave half of the three UI documents on disk. The
+     * rollback path always used `commit` for the same reason.
+     */
+    fun writePreferencesSync(values: Map<String, Any?>): Map<String, Any?> =
+        writePreferences(values, synchronous = true)
+
+    private fun writePreferences(
+        values: Map<String, Any?>,
+        synchronous: Boolean,
+    ): Map<String, Any?> {
         val merged = readPreferences().toMutableMap()
         values.forEach { (key, value) ->
             if (value == null) merged.remove(key) else merged[key] = value
         }
-        writeMap(PREFERENCES_KEY, merged)
+        writeJsonMap(PREFERENCES_KEY, merged, synchronous = synchronous)
         // Boot guard (wave 4): the engine's 300 ms automatic start is gated on the launch marker,
         // and a tile/boot start holds no Flutter engine to read this document from. Mirror the one
         // preference to documents/boot_guard.json for BaseService (`BootGate.PREFERENCE_KEY` is
@@ -134,7 +150,12 @@ internal class FlroneUiStore(private val appContext: Context) {
     fun readMap(key: String): Map<String, Any?> = readJsonMap(key)
 
     /** Public write of one JSON document; merge semantics belong to the caller. */
-    fun writeMap(key: String, values: Map<String, Any?>) = writeJsonMap(key, values)
+    fun writeMap(key: String, values: Map<String, Any?>) =
+        writeJsonMap(key, values)
+
+    /** D-09: the synchronous (commit) write the restore path uses. */
+    fun writeMapSync(key: String, values: Map<String, Any?>) =
+        writeJsonMap(key, values, synchronous = true)
 
     private fun readJsonMap(key: String): Map<String, Any?> {
         val stored = preferences.getString(key, null) ?: return emptyMap()
@@ -146,10 +167,15 @@ internal class FlroneUiStore(private val appContext: Context) {
         }.getOrDefault(emptyMap())
     }
 
-    private fun writeJsonMap(key: String, values: Map<String, Any?>) {
+    private fun writeJsonMap(
+        key: String,
+        values: Map<String, Any?>,
+        synchronous: Boolean = false,
+    ) {
         val json = JSONObject()
         values.forEach { (name, value) -> json.put(name, wireToJson(value)) }
-        preferences.edit().putString(key, json.toString()).apply()
+        val editor = preferences.edit().putString(key, json.toString())
+        if (synchronous) editor.commit() else editor.apply()
     }
 
     private fun wireToJson(value: Any?): Any = when (value) {

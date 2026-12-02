@@ -49,6 +49,7 @@ part 'backup_write/create.dart';
 part 'backup_write/restore.dart';
 part 'backup_write/staging.dart';
 part 'backup_write/routes.dart';
+part 'backup_write/journal.dart';
 
 /// Resolves this process's SQLite library. Production is [Sqlite.open].
 ///
@@ -91,6 +92,28 @@ const Set<String> backupDeviceLocalKeys = <String>{
   // previous launch died. The freshness window neutralises a stale marker, but
   // a first launch should never have to rely on that.
   'bootGuardRecord',
+  // S-02/D-05: the WebDAV account is Keystore-sealed per device — its ciphertext
+  // from another install is undecryptable here, and a restore must never
+  // overwrite this device's account. Dart is the only writer; this entry closes
+  // the restore direction the Kotlin export-side filter could not cover.
+  'webdavAccount',
+  // Runtime records of the last applied config (AppliedConfigStore): the
+  // fingerprint never survives a mtime/length check anyway and the options
+  // embed the whole coreConfig (node credentials, API secret). Neither is user
+  // data, so neither travels in either direction of a backup.
+  'kernel_applied_fingerprint', 'kernel_applied_options',
+};
+
+/// S-02: settings a restore refuses to take from a container. A malicious or
+/// foreign `.thrbackup` could otherwise flip the LAN/inbound exposure, swap the
+/// service mode or plant a known `core_box_api_secret` while the confirmation
+/// dialog only talked about profiles. The restore drops these keys and reports
+/// them, so this device keeps its own values.
+const Set<String> backupSensitiveSettingKeys = <String>{
+  'allowLan',
+  'inboundAuth',
+  'serviceMode',
+  'core_box_api_secret',
 };
 
 /// Android-only keys of the same table (SettingsRegistry.ANDROID_KEYS): a
@@ -232,10 +255,12 @@ class BackupEnvironment {
   /// The kernel's `restoreGlobalRules` action: the backup restore's route
   /// replace goes through Go's writer so `routeStoreMu` serialises it against
   /// concurrent saves and the rows pass through the same normalisation the
-  /// editor path uses. Null means this environment has no kernel bus (the
-  /// desktop/CI harness, a test fixture); the restore then falls back to
-  /// [RouteDocuments.restore]'s direct file write — the pre-kernel path, kept
-  /// explicitly because the fallback must stay visible, not accidental.
+  /// editor path uses. The closure answers null ONLY when this environment has
+  /// no kernel bus at call time (`kernel.attached == null`, D-02): the restore
+  /// then falls back to [RouteDocuments.restore]'s direct file write — the
+  /// pre-kernel path, kept explicitly because there is no running Go writer to
+  /// race (the bus is down). A null used to be swallowed, which silently
+  /// skipped the route restore while reporting "Restore complete".
   final Future<Object?> Function(List<Map<String, Object?>> rows)?
   restoreGlobalRules;
 

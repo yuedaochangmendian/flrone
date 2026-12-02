@@ -28,6 +28,14 @@ internal class NativeCoreChannel(
         const val CHANNEL = "io.flrone/native_core"
 
         /**
+         * S-12: JNI `GetStringUTFChars` / `GoString` stop at the first NUL and
+         * copy the whole Java string otherwise. Bound both inputs at the
+         * channel boundary; the reasons are fixed and never echo the payload.
+         */
+        const val MAX_CONFIG_CHARS = 4_000_000
+        const val MAX_IDENTITY_CHARS = 256
+
+        /**
          * Native start/close are blocking JNI calls (a start can establish the
          * tun and take seconds). The MethodChannel handler runs on the platform
          * main thread, so every owner crossing is serialized here instead. One
@@ -162,7 +170,8 @@ internal sealed class ParsedCall {
  * map with `active: Boolean` for `core.uiMode`. `core.ownerKind`,
  * `core.nativeStatus`, `core.nativeHandle` and `core.nativeClose` take no
  * arguments. The config is checked only as a type — its content is not parsed,
- * logged, or included in a reason.
+ * logged, or included in a reason. S-12 additionally bounds the length and
+ * rejects NUL so a C-string boundary cannot truncate or magnify the input.
  */
 internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
     if (method !in setOf(
@@ -195,5 +204,8 @@ internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
     if (config == null) return ParsedCall.Invalid("coreConfig must be a string")
     if (identity == null) return ParsedCall.Invalid("identity must be a string")
     if (config.isEmpty() || identity.isEmpty()) return ParsedCall.Invalid("coreConfig and identity must not be empty")
+    if (config.length > NativeCoreChannel.MAX_CONFIG_CHARS) return ParsedCall.Invalid("coreConfig is too large")
+    if (identity.length > NativeCoreChannel.MAX_IDENTITY_CHARS) return ParsedCall.Invalid("identity is too large")
+    if ('\u0000' in config || '\u0000' in identity) return ParsedCall.Invalid("strings must not contain NUL")
     return ParsedCall.Start(config, identity)
 }

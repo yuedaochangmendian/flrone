@@ -303,6 +303,41 @@ void main() {
   );
 
   test(
+    'FD-05: dispose drains the queued leftovers instead of running them',
+    () async {
+      final runner = _RecordingRunner();
+      final queue = SubscriptionQueue(runner: runner.call);
+      final first = _Gate();
+      final recorder = _Recorder();
+      queue.register(recorder);
+      queue.refreshGroup(1, foreground: false, task: first.call);
+      queue.refreshGroup(2, foreground: false);
+      queue.refreshGroup(3, foreground: false);
+      expect(runner.started, <int>[1]);
+      expect(queue.outstanding, 3);
+
+      queue.dispose();
+      // The queued jobs are finished without running: idle transitions are
+      // delivered and only the in-flight job stays outstanding (its gid leaves
+      // the pending set when the runner settles).
+      expect(queue.pendingGids, <int>{1});
+      expect(queue.outstanding, 1);
+      expect(recorder.events, containsAll(<String>['state:2:0', 'state:3:0']));
+
+      // The runner never sees the leftovers.
+      first.release();
+      await _yield();
+      await _yield();
+      expect(runner.started, <int>[1]);
+
+      // A waiter registered after dispose still completes once the in-flight
+      // runner settles.
+      await queue.awaitIdle();
+      expect(queue.isIdle, isTrue);
+    },
+  );
+
+  test(
     'SubscriptionClient maps events to wire shapes and replays state',
     () async {
       final gate = _Gate();

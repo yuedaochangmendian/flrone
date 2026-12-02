@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.document.json.JsonInput
 import io.nekohasekai.sagernet.database.SendHwid
 import io.nekohasekai.sagernet.database.SubHttpVersion
 import io.nekohasekai.sagernet.database.SubTlsVersion
+import io.nekohasekai.sagernet.database.SubUserInfo
 import io.nekohasekai.sagernet.database.SubscriptionOptions
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
 import io.nekohasekai.sagernet.group.GroupRevisions
@@ -167,6 +168,14 @@ object FlroneProfiles {
             // The form is a user edit: an update already downloading this group's answer is stale from here on
             // (newest intent wins, GroupRevisions). Bumped before the document write, so an answer that passed its
             // own check just before cannot land on top of this row.
+            if (group.isSubscription && urlChanged) {
+                // FD-10: mirror the Dart document write — the old URL's quota metadata and last-update stamp no
+                // longer describe this subscription, and keeping them would defer the next automatic update of the
+                // new URL (sub_last_update stays non-zero until a fetch that never happens for the old body).
+                group.info = ""
+                group.subMetadata = SubUserInfo()
+                group.subLastUpdate = 0L
+            }
             GroupRevisions.edit(group.id)
             GroupRepo.save(group)
             group.id

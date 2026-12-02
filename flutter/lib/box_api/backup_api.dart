@@ -29,17 +29,17 @@ extension DataApi on BoxController {
       // document, not the unwritten Room tables. ADR 0006 stage B: a restore
       // replaces the document directly (the staged rows' only sink), so the UI
       // sees the new catalog with no Room round-trip.
+      // D-03: "no document" (a fresh install, no profiles.json) and "an
+      // unreadable document" must not collapse into the same null — the old
+      // closure turned a corrupt profiles.json into empty profiles/groups
+      // tables under parts.profiles=true, and restoring that container wiped
+      // the target's catalog. A missing file stays null (a legitimate empty
+      // catalog backup, parts.profiles=false since the D-03 create side); an
+      // unreadable one fails the export.
       profileDocument: () async {
-        try {
-          final store = await configurationStore.store();
-          // A fresh document is synthesised when the file is absent; that is
-          // a pre-migration install whose Room tables are still authoritative,
-          // so report "no document" and let export fall back to Room.
-          if (!await store.exists()) return null;
-          return await store.document;
-        } on Object {
-          return null; // unreadable document or no data.path: fall back to Room
-        }
+        final store = await configurationStore.store();
+        if (!await store.exists()) return null;
+        return await store.document;
       },
       applyRestoredProfiles: (document) async {
         // S6: a backup restore is a whole-document write; it goes through the
@@ -68,10 +68,11 @@ extension DataApi on BoxController {
       // The restore's route replace goes through the kernel's
       // `restoreGlobalRules` action when a bus is attached: Go's writer
       // serialises against concurrent saves and normalises the rows the same
-      // way the editor path does. A restore with no attached bus (desktop/
-      // CI, the kernel not started) answers null here, which the writer
-      // treats as "use the direct file write" — that fallback is the
-      // environment's explicit shape, not an error path.
+      // way the editor path does. The closure answers null ONLY when no bus
+      // is attached here (desktop/CI, kernel not started) — D-02: the restore
+      // writer treats that null as the documented "write the route document
+      // directly" fallback and reports it, instead of silently skipping the
+      // routes behind a "Restore complete".
       restoreGlobalRules: (rows) async {
         final invoker = kernel.attached;
         if (invoker == null) return null;

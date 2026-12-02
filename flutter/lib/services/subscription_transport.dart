@@ -21,6 +21,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'transport_security.dart'
+    show cleartextPolicyError, withoutCleartextHeaders;
+
 /// The quota/metadata a subscription advertises.
 ///
 /// Mirrors `SubUserInfo`'s fields, including `valid`: a metadata record is only
@@ -102,6 +105,9 @@ class SubscriptionHttpTransport {
     this.maxBodyBytes = 64 * 1024 * 1024,
     this.maxDecodedBytes = 128 * 1024 * 1024,
     this.maxRedirects = 20,
+    // S-01: default HTTPS only. A caller that deliberately targets a local
+    // server opts in here; public cleartext and URL credentials stay refused.
+    this.allowLoopbackCleartext = false,
   }) : _clientFactory = clientFactory ?? HttpClient.new;
 
   /// Fails a body read when no chunk arrives inside this window. Zero disables
@@ -120,6 +126,7 @@ class SubscriptionHttpTransport {
   final int maxBodyBytes;
   final int maxDecodedBytes;
   final int maxRedirects;
+  final bool allowLoopbackCleartext;
 
   /// Fetches [url] as text. Throws [SubscriptionTransportException] for every
   /// failure; the message never contains credentials or the full URL.
@@ -127,6 +134,22 @@ class SubscriptionHttpTransport {
     String url, {
     Map<String, String> headers = const <String, String>{},
   }) async {
+    // S-01: the policy gate runs before any socket is opened. The message is
+    // fixed text — a rejected URL or its userinfo never reaches the caller.
+    final initial = Uri.tryParse(url.trim());
+    if (initial == null || !initial.hasScheme) {
+      throw const SubscriptionTransportException('Invalid subscription URL');
+    }
+    final reason = cleartextPolicyError(
+      initial,
+      allowLocalNetwork: allowLoopbackCleartext,
+    );
+    if (reason != null) {
+      throw SubscriptionTransportException(reason);
+    }
+    final safeHeaders = initial.scheme.toLowerCase() == 'http'
+        ? withoutCleartextHeaders(headers)
+        : headers;
     final client = _clientFactory()
       ..autoUncompress = false
       ..connectionTimeout = connectTimeout
@@ -135,7 +158,7 @@ class SubscriptionHttpTransport {
       // The total deadline spans every redirect hop and the body read. On
       // timeout the in-flight future is abandoned and the force close below
       // drops the socket, so nothing keeps reading in the background.
-      return await _fetch(client, url, headers).timeout(
+      return await _fetch(client, url, safeHeaders).timeout(
         hungFetchTimeout,
         onTimeout: () => throw const SubscriptionTransportException(
           'Subscription download timed out',
@@ -173,7 +196,12 @@ class SubscriptionHttpTransport {
         'Unsupported subscription scheme: ${current.scheme}',
       );
     }
-    var authorization = _basicAuthorization(current);
+    // URL userinfo is a credential: it may ride HTTPS, never cleartext (the
+    // initial policy already refused it there). Header credentials ride the
+    // transport as given; cleartext requests had them stripped in fetch().
+    var authorization = current.scheme == 'http'
+        ? null
+        : _basicAuthorization(current);
     for (final entry in headers.entries) {
       if (entry.key.toLowerCase() == 'authorization') {
         authorization ??= entry.value;
@@ -216,6 +244,19 @@ class SubscriptionHttpTransport {
           throw const SubscriptionTransportException(
             'Refusing to redirect from HTTPS to HTTP',
           );
+        }
+        // S-01: a redirect target must satisfy the same cleartext policy as
+        // the first hop, and a cleartext hop never carries credentials.
+        final nextReason = cleartextPolicyError(
+          next,
+          allowLocalNetwork: allowLoopbackCleartext,
+        );
+        if (nextReason != null) {
+          throw SubscriptionTransportException(nextReason);
+        }
+        if (next.scheme == 'http') {
+          authorization = null;
+          requestHeaders = withoutCleartextHeaders(requestHeaders);
         }
         if (next.origin != current.origin) {
           // URL credentials belong to the origin that advertised them.
@@ -271,9 +312,7 @@ class SubscriptionHttpTransport {
     void stallTimeout() {
       unawaited(subscription.cancel());
       completeError(
-        const SubscriptionTransportException(
-          'Subscription download timed out',
-        ),
+        const SubscriptionTransportException('Subscription download timed out'),
       );
     }
 
@@ -544,7 +583,9 @@ class SubscriptionHttpTransport {
       .replaceFirst(RegExp(r'[ \t\n\r\u000B\u000C\u00A0]+$'), '');
 
   /// Removes credentials, URL userinfo and the URL itself from an exception
-  /// message. The log must name the failure, never the secret.
+  /// message. The log must name the failure, never the secret. S-09/S-01:
+  /// non-http(s) URIs (proxy share links, etc.) are wholly redacted, matching
+  /// the native LogRedactor's share-link rule.
   static String _redact(String message) {
     var redacted = message.replaceAllMapped(
       RegExp(r'(https?://)[^/\s:@]+(:[^/\s@]+)?@', caseSensitive: false),
@@ -553,6 +594,18 @@ class SubscriptionHttpTransport {
     redacted = redacted.replaceAll(
       RegExp(r'https?://[^\s]+', caseSensitive: false),
       '<url>',
+    );
+    redacted = redacted.replaceAllMapped(
+      RegExp(
+        r'(?<![\w/])([a-zA-Z][a-zA-Z0-9+.\-]*)://[^\s]+',
+        caseSensitive: false,
+      ),
+      (match) {
+        final scheme = match[1]!.toLowerCase();
+        return scheme == 'http' || scheme == 'https'
+            ? match.group(0)!
+            : '<url>';
+      },
     );
     return redacted;
   }

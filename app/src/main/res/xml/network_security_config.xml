@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Cleartext stays allowed app-wide on purpose: a subscription URL is
-         user-supplied, and the host-side fetch (SubscriptionHostFetch, used for
-         content:// and proxy-routed subscriptions) must honour an http:// URL
-         the same way the Dart fetch does. The exit lookup's ip-api.com endpoint
-         is HTTP-only too. Dart's own HttpClient is outside this policy. -->
-    <base-config cleartextTrafficPermitted="true"/>
+    <!-- S-01: cleartext is denied by default for every Android-side HTTP client
+         (OkHttp/HttpURLConnection). A user-supplied subscription URL must never
+         carry Basic auth or device-identifying headers over plaintext just
+         because the OS used to allow it globally. The only exception is the
+         HTTP-only public IP lookup in FlroneEgress.kt (ip-api.com), which sends
+         no credentials. Dart's own HttpClient is NOT governed by this file:
+         WebDAV/subscription clients must enforce HTTPS at their own boundary. -->
+    <base-config cleartextTrafficPermitted="false" />
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ip-api.com</domain>
+    </domain-config>
 </network-security-config>

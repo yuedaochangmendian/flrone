@@ -44,6 +44,32 @@ void main() {
   /// Let the `unawaited` closure behind [SelectionRestore.maybeRestore] finish.
   Future<void> settle() => Future<void>.delayed(Duration.zero);
 
+  test(
+    'FD-08: a throwing select is contained and still budgets the retry',
+    () async {
+      final restore = build();
+      restore.dashboardArrived();
+      var attempts = 0;
+      selectResult = (id) async {
+        attempts++;
+        if (attempts == 1) {
+          throw StateError('the engine went away mid-restore');
+        }
+        return true;
+      };
+
+      restore.maybeRestore();
+      await settle();
+      expect(selectedIds, [10]);
+
+      // The throw counted as a failure (no unhandled async error escaped) and
+      // re-opened the one-shot gate; the next event restores normally.
+      restore.maybeRestore();
+      await settle();
+      expect(selectedIds, [10, 10]);
+    },
+  );
+
   test('waits for a dashboard before touching the remembered choice', () async {
     final restore = build();
     restore.maybeRestore();

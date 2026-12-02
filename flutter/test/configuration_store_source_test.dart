@@ -3,6 +3,8 @@
 // handlers use, and the document diagnostics. The path fact is injected, so
 // all of it runs in a plain Dart test.
 
+import 'dart:async';
+
 import 'package:flrone/data/configuration_document_status.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
@@ -164,5 +166,50 @@ void main() {
         source.dispose();
       },
     );
+  });
+
+  group('ConfigurationStoreSource.store single flight (FD-11)', () {
+    test(
+      'concurrent first reads share one resolution and one store instance',
+      () async {
+        var resolveCalls = 0;
+        final gate = Completer<void>();
+        final source = ConfigurationStoreSource(
+          resolvePath: () async {
+            resolveCalls++;
+            await gate.future;
+            return <String, dynamic>{'path': _dbPath};
+          },
+        );
+
+        final first = source.store();
+        final second = source.store();
+        gate.complete();
+        final a = await first;
+        final b = await second;
+
+        expect(resolveCalls, 1, reason: 'one data.path round trip');
+        expect(identical(a, b), isTrue, reason: 'one store instance');
+
+        // The resolved store is cached without resolving again.
+        final c = await source.store();
+        expect(resolveCalls, 1);
+        expect(identical(c, a), isTrue);
+      },
+    );
+
+    test('a failed resolution is evicted and the next call retries', () async {
+      var calls = 0;
+      final source = ConfigurationStoreSource(resolvePath: () async {
+        calls++;
+        if (calls == 1) throw StateError('host not ready');
+        return <String, dynamic>{'path': _dbPath};
+      });
+
+      await expectLater(source.store(), throwsStateError);
+      final store = await source.store();
+      expect(calls, 2);
+      expect(await store.exists(), isFalse);
+    });
   });
 }

@@ -3,6 +3,7 @@ package mobile
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	stdlog "log"
 	"runtime"
@@ -398,9 +399,17 @@ func closeBoxWithTimeout(cancel context.CancelFunc, closer io.Closer, timeout ti
 	done := make(chan struct{})
 	var closeErr error
 	go func() {
+		// Registered first so it runs last: third-party teardown may panic,
+		// and that panic must not abort the process (CORE-08) — it is
+		// reported as the close error instead.
+		defer func() {
+			if r := recover(); r != nil {
+				closeErr = fmt.Errorf("box close panicked: %v", r)
+			}
+			close(done)
+		}()
 		cancel()
 		closeErr = closer.Close()
-		close(done)
 	}()
 	select {
 	case <-done:
@@ -409,7 +418,16 @@ func closeBoxWithTimeout(cancel context.CancelFunc, closer io.Closer, timeout ti
 		if !block {
 			return nil
 		}
-		<-done
+		// CORE-06: the old code waited on <-done with no second deadline, so a
+		// stuck third-party Close blocked the JNI crossing (and the owner's
+		// single-thread executor) forever. Wait one more bounded window and
+		// report failure; the goroutine may still finish later, but the caller
+		// is free to tear down the rest of the service.
+		select {
+		case <-done:
+		case <-time.After(timeout):
+			return fmt.Errorf("box close did not finish within %s", 2*timeout)
+		}
 	}
 	stdlog.Printf("[Info] sing-box closed in %d ms", time.Since(start).Milliseconds())
 	return closeErr

@@ -1,0 +1,27 @@
+package io.nekohasekai.sagernet
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** S-04: a non-boot action must never reach the VPN start path, and the receiver is not exported. */
+class BootIntentPolicyTest {
+
+    @Test
+    fun `only the two boot actions are accepted`() {
+        assertTrue(BootIntentPolicy.isBootAction(BootIntentPolicy.BOOT_COMPLETED))
+        assertTrue(BootIntentPolicy.isBootAction(BootIntentPolicy.LOCKED_BOOT_COMPLETED))
+        for (other in listOf(null, "", "android.intent.action.MY_PACKAGE_REPLACED", "com.evil.START_VPN")) {
+            assertFalse(BootIntentPolicy.isBootAction(other))
+        }
+    }
+
+    @Test
+    fun `the manifest receiver is not exported`() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        val receiver = manifest.substringAfter("io.nekohasekai.sagernet.BootReceiver\"")
+            .substringBefore("</receiver>")
+        assertTrue(receiver.contains("android:exported=\"false\""))
+    }
+}

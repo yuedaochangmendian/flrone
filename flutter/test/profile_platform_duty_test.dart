@@ -11,6 +11,7 @@
 // and write semantics only: their data comes from the profiles document, not
 // the channel.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flrone/box.dart';
@@ -283,19 +284,48 @@ void main() {
       );
 
       // The host's poller reads its cached catalog, so the document push has to
-      // land before the re-plan: refresh, then schedule.
+      // land before the hook: refresh, then schedule. The schedule arm is a
+      // no-op that reads no payload keys — the edited group id is consumed by
+      // the local runtime's refresh enqueue, never by Kotlin.
       expect(_methods(calls), [
         'revision.edit',
         'data.refresh',
         'subscription.schedule',
       ]);
-      expect(
-        dutyPayload(calls.last),
-        isEmpty,
-        reason: 'the re-plan takes no arguments — it reads the document',
-      );
+      expect(dutyPayload(calls.last), isEmpty);
     },
   );
+
+  test('FD-08: a document failure in the selection resolution is contained',
+      () async {
+    final harness = _documentBox(port: channel);
+    await harness.store.replaceAll(
+      ProfilesDocument(
+        groups: [ConfigurationRow(id: 1, url: 'https://x')],
+        profiles: [],
+      ),
+    );
+    // The document becomes unreadable (the exists() seam throws) and the
+    // cached copy is dropped, so the resolution must re-read: without the
+    // catch the error escapes configurationSelect as an unhandled async error
+    // straight into the page callback.
+    harness.fs.fail = true;
+    harness.store.invalidate();
+    final messages = <BoxMessageEvent>[];
+    final reported = Completer<void>();
+    final sub = harness.box.messageEvents.listen((event) {
+      messages.add(event);
+      if (!reported.isCompleted) reported.complete();
+    });
+    addTearDown(sub.cancel);
+
+    expect(await harness.box.configurationSelect(1), isFalse);
+    await reported.future.timeout(
+      const Duration(seconds: 1),
+      onTimeout: () {},
+    );
+    expect(messages, isNotEmpty, reason: 'the failure is reported, not thrown');
+  });
 
   test('a failed catalog push does not fail the committed write', () async {
     final harness = _documentBox(port: channel);
@@ -456,7 +486,7 @@ class _ToggleFs extends MemoryConfigurationStoreFs {
         box.configurationPlatform('sort.reposition', {'id': groupId}),
     beginGroupEdit: (groupId) async =>
         box.configurationPlatform('revision.edit', {'id': groupId}),
-    rescheduleSubscriptions: () async =>
+    rescheduleSubscriptions: (groupId) async =>
         box.configurationPlatform('subscription.schedule'),
     readDefaultGroupName: () async => 'Default',
   );

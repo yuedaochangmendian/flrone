@@ -176,8 +176,13 @@ extension ConfigurationsApi on BoxController {
       try {
         final accepted = await runtime.refresh(gid, showDiff: true);
         if (!accepted) {
-          return const ConfigurationUpdateResult(
-            error: 'No such subscription to update',
+          // FD-07: the queue's per-gid dedupe also answers false. Distinguish
+          // "already queued/running" from "no such subscription" so the user
+          // is not told a live subscription does not exist.
+          return ConfigurationUpdateResult(
+            error: runtime.isSubscriptionQueued(gid)
+                ? 'The subscription update is already queued'
+                : 'No such subscription to update',
           );
         }
         return const ConfigurationUpdateResult();
@@ -422,18 +427,35 @@ extension ConfigurationsApi on BoxController {
   /// The selection is Dart-owned now: resolve the member/group from the
   /// profiles document, mirror the choice into settings, project it into
   /// `profile_selection.json`, then let the running core rebuild from it.
+  ///
+  /// FD-08: the resolution reads the profiles document and can throw (IO
+  /// failure, corrupt JSON). That error is caught and reported like every
+  /// other API failure — it must not escape into the page callback (or the
+  /// restore path's `unawaited` closure) as an unhandled async error.
   Future<bool> configurationSwitchRelative(int step) async {
-    final current = await currentSelectionMemberId();
-    final target = await profileDocuments.selectionNeighbour(current, step);
+    final ProfileSelectionTarget? target;
+    try {
+      final current = await currentSelectionMemberId();
+      target = await profileDocuments.selectionNeighbour(current, step);
+    } catch (error) {
+      report(error);
+      return false;
+    }
     if (target == null) return false;
     return _applySelectionTarget(target);
   }
 
   Future<bool> configurationSelect(dynamic id) async {
-    final target = await profileDocuments.selectionTargetForGroup(
-      _idOf(id),
-      preferredProfileId: selectedMemberId,
-    );
+    final ProfileSelectionTarget? target;
+    try {
+      target = await profileDocuments.selectionTargetForGroup(
+        _idOf(id),
+        preferredProfileId: selectedMemberId,
+      );
+    } catch (error) {
+      report(error);
+      return false;
+    }
     if (target == null) return false;
     return _applySelectionTarget(target);
   }
@@ -442,7 +464,13 @@ extension ConfigurationsApi on BoxController {
   /// member ids; a profile card passes group ids (`configurationSelect`), so the
   /// two id spaces need explicit entry points.
   Future<bool> configurationSelectProfile(dynamic id) async {
-    final target = await profileDocuments.selectionTargetForProfile(_idOf(id));
+    final ProfileSelectionTarget? target;
+    try {
+      target = await profileDocuments.selectionTargetForProfile(_idOf(id));
+    } catch (error) {
+      report(error);
+      return false;
+    }
     if (target == null) return false;
     return _applySelectionTarget(target);
   }

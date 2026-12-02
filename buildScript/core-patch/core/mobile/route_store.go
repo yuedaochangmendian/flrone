@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -41,6 +42,40 @@ const (
 // own goroutine, and two concurrent saves racing on one document is exactly the lost-update
 // this lock exists to prevent.
 var routeStoreMu sync.Mutex
+
+// The three durable-write steps are seams so a unit test can assert the exact
+// fsync order (GO-09) without depending on the host filesystem's fsync support.
+// Production uses the real file sync, rename and best-effort directory sync.
+var (
+	syncDocumentFile = func(file *os.File) error { return file.Sync() }
+	renameDocument   = os.Rename
+	syncDocumentDir  = func(dir string) error {
+		handle, err := os.Open(dir)
+		if err != nil {
+			return err
+		}
+		defer handle.Close()
+		return handle.Sync()
+	}
+)
+
+// cleanupDocumentTemps drops temp files a previous process left between
+// CreateTemp and Rename. Only the kernel's own `name.json.*.tmp` pattern is
+// touched: another writer's scratch file in the same directory is not ours.
+func cleanupDocumentTemps(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".tmp") ||
+			!strings.HasPrefix(name, globalRulesDocName+".json.") {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+}
 
 // documentsDir is `<basePath>/documents`. An empty basePath means the host has not called
 // Setup yet, which is a programming error rather than a transient state.
@@ -118,11 +153,15 @@ func documentExistsAt(dir, name string) (bool, error) {
 	return false, err
 }
 
-// writeDocument replaces one document atomically: temp file, flush, rename. A crash mid-write
-// leaves the previous file intact, which is the only way a half-written set cannot be read
-// back as truth. [revision] is the caller-assigned value for the new file; Go's route
-// handlers always pass current+1, and a backup restore (the one privileged outside writer)
-// bumps it the same way. The schema Version is 2 from the first write that carries a revision.
+// writeDocument replaces one document atomically: temp file, flush, rename, parent-dir fsync.
+// A crash mid-write leaves the previous file intact, which is the only way a half-written set
+// cannot be read back as truth. The durability order is `sync(file) -> rename -> sync(dir)`
+// (GO-09): the bytes are on disk before the name is published, and the directory entry is
+// synced so the rename itself survives a power cut. [revision] is the caller-assigned value
+// for the new file; Go's route handlers always pass current+1, and a backup restore (the one
+// privileged outside writer) bumps it the same way. The schema Version is 2 from the first
+// write that carries a revision. Leftover `name.json.*.tmp` files from a crash between
+// CreateTemp and Rename are cleaned up at Setup (cleanupDocumentTemps).
 func writeDocument(name string, rows []row, revision uint64) error {
 	dir, err := documentsDir()
 	if err != nil {
@@ -153,7 +192,11 @@ func writeDocument(name string, rows []row, revision uint64) error {
 		os.Remove(tempName)
 		return err
 	}
-	if err := temp.Sync(); err != nil {
+	// GO-09: fsync the bytes before publishing the name, then fsync the parent
+	// directory after the rename — `fsync(file)+rename` alone can still lose
+	// the rename across a power cut on ext4. The directory sync is best
+	// effort: some platforms reject it, and the payload is already durable.
+	if err := syncDocumentFile(temp); err != nil {
 		temp.Close()
 		os.Remove(tempName)
 		return err
@@ -162,10 +205,11 @@ func writeDocument(name string, rows []row, revision uint64) error {
 		os.Remove(tempName)
 		return err
 	}
-	if err := os.Rename(tempName, path); err != nil {
+	if err := renameDocument(tempName, path); err != nil {
 		os.Remove(tempName)
 		return err
 	}
+	_ = syncDocumentDir(dir)
 	return nil
 }
 
