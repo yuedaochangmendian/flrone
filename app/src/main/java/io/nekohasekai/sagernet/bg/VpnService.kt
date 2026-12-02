@@ -365,6 +365,10 @@ class VpnService : BaseVpnService(),
     override fun onRevoke() = stopRunner()
 
     override fun onDestroy() {
+        // T7-03: a destroy that bypassed stopRunner still releases this
+        // instance's receiver/job and — only while it still owns them — the
+        // shared service slots. A newer instance's registration survives.
+        teardownAfterDestroy()
         // A teardown that skipped stopRunner must still drop the notification.
         runCatching { data.notification?.destroy() }
             .onFailure { Logs.w("VpnService: notification destroy failed: ${it.message}") }
@@ -382,7 +386,6 @@ class VpnService : BaseVpnService(),
                 .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
             releaseTun()
         }, "flrone-vpn-destroy").start()
-        DataStore.vpnService = null
         super.onDestroy()
     }
 }
