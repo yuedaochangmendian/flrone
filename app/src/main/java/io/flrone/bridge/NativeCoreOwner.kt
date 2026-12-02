@@ -24,9 +24,9 @@ import java.io.File
  * race. A second start while one is running is rejected; no exception crosses a
  * service boundary — every failure is a typed [StartResult.Failed].
  *
- * [adapter] is injected like [FlroneColdStart]'s adapter so JVM tests never load
- * libcore. Production uses [CoreAdapter.Native], the only reference to [Core]
- * in this file.
+ * [adapter] is injected like the CoreAdapter used by the JVM contract tests so
+ * tests never load libcore. Production uses [CoreAdapter.Native], the only
+ * reference to [Core] in this file.
  */
 internal class NativeCoreOwner private constructor(
     private val store: FlroneStartSnapshotStore,
