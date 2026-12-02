@@ -16,22 +16,33 @@ func profileRaw(t *testing.T, payload string) json.RawMessage {
 	return json.RawMessage(payload)
 }
 
+// profileRawMap builds a request with json.Marshal so Windows paths are escaped
+// by the encoder instead of being pasted into a JSON string literal.
+func profileRawMap(t *testing.T, payload map[string]any) json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("json.Marshal(%v): %v", payload, err)
+	}
+	return json.RawMessage(raw)
+}
+
 func TestParseProfileRequestSecondsClamp(t *testing.T) {
 	dir := t.TempDir()
 	tests := []struct {
 		name string
-		raw  string
+		raw  json.RawMessage
 		want int
 	}{
-		{"zero defaults", `{"kind":"cpu","dir":"` + dir + `"}`, profileDefaultSeconds},
-		{"below floor clamps up", `{"kind":"cpu","seconds":1,"dir":"` + dir + `"}`, profileMinSeconds},
-		{"above ceiling clamps down", `{"kind":"cpu","seconds":999,"dir":"` + dir + `"}`, profileMaxSeconds},
-		{"inside range unchanged", `{"kind":"cpu","seconds":17,"dir":"` + dir + `"}`, 17},
-		{"snapshot clamps too", `{"kind":"heap","seconds":0,"dir":"` + dir + `"}`, profileDefaultSeconds},
+		{"zero defaults", profileRawMap(t, map[string]any{"kind": "cpu", "dir": dir}), profileDefaultSeconds},
+		{"below floor clamps up", profileRawMap(t, map[string]any{"kind": "cpu", "seconds": 1, "dir": dir}), profileMinSeconds},
+		{"above ceiling clamps down", profileRawMap(t, map[string]any{"kind": "cpu", "seconds": 999, "dir": dir}), profileMaxSeconds},
+		{"inside range unchanged", profileRawMap(t, map[string]any{"kind": "cpu", "seconds": 17, "dir": dir}), 17},
+		{"snapshot clamps too", profileRawMap(t, map[string]any{"kind": "heap", "seconds": 0, "dir": dir}), profileDefaultSeconds},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := parseProfileRequest(profileRaw(t, tc.raw))
+			got, err := parseProfileRequest(tc.raw)
 			if err != nil {
 				t.Fatalf("parseProfileRequest: %v", err)
 			}
@@ -52,20 +63,20 @@ func TestParseProfileRequestRejectsBadInput(t *testing.T) {
 
 	tests := []struct {
 		name string
-		raw  string
+		raw  json.RawMessage
 	}{
-		{"empty payload", ``},
-		{"null payload", `null`},
-		{"malformed json", `{`},
-		{"missing kind", `{"dir":"` + dir + `"}`},
-		{"bad kind", `{"kind":"mutex","dir":"` + dir + `"}`},
-		{"empty dir", `{"kind":"cpu","dir":""}`},
-		{"relative dir", `{"kind":"cpu","dir":"relative/path"}`},
+		{"empty payload", profileRaw(t, ``)},
+		{"null payload", profileRaw(t, `null`)},
+		{"malformed json", profileRaw(t, `{`)},
+		{"missing kind", profileRawMap(t, map[string]any{"dir": dir})},
+		{"bad kind", profileRawMap(t, map[string]any{"kind": "mutex", "dir": dir})},
+		{"empty dir", profileRawMap(t, map[string]any{"kind": "cpu", "dir": ""})},
+		{"relative dir", profileRawMap(t, map[string]any{"kind": "cpu", "dir": "relative/path"})},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parseProfileRequest(profileRaw(t, tc.raw)); err == nil {
-				t.Fatalf("expected an error for %q", tc.raw)
+			if _, err := parseProfileRequest(tc.raw); err == nil {
+				t.Fatalf("expected an error for %s", tc.raw)
 			}
 		})
 	}
@@ -77,11 +88,13 @@ func TestParseProfileRequestRejectsDirOutsideAppFiles(t *testing.T) {
 	t.Cleanup(func() { sBasePath = previous })
 
 	inside := filepath.Join(sBasePath, "profiles")
-	if _, err := parseProfileRequest(profileRaw(t, `{"kind":"cpu","dir":"`+inside+`"}`)); err != nil {
+	insideRaw := profileRawMap(t, map[string]any{"kind": "cpu", "dir": inside})
+	if _, err := parseProfileRequest(insideRaw); err != nil {
 		t.Fatalf("dir inside app files rejected: %v", err)
 	}
 	outside := filepath.Join(filepath.Dir(sBasePath), "other-app")
-	if _, err := parseProfileRequest(profileRaw(t, `{"kind":"cpu","dir":"`+outside+`"}`)); err == nil {
+	outsideRaw := profileRawMap(t, map[string]any{"kind": "cpu", "dir": outside})
+	if _, err := parseProfileRequest(outsideRaw); err == nil {
 		t.Fatal("dir outside app files was accepted")
 	}
 }
@@ -113,7 +126,9 @@ func TestCheckProfileGateRequiresMarker(t *testing.T) {
 // that the marker gate is checked before any profiling work (and before MkdirAll).
 func TestHandleDiagnosticsProfileDisabledByDefault(t *testing.T) {
 	dir := t.TempDir()
-	_, err := handleDiagnosticsProfile(profileRaw(t, `{"kind":"cpu","seconds":5,"dir":"`+dir+`"}`))
+	_, err := handleDiagnosticsProfile(profileRawMap(t, map[string]any{
+		"kind": "cpu", "seconds": 5, "dir": dir,
+	}))
 	if err == nil {
 		t.Fatal("profile capture ran without the marker file")
 	}

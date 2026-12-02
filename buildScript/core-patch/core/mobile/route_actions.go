@@ -303,11 +303,17 @@ func (a *ruleIDAllocator) next() int64 {
 // conditions onto another rule. `rule_order` is the global display order.
 func handleSaveGlobalRules(data json.RawMessage) (any, error) {
 	var payload struct {
-		Rules []map[string]any `json:"rules"`
+		Rules *[]map[string]any `json:"rules"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return nil, err
 	}
+	if payload.Rules == nil {
+		// Missing/null is a caller bug, not a request to clear the table. Only
+		// an explicit `[]` may delete every row.
+		return nil, fmt.Errorf("saveGlobalRules: the payload has no \"rules\" field")
+	}
+	rules := *payload.Rules
 	routeStoreMu.Lock()
 	defer routeStoreMu.Unlock()
 
@@ -324,10 +330,10 @@ func handleSaveGlobalRules(data json.RawMessage) (any, error) {
 		}
 	}
 	ids := newRuleIDAllocator(existing, func(id int64) bool { return used[id] })
-	explicit := ids.reserveExplicit(payload.Rules)
+	explicit := ids.reserveExplicit(rules)
 
-	rows := make([]row, 0, len(payload.Rules))
-	for index, incoming := range payload.Rules {
+	rows := make([]row, 0, len(rules))
+	for index, incoming := range rules {
 		var id int64
 		var preserve row
 		if candidate := explicit[index]; candidate > 0 {

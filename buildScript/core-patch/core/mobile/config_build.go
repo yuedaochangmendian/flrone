@@ -14,6 +14,7 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -44,6 +45,21 @@ type configBuildRequest struct {
 	// warm ages; clockSet false mirrors ConfigGenerator's wall-clock default.
 	clock    int64
 	clockSet bool
+	// ctx is the action deadline for production builds. The golden harness
+	// leaves it nil, so frozen fixtures never depend on wall-clock deadlines.
+	ctx context.Context
+}
+
+// configBuildBudgetError turns an expired action context into a readable build
+// failure. A nil context is the golden/fixture path and never expires.
+func configBuildBudgetError(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("config build budget exceeded: %w", err)
+	}
+	return nil
 }
 
 // configDomainSelectors is DomainSelectors (generate.cpp:85-95): the prefixed
@@ -192,6 +208,9 @@ func buildCoreConfig(
 ) (configBuildOutcome, error) {
 	if inputs == nil {
 		return configBuildOutcome{}, fmt.Errorf("config build has no inputs")
+	}
+	if err := configBuildBudgetError(request.ctx); err != nil {
+		return configBuildOutcome{}, err
 	}
 	profileRow := configFindProfile(inputs.Profiles, request.profileID)
 	if profileRow == nil {
