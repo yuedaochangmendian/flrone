@@ -513,13 +513,26 @@ class BaseService {
             // so an in-place restart or a second start command keeps the same engine. Args come
             // from the intent (tile/boot/widget silent start) or the pending slot.
             val engineArgs = data.engineArgs.ifEmpty { SagerNet.takePendingEngineArgs() }
-            // W5b2: when the UI engine has chosen native kernel ownership, the
-            // service must not create or reuse a service engine — the UI owns
-            // the one core in this process. The service still runs its normal
-            // start body (foreground notification, receiver, VpnService
-            // registration) so the UI's nativeStart can open the tun.
+            // W6 native cold start: a tile/boot/always-on start after process
+            // death has no UI flag to inherit. If a complete accepted config
+            // exists (written by the last successful UI start), replay it
+            // through the native owner instead of creating a service engine.
+            // A stale/missing record falls back to the service engine, which
+            // can rebuild from the documents.
+            val nativeAutomatic = io.flrone.bridge.BootGate.isAutomaticStart(
+                engineArgs, data.alwaysOnStart,
+            ) && io.flrone.bridge.NativeTileStart.hasCurrent(
+                io.flrone.bridge.AppliedConfigStore.fingerprint(),
+            )
+            // W5b2: when the UI engine has chosen native kernel ownership, or
+            // an automatic start found a current accepted config, the service
+            // must not create or reuse a service engine — the process owner
+            // has the one core. The service still runs its normal start body
+            // (foreground notification, receiver, VpnService registration) so
+            // the native start can open the tun.
             if (io.flrone.bridge.NativeCoreOwner.isUiKernelActive() ||
-                io.flrone.bridge.NativeCoreOwner.hasProcessCore()
+                io.flrone.bridge.NativeCoreOwner.hasProcessCore() ||
+                nativeAutomatic
             ) {
                 startProxyNative(engineArgs)
                 return
@@ -617,6 +630,10 @@ class BaseService {
         private fun Interface.startProxyNative(engineArgs: List<String>) {
             val ctx = this as Context
             val data = data
+            // Claim native ownership before any start work: the delayed
+            // prewarm (3 s) or a racing document write must not create a
+            // service engine that would later come up beside this core.
+            io.flrone.bridge.NativeCoreOwner.process(ctx.filesDir).uiKernelActive = true
             // The boot guard is engine-agnostic: a native tile/boot start must
             // not replay a launch that died before the UI came up either. A
             // held automatic start is answered by stopping the service (same
