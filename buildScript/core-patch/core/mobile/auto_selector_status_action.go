@@ -1,9 +1,15 @@
-// The running auto-selector's status, read from the core the service engine
+// The running auto-selectors' status, read from the core the service engine
 // owns. The old Kotlin AutoSelectorRuntime is only a shadow in FFI mode (it
 // never attaches to the Dart-owned box), so the selector page stayed "idle"
 // while the kernel was actually ranking. This action queries the same
 // Instance.QueryAutoSelectors the typed gobind surface exposes and answers the
 // status JSON the page already understands.
+//
+// Selector identity never comes from the outbound tag: generated configs use
+// `proxy`/`warp-bypass` for the group, and custom full configs may use any tag.
+// An explicit profile id/name wins, otherwise the Dart-owned selection document
+// resolves the running selector; only an unambiguous single autoselector row is
+// used when neither source is available.
 package mobile
 
 import (
@@ -18,21 +24,225 @@ func init() {
 	register(autoSelectorStatusMethod, handleAutoSelectorStatus)
 }
 
+type autoSelectorIdentity struct {
+	ProfileID int64
+	Name      string
+	Tag       string
+}
+
+func (identity autoSelectorIdentity) explicit() bool {
+	return identity.ProfileID > 0 || strings.TrimSpace(identity.Name) != ""
+}
+
+type autoSelectorStatusRequest struct {
+	ProfileID  int64  `json:"profileId,omitempty"`
+	SelectorID int64  `json:"selectorId,omitempty"`
+	Name       string `json:"name,omitempty"`
+	Tag        string `json:"tag,omitempty"`
+}
+
+func (request autoSelectorStatusRequest) identity() autoSelectorIdentity {
+	id := request.ProfileID
+	if id == 0 {
+		id = request.SelectorID
+	}
+	return autoSelectorIdentity{
+		ProfileID: id,
+		Name:      strings.TrimSpace(request.Name),
+		Tag:       strings.TrimSpace(request.Tag),
+	}
+}
+
+type selectorDocumentSnapshot struct {
+	document          *profilesDocument
+	profiles          []simpleConfigProfile
+	rowsByID          map[int64]row
+	autoRows          []row
+	selectedProfileID int64
+}
+
+// loadSelectorDocumentSnapshot reads profiles.json and the selection document
+// once per status/action call, so plan and pin cannot mix two document writes.
+func loadSelectorDocumentSnapshot() (*selectorDocumentSnapshot, error) {
+	document, err := readProfilesDocument()
+	if err != nil {
+		return nil, err
+	}
+	profiles, err := simpleConfigProfilesFromDocument(document)
+	if err != nil {
+		return nil, err
+	}
+	snapshot := &selectorDocumentSnapshot{
+		document: document,
+		profiles: profiles,
+		rowsByID: make(map[int64]row, len(document.Profiles)),
+	}
+	for _, profileRow := range document.Profiles {
+		id := rowInt64(profileRow, "id")
+		if id > 0 {
+			snapshot.rowsByID[id] = profileRow
+		}
+		if rowString(profileRow, "type") == "autoselector" {
+			snapshot.autoRows = append(snapshot.autoRows, profileRow)
+		}
+	}
+	if dir, dirErr := documentsDir(); dirErr == nil {
+		if selection, selectionErr := readProfileSelection(dir); selectionErr == nil && selection != nil {
+			snapshot.selectedProfileID = selection.SelectedProfileID
+		}
+	}
+	return snapshot, nil
+}
+
+// resolveSelectorRow resolves the profile row that owns a running selector.
+// The outbound tag is not a profile name: it is `proxy`/`warp-bypass` for
+// generated configs and arbitrary text for custom full configs.
+func resolveSelectorRow(snapshot *selectorDocumentSnapshot, identity autoSelectorIdentity) (row, bool) {
+	if snapshot == nil {
+		return nil, false
+	}
+	if identity.ProfileID > 0 {
+		if profileRow, ok := snapshot.rowsByID[identity.ProfileID]; ok && rowString(profileRow, "type") == "autoselector" {
+			return profileRow, true
+		}
+		return nil, false
+	}
+	if name := strings.TrimSpace(identity.Name); name != "" {
+		for _, profileRow := range snapshot.autoRows {
+			if rowString(profileRow, "name") == name {
+				return profileRow, true
+			}
+		}
+		return nil, false
+	}
+	if snapshot.selectedProfileID > 0 {
+		if profileRow, ok := snapshot.rowsByID[snapshot.selectedProfileID]; ok && rowString(profileRow, "type") == "autoselector" {
+			return profileRow, true
+		}
+	}
+	// Only an unambiguous single selector may be inferred; never pick the first
+	// row of a multi-selector document.
+	if len(snapshot.autoRows) == 1 {
+		return snapshot.autoRows[0], true
+	}
+	return nil, false
+}
+
+func selectorPlanForRow(snapshot *selectorDocumentSnapshot, profileRow row) (*configSelectorPlan, simpleConfigProfile, bool) {
+	if snapshot == nil {
+		return nil, simpleConfigProfile{}, false
+	}
+	profile, ok := simpleConfigProfileFromRow(profileRow)
+	if !ok {
+		return nil, profile, false
+	}
+	selector, invalid := configParseSelectorProfile(profile)
+	if invalid {
+		return nil, profile, false
+	}
+	plan := configPlanSelector(profile.ID, selector, snapshot.profiles, snapshot.document.Groups, time.Now().Unix())
+	return plan, profile, true
+}
+
+func idleAutoSelectorStatusReply() map[string]any {
+	return map[string]any{"status": `{"phase":"idle"}`, "selectors": `[]`}
+}
+
 func handleAutoSelectorStatus(raw json.RawMessage) (any, error) {
+	var request autoSelectorStatusRequest
+	if len(strings.TrimSpace(string(raw))) > 0 {
+		if err := json.Unmarshal(raw, &request); err != nil {
+			return nil, err
+		}
+	}
 	instance, err := currentInstance()
 	if err != nil {
-		// No running core: the page shows its idle/not-running state.
-		return map[string]any{"status": `{"phase":"idle"}`}, nil
+		return idleAutoSelectorStatusReply(), nil
 	}
-	statuses := instance.QueryAutoSelectors()
-	if !statuses.HasNext() {
-		return map[string]any{"status": `{"phase":"idle"}`}, nil
+	iterator := instance.QueryAutoSelectors()
+	statuses := make([]*AutoSelectorStatus, 0, iterator.Len())
+	for iterator.HasNext() {
+		statuses = append(statuses, iterator.Next())
 	}
-	status := statuses.Next()
-	plan := selectorPlanFor(status.Tag)
-	members := []any{}
-	iter := status.Members()
-	for iter.HasNext() {
+	if len(statuses) == 0 {
+		return idleAutoSelectorStatusReply(), nil
+	}
+	snapshot, snapshotErr := loadSelectorDocumentSnapshot()
+	if snapshotErr != nil {
+		snapshot = nil
+	}
+	return buildAutoSelectorStatusReply(statuses, snapshot, request.identity(), loadAutoSelectorSettingsValues()), nil
+}
+
+func loadAutoSelectorSettingsValues() map[string]string {
+	rows, _, err := readDocument(settingsDocumentName)
+	if err != nil {
+		return nil
+	}
+	return settingsRowsByKey(rows)
+}
+
+// autoSelectorRuntimeTag is the group tag the generated config gives the
+// selected auto-selector, matching buildAutoSelectorGroup in
+// config_build_selector.go.
+func autoSelectorRuntimeTag(settingsValues map[string]string) string {
+	if configSettingBoolValue(settingsValues, "enable_warp") {
+		return tagWarpBypass
+	}
+	return tagProxy
+}
+
+// buildAutoSelectorStatusReply keeps the legacy top-level `status` field for
+// the current page and adds every running selector as `selectors` (a JSON
+// string, like `status`, because nested maps are not sent through the platform
+// codec). The primary entry follows the explicit identity or the generated
+// group tag inferred from settings; it never treats proxy/warp-bypass as a
+// profile name.
+func buildAutoSelectorStatusReply(
+	statuses []*AutoSelectorStatus,
+	snapshot *selectorDocumentSnapshot,
+	identity autoSelectorIdentity,
+	settingsValues map[string]string,
+) map[string]any {
+	if len(statuses) == 0 {
+		return idleAutoSelectorStatusReply()
+	}
+	profileRow, _ := resolveSelectorRow(snapshot, identity)
+	plan, profile, planned := selectorPlanForRow(snapshot, profileRow)
+	if !planned {
+		profile = simpleConfigProfile{}
+	}
+
+	primaryTag := identity.Tag
+	if primaryTag == "" && planned {
+		primaryTag = autoSelectorRuntimeTag(settingsValues)
+	}
+	primaryIndex := 0
+	for index, status := range statuses {
+		if primaryTag != "" && status.Tag == primaryTag {
+			primaryIndex = index
+			break
+		}
+	}
+
+	selectorObjects := make([]map[string]any, 0, len(statuses))
+	for _, status := range statuses {
+		selectorObjects = append(selectorObjects, autoSelectorStatusJSON(status, profile, plan))
+	}
+	primary, _ := json.Marshal(selectorObjects[primaryIndex])
+	all, _ := json.Marshal(selectorObjects)
+	return map[string]any{"status": string(primary), "selectors": string(all)}
+}
+
+func autoSelectorStatusJSON(status *AutoSelectorStatus, profile simpleConfigProfile, plan *configSelectorPlan) map[string]any {
+	selectorID := int64(-1)
+	selectorName := status.Tag
+	if profile.ID > 0 {
+		selectorID = profile.ID
+		selectorName = profile.Name
+	}
+	members := make([]any, 0, status.Members().Len())
+	for iter := status.Members(); iter.HasNext(); {
 		member := iter.Next()
 		members = append(members, map[string]any{
 			"id":                selectorMemberID(plan, member.Tag),
@@ -57,13 +267,16 @@ func handleAutoSelectorStatus(raw json.RawMessage) (any, error) {
 			"last_error":        member.LastError,
 		})
 	}
-	document := map[string]any{
+	return map[string]any{
+		"selector_id":        selectorID,
+		"selector_name":      selectorName,
+		"tag":                status.Tag,
 		"phase":              status.Phase,
 		"core_phase":         status.Phase,
-		"selector_name":      status.Tag,
 		"selected_name":      status.Selected,
 		"selected_udp":       status.SelectedUDP,
-		"pinned_id":          selectorPinnedID(status.Tag),
+		"pinned_id":          selectorPinnedIDFromStatus(plan, status.Pinned),
+		"pinned_tag":         status.Pinned,
 		"strategy":           status.Strategy,
 		"members_total":      status.MembersTotal,
 		"members_probed":     status.MembersProbed,
@@ -81,54 +294,34 @@ func handleAutoSelectorStatus(raw json.RawMessage) (any, error) {
 		"balance":            status.Balance,
 		"members":            members,
 	}
-	encoded, err := json.Marshal(document)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"status": string(encoded)}, nil
 }
 
-// selectorPlanFor rebuilds the selector's member plan from the profiles
-// document so the kernel's `pool-<i>-0` tags can answer a profile id. The plan
-// is the same one the config builder uses; no second model.
-func selectorPlanFor(selectorTag string) *configSelectorPlan {
-	document, err := readProfilesDocument()
+// selectorPinnedIDFromStatus maps the core's pinned member tag through the
+// running plan. An empty or non-canonical pin means automatic; the stored
+// document pin is deliberately not consulted.
+func selectorPinnedIDFromStatus(plan *configSelectorPlan, pinnedTag string) int64 {
+	if strings.TrimSpace(pinnedTag) == "" {
+		return -1
+	}
+	return selectorMemberID(plan, pinnedTag)
+}
+
+// selectorPlanFor remains the small helper used by focused tests. Runtime
+// actions use the snapshot helpers above so one call reads each document once.
+func selectorPlanFor(selectorName string) *configSelectorPlan {
+	snapshot, err := loadSelectorDocumentSnapshot()
 	if err != nil {
 		return nil
 	}
-	profiles, err := simpleConfigProfilesFromDocument(document)
-	if err != nil {
-		return nil
-	}
-	var selected row
-	fallback := row(nil)
-	for _, row := range document.Profiles {
-		if rowString(row, "type") != "autoselector" {
-			continue
-		}
-		if fallback == nil {
-			fallback = row
-		}
-		if strings.TrimSpace(selectorTag) != "" && rowString(row, "name") == selectorTag {
-			selected = row
-			break
-		}
-	}
-	if selected == nil {
-		selected = fallback
-	}
-	if selected == nil {
-		return nil
-	}
-	profile, ok := simpleConfigProfileFromRow(selected)
+	profileRow, ok := resolveSelectorRow(snapshot, autoSelectorIdentity{Name: strings.TrimSpace(selectorName)})
 	if !ok {
 		return nil
 	}
-	selector, invalid := configParseSelectorProfile(profile)
-	if invalid {
+	plan, _, ok := selectorPlanForRow(snapshot, profileRow)
+	if !ok {
 		return nil
 	}
-	return configPlanSelector(profile.ID, selector, profiles, document.Groups, time.Now().Unix())
+	return plan
 }
 
 // selectorMemberID maps a canonical kernel member tag (`pool-<i>-0`) to the
@@ -143,32 +336,4 @@ func selectorMemberID(plan *configSelectorPlan, tag string) int64 {
 		}
 	}
 	return -1
-}
-
-// selectorPinnedID reads the stored pin from the profiles document Dart owns.
-// The core status identifies the selector by tag; the page's pin action needs
-// the member's profile id.
-func selectorPinnedID(tag string) int64 {
-	document, err := readProfilesDocument()
-	if err != nil {
-		return -1
-	}
-	fallback := int64(-1)
-	for _, row := range document.Profiles {
-		if rowString(row, "type") != "autoselector" {
-			continue
-		}
-		var object map[string]any
-		if json.Unmarshal([]byte(rowString(row, "outbound_json")), &object) != nil {
-			continue
-		}
-		pinned := int64(configJSONInt(object["pinned_id"]))
-		if strings.TrimSpace(tag) != "" && rowString(row, "name") == tag {
-			return pinned
-		}
-		if fallback < 0 {
-			fallback = pinned
-		}
-	}
-	return fallback
 }
