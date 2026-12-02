@@ -141,6 +141,13 @@ internal class NativeCoreOwner private constructor(
     private var activeGeneration: Long = 0L
 
     /**
+     * The generation the in-flight start reserved; meaningful only while
+     * [starting]. A close carrying exactly this token (or no token) cancels
+     * the reservation (T18-1); a stale token must not cancel a newer one.
+     */
+    private var reservedGeneration: Long = 0L
+
+    /**
      * Whether the UI engine has chosen native kernel ownership. Set through
      * `core.uiMode` before it starts/attaches a core. Process-scoped, like the
      * handle: a tile/boot start with no UI still honours the last flag.
@@ -286,6 +293,7 @@ internal class NativeCoreOwner private constructor(
             snapshot?.let { return StartResult.AlreadyRunning(it.handle) }
             if (starting) return StartResult.Failed(StartResult.Reason.StartInProgress, "")
             reserved = generationCounter
+            reservedGeneration = reserved
             starting = true
             activeGeneration = reserved
         }
@@ -382,11 +390,13 @@ internal class NativeCoreOwner private constructor(
         synchronized(stateLock) {
             val published = snapshot
             if (published == null) {
-                if (expectedGeneration != null) return CloseResult(false)
                 // Nothing published; only an in-flight start can own a handle
-                // that is not visible yet. Bump the generation so its
-                // publication loses the race; it closes the orphan itself.
-                if (starting) {
+                // that is not visible yet. A stop carrying the reserved token
+                // (or no token) CANCELS the reservation — bump the counter so
+                // the in-flight publication loses the race and closes its own
+                // orphan; otherwise a stop racing a start leaves a zombie core
+                // (T18-1). A stale token must not cancel a newer reservation.
+                if (starting && (expectedGeneration == null || expectedGeneration == reservedGeneration)) {
                     generationCounter += 1
                     activeGeneration = generationCounter
                 }

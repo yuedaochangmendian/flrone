@@ -31,9 +31,21 @@ class NativeCoreOwnerConcurrencyTest {
         private val releaseClose = CountDownLatch(1)
         @Volatile var holdClose = false
 
-        fun releaseClose() = releaseClose.countDown()
+        /** When set, startInstance parks inside the JNI crossing until [releaseStart]. */
+        @Volatile var holdStart = false
+        val startEntered = CountDownLatch(1)
+        private val releaseStart = CountDownLatch(1)
 
-        override fun startInstance(coreConfig: String): Long = nextHandle
+        fun releaseClose() = releaseClose.countDown()
+        fun releaseStart() = releaseStart.countDown()
+
+        override fun startInstance(coreConfig: String): Long {
+            if (holdStart) {
+                startEntered.countDown()
+                releaseStart.await(5, TimeUnit.SECONDS)
+            }
+            return nextHandle
+        }
         override fun closeInstance(handle: Long) {
             closed.add(handle)
             if (holdClose) {
@@ -139,6 +151,90 @@ class NativeCoreOwnerConcurrencyTest {
         var stopCalls = 0
         TunTokenOwner.stopTun = { stopCalls++ }
         assertTrue(TunTokenOwner.release(0L))
+        assertEquals(1, stopCalls)
+    }
+
+    // ---- T18-1: a stop racing an in-flight start must cancel, not zombie ----
+
+    @Test
+    fun `a stop racing an in-flight start cancels the reservation and the start never publishes`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        assertTrue(NativeCoreOwner.closeProcess(NativeCoreOwner.currentGeneration()).closed)
+
+        // The new start is in flight (reserved gen 2, tun not yet published).
+        core.holdStart = true
+        core.nextHandle = 92L
+        val outcome = arrayOfNulls<NativeCoreOwner.StartResult>(1)
+        val startThread = Thread { outcome[0] = owner.start(config, identity) }
+        startThread.start()
+        assertTrue(core.startEntered.await(5, TimeUnit.SECONDS))
+        assertEquals(2L, NativeCoreOwner.currentGeneration())
+
+        // The production stop path carries currentGeneration() as its token.
+        assertFalse(NativeCoreOwner.closeProcess(NativeCoreOwner.currentGeneration()).closed)
+        assertEquals("the in-flight reservation must be cancelled", 3L, NativeCoreOwner.currentGeneration())
+
+        core.releaseStart()
+        startThread.join(5000)
+        // The start ultimately does not publish; it closed its own orphan once.
+        assertEquals(listOf(91L, 92L), core.closed)
+        assertFalse(owner.isRunning)
+        assertEquals(0L, owner.nativeHandle)
+
+        // A later start publishes with the advanced generation.
+        core.nextHandle = 93L
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        assertEquals(3L, owner.publishedGeneration)
+    }
+
+    @Test
+    fun `a stale token must not cancel a newer in-flight reservation`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        assertTrue(NativeCoreOwner.closeProcess(NativeCoreOwner.currentGeneration()).closed)
+
+        core.holdStart = true
+        core.nextHandle = 92L
+        val startThread = Thread { owner.start(config, identity) }
+        startThread.start()
+        assertTrue(core.startEntered.await(5, TimeUnit.SECONDS))
+        assertEquals(2L, NativeCoreOwner.currentGeneration())
+
+        // An older destroy thread arrives with the spent generation: refuse
+        // without cancelling the newer reservation.
+        assertFalse(NativeCoreOwner.closeProcess(1L).closed)
+        assertEquals(2L, NativeCoreOwner.currentGeneration())
+
+        core.releaseStart()
+        startThread.join(5000)
+        assertTrue(owner.isRunning)
+        assertEquals(92L, owner.nativeHandle)
+        assertEquals(listOf(91L), core.closed)
+    }
+
+    // ---- T18-2: the per-instance tun token survives the cursor bump ----
+
+    @Test
+    fun `a release with the publisher's own token survives a later cursor bump`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        var stopCalls = 0
+        TunTokenOwner.stopTun = { stopCalls++ }
+
+        owner.start(config, identity)
+        val gen1 = NativeCoreOwner.currentGeneration()
+        TunTokenOwner.publish(gen1)
+
+        // The core close advances the process-wide cursor to 2 — the exact
+        // window where a releaseTun driven by the cursor refused to drop the
+        // fd this instance cached, leaving a stale bridgeFd for the next
+        // start's OpenTun. The instance's own token must still work.
+        assertTrue(NativeCoreOwner.closeProcess(gen1).closed)
+        assertEquals(2L, NativeCoreOwner.currentGeneration())
+        assertTrue(TunTokenOwner.release(gen1))
         assertEquals(1, stopCalls)
     }
 }

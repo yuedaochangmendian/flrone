@@ -280,21 +280,26 @@ class FfiHardeningTests(unittest.TestCase):
         # gated Core.stopTun(); killProcesses and an abrupt onDestroy both carry
         # the generation they captured before the close. The public entry point
         # delegates to releaseTunLocked(), where the descriptor close lives.
-        self.assertIn("fun releaseTun(", vpn)
+        self.assertIn("fun releaseTun(expectedGeneration: Long = tunGeneration)", vpn,
+                      "releaseTun must compare against this instance's own tun token, "
+                      "not the process-wide generation cursor (T18-2)")
         release = vpn.index("private fun releaseTunLocked(")
         release_body = vpn[release:vpn.index("override suspend fun killProcesses", release)]
         self.assertIn("TunTokenOwner.release(expectedGeneration)", release_body,
                       "releaseTun must gate the cached tun drop by generation")
-        self.assertIn("currentGeneration()", vpn,
-                      "callers must capture the owner generation as their token")
+        self.assertIn("tunGeneration = io.flrone.bridge.NativeCoreOwner.currentGeneration()",
+                      vpn,
+                      "the instance must capture its tun generation when the fd is armed")
+        self.assertIn("TunTokenOwner.publish(tunGeneration)", vpn,
+                      "the tun must be claimed by the generation that opened it")
         kill = vpn.index("override suspend fun killProcesses()")
         body = vpn[kill:vpn.index("override fun onBind", kill)]
-        self.assertIn("releaseTun(generation)", body,
-                      "killProcesses must release the tun descriptor with its token")
+        self.assertIn("releaseTun()", body,
+                      "killProcesses must release the tun descriptor with the instance token")
         destroy = vpn.index("override fun onDestroy()")
         window = vpn[destroy:vpn.index("super.onDestroy()", destroy)]
-        self.assertIn("releaseTun(generation)", window,
-                      "a service torn down without killProcesses must drop it with its token")
+        self.assertIn("releaseTun()", window,
+                      "a service torn down without killProcesses must drop it with the instance token")
         self.assertIn("notification?.destroy()", window,
                       "a system teardown must also release the screen receiver")
         # The publish side must record which generation owns the cached fd.
