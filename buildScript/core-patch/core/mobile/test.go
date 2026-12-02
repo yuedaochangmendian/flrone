@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"ThroneCore/internal/probe"
@@ -192,8 +193,11 @@ func (r *testReporter[T]) drain() {
 func (r *testReporter[T]) run(batch func() []*T) {
 	stop := make(chan struct{})
 	stopped := make(chan struct{})
+	stopOnce := sync.OnceFunc(func() { close(stop) })
 	go func() {
 		defer close(stopped)
+		defer guardProbeAsync("testReporter")
+		defer stopOnce()
 		ticker := time.NewTicker(testReportInterval)
 		defer ticker.Stop()
 		for {
@@ -206,7 +210,7 @@ func (r *testReporter[T]) run(batch func() []*T) {
 		}
 	}()
 	results := batch()
-	close(stop)
+	stopOnce()
 	<-stopped
 	r.drain()
 	for _, result := range results {
@@ -289,6 +293,7 @@ func StartURLTest(current *Instance, platform PlatformInterface, request *TestRe
 	twice := !request.TestCurrent
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
+		defer guardProbeAsync("StartURLTest")
 		defer handler.OnDone()
 		defer env.Close()
 		failed := make(map[string]bool, len(env.Tags))
@@ -327,6 +332,7 @@ func StartIPTest(platform PlatformInterface, request *TestRequest, handler IPTes
 	testCtx := probe.TestContext()
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
+		defer guardProbeAsync("StartIPTest")
 		defer handler.OnDone()
 		defer env.Close()
 		newTestReporter(env.Tags, probe.IPReporter.Results,
@@ -377,6 +383,7 @@ func StartSpeedTest(current *Instance, platform PlatformInterface, request *Test
 	testCtx := probe.TestContext()
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
+		defer guardProbeAsync("StartSpeedTest")
 		defer handler.OnDone()
 		defer env.Close()
 		emit := func(result *probe.SpeedTestResult) { handler.OnResult(flattenSpeedTestResult(*result, false)) }

@@ -27,6 +27,7 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -38,6 +39,7 @@ const configBuildMethod Method = "configBuild"
 
 func init() {
 	register(configBuildMethod, handleConfigBuild)
+	registerContextHandler(configBuildMethod, handleConfigBuildContext)
 }
 
 // configBuildActionRequest is the optional payload. Mode is validated here rather
@@ -61,6 +63,14 @@ type configBuildReply struct {
 // handleConfigBuild rebuilds the config from the kernel's documents and answers
 // the exact StartOptions payload Kotlin's `config.build` answers.
 func handleConfigBuild(raw json.RawMessage) (any, error) {
+	return handleConfigBuildContext(context.Background(), raw)
+}
+
+// handleConfigBuildContext is the deadline-aware production build. The reply
+// echoes buildRequest.deferRuleSets: the value the builder actually used after
+// applying the request override, not the settings document value that
+// config.prepare may already have consumed and cleared.
+func handleConfigBuildContext(ctx context.Context, raw json.RawMessage) (any, error) {
 	start := time.Now()
 	request, err := parseConfigBuildActionRequest(raw)
 	if err != nil {
@@ -85,13 +95,14 @@ func handleConfigBuild(raw json.RawMessage) (any, error) {
 		buildRequest.deferRuleSets = *request.DeferRuleSets
 		buildRequest.deferRuleSetsSet = true
 	}
+	buildRequest.ctx = ctx
 	outcome, involved, err := buildSimpleCoreConfigRecorded(inputs, buildRequest)
 	if err != nil {
 		// The generator's own messages are Kotlin-identical (the golden harness
 		// pins them); wrapping them here would break that comparison.
 		return nil, err
 	}
-	deferRuleSets := inputs.DeferRuleSets
+	deferRuleSets := buildRequest.deferRuleSets
 	if outcome.customFullConfig {
 		// BoxInstance.isCustomFullConfig clears the flag before reporting: a custom
 		// full config carries its own rule-sets as written, so the post-start fetch

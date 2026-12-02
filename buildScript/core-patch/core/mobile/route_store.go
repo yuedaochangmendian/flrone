@@ -28,6 +28,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 )
@@ -118,11 +119,13 @@ func documentExistsAt(dir, name string) (bool, error) {
 	return false, err
 }
 
-// writeDocument replaces one document atomically: temp file, flush, rename. A crash mid-write
-// leaves the previous file intact, which is the only way a half-written set cannot be read
-// back as truth. [revision] is the caller-assigned value for the new file; Go's route
-// handlers always pass current+1, and a backup restore (the one privileged outside writer)
-// bumps it the same way. The schema Version is 2 from the first write that carries a revision.
+// writeDocument replaces one document atomically: temp file, flush, rename,
+// then flush the parent directory so the rename itself survives a crash. A
+// crash mid-write leaves the previous file intact, which is the only way a
+// half-written set cannot be read back as truth. [revision] is the
+// caller-assigned value for the new file; Go's route handlers always pass
+// current+1, and a backup restore (the one privileged outside writer) bumps it
+// the same way. The schema Version is 2 from the first write that carries a revision.
 func writeDocument(name string, rows []row, revision uint64) error {
 	dir, err := documentsDir()
 	if err != nil {
@@ -166,7 +169,26 @@ func writeDocument(name string, rows []row, revision uint64) error {
 		os.Remove(tempName)
 		return err
 	}
-	return nil
+	return syncParentDir(dir)
+}
+
+// syncParentDir flushes the directory entry created by rename. Windows does
+// not support Sync on directory handles (the write still gets the temp-file
+// fsync), and Android/Linux are the production targets for this guarantee.
+func syncParentDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	handle, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	syncErr := handle.Sync()
+	closeErr := handle.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
 }
 
 // --- column helpers ----------------------------------------------------------

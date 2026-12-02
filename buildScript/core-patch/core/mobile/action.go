@@ -20,8 +20,10 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // Method is the wire name of one action. It is a string so the JSON shape is
@@ -37,6 +39,11 @@ const (
 const (
 	actionCodeSuccess = 0
 	actionCodeError   = -1
+
+	// actionDefaultDeadline matches the Dart action timeout. Go stops waiting at
+	// the same instant the caller's Completer is cancelled, instead of finishing
+	// a long build and posting to a dead port.
+	actionDefaultDeadline = 30 * time.Second
 )
 
 // Action is one request. Id is echoed back verbatim; Method names the handler;
@@ -45,6 +52,21 @@ type Action struct {
 	Id     string          `json:"id"`
 	Method Method          `json:"method"`
 	Data   json.RawMessage `json:"data"`
+	// DeadlineMs is optional. The Dart caller currently relies on the implicit
+	// 30s budget; tests and future callers can shorten it. Values above the
+	// default are capped so one caller cannot keep a worker indefinitely.
+	DeadlineMs int64 `json:"deadlineMs,omitempty"`
+}
+
+func actionDeadline(action Action) time.Duration {
+	if action.DeadlineMs <= 0 {
+		return actionDefaultDeadline
+	}
+	deadline := time.Duration(action.DeadlineMs) * time.Millisecond
+	if deadline > actionDefaultDeadline {
+		return actionDefaultDeadline
+	}
+	return deadline
 }
 
 // ActionResult is the reply. Port is Go-only: it is the Dart reply port the
@@ -65,9 +87,25 @@ func (result ActionResult) JSON() ([]byte, error) {
 
 type actionHandler func(json.RawMessage) (any, error)
 
+// contextActionHandler is for the few long-running actions that can check a
+// deadline while they work. The normal registry stays intact so the static
+// action_contract scan keeps seeing every wire method exactly once.
+type contextActionHandler func(context.Context, json.RawMessage) (any, error)
+
 // actionHandlers is the dispatcher registry. Every Method constant that is a
 // real request must appear here; action_contract.py enforces that.
 var actionHandlers = map[Method]actionHandler{}
+
+// contextActionHandlers overrides only the invocation path of a registered
+// method; it never adds a new wire name.
+var contextActionHandlers = map[Method]contextActionHandler{}
+
+func registerContextHandler(method Method, handler contextActionHandler) {
+	if _, ok := actionHandlers[method]; !ok {
+		return
+	}
+	contextActionHandlers[method] = handler
+}
 
 // register adds one handler. A duplicate is a programming error: keep the
 // first registration and let dispatchAction's unknown-method path stay
@@ -113,7 +151,7 @@ func handleActionVersion(_ json.RawMessage) (any, error) {
 // Encoded rather than a struct so the gobind surface stays one string in, one
 // string out — adding a second method later does not change the AAR's Java shape.
 func RunAction(actionJSON string) string {
-	result := runActionSynchronously(actionJSON)
+	result := runActionWithContext(context.Background(), actionJSON)
 	encoded, err := result.JSON()
 	if err != nil {
 		return `{"code":-1,"data":"encode action result: ` + err.Error() + `"}`
@@ -121,19 +159,31 @@ func RunAction(actionJSON string) string {
 	return string(encoded)
 }
 
-// runActionSynchronously is RunAction with the same panic fence the exported
-// handlers use: a panic here crosses a gobind (JNI) boundary, which must not
-// abort the process.
-func runActionSynchronously(actionJSON string) (result ActionResult) {
+// runActionSynchronously is RunAction without a caller-supplied context. It
+// keeps the same panic fence the exported handlers use: a panic here crosses a
+// gobind (JNI) boundary, which must not abort the process.
+func runActionSynchronously(actionJSON string) ActionResult {
+	return runActionWithContext(context.Background(), actionJSON)
+}
+
+// runActionWithContext is the one dispatch implementation shared by the gobind
+// and message-port faces. Context-aware handlers receive the deadline; classic
+// handlers keep their original signature and are called unchanged.
+func runActionWithContext(parent context.Context, actionJSON string) (result ActionResult) {
 	defer func() {
 		if r := recover(); r != nil {
 			result = ActionResult{Code: actionCodeError, Data: "panic: " + fmt.Sprint(r)}
 		}
 	}()
+	if parent == nil {
+		parent = context.Background()
+	}
 	var action Action
 	if err := json.Unmarshal([]byte(actionJSON), &action); err != nil {
 		return ActionResult{Code: actionCodeError, Data: err.Error()}
 	}
+	ctx, cancel := context.WithTimeout(parent, actionDeadline(action))
+	defer cancel()
 	result = ActionResult{Id: action.Id, Method: action.Method}
 	handler, ok := actionHandlers[action.Method]
 	if !ok {
@@ -141,7 +191,18 @@ func runActionSynchronously(actionJSON string) (result ActionResult) {
 		result.Data = "unknown action method: " + string(action.Method)
 		return result
 	}
-	data, err := handler(action.Data)
+	if err := ctx.Err(); err != nil {
+		result.Code = actionCodeError
+		result.Data = "action deadline exceeded: " + err.Error()
+		return result
+	}
+	var data any
+	var err error
+	if contextHandler, contextual := contextActionHandlers[action.Method]; contextual {
+		data, err = contextHandler(ctx, action.Data)
+	} else {
+		data, err = handler(action.Data)
+	}
 	if err != nil {
 		result.Code = actionCodeError
 		result.Data = actionErrorData(err)
