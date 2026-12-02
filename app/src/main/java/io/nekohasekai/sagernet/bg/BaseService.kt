@@ -558,7 +558,11 @@ class BaseService {
             // first; startProxyBody refreshes its title once the profile is
             // resolved.
             if (data.notification == null) {
-                data.notification = createNotification(data.runningProfileName)
+                runCatching {
+                    data.notification = createNotification(data.runningProfileName)
+                }.onFailure {
+                    Logs.w("service: early foreground notification failed: ${it.message}")
+                }
             }
             // Register the live VpnService before any native start: the kernel
             // asks for the tun from inside startInstance.
