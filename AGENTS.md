@@ -16,7 +16,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 
 - `main`：Throne `8cf3333e` + `sing-box-ext v1.15.0-ext.12`（官方 alpha.16 基底，保留 XHTTP/mKCP/VLESS Encryption/Juicity），`VERSION_NAME=4.18.0` / `VERSION_CODE=200`。
 - 发布：stable `v4.17.5`（`releases/latest`）；最新已发布预览 `v4.18.0-pre.15`（`7b23040e`）。预览只保留最新一个。
-- 门禁：1564 个 Flutter 测试 / 703 个 JVM 测试；Kotlin JaCoCo 约 24.7%（地板 18%）；三 ABI、Go mobile 与 audit 全绿。
+- 门禁：1564 个 Flutter 测试 / 692 个 JVM 测试；Kotlin JaCoCo 约 24.7%（地板 18%）；三 ABI、Go mobile 与 audit 全绿。
 - 内核归属：运行时**不创建 service engine**（不 install、不 prewarm）。UI 引擎始终通过进程级 `NativeCoreOwner` 启动/接管内核并用 `KernelWorker.adopt`；磁贴/开机/always-on 在 accepted config 仍匹配时直接原生启动，否则 Kotlin `NativeConfigBuild`（`ConfigPrepare` + `Core.runAction("configBuild")`）首次构建。**已知限制**：UI 引擎销毁后 WorkManager 的 Dart 订阅刷新没有 document owner，会明确失败并重试；不能新建 document-only service engine（其 KernelService 会抢进程级 Go message port），原生订阅队列迁移是后续项。旧 service engine 类仍作为死代码/测试保留，生产路径不再调用。
 - Prism vendored 截至 `ace24eed`，来源/补丁见 `docs/prism-upstream.md`。
 - 路线见 `docs/roadmap.md`，逐轮变更见 `CHANGELOG.md`；本文件只保留操作约定。
