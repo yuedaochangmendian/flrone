@@ -9,6 +9,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,6 +50,38 @@ class NativeCoreChannelTest {
         assertEquals(
             ParsedCall.Invalid("coreConfig and identity must not be empty"),
             parseNativeCoreCall("core.nativeStart", mapOf("coreConfig" to "", "identity" to "p")),
+        )
+    }
+
+    @Test
+    fun `oversized and NUL-bearing inputs are rejected without echoing them`() {
+        val hugeConfig = "x".repeat(NativeCoreChannel.MAX_CONFIG_CHARS + 1)
+        assertEquals(
+            ParsedCall.Invalid("coreConfig is too large"),
+            parseNativeCoreCall("core.nativeStart", mapOf("coreConfig" to hugeConfig, "identity" to "p")),
+        )
+        val hugeIdentity = "i".repeat(NativeCoreChannel.MAX_IDENTITY_CHARS + 1)
+        assertEquals(
+            ParsedCall.Invalid("identity is too large"),
+            parseNativeCoreCall("core.nativeStart", mapOf("coreConfig" to "{}", "identity" to hugeIdentity)),
+        )
+        for (bad in listOf("a\u0000b", "\u0000", "a\u0000")) {
+            val configParsed = parseNativeCoreCall(
+                "core.nativeStart", mapOf("coreConfig" to "{$bad}", "identity" to "p"),
+            ) as ParsedCall.Invalid
+            assertEquals("strings must not contain NUL", configParsed.reason)
+            assertFalse("payload echoed", configParsed.reason.contains(bad))
+            val identityParsed = parseNativeCoreCall(
+                "core.nativeStart", mapOf("coreConfig" to "{}", "identity" to bad),
+            ) as ParsedCall.Invalid
+            assertEquals("strings must not contain NUL", identityParsed.reason)
+        }
+        assertEquals(
+            NativeCoreChannel.MAX_CONFIG_CHARS,
+            (parseNativeCoreCall(
+                "core.nativeStart",
+                mapOf("coreConfig" to "x".repeat(NativeCoreChannel.MAX_CONFIG_CHARS), "identity" to "p"),
+            ) as ParsedCall.Start).coreConfig.length,
         )
     }
 

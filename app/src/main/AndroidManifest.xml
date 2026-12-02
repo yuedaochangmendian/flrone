@@ -122,43 +122,38 @@
             </intent-filter>
 
             <!-- .thrbackup files (BackupEntry checks the "THRN" magic, so a mismatch is harmless) -->
-            <intent-filter android:label="@string/backup_open_label">
+            <intent-filter android:label="@string/backup_open_label" tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:scheme="content" />
-                <data android:scheme="file" />
-                <data android:host="*" />
-                <data android:mimeType="*/*" />
+                <data android:mimeType="application/octet-stream" />
                 <data android:pathPattern=".*\\.thrbackup" />
                 <data android:pathPattern=".*\\..*\\.thrbackup" />
                 <data android:pathPattern=".*\\..*\\..*\\.thrbackup" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.thrbackup" />
             </intent-filter>
-            <intent-filter android:label="@string/backup_open_label">
+            <intent-filter android:label="@string/backup_open_label" tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:scheme="content" />
-                <data android:scheme="file" />
-                <data android:host="*" />
                 <data android:pathPattern=".*\\.thrbackup" />
                 <data android:pathPattern=".*\\..*\\.thrbackup" />
                 <data android:pathPattern=".*\\..*\\..*\\.thrbackup" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.thrbackup" />
             </intent-filter>
-            <intent-filter android:label="@string/backup_open_label">
+            <intent-filter android:label="@string/backup_open_label" tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <intent-filter android:label="@string/backup_open_label">
+            <intent-filter android:label="@string/backup_open_label" tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.SEND" />
 
                 <category android:name="android.intent.category.DEFAULT" />
@@ -328,7 +323,7 @@
         <receiver
             android:name="io.nekohasekai.sagernet.BootReceiver"
             android:enabled="false"
-            android:exported="true"
+            android:exported="false"
             >
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

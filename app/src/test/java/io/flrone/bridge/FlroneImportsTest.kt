@@ -17,15 +17,15 @@ import java.io.InputStream
 class FlroneImportsTest {
 
     @Test
-    fun `content and file schemes are openable, in any case`() {
-        for (scheme in listOf("content", "file", "CONTENT", "File")) {
+    fun `only content is openable, in any case`() {
+        for (scheme in listOf("content", "CONTENT", "Content")) {
             FlroneImports.requireOpenableScheme(scheme)
         }
     }
 
     @Test
-    fun `other schemes and a missing scheme are refused`() {
-        for (scheme in listOf("http", "https", "jar", "javascript", "clash", "")) {
+    fun `file scheme and other schemes are refused`() {
+        for (scheme in listOf("file", "FILE", "http", "https", "jar", "javascript", "clash", "")) {
             val error = assertThrows(FlroneImports.UnsupportedScheme::class.java) {
                 FlroneImports.requireOpenableScheme(scheme)
             }

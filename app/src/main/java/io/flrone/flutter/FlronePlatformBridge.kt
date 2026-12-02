@@ -1164,7 +1164,8 @@ class FlronePlatformBridge(
                     result.respond {
                         val text = withContext(Dispatchers.IO) {
                             if (!redact) content else {
-                                val redactor = LogRedactor(hideDestinations = false)
+                                // S-09: native log exports hide destinations by default.
+                                val redactor = LogRedactor(hideDestinations = true)
                                 content.lineSequence().joinToString("\n", transform = redactor::redact)
                             }
                         }

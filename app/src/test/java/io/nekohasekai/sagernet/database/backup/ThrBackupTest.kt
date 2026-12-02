@@ -190,6 +190,19 @@ class ThrBackupTest {
     }
 
     @Test
+    fun refusesRunawayEntryCountsBeforeAllocating() {
+        // S-06: a 16 MiB input could declare ~2^32 zero-length entries and blow
+        // up the key set / Dart map long after the byte cap was satisfied.
+        val huge = "THRN".toByteArray() + u32(2) + qstring("{}") + u32(0xFFFFFFFDL)
+        expectError(ThrBackup.Kind.CORRUPT, huge)
+        val tooMany = container(2, "{}", *Array(ThrBackup.MAX_ENTRIES.toInt() + 1) { "k$it" to byteArrayOf() })
+        expectError(ThrBackup.Kind.CORRUPT, tooMany)
+        // At the boundary a container still parses (cheap: zero-length entries).
+        val atLimit = container(2, "{}", *Array(ThrBackup.MAX_ENTRIES.toInt()) { "k$it" to byteArrayOf() })
+        assertEquals(ThrBackup.MAX_ENTRIES.toInt(), read(atLimit).first.keys.size)
+    }
+
+    @Test
     fun refusesWhatQtRefuses() {
         val db = ThrBackup.DATABASE to sqliteHeader
         expectError(ThrBackup.Kind.NOT_BACKUP, "THRX".toByteArray() + u32(2))

@@ -22,6 +22,10 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        // S-04: only the two system boot actions may reach the start path.
+        // Unknown actions (e.g. an explicit broadcast from another app) are
+        // ignored before any DataStore read or service start.
+        if (!BootIntentPolicy.isBootAction(intent.action)) return
         if (!DataStore.rememberEnable) {   // sanity check
             enabled = false
             return
@@ -29,7 +33,8 @@ class BootReceiver : BroadcastReceiver() {
 
         val doStart = when (intent.action) {
             Intent.ACTION_LOCKED_BOOT_COMPLETED -> false // DataStore.directBootAware
-            else -> Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
+            Intent.ACTION_BOOT_COMPLETED -> Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
+            else -> false
         } && DataStore.selectedProxy > 0
 
         if (doStart) SagerNet.startServiceQuick(boot = true)
