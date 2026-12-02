@@ -44,6 +44,15 @@ diagnostics that used to need adb into a one-tap export.
   paused), the ip-api request asks only for the fields the card parses, and a
   route change cancels the in-flight probe so the next route does not queue
   behind it.
+* **Per-app and TUN settings apply immediately.** Saving the access-control
+  list or a TUN-shape value (MTU, CIDRs, routes, IPv6, allow-bypass, system
+  HTTP proxy, metered) now re-establishes the Android tunnel in place instead
+  of asking for a full Flrone restart. A plain core reload reused the old
+  descriptor, so the allow/deny list and link properties stayed stale.
+* **Doze wake resets the network.** Waking from device doze now runs the core's
+  network reset after un-pausing, so a default-network or DNS change that
+  happened while the screen was off no longer strands existing connections
+  until the app is restarted. Repeated doze broadcasts stay edge-triggered.
 * **Diagnostics bundle.** The Logs page can export one structured text file
   with app/core/device facts, the memory metrics, the newest crash record, an
   allow-listed settings summary and the redacted log tail. Credentials and
@@ -142,8 +151,8 @@ diagnostics that used to need adb into a one-tap export.
   switching" preference now also applies when the outbound mode changes,
   matching Bettbox v1.20.2.
 
-**Verification**: `flutter analyze --fatal-infos` clean, 1510 Flutter tests,
-568 JVM tests with JaCoCo line coverage 22.68% (floor 18%), 19 catalog-tool
+**Verification**: `flutter analyze --fatal-infos` clean, 1511 Flutter tests,
+573 JVM tests with JaCoCo line coverage 24.23% (floor 18%), 19 catalog-tool
 tests, `assembleOssDebug` passed, Go `mobile` tests (excluding the pre-existing
 Windows `TestParseProfileRequest*` path-escaping failures), the profile corpus
 and config golden suites, and the action/channel/platform/symbol audits are
