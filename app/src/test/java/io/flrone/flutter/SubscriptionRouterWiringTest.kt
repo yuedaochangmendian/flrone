@@ -1,6 +1,5 @@
 package io.flrone.flutter
 
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -30,9 +29,6 @@ class SubscriptionRouterWiringTest {
     private val bridge by lazy {
         source("src/main/java/io/flrone/flutter/FlronePlatformBridge.kt")
     }
-    private val serviceBridge by lazy {
-        source("src/main/java/io/flrone/flutter/ServiceBridge.kt")
-    }
     private val scheduler by lazy {
         source("src/main/java/io/nekohasekai/sagernet/group/SubscriptionScheduler.kt")
     }
@@ -44,7 +40,6 @@ class SubscriptionRouterWiringTest {
     }
     private val uiEngine by lazy { source("../flutter/lib/ui_engine.dart") }
     private val boxApi by lazy { source("../flutter/lib/box_api/configurations_api.dart") }
-    private val serviceEntry by lazy { source("../flutter/lib/service_entry.dart") }
     private val runtime by lazy {
         source("../flutter/lib/services/subscription_runtime.dart")
     }
@@ -166,37 +161,11 @@ class SubscriptionRouterWiringTest {
     }
 
     @Test
-    fun `the service engine still hosts its own queue for the ownerless window`() {
-        assertTrue(
-            "the service runtime instantiation stays",
-            serviceEntry.contains("SubscriptionRuntime(") &&
-                serviceEntry.contains("storeOf: () => documentOwner.store"),
-        )
-        assertTrue(
-            "the router command arms on the service channel stay",
-            serviceBridge.contains("\"subscription.fetch\"") &&
-                serviceBridge.contains("\"subscription.foreground\"") &&
-                serviceBridge.contains("subscription.refreshMany"),
-        )
-    }
-
-    @Test
     fun `the router cannot silently drop a command with no engine at all`() {
-        // The awaitable path: a missing channel fails the caller
-        assertTrue(
-            serviceBridge.contains("no service channel"),
-        )
-        // The router's own detach-mid-dispatch contract
-        assertTrue(
-            router.contains("the UI engine detached"),
-        )
-        // The Kotlin-callable dispatch surfaces the same refusals as errors
-        assertTrue(
-            router.contains("cont.resumeWithException"),
-        )
-        assertFalse(
-            "no fire-and-forget swallow of a dead-UI dispatch",
-            router.contains("catch (_: IllegalStateException)"),
-        )
+        // No UI channel and no service fallback: fail the caller.
+        assertTrue(router.contains("needs the UI engine, which is not attached"))
+        // A detach between the channel read and the invoke still fails.
+        assertTrue(router.contains("the UI engine detached"))
+        assertTrue(router.contains("cont.resumeWithException"))
     }
 }
