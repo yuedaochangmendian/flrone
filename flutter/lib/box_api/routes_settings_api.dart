@@ -94,10 +94,7 @@ extension SettingsApi on BoxController {
   Future<dynamic> settingsPatch(
     Map<String, dynamic> values, {
     bool restart = false,
-  }) => call('settings.patch', {
-    'value': values,
-    if (restart) 'restart': true,
-  });
+  }) => call('settings.patch', {'value': values, if (restart) 'restart': true});
 
   Future<dynamic> settingsReset(List<String> keys) =>
       call('settings.reset', {'keys': keys});

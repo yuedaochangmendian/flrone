@@ -32,7 +32,8 @@ class NativeCoreStatus {
   /// Aggregate kernel JSON (memory/connections/traffic), or empty if unreadable.
   final String snapshot;
 
-  factory NativeCoreStatus.fromMap(Map<String, dynamic> map) => NativeCoreStatus(
+  factory NativeCoreStatus.fromMap(Map<String, dynamic> map) =>
+      NativeCoreStatus(
         handle: (map['handle'] as num?)?.toInt() ?? 0,
         alive: map['alive'] == true,
         running: map['running'] == true,
@@ -56,7 +57,7 @@ class NativeCoreException implements Exception {
 /// The `io.flrone/native_core` method channel.
 class NativeCoreBridge {
   NativeCoreBridge({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('io.flrone/native_core');
+    : _channel = channel ?? const MethodChannel('io.flrone/native_core');
 
   final MethodChannel _channel;
 
@@ -91,7 +92,9 @@ class NativeCoreBridge {
   /// Typed status of the owned core (handle 0 when nothing is running).
   Future<NativeCoreStatus> nativeStatus() async {
     final raw = await _call('core.nativeStatus');
-    return NativeCoreStatus.fromMap(asStringKeyedMap(raw, context: 'nativeStatus reply'));
+    return NativeCoreStatus.fromMap(
+      asStringKeyedMap(raw, context: 'nativeStatus reply'),
+    );
   }
 
   /// The stable handle, or 0 when no core is owned.
