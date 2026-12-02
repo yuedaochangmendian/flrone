@@ -113,6 +113,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
     connectionActionOverride,
     ConfigurationStoreSource? configurationStoreSource,
     this.documentRelay,
+    Future<NativeStartOutcome> Function(String coreConfig, String identity)?
+    nativeStart,
+    Future<void> Function()? nativeStop,
   }) : _channel = channel ?? const MethodChannel('io.flrone/box'),
        // EventChannel uses the same codec as MethodChannel, so its payloads
        // arrive as `_Map<Object?, Object?>` too.
@@ -152,7 +155,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // the local driver. Production passes a KernelProxy explicitly in main().
     visibility = VisibilityOwners();
     catalog = BoxCatalogState();
-    kernel = kernelControl ?? KernelService(this);
+    kernel = kernelControl ??
+        KernelService(this, nativeStart: nativeStart, nativeStop: nativeStop);
     logBuffer = BoxLogBuffer(
       hostLogLevel: () => _hostSettings['logLevel'] as String?,
       onLogsChanged: () => _dispatch(const [BoxAspect.logs], true),

@@ -243,10 +243,14 @@ void main() {
 
     test('stop and dispose never close the adopted handle', () async {
       _aliveHandle = 55;
+      var nativeStops = 0;
       final service = KernelService(
         host.box,
         nativeStart: (config, identity) async =>
             const NativeStartOutcome(handle: 55, alreadyRunning: false),
+        nativeStop: () async {
+          nativeStops++;
+        },
       );
       service.debugAttach(
         FakeKernel(() => build('{"a":1}')),
@@ -256,7 +260,13 @@ void main() {
       expect(service.active, isTrue);
 
       await service.stopService();
+      expect(nativeStops, 1, reason: 'an explicit stop releases the process core');
       service.dispose();
+      expect(
+        nativeStops,
+        1,
+        reason: 'UI engine teardown must leave the native core running',
+      );
       expect(
         _closeCalls,
         isEmpty,
@@ -267,11 +277,15 @@ void main() {
     test('a reload with the seam rebuilds and re-enters the native path',
         () async {
       var startCalls = 0;
+      var nativeStops = 0;
       final service = KernelService(
         host.box,
         nativeStart: (config, identity) async {
           startCalls++;
           return NativeStartOutcome(handle: 70 + startCalls, alreadyRunning: false);
+        },
+        nativeStop: () async {
+          nativeStops++;
         },
       );
       addTearDown(service.dispose);
@@ -284,6 +298,7 @@ void main() {
 
       await service.reloadService(reason: 'test');
       expect(startCalls, 2, reason: 'the reload asks the owner to start again');
+      expect(nativeStops, 1, reason: 'the previous native core is released first');
       expect(service.active, isTrue);
     });
 
@@ -373,6 +388,42 @@ void main() {
               .having((f) => f.detail, 'detail', 'the kernel refused'),
         ),
       );
+    });
+  });
+
+  group('NativeCoreBridge ownership', () {
+    const channel = MethodChannel('io.flrone/native_core');
+    late List<MethodCall> calls;
+
+    setUp(() {
+      calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'core.ownerKind':
+            return 'native';
+          case 'core.uiMode':
+            return <String, dynamic>{'active': (call.arguments as Map)['active']};
+          default:
+            return null;
+        }
+      });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test('ownerKind reads the native/service/none answer verbatim', () async {
+      expect(await NativeCoreBridge().ownerKind(), 'native');
+    });
+
+    test('setUiMode sends the boolean and reads the acknowledgement', () async {
+      expect(await NativeCoreBridge().setUiMode(true), isTrue);
+      expect(calls.single.method, 'core.uiMode');
+      expect((calls.single.arguments as Map)['active'], isTrue);
     });
   });
 }
