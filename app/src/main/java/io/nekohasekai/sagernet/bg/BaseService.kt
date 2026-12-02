@@ -505,14 +505,19 @@ class BaseService {
 
         /** Starts the selected profile; the notification and the receiver of a restart are reused. */
         fun startProxy() {
-            // A start command claims the next revision: a stop notification
-            // carrying an older one is stale and must not kill this run.
+            // Kept for the (unreachable) legacy branch below; the native path
+            // returns before it. Removing that branch is a later cleanup.
             val startRevision = io.flrone.flutter.ServiceEngineManager.nextCommandRevision()
             DataStore.baseService = this
-            // Bring up (or reuse) the headless service engine that owns the kernel. Idempotent,
-            // so an in-place restart or a second start command keeps the same engine. Args come
-            // from the intent (tile/boot/widget silent start) or the pending slot.
+            // Args come from the intent (tile/boot/widget silent start) or the
+            // pending slot.
             val engineArgs = data.engineArgs.ifEmpty { SagerNet.takePendingEngineArgs() }
+            // Single-engine cutover: this service never creates a Flutter
+            // service engine. The process-scoped native owner (or the UI
+            // engine's native start) is the only kernel path; automatic starts
+            // build/replay their config below.
+            startProxyNative(engineArgs)
+            return
             // W6 native cold start: a tile/boot/always-on start after process
             // death has no UI flag to inherit. If a complete accepted config
             // exists (written by the last successful UI start), replay it
@@ -663,10 +668,14 @@ class BaseService {
                 try {
                     if (io.flrone.bridge.BootGate.isAutomaticStart(engineArgs, data.alwaysOnStart)) {
                         val fingerprint = io.flrone.bridge.AppliedConfigStore.fingerprint()
+                        // The fast path: the last accepted config still describes
+                        // the current documents. The first run (or a stale record)
+                        // builds one natively — no service engine exists to do it.
                         val accepted = io.flrone.bridge.NativeTileStart.fromStore(fingerprint)
+                            ?: io.flrone.bridge.NativeConfigBuild.build()
                         if (accepted == null) {
-                            Logs.w("service: native automatic start has no current accepted config; stopping")
-                            failRunner("${ctx.getString(R.string.service_failed)}: no current accepted config")
+                            Logs.w("service: native automatic start has no usable config; stopping")
+                            failRunner("${ctx.getString(R.string.service_failed)}: no usable config")
                             return@launch
                         }
                         val owner = io.flrone.bridge.NativeCoreOwner.process(ctx.filesDir)

@@ -12,8 +12,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.os.StrictMode
 import android.os.UserManager
@@ -88,11 +86,11 @@ class SagerNet : Application(),
 
         if (isMainProcess || isBgProcess) {
             // P6 stage 1: start the Flutter loader before any engine is created (a standalone
-            // engine, and any group, needs it). Process-global and on the main process, where the
-            // UI and the services live — an always-on VPN / tile that starts before the UI exists
-            // can still bring up the kernel engine.
+            // engine, and any group, needs it). Process-global and on the main process.
             FlutterInjector.instance().flutterLoader().startInitialization(this)
-            ServiceEngineManager.install(this)
+            // Single-engine cutover: no ServiceEngineManager.install() — it used
+            // to register a document seam that could create a second engine.
+            // Document writes are served by the UI engine's owner only.
             // Device doze detection lives for the app process lifetime, not the
             // engine's: screen-off/idle broadcasts must be observed even before
             // the Flutter engine attaches. Idempotent across processes/re-entry.
@@ -104,22 +102,11 @@ class SagerNet : Application(),
             // drops frames — the start button jank. The prewarm args keep serviceMain's
             // auto-start from bringing the tunnel up on their own.
             Thread { runCatching { System.loadLibrary("throne") } }.start()
-            // TODO(P1-WP1.3 perf, deferred): this prewarm also creates the FlutterEngine on the
-            // main thread (the delayed runnable posts to the main looper), and it is 3 s late
-            // for a boot / always-on / tile start that arrives first — that path pays
-            // `FlutterEngine` construction synchronously in `BaseService.startProxy` on main.
-            // Engine construction CANNOT move off-main: DartExecutor's @UiThread assertion
-            // and merged_platform_ui_thread (see ADR 0004 P6 / pre.88) pin it there, and the
-            // kernel's FFI work already runs in the spawned kernelWorker isolate. Prewarming
-            // earlier for boot/always-on would only shift the same main-thread cost into
-            // startup. Measurement before any change: `serviceEngine: started (standalone
-            // isolate group) in Xms with args=…` distinguishes a prewarm creation ([prewarm])
-            // from a start-path creation ([quick, boot]) — compare X and the start-turn frame
-            // probe on a device. No ordering change adopted without that evidence.
-            Handler(Looper.getMainLooper()).postDelayed(
-                { ServiceEngineManager.prewarm() },
-                3_000,
-            )
+            // Single-engine cutover: no service engine is prewarmed. The UI
+            // engine owns the native core, and an automatic start builds its
+            // config in BaseService; a cached service engine would be a second
+            // would-be kernel owner.
+
 
             // The B-box bridge lives in the UI process: one service connection and one state snapshot for every screen.
             if (isMainProcess) {
