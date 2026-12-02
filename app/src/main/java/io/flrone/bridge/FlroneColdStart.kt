@@ -99,6 +99,7 @@ internal class FlroneColdStart(
         val started = try {
             adapter.startInstance(snapshot.coreConfig)
         } catch (t: Throwable) {
+            // The exception message may quote config values; log only its type.
             Logs.w("coldStart: startInstance failed: ${t.javaClass.simpleName}")
             return@synchronized StartResult.Failed(
                 StartResult.Reason.KernelError,
@@ -107,7 +108,9 @@ internal class FlroneColdStart(
         }
         if (started == 0L) {
             val detail = runCatching { adapter.lastError() }.getOrDefault("")
-            Logs.w("coldStart: startInstance rejected the snapshot: ${detail.take(200)}")
+            // lastError can echo config fragments; keep it in the typed result
+            // for the UI, not in the process log.
+            Logs.w("coldStart: startInstance rejected the snapshot")
             // No handle was returned; nothing to release.
             return@synchronized StartResult.Failed(StartResult.Reason.StartFailed, detail)
         }

@@ -23,10 +23,13 @@ import java.io.File
  * user who starts the app after a month with the same configuration still
  * gets the warm path.
  *
- * The file never contains secrets in its own right: [coreConfig] *is* the
- * Go-built config, so no method here logs it, and callers must do the same.
- * Reads tolerate a missing, half-written or corrupt file (null); writes go
- * through [DocumentAtomicWrite] (temp + NIO replace), never in place.
+ * [coreConfig] is the Go-built kernel config and may therefore contain
+ * outbound credentials (UUIDs, passwords, subscription-derived values). The
+ * file is app-private (`filesDir`), but it is still a secret-bearing document:
+ * no method here logs it, and callers must never export it, attach it to
+ * diagnostics, or copy it into a backup. Reads tolerate a missing,
+ * half-written or corrupt file (null); writes go through
+ * [DocumentAtomicWrite] (temp + NIO replace), never in place.
  */
 internal data class FlroneStartSnapshot(
     val coreConfig: String,
