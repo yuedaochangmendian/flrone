@@ -43,6 +43,24 @@ object FlroneBackup {
     }
 
     /**
+     * JVM test seam: receives the thread name that decodes a picked backup.
+     * The picker itself must run on the platform thread, but the magic check,
+     * the 64 MiB UTF-8 conversion and the JSON parse must not (KB-06).
+     */
+    internal var decodeThreadObserver: ((String) -> Unit)? = null
+
+    /**
+     * Opens either backup shape from bytes. The picker hands over up to
+     * [FlroneImports.MAX_BACKUP_BYTES] (64 MiB), so both the THRN magic check and
+     * the JSON fallback's bytes→String decode belong on IO together — one
+     * dispatcher switch for the whole decision.
+     */
+    suspend fun openAny(bytes: ByteArray): Map<String, Any?>? = withContext(Dispatchers.IO) {
+        decodeThreadObserver?.invoke(Thread.currentThread().name)
+        open(bytes) ?: openJson(bytes.toString(Charsets.UTF_8))
+    }
+
+    /**
      * The JSON envelope a backup produced — what the local "Backup" entry writes, and what a
      * user re-selects in "Restore". The envelope's `thr` member is the real container; the rest is a
      * preview. Returns null when the text is not an envelope at all, so the caller can say so.

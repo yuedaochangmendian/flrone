@@ -16,6 +16,45 @@ object FlroneKernel {
     var ffiMode: Boolean = false
 
     /**
+     * Which engine claimed [ffiMode]. Boolean has no identity, so a closing old
+     * engine must not clear a newer engine's claim (KB-05). Written only through
+     * [setFfiMode] / [releaseEngineHooks].
+     */
+    @Volatile
+    var ffiModeOwner: Any? = null
+
+    private val ffiLock = Any()
+
+    /** Claims or drops the FFI fact for one engine; a `false` answer drops it unconditionally. */
+    fun setFfiMode(ready: Boolean, owner: Any?) = synchronized(ffiLock) {
+        ffiMode = ready
+        ffiModeOwner = if (ready) owner else null
+    }
+
+    /**
+     * Drops only this engine's hooks and FFI claim. An identity check matters
+     * during a fast engine swap: the new bridge may already have rebound a
+     * callback, and clearing it here would leave the live engine with no Wi-Fi
+     * or reload channel (KB-05).
+     */
+    fun releaseEngineHooks(
+        owner: Any,
+        wifi: () -> Unit,
+        reload: () -> Unit,
+        stop: (Long) -> Unit,
+    ) {
+        if (onWifiChanged === wifi) onWifiChanged = null
+        if (onReloadWanted === reload) onReloadWanted = null
+        if (onStopWanted === stop) onStopWanted = null
+        synchronized(ffiLock) {
+            if (ffiModeOwner === owner) {
+                ffiModeOwner = null
+                ffiMode = false
+            }
+        }
+    }
+
+    /**
      * How a non-Dart reload (widget, tile, notification) reaches Dart in ffiMode:
      * the bridge plugs an emitter here so BaseService.reload can ask the FFI
      * driver to rebuild the core without bouncing the service.
