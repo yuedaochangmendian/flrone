@@ -88,6 +88,14 @@ Future<Map<String, Object?>> createBackup({
       throw const BackupWriteException('The backup database cannot be created');
     }
     final profileDoc = await env.profileDocument?.call();
+    // D-03: `profileDocument == null` means the document does not exist (a
+    // fresh install) — that is a legitimate "empty catalog" backup, but it
+    // must NOT declare a profiles part: a container that claims profiles while
+    // carrying empty tables replaces the target's catalog with a single
+    // Default group on restore. An unreadable document throws from the
+    // closure instead, failing the export rather than disguising itself as an
+    // empty catalog.
+    final profilesPresent = profileDoc != null;
     final snapshot = await _snapshot(selection, profileDoc, env);
     await _buildDatabase(target, snapshot, selection);
     await _verify(target, selection);
@@ -97,7 +105,7 @@ Future<Map<String, Object?>> createBackup({
     final containerBytes = thrnEncode(
       thrnAndroidMeta(
         parts: ThrnParts(
-          profiles: selection.profiles,
+          profiles: profilesPresent,
           routes: selection.routes,
           settings: selection.settings,
         ),
@@ -302,25 +310,39 @@ Future<_Snapshot> _snapshot(
     // have, so the container still carries both SQL tables and an older build
     // can restore what this one exports.
     final snapshotter = env.settingsSnapshot;
-    final Map<String, String> stored;
     if (snapshotter == null) {
-      stored = const <String, String>{};
-    } else {
-      final rows = await snapshotter();
-      if (rows == null) {
-        // A wired snapshot that could not answer must not become an empty
-        // settings table: restoring that container would wipe the user's
-        // settings on another install.
-        throw const BackupWriteException(
-          'The settings could not be read for the backup',
-        );
-      }
-      stored = rows;
+      // D-03: a settings scope without a settings source must not become an
+      // empty settings table — restoring it would wipe the user's settings on
+      // another install. Environments without a host export a narrower scope.
+      throw const BackupWriteException(
+        'This environment cannot read the settings document, so a settings '
+        'backup cannot be created here',
+      );
     }
+    final rows = await snapshotter();
+    if (rows == null) {
+      // A wired snapshot that could not answer must not become an empty
+      // settings table: restoring that container would wipe the user's
+      // settings on another install.
+      throw const BackupWriteException(
+        'The settings could not be read for the backup',
+      );
+    }
+    final stored = rows;
     s.settings = _exportedSettings(stored, groupIds, profileIds.toSet());
-    final markerRows = env.markersSnapshot == null
-        ? const <SqlRow>[]
-        : (await env.markersSnapshot!() ?? const <SqlRow>[]);
+    final markerSnapshotter = env.markersSnapshot;
+    if (markerSnapshotter == null) {
+      // D-03: omit the markers table instead of exporting an empty one — the
+      // restore keeps the live markers when the container carries no table.
+      // A wired snapshot that cannot answer fails the export like settings.
+      return s;
+    }
+    final markerRows = await markerSnapshotter();
+    if (markerRows == null) {
+      throw const BackupWriteException(
+        'The markers could not be read for the backup',
+      );
+    }
     s.markers = _docTable(desktop['markers']!, markerRows, const ['key']);
     final keyIndex = s.markers!.index('key');
     if (!s.markers!.rows.any((row) => row[keyIndex] == _tunPrivateRangesIpv6)) {

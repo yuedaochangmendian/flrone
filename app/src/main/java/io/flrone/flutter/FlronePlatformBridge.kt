@@ -1134,12 +1134,14 @@ class FlronePlatformBridge(
                 // to write these inline after the Room commit; with the Room write in Dart, the host
                 // keeps only this narrow, idempotent writer around the same private helpers. The
                 // WebDAV account is stripped by the caller and is never restored from a backup.
+                // D-09: these are the restore path's only UI writes, so they commit synchronously —
+                // "Restore complete" must mean the documents are on disk, not in the apply queue.
                 "data.applyBackupUi" -> result.respondIo {
                     @Suppress("UNCHECKED_CAST")
                     val ui = call.argument<Map<String, Any?>>("ui") ?: emptyMap<String, Any?>()
-                    (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferences(it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["settings"] as? Map<*, *>)?.let { uiStore.writeMap(FlroneUiStore.SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["quality"] as? Map<*, *>)?.let { uiStore.writeMap(FlroneUiStore.QUALITY_KEY, it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferencesSync(it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["settings"] as? Map<*, *>)?.let { uiStore.writeMapSync(FlroneUiStore.SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
+                    (ui["quality"] as? Map<*, *>)?.let { uiStore.writeMapSync(FlroneUiStore.QUALITY_KEY, it.mapKeys { (key, _) -> key.toString() }) }
                     // State lane: a restore replaces both documents wholesale and nothing
                     // re-reads them afterwards, so a lost push leaves the screens on the
                     // pre-restore values until the app is restarted.

@@ -115,6 +115,15 @@ Future<RestoreResult> restoreBackup({
   }
   BackupDatabase? bak;
   final warnings = <String>[];
+  // D-08: heal an interrupted previous restore before this one starts — its
+  // journal holds the before-images of the Dart-owned documents. A healed
+  // state is reported, so a user re-running the restore knows why the catalog
+  // looked mixed.
+  final healed = await RestoreJournal.rollBackIfPending(
+    databasePath: env.databasePath,
+    applyProfiles: env.applyRestoredProfiles,
+  );
+  if (healed != null) warnings.add(healed);
   try {
     bak = await opener(
       stagedPath,
@@ -172,6 +181,14 @@ Future<RestoreResult> restoreBackup({
 
     ProfilesDocument? restored;
     final ui = backupUiDocument(container.flroneUi);
+    // D-08: the journal goes down before the first document write and comes
+    // off only after every section committed. A process kill between sections
+    // leaves it behind, and the next restore heals from its before-images.
+    RestoreJournal.start(
+      databasePath: env.databasePath,
+      profilesBefore: previous == null ? null : jsonEncode(previous.toJson()),
+      routesBefore: routesBefore?.contents ?? const <String, String?>{},
+    );
     try {
       // ADR 0006 stage B: the staged rows go straight into the document — the
       // one file, one writer the app reads — with no database hop. `replaceAll`
@@ -187,6 +204,7 @@ Future<RestoreResult> restoreBackup({
             'restored: $error',
           );
         }
+        RestoreJournal.advance(env.databasePath, 'settings');
       }
       // ADR 0006 stage C2c2a: settings and markers leave through the host's
       // document writers, one call each. The selection repair rides
@@ -203,7 +221,10 @@ Future<RestoreResult> restoreBackup({
         warnings.addAll(
           await restoreSettings(
             SettingsRestore(
-              settings: choice.settings ? staged.settings : null,
+              // S-02: security-sensitive settings never travel from a
+              // container; this device keeps its own values and the dropped
+              // keys are reported.
+              settings: _denySensitiveSettings(staged.settings, warnings),
               fromAndroid: container.isAndroid,
               restoredProfiles: choice.profiles,
               groupIds: await _selectionGroupIds(choice, restored, env),
@@ -222,6 +243,7 @@ Future<RestoreResult> restoreBackup({
         }
         await restoreMarkers(_tableToMaps(staged.markers));
       }
+      RestoreJournal.advance(env.databasePath, 'routes');
 
       // ADR 0002 phase 3c: the store the app reads after a restore is the
       // kernel's global route document, not a database table. The document
@@ -241,10 +263,21 @@ Future<RestoreResult> restoreBackup({
           // against concurrent saves under routeStoreMu and bumps the
           // revision, so an editor snapshot older than this restore is
           // refused by the patch path instead of overwriting the restored
-          // rows. The action answers the post-write envelope; a null reply
-          // means Go had nothing to write (defensive — the caller above
-          // already filtered the no-container case).
-          await env.restoreGlobalRules!(globalRules);
+          // rows.
+          final reply = await env.restoreGlobalRules!(globalRules);
+          if (reply == null) {
+            // D-02: the closure answers null only when the kernel bus was
+            // down at call time. That used to fall through as a silent skip
+            // behind a "Restore complete" — the route document was never
+            // written. With the bus down there is no running Go writer to
+            // race, so the documented direct file write is safe, and the
+            // fallback is reported instead of hidden.
+            warnings.add(
+              'The kernel action bus was unavailable; the route document '
+              'was written directly.',
+            );
+            await _restoreRouteDocumentsOffUi(env.databasePath, globalRules);
+          }
         } else {
           // No kernel bus (desktop/CI harness, test fixture): the direct
           // file write — the pre-kernel path. It keeps the same atomic
@@ -259,6 +292,7 @@ Future<RestoreResult> restoreBackup({
       if (scope == 'all' && applyUi != null) {
         await applyUi(ui);
       }
+      RestoreJournal.advance(env.databasePath, 'ui');
     } on Object catch (error) {
       // Symmetric rollback: every section written above is put back here, so a
       // failure can never leave new settings/markers over old profiles/routes
@@ -277,9 +311,16 @@ Future<RestoreResult> restoreBackup({
         notes.add(await _rollbackProfiles(applyProfiles!, previous));
       }
       throw BackupWriteException(
-        '${_restoreErrorText(error)}${notes.join(' ')}',
+        '${_restoreErrorText(error)}${notes.join(' ')}'
+        // D-08: the journal survives a failed restore, so the next restore
+        // (or export) re-applies the before-images and heals anything the
+        // catch could not roll back — including a process kill inside this
+        // rollback.
+        '${RestoreJournal.exists(env.databasePath) ? ' The restore journal will heal any remaining inconsistency on the next restore.' : ''}',
       );
     }
+    // The restore committed: the journal's job is done.
+    RestoreJournal.finish(env.databasePath);
     // A refresh is a UI notification, not a data step: a listener failure must
     // not undo a committed restore.
     refresh?.call();
@@ -342,6 +383,31 @@ Future<String> _restoreHostSnapshot(
     return 'The previous settings documents could not be restored ($error); '
         'the restored ones are still in place.';
   }
+}
+
+/// S-02: strips the security-sensitive settings from a container's settings
+/// block before it reaches the host's merge. Returns the filtered map (null
+/// stays null) and reports every dropped key, so the restore result tells the
+/// user which settings kept this device's values.
+Map<String, String>? _denySensitiveSettings(
+  Map<String, String>? settings,
+  List<String> warnings,
+) {
+  if (settings == null) return null;
+  final dropped = backupSensitiveSettingKeys
+      .where(settings.containsKey)
+      .toList()
+    ..sort();
+  if (dropped.isEmpty) return settings;
+  warnings.add(
+    'This device kept its own values for the security-sensitive settings '
+    '${dropped.join(', ')}.',
+  );
+  return <String, String>{
+    for (final entry in settings.entries)
+      if (!backupSensitiveSettingKeys.contains(entry.key))
+        entry.key: entry.value,
+  };
 }
 
 // ---------------------------------------------------------------------------

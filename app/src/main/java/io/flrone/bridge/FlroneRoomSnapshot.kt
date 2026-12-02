@@ -187,11 +187,23 @@ object FlroneRoomSnapshot {
             // own) are deleted, exactly like the old table rewrite.
             for (existing in next.keys.toList()) {
                 if (DEVICE_LOCAL_SETTINGS.contains(existing)) continue
+                if (SENSITIVE_SETTINGS.contains(existing)) continue
                 if (!fromAndroid && ANDROID_ONLY_SETTINGS.contains(existing)) continue
                 if (!incoming.containsKey(existing)) next.remove(existing)
             }
             for ((key, value) in incoming) {
                 if (DEVICE_LOCAL_SETTINGS.contains(key)) continue
+                // S-02: a container never rewrites the security-sensitive
+                // settings (LAN/inbound exposure, service mode, the core API
+                // secret). This device keeps its own value; the restore warns
+                // about every key it kept.
+                if (SENSITIVE_SETTINGS.contains(key)) {
+                    if (incoming.containsKey(key) && next[key] != value) {
+                        warnings += "This device kept its own value for the " +
+                            "security-sensitive setting $key."
+                    }
+                    continue
+                }
                 if (!fromAndroid && ANDROID_ONLY_SETTINGS.contains(key)) {
                     // Desktop backup on Android: Android-only keys are
                     // INSERT OR IGNORE — keep the phone's value if present.
@@ -555,6 +567,18 @@ object FlroneRoomSnapshot {
         "resumeAfterUpdate", "updateSkippedVersionCode", "wifiPermissionAsked",
         "serviceError", "serviceErrorDns", "serviceErrorGeo", "serviceErrorRuleSets",
         "startWithoutRuleSets", "runningProfiles", "runningRoute", "core_box_api_port",
+    )
+
+    /**
+     * S-02: the security-sensitive settings a restore never takes from a
+     * container — a foreign `.thrbackup` could otherwise flip the LAN/inbound
+     * exposure, swap the service mode or plant a known core API secret while
+     * the confirmation dialog only talked about profiles. [restoreSettings]
+     * keeps this device's own value for these keys in both directions (no
+     * removal when absent, no overwrite when present) and warns about each.
+     */
+    private val SENSITIVE_SETTINGS: Set<String> = setOf(
+        "allowLan", "inboundAuth", "serviceMode", "core_box_api_secret",
     )
     /**
      * Mirrors SettingsRegistry.ANDROID_KEYS (the authority) and Dart's
