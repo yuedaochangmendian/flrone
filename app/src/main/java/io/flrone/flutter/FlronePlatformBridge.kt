@@ -1408,6 +1408,20 @@ class FlronePlatformBridge(
                     FlroneKernel.ffiMode = call.argument<Boolean>("ready") == true
                     null
                 }
+                // A native UI kernel has no ServiceBridge to install the
+                // platform→Dart reload/stop callbacks. Bind them to this
+                // engine's event stream; a closed bridge's emit is a no-op.
+                "kernel.bindUiKernel" -> result.respond {
+                    FlroneKernel.onReloadWanted = {
+                        runCatching { emit("serviceReload", true) }
+                    }
+                    FlroneKernel.onStopWanted = { revision ->
+                        runCatching {
+                            emit("serviceStop", mapOf("revision" to revision))
+                        }
+                    }
+                    null
+                }
                 "state.setMode" -> result.respondIo {
                     FlroneKernel.setMode(call.argument<String>("mode") ?: invalidArgument("Missing mode"))
                     null

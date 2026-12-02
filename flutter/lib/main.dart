@@ -143,6 +143,13 @@ Future<void> main() async {
         } catch (error) {
           debugPrint('main: driver.ready push failed: $error');
         }
+        // No ServiceBridge exists on the native path: install the
+        // platform→Dart reload/stop callbacks on this engine.
+        try {
+          await controller.call('kernel.bindUiKernel');
+        } catch (error) {
+          debugPrint('main: kernel callback bind failed: $error');
+        }
       }
     }
   }
