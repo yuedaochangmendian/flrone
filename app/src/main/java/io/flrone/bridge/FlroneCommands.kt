@@ -290,10 +290,16 @@ object FlroneCommands {
             error("Cannot update ${group.displayName()}: $reason")
         }
         scope.launch {
-            SubscriptionRouter.dispatchSuspend(
-                "subscription.refresh",
-                mapOf("gid" to id, "showDiff" to true),
-            )
+            runCatching {
+                SubscriptionRouter.dispatchSuspend(
+                    "subscription.refresh",
+                    mapOf("gid" to id, "showDiff" to true),
+                )
+            }.onFailure {
+                io.nekohasekai.sagernet.ktx.Logs.w(
+                    "subscription: manual update could not be dispatched: ${it.message}",
+                )
+            }
         }
     }
 

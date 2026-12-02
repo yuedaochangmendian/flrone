@@ -265,6 +265,12 @@ class FlronePlatformBridge(
             Logs.w("uiBridge: the profiles document owner election failed (no messenger?)")
             return
         }
+        // FlroneProfileDuty's document-write ops are guarded by this gate. It
+        // used to be registered by ServiceEngineManager.install; production no
+        // longer installs that manager, so the UI owner must register itself.
+        io.flrone.bridge.DocumentOwnerGate.ensure = {
+            DartProfileWriter.attached()
+        }
     }
 
     /**

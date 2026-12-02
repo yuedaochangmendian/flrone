@@ -184,10 +184,17 @@ object FlroneProfiles {
             // again. A URL edit is the one save that invalidates the nodes, so
             // it still refreshes immediately (FlClash's edit page does the
             // same) — through the Dart owner queue, the only refresh path left.
-            SubscriptionRouter.dispatchSuspend(
-                "subscription.refresh",
-                mapOf("gid" to saved, "showDiff" to false),
-            )
+            // A queue that is not attached must not turn a saved row into a
+            // failed save; the URL edit is still persisted and the next poll
+            // retries.
+            runCatching {
+                SubscriptionRouter.dispatchSuspend(
+                    "subscription.refresh",
+                    mapOf("gid" to saved, "showDiff" to false),
+                )
+            }.onFailure {
+                Logs.w("subscription: URL edit saved but refresh dispatch failed: ${it.message}")
+            }
         }
         // Re-plan even when the URL became empty or the group became local: a
         // stale timer must not keep refreshing a group that no longer is one.
