@@ -346,22 +346,15 @@ class VpnService : BaseVpnService(),
     override fun onRevoke() = stopRunner()
 
     override fun onDestroy() {
-        // Belt and braces: a service torn down without killProcesses (system reclaim,
-        // always-on VPN restart) must not leave the tun fd open or the kernel holding a
-        // dead descriptor. The native core must go first: the kernel caches the tun fd
-        // it was handed, so releasing it under a live core leaves the tunnel running on
-        // a dead descriptor. closeProcess is idempotent and a no-op when no core is owned.
-        runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess() }
-            .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
-        // releaseTun() is idempotent, so the normal stop-then-destroy path does not
-        // close twice or call stopTun a second time.
-        releaseTun()
-        // The same teardown need not pass through stopRunner, so the screen
-        // receiver and the foreground notification would otherwise outlive
-        // this service instance.
+        // A teardown that skipped stopRunner must still drop the notification.
         runCatching { data.notification?.destroy() }
             .onFailure { Logs.w("VpnService: notification destroy failed: ${it.message}") }
         data.notification = null
+        // Close the cached-tun consumer before releasing the descriptor; a
+        // native core left running would hold a dead fd. Idempotent.
+        runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess() }
+            .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
+        releaseTun()
         DataStore.vpnService = null
         super.onDestroy()
     }

@@ -144,6 +144,17 @@ internal class NativeCoreOwner private constructor(
         fun hasProcessCore(): Boolean = instance?.isRunning == true
 
         /**
+         * Called when the UI engine is torn down. With no native core left the
+         * process can safely fall back to the service engine; a core that is
+         * still running keeps native ownership so nothing creates a second one.
+         */
+        fun onUiEngineDetached() {
+            instance?.let { owner ->
+                if (!owner.isRunning) owner.uiKernelActive = false
+            }
+        }
+
+        /**
          * Service stop seam: closes the process owner if one was installed,
          * without creating one just to close it. Idempotent and never throws;
          * callers hop off the main thread themselves when the native close

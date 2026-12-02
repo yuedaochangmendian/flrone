@@ -348,6 +348,10 @@ class FlronePlatformBridge(
         // channel FIRST so an in-flight or arriving command fails (or falls
         // back to the service engine) instead of invoking into a dead handler.
         SubscriptionRouter.uiChannel = null
+        // With this engine gone, a process that no longer owns a native core
+        // may fall back to the service engine; a running native core keeps
+        // native ownership so nothing creates a second one.
+        io.flrone.bridge.NativeCoreOwner.onUiEngineDetached()
         // Single-engine phase 2: this UI was the PRIMARY document owner.
         // Detaching here fails every in-flight write (fail closed — a
         // structural write is never silently lost) and leaves the ownership
