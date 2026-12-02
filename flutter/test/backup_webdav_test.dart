@@ -287,11 +287,23 @@ void main() {
       expect(await service().list(), isEmpty);
     });
 
-    test('fromAccount returns null without a URI', () {
+    test('fromAccount returns null without a URI; cleartext is refused', () {
       expect(WebDavBackupService.fromAccount(null), isNull);
       expect(WebDavBackupService.fromAccount({}), isNull);
+      // S-01: an http account is refused up front with the typed policy
+      // error, so the caller shows the reason instead of probing.
       expect(
-        WebDavBackupService.fromAccount({'uri': 'http://x.test'}),
+        () => WebDavBackupService.fromAccount({'uri': 'http://x.test'}),
+        throwsA(
+          isA<WebDavException>().having(
+            (e) => e.message,
+            'message',
+            contains('opt-in'),
+          ),
+        ),
+      );
+      expect(
+        WebDavBackupService.fromAccount({'uri': 'https://x.test'}),
         isNotNull,
       );
     });
@@ -307,6 +319,7 @@ class WebDavClientForTest {
         password: 'p',
         directory: 'Backups',
         requestTimeout: timeout ?? const Duration(seconds: 5),
+        allowCleartext: true,
       );
   final WebDavClient client;
 }
