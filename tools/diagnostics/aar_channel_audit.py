@@ -18,14 +18,17 @@ budget names dormant channels on purpose — see the comments in the file).
 
 Run from the repository root:
     python3 tools/diagnostics/aar_channel_audit.py [<aar-or-jar-or-apk-or-dex> ...]
+    python3 tools/diagnostics/aar_channel_audit.py --self-test
 
 Exit code 0 when the surface is inside the budget, 1 otherwise.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -36,9 +39,11 @@ CHANNEL = re.compile(rb"io\.flrone/[A-Za-z0-9_./$-]{1,60}")
 DART_LITERAL = re.compile(r"""['"](io\.flrone/[A-Za-z0-9_./$-]{1,60})['"]""")
 
 
-def load_budget() -> list[tuple[str, str]]:
+def load_budget(path: Path = BUDGET) -> list[tuple[str, str]]:
     patterns = []
-    for raw in BUDGET.read_text().splitlines():
+    # The budget carries UTF-8 comments on Windows hosts whose default legacy
+    # codec is cp936; never rely on the interpreter locale here.
+    for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.split("#", 1)[0].strip()
         if line:
             patterns.append((line, raw.strip()))
@@ -81,15 +86,19 @@ def io_bytes(data: bytes):
     return io.BytesIO(data)
 
 
-def main(argv: list[str]) -> int:
-    budget = load_budget()
+def scan_dart_sources(repo_root: Path, found: dict[str, set[str]]) -> None:
+    for dart in sorted((repo_root / "flutter" / "lib").rglob("*.dart")):
+        for m in DART_LITERAL.finditer(dart.read_text(encoding="utf-8")):
+            found.setdefault(m.group(1), set()).add(str(dart.relative_to(repo_root)))
+
+
+def audit(repo_root: Path, budget_path: Path,
+          binaries: list[str]) -> tuple[dict[str, set[str]], list[tuple[str, str]], list[str], list[str]]:
+    budget = load_budget(budget_path)
     found: dict[str, set[str]] = {}
+    scan_dart_sources(repo_root, found)
 
-    for dart in sorted((REPO_ROOT / "flutter" / "lib").rglob("*.dart")):
-        for m in DART_LITERAL.finditer(dart.read_text()):
-            found.setdefault(m.group(1), set()).add(str(dart.relative_to(REPO_ROOT)))
-
-    for arg in argv:
+    for arg in binaries:
         path = Path(arg)
         if not path.exists():
             sys.exit(f"::error::{path} does not exist")
@@ -97,6 +106,64 @@ def main(argv: list[str]) -> int:
 
     unknown = sorted(n for n in found if not any(matches(n, p) for p, _ in budget))
     unused = [raw for p, raw in budget if not any(matches(n, p) for n in found)]
+    return found, budget, unknown, unused
+
+
+def _self_test() -> int:
+    """Fixture checks for UTF-8 sources and the unknown-channel gate."""
+    failures: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="flrone-aar-channel-") as tmp:
+        root = Path(tmp)
+        budget = root / "aar_channels.txt"
+        budget.write_text(
+            "# UTF-8 comment: allowed channels below\nio.flrone/allowed\nio.flrone/view/*\n",
+            encoding="utf-8",
+        )
+        dart_dir = root / "flutter" / "lib"
+        dart_dir.mkdir(parents=True)
+        dart = dart_dir / "channels.dart"
+        dart.write_text(
+            "// 中文注释 must decode as UTF-8 regardless of host locale\n"
+            "const a = 'io.flrone/allowed';\n",
+            encoding="utf-8",
+        )
+
+        found, _, unknown, _ = audit(root, budget, [])
+        if "io.flrone/allowed" not in found:
+            failures.append("UTF-8 Dart fixture channel was not scanned")
+        if unknown:
+            failures.append(f"allowed channel reported as unknown: {unknown}")
+
+        dart.write_text(
+            "// 中文注释 still decodes on the second pass\n"
+            "const a = 'io.flrone/allowed';\n"
+            "const b = 'io.flrone/bad';\n",
+            encoding="utf-8",
+        )
+        _, _, unknown, _ = audit(root, budget, [])
+        if unknown != ["io.flrone/bad"]:
+            failures.append(f"unknown channel was not reported: {unknown}")
+
+    if failures:
+        for failure in failures:
+            print(f"FAIL: aar_channel_audit self-test: {failure}", file=sys.stderr)
+        return 1
+    print("aar_channel_audit self-test: UTF-8 sources decode, unknown channel detected")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--self-test", action="store_true",
+                        help="run UTF-8/unknown-channel fixtures and exit")
+    parser.add_argument("binaries", nargs="*",
+                        help="optional .aar/.jar/.apk/.dex paths to scan")
+    args = parser.parse_args(argv)
+
+    if args.self_test:
+        return _self_test()
+
+    found, budget, unknown, unused = audit(REPO_ROOT, BUDGET, args.binaries)
 
     print(f"channel surface: {len(found)} name(s) referenced")
     for name in sorted(found):
