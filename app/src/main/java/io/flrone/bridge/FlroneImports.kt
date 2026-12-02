@@ -29,11 +29,14 @@ object FlroneImports {
     const val MAX_BACKUP_BYTES: Long = 64L * 1024 * 1024
 
     /**
-     * The only schemes an outside file may ride. `content` is what other apps grant us;
-     * `file` keeps the legacy VIEW filter usable. Anything else (http, jar, javascript, …)
-     * must be refused before [android.content.ContentResolver.openInputStream] sees it.
+     * The only scheme an outside file may ride. S-05: `file://` is refused —
+     * Android 7+ has no cross-app `file` URIs, and accepting them let any app
+     * point us at an internal path and have it parsed with our privileges.
+     * `content` is what SAF and share sheets grant us. Anything else (http,
+     * jar, javascript, …) must be refused before
+     * [android.content.ContentResolver.openInputStream] sees it.
      */
-    val OPENABLE_SCHEMES = setOf("content", "file")
+    val OPENABLE_SCHEMES = setOf("content")
 
     /** The payload exceeded its cap; [message] is the text the UI shows. */
     class TooLarge(message: String) : Exception(message)

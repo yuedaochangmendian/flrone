@@ -34,6 +34,14 @@ object ThrBackup {
     private const val MAX_SIZE = 0xFFFFFFFDL
     private const val MAX_TEXT = 16L shl 20
 
+    /**
+     * S-06: a 16 MiB container can declare millions of zero-length entries;
+     * every key would become a `LinkedHashSet` / `Map` entry on the Kotlin and
+     * Dart sides. A real backup holds one database plus an icon per profile.
+     */
+    const val MAX_ENTRIES = 4096L
+    private const val MAX_KEY_BYTES = 512L * 1024
+
     enum class Kind { NOT_BACKUP, UNSUPPORTED_VERSION, CORRUPT }
 
     class FormatException(val kind: Kind, message: String, val version: Long = 0L) : IOException(message)
@@ -91,11 +99,14 @@ object ThrBackup {
         val metaText = r.qstring()
         val meta = metaText?.let { JsonInput.parseObjectOrNull(it) } ?: JsonObject()
         val count = r.u32()
-        if (count == NULL_SIZE) throw corrupt("invalid entry count")
+        if (count == NULL_SIZE || count > MAX_ENTRIES) throw corrupt("invalid entry count")
         val keys = LinkedHashSet<String>()
+        var keyBytes = 0L
         var i = 0L
         while (i < count) {
             val key = r.qstring() ?: throw corrupt("null entry name")
+            keyBytes += key.length * 2L // QString is UTF-16LE on the wire
+            if (keyBytes > MAX_KEY_BYTES) throw corrupt("entry names too large")
             val size = r.size() ?: 0L
             keys.add(key)
             if (key == DATABASE && database != null) {

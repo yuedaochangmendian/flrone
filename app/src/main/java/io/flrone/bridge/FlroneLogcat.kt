@@ -73,6 +73,8 @@ internal class LogcatReader(
     private val flushMs: Long = 500L,
     private val restartMs: Long = 2000L,
     private val clearTimeoutMs: Long = 3000L,
+    /** S-09: injectable so the JVM tests can pin the `--pid` filter without android.os.Process. */
+    private val pid: () -> String = { android.os.Process.myPid().toString() },
     /** Diagnostics sink; injected so the JVM tests do not need android.util.Log. */
     private val logger: (String, Throwable?) -> Unit = { message, error ->
         if (error != null) Logs.w(message, error) else Logs.w(message)
@@ -297,7 +299,8 @@ internal class LogcatReader(
      * tail between two looks never enters it. No level keeps the unfiltered tail.
      */
     private fun command(session: Session): List<String> = buildList {
-        addAll(listOf("logcat", "-v", "threadtime", "-T", "500"))
+        // S-09: only this process's lines may enter the app log buffer.
+        addAll(listOf("logcat", "-v", "threadtime", "-T", "500", "--pid", pid()))
         session.level?.let(::priority)?.let { add("*:$it") }
     }
 

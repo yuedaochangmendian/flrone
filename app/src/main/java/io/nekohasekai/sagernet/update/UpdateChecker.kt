@@ -147,7 +147,13 @@ object UpdateChecker {
             return browserOnly(installedAbi, context.getString(R.string.update_reason_no_abi, wanted))
         }
         val entry = assets.getJSONObject(abi)
-        val expected = ManifestAsset(entry.getString("name"), entry.getLong("size"), entry.getString("sha256").lowercase())
+        val assetName = entry.getString("name")
+        // S-08: a traversal name in the manifest must not become a download
+        // target; treat the offer as unusable instead of writing outside `dir`.
+        if (UpdateManager.safeAssetName(assetName) == null) {
+            return browserOnly(abi, context.getString(R.string.update_reason_no_abi, abi))
+        }
+        val expected = ManifestAsset(assetName, entry.getLong("size"), entry.getString("sha256").lowercase())
         val apk = release.assets.firstOrNull { it.name == expected.name && it.size == expected.size }
             ?: return browserOnly(abi, context.getString(R.string.update_reason_no_abi, abi))
         return Offer(release, versionName, versionCode, abi, apk, expected, null, notes.english, notes.chinese)

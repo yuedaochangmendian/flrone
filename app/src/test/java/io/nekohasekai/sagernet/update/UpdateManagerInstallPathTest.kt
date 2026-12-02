@@ -56,4 +56,19 @@ class UpdateManagerInstallPathTest {
             UpdateManager.downloadedFile(dir, "")
         }
     }
+
+    @Test
+    fun remoteAssetNamesAreSingleFileNamesInsideTheUpdateDir() {
+        assertEquals("Flrone-2.0-arm64-v8a.apk", UpdateManager.safeAssetName("Flrone-2.0-arm64-v8a.apk"))
+        for (bad in listOf(
+            "../../shared_prefs/x.xml", "..\\shared_prefs\\x.xml", "sub/x.apk",
+            "C:\\temp\\x.apk", ".", "..", "", " ", "a..b.apk", "x\u0000.apk",
+        )) {
+            assertEquals("unsafe name accepted: $bad", null, UpdateManager.safeAssetName(bad))
+            assertEquals("unsafe path accepted: $bad", null, UpdateManager.resolvedUpdateFile(dir, bad))
+        }
+        val safe = UpdateManager.resolvedUpdateFile(dir, "Flrone.apk")
+        assertEquals(File(dir, "Flrone.apk"), safe)
+        assertEquals(File(dir, "Flrone.apk.part"), UpdateManager.resolvedUpdateFile(dir, "Flrone.apk.part"))
+    }
 }

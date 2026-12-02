@@ -31,6 +31,15 @@ class LogRedactorTest {
     }
 
     @Test
+    fun shortBase64AndBareShareLinksAreRedacted() {
+        val out = redactor.redact("token cGFzc3dvcmQ= link vmess://eyJ2IjoiMiJ9@example.org:443#n")
+        assertFalse("short base64 leaked: $out", out.contains("cGFzc3dvcmQ="))
+        assertFalse("bare share link host leaked: $out", out.contains("eyJ2IjoiMiJ9"))
+        assertFalse("share link address leaked: $out", out.contains("example.org:443"))
+        assertTrue("line shape lost: $out", out.startsWith("token <key> link vmess://<redacted>"))
+    }
+
+    @Test
     fun wifiNamesAreRedacted() {
         val out = redactor.redact("SSID=MyHomeWifi, BSSID=aa:bb:cc:dd:ee:ff")
         assertFalse("ssid leaked: $out", out.contains("MyHomeWifi"))

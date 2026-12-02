@@ -105,7 +105,12 @@ object LogExport {
     }
 
     private fun logcat(): String = try {
-        val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", LOGCAT_LINES.toString())
+        // S-09: `--pid` keeps another app's log lines out of "this app" export
+        // even on devices where logcat is readable process-wide.
+        val process = ProcessBuilder(
+            "logcat", "-d", "-v", "threadtime", "-t", LOGCAT_LINES.toString(),
+            "--pid", android.os.Process.myPid().toString(),
+        )
             .redirectErrorStream(true)
             .start()
         process.inputStream.bufferedReader().use { it.readText() }.also { process.destroy() }
