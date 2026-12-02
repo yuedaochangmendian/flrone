@@ -1,7 +1,9 @@
 package io.flrone.bridge
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -58,5 +60,20 @@ class NativeTileStartTest {
     @Test
     fun `an empty identity is rejected`() {
         assertNull(NativeTileStart.from("", options))
+    }
+
+    @Test
+    fun `hasCurrent is exactly the fromStore accept rule`() {
+        assertTrue(NativeTileStart.hasCurrent("fp-1", { "fp-1" }, { options }))
+        assertFalse(NativeTileStart.hasCurrent("fp-2", { "fp-1" }, { options }))
+        assertFalse(NativeTileStart.hasCurrent("fp-1", { null }, { options }))
+        assertFalse(NativeTileStart.hasCurrent("fp-1", { "fp-1" }, { null }))
+        assertFalse(
+            NativeTileStart.hasCurrent(
+                "fp-1",
+                { "fp-1" },
+                { options + ("coreConfig" to "") },
+            ),
+        )
     }
 }

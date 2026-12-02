@@ -41,6 +41,18 @@ object NativeTileStart {
     }
 
     /**
+     * The cheap decision the service uses before choosing the native path for
+     * an automatic (tile/boot/always-on) start: is there an accepted config
+     * whose fingerprint still matches? A false answer falls back to the
+     * service engine; true means native ownership is viable without a UI.
+     */
+    fun hasCurrent(
+        fingerprint: String,
+        readFingerprint: () -> String? = { AppliedConfigStore.appliedFingerprint() },
+        readOptions: () -> Map<String, Any?>? = { AppliedConfigStore.appliedOptions() },
+    ): Boolean = fromStore(fingerprint, readFingerprint, readOptions) != null
+
+    /**
      * Pure validation of one stored options map. [identity] is the accepted
      * fingerprint — the same identity `KernelService._startIdentity` derives
      * when a fingerprint is available, so a later UI engine's snapshot check
