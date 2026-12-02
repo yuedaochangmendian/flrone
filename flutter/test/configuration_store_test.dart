@@ -430,6 +430,72 @@ void main() {
       },
     );
   });
+
+  group('applyCombined terminal check (FD-04)', () {
+    test('a missing or re-pointed group refuses the edit without persisting',
+        () async {
+      final fs = MemoryConfigurationStoreFs();
+      final store = ConfigurationStore(path: _path, fs: fs);
+      await store.replaceAll(
+        ProfilesDocument(groups: [_group(1, name: 'sub')]),
+      );
+      fs.writes = 0;
+
+      // The group the caller planned against no longer exists.
+      await expectLater(
+        store.applyCombined(
+          replaceAll: false,
+          profiles: [_profile(1, gid: 1)],
+          allocateIds: true,
+          expectedGroupUrls: {1: 'https://x'},
+        ),
+        throwsA(isA<ConfigurationStaleGroupException>()),
+      );
+
+      // The group still exists but its URL moved: the old body's rows and
+      // metadata must not land on it.
+      await expectLater(
+        store.applyCombined(
+          replaceAll: false,
+          profiles: [_profile(1, gid: 1)],
+          allocateIds: true,
+          expectedGroupUrls: {1: 'https://changed'},
+        ),
+        throwsA(
+          isA<ConfigurationStaleGroupException>().having(
+            (error) => error.gid,
+            'gid',
+            1,
+          ),
+        ),
+      );
+
+      // Both refusals happened inside the edit lock: nothing was written.
+      expect(fs.writes, 0);
+      expect((await store.document).groups.single.id, 1);
+      expect(await store.profile(1), isNull);
+    });
+
+    test('the healthy path applies when the expected URL still matches',
+        () async {
+      final fs = MemoryConfigurationStoreFs();
+      final store = ConfigurationStore(path: _path, fs: fs);
+      await store.replaceAll(
+        ProfilesDocument(groups: [_group(1, name: 'sub')]),
+      );
+      fs.writes = 0;
+
+      await store.applyCombined(
+        replaceAll: false,
+        profiles: [_profile(1, gid: 1)],
+        allocateIds: true,
+        expectedGroupUrls: {1: ''},
+      );
+
+      expect(fs.writes, 1);
+      expect((await store.profile(1))!.gid, 1);
+    });
+  });
 }
 
 /// The serialized document shape [ProfilesDocument.fromJson] accepts, with a

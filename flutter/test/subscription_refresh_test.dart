@@ -7,7 +7,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flrone/data/configuration_store.dart'
-    show ConfigurationRow, NodeRow;
+    show
+        ConfigurationRow,
+        ConfigurationStaleGroupException,
+        NodeRow;
 import 'package:flrone/data/subscription_reconcile.dart'
     show subscriptionContentKey, subscriptionIdentityKey;
 import 'package:flrone/services/subscription_refresh.dart';
@@ -877,6 +880,80 @@ void main() {
       },
     );
   });
+
+  group('apply terminal check (FD-04)', () {
+    test(
+      'a group deleted after the stale re-check is refused without writes',
+      () async {
+        final gateway = _RacingGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+          rows: [oldRow(1, aJson)],
+          // The user deletes the group between the stale re-check and the
+          // apply; the terminal check inside the same edit must refuse it.
+          mutate: (self) => self.group = null,
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (body) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        );
+
+        final result = await service.refresh(7);
+
+        expect(result.outcome, SubscriptionRefreshOutcome.stale);
+        expect(result.applied, isFalse);
+        expect(gateway.applyCalls, 0, reason: 'refused inside the edit');
+        // The seeded row is untouched: no orphan write, no deletion cascade.
+        expect(gateway.rows.single.outboundJson, aJson);
+      },
+    );
+
+    test(
+      'a re-pointed URL after the stale re-check is refused',
+      () async {
+        final gateway = _RacingGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+          mutate: (self) =>
+              self.group = self.group!.copyWith(url: 'https://other'),
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (body) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        );
+
+        final result = await service.refresh(7);
+
+        expect(result.outcome, SubscriptionRefreshOutcome.stale);
+        expect(gateway.applyCalls, 0);
+        // The new URL's row must not be stamped with the OLD body's metadata.
+        expect(gateway.group!.url, 'https://other');
+        expect(gateway.group!.subLastUpdate, 0);
+      },
+    );
+
+    test('the healthy path carries the expected URL and applies', () async {
+      final gateway = MemorySubscriptionGateway(
+        group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+      );
+      final service = SubscriptionRefreshService(
+        gateway: gateway,
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched(aJson),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+      );
+
+      final result = await service.refresh(7);
+
+      expect(result.applied, isTrue);
+      expect(gateway.applyCalls, 1);
+    });
+  });
 }
 
 /// A gateway that observes how the plan resolves row identities.
@@ -905,6 +982,26 @@ class _CountingIdentityGateway extends MemorySubscriptionGateway {
 
   String identityOf(int id) =>
       '{"server":"s${(id - 1) % 6}","server_port":1080}';
+}
+
+/// A gateway that mutates the catalog just before the apply lands — the stand-in
+/// for a user deletion / URL edit racing the refresh (FD-04 fault injection).
+class _RacingGateway extends MemorySubscriptionGateway {
+  _RacingGateway({
+    required super.group,
+    super.rows = const <NodeRow>[],
+    required this.mutate,
+  });
+
+  final void Function(_RacingGateway gateway) mutate;
+
+  @override
+  Future<SubscriptionGatewayApplyResult> apply(
+    SubscriptionGatewayApply request,
+  ) async {
+    mutate(this);
+    return super.apply(request);
+  }
 }
 
 /// In-memory gateway with `applyCombined` semantics.
@@ -958,6 +1055,17 @@ class MemorySubscriptionGateway implements SubscriptionDocumentGateway {
   Future<SubscriptionGatewayApplyResult> apply(
     SubscriptionGatewayApply request,
   ) async {
+    // FD-04: mirror the store's terminal-state check so tests exercise the
+    // same refusal the production gateway hits inside the edit lock.
+    final expected = request.expectedGidUrl;
+    if (expected != null) {
+      final group = this.group;
+      if (group == null ||
+          group.id != request.gid ||
+          group.url.trim() != expected) {
+        throw ConfigurationStaleGroupException(request.gid, expected);
+      }
+    }
     applyCalls++;
     requests.add(request);
     final allocated = <int, int>{};

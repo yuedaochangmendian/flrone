@@ -38,7 +38,11 @@
 import 'dart:convert';
 
 import '../data/configuration_store.dart'
-    show ConfigurationRow, ConfigurationStore, NodeRow;
+    show
+        ConfigurationRow,
+        ConfigurationStaleGroupException,
+        ConfigurationStore,
+        NodeRow;
 import '../data/subscription_reconcile.dart'
     show
         SubscriptionApplyPlan,
@@ -149,6 +153,7 @@ class SubscriptionGatewayApply {
     this.deleteNodeIds = const <int>[],
     this.groupPatches = const <int, Map<String, dynamic>>{},
     this.reorderNodeIds,
+    this.expectedGidUrl,
   });
 
   final int gid;
@@ -160,6 +165,12 @@ class SubscriptionGatewayApply {
   /// The group's new member order. Entries equal to an [insertNodes] placeholder
   /// must be replaced by the real allocated id before the document is saved.
   final List<int>? reorderNodeIds;
+
+  /// FD-04: the URL the caller's stale re-check saw. When set, the gateway
+  /// verifies INSIDE the same store edit that [gid] still exists with this
+  /// URL; otherwise the apply is refused with
+  /// [ConfigurationStaleGroupException] and nothing is written.
+  final String? expectedGidUrl;
 }
 
 /// The ids storage assigned to the [SubscriptionGatewayApply.insertNodes]
@@ -274,6 +285,10 @@ class ConfigurationStoreSubscriptionGateway
       groupPatches: request.groupPatches,
       reorderGroupId: order == null ? null : request.gid,
       reorderNodeIds: order,
+      // FD-04: forward the caller's stale re-check into the same edit lock.
+      expectedGroupUrls: request.expectedGidUrl == null
+          ? const <int, String>{}
+          : <int, String>{request.gid: request.expectedGidUrl!},
     );
     return SubscriptionGatewayApplyResult(
       insertedIds: <int, int>{
@@ -709,14 +724,45 @@ class SubscriptionRefreshService {
         onUnsupportedFeature?.call(gid, feature);
       }
       final url = group.url.trim();
+      // FD-02: the newest-intent guard is only sound when a ticket was actually
+      // read. A host failure used to leave `intentTicket == null`, which the
+      // stale check below treated as "not the newest intent" — silently
+      // discarding a fully downloaded body with no diagnosis. Retry once, then
+      // fail the refresh with an explicit guard-unavailable error instead.
       int? intentTicket;
+      var guardFailed = false;
       if (intentTicketOf != null) {
-        try {
-          intentTicket = await intentTicketOf!(gid);
-        } catch (_) {
-          // The guard is best-effort: a host read failure must not stop a refresh.
-          intentTicket = null;
+        for (var attempt = 0; attempt < 2 && intentTicket == null; attempt++) {
+          try {
+            intentTicket = await intentTicketOf!(gid);
+          } catch (_) {
+            if (attempt == 0) {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            } else {
+              guardFailed = true;
+            }
+          }
         }
+      }
+      if (guardFailed) {
+        const message =
+            'The subscription update guard is unavailable; the downloaded '
+            'body was discarded so it cannot land over a newer edit. '
+            'Try again.';
+        _reportError(
+          gid,
+          group.name,
+          message,
+          surface,
+          notifyErrors,
+          fatal: true,
+        );
+        return SubscriptionRefreshResult(
+          gid: gid,
+          outcome: SubscriptionRefreshOutcome.fetchFailed,
+          error: message,
+          skippedFeatures: skipped,
+        );
       }
       final fetchedResult = await _fetchBody(() => _fetchGroup(group));
       if (!fetchedResult.accepted) {
@@ -778,22 +824,36 @@ class SubscriptionRefreshService {
         preserveStale: parsed.skipped > 0,
       );
       final metadataJson = subscriptionMetadataJson(fetched.metadata);
-      final allocated = await gateway.apply(
-        SubscriptionGatewayApply(
-          gid: gid,
-          insertNodes: planned.inserts,
-          nodePatches: planned.patches,
-          deleteNodeIds: planned.applyPlan.deleteIds,
-          groupPatches: <int, Map<String, dynamic>>{
-            gid: <String, dynamic>{
-              'sub_last_update': _nowSeconds(),
-              'info': '',
-              'sub_metadata_json': metadataJson,
+      final SubscriptionGatewayApplyResult allocated;
+      try {
+        allocated = await gateway.apply(
+          SubscriptionGatewayApply(
+            gid: gid,
+            insertNodes: planned.inserts,
+            nodePatches: planned.patches,
+            deleteNodeIds: planned.applyPlan.deleteIds,
+            groupPatches: <int, Map<String, dynamic>>{
+              gid: <String, dynamic>{
+                'sub_last_update': _nowSeconds(),
+                'info': '',
+                'sub_metadata_json': metadataJson,
+              },
             },
-          },
-          reorderNodeIds: planned.applyPlan.order,
-        ),
-      );
+            reorderNodeIds: planned.applyPlan.order,
+            // FD-04: the terminal-state check rides the same store edit as the
+            // write — a delete/URL edit landing between the stale re-check and
+            // this apply is refused inside the lock instead of producing
+            // orphan rows.
+            expectedGidUrl: url,
+          ),
+        );
+      } on ConfigurationStaleGroupException {
+        return SubscriptionRefreshResult(
+          gid: gid,
+          outcome: SubscriptionRefreshOutcome.stale,
+          skippedFeatures: skipped,
+        );
+      }
 
       final storedIds = _storedIds(planned, allocated);
       final text = _changeText(
