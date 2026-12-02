@@ -22,6 +22,8 @@ import java.io.File
  *     document Go's build reads — with the same four-key shape Dart's
  *     projector writes. This is the one headless-only write to that document:
  *     no UI engine exists to publish it, and without it Go refuses the build.
+ *     It runs under Dart's `$path.lock` and re-checks the owner inside the
+ *     lock, so a UI attach during prepare cannot race it (D-04).
  *  3. `Core.runAction("configBuild")` builds the exact `coreConfig` and the
  *     involved profile ids. The accepted record is stored under the current
  *     A15 fingerprint so the next startup can use the fast snapshot path.
@@ -33,6 +35,9 @@ internal object NativeConfigBuild {
 
     private const val SELECTION_VERSION = 1
     private const val SELECTION_FILE = "profile_selection.json"
+
+    /** A stamp this far ahead is a clock jump, not a real newer UI selection. */
+    private const val STAMP_DRIFT_TOLERANCE_MS = 60_000L
 
     /**
      * Builds and records one config, or null when no profile/catalog exists or
@@ -60,7 +65,8 @@ internal object NativeConfigBuild {
         val deferRuleSets = prepared["deferRuleSets"] == true
         // A UI engine owns the selection document while it is attached. Writing
         // it from here would race Dart's publisher; an automatic start in that
-        // window fails closed (the UI can start normally instead).
+        // window fails closed. writeSelection repeats the check inside the
+        // lock, because attach can land during prepare() or the write itself.
         if (DartProfileWriter.attached()) {
             Logs.w("nativeConfig: a UI document owner is attached; refusing the headless selection write")
             return@withContext null
@@ -123,21 +129,65 @@ internal object NativeConfigBuild {
     }
 
     /**
-     * The Dart-owned selection document, written only on the headless
-     * first-run path. Matches `ProfileSelectionDocument.writeObserved`'s four
-     * keys exactly; the atomic writer is the same one settings/markers use.
+     * The headless-only write to the Dart-owned selection document, now under
+     * the SAME `$path.lock` + observe-compare-write protocol as Dart's
+     * `writeObserved` (D-04). [isOwnerAttached] is injectable so a JVM test can
+     * flip the "UI attached" answer without a real engine; production passes
+     * `DartProfileWriter.attached()`.
+     *
+     * The check is repeated INSIDE the lock: `ConfigPrepare.prepare()` can take
+     * long enough for a UI engine to attach between the outer check in [build]
+     * and this write. A current document whose stamp is at or after this
+     * prepare's stamp (within clock-drift tolerance) is a newer UI intent and
+     * is left untouched — the build proceeds on what is on disk.
      */
-    private fun writeSelection(directory: String, selected: Long, group: Long): Boolean {
+    internal fun writeSelection(
+        directory: String,
+        selected: Long,
+        group: Long,
+        isOwnerAttached: () -> Boolean = { DartProfileWriter.attached() },
+    ): Boolean {
         val file = File(directory, SELECTION_FILE)
+        val updatedAt = System.currentTimeMillis()
         val payload = JSONObject()
             .put("version", SELECTION_VERSION)
             .put("selectedProfileId", selected)
             .put("currentGroupId", group)
-            .put("updatedAt", System.currentTimeMillis())
+            .put("updatedAt", updatedAt)
             .toString()
-        return runCatching {
-            DocumentAtomicWrite.write(file, payload)
-            true
-        }.getOrDefault(false)
+        return SelectionDocumentLock.withLock(file) {
+            if (isOwnerAttached()) {
+                Logs.w("nativeConfig: a UI document owner attached inside the selection lock; refusing the headless write")
+                return@withLock false
+            }
+            val current = readSelection(file)
+            if (current != null) {
+                if (current.updatedAt >= updatedAt - STAMP_DRIFT_TOLERANCE_MS) {
+                    // Either this same selection or a newer UI selection: the
+                    // document already describes the build's input.
+                    return@withLock true
+                }
+            }
+            runCatching {
+                DocumentAtomicWrite.write(file, payload)
+                true
+            }.getOrDefault(false)
+        }
     }
+
+    /** The four-key envelope, read with the same validity rules as Dart. */
+    private fun readSelection(file: File): SelectionState? {
+        if (!file.isFile) return null
+        val value = runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull() ?: return null
+        val version = value.optInt("version", 0)
+        val selected = value.optLong("selectedProfileId", 0L)
+        val group = value.optLong("currentGroupId", -1L)
+        val updatedAt = value.optLong("updatedAt", 0L)
+        if (version != SELECTION_VERSION || selected <= 0L || group < 0L || updatedAt <= 0L) {
+            return null
+        }
+        return SelectionState(selected, group, updatedAt)
+    }
+
+    private data class SelectionState(val selected: Long, val group: Long, val updatedAt: Long)
 }

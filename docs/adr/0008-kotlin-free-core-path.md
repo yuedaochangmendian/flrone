@@ -20,7 +20,7 @@
 | 数据 | 唯一写者 | 唯一读入口 |
 | --- | --- | --- |
 | `documents/profiles.json` | Dart `ConfigurationStore` | Dart/Go 只读 |
-| `documents/profile_selection.json` | Dart（新增） | Go 只读，Kotlin 只读 |
+| `documents/profile_selection.json` | Dart（新增）；无 UI 时的 headless 首次启动写是**唯一登记例外**（同 `$path.lock` + 观察写协议，见下） | Go 只读，Kotlin 其他路径只读 |
 | `documents/global_route_rules.json` | Go | Go/Dart/Kotlin 只读 |
 | `documents/settings.json` / `markers.json` | Kotlin `SettingsJsonStore` | Go 只读（配置构建），Dart 经 host 读 |
 | `routeprofiles/srslist.h` | Kotlin 种子/只读 | Go/Dart 只读 |
@@ -97,7 +97,7 @@ response: {coreConfig, involvedProfileIds, deferRuleSets}
 {"version":1,"selectedProfileId":N,"currentGroupId":N,"updatedAt":epochMs}
 ```
 
-- Dart 唯一写者（`ProfileSelectionDocument` + `SelectionDocumentPublisher`：按磁盘内容去重、串行原子写、失败后重试；服务引擎在每次 start build 前投影 `config.prepare` 的解析结果）；Kotlin `ProfileSelectionStore` 与 Go `readProfileSelection` 只读；
+- Dart 唯一写者（`ProfileSelectionDocument` + `SelectionDocumentPublisher`：按磁盘内容去重、串行原子写、失败后重试；服务引擎在每次 start build 前投影 `config.prepare` 的解析结果）；Kotlin `ProfileSelectionStore` 与 Go `readProfileSelection` 只读。**D-04 例外（登记）**：无 UI 时的 headless 首次启动（tile/boot）由 `NativeConfigBuild.writeSelection` 写一次——它必须先取 Dart 同款 `$path.lock`（`SelectionDocumentLock`，5s 重试/10ms 步长/10s 陈旧回收，与 `IoConfigurationStoreFs.withExclusiveLock` 参数一致），**锁内**复查 `DartProfileWriter.attached()`，再按观察写协议比较磁盘 `updatedAt`（60s 时钟漂移容忍内的新 stamp 视为更新的 UI 选择，不覆盖），写入本身走 `DocumentAtomicWrite`（fsync 纪律）；锁协议与例外已由 JVM 测试覆盖；
 - UI 选择（四个 action）由 Dart 从 profiles 文档解析成员/分组，先经 `selection.mirror` 镜像进 settings，再写文档并让 core 原地切换或重建；平台路径（widget/快捷开关/BaseService/订阅后继/删除回退）只写 settings，下一次 build 由服务引擎投影；
 - `config.build` 只读该文档：缺失/非法是硬错误，不回退 settings；fixture 与 buildTest 仍走 settings（测试源，不是迁移门禁）。`currentGroupId` 是成员所属分组（可与 settings `current_group` 不同），当前构建无消费方。
 
