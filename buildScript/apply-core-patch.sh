@@ -89,16 +89,16 @@ rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
 # checkout without one gets the line appended. The fork tag is not in sum.golang.org
 # yet, so GONOSUMDB scopes the checksum bypass to it; upstream modules stay verified.
 # go.mod/go.sum are tidied here so the later go build and go test see a complete graph.
-# The Throne 46e0691a (1.4.5) dependency set moves wireguard-go to d7dafa30 and
-# sing-box to d1ea6bc3, so this pin needs fork tag ext.11 rebased on that base
-# (ext.10's base no longer links against the new tun.Device.Read signature).
-SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.11}"
+# The Throne 8cf3333e (1.5.0 dev) dependency set moves sing-box to 75157d58
+# (alpha.16), so this pin needs fork tag ext.12 rebased on that base (ext.11's
+# alpha.13 base predates the new sing-tun/quic APIs).
+SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.12}"
 # The fork also replaces sagernet/sing with its own Throneproj fork (the pin's is
 # the unrelated shtorm-7 one). A replace in a dependency's go.mod is ignored, so it
 # has to be repeated here: the shtorm-7 fork predates the Notice logger, the mmap
 # matchers and sing-tun's PacketOffload, and the kernel does not compile against it.
 # Keep this version equal to the replace line in sing-box-ext's own go.mod.
-SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261125171526-5979c7963e80}"
+SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
 CORE_GO_SUM="$THONE_DIR/core/go.sum"
 test -f "$CORE_GO_MOD" || {
