@@ -52,7 +52,9 @@ class VpnService : BaseVpnService(),
      * interface altogether — no tun0, no VPN network, while the UI still reported Running —
      * because it trusted the previous, already closed descriptor.
      */
-    private fun releaseTun(): Throwable? = synchronized(tunLock) {
+    fun releaseTun() = synchronized(tunLock) { releaseTunLocked() }
+
+    private fun releaseTunLocked(): Throwable? {
         var closeError: Throwable? = null
         val current = conn
         conn = null
@@ -64,7 +66,17 @@ class VpnService : BaseVpnService(),
             runCatching { io.flrone.core.Core.stopTun() }
                 .onFailure { Logs.w("bridge: stopTun failed: ${it.message}") }
         }
-        closeError
+        return closeError
+    }
+
+    /**
+     * Explicit tunnel restart: drop the old descriptor *and* the kernel's cached
+     * fd, so the next core start establishes a fresh VpnService with the current
+     * per-app list and link properties. A plain core reload cannot do this — the
+     * kernel reuses `bridgeFd` while it is positive.
+     */
+    fun restartTun() {
+        releaseTun()
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")

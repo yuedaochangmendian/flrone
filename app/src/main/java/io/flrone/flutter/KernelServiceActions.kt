@@ -7,6 +7,7 @@ package io.flrone.flutter
 // free of any Activity/FlutterEngine reference: everything it needs is either a
 // process-wide singleton (FlroneKernel, DataStore) or passed in by the caller.
 
+import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneKernel
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
@@ -90,6 +91,24 @@ internal object KernelServiceActions {
     /** A widget/tile/notification reload asks the FFI driver to rebuild the core in place. */
     fun reloadService() {
         if (DataStore.serviceState.canStop) SagerNet.reloadService()
+    }
+
+    /**
+     * Rebuilds the Android tunnel itself, not just the core config.
+     *
+     * `Action.RELOAD` reaches the service engine's `reloadService`, which stops and
+     * starts the core. The kernel caches its tun fd (`bridgeFd`) across instances
+     * while it is positive, so that path alone keeps the old VpnService descriptor:
+     * per-app lists and TUN link properties are applied only in
+     * `VpnService.buildAndEstablish`. Dropping the descriptor first (which also
+     * clears the kernel's cached fd through `Core.stopTun`) makes the rebuilt
+     * core's `openTun` establish a fresh descriptor with the saved values.
+     */
+    fun restartTunnel() {
+        if (!DataStore.serviceState.canStop) return
+        DataStore.vpnService?.restartTun()
+        SagerNet.reloadService()
+        FlroneBridge.routeMoved()
     }
 
     /** config.prepare: the Android-side pre-start duties; Go builds the config afterwards. */

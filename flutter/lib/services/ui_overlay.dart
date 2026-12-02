@@ -43,6 +43,28 @@ const Set<String> uiOnlyKeys = {
   'restoreStrategy',
 };
 
+/// Settings baked into the established VpnService: adding/removing an app from
+/// the allow/deny list or changing the link properties cannot be done on a live
+/// tunnel, so the host must establish a new descriptor. Mirrors
+/// `TUNNEL_RESTART_KEYS` in `SettingsSchema.kt`; a patch carrying any of these
+/// (while running) gets an explicit `restart` intent on `settings.patch`.
+const Set<String> tunnelRestartKeys = {
+  'perAppEnabled',
+  'perAppMode',
+  'perAppList',
+  'vpnMtu',
+  'vpnIpv6',
+  'vpnTunIpv4Cidr',
+  'vpnTunIpv6Cidr',
+  'enableTunRouting',
+  'vpnPrivateRanges',
+  'vpnAllowBypass',
+  'allowBypass',
+  'appendHttpProxy',
+  'httpProxyBypass',
+  'meteredNetwork',
+};
+
 /// Rebuilds the full settings view from the two independent stores, every time.
 ///
 /// [authoritative] is the map the host put on `ready`/`settings` (Throne rows

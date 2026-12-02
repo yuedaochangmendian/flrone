@@ -15,9 +15,12 @@ import kotlin.math.absoluteValue
  * Unlike the native Throne screens this runs head-less, so the three native levels are split here:
  * None          — takes effect immediately.
  * Reload        — the running core rebuilds its config (`Action.RELOAD`).
+ * TunnelRestart — the Android tunnel must be re-established: the core rebuild alone
+ *                 cannot change an already established VpnService's allowed/disallowed
+ *                 app list or its link properties (MTU, CIDRs, routes).
  * AppRestart    — only the process restart picks it up (log buffer).
  */
-enum class Apply { None, Reload, AppRestart }
+enum class Apply { None, Reload, TunnelRestart, AppRestart }
 
 class Entry(
     val bridgeKey: String,
@@ -134,6 +137,57 @@ val UI_ONLY_KEYS: Set<String> = setOf(
 )
 
 /**
+ * Settings whose values are cooked into the Android VpnService when the tunnel is
+ * established. `VpnService.buildAndEstablish` reads `includePackage`/`excludePackage`
+ * and the link properties from the core's TunOptions at that moment; a later
+ * `Action.RELOAD` rebuilds only the core config and never re-establishes the
+ * descriptor. `appendHttpProxy`/`httpProxyBypass` reach it through
+ * `tun.platform.http_proxy` in the built config, and `meteredNetwork` is read
+ * from DataStore by `Builder.setMetered`. Changing any of these under a running
+ * service therefore needs the tunnel itself recreated, without stopping the
+ * whole app.
+ *
+ * Keep this set consistent with the `Apply.TunnelRestart` entries below; the
+ * separate helper makes the decision directly testable on the JVM.
+ */
+val TUNNEL_RESTART_KEYS: Set<String> = setOf(
+    // Per-app: only addAllowedApplication/addDisallowedApplication at establish time.
+    "perAppEnabled",
+    "perAppMode",
+    "perAppList",
+    // TUN shape: mtu/addresses/routes are baked into the established descriptor.
+    "vpnMtu",
+    "vpnIpv6",
+    "vpnTunIpv4Cidr",
+    "vpnTunIpv6Cidr",
+    "enableTunRouting",
+    "vpnPrivateRanges",
+    "vpnAllowBypass",
+    "allowBypass",
+    // The system HTTP proxy is a VpnService.Builder platform option; its bypass
+    // list is baked into the same TunOptions.http_proxy block.
+    "appendHttpProxy",
+    "httpProxyBypass",
+    // Builder.setMetered reads DataStore directly at establish time.
+    "meteredNetwork",
+)
+
+/**
+ * The heaviest follow-up a settings write needs. [keys] may be a single key or
+ * a patch; an AppRestart still outranks a tunnel restart, which outranks a
+ * config reload, exactly as the distinct levels promise. Unknown keys carry no
+ * service action; the caller still writes them to its own document.
+ */
+fun settingsApplyFor(keys: Collection<String>, applyOf: (String) -> Apply?): Apply {
+    var apply = Apply.None
+    for (key in keys) {
+        val level = applyOf(key) ?: continue
+        if (level.ordinal > apply.ordinal) apply = level
+    }
+    return apply
+}
+
+/**
  * Settings the General page promises apply on the service's *next notification
  * update* with no restart. A write to one of these under a running service
  * pushes the change to the live notification (buttons / group name in title),
@@ -166,7 +220,7 @@ object Settings {
         ),
         boolEntry("rememberEnable", get = { DataStore.rememberEnable }, set = { DataStore.rememberEnable = it }),
         boolEntry("hideFromRecentApps", get = { DataStore.hideFromRecentApps }, set = { DataStore.hideFromRecentApps = it }),
-        boolEntry("meteredNetwork", Apply.Reload, true, { DataStore.meteredNetwork }, { DataStore.meteredNetwork = it }),
+        boolEntry("meteredNetwork", Apply.TunnelRestart, true, { DataStore.meteredNetwork }, { DataStore.meteredNetwork = it }),
         boolEntry(
             "networkChangeResetConnections",
             get = { DataStore.networkChangeResetConnections },
@@ -234,28 +288,28 @@ object Settings {
         ),
         // The system HTTP proxy Throne hands to apps: only the VPN service can do this, and only
         // from API 29, which is why the UI gates the switch on `systemProxy`.
-        boolEntry("appendHttpProxy", Apply.Reload, true, { DataStore.appendHttpProxy }, { DataStore.appendHttpProxy = it }),
+        boolEntry("appendHttpProxy", Apply.TunnelRestart, true, { DataStore.appendHttpProxy }, { DataStore.appendHttpProxy = it }),
         // Stored upstream as one newline-separated string, but edited here as the list of lines it is.
         listEntry(
             "httpProxyBypass",
-            Apply.Reload,
+            Apply.TunnelRestart,
             { DataStore.httpProxyBypass.lineSequence().filter(String::isNotBlank).toList() },
             { DataStore.httpProxyBypass = it.joinToString("\n") },
         ),
         textEntry("customInbound", Apply.Reload, { DataStore.customInbound }, { DataStore.customInbound = it }),
 
         // --- TUN ----------------------------------------------------------------------------------
-        intEntry("vpnMtu", Apply.Reload, { DataStore.vpnMtu }, { DataStore.vpnMtu = it }),
-        boolEntry("vpnIpv6", Apply.Reload, true, { DataStore.vpnIpv6 }, { DataStore.vpnIpv6 = it }),
-        textEntry("vpnTunIpv4Cidr", Apply.Reload, { DataStore.vpnTunIpv4Cidr }, { DataStore.vpnTunIpv4Cidr = it }),
-        textEntry("vpnTunIpv6Cidr", Apply.Reload, { DataStore.vpnTunIpv6Cidr }, { DataStore.vpnTunIpv6Cidr = it }),
+        intEntry("vpnMtu", Apply.TunnelRestart, { DataStore.vpnMtu }, { DataStore.vpnMtu = it }),
+        boolEntry("vpnIpv6", Apply.TunnelRestart, true, { DataStore.vpnIpv6 }, { DataStore.vpnIpv6 = it }),
+        textEntry("vpnTunIpv4Cidr", Apply.TunnelRestart, { DataStore.vpnTunIpv4Cidr }, { DataStore.vpnTunIpv4Cidr = it }),
+        textEntry("vpnTunIpv6Cidr", Apply.TunnelRestart, { DataStore.vpnTunIpv6Cidr }, { DataStore.vpnTunIpv6Cidr = it }),
         // The private-range bypass is edited through `allowBypass` (the inverted twin the access
         // vocabulary uses); its raw row is only an alias for the reset, so there is no entry here.
-        boolEntry("enableTunRouting", Apply.Reload, { DataStore.enableTunRouting }, { DataStore.enableTunRouting = it }),
-        listEntry("vpnPrivateRanges", Apply.Reload, { DataStore.vpnPrivateRanges }, { DataStore.vpnPrivateRanges = it }),
+        boolEntry("enableTunRouting", Apply.TunnelRestart, { DataStore.enableTunRouting }, { DataStore.enableTunRouting = it }),
+        listEntry("vpnPrivateRanges", Apply.TunnelRestart, { DataStore.vpnPrivateRanges }, { DataStore.vpnPrivateRanges = it }),
         // Lets apps bind sockets to the underlying network while the VPN is up; FCM needs this for
         // its push channel. Distinct from the `allowBypass` bridge key above, which is private ranges.
-        boolEntry("vpnAllowBypass", Apply.Reload, true, { DataStore.allowBypass }, { DataStore.allowBypass = it }),
+        boolEntry("vpnAllowBypass", Apply.TunnelRestart, true, { DataStore.allowBypass }, { DataStore.allowBypass = it }),
 
         // --- Per-app proxy ------------------------------------------------------------------------
 
@@ -457,16 +511,16 @@ object Settings {
             DataStore.subAutoUpdate = if (DataStore.subAutoUpdate > 0) minutes.coerceIn(30, 525600) else -minutes.coerceIn(30, 525600)
         }),
         // --- Legacy B-box keys, kept so the existing screens keep working without duplication ----
-        boolEntry("perAppEnabled", Apply.Reload, true, { DataStore.proxyApps }, { DataStore.proxyApps = it }),
+        boolEntry("perAppEnabled", Apply.TunnelRestart, true, { DataStore.proxyApps }, { DataStore.proxyApps = it }),
         Entry(
             bridgeKey = "perAppMode",
-            apply = Apply.Reload,
+            apply = Apply.TunnelRestart,
             get = { if (DataStore.bypass) 1 else 2 },
             set = { DataStore.bypass = (it as? Int ?: it?.toString()?.toIntOrNull() ?: 1) == 1 },
         ),
         Entry(
             bridgeKey = "perAppList",
-            apply = Apply.Reload,
+            apply = Apply.TunnelRestart,
             get = { DataStore.individual.split("\n").filter { line -> line.isNotBlank() } },
             set = {
                 val packages = (it as? List<*>)?.filterIsInstance<String>() ?: emptyList()
@@ -476,7 +530,7 @@ object Settings {
         // The upstream switch is inverted: Throne ships "bypass private ranges" on by default.
         boolEntry(
             "allowBypass",
-            Apply.Reload,
+            Apply.TunnelRestart,
             true,
             { !DataStore.disablePrivateRangeBypass },
             { DataStore.disablePrivateRangeBypass = !it },
@@ -489,6 +543,8 @@ object Settings {
     }
 
     fun has(key: String) = index.containsKey(key)
+
+    fun applyFor(key: String) = index[key]?.apply
 
     fun get(key: String) = index[key]?.get?.invoke()
 
