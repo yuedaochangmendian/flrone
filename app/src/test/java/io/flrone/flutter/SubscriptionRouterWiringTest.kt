@@ -50,7 +50,7 @@ class SubscriptionRouterWiringTest {
     }
 
     @Test
-    fun `the router prefers the UI queue and falls back to the service engine`() {
+    fun `the router prefers the UI queue and fails when no engine is attached`() {
         assertTrue(
             "the router must carry a live UI channel handle",
             router.contains("internal var uiChannel: MethodChannel? = null"),
@@ -61,12 +61,13 @@ class SubscriptionRouterWiringTest {
                 router.contains("awaitUi("),
         )
         assertTrue(
-            "the fire-and-forget service fallback stays",
-            router.contains("ServiceBridge.requestSubscription(action, args)"),
+            "single-engine has no service fallback to route to",
+            !router.contains("ServiceBridge.requestSubscription") &&
+                !router.contains("ServiceBridge.requestSubscriptionAwait"),
         )
         assertTrue(
-            "the awaitable service fallback stays (the poller's reply semantics)",
-            router.contains("ServiceBridge.requestSubscriptionAwait(action, args)"),
+            "an ownerless command fails loudly",
+            router.contains("needs the UI engine, which is not attached"),
         )
     }
 

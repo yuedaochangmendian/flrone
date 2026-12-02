@@ -4,7 +4,7 @@
 // `Core.dropCodePages()` (180 s), each guarded by a live `headless()` re-check.
 //
 // Flrone's equivalents are already built and owned elsewhere — the Go heap GC is
-// the service engine's `forceGc` action (ServiceBridge.forceGc), the ART trim is
+// the process-wide `forceGC` action (KernelActions.forceGc), the ART trim is
 // FlroneMemory.gc/purgeMemory, the native malloc purge is
 // CoreHost.purgeNativeMemory. There is no drop-code-pages action in the Throne
 // core surface, so that step is not attempted. This scheduler only times those

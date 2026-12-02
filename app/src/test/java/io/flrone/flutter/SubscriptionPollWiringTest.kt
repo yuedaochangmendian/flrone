@@ -45,8 +45,8 @@ class SubscriptionPollWiringTest {
             scheduler.contains("subscriptionNeedsLegacyPath") || scheduler.contains("dartIds"),
         )
         assertTrue(
-            "the owner must be elected before any poll dispatch",
-            scheduler.contains("if (!ServiceEngineManager.ensureDocumentOwner())"),
+            "the document owner must be present before any poll dispatch",
+            scheduler.contains("io.flrone.bridge.DartProfileWriter.attached()"),
         )
         assertTrue(
             "a failed dispatch must retry the WorkManager job",
@@ -56,12 +56,12 @@ class SubscriptionPollWiringTest {
 
     @Test
     fun `the poller awaits refreshMany with foreground false`() {
-        // W1 follow-up: the poller routes through the shared SubscriptionRouter,
-        // whose UI path awaits the same request/reply contract on the
-        // ui_subscriptions channel and whose service path keeps the old
-        // requestSubscriptionAwait call.
+        // The poller routes through the shared SubscriptionRouter; the UI path
+        // awaits the request/reply contract on ui_subscriptions. Single-engine
+        // no longer has a service-path fallback.
         assertTrue(scheduler.contains("SubscriptionRouter.dispatchSuspendAwait("))
-        assertTrue(router.contains("requestSubscriptionAwait(action, args)"))
+        assertTrue(router.contains("awaitReply = true"))
+        assertFalse(router.contains("ServiceBridge.requestSubscriptionAwait"))
         assertTrue(scheduler.contains("\"subscription.refreshMany\""))
         assertTrue(scheduler.contains("\"gids\" to dueIds"))
         assertTrue(scheduler.contains("\"foreground\" to false"))

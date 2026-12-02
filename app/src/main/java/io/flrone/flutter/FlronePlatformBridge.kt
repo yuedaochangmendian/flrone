@@ -265,10 +265,6 @@ class FlronePlatformBridge(
             Logs.w("uiBridge: the profiles document owner election failed (no messenger?)")
             return
         }
-        // Single-writer gate: the dormant service engine (if it exists, or is
-        // built later by a tile/boot start) must stop writing the document —
-        // its DocumentOwner refuses every write until this UI detaches.
-        ServiceBridge.notifyOwnerRetired(true)
     }
 
     /**
@@ -355,13 +351,9 @@ class FlronePlatformBridge(
         // Single-engine phase 2: this UI was the PRIMARY document owner.
         // Detaching here fails every in-flight write (fail closed — a
         // structural write is never silently lost) and leaves the ownership
-        // at NONE: the dormant service engine may take over on its next
-        // start, and a returning UI re-elects itself in attach().
+        // at NONE; a returning UI re-elects itself in attach().
         DartProfileWriter.detach(DartProfileWriter.OwnerRole.UI)
         DartProfileWriter.clearUiMessenger()
-        // The gate reopens only when a UI owner is actually gone: a returning
-        // UI re-elects itself (and re-closes the gate) in attachDocumentOwner.
-        ServiceBridge.notifyOwnerRetired(false)
         // Deliberate flush before the sink goes away: this is a dispose path, so an event
         // produced a frame ago is worth delivering; afterwards the pump discards.
         eventPump.flushNow()

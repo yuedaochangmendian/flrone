@@ -29,17 +29,19 @@ import kotlin.coroutines.resumeWithException
  *     handler for exactly these methods). NOT the `io.flrone/box` channel:
  *     that one is Dart→Kotlin only — its Dart side never installs a handler,
  *     so a command sent there would come back `notImplemented` forever.
- *   * **no UI engine** (a tile/boot window with the dormant service engine as
- *     the fallback owner) → the same command rides the `io.flrone/service`
- *     channel exactly as before ([ServiceBridge.requestSubscription]);
- *   * **neither engine attached** → the reply fails loudly (WorkManager's
- *     `Result.retry()` and the editor's error dialog own the retry) — never a
- *     silent no-op.
+ *   * **no UI engine** (single-engine: no second owner exists) → the reply
+ *     fails loudly. WorkManager retries and the editor shows the error; there
+ *     is no service-engine fallback to silently route to.
  *
  * There is deliberately no business logic here: routing + delivery only. The
  * queue state machine, the reports and the document edits live in Dart.
  */
 internal object SubscriptionRouter {
+
+    /** Delivers the router's async replies without a second engine. */
+    private val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
+    )
 
     /** The bounded wait for the UI engine's Dart handler to install itself. */
     @Volatile
@@ -80,15 +82,11 @@ internal object SubscriptionRouter {
             dispatchToUi(result, action, args, awaitReply)
             return
         }
-        // No UI queue (the engine may not even exist): the service fallback
-        // path. ServiceBridge fails the reply itself when its channel is gone.
-        Logs.i("subscription: $action routed to the service engine queue")
-        if (awaitReply) {
-            dispatchAwaitToService(action, args, result)
-        } else {
-            ServiceBridge.requestSubscription(action, args)
-            result.success(null)
-        }
+        // Single-engine: there is no service engine to fall back to. Fail the
+        // command so WorkManager retries / the editor shows the error instead
+        // of reporting a delivery that never happened.
+        Logs.w("subscription: $action has no UI engine to receive it")
+        result.error("failed", "$action needs the UI engine, which is not attached", null)
     }
 
     /**
@@ -104,7 +102,7 @@ internal object SubscriptionRouter {
         args: Map<String, Any?>,
         awaitReply: Boolean,
     ) {
-        ServiceBridgeScope.launch {
+        scope.launch {
             val settled = CompletableDeferred<Unit>()
             val gate = ReplyGate()
             fun settle(block: () -> Unit) {
@@ -188,21 +186,6 @@ internal object SubscriptionRouter {
         else Handler(Looper.getMainLooper()).post { block() }
     }
 
-    /** The awaitable service delivery (the poller's reply semantics). */
-    private fun dispatchAwaitToService(
-        action: String,
-        args: Map<String, Any?>,
-        result: MethodChannel.Result,
-    ) {
-        ServiceBridgeScope.launch {
-            try {
-                result.success(ServiceBridge.requestSubscriptionAwait(action, args))
-            } catch (e: Throwable) {
-                result.error("failed", e.message ?: "$action failed", null)
-            }
-        }
-    }
-
     // ------------------------------------------------------------------
     // The Kotlin callers (the poller, the editor, the tile-boot paths) speak
     // suspending functions, not MethodChannel.Result. These two are their
@@ -222,14 +205,14 @@ internal object SubscriptionRouter {
             awaitUi(channel, action, args, awaitReply = false)
             return
         }
-        Logs.i("subscription: $action routed to the service engine queue")
-        ServiceBridge.requestSubscription(action, args)
+        // Single-engine: no second queue exists. The caller (WorkManager /
+        // editor) owns the retry or error surface.
+        throw IllegalStateException("$action needs the UI engine, which is not attached")
     }
 
     /**
      * Awaitable [dispatch] for Kotlin callers (the poller's refreshMany, the
-     * editor's create): the reply settles only after the owning queue idled,
-     * exactly like the old [ServiceBridge.requestSubscriptionAwait] contract.
+     * editor's create): the reply settles only after the owning queue idled.
      */
     suspend fun dispatchSuspendAwait(action: String, args: Map<String, Any?>): Any? {
         val channel = uiChannel
@@ -237,8 +220,7 @@ internal object SubscriptionRouter {
             Logs.i("subscription: $action routed to the UI engine queue")
             return awaitUi(channel, action, args, awaitReply = true)
         }
-        Logs.i("subscription: $action routed to the service engine queue")
-        return ServiceBridge.requestSubscriptionAwait(action, args)
+        throw IllegalStateException("$action needs the UI engine, which is not attached")
     }
 
     /**

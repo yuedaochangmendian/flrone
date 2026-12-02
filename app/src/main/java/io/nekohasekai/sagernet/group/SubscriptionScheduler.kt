@@ -12,9 +12,7 @@ import androidx.work.multiprocess.RemoteListenableWorker
 import androidx.work.multiprocess.RemoteWorkManager
 import androidx.work.multiprocess.RemoteWorkerService
 import com.google.common.util.concurrent.ListenableFuture
-import io.flrone.flutter.ServiceBridge
 import io.flrone.flutter.SubscriptionRouter
-import io.flrone.flutter.ServiceEngineManager
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -172,11 +170,10 @@ object SubscriptionScheduler {
 
     class UpdateTask(appContext: Context, params: WorkerParameters) : RemoteCoroutineWorker(appContext, params) {
         override suspend fun doRemoteWork(): Result {
-            // S6: every refresh writes the Dart-owned profiles document through
-            // the service engine owner. A periodic poll can run before the UI
-            // (or a tile) prewarmed that engine, so elect it first; without an
-            // owner the refresh's document writes would be lost.
-            if (!ServiceEngineManager.ensureDocumentOwner()) {
+            // Single-engine: the document owner is the UI engine. There is no
+            // service engine to elect; when the UI engine is gone the poll
+            // fails loudly and WorkManager retries.
+            if (!io.flrone.bridge.DartProfileWriter.attached()) {
                 Logs.w("SubscriptionScheduler: profiles document owner unavailable; retrying poll")
                 return Result.retry()
             }

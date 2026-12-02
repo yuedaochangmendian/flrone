@@ -32,9 +32,9 @@ import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.utils.*
 import io.flrone.bridge.DozeModule
+import io.flrone.bridge.EngineStartArgs
 import io.flrone.bridge.FlroneMemory
 import io.flrone.bridge.FlroneRuntime
-import io.flrone.flutter.ServiceEngineManager
 import io.flutter.FlutterInjector
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
@@ -380,8 +380,8 @@ class SagerNet : Application(),
         /** Silent background start (tile, quick tile, always-on VPN, widget). */
         fun startServiceQuick(boot: Boolean = false) {
             pendingEngineArgs = buildList {
-                add(ServiceEngineManager.ARG_QUICK)
-                if (boot) add(ServiceEngineManager.ARG_BOOT)
+                add(EngineStartArgs.QUICK)
+                if (boot) add(EngineStartArgs.BOOT)
             }
             startService()
         }

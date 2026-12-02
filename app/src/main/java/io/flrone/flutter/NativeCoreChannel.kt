@@ -91,14 +91,11 @@ internal class NativeCoreChannel(
                 mapOf("handle" to read.handle, "ok" to read.ok)
             }
             is ParsedCall.OwnerKind -> respond(result) {
-                // A native core wins over a service engine: the UI may have
-                // adopted native ownership and started a core while the old
-                // service engine is still cached. The UI checks this before
-                // switching modes; when it says "service" the UI must choose
-                // the proxy path instead of killing a live service tunnel.
-                if (owner.hasNativeCore) "native"
-                else if (ServiceEngineManager.hasEngine) "service"
-                else "none"
+                // Single-engine runtime: there is no service engine to report.
+                // The UI asks this before a start; "native" means a process
+                // handle is already adoptable, "none" means this engine starts
+                // one through the same owner.
+                if (owner.hasNativeCore) "native" else "none"
             }
             is ParsedCall.SetUiMode -> respond(result) {
                 owner.uiKernelActive = parsed.active

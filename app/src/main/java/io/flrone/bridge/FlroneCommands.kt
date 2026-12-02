@@ -13,7 +13,6 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.flrone.flutter.KernelServiceActions
-import io.flrone.flutter.ServiceBridge
 import io.flrone.flutter.SubscriptionRouter
 import io.flrone.flutter.SubscriptionHostFetch
 import kotlinx.coroutines.CoroutineScope
