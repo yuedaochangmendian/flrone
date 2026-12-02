@@ -38,6 +38,12 @@ The 1.4.5 kernel's unchanged `.so` sizes are expected: the upstream delta was
 dependencies and probe logic, not new protocol code. 16 KB page alignment was
 re-checked on this build: arm64/x86_64 LOAD align `0x4000`, v7a `0x1000`.
 
+At the alpha.16/ext.12 line (4.18.0-pre.15, 2026-12-02) the signed arm64 preview
+is 40,852,188 B, and `libthrone.so` measures 69,315,440 / 63,423,536 /
+74,995,360 B (arm64 / v7a / x86_64). The same 16 KB check passes: arm64 and
+x86_64 LOAD align `0x4000`, v7a `0x1000`. The 3-ABI stable APK sizes are filled
+in when that line is promoted.
+
 ## Run metadata
 
 | Field | Run 1 (baseline) | Run 2 | Run 3 |
