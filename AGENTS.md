@@ -16,7 +16,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 
 - `main`：Throne `8cf3333e` + `sing-box-ext v1.15.0-ext.12`（官方 alpha.16 基底，保留 XHTTP/mKCP/VLESS Encryption/Juicity），`VERSION_NAME=4.18.0` / `VERSION_CODE=200`。
 - 发布：stable `v4.17.5`（`releases/latest`）；最新已发布预览 `v4.18.0-pre.15`（`7b23040e`）。预览只保留最新一个。
-- 门禁：1519 个 Flutter 测试 / 672 个 JVM 测试；Kotlin JaCoCo 约 24.7%（地板 18%）；三 ABI、Go mobile 与 audit 全绿。
+- 门禁：1547 个 Flutter 测试 / 684 个 JVM 测试；Kotlin JaCoCo 约 24.7%（地板 18%）；三 ABI、Go mobile 与 audit 全绿。
 - Prism vendored 截至 `ace24eed`，来源/补丁见 `docs/prism-upstream.md`。
 - 路线见 `docs/roadmap.md`，逐轮变更见 `CHANGELOG.md`；本文件只保留操作约定。
 
