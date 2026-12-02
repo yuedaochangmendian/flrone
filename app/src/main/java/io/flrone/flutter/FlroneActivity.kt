@@ -54,6 +54,13 @@ class FlroneActivity : FlutterFragmentActivity(), OnPreferenceDataStoreChangeLis
     private var secure: SecureChannel? = null
 
     /**
+     * W5a: the dedicated `io.flrone/native_core` channel. Its owner is a
+     * process singleton; closing this engine must not close the handle, so the
+     * channel is detached here but the owner is never touched.
+     */
+    private var nativeCore: NativeCoreChannel? = null
+
+    /**
      * The task this activity lives in, kept because an excluded task drops out of [ActivityManager.getAppTasks]:
      * once the switch has hidden us, only this reference can put us back.
      */
@@ -171,6 +178,10 @@ class FlroneActivity : FlutterFragmentActivity(), OnPreferenceDataStoreChangeLis
         // bridge's `when (call.method)` and adding it there would put a second contract's methods
         // under the bridge's audit.
         secure = SecureChannel(flutterEngine.dartExecutor.binaryMessenger).also { it.attach() }
+        // W5a attach point: a dedicated channel for the process-scoped native
+        // core owner. Separate from FlronePlatformBridge on purpose; no UI
+        // calls here, and destroying this engine never closes the core.
+        nativeCore = NativeCoreChannel(flutterEngine.dartExecutor.binaryMessenger).also { it.attach() }
         // The UI really came up: give the next crash its full restart budget back, so a
         // startup crash that always recurs cannot restart the app forever.
         CrashHandler.noteStarted()
@@ -179,6 +190,10 @@ class FlroneActivity : FlutterFragmentActivity(), OnPreferenceDataStoreChangeLis
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         secure?.close()
         secure = null
+        // W5a: detach only the channel. The process-scoped owner survives this
+        // engine so a later engine can adopt the same handle.
+        nativeCore?.close()
+        nativeCore = null
         bridge?.close()
         bridge = null
         super.cleanUpFlutterEngine(flutterEngine)

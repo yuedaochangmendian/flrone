@@ -20,6 +20,7 @@ import 'kernel_memory.dart';
 import 'kernel_worker.dart';
 import 'platform_value.dart';
 import 'prepared_selection_projector.dart';
+import 'throne_ffi.dart';
 import 'throne_kernel.dart';
 
 export 'applied_config_record.dart' show isCompleteAppliedOptions;
@@ -389,6 +390,53 @@ class KernelService implements KernelControl, ActionInvoker {
   /// fakes; only channel calls and the worker's lifecycle methods are exercised.
   void debugAttach(ThroneKernel kernel, KernelWorker worker) =>
       _attach(kernel, worker);
+
+  /// Adopts a core handle started and owned by the Kotlin process singleton.
+  ///
+  /// This is an explicit opt-in path: it does not change [initialize]'s default
+  /// (which still spawns a worker and builds an instance from a config). The
+  /// worker wraps the existing handle without starting or releasing it; the
+  /// heartbeat, status feed and action bus are the same ones [debugAttach]
+  /// wires, so the rest of the driver is unchanged.
+  ///
+  /// [ownsHandle] must be false for a native-core handle. When false, neither
+  /// [stopService] nor [dispose] closes the handle: the service stop in Kotlin
+  /// is the only release path. A retry after a failed adopt is safe — an
+  /// already-attached driver is left untouched.
+  Future<bool> adopt(
+    int handle, {
+    required bool ownsHandle,
+    ThroneFFI Function()? ffiFactory,
+    ThroneKernel? kernel,
+    KernelWorker? worker,
+  }) async {
+    if (_disposed || _kernel != null) return false;
+    final effectiveKernel = kernel ?? (ThroneKernel.isAvailable ? ThroneKernel.ensure() : null);
+    if (effectiveKernel == null) return false;
+    try {
+      final effectiveWorker = worker ??
+          await KernelWorker.adopt(
+            handle,
+            ownsHandle: ownsHandle,
+            ffiFactory: ffiFactory,
+          );
+      _attach(effectiveKernel, effectiveWorker);
+      // The handle is already started: arm the heartbeat and tell the UI the
+      // core is up without asking the worker to create or start anything.
+      _instanceHandle = handle;
+      _instanceLost = false;
+      await effectiveWorker.setHeartbeat(true);
+      await effectiveWorker.start();
+      _startedAt = DateTime.now();
+      _resetRateBaseline();
+      _emitDashboard('Started');
+      return true;
+    } catch (error) {
+      report(error);
+      await _detach();
+      return false;
+    }
+  }
 
   /// Wires the worker's event stream and the kernel's status feed to this
   /// driver. Both entry points — [initialize] and the tests' [debugAttach] —

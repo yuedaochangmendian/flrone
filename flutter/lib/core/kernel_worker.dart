@@ -41,7 +41,32 @@ const heartbeatGiveUpAfter = Duration(seconds: 8);
 abstract class KernelWorker {
   /// Returns the worker that owns the FFI in the *calling* (service engine)
   /// isolate. The Future-returning shape is kept so call sites don't change.
-  static Future<KernelWorker> spawn() async => _LocalKernelWorker();
+  ///
+  /// [ffiFactory] exists for tests and for an adopted native core: pass a fake
+  /// FFI to avoid loading `libthrone.so`, or a pre-opened view when another
+  /// layer owns the library. Production callers omit it.
+  static Future<KernelWorker> spawn({ThroneFFI Function()? ffiFactory}) async =>
+      _LocalKernelWorker(ffiFactory ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')));
+
+  /// Wraps an existing kernel handle owned by the Kotlin process singleton.
+  ///
+  /// The worker starts no core and owns no handle: [ownsHandle] must be false
+  /// for an adopted native core, in which case neither [stop] nor [dispose]
+  /// releases the handle (only the explicit service stop in Kotlin does).
+  /// Heartbeat, status and actions use the normal ThroneFFI wrappers through
+  /// [ffiFactory], so a fake FFI is enough for JVM/unit tests.
+  static Future<KernelWorker> adopt(
+    int handle, {
+    required bool ownsHandle,
+    ThroneFFI Function()? ffiFactory,
+  }) async {
+    if (handle <= 0) throw ArgumentError.value(handle, 'handle', 'must be positive');
+    return _LocalKernelWorker(
+      ffiFactory ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')),
+      adoptedHandle: handle,
+      ownsHandle: ownsHandle,
+    );
+  }
 
   Stream<WorkerEvent> get events;
 
@@ -74,9 +99,15 @@ abstract class KernelWorker {
 /// library is opened once here. Every method still returns a Future so the
 /// driver code is unchanged from the port-driven version.
 class _LocalKernelWorker implements KernelWorker {
-  _LocalKernelWorker() {
-    ffi = ThroneFFI(DynamicLibrary.open('libthrone.so'));
+  _LocalKernelWorker(this._ffiFactory, {int? adoptedHandle, this.ownsHandle = true}) {
+    ffi = _ffiFactory();
     ffi.throne_Mobile_setLogSink();
+    if (adoptedHandle != null) {
+      // Adoption does not start or create an instance. Wrap the existing handle
+      // so the status/action wrappers work; the finalizer is the only code that
+      // could release it, and an unowned wrapper must never be released.
+      _instance = ThroneInstance.adopted(ffi, adoptedHandle);
+    }
     // The core answers a status only once its box is up, and a start can take a
     // few seconds (tun, rule sets) before that. Counting raw misses
     // turned a slow start into three "lost" beats, and the recovery then closed
@@ -86,11 +117,17 @@ class _LocalKernelWorker implements KernelWorker {
     heartbeat = Timer.periodic(const Duration(seconds: 1), _onHeartbeat);
   }
 
+  final ThroneFFI Function() _ffiFactory;
   late final ThroneFFI ffi;
   final _events = StreamController<WorkerEvent>.broadcast();
 
   @override
   Stream<WorkerEvent> get events => _events.stream;
+
+  /// False for an adopted process-owned handle. The only release path then is
+  /// the explicit service stop in Kotlin; UI teardown must never close it.
+  final bool ownsHandle;
+  bool get _adopted => !ownsHandle;
 
   ThroneInstance? _instance;
   final heartbeatPolicy = KernelHeartbeatPolicy();
@@ -133,11 +170,12 @@ class _LocalKernelWorker implements KernelWorker {
     }
   }
 
-  /// Closes and releases the current instance, if any. The only release path.
+  /// Closes and releases the current instance, if any. The only release path,
+  /// and only for a handle this worker owns.
   void _releaseInstance() {
     final current = _instance;
     _instance = null;
-    if (current == null) return;
+    if (current == null || !ownsHandle) return;
     try {
       current.close();
     } finally {
@@ -166,6 +204,13 @@ class _LocalKernelWorker implements KernelWorker {
 
   @override
   Future<void> start() async {
+    if (_adopted) {
+      // The Kotlin owner already started this instance. Calling
+      // throne_Instance_start again could double-open its tun; just arm the
+      // heartbeat clock for the box that is already running.
+      heartbeatPolicy.start(DateTime.now().millisecondsSinceEpoch);
+      return;
+    }
     final current = _instance;
     if (current == null) throw StateError('no kernel instance to start');
     current.start();
@@ -217,6 +262,7 @@ class _LocalKernelWorker implements KernelWorker {
     heartbeatPolicy.stop();
     heartbeat.cancel();
     // Release any still-running instance so the native handle is not orphaned.
+    // An adopted, process-owned handle is deliberately left open.
     _releaseInstance();
     await _events.close();
   }
