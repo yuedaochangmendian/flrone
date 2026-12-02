@@ -36,12 +36,15 @@ class SubscriptionCreateWiringTest {
     private val entry by lazy { source("../flutter/lib/service_entry.dart") }
     private val engine by lazy { source("../flutter/lib/services/subscription_engine.dart") }
     private val refresh by lazy { source("../flutter/lib/services/subscription_refresh.dart") }
+    private val runtime by lazy {
+        source("../flutter/lib/services/subscription_runtime.dart")
+    }
 
     @Test
     fun `the editor routes every create to the Dart owner`() {
         assertTrue(
             "the create branch must ask the Dart owner",
-            profiles.contains("requestSubscriptionAwait(\"subscription.create\", payload)"),
+            profiles.contains("SubscriptionRouter.dispatchSuspendAwait(\"subscription.create\", payload)"),
         )
         assertTrue(
             "the group id must come back from the Dart reply",
@@ -103,10 +106,13 @@ class SubscriptionCreateWiringTest {
 
     @Test
     fun `the Dart service entry has a request-reply create command`() {
+        // W1 follow-up: the create command is served by the shared runtime
+        // (the service entry still forwards to it; the UI engine hosts the
+        // same runtime beside the document owner).
         assertTrue(entry.contains("case 'subscription.create':"))
         assertTrue(entry.contains("'kind': 'commandResult'"))
-        assertTrue(entry.contains("subscriptionEngine.create("))
-        assertTrue(entry.contains("'gid': created.gid"))
+        assertTrue(entry.contains("subscriptionEngine.create(args)"))
+        assertTrue(runtime.contains("'gid': created.gid"))
         assertTrue(engine.contains("Future<SubscriptionCreateResult> create("))
         assertTrue(engine.contains("SubscriptionCreateRunner"))
         assertTrue(refresh.contains("Future<SubscriptionCreateResult> create({"))

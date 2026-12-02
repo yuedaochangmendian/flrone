@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.flrone.flutter.KernelServiceActions
 import io.flrone.flutter.ServiceBridge
+import io.flrone.flutter.SubscriptionRouter
 import io.flrone.flutter.SubscriptionHostFetch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -289,10 +290,12 @@ object FlroneCommands {
         SubscriptionHostFetch.unsupportedReason(group)?.let { reason ->
             error("Cannot update ${group.displayName()}: $reason")
         }
-        ServiceBridge.requestSubscription(
-            "subscription.refresh",
-            mapOf("gid" to id, "showDiff" to true),
-        )
+        scope.launch {
+            SubscriptionRouter.dispatchSuspend(
+                "subscription.refresh",
+                mapOf("gid" to id, "showDiff" to true),
+            )
+        }
     }
 
     fun deleteProfile(id: Long) {

@@ -60,6 +60,7 @@ import io.flrone.bridge.FlroneProfiles
 import io.flrone.bridge.FlroneRoomSnapshot
 import io.flrone.bridge.FlroneTestSessions
 import io.flrone.bridge.DartProfileStore
+import io.nekohasekai.sagernet.bg.CoreForeground
 import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.Capabilities
 import io.flrone.bridge.Apply
@@ -302,6 +303,17 @@ class FlronePlatformBridge(
         // there is only ever one writer.
         DartProfileWriter.registerUiMessenger(messenger)
         attachDocumentOwner()
+        // The subscription queue lives in THIS engine now (the same
+        // single-writer move): the router delivers the poller's and the
+        // editor's commands here while the UI is attached, and falls back to
+        // the dormant service engine when it is not.
+        // The UI engine's subscription queue channel: the router sends the
+        // poller's and the editor's commands HERE (this messenger), where
+        // `ui_engine.dart`'s Dart handler runs the local queue. Never the box
+        // channel: its Dart side installs no handler (BoxController only
+        // calls out), so a command sent there would answer notImplemented.
+        SubscriptionRouter.uiChannel =
+            MethodChannel(messenger, "io.flrone/ui_subscriptions")
         // The bus's `visible` control and the channel subscription arm both funnel through
         // FlroneTestSessions.setVisible; this bridge owns the EventChannel sink and the poll,
         // so it registers that one hook here (and drops it on close).
@@ -331,6 +343,10 @@ class FlronePlatformBridge(
         FlroneLogcat.stop()
         channel.setMethodCallHandler(null)
         events.setStreamHandler(null)
+        // The subscription queue left with this engine: clear the router's
+        // channel FIRST so an in-flight or arriving command fails (or falls
+        // back to the service engine) instead of invoking into a dead handler.
+        SubscriptionRouter.uiChannel = null
         // Single-engine phase 2: this UI was the PRIMARY document owner.
         // Detaching here fails every in-flight write (fail closed — a
         // structural write is never silently lost) and leaves the ownership
@@ -1005,6 +1021,41 @@ class FlronePlatformBridge(
                     withContext(Dispatchers.IO) { FlroneMemory.release() }
                     true
                 }
+
+                // --- the subscription runtime's host seams (W1: the queue moved
+                // to the UI engine with the document owner). These arms call the
+                // SAME Kotlin objects ServiceBridge's arms do — SubscriptionHostFetch,
+                // FlroneProfileDuty's revision guards, CoreForeground — so the two
+                // engines differ only in which Dart queue the command reaches.
+                "subscription.fetch" -> result.respond {
+                    val arguments = (call.arguments as? Map<*, *>) ?: emptyMap<Any?, Any?>()
+                    withContext(Dispatchers.IO) { SubscriptionHostFetch.fetch(arguments) }
+                }
+                "revision.ticket" -> result.respond {
+                    @Suppress("UNCHECKED_CAST")
+                    val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
+                    FlroneProfileDuty.invoke("revision.ticket", payload)
+                }
+                "revision.holds" -> result.respond {
+                    @Suppress("UNCHECKED_CAST")
+                    val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
+                    FlroneProfileDuty.invoke("revision.holds", payload)
+                }
+                "subscription.foreground" -> result.respond {
+                    val active = call.argument<Boolean>("active") == true
+                    if (active) {
+                        CoreForeground.acquire("subscriptions")
+                    } else {
+                        CoreForeground.release("subscriptions")
+                    }
+                    null
+                }
+
+                // The subscription queue COMMANDS do not cross the box
+                // channel: Kotlin's SubscriptionRouter delivers them on
+                // io.flrone/ui_subscriptions (ui_engine.dart hosts the Dart
+                // queue handler), and UI-originated refreshes call the local
+                // runtime directly. No arm here on purpose.
 
                 // --- diagnostics and the status card's probes
                 "dashboard.egress" -> result.respond { egressWire(force = call.argument<Boolean>("force") == true) }

@@ -28,6 +28,7 @@ class SubscriptionPollWiringTest {
     private val bridge by lazy { source("src/main/java/io/flrone/flutter/ServiceBridge.kt") }
     private val entry by lazy { source("../flutter/lib/service_entry.dart") }
     private val engine by lazy { source("../flutter/lib/services/subscription_engine.dart") }
+    private val router by lazy { source("src/main/java/io/flrone/flutter/SubscriptionRouter.kt") }
 
     @Test
     fun `checkAutoUpdate returns due ids and the poller sends all of them to the owner`() {
@@ -55,7 +56,12 @@ class SubscriptionPollWiringTest {
 
     @Test
     fun `the poller awaits refreshMany with foreground false`() {
-        assertTrue(scheduler.contains("requestSubscriptionAwait("))
+        // W1 follow-up: the poller routes through the shared SubscriptionRouter,
+        // whose UI path awaits the same request/reply contract on the
+        // ui_subscriptions channel and whose service path keeps the old
+        // requestSubscriptionAwait call.
+        assertTrue(scheduler.contains("SubscriptionRouter.dispatchSuspendAwait("))
+        assertTrue(router.contains("requestSubscriptionAwait(action, args)"))
         assertTrue(scheduler.contains("\"subscription.refreshMany\""))
         assertTrue(scheduler.contains("\"gids\" to dueIds"))
         assertTrue(scheduler.contains("\"foreground\" to false"))

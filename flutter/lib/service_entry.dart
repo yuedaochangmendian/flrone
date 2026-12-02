@@ -51,7 +51,7 @@ import 'core/log_batch.dart';
 import 'core/platform_value.dart';
 import 'core/throne_kernel.dart';
 import 'data/configuration_store.dart'
-    show ConfigurationStore, NodeRow, profilesFileName;
+    show ConfigurationStore, profilesFileName;
 import 'data/configuration_store_source.dart'
     show
         AppliedProfilesDocument,
@@ -65,10 +65,7 @@ import 'data/legacy_xray_migration.dart'
         LegacyXrayMigrationReply,
         LegacyXrayRowMigrator;
 import 'data/profile_document_service.dart' show ProfileDocumentService;
-import 'services/subscription_engine.dart';
-import 'services/subscription_refresh.dart';
-import 'services/subscription_transport.dart'
-    show SubscriptionFetchResult, SubscriptionHostFetchReply;
+import 'services/subscription_runtime.dart' show SubscriptionRuntime;
 
 /// The service engine's root isolate: the platform channel, and nothing else.
 ///
@@ -872,219 +869,25 @@ Future<void> kernelWorker(List<Object?> message) async {
   });
 
   // S6: the service engine's subscription queue. The refresh data path is
-  // `subscription_refresh.dart` (pure); this block supplies the Go parser, the
-  // document gateway, and the event bridge to the UI. The queue itself is the
-  // same pure state machine from `subscription_queue.dart`.
-  late final SubscriptionEngine subscriptionEngine;
-  SubscriptionRefreshService? subscriptionRefreshService;
-
-  /// A subscription action can arrive from the host right after engine
-  /// creation, before `kernelWorker`'s `service.initialize()` has attached the
-  /// FFI driver. Wait briefly for the driver; once it is ready, action errors
-  /// propagate unchanged.
-  Future<Object?> invokeSubscriptionAction(
-    ActionMethod method,
-    Map<String, dynamic> data,
-  ) async {
-    for (var attempt = 0; ; attempt++) {
-      try {
-        return await service.invoke<Object?>(method, data: data);
-      } catch (_) {
-        if (service.driverReady || attempt >= 50) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-    }
-  }
-
-  Future<ProfileImportResult> parseSubscriptionBody(String body) async {
-    final reply = await invokeSubscriptionAction(
-      ActionMethod.profileImport,
-      // Partial keeps the supported entries of a body with one unparseable
-      // entry; the reconcile keeps the old rows of the skipped entries.
-      <String, dynamic>{'text': body, 'partial': true},
-    );
-    final map = normalizePlatformValue(reply);
-    if (map is! Map) throw StateError('profileImport reply is not a map');
-    final nodes = <ProfileImportNode>[];
-    for (final raw in (map['nodes'] as List? ?? const <Object?>[])) {
-      final node = normalizePlatformValue(raw);
-      if (node is! Map) continue;
-      nodes.add(
-        ProfileImportNode(
-          type: '${node['type'] ?? ''}',
-          name: '${node['name'] ?? ''}',
-          json: '${node['json'] ?? ''}',
-          identity: '${node['identity'] ?? ''}',
-          dedupKey: '${node['dedupKey'] ?? ''}',
-        ),
-      );
-    }
-    return ProfileImportResult(
-      nodes: nodes,
-      supported: map['supported'] != false,
-      text: '${map['reason'] ?? ''}',
-      skipped: (map['skipped'] as num?)?.toInt() ?? 0,
-    );
-  }
-
-  Future<String> identityOfStoredNode(NodeRow row) async {
-    try {
-      final reply = await invokeSubscriptionAction(
-        ActionMethod.profileExport,
-        <String, dynamic>{
-          'json': row.outboundJson,
-          if (row.name != null) 'name': row.name,
-        },
-      );
-      final map = normalizePlatformValue(reply);
-      if (map is Map && map['supported'] == true) {
-        return '${map['identity'] ?? ''}';
-      }
-    } catch (_) {
-      // Types the Go exporter has not ported fall back to content identity.
-    }
-    return '';
-  }
-
-  /// The service engine's `subscription.fetch` host seam: a `content://` body
-  /// (ContentResolver) or a front/landing-proxy group's fetch goes through
-  /// Kotlin's own `SubscriptionFetch`, then back as the Dart result shape.
-  /// URLs and credentials never appear in the call's log line: the host only
-  /// logs the group name, and its error text is already redacted.
-  Future<SubscriptionFetchResult> hostSubscriptionFetch(
-    String url, {
-    required String subOptionsJson,
-    int gid = 0,
-  }) async {
-    final reply = await host.call('subscription.fetch', <String, dynamic>{
-      'url': url,
-      'gid': gid,
-      'subOptionsJson': subOptionsJson,
-    });
-    return SubscriptionHostFetchReply.parse(normalizePlatformValue(reply));
-  }
-
-  Future<SubscriptionRefreshService> subscriptionService() async {
-    final existing = subscriptionRefreshService;
-    if (existing != null) return existing;
-    final store = await documentOwner.store;
-    final created = SubscriptionRefreshService(
-      gateway: ConfigurationStoreSubscriptionGateway(
-        store,
-        identityResolver: identityOfStoredNode,
-      ),
-      hostFetcher: hostSubscriptionFetch,
-      intentTicketOf: (gid) async {
-        final reply = await host.call('revision.ticket', <String, dynamic>{
-          'payload': <String, dynamic>{'id': gid},
-        });
-        return (normalizePlatformValue(reply) as num?)?.toInt() ?? 0;
-      },
-      isCurrentIntent: (gid, ticket) async {
-        final reply = await host.call('revision.holds', <String, dynamic>{
-          'payload': <String, dynamic>{'id': gid, 'ticket': ticket},
-        });
-        return normalizePlatformValue(reply) == true;
-      },
-      parser: parseSubscriptionBody,
-      onReport: (gid, title, text, popup) {
-        deliver(<String, dynamic>{
-          'type': 'event',
-          'value': <String, dynamic>{
-            'type': 'subscriptionReport',
-            'value': <String, dynamic>{
-              'kind': popup ? 'popup' : 'status',
-              'groupName': subscriptionEngine.groupNameOf(gid),
-              'title': title,
-              'text': text,
-            },
-          },
-        });
-      },
-      onError: (gid, message) {
-        deliver(<String, dynamic>{
-          'type': 'event',
-          'value': <String, dynamic>{
-            'type': 'subscriptionReport',
-            'value': <String, dynamic>{
-              'kind': 'error',
-              'groupName': subscriptionEngine.groupNameOf(gid),
-              'text': message,
-            },
-          },
-        });
-      },
-      onUnsupportedFeature: (gid, feature) {
-        debugPrint('subscription: gid=$gid unsupported feature=$feature');
-      },
-    );
-    subscriptionRefreshService = created;
-    return created;
-  }
-
-  void subscriptionForeground(bool active) {
-    unawaited(
-      host
-          .call('subscription.foreground', <String, dynamic>{'active': active})
-          .then(
-            (_) {},
-            onError: (Object error) {
-              debugPrint(
-                'kernelWorker: subscription.foreground failed: $error',
-              );
-            },
-          ),
-    );
-  }
-
-  subscriptionEngine = SubscriptionEngine(
-    runRefresh: (gid, surface) async {
-      final result = await (await subscriptionService()).refresh(
-        gid,
-        surface: surface,
-        notifyErrors: surface != SubscriptionRefreshSurface.log,
-      );
-      if (result.applied) {
-        // The owner wrote profiles.json; Kotlin's read cache and the UI catalog
-        // must observe the new rows/metadata before the report dialog opens.
-        await host.call('data.refresh');
-      }
-      return result;
-    },
-    runCreate: (input) async {
-      final result = await (await subscriptionService()).create(
-        name: input.name,
-        url: input.url,
-        subOptionsJson: input.subOptionsJson,
-        autoUpdate: input.autoUpdate,
-        foreground: input.foreground,
-      );
-      // The new group and its rows were written by the owner; Kotlin's read
-      // cache and the UI catalog must see them before the editor closes.
-      await host.call('data.refresh');
-      return result;
-    },
-    listGroups: () async {
-      final store = await documentOwner.store;
-      final groups = await store.groups();
-      return <SubscriptionGroupRef>[
-        for (final group in groups)
-          SubscriptionGroupRef(
-            id: group.id,
-            name: group.name,
-            url: group.url,
-            archive: group.archive,
-            skipAutoUpdate: group.skipAutoUpdate,
-          ),
-      ];
-    },
+  // `subscription_refresh.dart` (pure); the shared runtime
+  // (`subscription_runtime.dart`) supplies the Go parser, the document
+  // gateway and the event bridge to the UI. The queue itself is the same pure
+  // state machine from `subscription_queue.dart`. W1+ moved the extracted
+  // wiring here so the UI engine can host the identical runtime when it owns
+  // the document.
+  final subscriptionEngine = SubscriptionRuntime(
+    host: host.call,
+    storeOf: () => documentOwner.store,
     emit: (type, value) => deliver(<String, dynamic>{
       'type': 'event',
       'value': <String, dynamic>{'type': type, 'value': value},
     }),
-    onForegroundAcquire: () => subscriptionForeground(true),
-    onForegroundRelease: () => subscriptionForeground(false),
-  )..start();
+    actionInvoke: (method, data) async {
+      final reply = await service.invoke<Object?>(method, data: data);
+      return reply;
+    },
+    driverReady: () => service.driverReady,
+  );
 
   // Resolve the UI's port from the native port number carried by `hello`.
   // Both engines share the process-wide IsolateNameServer.
@@ -1290,22 +1093,8 @@ Future<void> kernelWorker(List<Object?> message) async {
             if (id == null) {
               throw const FormatException('subscription.create needs an id');
             }
-            final created = await subscriptionEngine.create(
-              SubscriptionCreateInput(
-                name: '${args['name'] ?? ''}',
-                url: '${args['url'] ?? ''}',
-                subOptionsJson: '${args['subOptionsJson'] ?? '{}'}',
-                autoUpdate: args['autoUpdate'] != false,
-                foreground: args['foreground'] == true,
-              ),
-            );
-            result = <String, dynamic>{
-              'ok': true,
-              'gid': created.gid,
-              'name': created.name,
-              'added': created.added,
-              'reportText': created.reportText,
-            };
+            final created = await subscriptionEngine.create(args);
+            result = created;
           } catch (e) {
             error = e;
           } finally {

@@ -30,16 +30,26 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 
+import 'dart:async' show unawaited;
+
 import 'box.dart';
 import 'core/action.dart' show ActionMethod;
 import 'core/platform_value.dart';
 import 'data/configuration_store.dart' show ConfigurationStoreFs;
 import 'data/legacy_xray_migration.dart' show LegacyXrayMigrationReply;
 import 'data/profile_document_owner.dart';
+import 'services/subscription_runtime.dart';
 
 /// The channel Kotlin's [DartProfileWriter] writes through. The name must stay
 /// identical to the constant in `DartProfileWriter.kt`.
 const profilesDocChannel = MethodChannel('io.flrone/profiles_doc');
+
+/// The channel Kotlin's [SubscriptionRouter] delivers subscription queue
+/// commands through. The name must stay identical to the constant in
+/// `SubscriptionRouter.kt`. This is NOT the box bridge: the box channel is
+/// Dart→Kotlin only (BoxController never installs a handler for it), so a
+/// Kotlin→Dart command sent there would come back `notImplemented`.
+const uiSubscriptionsChannel = MethodChannel('io.flrone/ui_subscriptions');
 
 /// Installs the document-owner wiring on [controller]. The kernel wiring is
 /// untouched: [BoxController.kernel] stays whatever the caller built (the
@@ -105,6 +115,107 @@ ProfileDocumentOwner installDocumentOwner(
         controller.configurationPlatform('subscription.schedule', {}),
   );
 
+  // The subscription queue rides the owner too (single-writer S6): a refresh
+  // writes profiles.json through this engine's document store, so the queue
+  // must live here — the W1 service-side gate (`ownerRetired`) refuses every
+  // service-side write, and a queue left in the service engine would fail on
+  // the first refresh. The shared runtime (`subscription_runtime.dart`) is the
+  // exact wiring the service worker ran; only the seams differ:
+  //   * the store is the owner's own (this engine is the one writer);
+  //   * the host seam is the box bridge (`subscription.fetch`,
+  //     `revision.ticket`, `revision.holds`, `subscription.foreground`),
+  //     whose Kotlin arms call the SAME objects ServiceBridge does;
+  //   * events go straight into the controller's dispatcher — the same
+  //     `subscriptionState` / `subscriptionReport` handling (spinners,
+  //     snackbars, the report dialog) the service engine's events fed.
+  final runtime = SubscriptionRuntime(
+    host: (method, [args]) => controller.call(method, args),
+    storeOf: () => owner.store,
+    emit: (type, value) => controller.handleLocalEvent(<String, dynamic>{
+      'type': type,
+      'value': value,
+    }),
+    actionInvoke: (method, data) async {
+      final attached = controller.kernel.attached;
+      if (attached == null) {
+        throw StateError('the kernel action bus is not attached yet');
+      }
+      return attached.invoke<Object?>(method, data: data);
+    },
+    driverReady: () => controller.kernel.driverReady,
+  );
+  _subscriptionRuntime = runtime;
+  // The UI's own refresh/create entry points reach the queue through the
+  // controller (no import cycle: box.dart declares the field, this file fills
+  // it).
+  controller.subscriptionRuntime = runtime;
+  _controllerDetachers.add(() => controller.subscriptionRuntime = null);
+
+  // Kotlin's subscription command surface into THIS engine's queue
+  // (`SubscriptionRouter`): fire-and-forget refresh/refreshAll/awaitIdle and
+  // the awaitable refreshMany/create the poller and the editor rely on. The
+  // reply contract is the service engine's old one, byte for byte: refreshMany
+  // answers `{ok, gids}` after the queue idled, create answers
+  // `{ok, gid, name, added, reportText}` (or fails with the editor sentence).
+  uiSubscriptionsChannel.setMethodCallHandler((call) async {
+    final args = normalizePlatformValue(call.arguments);
+    final map = args is Map
+        ? Map<String, dynamic>.from(args)
+        : <String, dynamic>{};
+    switch (call.method) {
+      case 'subscription.refresh':
+        final gid = (map['gid'] as num?)?.toInt() ?? 0;
+        unawaited(
+          runtime
+              .refresh(
+                gid,
+                showDiff: map['showDiff'] == true,
+                foreground: map['foreground'] != false,
+              )
+              .then(
+                (_) {},
+                onError: (Object error) {
+                  debugPrint('uiEngine: subscription.refresh failed: $error');
+                },
+              ),
+        );
+        return null;
+      case 'subscription.refreshAll':
+        unawaited(
+          runtime
+              .refreshAll(
+                onlyAllowed: map['onlyAllowed'] == true,
+                foreground: map['foreground'] != false,
+              )
+              .then(
+                (_) {},
+                onError: (Object error) {
+                  debugPrint(
+                    'uiEngine: subscription.refreshAll failed: $error',
+                  );
+                },
+              ),
+        );
+        return null;
+      case 'subscription.awaitIdle':
+        await runtime.awaitIdle();
+        return null;
+      case 'subscription.refreshMany':
+        final gids = <int>{
+          for (final raw in (map['gids'] as List? ?? const <Object?>[]))
+            if (raw is num) raw.toInt(),
+        };
+        await runtime.refreshMany(gids, foreground: map['foreground'] == true);
+        return <String, dynamic>{'ok': true, 'gids': gids.toList()};
+      case 'subscription.create':
+        return runtime.create(map);
+      default:
+        throw MissingPluginException(
+          'unknown ui_subscriptions method: ${call.method}',
+        );
+    }
+  });
+
   // The single document write surface. One handler per engine: installing it
   // here is what makes this engine the owner Kotlin can elect.
   profilesDocChannel.setMethodCallHandler((call) async {
@@ -143,3 +254,35 @@ ProfileDocumentOwner installDocumentOwner(
 
   return owner;
 }
+
+/// The subscription runtime this engine installed, if any. Kotlin's
+/// `SubscriptionRouter` reaches it through the `io.flrone/ui_subscriptions`
+/// channel; UI-originated operations can drive it directly through this
+/// handle (no Kotlin round trip).
+SubscriptionRuntime? _subscriptionRuntime;
+
+/// The UI-local subscription queue handle: null before
+/// [installDocumentOwner] or after [disposeSubscriptionRuntime]. The UI's
+/// refresh/create entry points call the local runtime directly when this
+/// engine owns the document — the same single-writer path a Kotlin-routed
+/// command lands on.
+SubscriptionRuntime? get subscriptionRuntime => _subscriptionRuntime;
+
+/// The subscription runtime's own dispose: the queue and its client must not
+/// outlive the engine that owns the document. Removes the Kotlin command
+/// handler first, so a command arriving during teardown fails loudly instead
+/// of racing the dead queue.
+Future<void> disposeSubscriptionRuntime() async {
+  final runtime = _subscriptionRuntime;
+  _subscriptionRuntime = null;
+  uiSubscriptionsChannel.setMethodCallHandler(null);
+  // Also detach the controller handle: a late UI operation after dispose must
+  // fall back to the Kotlin-routed path (or fail), never touch a dead queue.
+  for (final detach in _controllerDetachers) {
+    detach();
+  }
+  _controllerDetachers.clear();
+  await runtime?.dispose();
+}
+
+final _controllerDetachers = <void Function()>[];

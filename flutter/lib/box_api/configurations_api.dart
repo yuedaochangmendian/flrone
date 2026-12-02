@@ -161,9 +161,33 @@ extension ConfigurationsApi on BoxController {
   /// The enqueue half of [configurationUpdate] without the snackbar: the host's
   /// refusal is answered to the caller, which is what lets "Update all" collect
   /// per-profile outcomes into one result instead of N transient messages.
+  ///
+  /// W1 follow-up: this engine hosts the subscription queue next to the
+  /// document owner, so the enqueue takes the LOCAL runtime directly — no
+  /// Dart→Kotlin→Dart round trip through the `update` duty and the
+  /// `ui_subscriptions` channel that would land on this same runtime anyway.
+  /// The event/report surfaces are identical either way.
   Future<ConfigurationUpdateResult> configurationUpdateOutcome(
     dynamic id,
   ) async {
+    final gid = _idOf(id);
+    final runtime = subscriptionRuntime;
+    if (runtime != null) {
+      try {
+        final accepted = await runtime.refresh(gid, showDiff: true);
+        if (!accepted) {
+          return const ConfigurationUpdateResult(
+            error: 'No such subscription to update',
+          );
+        }
+        return const ConfigurationUpdateResult();
+      } catch (error) {
+        return ConfigurationUpdateResult(error: BoxController.describe(error));
+      }
+    }
+    // No local runtime (a harness without the owner install, or an engine that
+    // never owned the document): the Kotlin duty routes the command to
+    // whichever engine owns the document.
     try {
       await configurationPlatform('update', {'id': id});
       return const ConfigurationUpdateResult();

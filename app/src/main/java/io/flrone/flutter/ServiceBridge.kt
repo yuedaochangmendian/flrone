@@ -35,7 +35,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Process-scoped, so an unanswered call never dies with an Activity (the service engine has none). */
-private val ServiceBridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+// Internal: SubscriptionRouter reuses this scope for its UI-channel dispatch.
+internal val ServiceBridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 /**
  * A plain MethodChannel handler for the headless service engine, paired with a small EventChannel

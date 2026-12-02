@@ -1,6 +1,6 @@
 package io.flrone.bridge
 
-import io.flrone.flutter.ServiceBridge
+import io.flrone.flutter.SubscriptionRouter
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.GroupSort
@@ -122,7 +122,10 @@ object FlroneProfiles {
             )
             // Only the small editor payload crosses the channel. It never
             // carries credentials and is never logged.
-            val reply = ServiceBridge.requestSubscriptionAwait("subscription.create", payload)
+            // W1 follow-up: the queue moved with the document owner (the UI engine when
+            // attached, the dormant service engine otherwise); the router picks
+            // the channel, the reply semantics are unchanged.
+            val reply = SubscriptionRouter.dispatchSuspendAwait("subscription.create", payload)
             val gid = (reply as? Map<*, *>)?.get("gid") as? Number
                 ?: error("subscription.create did not return a group id")
             SubscriptionScheduler.schedule()
@@ -181,7 +184,7 @@ object FlroneProfiles {
             // again. A URL edit is the one save that invalidates the nodes, so
             // it still refreshes immediately (FlClash's edit page does the
             // same) — through the Dart owner queue, the only refresh path left.
-            ServiceBridge.requestSubscription(
+            SubscriptionRouter.dispatchSuspend(
                 "subscription.refresh",
                 mapOf("gid" to saved, "showDiff" to false),
             )
