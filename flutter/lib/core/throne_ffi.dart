@@ -320,7 +320,9 @@ class ThroneInstance {
 
   /// Release this handle now; the finalizer is only a fallback. Adopted handles
   /// are owned by Kotlin, so releasing one here would be a double close.
-  void release() {
+  void release() => _releaseOwned();
+
+  void _releaseOwned() {
     if (_adopted) return;
     detachHandle(this, _ffi, handle);
   }
