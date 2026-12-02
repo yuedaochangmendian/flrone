@@ -394,10 +394,8 @@ Map<String, String>? _denySensitiveSettings(
   List<String> warnings,
 ) {
   if (settings == null) return null;
-  final dropped = backupSensitiveSettingKeys
-      .where(settings.containsKey)
-      .toList()
-    ..sort();
+  final dropped =
+      backupSensitiveSettingKeys.where(settings.containsKey).toList()..sort();
   if (dropped.isEmpty) return settings;
   warnings.add(
     'This device kept its own values for the security-sensitive settings '

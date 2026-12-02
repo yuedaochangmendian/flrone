@@ -414,8 +414,7 @@ BackupEnvironment envFor(
   BackupSink? sink,
   void Function(ProfilesDocument doc)? onRestored,
   Map<String, Object?>? preferences,
-  Future<Object?> Function(List<Map<String, Object?>> rows)?
-  restoreGlobalRules,
+  Future<Object?> Function(List<Map<String, Object?>> rows)? restoreGlobalRules,
 }) {
   final documents = sink ?? BackupSink();
   return BackupEnvironment(

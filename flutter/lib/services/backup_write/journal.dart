@@ -130,7 +130,9 @@ class RestoreJournal {
       try {
         final snapshot = RouteDocumentsSnapshot(<String, String?>{
           for (final entry in routesBefore.entries)
-            '${entry.key}': entry.value is String ? entry.value as String : null,
+            '${entry.key}': entry.value is String
+                ? entry.value as String
+                : null,
         });
         final note = RouteDocuments(
           Directory(documentsDirFromDatabasePath(databasePath)),
@@ -151,7 +153,9 @@ class RestoreJournal {
       '${Platform.pathSeparator}$_fileName';
 
   static void _write(File file, Map<String, dynamic> payload) {
-    final temp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    final temp = File(
+      '${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
     try {
       temp.writeAsStringSync(jsonEncode(payload), flush: true);
       temp.renameSync(file.path);
