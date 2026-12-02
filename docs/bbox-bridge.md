@@ -31,8 +31,8 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 ```
 
 * `Capabilities.kt` is the single manifest of which channels/actions are wired.
-* `channel_audit.py` cross-checks every Dart call — including the in-process kernel driver's `host.call('…')` host boundary — against a Kotlin `when (call.method)` handler, every Kotlin `emit` against a Dart consumer, and every channel name declared under `flutter/lib/**/*.dart` against one in `io/flrone/**/*.kt`; dynamic sites are gated by an explicit allowlist.
-* `action_contract.py` cross-checks the JSON action-bus methods (34 today) across the Go constants, Go registry and Dart `ActionMethod` enum.
+* `channel_audit.py` cross-checks every Dart call — including the `_call` / `_callHost` wrappers and the in-process kernel driver's `host.call('…')` host boundary — against its Kotlin handler, every Kotlin `emit` against a Dart consumer, and every channel name declared under `flutter/lib/**/*.dart` against one in `io/flrone/**/*.kt`; dynamic sites and the `native_core` / `ui_subscriptions` / `profiles_doc` method tables are gated by explicit allowlists and `--self-test`.
+* `action_contract.py` cross-checks the JSON action-bus methods across the Go constants, Go registry, Dart `ActionMethod` enum and Kotlin `Core.runAction` wire strings. **The authoritative method count is the `Go constants: … (… requests)` line printed by that script; this document intentionally does not duplicate it.**
 
 | File | Role |
 | --- | --- |
@@ -62,7 +62,7 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 
 ## Actions
 
-`box.act(...)` / `box.call(...)` and the in-process kernel driver's `host.call(...)` names are the channel contract; handlers live in `FlronePlatformBridge.kt` and are audited by `channel_audit.py`. Represented on the JSON action bus are 22 methods (see `action_contract.py`); the table below lists representative writes, not an exhaustive enumeration:
+`box.act(...)` / `box.call(...)` and the in-process kernel driver's `host.call(...)` names are the channel contract; handlers live in `FlronePlatformBridge.kt` (and `NativeCoreChannel.kt` for `io.flrone/native_core`) and are audited by `channel_audit.py`. The action-bus method count is emitted by `action_contract.py`; the table below lists representative writes, not an exhaustive enumeration:
 
 | Action | Implementation |
 | --- | --- |

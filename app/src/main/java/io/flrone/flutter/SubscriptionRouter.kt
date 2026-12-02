@@ -49,8 +49,8 @@ internal object SubscriptionRouter {
      * The UI engine's subscription command channel, built on the messenger
      * `FlronePlatformBridge.attach` registered. Null before attach or after
      * close, so a closing UI never receives a new command and dispatch fails
-     * loudly. The channel carries ONLY the five
-     * `subscription.*` commands; the Dart handler refuses anything else.
+     * loudly. The channel carries ONLY the `subscription.*` commands pinned by
+     * `channel_audit.py`; the Dart handler refuses anything else.
      */
     @Volatile
     internal var uiChannel: MethodChannel? = null

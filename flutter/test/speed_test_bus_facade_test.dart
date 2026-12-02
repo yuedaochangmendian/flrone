@@ -1,6 +1,6 @@
 // SpeedTestApi over the action bus (ADR 0004 P4a).
 //
-// The five session controls moved off the `io.flrone/box` channel. These tests
+// The test-session controls moved off the `io.flrone/box` channel. These tests
 // pin the facade's contract with a real attached kernel: the start/sort bool
 // verdict survives verbatim, remove returns the host's {"removed": N} map, and
 // a kernel failure is reported and folded to false exactly as `act` did (so a
