@@ -2,7 +2,8 @@
 // document owner. These tests pin the three guarantees the move makes:
 //
 //  1. The `io.flrone/ui_subscriptions` channel has a real Dart handler —
-//     Kotlin's SubscriptionRouter delivers its five commands here, and the
+//     Kotlin's SubscriptionRouter delivers its command set here (pinned by
+//     `channel_audit.py --self-test`, not by a count in this comment), and the
 //     reply contract matches the old service path (`refreshMany` answers
 //     `{ok, gids}` after the queue idled, `create` answers
 //     `{ok, gid, name, added, reportText}`).

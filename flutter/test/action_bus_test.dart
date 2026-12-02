@@ -96,7 +96,7 @@ void main() {
       },
     );
 
-    // ADR 0004 P4a: the five speedTestSession controls cross the ABI as their
+    // ADR 0004 P4a: the speedTestSession controls cross the ABI as their
     // enum names. A rename here without the matching Go Method constant is a
     // silent "unknown action method" at runtime; action_contract.py pins that,
     // this test pins the wire strings the Kotlin platform_request sees. The feed's

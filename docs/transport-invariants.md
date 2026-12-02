@@ -39,17 +39,17 @@ is a bug waiting to drift.
 
 | Mechanism | What it buys | Status |
 | --- | --- | --- |
-| Two engines: UI engine + headless service engine | Kernel FFI never runs in the frame isolate; a dead UI engine reconnects instead of restarting the core | aligned (ADR 0004 P6) |
+| Single engine: UI engine + process-level `NativeCoreOwner` | Kernel FFI never runs in the frame isolate; a dead UI engine no longer takes the process core with it (ADR 0004 single-engine cutover) | current — `NativeCoreOwner` is the only handle owner |
 | Request/response bus with `{id, method, data}` and one `hello` handshake | Correlation without per-call ports; status resync on every (re)connect | aligned |
 | Bulk feed wire (`StandardMessageCodec` bytes) + decode off the UI isolate | A 1500-line logcat batch is one codec message, not 1500 map copies; the Proxies node rows take the same path | aligned (#235 fixed the empty-payload flip; groups rows in wave 2) |
-| Log batching in both engines (16 ms / 512) | A start's burst is one IPC message per frame budget, not per line | aligned |
-| Control vs bulk priority | Kotlin host event feed: state/priority/bulk lanes, bounded, batched, with a starvation guard; the service-engine→UI IPC port still multiplexes both in one lane | aligned for the host feed (#237); **partial** for the IPC port (listed under "Later") |
+| Log batching in the host event pump (16 ms / 512) | A start's burst is one codec message per frame budget, not per line | aligned — no second engine/IPC log hop remains |
+| Control vs bulk priority | Kotlin host event feed: state/priority/bulk lanes, bounded, batched, with a starvation guard | aligned for the host feed (#237); the former service-engine→UI IPC lane is gone |
 | Spill (large result written to a file, path returned) | Keeps a huge result off the wire | **not needed** — the largest UI payload (`groups.visible` node rows, ~107 B/node, 3k nodes ≈ 324 KiB) now decodes on the isolate; no measured UI payload approaches 1 MiB |
 | Boot guard (attempt marker → none / skipAutoSetup / clearProfile) | A launch that dies before the UI is up does not repeat itself; a loop forgets the profile | aligned (wave 1) |
 | Service auto-start gate | A silent start after a launch that died before the UI came up creates the engine idle instead of auto-starting the tunnel; Dart's marker is mirrored to `documents/boot_guard.json`, the gate wants a fresh `stage: starting` (10 min), and the automatic starts (`quick`/`boot`, plus the platform's always-on start — the `android.net.VpnService` action, which carries no args) are gated while a user start never is | aligned (wave 4) — `app/src/main/java/io/flrone/bridge/BootGate.kt`, `BaseService.startProxy` |
 | Settings/markers document mounted in every process | A service started from a tile/boot (no Flutter attach) reads and writes the same `settings.json`/`markers.json` the UI does, not Room's frozen copy | aligned (wave 3) — `SagerNet.onCreate`; read-modify-write under an OS file lock (`DocumentWriteLock`) |
 | Settings/markers leave Room | Historical (wave 4b): the two Room entities/DAOs were retired at schema 21 via `MIGRATION_20_21` and a read-only `AndroidLegacySettingsReader` seeded documents from the old tables. **That intermediate state is gone**: ADR 0006's final pure-file data layer deleted all Room code and the `LegacyRoomReader` seed chain, so upgrading from a Room-era install no longer auto-migrates (a missing document is an empty document; `.thrbackup` restore is the supported path). Settings/markers are now document-only | aligned (ADR 0006 final state) — `SettingsStore.requireMounted` over `settings.json`/`markers.json`; see `docs/adr/0006-pure-file-data-layer.md` |
-| Structured refusal across the kernel boundary | A `core_<n>` code and the handler's payload reach the UI through the kernel host boundary, not only in-process | aligned — `coreErrorEnvelope`; in-process since the single-engine cutover |
+| Structured refusal across the kernel boundary | A `core_<n>` code and the handler's payload reach the UI through the in-process kernel host boundary | aligned — `coreErrorEnvelope`; no cross-engine envelope remains |
 | FixedList ring | O(1) bounded append, one stable snapshot per batch | aligned (wave 2) — `logs`, `logcat`, `connections` (`flutter/lib/common/fixed_list.dart`) |
 | Async gate for process lookups | A fast scroll cannot put every distinct path on the platform channel at once | aligned (wave 2) — limit 8 |
 | Foreground gate (`RefreshGate` + `ui.visible`) | Events keep arriving while hidden; rebuilds stop and the 1 s rates snapshot is not built | aligned (wave 2; the attribution poller is a deliberate data-feed exception) |
@@ -84,9 +84,9 @@ is a bug waiting to drift.
    a late reply cannot complete a newer call. Lifecycle recovery is fenced by
    `KernelService._epoch`, selection switches by `_selectionEpoch`, and
    `dashboard.lan.set` carries an explicit revision.
-5. **The data plane keeps running while UI work stops.** The core lives in the
-   service engine and survives UI-engine death; the UI proxy reconnects and
-   resyncs from `hello`. While hidden, `RefreshGate` stops rebuilds without
+5. **The data plane keeps running while UI work stops.** The process-level
+   `NativeCoreOwner` owns the core; a UI restart only re-adopts the handle and
+   does not close it. While hidden, `RefreshGate` stops rebuilds without
    dropping events, `ui.visible` stops the 1 s rates snapshot, and the
    attribution poller keeps sampling because the traffic ledger is data work,
    not a frame. A high-frequency feed (logs/logcat/connections) keeps one
@@ -95,19 +95,18 @@ is a bug waiting to drift.
 6. **Startup is attempted once and recorded.** `BootGuard.evaluate` runs before
    any automatic work, `markRunning` only after the UI is really up (`ready` or
    the error screen painted), so a slow start is never recorded as a crash. The
-   service engine's own automatic start reads the same marker through its
-   mirror (`BootGate`), so the record also covers the silent tile/boot/widget
-   starts the UI never drives.
+   native tile/boot/always-on path reads the same marker through `BootGate`,
+   so the record also covers silent starts the UI never drives.
 
 ## L4 — explicitly not ported
 
 | Item | Why not |
 | --- | --- |
-| Single engine (FlClash: core in the UI process) | The sync FFI start would eat frames; ADR 0004 P6 split the engines instead |
+| ~~Single engine avoided~~ (historical) | The sync FFI start would eat frames; ADR 0004 P6 split the engines, but the service engine was later retired in favour of a process-level `NativeCoreOwner` plus worker-side FFI |
 | gomobile / generated Java bridge | Deleted; the C ABI (`throne_*`) is the only native contract (ADR 0004 P3) |
 | FlClash's `CoreMethod` enum | The wire here is `ActionMethod` + `tools/diagnostics/action_contract.py`; renaming would be a second contract, not alignment |
 | Drift / SQLite-backed core database | ADR 0006: pure-file data layer, one writer per file; the kernel has no DB |
-| Desktop local-socket / HTTP core IPC | Android-only app; `IsolateNameServer` is the in-process link, and a socket adds a failure state with no caller |
+| Desktop local-socket / HTTP core IPC | Android-only app; the UI owns the document and drives the process-level owner in-process, and a socket adds a failure state with no caller |
 | Spill files | The isolate-decode path covers the measured payloads (largest: Proxies node rows, ~324 KiB at 3k nodes); no 1 MiB UI result exists to spill |
 
 ## This wave vs later
@@ -121,14 +120,13 @@ is a bug waiting to drift.
   (measured payloads).
 - **Wave 3 (`integrate/align-wave3`):** settings/markers documents mounted at
   `SagerNet.onCreate` in every process and written under an OS file lock;
-  structured refusal `code`/`details` on the service-engine envelope;
+  structured refusal `code`/`details` on the kernel host envelope;
   `bootGuardRecord` filtered out of both directions of a backup.
-- **Wave 4 (service boot gate):** the service engine's 300 ms automatic start is
+- **Wave 4 (native boot gate, current):** the native tile/boot/always-on start is
   gated on Dart's boot marker, mirrored to `documents/boot_guard.json`
   (`BootGate`, written from `FlronePlatformBridge.writePreferences`); a blocked
-  silent start (`quick`/`boot`, or the platform's always-on VpnService start,
-  which carries no args) creates the fresh engine idle and stops the service, so
-  nothing claims `Connected` until a deliberate start.
+  silent start creates no core and stops the foreground service, so nothing
+  claims `Connected` until a deliberate start.
 - **Wave 4b (Room C2b, historical):** settings/markers Room entities and DAOs
   were retired at schema 21 (`MIGRATION_20_21`), and a pre-upgrade install was
   seeded from the old tables through the read-only `AndroidLegacySettingsReader`;

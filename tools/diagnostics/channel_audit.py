@@ -24,6 +24,7 @@ the Kotlin compiler cannot see (the contract lives in string literals):
 
 Run from the repository root:
     uv run tools/diagnostics/channel_audit.py [--verbose]
+    uv run tools/diagnostics/channel_audit.py --self-test
 
 Exit code 0 when every call has a handler and every event a consumer, 1 otherwise.
 
@@ -63,15 +64,19 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FLUTTER_LIB = REPO_ROOT / "flutter" / "lib"
 BRIDGE = REPO_ROOT / "app" / "src" / "main" / "java" / "io" / "flrone" / "flutter" / "FlronePlatformBridge.kt"
-# ADR 0002 phase 3b-2: migrated domains move out of the bridge's `when` into this
-# registry. Both tables are legitimate handler sources; the bridge forwards to the
-# registry first and falls through for everything else.
-BRIDGE_ACTIONS = REPO_ROOT / "app" / "src" / "main" / "java" / "io" / "flrone" / "bridge" / "FlroneActions.kt"
+# ADR 0002 phase 3b-2 moved migrated domains into a registry at
+# bridge/FlroneActions.kt. That registry was later retired; there is no live
+# `register("...")` source in the current tree. `None` records that decision
+# explicitly so the audit cannot silently invent a missing file as "no
+# handlers". If a registry is reintroduced, set this to its path: a configured
+# but missing file then fails closed (see registry_handlers).
+BRIDGE_ACTIONS: Path | None = None
 BRIDGE_DIR = REPO_ROOT / "app" / "src" / "main" / "java" / "io" / "flrone"
 DART_DISPATCH = FLUTTER_LIB / "box.dart"
 # S10's credential channel: a separate registration with a separate budget entry, so
@@ -94,8 +99,13 @@ ACTIVITY = REPO_ROOT / "app" / "src" / "main" / "java" / "io" / "flrone" / "flut
 # dynamic-site check too.
 RECEIVER = r"\w*box\s*!?\??\s*\.\s*(?:call|act)"
 HOST_RECEIVER = r"(?:_?host|_?\w*[Cc]hannel)\s*\.\s*(?:call|invokeMethod)"
+# The two private wrappers hide the channel behind a plain function call:
+# `_call('core.nativeStart')` in native_core_bridge.dart and
+# `_callHost('subscription.fetch')` in subscription_runtime.dart. They carry the
+# same wire names as box.call/host.call and must be audited identically.
+WRAPPER = r"(?<!\w)(?:_callHost|_call)"
 BARE = r"(?<![\w?.])(?:call|act)"
-DISPATCH_RECEIVER = rf"(?:{RECEIVER}|{HOST_RECEIVER}|{BARE})"
+DISPATCH_RECEIVER = rf"(?:{RECEIVER}|{HOST_RECEIVER}|{WRAPPER}|{BARE})"
 CALL_RE = re.compile(
     rf"(?<!\?){DISPATCH_RECEIVER}\s*\(\s*'([a-zA-Z][a-zA-Z0-9_.:]*)'",
     re.IGNORECASE)
@@ -104,8 +114,8 @@ CALL_RE = re.compile(
 # after the paren: a consuming match would backtrack to the last `$` and leave
 # first_argument() starting mid-string, silently disabling the tail check below.
 DYNAMIC_CALL_RE = re.compile(
-    rf"(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?!['\s)])"
-    rf"|(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?='(?:[^'\\]|\\.)*\$)",
+    rf"(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?!String\s+method\b)(?!['\s)])"
+    rf"|(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?!String\s+method\b)(?='(?:[^'\\]|\\.)*\$)",
     re.IGNORECASE)
 KOTLIN_METHOD_RE = re.compile(r'"([a-zA-Z][a-zA-Z0-9_.:]*)"\s*->')
 EMIT_RE = re.compile(r'\bemit\(\s*"([a-zA-Z][a-zA-Z0-9_]*)"')
@@ -187,9 +197,18 @@ def dart_calls() -> tuple[dict[str, list[str]], list[str]]:
 
 
 def registry_handlers() -> set[str]:
-    """Names registered in FlroneActions (`register("dotted.name") { ... }`)."""
-    if not BRIDGE_ACTIONS.is_file():
+    """Names registered in the optional FlroneActions registry.
+
+    The registry is retired in the current tree (`BRIDGE_ACTIONS is None`), so
+    it contributes no names. A configured path that is missing is a hard error:
+    treating it as empty would hide exactly the drift this table existed for.
+    """
+    if BRIDGE_ACTIONS is None:
         return set()
+    if not BRIDGE_ACTIONS.is_file():
+        raise SystemExit(
+            f"channel audit: configured registry {BRIDGE_ACTIONS} is missing; "
+            "cannot audit registered handlers")
     text = BRIDGE_ACTIONS.read_text(encoding="utf-8")
     return set(re.findall(r'register\(\s*"([a-zA-Z][a-zA-Z0-9_.]*)"', text))
 
@@ -560,15 +579,316 @@ def secure_channel_contract_failures() -> list[str]:
     return problems
 
 
+# --- method-level contracts added by T-07 ----------------------------------- #
+# These tables are the explicit allowlists for dispatch sites whose Kotlin/Go
+# side uses a variable action. They are narrow on purpose: adding a method here
+# without a real handler/caller still fails the two-end checks below.
+
+NATIVE_CORE_METHODS = {
+    "core.nativeStart", "core.nativeStatus", "core.nativeHandle",
+    "core.ownerKind", "core.uiMode", "core.nativeClose",
+}
+UI_SUBSCRIPTION_COMMANDS = {
+    "subscription.refresh", "subscription.refreshAll", "subscription.awaitIdle",
+    "subscription.refreshMany", "subscription.create",
+}
+PROFILES_DOC_OPS = {
+    "applyDocument", "configurationWrite", "configurationClearTestResults",
+    "nodeReorder", "configurationReorder", "configurationNodeList",
+    "autoSelectorSave", "autoSelectorPin", "autoSelectorCreate",
+    "profileMergeCreate", "applyRestoredProfiles",
+}
+PAYLOAD_KEYS = {
+    "core.nativeStart": {"coreConfig", "identity"},
+    "core.uiMode": {"active"},
+    "subscription.fetch": {"url", "gid", "subOptionsJson"},
+    "revision.ticket": {"payload"},
+    "revision.holds": {"payload"},
+}
+
+NATIVE_DART = Path("flutter/lib/core/native_core_bridge.dart")
+NATIVE_KT = Path("app/src/main/java/io/flrone/flutter/NativeCoreChannel.kt")
+SUBSCRIPTION_DART = Path("flutter/lib/services/subscription_runtime.dart")
+SUBSCRIPTION_HOST_KT = Path("app/src/main/java/io/flrone/flutter/SubscriptionHostFetch.kt")
+UI_ENGINE_DART = Path("flutter/lib/ui_engine.dart")
+SUBSCRIPTION_ROUTER_KT = Path("app/src/main/java/io/flrone/flutter/SubscriptionRouter.kt")
+DOCUMENT_DART = Path("flutter/lib/data/profile_document_owner.dart")
+DOCUMENT_WRITER_KT = Path("app/src/main/java/io/flrone/bridge/DartProfileWriter.kt")
+CASE_RE = re.compile(r"case\s+'([^']+)'\s*:")
+ROUTER_CALL_RE = re.compile(
+    r'SubscriptionRouter\.dispatch\w*\s*\(\s*(?:result,\s*)?"(subscription\.[A-Za-z0-9_.]+)"',
+    re.S)
+
+
+def _source(root: Path, rel: Path) -> str | None:
+    path = root / rel
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def _code_only(text: str) -> str:
+    text = re.sub(r"/\*[\s\S]*?\*/", "", text)
+    return re.sub(r"//.*", "", text)
+
+
+def _wrapper_methods(text: str, prefix: str) -> set[str]:
+    return {m.group(1) for m in CALL_RE.finditer(text) if m.group(1).startswith(prefix)}
+
+
+def _native_host_methods(text: str) -> set[str]:
+    m = re.search(r"parseNativeCoreCall[\s\S]{0,1000}?setOf\((.*?)\)", text, re.S)
+    return set(re.findall(r'"([^"]+)"', m.group(1))) if m else set()
+
+
+def _top_level_map_keys(argument: str) -> set[str]:
+    start = argument.find("{")
+    if start < 0:
+        return set()
+    keys: set[str] = set()
+    depth = 0
+    i = start
+    while i < len(argument):
+        char = argument[i]
+        if char == "{":
+            depth += 1
+            i += 1
+            continue
+        if char == "}":
+            depth -= 1
+            if depth == 0:
+                break
+            i += 1
+            continue
+        if depth == 1 and char in "'\"":
+            match = re.match(r"['\"]([A-Za-z_]\w*)['\"]\s*:", argument[i:])
+            if match:
+                keys.add(match.group(1))
+                i += match.end()
+                continue
+        i += 1
+    return keys
+
+
+def _payload_keys(text: str) -> dict[str, set[str]]:
+    result: dict[str, set[str]] = {}
+    for match in CALL_RE.finditer(text):
+        open_paren = text.rfind("(", match.start(), match.end())
+        if open_paren < 0:
+            continue
+        result.setdefault(match.group(1), set()).update(
+            _top_level_map_keys(first_argument(text, open_paren)))
+    return result
+
+
+def _kotlin_payload_keys(text: str) -> set[str]:
+    return set(re.findall(r'(?:arguments|args)\["([A-Za-z_]\w*)"\]', text))
+
+
+def extended_contract_failures(root: Path) -> list[str]:
+    """Method tables and payload keys behind the three private channel wrappers."""
+    problems: list[str] = []
+    native_dart = _source(root, NATIVE_DART)
+    native_kt = _source(root, NATIVE_KT)
+    if native_dart is None or native_kt is None:
+        return ["native_core channel sources are missing"]
+    host_methods = _native_host_methods(native_kt)
+    dart_methods = _wrapper_methods(native_dart, "core.")
+    if host_methods != NATIVE_CORE_METHODS:
+        problems.append(
+            f"native_core host table drifted: {sorted(host_methods)} != {sorted(NATIVE_CORE_METHODS)}")
+    if dart_methods != NATIVE_CORE_METHODS:
+        problems.append(
+            f"native_core Dart wrappers drifted: {sorted(dart_methods)} != {sorted(NATIVE_CORE_METHODS)}")
+
+    ui = _source(root, UI_ENGINE_DART)
+    router = _source(root, SUBSCRIPTION_ROUTER_KT)
+    if ui is None or router is None:
+        problems.append("ui_subscriptions channel sources are missing")
+    else:
+        ui_commands = {c for c in CASE_RE.findall(ui) if c.startswith("subscription.")}
+        if ui_commands != UI_SUBSCRIPTION_COMMANDS:
+            problems.append(
+                f"ui_subscriptions Dart cases drifted: {sorted(ui_commands)} != "
+                f"{sorted(UI_SUBSCRIPTION_COMMANDS)}")
+        kotlin_literals: set[str] = set()
+        for path in sorted((root / "app/src/main/java/io/flrone").rglob("*.kt")):
+            kotlin_literals |= set(ROUTER_CALL_RE.findall(
+                _code_only(path.read_text(encoding="utf-8"))))
+        if not kotlin_literals <= UI_SUBSCRIPTION_COMMANDS:
+            problems.append(
+                f"Kotlin routes unknown ui_subscriptions commands: "
+                f"{sorted(kotlin_literals - UI_SUBSCRIPTION_COMMANDS)}")
+        # SubscriptionRouter.kt dispatches through a variable `action` at two
+        # sites. Pin the sites themselves so the allowlist cannot go stale.
+        if router.count("invokeMethod(action,") < 2:
+            problems.append("SubscriptionRouter dynamic invokeMethod(action, ...) sites changed")
+
+    document_dart = _source(root, DOCUMENT_DART)
+    document_kt = _source(root, DOCUMENT_WRITER_KT)
+    if document_dart is None or document_kt is None or ui is None:
+        problems.append("profiles_doc channel sources are missing")
+    else:
+        ops = {c for c in CASE_RE.findall(document_dart)}
+        if ops != PROFILES_DOC_OPS:
+            problems.append(
+                f"profiles_doc op table drifted: {sorted(ops)} != {sorted(PROFILES_DOC_OPS)}")
+        envelope_keys = set(re.findall(r'"(id|method|args)"\s+to', document_kt))
+        if envelope_keys != {"id", "method", "args"}:
+            problems.append(f"profiles_doc envelope keys drifted: {sorted(envelope_keys)}")
+        for key in ("method", "args"):
+            if f"envelope['{key}']" not in ui:
+                problems.append(f"ui_engine.dart no longer reads envelope['{key}']")
+
+    dart_payloads = _payload_keys(native_dart)
+    native_kt_keys = _kotlin_payload_keys(native_kt)
+    for method, expected in PAYLOAD_KEYS.items():
+        if method == "core.uiMode" or method.startswith("core."):
+            dart_keys = dart_payloads.get(method, set())
+            kt_keys = native_kt_keys if method == "core.nativeStart" else set()
+        elif method == "subscription.fetch":
+            subscription_dart = _source(root, SUBSCRIPTION_DART) or ""
+            subscription_kt = _source(root, SUBSCRIPTION_HOST_KT) or ""
+            dart_keys = _payload_keys(subscription_dart).get(method, set())
+            kt_keys = _kotlin_payload_keys(subscription_kt)
+        else:
+            # revision.* payloads are opaque to both ends; the outer key is
+            # already pinned by the wrapper-call contract above.
+            continue
+        if expected - dart_keys:
+            problems.append(
+                f"Dart payload for {method} lost keys {sorted(expected - dart_keys)}")
+        if method in ("core.nativeStart", "subscription.fetch") and expected - kt_keys:
+            problems.append(
+                f"Kotlin payload for {method} lost keys {sorted(expected - kt_keys)}")
+    return problems
+
+
+def _self_test() -> int:
+    """Fixture-driven fail-closed checks for the new wrapper/method contracts."""
+    global REPO_ROOT, BRIDGE_ACTIONS
+    failures: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="flrone-channel-audit-") as tmp:
+        root = Path(tmp)
+        native_path = root / NATIVE_DART
+        native_path.parent.mkdir(parents=True, exist_ok=True)
+        native_path.write_text(
+            "class NativeCoreBridge {\n"
+            "  Future<dynamic> _call(String method, [Map<String, dynamic>? args]);\n"
+            "  Future<dynamic> start() => _call('core.nativeStart', <String, dynamic>{"
+            "'coreConfig': 'x', 'identity': 'y'});\n"
+            "  Future<dynamic> status() => _call('core.nativeStatus');\n"
+            "  Future<dynamic> handle() => _call('core.nativeHandle');\n"
+            "  Future<dynamic> kind() => _call('core.ownerKind');\n"
+            "  Future<dynamic> uiMode() => _call('core.uiMode', <String, dynamic>{'active': true});\n"
+            "  Future<dynamic> close() => _call('core.nativeClose');\n"
+            "}\n", encoding="utf-8")
+        native_kt_path = root / NATIVE_KT
+        native_kt_path.parent.mkdir(parents=True, exist_ok=True)
+        native_kt_path.write_text(
+            "fun parseNativeCoreCall(method: String, arguments: Any?) {\n"
+            "    if (method !in setOf(\n"
+            "            \"core.nativeStart\", \"core.nativeStatus\", \"core.nativeClose\", \"core.nativeHandle\",\n"
+            "            \"core.ownerKind\", \"core.uiMode\",\n"
+            "        )) return\n"
+            "    val config = args[\"coreConfig\"]\n"
+            "    val identity = args[\"identity\"]\n"
+            "}\n", encoding="utf-8")
+        subscription_path = root / SUBSCRIPTION_DART
+        subscription_path.parent.mkdir(parents=True, exist_ok=True)
+        subscription_path.write_text(
+            "Future<dynamic> _callHost(String method, [Map<String, dynamic>? args]);\n"
+            "_callHost('subscription.fetch', <String, dynamic>{"
+            "'url': 'u', 'gid': 1, 'subOptionsJson': '{}'});\n", encoding="utf-8")
+        host_kt_path = root / SUBSCRIPTION_HOST_KT
+        host_kt_path.parent.mkdir(parents=True, exist_ok=True)
+        host_kt_path.write_text(
+            "fun fetch(arguments: Map<*, *>) {\n"
+            " val url = arguments[\"url\"]\n val gid = arguments[\"gid\"]\n"
+            " val opts = arguments[\"subOptionsJson\"]\n}\n", encoding="utf-8")
+        ui_path = root / UI_ENGINE_DART
+        ui_path.parent.mkdir(parents=True, exist_ok=True)
+        ui_path.write_text(
+            "switch (call.method) {\n"
+            + "".join(f"  case '{cmd}': break;\n" for cmd in sorted(UI_SUBSCRIPTION_COMMANDS))
+            + "}\n"
+            "final method = envelope['method'];\nfinal args = envelope['args'];\n",
+            encoding="utf-8")
+        router_path = root / SUBSCRIPTION_ROUTER_KT
+        router_path.parent.mkdir(parents=True, exist_ok=True)
+        router_path.write_text(
+            "channel.invokeMethod(action, args)\nchannel.invokeMethod(action, args, callback)\n",
+            encoding="utf-8")
+        document_path = root / DOCUMENT_DART
+        document_path.parent.mkdir(parents=True, exist_ok=True)
+        document_path.write_text(
+            "switch (method) {\n"
+            + "".join(f"  case '{op}': break;\n" for op in sorted(PROFILES_DOC_OPS))
+            + "}\n", encoding="utf-8")
+        writer_path = root / DOCUMENT_WRITER_KT
+        writer_path.parent.mkdir(parents=True, exist_ok=True)
+        writer_path.write_text(
+            "mapOf<String, Any?>(\"id\" to id, \"method\" to method, \"args\" to args)\n",
+            encoding="utf-8")
+
+        problems = extended_contract_failures(root)
+        if problems:
+            failures.append(f"valid fixture failed: {problems}")
+
+        if "core.nativeStart" not in _wrapper_methods(native_path.read_text(encoding="utf-8"), "core."):
+            failures.append("wrapper call scanner did not see _call('core.nativeStart')")
+        hidden = native_path.read_text(encoding="utf-8").replace(
+            "_call('core.nativeStatus')", "hiddenCall('core.nativeStatus')")
+        if "core.nativeStatus" in _wrapper_methods(hidden, "core."):
+            failures.append("renaming a wrapper call was not detected")
+
+        mutated = subscription_path.read_text(encoding="utf-8").replace("'url':", "'url2':")
+        subscription_path.write_text(mutated, encoding="utf-8")
+        mutated_problems = extended_contract_failures(root)
+        if not any("subscription.fetch" in p for p in mutated_problems):
+            failures.append("payload key mutation was not detected")
+
+        ui_text = ui_path.read_text(encoding="utf-8")
+        ui_path.write_text(ui_text.replace("  case 'subscription.awaitIdle': break;\n", ""), encoding="utf-8")
+        command_problems = extended_contract_failures(root)
+        if not any("ui_subscriptions" in p for p in command_problems):
+            failures.append("ui_subscriptions command mutation was not detected")
+
+        old_root, old_actions = REPO_ROOT, BRIDGE_ACTIONS
+        try:
+            REPO_ROOT, BRIDGE_ACTIONS = root, root / "missing-actions.kt"
+            try:
+                registry_handlers()
+            except SystemExit:
+                pass
+            else:
+                failures.append("missing BRIDGE_ACTIONS did not fail closed")
+        finally:
+            REPO_ROOT, BRIDGE_ACTIONS = old_root, old_actions
+
+    if failures:
+        for failure in failures:
+            print(f"FAIL: channel_audit self-test: {failure}", file=sys.stderr)
+        return 1
+    print("channel_audit self-test: wrappers visible, method/payload tables fail closed")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--verbose", action="store_true", help="also list handlers with no Dart caller")
+    parser.add_argument("--self-test", action="store_true",
+                        help="run method/payload fixture checks and exit")
     args = parser.parse_args()
+
+    if args.self_test:
+        return _self_test()
 
     calls, dynamic = dart_calls()
     # Handlers live in two places now: the bridge's own `when` arms and the
     # FlroneActions registry the bridge forwards to first. A name in either counts.
-    handlers = kotlin_handlers() | registry_handlers()
+    # NativeCoreChannel owns the six `core.*` methods on a separate channel;
+    # they are verified against NativeCoreChannel.parseNativeCoreCall by the
+    # method-level contract below, not by FlronePlatformBridge's when-block.
+    handlers = kotlin_handlers() | registry_handlers() | NATIVE_CORE_METHODS
     emits = emitted_events()
     consumers = consumed_events()
 
@@ -675,6 +995,13 @@ def main() -> int:
         failed = True
         print("\nFAIL — secure credential channel contract (S10):")
         for problem in secure_problems:
+            print(f"  {problem}")
+
+    extended_problems = extended_contract_failures(REPO_ROOT)
+    if extended_problems:
+        failed = True
+        print("\nFAIL — method-level channel contract (T-07):")
+        for problem in extended_problems:
             print(f"  {problem}")
 
     if not failed:

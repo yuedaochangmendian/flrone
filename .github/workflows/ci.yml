@@ -234,7 +234,9 @@ jobs:
           path: flutter/assets/schema
       - name: Channel contract audit
         if: ${{ needs.changes.outputs.code == 'true' }}
-        run: python3 tools/diagnostics/channel_audit.py
+        run: |
+          python3 tools/diagnostics/channel_audit.py --self-test
+          python3 tools/diagnostics/channel_audit.py
       - name: Bridge contract audits
         if: ${{ needs.changes.outputs.code == 'true' }}
         run: |
@@ -243,9 +245,11 @@ jobs:
           # whitelist. This catches a bindgen.py re-run restoring the 427 dead
           # exports, or a hand edit adding one outside live_exports.txt.
           python3 tools/bindgen/prune_exports.py --check
-          # ADR 0002's action bus: Go Method constants, dispatcher registry and
-          # Dart ActionMethod must agree by wire name. A hard gate — a missing
-          # input file fails it rather than skipping the check.
+          # ADR 0002's action bus: four-way agreement across Go constants,
+          # dispatcher registry, Dart ActionMethod and Kotlin Core.runAction
+          # wire names. A hard gate — a missing input file fails it rather than
+          # skipping the check.
+          python3 tools/diagnostics/action_contract.py --self-test
           python3 tools/diagnostics/action_contract.py
           # ADR 0005 final stage: the profile editor's Kotlin-only work crosses
           # as ONE `profiles.platform` call; its op table, the Dart call sites
@@ -259,6 +263,12 @@ jobs:
           # Phase 3e's generated Go schema must still match SettingsSchema.kt:
           # it is a contract, even though settings itself is channel-owned.
           python3 tools/diagnostics/settings_contract.py
+          # C-05: SettingsRegistry.kt defaults and settings_defaults.go (the
+          # table configBuild actually reads) must agree, including the
+          # settings_schema.go row kinds. The self-test injects drift so a
+          # broken parser cannot pass by finding nothing.
+          python3 tools/diagnostics/settings_defaults_contract.py --self-test
+          python3 tools/diagnostics/settings_defaults_contract.py
           python3 tools/diagnostics/ffi_regression_test.py
           python3 tools/diagnostics/generated_models_check.py
           # ADR 0006 legacy-Room-chain removal: Room AND its one-time seed chain
