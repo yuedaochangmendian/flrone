@@ -259,7 +259,10 @@ object ServiceEngineManager {
      */
     suspend fun ensureDocumentOwner(): Boolean {
         if (DartProfileWriter.attached()) return true
-        withContext(Dispatchers.IO) { ensureForDocument?.invoke() }
+        // Single-engine production installs no seam: there is no engine to
+        // bring up, so an ownerless write fails without a 2 s wait.
+        val seam = ensureForDocument ?: return false
+        withContext(Dispatchers.IO) { seam() }
         val deadline = System.currentTimeMillis() + ownerAttachTimeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (DartProfileWriter.attached()) return true
