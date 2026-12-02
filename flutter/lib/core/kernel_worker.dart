@@ -46,7 +46,9 @@ abstract class KernelWorker {
   /// FFI to avoid loading `libthrone.so`, or a pre-opened view when another
   /// layer owns the library. Production callers omit it.
   static Future<KernelWorker> spawn({ThroneFFI Function()? ffiFactory}) async =>
-      _LocalKernelWorker(ffiFactory ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')));
+      _LocalKernelWorker(
+        ffiFactory ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')),
+      );
 
   /// Wraps an existing kernel handle owned by the Kotlin process singleton.
   ///
@@ -60,7 +62,9 @@ abstract class KernelWorker {
     required bool ownsHandle,
     ThroneFFI Function()? ffiFactory,
   }) async {
-    if (handle <= 0) throw ArgumentError.value(handle, 'handle', 'must be positive');
+    if (handle <= 0) {
+      throw ArgumentError.value(handle, 'handle', 'must be positive');
+    }
     return _LocalKernelWorker(
       ffiFactory ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')),
       adoptedHandle: handle,
@@ -118,8 +122,11 @@ abstract class KernelWorker {
 /// library is opened once here. Every method still returns a Future so the
 /// driver code is unchanged from the port-driven version.
 class _LocalKernelWorker implements KernelWorker {
-  _LocalKernelWorker(this._ffiFactory, {int? adoptedHandle, this.ownsHandle = true})
-      : _instanceOwned = adoptedHandle == null {
+  _LocalKernelWorker(
+    this._ffiFactory, {
+    int? adoptedHandle,
+    this.ownsHandle = true,
+  }) : _instanceOwned = adoptedHandle == null {
     ffi = _ffiFactory();
     ffi.throne_Mobile_setLogSink();
     if (adoptedHandle != null) {
@@ -254,8 +261,12 @@ class _LocalKernelWorker implements KernelWorker {
 
   @override
   Future<void> adoptHandle(int handle, {required bool ownsHandle}) async {
-    if (handle <= 0) throw ArgumentError.value(handle, 'handle', 'must be positive');
-    if (_disposed) throw StateError('the kernel worker is disposed');
+    if (handle <= 0) {
+      throw ArgumentError.value(handle, 'handle', 'must be positive');
+    }
+    if (_disposed) {
+      throw StateError('the kernel worker is disposed');
+    }
     // An owned handle would be closed/released by this worker's stop/dispose;
     // the whole point of adoption is that someone else owns it.
     if (ownsHandle) {
