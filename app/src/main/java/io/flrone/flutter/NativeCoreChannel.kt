@@ -1,0 +1,148 @@
+package io.flrone.flutter
+
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flrone.bridge.NativeCoreOwner
+import io.nekohasekai.sagernet.ktx.Logs
+
+/**
+ * The dedicated `io.flrone/native_core` channel: the UI's window onto the
+ * process-scoped [NativeCoreOwner]. Kept separate from `io.flrone/box` so a
+ * bridge that owns no core never has to answer kernel-handle methods, and the
+ * two contracts can merge independently. The attach site lives beside the
+ * other channel attachments in `FlroneActivity.configureFlutterEngine` (see
+ * the integration note at the bottom of NativeCoreOwner.kt); this file has no
+ * Activity dependency and can be attached to any engine's messenger.
+ *
+ * The config is an opaque secret-bearing string: it is validated as a String,
+ * never logged, and never echoed in an error. Only typed status/handle fields
+ * are returned to Dart.
+ */
+internal class NativeCoreChannel(
+    messenger: BinaryMessenger,
+    private val owner: NativeCoreOwner = NativeCoreOwner.process(
+        // Production callers pass an owner explicitly; this default mirrors the
+        // process singleton's filesDir root and is only used when a caller
+        // omits the argument in an engine that already has an app context.
+        io.nekohasekai.sagernet.ktx.app.filesDir,
+    ),
+) : MethodChannel.MethodCallHandler {
+
+    companion object {
+        const val CHANNEL = "io.flrone/native_core"
+    }
+
+    private val channel = MethodChannel(messenger, CHANNEL)
+
+    fun attach() {
+        channel.setMethodCallHandler(this)
+    }
+
+    fun close() {
+        channel.setMethodCallHandler(null)
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (val parsed = parseNativeCoreCall(call.method, call.arguments)) {
+            is ParsedCall.Unknown -> result.notImplemented()
+            is ParsedCall.Invalid -> result.error("invalid_arguments", parsed.reason, null)
+            is ParsedCall.Start -> {
+                val outcome = try {
+                    owner.start(parsed.coreConfig, parsed.identity)
+                } catch (t: Throwable) {
+                    // The owner never throws, but a service boundary must not
+                    // trust that promise blindly. The message may quote config.
+                    Logs.w("nativeCore: start failed: ${t.javaClass.simpleName}")
+                    result.error("core_error", "start failed", null)
+                    return
+                }
+                when (outcome) {
+                    is NativeCoreOwner.StartResult.Started -> result.success(
+                        mapOf("handle" to outcome.handle, "alreadyRunning" to false),
+                    )
+                    is NativeCoreOwner.StartResult.AlreadyRunning -> result.success(
+                        mapOf("handle" to outcome.handle, "alreadyRunning" to true),
+                    )
+                    is NativeCoreOwner.StartResult.Failed -> {
+                        // detail is native error text for the UI, never the config.
+                        result.error(
+                            when {
+                                outcome.reason == NativeCoreOwner.StartResult.Reason.InvalidArgument -> "invalid_arguments"
+                                else -> "core_start_failed"
+                            },
+                            outcome.reason.name,
+                            outcome.detail.ifEmpty { null },
+                        )
+                    }
+                }
+            }
+            is ParsedCall.Status -> respond(result) {
+                val status = owner.status()
+                mapOf(
+                    "handle" to status.handle,
+                    "alive" to status.alive,
+                    "running" to status.running,
+                    "snapshot" to status.snapshot,
+                )
+            }
+            is ParsedCall.Handle -> respond(result) {
+                val read = owner.nativeHandle()
+                mapOf("handle" to read.handle, "ok" to read.ok)
+            }
+            is ParsedCall.Close -> respond(result) {
+                mapOf("closed" to owner.close().closed)
+            }
+        }
+    }
+
+    private fun respond(result: MethodChannel.Result, block: () -> Any?) {
+        val answer = runCatching(block)
+        answer.fold(
+            onSuccess = { result.success(it) },
+            onFailure = {
+                // Never carry a throwable message: it may quote the config.
+                Logs.w("nativeCore: channel failed: ${it.javaClass.simpleName}")
+                result.error("core_error", it.javaClass.simpleName, null)
+            },
+        )
+    }
+}
+
+/** Pure parse result, so argument validation is JVM-testable without a messenger. */
+internal sealed class ParsedCall {
+    data class Start(val coreConfig: String, val identity: String) : ParsedCall()
+    object Status : ParsedCall()
+    object Handle : ParsedCall()
+    object Close : ParsedCall()
+    data class Invalid(val reason: String) : ParsedCall()
+    object Unknown : ParsedCall()
+}
+
+/**
+ * Validates one `io.flrone/native_core` call. [arguments] must be a map with
+ * `coreConfig: String` and `identity: String` for `core.nativeStart`; all other
+ * methods take no arguments. The config is checked only as a type — its content
+ * is not parsed, logged, or included in a reason.
+ */
+internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
+    if (method !in setOf("core.nativeStart", "core.nativeStatus", "core.nativeClose", "core.nativeHandle")) {
+        return ParsedCall.Unknown
+    }
+    if (method != "core.nativeStart") {
+        if (arguments != null && arguments !is Map<*, *>) return ParsedCall.Invalid("arguments must be a map")
+        if (arguments is Map<*, *> && arguments.isNotEmpty()) return ParsedCall.Invalid("unexpected arguments")
+        return when (method) {
+            "core.nativeStatus" -> ParsedCall.Status
+            "core.nativeHandle" -> ParsedCall.Handle
+            else -> ParsedCall.Close
+        }
+    }
+    val args = arguments as? Map<*, *> ?: return ParsedCall.Invalid("arguments must be a map")
+    val config = args["coreConfig"] as? String
+    val identity = args["identity"] as? String
+    if (config == null) return ParsedCall.Invalid("coreConfig must be a string")
+    if (identity == null) return ParsedCall.Invalid("identity must be a string")
+    if (config.isEmpty() || identity.isEmpty()) return ParsedCall.Invalid("coreConfig and identity must not be empty")
+    return ParsedCall.Start(config, identity)
+}

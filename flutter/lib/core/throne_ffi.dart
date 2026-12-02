@@ -15,6 +15,11 @@ class ThroneFFI {
   final Pointer<T> Function<T extends NativeType>(String) _lookup;
   ThroneFFI(DynamicLibrary lib) : _lookup = lib.lookup;
 
+  /// Test/injection seam: a lookup function without a real DynamicLibrary.
+  /// Production uses [ThroneFFI]; tests can map symbol names to fake
+  /// functions and never load libthrone.so.
+  ThroneFFI.fromLookup(this._lookup);
+
   late final _throne_ExchangeContext_errnoCode =
       _lookup<NativeFunction<Void Function(Int64, Int32)>>('throne_ExchangeContext_errnoCode').asFunction<void Function(int handle, int code)>();
   void throne_ExchangeContext_errnoCode(int handle, int code) =>
@@ -303,12 +308,22 @@ class ThroneExchangeContext {
 class ThroneInstance {
   final ThroneFFI _ffi;
   final int handle;
-  ThroneInstance(this._ffi, this.handle) {
+  final bool _adopted;
+  ThroneInstance(this._ffi, this.handle) : _adopted = false {
     _handleFinalizer.attach(this, _HandleRef(_ffi, handle), detach: this);
   }
 
-  /// Release this handle now; the finalizer is only a fallback.
-  void release() => detachHandle(this, _ffi, handle);
+  /// Wraps a handle owned elsewhere (the Kotlin process singleton). No finalizer
+  /// is attached: collecting this Dart wrapper must never release a handle the
+  /// UI does not own, and `release()` is a no-op for the same reason.
+  ThroneInstance.adopted(this._ffi, this.handle) : _adopted = true;
+
+  /// Release this handle now; the finalizer is only a fallback. Adopted handles
+  /// are owned by Kotlin, so releasing one here would be a double close.
+  void release() {
+    if (_adopted) return;
+    detachHandle(this, _ffi, handle);
+  }
 
   void close() {
     _ffi.throne_Instance_close(handle);
