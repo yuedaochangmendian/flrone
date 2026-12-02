@@ -21,15 +21,16 @@ import kotlin.coroutines.resumeWithException
  * runners or a backup restore — funnels through the single `document` channel
  * method. There is deliberately no second write protocol and no Room mirror.
  *
- * Owner election (S6 Option A): the **service engine** is the owner. It is
- * attached by [io.flrone.flutter.ServiceEngineManager] when that engine comes
- * up. The UI engine registers its messenger only for an explicit test/legacy
- * fallback; production never elects it implicitly because it has no document
- * handler. Closing the UI does not detach anything (the service keeps
- * ownership). One writable channel at a time — a second role cannot steal the
- * owner. When the service engine is destroyed/failed, its detach fails every
- * in-flight call and the next call either waits for a replacement or fails
- * loudly; a structural write is never silently lost.
+ * Owner election (single-engine phase 2): the **UI engine** is the primary
+ * owner. Its `FlronePlatformBridge.attach()` elects it explicitly
+ * ([attachUi]); the UI engine hosts the real `io.flrone/profiles_doc`
+ * handler (`flutter/lib/ui_engine.dart` runs the full document op set). The
+ * dormant service engine ([io.flrone.flutter.ServiceEngineManager]) remains a
+ * fallback: its [attachService] is refused while a UI owner is attached, and
+ * a UI attach drains/replaces a service fallback. One writable channel at a
+ * time — a second role cannot steal the owner. When the UI closes, its detach
+ * fails every in-flight call and the next call either waits for a replacement
+ * owner or fails loudly; a structural write is never silently lost.
  *
  * The transport is a small envelope: `invokeMethod("document", {id, method,
  * args})`, where `method` is the Dart document op (`applyDocument`,
@@ -97,22 +98,52 @@ object DartProfileWriter {
     }
 
     /**
-     * Elects the service engine as owner. A service engine always wins: an
-     * existing UI fallback is drained and replaced, never kept alongside it.
+     * Elects the service engine as owner. Refused while a UI owner is
+     * attached: the single-engine UI owns the document, and a dormant service
+     * engine fallback must never steal ownership from the live one (the
+     * reverse of the old election — there is only ever one writer).
+     *
+     * Kept for the dormant service-engine fallback path: when no UI owner
+     * exists (a tile/boot start that built the fallback engine first), the
+     * service engine may still take the document over.
      */
     @Synchronized
-    fun attachService(messenger: BinaryMessenger) {
-        if (role == OwnerRole.SERVICE && channel != null) return
+    fun attachService(messenger: BinaryMessenger): Boolean {
+        if (role == OwnerRole.SERVICE && channel != null) return true
+        if (role == OwnerRole.UI && channel != null) return false
         drainPending("profiles document owner changed to service")
         channel = MethodChannel(messenger, "io.flrone/profiles_doc")
         role = OwnerRole.SERVICE
         DartProfileStore.invalidate()
+        return true
     }
 
     /**
-     * Elects the UI engine as *fallback* owner. Refused while a service owner
-     * is attached — the UI must not steal ownership, and especially must not
-     * re-attach on close.
+     * Elects the UI engine as the **primary** owner (single-engine phase 2).
+     *
+     * The UI engine hosts the document writer itself (`flutter/lib/ui_engine.dart`
+     * installs the real `io.flrone/profiles_doc` handler), so it wins the
+     * election unconditionally: an existing service fallback is drained and
+     * replaced, never kept alongside it. Closing the UI detaches only the UI
+     * role; the ownership then falls back to NONE (fail closed) until either a
+     * service engine attaches or the UI returns.
+     */
+    @Synchronized
+    fun attachUi(): Boolean {
+        if (role == OwnerRole.UI && channel != null) return true
+        val messenger = uiMessenger ?: return false
+        drainPending("profiles document owner changed to ui")
+        channel = MethodChannel(messenger, "io.flrone/profiles_doc")
+        role = OwnerRole.UI
+        DartProfileStore.invalidate()
+        return true
+    }
+
+    /**
+     * Elects the UI engine as *fallback* owner. Kept as the explicit test /
+     * legacy seam (same channel as [attachUi]; the distinction is only which
+     * role name the election records, and that a service attach wins over a
+     * fallback — not over a primary UI owner).
      */
     @Synchronized
     fun attachUiFallback(): Boolean {
@@ -160,15 +191,15 @@ object DartProfileWriter {
     fun currentRole(): OwnerRole = role
 
     /**
-     * Resolves the writable channel, electing the UI fallback only when no
-     * service owner exists. [testTransport] takes precedence in JVM tests.
+     * Resolves the writable channel. The owner election is explicit now: the
+     * UI engine is the primary owner (its bridge attaches it at startup), the
+     * dormant service engine is the fallback. [ensureOwner] never elects
+     * anything implicitly — an unattached election stays unattached (fail
+     * closed) rather than silently picking a side.
      */
     private fun ensureOwner(): MethodChannel? {
         channel?.let { return it }
         if (testTransport != null) return null
-        // S6 production never elects the UI engine implicitly: the UI engine has
-        // no document handler (the service engine is the single owner). A UI
-        // fallback remains an explicit test/legacy seam via [attachUiFallback].
         return null
     }
 

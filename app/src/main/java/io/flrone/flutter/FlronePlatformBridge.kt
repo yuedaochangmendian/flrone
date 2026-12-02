@@ -60,6 +60,7 @@ import io.flrone.bridge.FlroneProfiles
 import io.flrone.bridge.FlroneRoomSnapshot
 import io.flrone.bridge.FlroneTestSessions
 import io.flrone.bridge.DartProfileStore
+import io.nekohasekai.sagernet.bg.CoreForeground
 import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.Capabilities
 import io.flrone.bridge.Apply
@@ -251,14 +252,68 @@ class FlronePlatformBridge(
     @Volatile
     private var restartPending = false
 
+    /**
+     * Elects this UI engine as the profiles document owner. Idempotent: a
+     * repeat attach (engine re-attach) keeps the same role. Runs inline — the
+     * caller is on the platform thread (FlutterJNI requires it), which is
+     * exactly where the election is safe.
+     */
+    private fun attachDocumentOwner() {
+        val took = DartProfileWriter.attachUi()
+        if (!took) {
+            Logs.w("uiBridge: the profiles document owner election failed (no messenger?)")
+            return
+        }
+        // Single-writer gate: the dormant service engine (if it exists, or is
+        // built later by a tile/boot start) must stop writing the document —
+        // its DocumentOwner refuses every write until this UI detaches.
+        ServiceBridge.notifyOwnerRetired(true)
+    }
+
+    /**
+     * The bounded wait a racing write gives the startup election before it
+     * fails closed. The Dart handler is installed by `installSingleEngine`
+     * moments after the engine comes up, so a write in that window resolves
+     * here rather than reporting an unavailable owner. Mutable so a JVM test
+     * need not sleep.
+     */
+    @Volatile
+    internal var ownerElectionTimeoutMs: Long = 2_000L
+
+    private suspend fun ensureDocumentOwnerBounded(): Boolean {
+        if (DartProfileWriter.attached()) return true
+        val deadline = System.currentTimeMillis() + ownerElectionTimeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            delay(25)
+            if (DartProfileWriter.attached()) return true
+        }
+        return false
+    }
+
     fun attach() {
         channel.setMethodCallHandler(this)
         events.setStreamHandler(this)
-        // S6: the UI engine is only a *fallback* owner. Hand its messenger to
-        // the writer but do NOT attach here — the service engine is preferred,
-        // and the writer elects this fallback only when no service owner exists.
-        // Closing the UI must never detach a service owner (see close()).
+        // Single-engine phase 2: the UI engine hosts the profiles document
+        // owner itself (`flutter/lib/ui_engine.dart` installs the real
+        // `io.flrone/profiles_doc` handler), so this engine elects itself as
+        // the PRIMARY owner at attach. `registerUiMessenger` hands the
+        // messenger over first — the election needs it — and `attachUi` then
+        // drains/replaces any dormant service fallback. A service engine
+        // starting later is refused (DartProfileWriter.attachService), so
+        // there is only ever one writer.
         DartProfileWriter.registerUiMessenger(messenger)
+        attachDocumentOwner()
+        // The subscription queue lives in THIS engine now (the same
+        // single-writer move): the router delivers the poller's and the
+        // editor's commands here while the UI is attached, and falls back to
+        // the dormant service engine when it is not.
+        // The UI engine's subscription queue channel: the router sends the
+        // poller's and the editor's commands HERE (this messenger), where
+        // `ui_engine.dart`'s Dart handler runs the local queue. Never the box
+        // channel: its Dart side installs no handler (BoxController only
+        // calls out), so a command sent there would answer notImplemented.
+        SubscriptionRouter.uiChannel =
+            MethodChannel(messenger, "io.flrone/ui_subscriptions")
         // The bus's `visible` control and the channel subscription arm both funnel through
         // FlroneTestSessions.setVisible; this bridge owns the EventChannel sink and the poll,
         // so it registers that one hook here (and drops it on close).
@@ -288,13 +343,20 @@ class FlronePlatformBridge(
         FlroneLogcat.stop()
         channel.setMethodCallHandler(null)
         events.setStreamHandler(null)
-        // S6: the UI engine does NOT own the document any more. Detaching here
-        // used to kill a service owner when the UI closed; the service engine's
-        // manager is now the only one that detaches (on destroy/fail). If this
-        // UI was elected as the fallback owner, give it up — but never touch a
-        // service owner.
+        // The subscription queue left with this engine: clear the router's
+        // channel FIRST so an in-flight or arriving command fails (or falls
+        // back to the service engine) instead of invoking into a dead handler.
+        SubscriptionRouter.uiChannel = null
+        // Single-engine phase 2: this UI was the PRIMARY document owner.
+        // Detaching here fails every in-flight write (fail closed — a
+        // structural write is never silently lost) and leaves the ownership
+        // at NONE: the dormant service engine may take over on its next
+        // start, and a returning UI re-elects itself in attach().
         DartProfileWriter.detach(DartProfileWriter.OwnerRole.UI)
         DartProfileWriter.clearUiMessenger()
+        // The gate reopens only when a UI owner is actually gone: a returning
+        // UI re-elects itself (and re-closes the gate) in attachDocumentOwner.
+        ServiceBridge.notifyOwnerRetired(false)
         // Deliberate flush before the sink goes away: this is a dispose path, so an event
         // produced a frame ago is worth delivering; afterwards the pump discards.
         eventPump.flushNow()
@@ -659,20 +721,24 @@ class FlronePlatformBridge(
                     val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
                     result.respond { FlroneProfileDuty.invoke(op, payload) }
                 }
-                // S6: the UI engine is a read-only view; every structural
-                // document write is relayed here, through Kotlin's owner writer,
-                // to the service engine's kernelWorker (the single owner). The
-                // payload is forwarded opaquely — no Kotlin profile logic. A
-                // missing owner fails loudly (no silent null for a write).
+                // Single-engine phase 2: the UI engine hosts the document owner
+                // itself (`flutter/lib/ui_engine.dart`), so UI-originated
+                // structural writes land on the local owner directly — Dart's
+                // BoxController no longer routes through this arm. It stays as
+                // the self-check/legacy path: one opaque envelope, through the
+                // same single writer, no Kotlin profile logic. A missing owner
+                // fails loudly (no silent null for a write).
                 "profiles.relay" -> {
                     val method = call.argument<String>("method") ?: invalidArgument("Missing method")
                     @Suppress("UNCHECKED_CAST")
                     val args = call.argument<Map<String, Any?>>("args").orEmpty()
-                    // The UI engine never owns the document. Bring the service
-                    // engine up when a boot/prewarm write arrives before it; the
-                    // wait is suspending, so this runs off the channel thread.
                     result.respond {
-                        if (!ServiceEngineManager.ensureDocumentOwner()) {
+                        // This engine's attach() already elected it as owner;
+                        // a write racing the startup waits the bounded election
+                        // window instead of failing instantly.
+                        if (!DartProfileWriter.attached() &&
+                            !ensureDocumentOwnerBounded()
+                        ) {
                             throw io.flrone.bridge.ProfilesDocumentOwnerUnavailable(
                                 "profiles document owner is unavailable",
                             )
@@ -797,6 +863,23 @@ class FlronePlatformBridge(
                 }
                 // A kernel-side write to the Room profile/group tables cannot fire
                 // GroupRepo's listeners, so the catalog Dart renders would stay stale.
+                // W1: the document owner's host fact. The UI engine hosts the
+                // profiles document writer now (flutter/lib/ui_engine.dart),
+                // and the owner resolves its store path from this answer —
+                // the same shape ServiceBridge serves for the service engine:
+                // the documents directory plus the localized default group
+                // name. Failing loudly when the store is not mounted is the
+                // service arm's contract too: a missing directory fact must
+                // fail the write, never hand out a wrong path.
+                "document.path" -> result.respond {
+                    val dir = DartProfileStore.directory
+                        ?: throw IllegalStateException("documents directory is not mounted")
+                    mapOf(
+                        "directory" to dir.absolutePath,
+                        "defaultGroupName" to
+                            io.nekohasekai.sagernet.database.GroupRepo.defaultGroupName(),
+                    )
+                }
                 "data.refresh" -> {
                     // A Dart-side document write (the one-time migration, a backup
                     // restore's replaceAll) does not pass through
@@ -938,6 +1021,41 @@ class FlronePlatformBridge(
                     withContext(Dispatchers.IO) { FlroneMemory.release() }
                     true
                 }
+
+                // --- the subscription runtime's host seams (W1: the queue moved
+                // to the UI engine with the document owner). These arms call the
+                // SAME Kotlin objects ServiceBridge's arms do — SubscriptionHostFetch,
+                // FlroneProfileDuty's revision guards, CoreForeground — so the two
+                // engines differ only in which Dart queue the command reaches.
+                "subscription.fetch" -> result.respond {
+                    val arguments = (call.arguments as? Map<*, *>) ?: emptyMap<Any?, Any?>()
+                    withContext(Dispatchers.IO) { SubscriptionHostFetch.fetch(arguments) }
+                }
+                "revision.ticket" -> result.respond {
+                    @Suppress("UNCHECKED_CAST")
+                    val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
+                    FlroneProfileDuty.invoke("revision.ticket", payload)
+                }
+                "revision.holds" -> result.respond {
+                    @Suppress("UNCHECKED_CAST")
+                    val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
+                    FlroneProfileDuty.invoke("revision.holds", payload)
+                }
+                "subscription.foreground" -> result.respond {
+                    val active = call.argument<Boolean>("active") == true
+                    if (active) {
+                        CoreForeground.acquire("subscriptions")
+                    } else {
+                        CoreForeground.release("subscriptions")
+                    }
+                    null
+                }
+
+                // The subscription queue COMMANDS do not cross the box
+                // channel: Kotlin's SubscriptionRouter delivers them on
+                // io.flrone/ui_subscriptions (ui_engine.dart hosts the Dart
+                // queue handler), and UI-originated refreshes call the local
+                // runtime directly. No arm here on purpose.
 
                 // --- diagnostics and the status card's probes
                 "dashboard.egress" -> result.respond { egressWire(force = call.argument<Boolean>("force") == true) }

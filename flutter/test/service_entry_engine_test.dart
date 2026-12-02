@@ -356,6 +356,24 @@ void main() {
     await drainQueue();
   });
 
+  test(
+    'the owner-retired gate flips on the host signal and gates writes',
+    () async {
+      // W1: Kotlin's DartProfileWriter.attachUi notifies this engine; the
+      // static flag lands in the worker's DocumentOwner (visible here) and the
+      // service-side writes refuse until ownerResumed.
+      expect(await callService('ownerRetired'), isNull);
+      await drainQueue();
+      expect(DocumentOwner.ownerRetired, isTrue);
+      // (The write refusal through the gated paths is pinned by
+      // service_owner_gate_test.dart; here the signal wire is the contract.)
+      // Resume (the UI detached): the tile/boot window may write again.
+      expect(await callService('ownerResumed'), isNull);
+      await drainQueue();
+      expect(DocumentOwner.ownerRetired, isFalse);
+    },
+  );
+
   test('forceGc without a bool full flag is refused in the root', () async {
     expect(
       await callService('forceGc', <String, dynamic>{'full': 'yes'}),

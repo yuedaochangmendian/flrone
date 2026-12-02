@@ -35,7 +35,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Process-scoped, so an unanswered call never dies with an Activity (the service engine has none). */
-private val ServiceBridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+// Internal: SubscriptionRouter reuses this scope for its UI-channel dispatch.
+internal val ServiceBridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 /**
  * A plain MethodChannel handler for the headless service engine, paired with a small EventChannel
@@ -88,6 +89,9 @@ internal object ServiceBridge : MethodChannel.MethodCallHandler, EventChannel.St
         // last desired value with a generous retry window so it lands once the
         // Dart handler is installed.
         flushPendingDoze()
+        // The same replay for the single-writer gate: a fallback engine built
+        // after the UI attached must learn it is not the document owner.
+        flushOwnerRetired()
     }
 
     override fun onListen(arguments: Any?, eventSink: EventChannel.EventSink?) {
@@ -294,13 +298,37 @@ internal object ServiceBridge : MethodChannel.MethodCallHandler, EventChannel.St
      */
     fun forceGc(full: Boolean) = notify("forceGc", mapOf("full" to full))
 
-    /** Host→Dart signal on the service channel (reload/serviceStop). */
+    /**
+     * Host→Dart signal on the service channel (reload/serviceStop).
+     */
     private fun notify(method: String, args: Any? = null) {
         val ch = channel ?: return
         onMain {
             runCatching { ch.invokeMethod(method, args) }
                 .onFailure { Logs.w("serviceEngine: $method invoke failed: ${it.message}") }
         }
+    }
+
+    /**
+     * W1 single-writer gate: the UI engine was elected (or dropped) as the
+     * profiles document owner. The service engine's own DocumentOwner must
+     * stop writing `documents/profiles.json` the moment the UI owner takes
+     * over — a subscription refresh or a relayed row op running there would
+     * be a second writer racing the UI. Best effort (an engine that does not
+     * exist cannot race anything); a fresh engine replays the current state
+     * at attach via [flushOwnerRetired].
+     */
+    @Volatile
+    private var ownerRetiredWanted: Boolean? = null
+
+    fun notifyOwnerRetired(retired: Boolean) {
+        ownerRetiredWanted = retired
+        notify(if (retired) "ownerRetired" else "ownerResumed")
+    }
+
+    /** Replays the current gate state to a freshly attached engine. */
+    fun flushOwnerRetired() {
+        ownerRetiredWanted?.let { notifyOwnerRetired(it) }
     }
 
     /** Avoid a redundant main-looper hop when a host callback already runs there. */

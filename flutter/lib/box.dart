@@ -1364,7 +1364,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
       // A patch that touches the tunnel's shape needs a new descriptor. The host
       // performs the restart (settings.patch covers every caller), so the UI must
       // not raise the manual "Restart Flrone" badge for it.
-      final tunnelPatch = restart &&
+      final tunnelPatch =
+          restart &&
           running &&
           !remote &&
           parts.authoritative.keys.any(tunnelRestartKeys.contains);
@@ -1445,6 +1446,20 @@ class BoxController extends ChangeNotifier implements KernelHost {
   @visibleForTesting
   void handleEvent(dynamic event, {bool fromDriver = false}) =>
       _onEvent(event, fromDriver: fromDriver);
+
+  /// [event] raised by this engine's own local subsystems (W1: the
+  /// subscription runtime hosted next to the document owner). Same dispatcher
+  /// as the channel events — spinners, snackbars and the report dialog cannot
+  /// tell which engine raised the event, and must not need to.
+  void handleLocalEvent(dynamic event) => _onEvent(event);
+
+  /// The subscription queue this engine hosts, when it owns the document
+  /// (`ui_engine.dart` sets it inside [installDocumentOwner]). UI-originated
+  /// refresh/create operations call it directly — the same single-writer
+  /// queue a Kotlin-routed command lands on, one round trip shorter. Null on
+  /// an engine without the owner install (the queue lives in the service
+  /// engine and the Kotlin duty routes the command instead).
+  dynamic subscriptionRuntime;
 
   /// Times one event's synchronous handling. The turn profiler showed the
   /// start freeze sits on the UI isolate (`ui drift` ≈ frame gap); a line here

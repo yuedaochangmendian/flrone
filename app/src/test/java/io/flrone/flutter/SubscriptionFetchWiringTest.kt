@@ -41,6 +41,9 @@ class SubscriptionFetchWiringTest {
     }
     private val entry by lazy { source("../flutter/lib/service_entry.dart") }
     private val refresh by lazy { source("../flutter/lib/services/subscription_refresh.dart") }
+    private val runtime by lazy {
+        source("../flutter/lib/services/subscription_runtime.dart")
+    }
     private val transport by lazy {
         source("../flutter/lib/services/subscription_transport.dart")
     }
@@ -122,8 +125,8 @@ class SubscriptionFetchWiringTest {
         assertFalse(commands.contains("group.frontProxyId > 0"))
         assertFalse(commands.contains("group.landingProxyId > 0"))
         assertTrue(
-            "a save's URL-change refresh takes the same Dart-only path",
-            profiles.contains("ServiceBridge.requestSubscription("),
+            "a save's URL-change refresh takes the same Dart-only path (routed to the owning queue)",
+            profiles.contains("SubscriptionRouter.dispatchSuspend("),
         )
         assertFalse(
             "the legacy predicate and Kotlin queue are gone",
@@ -136,17 +139,17 @@ class SubscriptionFetchWiringTest {
     @Test
     fun `Dart routes content and proxy groups through the injected host seam`() {
         assertTrue(
-            "the host call is a literal at the service boundary",
-            entry.contains("host.call('subscription.fetch'"),
+            "the host call is a literal at the runtime boundary",
+            runtime.contains("host.call('subscription.fetch'"),
         )
         assertTrue(
             "the call only carries the URL, gid and editor options",
-            entry.contains("'url': url") &&
-                entry.contains("'gid': gid") &&
-                entry.contains("'subOptionsJson': subOptionsJson"),
+            runtime.contains("'url': url") &&
+                runtime.contains("'gid': gid") &&
+                runtime.contains("'subOptionsJson': subOptionsJson"),
         )
-        assertTrue(entry.contains("hostFetcher: hostSubscriptionFetch"))
-        assertTrue(entry.contains("SubscriptionHostFetchReply.parse"))
+        assertTrue(runtime.contains("hostFetcher: hostSubscriptionFetch"))
+        assertTrue(runtime.contains("SubscriptionHostFetchReply.parse"))
         assertTrue(refresh.contains("typedef SubscriptionHostFetcher"))
         assertTrue(refresh.contains("_hostFetcher"))
         assertTrue(refresh.contains("_hostFetchNeeded"))

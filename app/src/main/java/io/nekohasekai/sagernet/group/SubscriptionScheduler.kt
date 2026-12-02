@@ -13,6 +13,7 @@ import androidx.work.multiprocess.RemoteWorkManager
 import androidx.work.multiprocess.RemoteWorkerService
 import com.google.common.util.concurrent.ListenableFuture
 import io.flrone.flutter.ServiceBridge
+import io.flrone.flutter.SubscriptionRouter
 import io.flrone.flutter.ServiceEngineManager
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
@@ -190,7 +191,11 @@ object SubscriptionScheduler {
                 // transport and reported as a `subscriptionReport` error; no
                 // Kotlin queue exists to fall back to.
                 try {
-                    ServiceBridge.requestSubscriptionAwait(
+                    // W1 follow-up: the queue moved with the document owner
+                    // (the UI engine when attached, the dormant service engine
+                    // otherwise); the router picks the channel and the poll
+                    // still only reports success after that queue idled.
+                    SubscriptionRouter.dispatchSuspendAwait(
                         "subscription.refreshMany",
                         mapOf("gids" to dueIds, "foreground" to false),
                     )

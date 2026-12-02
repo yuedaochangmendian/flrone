@@ -11,11 +11,16 @@ import 'app.dart';
 import 'box.dart';
 import 'core/kernel_proxy.dart';
 import 'service_entry.dart' as service;
+import 'ui_engine.dart';
 
 /// The second Flutter engine (`ServiceEngineManager.ensureStarted`) runs this
 /// by name. It must live in the root library: a library only imported by an
 /// unreachable file is not part of the AOT snapshot, so the entrypoint would
 /// be missing at runtime. The `vm:entry-point` pragma keeps it past tree-shaking.
+///
+/// W1 keeps the two-engine kernel split exactly as it was: the service engine
+/// still drives the FFI core (a UI-engine kernel would double-start against
+/// the service path). Only the document writer moved (see [installDocumentOwner]).
 @pragma('vm:entry-point')
 Future<void> serviceMain(List<String> args) => service.serviceMain(args);
 
@@ -44,14 +49,12 @@ void main() {
   late final BoxController controller;
   controller = BoxController(
     kernelControl: proxy,
-    // S6: the UI engine is a read-only view of documents/profiles.json. Every
-    // structural document write is relayed through Kotlin's owner writer to the
-    // service engine's kernelWorker (the single owner). Kotlin forwards the op
-    // opaquely; no profile logic lives in Kotlin.
-    documentRelay: (method, args) => controller.call(
-      'profiles.relay',
-      <String, dynamic>{'method': method, 'args': args},
-    ),
+    // W1: this engine is the OWNER of documents/profiles.json now. Every
+    // structural document write is relayed to the local owner (set up by
+    // installDocumentOwner below) — the cross-engine profiles.relay hop is
+    // retired from this path. The kernel stays in the service engine (the
+    // single core; the owner switchover does not touch it).
+    documentRelay: null,
   );
   // Transport lag (send stamp to receive): the only window that covers the
   // receiving isolate's deserialization of a service-engine message.
@@ -68,6 +71,11 @@ void main() {
     controller.report(error);
     return true;
   };
+  // The document owner must exist before the first Kotlin write can arrive:
+  // FlronePlatformBridge.attach() (host side) elects this engine at startup,
+  // and a catalog write racing the first frame would otherwise find no
+  // profiles_doc handler and fail closed.
+  installDocumentOwner(controller);
   // One ProviderScope overrides the box controller with the very same instance
   // BoxScope hands out. It lives inside BoxApp (not only in main) so every page
   // that pumps a BoxApp in tests inherits the same scope, and the root never
