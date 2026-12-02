@@ -66,4 +66,56 @@ object Core {
     external fun exchangeErrnoCode(handle: Long, code: Int)
 
     external fun exchangeOnCancel(handle: Long)
+
+    // --- native core startup (the Kotlin cold-start path) --------------------
+    //
+    // The first block of "single engine + native cold start": the same C ABI
+    // the Dart FFI driver uses (throne_StartOptions_new -> setCoreConfig ->
+    // throne_Mobile_newInstance -> throne_Instance_start), reachable from
+    // Kotlin without any FlutterEngine, UI or service-engine involvement.
+    // The existing FFI path in the service engine is untouched; these are a
+    // parallel, caller-owned window on the same kernel.
+
+    /**
+     * Build a kernel instance from the Go `configBuild` `coreConfig` JSON and
+     * start it. Returns the instance handle, or 0 on failure — read the reason
+     * through [lastError] (the Go typed error channel of the failing crossing).
+     *
+     * Core ownership: the returned handle belongs to the **caller**, which must
+     * eventually call [closeInstance] (or, in a later phase, let Dart adopt the
+     * handle through the FFI wrappers). This touches no UI, no FlutterEngine
+     * and no service engine; the platform callbacks still route through
+     * [setPlatform] as usual.
+     */
+    external fun startInstance(coreConfig: String): Long
+
+    /**
+     * Close the instance and drop its handle from the Go table. The close also
+     * releases the handle on the Go side, so this is the only release path for
+     * a [startInstance] handle.
+     */
+    external fun closeInstance(handle: Long)
+
+    /** Cheap liveness probe: is the box behind [handle] started and not closed? */
+    external fun instanceAlive(handle: Long): Boolean
+
+    /**
+     * One aggregate status snapshot as JSON (memory/connections/traffic); empty
+     * when the handle is unknown. The Go-owned string is freed inside the shim.
+     */
+    external fun instanceStatus(handle: Long): String
+
+    /**
+     * The last failing throne_* call's error text (read-once: the channel is
+     * cleared by the read). Empty when the last crossing succeeded.
+     */
+    fun lastError(): String = try {
+        nativeLastError()
+    } catch (_: UnsatisfiedLinkError) {
+        // A JVM (unit tests) or a no-ABI shim build has no kernel behind the
+        // symbol; "no error" is the honest answer there.
+        ""
+    }
+
+    private external fun nativeLastError(): String
 }
