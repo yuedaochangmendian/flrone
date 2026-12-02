@@ -52,6 +52,19 @@ var dozeMode atomic.Bool
 // handler can be exercised without a running instance. It applies the desired
 // doze state to the current instance, if any; without one it is a no-op (the
 // flag itself is still durable, so a later Start picks it up).
+//
+// The wake branch is a full resume, not just an un-pause. While the core is
+// device-paused the OS may rotate the default network, change DNS servers or
+// reclaim sockets; waking only lifts the pause-manager gate, so stale
+// resolver/interface state survived doze until the tunnel was restarted
+// (Bettbox's SuspendModule pairs dozeSuspend(false) with an explicit network
+// refresh for the same reason). The resume therefore also runs the same
+// network reset the Clash API's connectionsCloseAll and sing-box's own
+// default-interface-change path run — a no-op for a live box when nothing
+// changed, and a no-op without an instance. Closing idle outbounds on resume
+// (Bettbox's closeIdleOutbounds) has no sing-box equivalent in this core and
+// the reset's per-outbound InterfaceUpdated already re-reads the dialer state,
+// so nothing else is forced here.
 var applyDozePause = func(enabled bool) {
 	instance, err := currentInstance()
 	if err != nil || instance == nil {
@@ -60,8 +73,18 @@ var applyDozePause = func(enabled bool) {
 	if enabled {
 		instance.Pause()
 	} else {
-		instance.Wake()
+		applyDozeResume(instance)
 	}
+}
+
+// applyDozeResume is the wake-side seam: production wakes the paused box and
+// resets the network stack in that order; tests swap it to record the
+// transition without a live box. Order matters: the reset must observe the
+// woken (not paused) core, so the interfaces and resolver repopulate instead
+// of hitting the pause gate again.
+var applyDozeResume = func(i *Instance) {
+	i.Wake()
+	i.ResetNetwork()
 }
 
 // applyDozeOnStart is the seam for the persist-across-start path: production
@@ -113,8 +136,15 @@ func handleSetDoze(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dozeMode.Store(enabled)
-	applyDozePause(enabled)
+	// Edge-trigger the apply: the host re-sends the current state on every
+	// screen/idle broadcast (and replays it to a rebuilt engine), so a repeated
+	// false must not run another network reset on a core that was never
+	// paused. Entering doze is naturally idempotent (DevicePause gates twice
+	// into the same pause), so only the resume needs the guard.
+	resume := dozeMode.Swap(enabled) && !enabled
+	if resume || enabled {
+		applyDozePause(enabled)
+	}
 	return true, nil
 }
 

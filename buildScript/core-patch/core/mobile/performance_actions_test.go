@@ -84,6 +84,136 @@ func TestHandleSetDozeAppliesAndPersists(t *testing.T) {
 	}
 }
 
+// The wake from doze must be a full resume, not just an un-pause: while the
+// core is device-paused the OS may rotate the default network or change DNS
+// servers, and waking only lifts the pause gate (the pre-fix defect that
+// required an app restart to get online again). The production resume runs
+// Instance.Wake followed by Instance.ResetNetwork — the same reset the Clash
+// API's connectionsCloseAll and sing-box's own default-interface-change path
+// run; the order is pinned by review of applyDozeResume, and the seam here
+// pins the handler-side contract: which instance, how many times.
+func TestHandleSetDozeWakeResumesInstance(t *testing.T) {
+	previousDoze := dozeMode.Load()
+	previousPause := applyDozePause
+	previousResume := applyDozeResume
+	t.Cleanup(func() {
+		dozeMode.Store(previousDoze)
+		applyDozePause = previousPause
+		applyDozeResume = previousResume
+	})
+	instance := testInstance(nil)
+	withLastInstance(t, instance)
+
+	// Keep the production applyDozePause (Pause on a nil pauseManager is a
+	// no-op) and only count the enter transition; the wake side is observed
+	// through the applyDozeResume seam it delegates to.
+	pauses := 0
+	productionPause := applyDozePause
+	applyDozePause = func(enabled bool) {
+		if enabled {
+			pauses++
+		}
+		productionPause(enabled)
+	}
+	resumed := 0
+	applyDozeResume = func(*Instance) { resumed++ }
+
+	// Enter doze first: only the true->false edge is a wake.
+	if _, err := handleSetDoze(performanceRaw(t, `{"enabled":true}`)); err != nil {
+		t.Fatalf("enabled=true: %v", err)
+	}
+	if _, err := handleSetDoze(performanceRaw(t, `{"enabled":false}`)); err != nil {
+		t.Fatalf("enabled=false: %v", err)
+	}
+	if pauses != 1 || resumed != 1 {
+		t.Fatalf("pause/resume calls = %d/%d, want 1/1", pauses, resumed)
+	}
+	if dozeMode.Load() {
+		t.Fatal("doze flag was not cleared")
+	}
+}
+
+// The host re-sends the current doze state on every screen/idle broadcast and
+// replays it to rebuilt engines, so a repeated false must not run another
+// resume (a network reset on a core that was never paused would drop live
+// connections for nothing). The resume fires only on the true->false edge.
+func TestHandleSetDozeRepeatedWakeDoesNotResumeAgain(t *testing.T) {
+	previousDoze := dozeMode.Load()
+	previousPause := applyDozePause
+	previousResume := applyDozeResume
+	t.Cleanup(func() {
+		dozeMode.Store(previousDoze)
+		applyDozePause = previousPause
+		applyDozeResume = previousResume
+	})
+	instance := testInstance(nil)
+	withLastInstance(t, instance)
+
+	resumed := 0
+	pauses := 0
+	productionPause := applyDozePause
+	applyDozePause = func(enabled bool) {
+		if enabled {
+			pauses++
+		}
+		productionPause(enabled)
+	}
+	applyDozeResume = func(*Instance) { resumed++ }
+
+	// Start already dozing (a boot while idle), then the host repeats false.
+	dozeMode.Store(true)
+	for i := 0; i < 3; i++ {
+		if _, err := handleSetDoze(performanceRaw(t, `{"enabled":false}`)); err != nil {
+			t.Fatalf("enabled=false repeat %d: %v", i, err)
+		}
+	}
+	if resumed != 1 {
+		t.Fatalf("resume ran %d times for three repeated wakes, want 1", resumed)
+	}
+	// A repeated true is also idempotent (DevicePause gates twice into the
+	// same pause), but the apply still goes through the seam.
+	if _, err := handleSetDoze(performanceRaw(t, `{"enabled":true}`)); err != nil {
+		t.Fatalf("enabled=true repeat: %v", err)
+	}
+	if _, err := handleSetDoze(performanceRaw(t, `{"enabled":true}`)); err != nil {
+		t.Fatalf("enabled=true repeat 2: %v", err)
+	}
+	if pauses != 2 {
+		t.Fatalf("pause applied %d times for two repeated enters, want 2 (idempotent DevicePause)", pauses)
+	}
+	if resumed != 1 {
+		t.Fatalf("re-entering doze changed the resume count: %d", resumed)
+	}
+}
+
+// Without an instance the wake edge must not reach the resume seam at all: the
+// flag is durable, and the resume happens through applyPersistedDoze when an
+// instance starts later.
+func TestHandleSetDozeWakeWithoutInstanceSkipsResume(t *testing.T) {
+	previousDoze := dozeMode.Load()
+	previousPause := applyDozePause
+	previousResume := applyDozeResume
+	t.Cleanup(func() {
+		dozeMode.Store(previousDoze)
+		applyDozePause = previousPause
+		applyDozeResume = previousResume
+	})
+	// No withLastInstance: the registry stays empty.
+	resumed := 0
+	applyDozeResume = func(*Instance) { resumed++ }
+
+	dozeMode.Store(true)
+	if _, err := handleSetDoze(performanceRaw(t, `{"enabled":false}`)); err != nil {
+		t.Fatalf("enabled=false: %v", err)
+	}
+	if resumed != 0 {
+		t.Fatalf("resume ran %d times without an instance, want 0", resumed)
+	}
+	if dozeMode.Load() {
+		t.Fatal("doze flag was not cleared")
+	}
+}
+
 func TestSetDozeRejectsBadInputWithoutChangingFlag(t *testing.T) {
 	previousDoze := dozeMode.Load()
 	previousPause := applyDozePause
