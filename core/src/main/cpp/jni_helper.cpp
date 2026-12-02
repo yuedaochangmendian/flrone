@@ -10,12 +10,23 @@ static jclass c_string;
 static jmethodID m_new_string;
 static jmethodID m_get_bytes;
 
-void initialize_jni(JavaVM *vm, JNIEnv *env) {
+bool initialize_jni(JavaVM *vm, JNIEnv *env) {
     global_vm = vm;
 
     c_string = reinterpret_cast<jclass>(new_global(find_class("java/lang/String")));
+    if (c_string == nullptr) {
+        // A failed lookup used to crash later on NewObject(null); report the
+        // failure so JNI_OnLoad can refuse to load the library (CORE-09).
+        if (env->ExceptionCheck() == JNI_TRUE) env->ExceptionClear();
+        return false;
+    }
     m_new_string = find_method(c_string, "<init>", "([B)V");
     m_get_bytes = find_method(c_string, "getBytes", "()[B");
+    if (m_new_string == nullptr || m_get_bytes == nullptr) {
+        if (env->ExceptionCheck() == JNI_TRUE) env->ExceptionClear();
+        return false;
+    }
+    return true;
 }
 
 JavaVM *global_java_vm() {
@@ -23,7 +34,7 @@ JavaVM *global_java_vm() {
 }
 
 char *jni_get_string(JNIEnv *env, jstring str) {
-    if (str == nullptr) {
+    if (str == nullptr || m_get_bytes == nullptr) {
         return strdup("");
     }
     const auto array = reinterpret_cast<jbyteArray>(env->CallObjectMethod(str, m_get_bytes));
@@ -46,7 +57,7 @@ char *jni_get_string(JNIEnv *env, jstring str) {
 }
 
 jstring jni_new_string(JNIEnv *env, const char *str) {
-    if (str == nullptr) {
+    if (str == nullptr || c_string == nullptr || m_new_string == nullptr) {
         return env->NewStringUTF("");
     }
     const auto length = static_cast<int>(strlen(str));
@@ -70,18 +81,27 @@ int jni_catch_exception(JNIEnv *env) {
     return result;
 }
 
-void jni_attach_thread(scoped_jni *jni) {
+bool jni_attach_thread(scoped_jni *jni) {
+    jni->env = nullptr;
+    jni->require_release = 0;
+    if (global_vm == nullptr) return false;
     jint result = global_vm->GetEnv(reinterpret_cast<void **>(&jni->env), JNI_VERSION_1_6);
-    if (result == JNI_EDETACHED) {
+    if (result == JNI_OK && jni->env != nullptr) return true;
+    if (result != JNI_EDETACHED) return false;
 #ifdef __ANDROID__
-        result = global_vm->AttachCurrentThread(&jni->env, nullptr);
+    result = global_vm->AttachCurrentThread(&jni->env, nullptr);
 #else
-        result = global_vm->AttachCurrentThread(reinterpret_cast<void **>(&jni->env), nullptr);
+    result = global_vm->AttachCurrentThread(reinterpret_cast<void **>(&jni->env), nullptr);
 #endif
-        jni->require_release = result == JNI_OK;
-    } else {
+    if (result != JNI_OK || jni->env == nullptr) {
+        // A failed attach used to leave env null and crash on the first use;
+        // the caller must treat this as "callback not deliverable" (CORE-09).
+        jni->env = nullptr;
         jni->require_release = 0;
+        return false;
     }
+    jni->require_release = 1;
+    return true;
 }
 
 void jni_detach_thread(const scoped_jni *jni) {

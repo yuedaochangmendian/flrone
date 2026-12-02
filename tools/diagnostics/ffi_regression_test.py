@@ -359,5 +359,100 @@ class FfiHardeningTests(unittest.TestCase):
         self.assertIn("import io.flrone.bridge.FlroneMode", bridge)
 
 
+class JniCgoBoundaryTests(unittest.TestCase):
+    """WS-P2-03 behavioural pins: the JNI shim's error/handle/panic edges.
+
+    Static contract tests like the ones above, but for the C++ shim and the
+    async goroutines (CORE-01/08/09/12/13). They run without the NDK and pin
+    the code shapes the device behaviour depends on.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.core_cpp = (ROOT / "core" / "src" / "main" / "cpp" / "core.cpp").read_text(encoding="utf-8")
+        cls.jni_helper = (ROOT / "core" / "src" / "main" / "cpp" / "jni_helper.cpp").read_text(encoding="utf-8")
+        cls.jni_header = (ROOT / "core" / "src" / "main" / "cpp" / "jni_helper.h").read_text(encoding="utf-8")
+        cls.runtime = (PATCH / "bridge_runtime.go").read_text(encoding="utf-8")
+        cls.test_go = (PATCH / "test.go").read_text(encoding="utf-8")
+        cls.instance_go = (PATCH / "instance.go").read_text(encoding="utf-8")
+
+    def test_start_failure_keeps_the_error_for_kotlin(self) -> None:
+        """CORE-01: a failed Start's reason must survive the instance close.
+
+        The Go error channel is read-once and `throne_Instance_close` clears it
+        again at entry, so the shim must buffer the text it consumed to detect
+        the failure and nativeLastError must drain that buffer first.
+        """
+        self.assertIn("static std::string g_start_error", self.core_cpp)
+        start = self.core_cpp.index("Java_io_flrone_core_Core_startInstance")
+        body = self.core_cpp[start:self.core_cpp.index("throne_Instance_close(instance)", start)]
+        self.assertIn("clear_start_error();", body,
+                      "each startInstance crossing owns the buffer slot")
+        self.assertIn("set_start_error(last)", body,
+                      "the failure text must be buffered before the close")
+        native = self.core_cpp.index("Java_io_flrone_core_Core_nativeLastError")
+        drain = self.core_cpp[native:self.core_cpp.index("JNI_OnLoad", native)]
+        self.assertIn("take_start_error()", drain)
+        self.assertLess(drain.index("take_start_error()"), drain.index("throne_last_error()"),
+                        "the buffered start error must be drained before the live channel")
+
+    def test_exchange_raw_success_never_hands_null_to_gobytes(self) -> None:
+        """CORE-13: a failed GetByteArrayElements must not reach C.GoBytes(nil, len>0)."""
+        start = self.core_cpp.index("Java_io_flrone_core_Core_exchangeRawSuccess")
+        body = self.core_cpp[start:self.core_cpp.index("Java_io_flrone_core_Core_exchangeErrorCode", start)]
+        self.assertIn("if (bytes == nullptr)", body)
+        self.assertIn("throne_ExchangeContext_errnoCode(handle, ENOMEM)", body,
+                      "a failed element fetch must become an errno failure, not a nil memmove")
+        self.assertIn("ExceptionClear()", body)
+
+    def test_jni_attach_and_lookup_failures_are_reported(self) -> None:
+        """CORE-09: attach/FindClass/GetMethodID failures are errors, not crashes."""
+        self.assertIn("bool jni_attach_thread", self.jni_helper,
+                      "attach must report success instead of leaking a null env")
+        self.assertIn("const bool _jni_attached = jni_attach_thread(&_jni);", self.jni_header)
+        for match in re.finditer(r"ATTACH_JNI\(\);", self.core_cpp):
+            window = self.core_cpp[match.end():match.end() + 120]
+            self.assertIn("if (!_jni_attached)", window,
+                          "an ATTACH_JNI call site must check the attach result")
+        onload = self.core_cpp[self.core_cpp.index("JNI_OnLoad"):]
+        self.assertIn("if (c_tun == nullptr || c_platform == nullptr)", onload,
+                      "FindClass failures must fail the load, not crash")
+        self.assertIn("m_tun_protect == nullptr", onload,
+                      "GetMethodID failures must fail the load, not crash")
+        self.assertIn("if (!initialize_jni(vm, env))", onload,
+                      "a failed String-helper registration must refuse to load")
+        self.assertIn("std::mutex g_platform_mu", self.core_cpp,
+                      "setPlatform replacement must not race concurrent platformRequest reads")
+
+    def test_callback_handle_release_counts_released(self) -> None:
+        """CORE-12: handleRelease (tun/DNS callbacks) must bump handleReleased."""
+        start = self.runtime.index("func handleRelease(")
+        body = self.runtime[start:self.runtime.index("//export throne_TunOptions_toJSON", start)]
+        self.assertIn("handleReleased++", body,
+                      "throne_handle_stats' created/released must not drift")
+        self.assertIn("if _, ok := handles[h]; ok {", body,
+                      "an unknown handle must not be counted as released")
+
+    def test_async_goroutines_are_fenced(self) -> None:
+        """CORE-08: every async goroutine registers the recover fence first.
+
+        Registered first so it runs LAST: OnDone still releases the Dart
+        completer and env.Close still runs when the body panics, and a panic in
+        the cleanup defers is caught too.
+        """
+        self.assertIn("func recoverGoroutine(what string)", self.test_go)
+        for what in ("url test", "ip test", "speed test", "test reporter"):
+            self.assertIn(f'defer recoverGoroutine("{what}")', self.test_go,
+                          f"the {what} goroutine lost its panic fence")
+        self.assertIn('defer recoverGoroutine("live ip test")', self.runtime)
+        self.assertIn('defer recoverGoroutine("live url test")', self.runtime)
+        close = self.instance_go.index("func closeBoxWithTimeout")
+        body = self.instance_go[close:]
+        self.assertIn('fmt.Errorf("box close panicked: %v", r)', body,
+                      "a panicking closer must be reported as the close error")
+        self.assertIn("close(done)\n\t\t}()", body.replace("\r", ""),
+                      "the done channel must be closed in the fence defer")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

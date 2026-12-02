@@ -9,7 +9,11 @@ struct scoped_jni {
     int require_release;
 };
 
-extern void initialize_jni(JavaVM *vm, JNIEnv *env);
+/**
+ * Registers the VM and resolves the String helpers. Returns false when a
+ * lookup failed; JNI_OnLoad must refuse to load the library then (CORE-09).
+ */
+extern bool initialize_jni(JavaVM *vm, JNIEnv *env);
 
 extern jstring jni_new_string(JNIEnv *env, const char *str);
 
@@ -17,7 +21,12 @@ extern char *jni_get_string(JNIEnv *env, jstring str);
 
 extern int jni_catch_exception(JNIEnv *env);
 
-extern void jni_attach_thread(scoped_jni *jni);
+/**
+ * Attaches the calling thread to the JVM. Returns false when no VM is
+ * installed or GetEnv/AttachCurrentThread failed — `jni->env` stays null and
+ * callers must bail out instead of dereferencing it (CORE-09).
+ */
+extern bool jni_attach_thread(scoped_jni *jni);
 
 extern void jni_detach_thread(const scoped_jni *env);
 
@@ -25,7 +34,7 @@ extern void release_string(char **str);
 
 #define ATTACH_JNI() __attribute__((unused, cleanup(jni_detach_thread))) \
                     scoped_jni _jni{}; \
-                    jni_attach_thread(&_jni); \
+                    const bool _jni_attached = jni_attach_thread(&_jni); \
                     JNIEnv *env = _jni.env
 
 #define scoped_string __attribute__((cleanup(release_string))) char*
