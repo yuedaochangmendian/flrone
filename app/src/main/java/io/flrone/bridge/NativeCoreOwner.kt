@@ -51,7 +51,8 @@ internal class NativeCoreOwner private constructor(
     }
 
     sealed class StartResult {
-        data class Started(val handle: Long) : StartResult()
+        /** [snapshotStored] is false when the core is running but the warm-start record could not be written. */
+        data class Started(val handle: Long, val snapshotStored: Boolean = true) : StartResult()
         /** A start is already owned by this process; [handle] is the existing handle. */
         data class AlreadyRunning(val handle: Long) : StartResult()
         data class Failed(val reason: Reason, val detail: String) : StartResult()
@@ -163,18 +164,17 @@ internal class NativeCoreOwner private constructor(
             return@synchronized StartResult.Failed(StartResult.Reason.StartFailed, detail)
         }
         val record = FlroneStartSnapshot(coreConfig, identity, runCatching(clock).getOrDefault(0L))
-        if (!runCatching { store.write(record) }.getOrDefault(false)) {
-            // The kernel is up and the handle is ours: keep it, but report the
-            // failed warm-start record so the caller can decide. A retry start
-            // is rejected (AlreadyRunning) until this owner is closed.
-            Logs.w("nativeCore: snapshot write failed")
-            handle = started
-            snapshot = record
-            return@synchronized StartResult.Failed(StartResult.Reason.SnapshotWriteFailed, "")
+        val stored = runCatching { store.write(record) }.getOrDefault(false)
+        if (!stored) {
+            // The kernel is up and the handle is ours. A missing warm-start
+            // record only costs the next cold start the full Dart path, so it
+            // must not turn a successful start into a failure the caller may
+            // answer by stopping the service.
+            Logs.w("nativeCore: snapshot write failed; the core stays up")
         }
         handle = started
         snapshot = record
-        StartResult.Started(started)
+        StartResult.Started(started, snapshotStored = stored)
     }
 
     /** Whether the stored snapshot still matches [identity]. */

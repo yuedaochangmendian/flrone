@@ -175,7 +175,7 @@ class NativeCoreOwnerTest {
     }
 
     @Test
-    fun `a failed snapshot still owns the started handle and can be closed`() {
+    fun `a failed snapshot still reports a started core without turning it into a failure`() {
         val core = FakeCore()
         // A valid record with an unwritable target: the atomic writer cannot
         // create its temp file in a path occupied by a directory.
@@ -183,10 +183,7 @@ class NativeCoreOwnerTest {
         assertTrue(blocked.mkdirs())
         val owner = owner(core)
         val result = owner.start(config, identity)
-        assertEquals(
-            NativeCoreOwner.StartResult.Failed(NativeCoreOwner.StartResult.Reason.SnapshotWriteFailed, ""),
-            result,
-        )
+        assertEquals(NativeCoreOwner.StartResult.Started(91L, snapshotStored = false), result)
         // The kernel is up: dropping its handle here would strand a running core.
         assertEquals(91L, owner.nativeHandle)
         assertTrue(owner.close().closed)
