@@ -11,6 +11,7 @@ import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneKernel
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.KernelRunningState
 import io.nekohasekai.sagernet.bg.ServiceClasses
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
@@ -119,9 +120,9 @@ internal object KernelServiceActions {
 
     /** state.markRunning / state.clearRunning: the facts written right after a successful start. */
     fun markRunning(involvedProfileIds: List<Long>) =
-        FlroneKernel.markRunning(involvedProfileIds)
+        KernelRunningState.markRunning(involvedProfileIds)
 
-    fun clearRunning() = FlroneKernel.clearRunning()
+    fun clearRunning() = KernelRunningState.clearRunning()
 
     /**
      * The FFI driver's status snapshot. Nothing polls the core on the service side in FFI mode,

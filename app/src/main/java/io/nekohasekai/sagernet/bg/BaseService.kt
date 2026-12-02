@@ -213,6 +213,18 @@ class BaseService {
                 }
                 Logs.w("ServiceLifecycleTrace stage=$stage failed type=${error.javaClass.name} message=${error.message}")
             }
+            // W5b2 stop ordering: close the process-owned native core before
+            // the VpnService releases its tun fd (VpnService.killProcesses
+            // runs its own close first, then releaseTun). The JNI close may
+            // block, and this suspend function is invoked on the main looper
+            // from stopRunner, so hop off main. No-op when no core is owned.
+            try {
+                withContext(Dispatchers.IO) {
+                    io.flrone.bridge.NativeCoreOwner.closeProcess()
+                }
+            } catch (error: Throwable) {
+                recordCleanupFailure("native-core-close", error)
+            }
             try {
                 data.wifiMonitor?.stop()
             } catch (error: Throwable) {
@@ -501,6 +513,17 @@ class BaseService {
             // so an in-place restart or a second start command keeps the same engine. Args come
             // from the intent (tile/boot/widget silent start) or the pending slot.
             val engineArgs = data.engineArgs.ifEmpty { SagerNet.takePendingEngineArgs() }
+            // W5b2: when the UI engine has chosen native kernel ownership, the
+            // service must not create or reuse a service engine — the UI owns
+            // the one core in this process. The service still runs its normal
+            // start body (foreground notification, receiver, VpnService
+            // registration) so the UI's nativeStart can open the tun.
+            if (io.flrone.bridge.NativeCoreOwner.isUiKernelActive() ||
+                io.flrone.bridge.NativeCoreOwner.hasProcessCore()
+            ) {
+                startProxyNative(engineArgs)
+                return
+            }
             // Boot guard (wave 4): the engine's own 300 ms auto-start is the app's only launch-time
             // automatic start, so it must not repeat a launch that died before the UI came up. The
             // marker is a mirror of Dart's BootGuard record: this process may hold no Flutter engine
@@ -567,6 +590,84 @@ class BaseService {
             data.connectingJob?.cancel()
             data.connectingJob = CoroutineScope(Dispatchers.Default).launch {
                 try {
+                    startProxyBody()
+                } catch (_: CancellationException) { // canceller's responsibility to call stopRunner
+                } catch (exc: Throwable) {
+                    Logs.w(exc)
+                    failRunner("${ctx.getString(R.string.service_failed)} ${exc.readableMessage}")
+                } finally {
+                    data.connectingJob = null
+                }
+            }
+        }
+
+        /**
+         * W5b2 native-ownership start path. No service engine is created or
+         * touched: the UI engine owns the core. A user start (no silent args)
+         * only brings the service up and leaves it `Connecting`; the UI then
+         * builds the config, calls `core.nativeStart` and reports
+         * `state.markRunning`, which promotes it through [KernelRunningState].
+         *
+         * A tile / boot / always-on start has no UI to build a config, so it
+         * replays the last accepted one from [AppliedConfigStore]. A record
+         * whose fingerprint no longer matches is stale — starting a service
+         * engine instead would kill the UI's ownership — so the service fails
+         * closed in that case.
+         */
+        private fun Interface.startProxyNative(engineArgs: List<String>) {
+            val ctx = this as Context
+            val data = data
+            // The boot guard is engine-agnostic: a native tile/boot start must
+            // not replay a launch that died before the UI came up either. A
+            // held automatic start is answered by stopping the service (same
+            // contract as the service-engine path below).
+            val bootBlocked = io.flrone.bridge.BootGate.shouldSkipAutoStart(
+                io.flrone.bridge.BootGate.mirrorFile(ctx.filesDir),
+                System.currentTimeMillis(),
+            )
+            if (io.flrone.bridge.BootGate.shouldHoldStart(
+                    engineArgs, data.alwaysOnStart, bootBlocked,
+                )
+            ) {
+                Logs.i("service: boot gate held the native automatic start")
+                data.startRequested = false
+                data.changeState(State.Stopped)
+                DataStore.baseService = null
+                (this as Service).stopSelf()
+                return
+            }
+            data.kernelRunning = false
+            // Register the live VpnService before any native start: the kernel
+            // asks for the tun from inside startInstance.
+            if (this is VpnService) DataStore.vpnService = this
+            data.startRequested = false
+            data.connectingJob?.cancel()
+            data.connectingJob = CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    if (io.flrone.bridge.BootGate.isAutomaticStart(engineArgs, data.alwaysOnStart)) {
+                        val fingerprint = io.flrone.bridge.AppliedConfigStore.fingerprint()
+                        val accepted = io.flrone.bridge.NativeTileStart.fromStore(fingerprint)
+                        if (accepted == null) {
+                            Logs.w("service: native automatic start has no current accepted config; stopping")
+                            failRunner("${ctx.getString(R.string.service_failed)}: no current accepted config")
+                            return@launch
+                        }
+                        val owner = io.flrone.bridge.NativeCoreOwner.process(ctx.filesDir)
+                        when (owner.start(accepted.coreConfig, accepted.identity)) {
+                            is io.flrone.bridge.NativeCoreOwner.StartResult.Started,
+                            is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning,
+                            -> {
+                                // The core is up: publish the kernel fact and promote the
+                                // service through the one shared running-state rule.
+                                KernelRunningState.markRunning(accepted.involvedProfileIds)
+                            }
+                            is io.flrone.bridge.NativeCoreOwner.StartResult.Failed -> {
+                                Logs.w("service: native automatic start failed; stopping")
+                                failRunner("${ctx.getString(R.string.service_failed)}: native core start failed")
+                                return@launch
+                            }
+                        }
+                    }
                     startProxyBody()
                 } catch (_: CancellationException) { // canceller's responsibility to call stopRunner
                 } catch (exc: Throwable) {

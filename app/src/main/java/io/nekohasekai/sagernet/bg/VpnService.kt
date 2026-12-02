@@ -12,6 +12,8 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.utils.PlatformNotifications
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.net.InetAddress
 import android.net.VpnService as BaseVpnService
 
@@ -81,6 +83,17 @@ class VpnService : BaseVpnService(),
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     override suspend fun killProcesses(): Throwable? {
+        // W5b2 stop ordering: the Go kernel caches the tun fd it was handed,
+        // so the native core must be closed before the descriptor is released.
+        // The close is idempotent; BaseService.killProcesses (called below via
+        // super) closes again as a no-op for the proxy-only path.
+        try {
+            withContext(Dispatchers.IO) {
+                io.flrone.bridge.NativeCoreOwner.closeProcess()
+            }
+        } catch (error: Throwable) {
+            Logs.w("VpnLifecycleTrace stage=native-core-close failed type=${error.javaClass.name}")
+        }
         Logs.i(
             "VpnLifecycleTrace stage=tun-close begin " +
                 "hasConnection=${conn != null}"
@@ -335,8 +348,13 @@ class VpnService : BaseVpnService(),
     override fun onDestroy() {
         // Belt and braces: a service torn down without killProcesses (system reclaim,
         // always-on VPN restart) must not leave the tun fd open or the kernel holding a
-        // dead descriptor. releaseTun() is idempotent, so the normal stop-then-destroy
-        // path does not close twice or call stopTun a second time.
+        // dead descriptor. The native core must go first: the kernel caches the tun fd
+        // it was handed, so releasing it under a live core leaves the tunnel running on
+        // a dead descriptor. closeProcess is idempotent and a no-op when no core is owned.
+        runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess() }
+            .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
+        // releaseTun() is idempotent, so the normal stop-then-destroy path does not
+        // close twice or call stopTun a second time.
         releaseTun()
         // The same teardown need not pass through stopRunner, so the screen
         // receiver and the foreground notification would otherwise outlive

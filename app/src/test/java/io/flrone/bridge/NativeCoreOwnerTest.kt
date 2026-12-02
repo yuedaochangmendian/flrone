@@ -227,4 +227,25 @@ class NativeCoreOwnerTest {
     fun `the service seam is a no-op until the wiring agent installs it`() {
         assertEquals(NativeCoreOwner.CloseResult(false), NativeCoreServiceSeam.Disabled.stop())
     }
+
+    @Test
+    fun `uiKernelActive is a process flag independent of the core handle`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        assertFalse(owner.uiKernelActive)
+        assertFalse(owner.hasNativeCore)
+        // The UI may declare the mode before it has built a config.
+        owner.uiKernelActive = true
+        assertTrue(owner.uiKernelActive)
+        assertFalse(owner.hasNativeCore)
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        assertTrue(owner.hasNativeCore)
+        // Closing the core does not reset the mode; the service side needs the
+        // flag until the UI explicitly leaves native ownership.
+        assertTrue(owner.close().closed)
+        assertTrue(owner.uiKernelActive)
+        assertFalse(owner.hasNativeCore)
+        owner.uiKernelActive = false
+        assertFalse(owner.uiKernelActive)
+    }
 }

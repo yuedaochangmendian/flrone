@@ -88,6 +88,19 @@ internal class NativeCoreOwner private constructor(
     private var handle: Long = 0L
     private var snapshot: FlroneStartSnapshot? = null
 
+    /**
+     * Whether the UI engine has chosen native kernel ownership. Set through
+     * `core.uiMode` before it starts/attaches a core; the service side reads it
+     * to suppress its own engine. Process-scoped, like the handle: a service
+     * started from a tile/boot with no UI still honours the last flag the UI set.
+     *
+     * A separate flag from [isRunning] on purpose: the UI may declare the mode
+     * before it has built a config, and a service-owned engine already running
+     * must stay untouched until the UI adopts or stops it.
+     */
+    @Volatile
+    var uiKernelActive: Boolean = false
+
     /** The process singleton. One core per process until an explicit stop. */
     companion object {
         @Volatile
@@ -113,6 +126,30 @@ internal class NativeCoreOwner private constructor(
         }
 
         internal fun clearForTesting() = synchronized(this) { instance = null }
+
+        /**
+         * Whether the UI has chosen native kernel ownership. Reads the process
+         * singleton when one exists, so a service-side caller with no owner
+         * reference can consult the flag without creating one. False when no
+         * owner is installed (no UI has asked for the native channel yet).
+         */
+        fun isUiKernelActive(): Boolean = instance?.uiKernelActive == true
+
+        /**
+         * Whether the process currently owns a native core, independent of the
+         * UI-mode flag. A UI engine that has been destroyed no longer holds the
+         * mode flag, but its native core can still be running behind the
+         * foreground service: the service engine must stay suppressed then.
+         */
+        fun hasProcessCore(): Boolean = instance?.isRunning == true
+
+        /**
+         * Service stop seam: closes the process owner if one was installed,
+         * without creating one just to close it. Idempotent and never throws;
+         * callers hop off the main thread themselves when the native close
+         * can block. A plain UI engine destroy must not call this.
+         */
+        fun closeProcess(): CloseResult = instance?.close() ?: CloseResult(false)
     }
 
     /** The owned handle, or 0 when nothing is running. Diagnostics only. */
@@ -129,6 +166,9 @@ internal class NativeCoreOwner private constructor(
         }
 
     val isRunning: Boolean get() = synchronized(lock) { handle != 0L }
+
+    /** True when this process owns a native core handle, regardless of mode. */
+    val hasNativeCore: Boolean get() = isRunning
 
     /** The stored identity, or empty when nothing has been started. */
     val currentIdentity: String get() = synchronized(lock) { snapshot?.identity.orEmpty() }
