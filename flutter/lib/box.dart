@@ -1461,6 +1461,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// engine and the Kotlin duty routes the command instead).
   dynamic subscriptionRuntime;
 
+  /// Releases [subscriptionRuntime] and detaches its Kotlin command handler.
+  /// Set by `ui_engine.dart` (box.dart cannot import that file), so a disposed
+  /// controller never leaves a queue whose next job would write through a dead
+  /// host. Null on an engine without the owner install.
+  Future<void> Function()? subscriptionRuntimeDisposer;
+
   /// Times one event's synchronous handling. The turn profiler showed the
   /// start freeze sits on the UI isolate (`ui drift` ≈ frame gap); a line here
   /// names the event type when the cost is in the handler rather than in the
@@ -1805,6 +1811,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
   @override
   void dispose() {
     _disposed = true;
+    // The local subscription queue is a controller-lifetime resource: cancel
+    // it before the host bridge and the document store it writes through go
+    // away. The disposer also detaches the Kotlin command handler.
+    final subscriptionDisposer = subscriptionRuntimeDisposer;
+    subscriptionRuntimeDisposer = null;
+    if (subscriptionDisposer != null) unawaited(subscriptionDisposer());
     autoApply.cancel();
     logBuffer.dispose();
     lifecycle.dispose();

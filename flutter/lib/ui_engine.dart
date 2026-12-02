@@ -149,6 +149,7 @@ ProfileDocumentOwner installDocumentOwner(
   // controller (no import cycle: box.dart declares the field, this file fills
   // it).
   controller.subscriptionRuntime = runtime;
+  controller.subscriptionRuntimeDisposer = disposeSubscriptionRuntime;
   _controllerDetachers.add(() => controller.subscriptionRuntime = null);
 
   // Kotlin's subscription command surface into THIS engine's queue
