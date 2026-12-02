@@ -353,6 +353,10 @@ class FlronePlatformBridge(
         // may fall back to the service engine; a running native core keeps
         // native ownership so nothing creates a second one.
         io.flrone.bridge.NativeCoreOwner.onUiEngineDetached()
+        // This engine's native callbacks die with it; the headless service
+        // reload/stop paths take over when the callback is absent.
+        io.flrone.bridge.FlroneKernel.onReloadWanted = null
+        io.flrone.bridge.FlroneKernel.onStopWanted = null
         // Single-engine phase 2: this UI was the PRIMARY document owner.
         // Detaching here fails every in-flight write (fail closed — a
         // structural write is never silently lost) and leaves the ownership

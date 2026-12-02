@@ -350,11 +350,14 @@ class VpnService : BaseVpnService(),
         runCatching { data.notification?.destroy() }
             .onFailure { Logs.w("VpnService: notification destroy failed: ${it.message}") }
         data.notification = null
-        // Close the cached-tun consumer before releasing the descriptor; a
-        // native core left running would hold a dead fd. Idempotent.
-        runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess() }
-            .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
-        releaseTun()
+        // Close the cached-tun consumer before releasing the descriptor. Both
+        // cross a blocking JNI close, so they run on one background thread;
+        // onDestroy (main) must not wait. Process death is the final fallback.
+        Thread({
+            runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess() }
+                .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
+            releaseTun()
+        }, "flrone-vpn-destroy").start()
         DataStore.vpnService = null
         super.onDestroy()
     }

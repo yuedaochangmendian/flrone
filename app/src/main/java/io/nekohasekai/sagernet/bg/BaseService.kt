@@ -167,9 +167,10 @@ class BaseService {
         fun onBind(intent: Intent): IBinder? = null
 
         fun reload() {
-            // The service engine is the kernel's sole owner: a widget/tile/notification reload
-            // asks its Dart driver to rebuild the core instead of bouncing the foreground service.
-            io.flrone.bridge.FlroneKernel.onReloadWanted?.invoke()
+            // A UI kernel binds the callback; with no UI engine the platform
+            // reload must rebuild natively instead of being silently dropped.
+            val callback = io.flrone.bridge.FlroneKernel.onReloadWanted
+            if (callback != null) callback() else reloadNative()
         }
 
         /** Runs [id] instead of the current profile, staying in the foreground; the running profile is left alone. */
@@ -184,7 +185,8 @@ class BaseService {
             // The service engine owns the core: a profile change is a rebuild, not a selector
             // flip. Asking it here is what makes this platform path reach the same
             // `config.prepare` + Dart selection projection as a UI choice (ADR 0008 S4).
-            io.flrone.bridge.FlroneKernel.onReloadWanted?.invoke()
+            val callback = io.flrone.bridge.FlroneKernel.onReloadWanted
+            if (callback != null) callback() else reloadNative()
             TileUpdater.refresh(this as Context)
             Widgets.push(this as Context)
         }
@@ -195,6 +197,40 @@ class BaseService {
                 ?: data.runningProfileId.takeIf { it > 0L } ?: return
             val target = ProfileOrder.neighbour(current, step) ?: return
             switchProfile(target.id)
+        }
+
+        /**
+         * Headless reload: no UI engine exists to bind the callback, so rebuild
+         * the accepted config from the documents and restart the process core.
+         * Runs off main; a failure takes the service down instead of leaving a
+         * stale core that looks alive.
+         */
+        private fun reloadNative() {
+            val ctx = this as Context
+            val owner = io.flrone.bridge.NativeCoreOwner.process()
+            if (!owner.hasNativeCore) return
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    owner.close()
+                    val accepted = io.flrone.bridge.NativeConfigBuild.build()
+                    if (accepted == null) {
+                        failRunner("${ctx.getString(R.string.service_failed)}: reload has no usable config")
+                        return@launch
+                    }
+                    when (owner.start(accepted.coreConfig, accepted.identity)) {
+                        is io.flrone.bridge.NativeCoreOwner.StartResult.Started,
+                        is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning,
+                        -> KernelRunningState.markRunning(accepted.involvedProfileIds)
+
+                        is io.flrone.bridge.NativeCoreOwner.StartResult.Failed -> {
+                            failRunner("${ctx.getString(R.string.service_failed)}: native reload failed")
+                        }
+                    }
+                } catch (error: Throwable) {
+                    Logs.w("service: native reload failed: ${error.message}")
+                    failRunner("${ctx.getString(R.string.service_failed)} ${error.readableMessage}")
+                }
+            }
         }
 
         fun startRunner() {
@@ -569,7 +605,9 @@ class BaseService {
             if (this is VpnService) DataStore.vpnService = this
             data.startRequested = false
             data.connectingJob?.cancel()
-            data.connectingJob = CoroutineScope(Dispatchers.Default).launch {
+            val job = CoroutineScope(Dispatchers.Default).launch(
+                start = CoroutineStart.LAZY,
+            ) {
                 try {
                     if (io.flrone.bridge.BootGate.isAutomaticStart(engineArgs, data.alwaysOnStart)) {
                         val fingerprint = io.flrone.bridge.AppliedConfigStore.fingerprint()
@@ -605,9 +643,15 @@ class BaseService {
                     Logs.w(exc)
                     failRunner("${ctx.getString(R.string.service_failed)} ${exc.readableMessage}")
                 } finally {
-                    data.connectingJob = null
+                    // A newer start may have replaced this job; only the job
+                    // that still owns the slot may clear it.
+                    if (data.connectingJob === coroutineContext[Job]) {
+                        data.connectingJob = null
+                    }
                 }
             }
+            data.connectingJob = job
+            job.start()
         }
 
         /** [startProxy]'s document, settings and notification half. Never on the main thread. */

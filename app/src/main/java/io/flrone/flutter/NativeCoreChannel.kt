@@ -26,6 +26,24 @@ internal class NativeCoreChannel(
 
     companion object {
         const val CHANNEL = "io.flrone/native_core"
+
+        /**
+         * Native start/close are blocking JNI calls (a start can establish the
+         * tun and take seconds). The MethodChannel handler runs on the platform
+         * main thread, so every owner crossing is serialized here instead. One
+         * thread also keeps start/status/close ordered by call arrival.
+         */
+        private val executor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "flrone-native-core").apply { isDaemon = true }
+        }
+    }
+
+    private fun runAsync(block: () -> Unit) {
+        executor.execute {
+            runCatching(block).onFailure {
+                Logs.w("nativeCore: async channel block failed: ${it.javaClass.simpleName}")
+            }
+        }
     }
 
     private val channel = MethodChannel(messenger, CHANNEL)
@@ -42,7 +60,7 @@ internal class NativeCoreChannel(
         when (val parsed = parseNativeCoreCall(call.method, call.arguments)) {
             is ParsedCall.Unknown -> result.notImplemented()
             is ParsedCall.Invalid -> result.error("invalid_arguments", parsed.reason, null)
-            is ParsedCall.Start -> {
+            is ParsedCall.Start -> runAsync {
                 val outcome = try {
                     owner.start(parsed.coreConfig, parsed.identity)
                 } catch (t: Throwable) {
@@ -50,7 +68,7 @@ internal class NativeCoreChannel(
                     // trust that promise blindly. The message may quote config.
                     Logs.w("nativeCore: start failed: ${t.javaClass.simpleName}")
                     result.error("core_error", "start failed", null)
-                    return
+                    return@runAsync
                 }
                 when (outcome) {
                     is NativeCoreOwner.StartResult.Started -> result.success(
@@ -72,14 +90,16 @@ internal class NativeCoreChannel(
                     }
                 }
             }
-            is ParsedCall.Status -> respond(result) {
-                val status = owner.status()
-                mapOf(
-                    "handle" to status.handle,
-                    "alive" to status.alive,
-                    "running" to status.running,
-                    "snapshot" to status.snapshot,
-                )
+            is ParsedCall.Status -> runAsync {
+                respond(result) {
+                    val status = owner.status()
+                    mapOf(
+                        "handle" to status.handle,
+                        "alive" to status.alive,
+                        "running" to status.running,
+                        "snapshot" to status.snapshot,
+                    )
+                }
             }
             is ParsedCall.Handle -> respond(result) {
                 val read = owner.nativeHandle()
@@ -96,8 +116,10 @@ internal class NativeCoreChannel(
                 owner.uiKernelActive = parsed.active
                 mapOf("active" to owner.uiKernelActive)
             }
-            is ParsedCall.Close -> respond(result) {
-                mapOf("closed" to owner.close().closed)
+            is ParsedCall.Close -> runAsync {
+                respond(result) {
+                    mapOf("closed" to owner.close().closed)
+                }
             }
         }
     }

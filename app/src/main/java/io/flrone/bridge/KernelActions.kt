@@ -35,6 +35,9 @@ object KernelActions {
 
     fun setDoze(enabled: Boolean) {
         dozeWanted = enabled
+        // With no core yet, remember only: applyDozeAfterStart replays it on
+        // the start thread, so Application.onCreate never dlopen()s on main.
+        if (!NativeCoreOwner.hasProcessCore()) return
         dispatch("setDoze", JSONObject().put("enabled", enabled))
     }
 
@@ -49,13 +52,15 @@ object KernelActions {
     }
 
     private fun dispatch(method: String, data: JSONObject) {
-        if (!coreLoaded) return
         val action = JSONObject()
             .put("id", "host-$method")
             .put("method", method)
             .put("data", data)
             .toString()
         Thread({
+            // Load inside the worker: a main-thread callback (doze broadcast,
+            // trim) must not pay the first dlopen.
+            if (!coreLoaded) return@Thread
             runCatching { Core.runAction(action) }
         }, "flrone-$method").start()
     }
