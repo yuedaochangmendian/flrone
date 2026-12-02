@@ -3,6 +3,7 @@
 // rules as ConfigurationStore.applyCombined (allocate, patch, delete, reorder,
 // group patch), so a wrong apply plan cannot hide behind a no-op fake.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flrone/data/configuration_store.dart'
@@ -11,7 +12,7 @@ import 'package:flrone/data/subscription_reconcile.dart'
     show subscriptionContentKey, subscriptionIdentityKey;
 import 'package:flrone/services/subscription_refresh.dart';
 import 'package:flrone/services/subscription_queue.dart'
-    show SubscriptionQueueStates;
+    show SubscriptionQueue, SubscriptionQueueStates;
 import 'package:flrone/services/subscription_transport.dart'
     show
         SubscriptionFetchResult,
@@ -135,6 +136,36 @@ void main() {
         expect(gateway.applyCalls, 0);
         expect(gateway.group, same(before));
         expect(gateway.rows.map((r) => r.id), <int>[1]);
+        expect(gateway.rows.single.outboundJson, aJson);
+      },
+    );
+
+    test(
+      'a hanging fetch is bounded by the refresh deadline',
+      () async {
+        final gateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+          rows: [oldRow(1, aJson)],
+        );
+        final errors = <String>[];
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          fetchDeadline: const Duration(milliseconds: 50),
+          // Never settles: without the deadline the refresh never returns.
+          fetcher: (url, {headers = const <String, String>{}}) =>
+              Completer<SubscriptionFetchResult>().future,
+          parser: (body) async => throw StateError('parser must not run'),
+          onError: (gid, message) => errors.add(message),
+        );
+        final before = gateway.group;
+        final result = await service.refresh(7, notifyErrors: true);
+        expect(result.outcome, SubscriptionRefreshOutcome.fetchFailed);
+        expect(result.error, contains('timed out'));
+        expect(errors.single, contains('timed out'));
+        // The timed-out fetch is still redaction-safe and touches nothing.
+        expect(result.error, isNot(contains('http')));
+        expect(gateway.applyCalls, 0);
+        expect(gateway.group, same(before));
         expect(gateway.rows.single.outboundJson, aJson);
       },
     );
@@ -750,6 +781,54 @@ void main() {
       expect(notice(many, '[+]', 'added'), '[+] added 1000\n');
       expect(notice(<String>['A'], '[+]', 'added'), '[+] A\n');
     });
+  });
+
+  group('deadline and the queue', () {
+    test(
+      'a timed-out fetch frees the single worker for the next job',
+      () async {
+        final timedOutGateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+        );
+        final okGateway = MemorySubscriptionGateway(
+          group: const ConfigurationRow(id: 8, url: 'https://y', name: 'H'),
+        );
+        final timedOutService = SubscriptionRefreshService(
+          gateway: timedOutGateway,
+          fetchDeadline: const Duration(milliseconds: 50),
+          // Never settles: on unfixed code this job occupies the queue's
+          // single worker forever and awaitIdle never completes.
+          fetcher: (url, {headers = const <String, String>{}}) =>
+              Completer<SubscriptionFetchResult>().future,
+          parser: (body) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        );
+        final okService = SubscriptionRefreshService(
+          gateway: okGateway,
+          fetcher: (url, {headers = const <String, String>{}}) async =>
+              fetched(aJson),
+          parser: (body) async =>
+              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'B')]),
+        );
+
+        final queue = SubscriptionQueue();
+        queue.refreshGroup(
+          7,
+          foreground: false,
+          task: () => timedOutService.refresh(7, notifyErrors: true),
+        );
+        queue.refreshGroup(
+          8,
+          foreground: false,
+          task: () => okService.refresh(8),
+        );
+        // Completes only once the deadline has released the first job and the
+        // worker has run the second one.
+        await queue.awaitIdle();
+        expect(timedOutGateway.applyCalls, 0);
+        expect(okGateway.applyCalls, 1);
+      },
+    );
   });
 }
 

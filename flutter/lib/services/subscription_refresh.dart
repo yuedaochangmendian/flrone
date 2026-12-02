@@ -57,6 +57,7 @@ import 'subscription_transport.dart'
         SubscriptionFetchResult,
         SubscriptionHttpTransport,
         SubscriptionMetadata,
+        SubscriptionTransportException,
         subscriptionUrlNeedsHost;
 
 /// A parsed node from the Go `profileImport` bridge.
@@ -501,6 +502,12 @@ class SubscriptionCreateException implements Exception {
 
 /// Runs one subscription refresh against an injected gateway/fetcher/parser.
 class SubscriptionRefreshService {
+  /// The total deadline wrapped around every fetch branch in [_fetchBody]
+  /// (injected fetcher, host seam and the Dart transport alike). Slightly
+  /// wider than the transport's own [SubscriptionHttpTransport.hungFetchTimeout]
+  /// so the transport's redacted error wins when both are live.
+  static const Duration defaultFetchDeadline = Duration(seconds: 65);
+
   SubscriptionRefreshService({
     required this.gateway,
     SubscriptionHttpTransport? transport,
@@ -515,6 +522,7 @@ class SubscriptionRefreshService {
     this.onUnsupportedFeature,
     this.intentTicketOf,
     this.isCurrentIntent,
+    this.fetchDeadline = defaultFetchDeadline,
   }) : _transport = transport,
        _fetcher = fetcher,
        _hostFetcher = hostFetcher,
@@ -561,13 +569,28 @@ class SubscriptionRefreshService {
   /// discards the answer.
   final Future<bool> Function(int gid, int ticket)? isCurrentIntent;
 
+  /// The total deadline for one fetch, covering every branch of
+  /// [_fetchGroup]/[_fetchCreate]: without it an injected fetcher or a hung
+  /// host seam would occupy the queue's single worker forever.
+  final Duration fetchDeadline;
+
   /// Fetches one body, returning either the result or a redacted fetch failure.
   /// Shared by both entry points so fetch errors are reported identically.
   Future<_ValidatedSubscriptionBody> _fetchBody(
     Future<SubscriptionFetchResult> Function() fetch,
   ) async {
     try {
-      return _ValidatedSubscriptionBody._(fetched: await fetch());
+      // Bounded settle for every fetch branch: the queue's single worker must
+      // never wait on a fetch that never completes. The abandoned future is
+      // dropped; the message is already redaction-safe.
+      return _ValidatedSubscriptionBody._(
+        fetched: await fetch().timeout(
+          fetchDeadline,
+          onTimeout: () => throw const SubscriptionTransportException(
+            'Subscription download timed out',
+          ),
+        ),
+      );
     } on Object catch (error) {
       return _ValidatedSubscriptionBody.rejected(
         SubscriptionRefreshOutcome.fetchFailed,

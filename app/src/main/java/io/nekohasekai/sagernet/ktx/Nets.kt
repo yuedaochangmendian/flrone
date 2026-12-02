@@ -147,9 +147,10 @@ class HttpGetResponse(
 private const val MAX_REDIRECTS = 20
 
 /**
- * NetworkRequestHelper::HttpGet (HTTPRequestHelper.cpp:25-91): 10 s connect/inactivity timeouts, redirects followed
- * except from https to http, net_insecure, the TLS and HTTP versions, the user agent (options or user_agent2 / the app
- * default), a body cap. A URL's `user:pass@` goes out as Basic auth, only while the redirects stay on its origin.
+ * NetworkRequestHelper::HttpGet (HTTPRequestHelper.cpp:25-91): 10 s connect/inactivity timeouts, a 60 s whole-call
+ * cap (slow drips reset the read timeout forever), redirects followed except from https to http, net_insecure, the
+ * TLS and HTTP versions, the user agent (options or user_agent2 / the app default), a body cap. A URL's
+ * `user:pass@` goes out as Basic auth, only while the redirects stay on its origin.
  * With net_use_proxy, the proxy service mode or [HttpGetOptions.useProxy] the request goes through the mixed inbound
  * as an HTTP proxy; a VPN without the mixed inbound tunnels the request instead. While no profile runs it fails
  * with net_use_proxy or useProxy, and goes direct in the proxy service mode ([appRequestsNeedProxy]).
@@ -165,6 +166,10 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
+        // FD-01: readTimeout only covers inactivity between bytes; a slow-drip
+        // or multi-stage redirect read would otherwise occupy the caller
+        // (SubscriptionFetch) indefinitely.
+        .callTimeout(60, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
     val connected = DataStore.serviceState.connected

@@ -37,7 +37,10 @@ import 'subscription_refresh.dart'
         SubscriptionRefreshService,
         SubscriptionRefreshSurface;
 import 'subscription_transport.dart'
-    show SubscriptionFetchResult, SubscriptionHostFetchReply;
+    show
+        SubscriptionFetchResult,
+        SubscriptionHostFetchReply,
+        SubscriptionTransportException;
 
 /// The small host-call face the runtime needs. Production passes the box
 /// bridge's `controller.call`; tests record. Every method the runtime invokes
@@ -75,9 +78,15 @@ class SubscriptionRuntime implements SubscriptionControl {
     required this.emit,
     required this.actionInvoke,
     this.driverReady = _driverAlwaysReady,
+    this.fetchDeadline = SubscriptionRefreshService.defaultFetchDeadline,
   });
 
   static bool _driverAlwaysReady() => true;
+
+  /// The total deadline for one fetch. Applied at the host seam (a hung
+  /// `subscription.fetch` reply must not hold the queue's worker) and handed
+  /// to the refresh service, which wraps every fetch branch with it.
+  final Duration fetchDeadline;
 
   /// The platform seam: `subscription.fetch`, `revision.ticket`,
   /// `revision.holds`, `subscription.foreground` and `data.refresh`.
@@ -257,11 +266,19 @@ class SubscriptionRuntime implements SubscriptionControl {
     required String subOptionsJson,
     int gid = 0,
   }) async {
+    // The host seam's outer deadline (FD-01): a host that never replies must
+    // not hold the queue's single worker. The refresh service's own deadline
+    // stays as the outermost bound for the remaining work.
     final reply = await _callHost('subscription.fetch', <String, dynamic>{
       'url': url,
       'gid': gid,
       'subOptionsJson': subOptionsJson,
-    });
+    }).timeout(
+      fetchDeadline,
+      onTimeout: () => throw const SubscriptionTransportException(
+        'Subscription download timed out',
+      ),
+    );
     return SubscriptionHostFetchReply.parse(normalizePlatformValue(reply));
   }
 
@@ -275,6 +292,7 @@ class SubscriptionRuntime implements SubscriptionControl {
         identityResolver: identityOfStoredNode,
       ),
       hostFetcher: hostSubscriptionFetch,
+      fetchDeadline: fetchDeadline,
       intentTicketOf: (gid) async {
         final reply = await _callHost('revision.ticket', <String, dynamic>{
           'payload': <String, dynamic>{'id': gid},
