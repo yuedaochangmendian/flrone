@@ -24,6 +24,7 @@ Usage (from anywhere)::
     python3 tools/bindgen/prune_exports.py              # apply
     python3 tools/bindgen/prune_exports.py --dry-run    # show what would change
     python3 tools/bindgen/prune_exports.py --check      # dry-run, exit 1 if dirty
+    python3 tools/bindgen/prune_exports.py --self-test  # in-memory contract fixtures
 
 The diagnostics gates (``symbol_audit.py`` etc.) then assert the pruned
 Go == C == Dart contract against the same whitelist.
@@ -42,13 +43,27 @@ DECL_RE = re.compile(r"^\s*[\w ]+?\s*\*?\s*(throne_\w+)\s*\([^;]*\);\s*$")
 EXPORT_RE = re.compile(r"^//export (throne_\w+)\s*$")
 LOOKUP_RE = re.compile(r"_lookup.*?\('(throne_\w+)'\)")
 CLASS_RE = re.compile(r"^class (Throne\w+) \{$")
+# Declaration lines only. Doc comments are folded into the following member by
+# _split_members(); treating them as starts would detach ownership comments from
+# the hand-written constructors/methods they document.
 MEMBER_START_RE = re.compile(
-    r"^  (?!  )(?:///"  # doc comment
-    r"|(?:final |static |late final )"
+    r"^  (?!  )(?:final |static |late final "
     r"|[A-Za-z_][\w<>?, .]*\s+\w+\s*\("
     r"|Throne\w*\s*\("
+    r"|Throne\w+\.\w+\s*\("
     r")"
 )
+
+# Hand-written members that have no live throne_* symbol but must survive pruning.
+# Keep this table narrow: every entry is a documented ownership-semantics contract,
+# not a general escape hatch for dead code.
+MANUAL_MEMBER_KEEP: dict[str, tuple[re.Pattern[str], ...]] = {
+    "ThroneInstance": (
+        re.compile(r"^  final bool _adopted\b"),
+        re.compile(r"^  ThroneInstance\.adopted\s*\("),
+        re.compile(r"^  void _releaseOwned\s*\("),
+    ),
+}
 
 
 class PruneError(RuntimeError):
@@ -240,14 +255,85 @@ def _split_members(body: list[str], label: str) -> list[tuple[int, int]]:
             raise PruneError(f"{label}: unbalanced braces at body line {idx + 1}")
     if depth != 0:
         raise PruneError(f"{label}: unbalanced braces (final depth {depth})")
-    members: list[tuple[int, int]] = []
-    for n, s in enumerate(starts):
-        end = starts[n + 1] if n + 1 < len(starts) else len(body)
+    # Fold each contiguous doc-comment block into the declaration it documents.
+    # Spans must end at the *folded* start of the next member, otherwise the
+    # comment block would be emitted twice (once as the tail of the previous
+    # member and once as the head of the next).
+    bounds: list[int] = []
+    for s in starts:
         b = s
         while b > 0 and body[b - 1].strip().startswith("///"):
             b -= 1
+        bounds.append(b)
+    members: list[tuple[int, int]] = []
+    for n, b in enumerate(bounds):
+        end = bounds[n + 1] if n + 1 < len(bounds) else len(body)
         members.append((b, end))
     return members
+
+
+# Member-level dangling checks only compare identifiers declared at class-body
+# indentation (two spaces). This avoids treating nested locals, Dart keywords or
+# arbitrary call sites as declarations.
+_FIELD_DEF_RE = re.compile(r"^  (?:static\s+|late\s+)?final\s+[A-Za-z_][\w<>?, .]*\s+([A-Za-z_]\w*)\b")
+_METHOD_DEF_RE = re.compile(r"^  (?:static\s+)?(?:[A-Za-z_][\w<>?, .]*\s+)?([A-Za-z_]\w*)\s*\(")
+_NAMED_CTOR_DEF_RE = re.compile(r"^  Throne\w+\.([A-Za-z_]\w*)\s*\(")
+_STRING_LITERAL_RE = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"")
+
+
+def _manual_member_keep(class_name: str, chunk: list[str]) -> bool:
+    return any(
+        pattern.match(line)
+        for line in chunk
+        for pattern in MANUAL_MEMBER_KEEP.get(class_name, ())
+    )
+
+
+def _declared_member_names(chunk: list[str]) -> set[str]:
+    names: set[str] = set()
+    for line in chunk:
+        m = _FIELD_DEF_RE.match(line)
+        if m:
+            names.add(m.group(1))
+        m = _NAMED_CTOR_DEF_RE.match(line)
+        if m:
+            names.add(m.group(1))
+            continue
+        m = _METHOD_DEF_RE.match(line)
+        if m:
+            names.add(m.group(1))
+    return names
+
+
+def _referenced_names(chunk: list[str]) -> set[str]:
+    code = "\n".join(line for line in chunk if not line.strip().startswith("///"))
+    code = _STRING_LITERAL_RE.sub(" ", code)
+    code = re.sub(r"//.*", "", code)
+    return set(re.findall(r"\b[A-Za-z_]\w*\b", code))
+
+
+def _check_member_dangling(class_name: str, kept: list[list[str]],
+                           dropped: list[list[str]]) -> None:
+    if not dropped:
+        return
+    kept_defs: set[str] = set()
+    for chunk in kept:
+        kept_defs |= _declared_member_names(chunk)
+    dropped_defs: set[str] = set()
+    for chunk in dropped:
+        dropped_defs |= _declared_member_names(chunk)
+    candidates = dropped_defs - kept_defs
+    if not candidates:
+        return
+    refs: set[str] = set()
+    for chunk in kept:
+        refs |= _referenced_names(chunk)
+    dangling = sorted(refs & candidates)
+    if dangling:
+        raise PruneError(
+            f"throne_ffi.dart: kept {class_name} members reference dropped "
+            f"member(s) {dangling}; extend the manual keep table or live_exports.txt"
+        )
 
 
 def _prune_throneffi(lines: list[str], start: int, end: int,
@@ -313,19 +399,31 @@ def prune_dart(text: str, whitelist: set[str]) -> str:
         body = lines[start + 1:end - 1]
         members = _split_members(body, name)
         kept_members: list[str] = []
+        kept_chunks: list[list[str]] = []
+        dropped_chunks: list[list[str]] = []
         has_live = False
         for b, e in members:
             chunk = body[b:e]
             blob = "\n".join(chunk)
             syms = set(re.findall(r"\b(throne_\w+)\b", blob)) & whitelist
-            structural = ("_handleFinalizer.attach(" in blob
-                          or "void release() =>" in blob
-                          or bool(re.match(r"^  final ", "\n".join(chunk[:1]))))
+            manual = _manual_member_keep(name, chunk)
+            structural = (
+                "_handleFinalizer.attach(" in blob
+                or "void release() =>" in blob
+                or any(re.match(r"^  (?:static\s+|late\s+)?final\s+", line)
+                       for line in chunk)
+            )
             if syms:
                 has_live = True
-            if syms or structural:
+            if syms or structural or manual:
                 kept_members.extend(chunk)
+                kept_chunks.append(chunk)
+            else:
+                dropped_chunks.append(chunk)
         if has_live:
+            # A kept member may not call a helper we just dropped from the same
+            # class. Class-level references are checked separately below.
+            _check_member_dangling(name, kept_chunks, dropped_chunks)
             kept_class_bodies[name] = [lines[start], *kept_members, "}"]
         else:
             dropped.add(name)
@@ -352,6 +450,98 @@ def prune_dart(text: str, whitelist: set[str]) -> str:
     out.extend(tail)
 
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out) + "\n")
+
+
+# --------------------------------------------------------------------------- #
+# self-test
+# --------------------------------------------------------------------------- #
+
+def _self_test() -> int:
+    """In-memory regression for the ownership contract; writes no repo files."""
+    whitelist = {"throne_Instance_close"}
+    fixture = """class ThroneFFI {
+  final int _ffi;
+  ThroneFFI(this._ffi);
+
+  late final _throne_Instance_close = _lookup<NativeFunction<Void Function(Int64)>>('throne_Instance_close').asFunction<void Function(int handle)>();
+  void throne_Instance_close(int handle) => _throne_Instance_close(handle);
+}
+
+class ThroneInstance {
+  final ThroneFFI _ffi;
+  final int handle;
+  final bool _adopted;
+  ThroneInstance(this._ffi, this.handle) : _adopted = false {
+    _handleFinalizer.attach(this, _HandleRef(_ffi, handle), detach: this);
+  }
+
+  /// Wraps a handle owned elsewhere; no finalizer must be attached.
+  ThroneInstance.adopted(this._ffi, this.handle) : _adopted = true;
+
+  /// Adopted handles are Kotlin-owned, so release() must be a no-op for them.
+  void release() => _releaseOwned();
+
+  void _releaseOwned() {
+    if (_adopted) return;
+    detachHandle(this, _ffi, handle);
+  }
+
+  void close() {
+    _ffi.throne_Instance_close(handle);
+  }
+
+  void _deadHelper() {
+    _ffi.throne_Dead_export(handle);
+  }
+}
+
+class ThroneDeadWrapper {
+  final ThroneFFI _ffi;
+  void dead() { _ffi.throne_Dead_export(0); }
+}
+"""
+    try:
+        once = prune_dart(fixture, whitelist)
+        twice = prune_dart(once, whitelist)
+    except PruneError as exc:
+        print(f"FAIL: prune_exports self-test: {exc}", file=sys.stderr)
+        return 1
+
+    required = (
+        "  final bool _adopted;",
+        "  ThroneInstance.adopted(this._ffi, this.handle) : _adopted = true;",
+        "  void release() => _releaseOwned();",
+        "  void _releaseOwned() {",
+        "  void close() {",
+    )
+    forbidden = ("_deadHelper", "ThroneDeadWrapper", "throne_Dead_export")
+    failures = [f"missing kept member: {s!r}" for s in required if s not in once]
+    failures += [f"dead code leaked: {s!r}" for s in forbidden if s in once]
+    if once != twice:
+        failures.append("prune_dart is not idempotent")
+
+    dangling_fixture = fixture.replace(
+        "  void release() => _releaseOwned();",
+        "  void release() => _orphan();",
+    ).replace(
+        "  void _deadHelper() {",
+        "  void _orphan() {",
+    )
+    try:
+        prune_dart(dangling_fixture, whitelist)
+    except PruneError as exc:
+        if "_orphan" not in str(exc):
+            failures.append(f"dangling check failed for the wrong reason: {exc}")
+    else:
+        failures.append("dangling member reference was not detected")
+
+    if failures:
+        for failure in failures:
+            print(f"FAIL: prune_exports self-test: {failure}", file=sys.stderr)
+        return 1
+    print("prune_exports self-test: manual members kept, dead code pruned, "
+          "idempotent, dangling member check enforced")
+    return 0
 
 
 # --------------------------------------------------------------------------- #
@@ -383,7 +573,12 @@ def main() -> int:
                     help="print files that would change without writing")
     ap.add_argument("--check", action="store_true",
                     help="like --dry-run but exit 1 if any file would change")
+    ap.add_argument("--self-test", action="store_true",
+                    help="run in-memory prune/ownership fixtures and exit")
     args = ap.parse_args()
+
+    if args.self_test:
+        return _self_test()
 
     root = args.root.resolve()
     live = (args.live or root / "tools" / "bindgen" / "live_exports.txt").resolve()
