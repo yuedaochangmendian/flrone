@@ -87,10 +87,12 @@ class KernelService implements KernelControl, ActionInvoker {
     Future<KernelMemoryStats> Function()? memoryStatsReader,
     Future<NativeStartOutcome> Function(String coreConfig, String identity)?
         nativeStart,
+    Future<void> Function()? nativeStop,
   }) : _ownsEvents = sink == null,
        _clock = clock,
        _memoryStatsReader = memoryStatsReader,
-       _nativeStart = nativeStart {
+       _nativeStart = nativeStart,
+       _nativeStop = nativeStop {
     _eventSink = sink ?? _localEvents.add;
     appliedConfig = AppliedConfigRecord(
       host: host,
@@ -124,6 +126,12 @@ class KernelService implements KernelControl, ActionInvoker {
   /// adopted handle.
   final Future<NativeStartOutcome> Function(String coreConfig, String identity)?
       _nativeStart;
+
+  /// The stop half of the native owner seam. Called only by an explicit
+  /// stop/reload — never by dispose: a UI engine teardown must leave the
+  /// process-owned core running behind the foreground service. Absent on the
+  /// service-engine path and on tests that do not use a native owner.
+  final Future<void> Function()? _nativeStop;
   late final KernelEventSink _eventSink;
   final bool _ownsEvents;
   final StreamController<Map<String, dynamic>> _localEvents =
@@ -1303,6 +1311,17 @@ class KernelService implements KernelControl, ActionInvoker {
     try {
       await worker.setHeartbeat(false);
       await worker.stop();
+      // A native core is owned by the process owner, not this worker: an
+      // explicit stop/reload is the only path allowed to release it. A plain
+      // dispose deliberately never reaches here.
+      final nativeStop = _nativeStop;
+      if (nativeStop != null) {
+        try {
+          await nativeStop();
+        } catch (error) {
+          report(error);
+        }
+      }
     } catch (error) {
       report(error);
     } finally {

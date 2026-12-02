@@ -101,6 +101,22 @@ class NativeCoreBridge {
     return (map['handle'] as num?)?.toInt() ?? 0;
   }
 
+  /// Which owner currently holds the kernel: `native`, `service`, or `none`.
+  /// The UI asks this before switching modes; `service` means a live service
+  /// engine already owns the tunnel and the UI must keep the proxy path.
+  Future<String> ownerKind() async {
+    final raw = await _call('core.ownerKind');
+    return raw is String ? raw : 'none';
+  }
+
+  /// Declares that this UI engine drives the kernel through [NativeCoreOwner].
+  /// Set before the first native start so the service engine is suppressed.
+  Future<bool> setUiMode(bool active) async {
+    final raw = await _call('core.uiMode', <String, dynamic>{'active': active});
+    final map = asStringKeyedMap(raw, context: 'uiMode reply');
+    return map['active'] == true;
+  }
+
   /// Explicit service stop. Calls outside a service stop are a no-op unless a
   /// core is owned; the UI engine must never call this on dispose.
   Future<bool> nativeClose() async {
