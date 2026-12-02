@@ -182,6 +182,85 @@ Java_io_flrone_core_Core_exchangeOnCancel(JNIEnv *, jobject, const jlong handle)
     throne_ExchangeContext_onCancel(handle);
 }
 
+// --- native core startup (the Kotlin cold-start path) ------------------------
+//
+// A minimal native launch of the kernel that bypasses the Dart FFI driver: one
+// JNI call chains StartOptions -> setCoreConfig -> newInstance -> start. No
+// FlutterEngine, no UI, no service engine involvement — the caller owns the
+// returned instance handle and must eventually close it via
+// Core.closeInstance (or adopt it from Dart in a later phase). On failure the
+// C++ side returns 0 and the error stays readable through Core.lastError()
+// (throne_last_error + throne_free). The options handle is released on every
+// path; on success the instance handle is NOT released — that would drop the
+// kernel from the Go handle table — core ownership transfers to the caller.
+
+extern "C"
+JNIEXPORT jlong JNICALL
+Java_io_flrone_core_Core_startInstance(JNIEnv *env, jobject, jstring core_config) {
+    scoped_string config = get_string(core_config);
+    const auto options = throne_StartOptions_new();
+    if (options == 0) {
+        return 0;
+    }
+    throne_StartOptions_setCoreConfig(options, config);
+    const auto instance = throne_Mobile_newInstance(options);
+    // The options handle is Kotlin-owned scaffolding; drop it either way.
+    throne_handle_release(options);
+    if (instance == 0) {
+        // newInstance failed: the error is on the typed channel (clearErr was
+        // called on the newInstance crossing), leave it for Core.lastError().
+        return 0;
+    }
+    throne_Instance_start(instance);
+    const auto last = throne_last_error();
+    const bool start_failed = last != nullptr && last[0] != '\0';
+    if (last != nullptr) throne_free(const_cast<char *>(last));
+    if (start_failed) {
+        // A failed Start closes the box on the Go side; drop the instance so no
+        // orphan handle lingers.
+        throne_Instance_close(instance);
+        return 0;
+    }
+    // Core ownership: the handle belongs to the caller from here on (Dart may
+    // adopt it through the FFI wrappers in a later phase).
+    return instance;
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_io_flrone_core_Core_closeInstance(JNIEnv *, jobject, const jlong handle) {
+    if (handle == 0) return;
+    // throne_Instance_close releases the handle in the Go table itself
+    // (bridge_calls.go); releasing it again here would be a double drop.
+    throne_Instance_close(handle);
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_io_flrone_core_Core_instanceAlive(JNIEnv *, jobject, const jlong handle) {
+    if (handle == 0) return JNI_FALSE;
+    return throne_Instance_alive(handle) != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_io_flrone_core_Core_instanceStatus(JNIEnv *env, jobject, const jlong handle) {
+    if (handle == 0) return env->NewStringUTF("");
+    const auto json = throne_status_snapshot(handle);
+    const auto out = env->NewStringUTF(json != nullptr ? json : "");
+    if (json != nullptr) throne_free(const_cast<char *>(json));
+    return out;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_io_flrone_core_Core_nativeLastError(JNIEnv *env, jobject) {
+    const auto last = throne_last_error();
+    const auto out = env->NewStringUTF(last != nullptr ? last : "");
+    if (last != nullptr) throne_free(const_cast<char *>(last));
+    return out;
+}
+
 // --- registration ------------------------------------------------------------
 
 extern "C"
