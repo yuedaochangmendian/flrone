@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"context"
+	stdlog "log"
 	"sync"
 	"time"
 
@@ -17,6 +18,19 @@ import (
 const testReportInterval = 200 * time.Millisecond
 
 var errInstanceNotRunning = E.New("instance is not running")
+
+// recoverGoroutine keeps a panic inside one async goroutine (CORE-08). The
+// //export fence (guardExport) only covers synchronous crossings: an async
+// goroutine has no C caller to answer, so an unrecovered panic — historically
+// from a probe or box teardown racing a close — aborts the whole process while
+// the Dart/Kotlin side waits on a completion that never fires. Register it
+// FIRST inside the goroutine so it runs LAST and catches a panic from the body
+// and from the cleanup defers above it.
+func recoverGoroutine(what string) {
+	if r := recover(); r != nil {
+		stdlog.Printf("[Error] %s goroutine panicked: %v", what, r)
+	}
+}
 
 // One request shape for every probe kind: the speed-test fields are ignored by the URL and IP tests.
 // The tag lists stay unexported because gomobile binds no slice but []byte.
@@ -195,6 +209,9 @@ func (r *testReporter[T]) run(batch func() []*T) {
 	stopped := make(chan struct{})
 	stopOnce := sync.OnceFunc(func() { close(stop) })
 	go func() {
+		// Registered first: the reporter's handler callbacks run on this
+		// goroutine, and a panic there must not kill the process (CORE-08).
+		defer recoverGoroutine("test reporter")
 		defer close(stopped)
 		defer guardProbeAsync("testReporter")
 		defer stopOnce()
@@ -293,7 +310,9 @@ func StartURLTest(current *Instance, platform PlatformInterface, request *TestRe
 	twice := !request.TestCurrent
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
-		defer guardProbeAsync("StartURLTest")
+		// Registered first so it runs last: OnDone still releases the Dart
+		// completer and env.Close still runs when the probe panics (CORE-08).
+		defer recoverGoroutine("url test")
 		defer handler.OnDone()
 		defer env.Close()
 		failed := make(map[string]bool, len(env.Tags))
@@ -332,7 +351,7 @@ func StartIPTest(platform PlatformInterface, request *TestRequest, handler IPTes
 	testCtx := probe.TestContext()
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
-		defer guardProbeAsync("StartIPTest")
+		defer recoverGoroutine("ip test")
 		defer handler.OnDone()
 		defer env.Close()
 		newTestReporter(env.Tags, probe.IPReporter.Results,
@@ -383,7 +402,7 @@ func StartSpeedTest(current *Instance, platform PlatformInterface, request *Test
 	testCtx := probe.TestContext()
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
-		defer guardProbeAsync("StartSpeedTest")
+		defer recoverGoroutine("speed test")
 		defer handler.OnDone()
 		defer env.Close()
 		emit := func(result *probe.SpeedTestResult) { handler.OnResult(flattenSpeedTestResult(*result, false)) }

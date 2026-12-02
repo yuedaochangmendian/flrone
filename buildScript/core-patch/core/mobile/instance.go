@@ -3,6 +3,7 @@ package mobile
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	stdlog "log"
 	"runtime"
@@ -398,9 +399,17 @@ func closeBoxWithTimeout(cancel context.CancelFunc, closer io.Closer, timeout ti
 	done := make(chan struct{})
 	var closeErr error
 	go func() {
+		// Registered first so it runs last: third-party teardown may panic,
+		// and that panic must not abort the process (CORE-08) — it is
+		// reported as the close error instead.
+		defer func() {
+			if r := recover(); r != nil {
+				closeErr = fmt.Errorf("box close panicked: %v", r)
+			}
+			close(done)
+		}()
 		cancel()
 		closeErr = closer.Close()
-		close(done)
 	}()
 	select {
 	case <-done:
