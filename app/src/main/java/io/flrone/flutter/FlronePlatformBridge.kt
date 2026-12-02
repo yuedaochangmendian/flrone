@@ -257,13 +257,23 @@ class FlronePlatformBridge(
     /** Probe sessions: one HTTP client per id, tunneled through the running service. */
     private val probes = ConcurrentHashMap<String, FlroneProbeSession>()
 
-    /** The URI the app was opened with, handed to the UI once. */
+    /**
+     * The URI the app was opened with, handed to the UI once.
+     *
+     * KB-13: `ready` reads these on the bridge's IO thread while `intent.take`
+     * runs on the platform (main) thread, so all three intent fields are
+     * volatile — without it a take on one thread could indefinitely miss a
+     * pending set by the other.
+     */
+    @Volatile
     private var pendingIntent: String? = null
 
     /** The intent instance whose payload was already offered to the UI; a repeat take must not re-deliver it. */
+    @Volatile
     private var deliveredIntent: Intent? = null
 
     /** Set when an intent arrived while no event sink was attached; raised again in [onListen]. */
+    @Volatile
     private var intentAvailablePending = false
 
     @Volatile

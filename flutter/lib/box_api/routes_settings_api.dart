@@ -50,12 +50,18 @@ extension RoutesApi on BoxController {
   ) async {
     final kernel = await _routeKernel();
     try {
-      return RouteRulesPatchResult.fromWire(
+      final result = RouteRulesPatchResult.fromWire(
         await kernel.invoke<Object?>(
           ActionMethod.saveGlobalRulesPatch,
           data: patch.toWire(),
         ),
       );
+      // FD-15: the global rule table is a stats input (`stats.rules` reads
+      // `global_route_rules.json`), and a rules edit produces no `profiles`
+      // event. Drop the card stats here or the rendered cards keep the old
+      // rules count until the next profile write.
+      profileStatsCache.clear();
+      return result;
     } on KernelProxyException catch (error) {
       final stale = RouteRulesStale.fromError(error);
       if (stale != null) throw stale;

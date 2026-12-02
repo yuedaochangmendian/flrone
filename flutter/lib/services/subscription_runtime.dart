@@ -26,7 +26,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../core/action.dart' show ActionMethod;
 import '../core/platform_value.dart' show normalizePlatformValue;
-import '../data/configuration_store.dart' show ConfigurationStore, NodeRow;
+import '../data/configuration_store.dart'
+    show ConfigurationRow, ConfigurationStore, NodeRow;
 import 'subscription_control.dart';
 import 'subscription_engine.dart';
 import 'subscription_refresh.dart'
@@ -34,6 +35,9 @@ import 'subscription_refresh.dart'
         ConfigurationStoreSubscriptionGateway,
         ProfileImportResult,
         ProfileImportNode,
+        SubscriptionDocumentGateway,
+        SubscriptionGatewayApply,
+        SubscriptionGatewayApplyResult,
         SubscriptionRefreshService,
         SubscriptionRefreshSurface;
 import 'subscription_transport.dart'
@@ -269,27 +273,53 @@ class SubscriptionRuntime implements SubscriptionControl {
     // The host seam's outer deadline (FD-01): a host that never replies must
     // not hold the queue's single worker. The refresh service's own deadline
     // stays as the outermost bound for the remaining work.
-    final reply = await _callHost('subscription.fetch', <String, dynamic>{
-      'url': url,
-      'gid': gid,
-      'subOptionsJson': subOptionsJson,
-    }).timeout(
-      fetchDeadline,
-      onTimeout: () => throw const SubscriptionTransportException(
-        'Subscription download timed out',
-      ),
-    );
+    final reply =
+        await _callHost('subscription.fetch', <String, dynamic>{
+          'url': url,
+          'gid': gid,
+          'subOptionsJson': subOptionsJson,
+        }).timeout(
+          fetchDeadline,
+          onTimeout: () => throw const SubscriptionTransportException(
+            'Subscription download timed out',
+          ),
+        );
     return SubscriptionHostFetchReply.parse(normalizePlatformValue(reply));
   }
 
+  /// FD-13: the in-flight service creation. Refresh (queued) and create (not
+  /// queued) can race the first `subscriptionService()`; sharing one future
+  /// means one service instance instead of two racing creators where the
+  /// second silently replaces the first.
+  Future<SubscriptionRefreshService>? _serviceResolving;
+
   Future<SubscriptionRefreshService> subscriptionService() async {
+    _checkAlive();
     final existing = subscriptionRefreshService;
     if (existing != null) return existing;
+    final pending = _serviceResolving;
+    if (pending != null) return pending;
+    final future = _createService();
+    _serviceResolving = future;
+    future.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        // A failed creation is not cached: the next job retries instead of
+        // replaying the error forever.
+        if (identical(_serviceResolving, future)) _serviceResolving = null;
+      },
+    );
+    return future;
+  }
+
+  Future<SubscriptionRefreshService> _createService() async {
     final store = await _store();
     final created = SubscriptionRefreshService(
-      gateway: ConfigurationStoreSubscriptionGateway(
-        store,
-        identityResolver: identityOfStoredNode,
+      gateway: _aliveGateway(
+        ConfigurationStoreSubscriptionGateway(
+          store,
+          identityResolver: identityOfStoredNode,
+        ),
       ),
       hostFetcher: hostSubscriptionFetch,
       fetchDeadline: fetchDeadline,
@@ -413,6 +443,21 @@ class SubscriptionRuntime implements SubscriptionControl {
     };
   }
 
+  /// FD-07: whether [gid] is queued or running on this runtime's queue. The
+  /// queue's per-gid dedupe also answers false to a refresh request; callers
+  /// use this to tell "already updating" apart from "no such subscription".
+  @override
+  bool isSubscriptionQueued(int gid) =>
+      subscriptionEngine.client.states.containsKey(gid);
+
+  /// FD-05: the gateway refuses document writes once the runtime is disposed.
+  /// A refresh that passed its stale check before dispose() must not apply
+  /// through the dead engine — closing the in-flight window the 2 s
+  /// `awaitIdle` fallback leaves open.
+  SubscriptionDocumentGateway _aliveGateway(
+    SubscriptionDocumentGateway inner,
+  ) => _AliveGateway(inner, _checkAlive);
+
   /// Cancels the queue and the client's listeners. The owning engine calls
   /// this on dispose: a torn-down engine must not keep a queue whose next job
   /// would write through a dead host.
@@ -428,4 +473,48 @@ class SubscriptionRuntime implements SubscriptionControl {
     }
     await subscriptionEngine.dispose();
   }
+}
+
+/// FD-05: delegating gateway whose `apply` first checks runtime liveness. The
+/// queue's runner resolves the service once; a job that is already past its
+/// stale check when dispose() lands would otherwise still reach the store.
+class _AliveGateway implements SubscriptionDocumentGateway {
+  _AliveGateway(this._inner, this._checkAlive);
+
+  final SubscriptionDocumentGateway _inner;
+  final void Function() _checkAlive;
+
+  @override
+  Future<ConfigurationRow?> groupByGid(int gid) => _inner.groupByGid(gid);
+
+  @override
+  Future<List<NodeRow>> membersOfGroup(int gid) => _inner.membersOfGroup(gid);
+
+  @override
+  Future<String> identityJsonOf(NodeRow row) => _inner.identityJsonOf(row);
+
+  @override
+  Future<int> createSubscriptionGroup({
+    required String name,
+    required String url,
+    required String subOptionsJson,
+    bool autoUpdate = true,
+  }) => _inner.createSubscriptionGroup(
+    name: name,
+    url: url,
+    subOptionsJson: subOptionsJson,
+    autoUpdate: autoUpdate,
+  );
+
+  @override
+  Future<SubscriptionGatewayApplyResult> apply(
+    SubscriptionGatewayApply request,
+  ) async {
+    _checkAlive();
+    return _inner.apply(request);
+  }
+
+  @override
+  Future<void> deleteSubscriptionGroup(int gid) =>
+      _inner.deleteSubscriptionGroup(gid);
 }

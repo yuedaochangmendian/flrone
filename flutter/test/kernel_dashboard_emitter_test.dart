@@ -142,6 +142,22 @@ void main() {
     }
   });
 
+  test('FD-14: onDriverAttached fires on every successful attach', () async {
+    final events = <Map<String, dynamic>>[];
+    final service = KernelService(_Host(), sink: events.add);
+    addTearDown(service.dispose);
+    var fires = 0;
+    service.onDriverAttached = () => fires++;
+
+    service.debugAttach(_Kernel(), _Worker());
+    expect(fires, 1);
+
+    // A re-attach (engine reconnect) fires it again: the document owner's
+    // legacy migration retry rides this hook and is idempotent.
+    service.debugAttach(_Kernel(), _Worker());
+    expect(fires, 2);
+  });
+
   test(
     'a dashboard event from the driver cannot overwrite channel mode/name',
     () async {

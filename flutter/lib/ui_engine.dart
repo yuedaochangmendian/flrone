@@ -31,6 +31,7 @@ import 'dart:async' show unawaited;
 
 import 'box.dart';
 import 'core/action.dart' show ActionMethod;
+import 'core/kernel_service.dart' show KernelService;
 import 'core/platform_value.dart';
 import 'data/configuration_store.dart' show ConfigurationStoreFs;
 import 'data/legacy_xray_migration.dart' show LegacyXrayMigrationReply;
@@ -100,15 +101,59 @@ ProfileDocumentOwner installDocumentOwner(
     storeFs: storeFs,
   );
   // The narrow Kotlin duties ride the same write path as before (S6): the UI
-  // engine reaches them through the box bridge's `profiles.platform` arm.
+  // engine reaches them through the box bridge's `profiles.platform` arm. The
+  // URL-edit hook (FD-10) is the exception: this engine hosts the subscription
+  // queue, so a URL change enqueues the refresh directly — the same semantics
+  // the Kotlin form save has (showDiff: false). The runtime is created below,
+  // so the closure reads the holder it is assigned into.
+  SubscriptionRuntime? urlEditRuntime;
   owner.bindDuties(
     repositionTestResults: (groupId) =>
         controller.configurationPlatform('sort.reposition', {'id': groupId}),
     beginGroupEdit: (groupId) =>
         controller.configurationPlatform('revision.edit', {'id': groupId}),
-    rescheduleSubscriptions: () =>
-        controller.configurationPlatform('subscription.schedule', {}),
+    rescheduleSubscriptions: (groupId) async {
+      final runtime = urlEditRuntime;
+      if (runtime == null) {
+        // No queue yet (or torn down): the host arm stays the no-op hook it
+        // was (it reads no payload keys — platform_duty_audit), and the next
+        // automatic poll picks the edit up.
+        await controller.configurationPlatform('subscription.schedule');
+        return;
+      }
+      try {
+        await runtime.refresh(groupId, showDiff: false);
+      } catch (error) {
+        // A saved URL edit must not turn into a failed save because the
+        // enqueue raced engine teardown; the next poll retries anyway.
+        debugPrint(
+          'documentOwner: URL-edit refresh enqueue failed: $error',
+        );
+      }
+    },
   );
+
+  // FD-14: the lazy legacy Xray scan fails fast when the driver has not
+  // attached yet (no marker is written); this is the "retried once the attach
+  // lands" callback the comments always promised. An attach that already
+  // happened before this wiring is covered by the immediate retry below.
+  final kernelService = controller.kernel;
+  if (kernelService is KernelService) {
+    Future<void> retryLegacyMigration() async {
+      try {
+        await owner.ensureLegacyXrayMigration();
+      } catch (error) {
+        // A document.path failure is a breadcrumb, never an attach failure —
+        // the next attach (or the next applyDocument) retries it.
+        debugPrint('documentOwner: post-attach legacy migration failed: $error');
+      }
+    }
+
+    kernelService.onDriverAttached = retryLegacyMigration;
+    if (kernelService.driverReady) {
+      unawaited(retryLegacyMigration());
+    }
+  }
 
   // The subscription queue rides the owner too (single-writer): a refresh
   // writes profiles.json through this engine's document store, so the queue
@@ -136,6 +181,7 @@ ProfileDocumentOwner installDocumentOwner(
     },
     driverReady: () => controller.kernel.driverReady,
   );
+  urlEditRuntime = runtime;
   _subscriptionRuntime = runtime;
   // The UI's own refresh/create entry points reach the queue through the
   // controller (no import cycle: box.dart declares the field, this file fills

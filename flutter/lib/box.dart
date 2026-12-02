@@ -726,7 +726,23 @@ class BoxController extends ChangeNotifier implements KernelHost {
     beginGroupEdit: (groupId) async {
       await configurationPlatform('revision.edit', {'id': groupId});
     },
-    rescheduleSubscriptions: () async {
+    rescheduleSubscriptions: (groupId) async {
+      // FD-10: the local runtime owns the queue when the owner install ran;
+      // without it the host arm stays the (no-op) URL-edit hook it was.
+      final runtime = subscriptionRuntime;
+      if (runtime != null) {
+        try {
+          await runtime.refresh(groupId, showDiff: false);
+        } catch (error) {
+          // A saved URL edit must not turn into a failed save because the
+          // refresh enqueue raced teardown; the next poll retries anyway.
+          report(error);
+        }
+        return;
+      }
+      // The host arm is a no-op that reads no payload keys
+      // (platform_duty_audit): the edited group id is consumed by the local
+      // runtime above, never by Kotlin.
       await configurationPlatform('subscription.schedule');
     },
     readDefaultGroupName: _hostDefaultGroupName,
