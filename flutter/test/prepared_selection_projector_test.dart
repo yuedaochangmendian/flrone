@@ -117,6 +117,45 @@ void main() {
       },
     );
 
+    test(
+      'FD-09: a small stamp drift ahead of the prepare still defers',
+      () async {
+        // 30 s ahead — inside the wall-clock drift tolerance, so this is still
+        // treated as a UI selection that landed during the prepare.
+        await document().write(
+          selectedProfileId: 9,
+          currentGroupId: 5,
+          now: DateTime.fromMillisecondsSinceEpoch(31_000),
+        );
+        await projector.project(prepared(7), 1_000);
+
+        final state = (await document().read())!;
+        expect(state.selectedProfileId, 9);
+        expect(state.currentGroupId, 5);
+        expect(notes, isNotEmpty);
+      },
+    );
+
+    test(
+      'FD-09: an implausibly future stamp is treated as stale and projected',
+      () async {
+        // 90 s ahead — beyond the tolerance. A stamp this far ahead is a clock
+        // jump; trusting it would skip every projection until the wall clock
+        // caught up.
+        await document().write(
+          selectedProfileId: 9,
+          currentGroupId: 5,
+          now: DateTime.fromMillisecondsSinceEpoch(91_000),
+        );
+        await projector.project(prepared(7), 1_000);
+
+        final state = (await document().read())!;
+        expect(state.selectedProfileId, 7);
+        expect(state.currentGroupId, 3);
+        expect(notes, isEmpty);
+      },
+    );
+
     test('the injected clock stamps a normal projection write', () async {
       final clock = DateTime.fromMillisecondsSinceEpoch(1_500);
       projector = PreparedSelectionProjector(

@@ -20,6 +20,13 @@ class PreparedSelectionProjector {
   }) : _note = note,
        _clock = clock;
 
+  /// FD-09: how far a document stamp may sit ahead of this prepare before it
+  /// is treated as a clock anomaly instead of a newer UI selection. Both sides
+  /// use the wall clock, so a small drift is expected; a large one means the
+  /// device clock jumped and the stamp must not block the projection forever
+  /// (the same reasoning as BootGuard's future-stamp rule).
+  static const Duration stampDriftTolerance = Duration(seconds: 60);
+
   final void Function(String) _note;
   final DateTime Function()? _clock;
   DateTime get _now => (_clock ?? DateTime.now)();
@@ -66,7 +73,15 @@ class PreparedSelectionProjector {
         current.currentGroupId == group) {
       return;
     }
-    if (current != null && current.updatedAt >= prepareStartedAt) {
+    // A UI selection stamped at or after this prepare started is newer intent
+    // than the whole build — but only within the wall-clock drift tolerance.
+    // A stamp ahead by more than that is a clock jump (manual time change, NTP
+    // correction): trusting it would skip every future projection until the
+    // wall clock caught up, so it is treated as stale and projected over.
+    final ahead = current == null
+        ? -1
+        : current.updatedAt - prepareStartedAt;
+    if (ahead >= 0 && ahead < stampDriftTolerance.inMilliseconds) {
       // A UI selection landed while config.prepare was running: it is newer
       // intent than this whole build. Skip the projection — the build that
       // consumes the document reads what the user chose, and a later build

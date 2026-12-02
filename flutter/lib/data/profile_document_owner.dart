@@ -12,7 +12,6 @@
 //
 // One-time legacy Xray row migration (S8) rides the same owner.
 
-import 'dart:async' show Completer;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -94,12 +93,20 @@ class ProfileDocumentOwner {
 
   ConfigurationStoreSource? _source;
   ProfileDocumentService? _service;
-  Future<void>? _resolving;
+
+  /// FD-06: the in-flight resolution as a shared future. Concurrent first
+  /// calls await the SAME future, so a failed resolution hands every waiter
+  /// the original error instead of a `_service!` null-check that masks it. A
+  /// failed resolution is evicted so the next call retries.
+  Future<ProfileDocumentService>? _resolving;
   Future<LegacyXrayMigrationOutcome>? _migration;
 
   Future<void> Function(int groupId)? _repositionTestResults;
   Future<void> Function(int groupId)? _beginGroupEdit;
-  Future<void>? Function()? _rescheduleSubscriptions;
+
+  /// FD-10: the URL-edit hook, carrying the edited group id. The UI engine
+  /// binds the real refresh enqueue; the fallback stays the (no-op) host arm.
+  Future<void>? Function(int groupId)? _rescheduleSubscriptions;
 
   /// Installs the narrow Kotlin duties that ride inside the document write
   /// path. The owner never reaches into `profiles.platform` itself — the host
@@ -107,7 +114,7 @@ class ProfileDocumentOwner {
   void bindDuties({
     required Future<void> Function(int groupId) repositionTestResults,
     required Future<void> Function(int groupId) beginGroupEdit,
-    required Future<void>? Function() rescheduleSubscriptions,
+    required Future<void>? Function(int groupId) rescheduleSubscriptions,
   }) {
     _repositionTestResults = repositionTestResults;
     _beginGroupEdit = beginGroupEdit;
@@ -129,73 +136,76 @@ class ProfileDocumentOwner {
     final existing = _service;
     if (existing != null) return existing;
     final pending = _resolving;
-    if (pending != null) {
-      await pending;
-      return _service!;
+    if (pending != null) return pending;
+    final future = _createService();
+    _resolving = future;
+    future.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        if (identical(_resolving, future)) _resolving = null;
+      },
+    );
+    return future;
+  }
+
+  Future<ProfileDocumentService> _createService() async {
+    final reply = normalizePlatformValue(await _documentPath());
+    final map = reply is Map
+        ? Map<String, dynamic>.from(reply)
+        : <String, dynamic>{};
+    final directory = map['directory'];
+    if (directory is! String || directory.isEmpty) {
+      throw StateError('document.path did not provide a documents directory');
     }
-    final completer = Completer<void>();
-    _resolving = completer.future;
-    try {
-      final reply = normalizePlatformValue(await _documentPath());
-      final map = reply is Map
-          ? Map<String, dynamic>.from(reply)
-          : <String, dynamic>{};
-      final directory = map['directory'];
-      if (directory is! String || directory.isEmpty) {
-        throw StateError('document.path did not provide a documents directory');
-      }
-      final defaultName = map['defaultGroupName'] is String
-          ? map['defaultGroupName'] as String
-          : 'Default';
-      final store = ConfigurationStore(
-        path: '$directory${Platform.pathSeparator}$profilesFileName',
-        fs: storeFs,
-      );
-      final resolved = ConfigurationStoreSource(
-        resolvePath: () async => <String, dynamic>{
-          'path':
-              '$directory${Platform.pathSeparator}..${Platform.pathSeparator}..',
-        },
-        store: store,
-      );
-      _source = resolved;
-      _service = ProfileDocumentService(
-        storeSource: resolved,
-        refreshCatalog: () async {
-          await dataRefresh();
-        },
-        repositionTestResults: (groupId) async {
-          final duty = _repositionTestResults;
-          if (duty != null) {
-            await duty(groupId);
-          } else {
-            await profileDuty('sort.reposition', {'id': groupId});
-          }
-        },
-        beginGroupEdit: (groupId) async {
-          final duty = _beginGroupEdit;
-          if (duty != null) {
-            await duty(groupId);
-          } else {
-            await profileDuty('revision.edit', {'id': groupId});
-          }
-        },
-        rescheduleSubscriptions: () async {
-          final duty = _rescheduleSubscriptions;
-          if (duty != null) {
-            await duty();
-          } else {
-            await profileDuty('subscription.schedule', {});
-          }
-        },
-        readDefaultGroupName: () async => defaultName,
-      );
-      _migration = _runLegacyXrayMigration();
-      return _service!;
-    } finally {
-      completer.complete();
-      _resolving = null;
-    }
+    final defaultName = map['defaultGroupName'] is String
+        ? map['defaultGroupName'] as String
+        : 'Default';
+    final store = ConfigurationStore(
+      path: '$directory${Platform.pathSeparator}$profilesFileName',
+      fs: storeFs,
+    );
+    final resolved = ConfigurationStoreSource(
+      resolvePath: () async => <String, dynamic>{
+        'path':
+            '$directory${Platform.pathSeparator}..${Platform.pathSeparator}..',
+      },
+      store: store,
+    );
+    _source = resolved;
+    final service = ProfileDocumentService(
+      storeSource: resolved,
+      refreshCatalog: () async {
+        await dataRefresh();
+      },
+      repositionTestResults: (groupId) async {
+        final duty = _repositionTestResults;
+        if (duty != null) {
+          await duty(groupId);
+        } else {
+          await profileDuty('sort.reposition', {'id': groupId});
+        }
+      },
+      beginGroupEdit: (groupId) async {
+        final duty = _beginGroupEdit;
+        if (duty != null) {
+          await duty(groupId);
+        } else {
+          await profileDuty('revision.edit', {'id': groupId});
+        }
+      },
+      rescheduleSubscriptions: (groupId) async {
+        final duty = _rescheduleSubscriptions;
+        if (duty != null) {
+          await duty(groupId);
+        } else {
+          await profileDuty('subscription.schedule', {'id': groupId});
+        }
+      },
+      readDefaultGroupName: () async => defaultName,
+    );
+    _service = service;
+    _migration = _runLegacyXrayMigration();
+    return service;
   }
 
   /// The catalog push the direct apply path uses (`applyDocument`,

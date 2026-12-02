@@ -24,4 +24,10 @@ abstract interface class SubscriptionControl {
 
   /// The editor's awaitable create; returns `{ok, gid, name, added, reportText}`.
   Future<Map<String, dynamic>> create(Map<String, dynamic> args);
+
+  /// FD-07: whether [gid] is queued or running on this engine's queue. The
+  /// per-gid dedupe also answers false to [refresh]; callers use this to tell
+  /// "already updating" apart from "no such subscription". A runtime without a
+  /// real queue (test double) answers false.
+  bool isSubscriptionQueued(int gid) => false;
 }

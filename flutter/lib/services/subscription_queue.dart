@@ -308,11 +308,17 @@ class SubscriptionQueue {
     return completer.future;
   }
 
-  /// Stops event delivery and resolves idle waiters. In-flight runner futures
-  /// are owned by the injected runner and are not cancelled here.
+  /// Stops event delivery and resolves idle waiters. FD-05: the queued jobs
+  /// are finished, not executed — a disposed queue must not run its leftovers
+  /// (they would fetch and apply through a dead engine). The in-flight runner
+  /// future is owned by the injected runner and is not cancelled; after it
+  /// settles, `_drain` finds an empty queue and exits.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    while (_queue.isNotEmpty) {
+      _finishLocked(_queue.removeFirst());
+    }
     _listeners.clear();
     _groupChangedListeners.clear();
     _settleIdleWaiters();
@@ -334,6 +340,9 @@ class SubscriptionQueue {
 
   Future<void> _drain() async {
     while (true) {
+      // FD-05: dispose() drained the queue; once the in-flight runner settles
+      // there is nothing left to run.
+      if (_disposed) return;
       final job = _takeNextLocked();
       if (job == null) return;
       if (job.delayBefore > Duration.zero) {
