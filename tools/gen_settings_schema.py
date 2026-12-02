@@ -28,7 +28,7 @@ BRIDGE_KEY = re.compile(
     r'|Entry\(\s*"([A-Za-z0-9_]+)"'
 )
 HELPER_TYPE = re.compile(r'(boolEntry|intEntry|textEntry|listEntry)\(\s*"([A-Za-z0-9_]+)"')
-APPLY_LEVEL = re.compile(r'Apply\.(None|Reload|AppRestart)')
+APPLY_LEVEL = re.compile(r'Apply\.(None|Reload|TunnelRestart|AppRestart)')
 KEY_CONST = re.compile(r'const val ([A-Z0-9_]+) = "([A-Za-z0-9_]+)"')
 STORE_PROP = re.compile(r'DataStore\.([a-zA-Z0-9_]+)')
 ALIAS_ROW = re.compile(r'"([A-Za-z0-9_]+)"\s+to\s+"([A-Za-z0-9_]+)"')
@@ -231,7 +231,7 @@ def generate(entries: list[dict], constants: dict[str, str]) -> str:
         "type settingSpec struct {",
         "\tbridgeKey       string",
         "\tkind            settingKind",
-        "\tapply           int // 0=None, 1=Reload, 2=AppRestart",
+        "\tapply           int // 0=None, 1=Reload, 2=TunnelRestart, 3=AppRestart",
         "\tautoRestartable bool",
         "\tcodec           settingCodec",
         "\trowKeys         []string",
@@ -281,7 +281,7 @@ def generate(entries: list[dict], constants: dict[str, str]) -> str:
             elif arch[0] == "longAsBool":
                 kind = "kindBool"
 
-        apply_num = {"None": 0, "Reload": 1, "AppRestart": 2}[e["apply"]]
+        apply_num = {"None": 0, "Reload": 1, "TunnelRestart": 2, "AppRestart": 3}[e["apply"]]
         auto = "true" if e["autoRestartable"] == "true" else "false"
 
         arch = ARCHETYPES.get(key, ("direct", []))

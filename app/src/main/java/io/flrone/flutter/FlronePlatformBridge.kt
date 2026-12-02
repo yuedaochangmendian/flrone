@@ -66,6 +66,7 @@ import io.flrone.bridge.Apply
 import io.flrone.bridge.EventPump
 import io.flrone.bridge.NOTIFICATION_LIVE_KEYS
 import io.flrone.bridge.UI_ONLY_KEYS
+import io.flrone.bridge.settingsApplyFor
 // Aliased: this file also uses android.provider.Settings for the battery-optimisation intents.
 import io.flrone.bridge.Settings as ThroneSettings
 import io.flrone.model.FlroneUiState
@@ -712,13 +713,19 @@ class FlronePlatformBridge(
                     // are disk work. reloadService only posts a broadcast, so it is safe here too.
                     result.respondIo {
                         val answer = applyAndAnswerSettings(mapOf(key to value))
-                        if (restart && DataStore.serviceState.canStop) {
-                            SagerNet.reloadService()
-                            FlroneBridge.routeMoved()
-                        } else if (key in NOTIFICATION_LIVE_KEYS && DataStore.serviceState.canStop) {
-                            // The General page promises these apply on the next notification
-                            // update without a restart — push them to the live notification.
-                            KernelServiceActions.applyNotificationSettings()
+                        val apply = settingsApplyFor(listOf(key), ThroneSettings::applyFor)
+                        when {
+                            // A tunnel-shape write needs a new descriptor, not just a core rebuild.
+                            apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
+                            restart && DataStore.serviceState.canStop -> {
+                                SagerNet.reloadService()
+                                FlroneBridge.routeMoved()
+                            }
+                            key in NOTIFICATION_LIVE_KEYS && DataStore.serviceState.canStop -> {
+                                // The General page promises these apply on the next notification
+                                // update without a restart — push them to the live notification.
+                                KernelServiceActions.applyNotificationSettings()
+                            }
                         }
                         answer
                     }
@@ -732,8 +739,19 @@ class FlronePlatformBridge(
                     }
                     result.respondIo {
                         val answer = applyAndAnswerSettings(values)
-                        if (values.keys.any { it in NOTIFICATION_LIVE_KEYS } && DataStore.serviceState.canStop) {
-                            KernelServiceActions.applyNotificationSettings()
+                        // Both Reload and TunnelRestart must be triggered here: AccessPage
+                        // saves through settings.patch, and the old patch arm only pushed
+                        // notification settings, so nothing rebuilt the running core.
+                        val apply = settingsApplyFor(values.keys, ThroneSettings::applyFor)
+                        when {
+                            apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
+                            apply == Apply.Reload && DataStore.serviceState.canStop -> {
+                                SagerNet.reloadService()
+                                FlroneBridge.routeMoved()
+                            }
+                            values.keys.any { it in NOTIFICATION_LIVE_KEYS } && DataStore.serviceState.canStop -> {
+                                KernelServiceActions.applyNotificationSettings()
+                            }
                         }
                         answer
                     }
@@ -747,12 +765,15 @@ class FlronePlatformBridge(
                             keys.mapNotNull { ThroneSettings.reset(it) }.maxByOrNull { it.ordinal }
                         } ?: Apply.None
                         // On demand only: a reset that changed nothing leaves the running core alone,
-                        // a Reload rebuilds its config now, and AppRestart raises the badge only a
-                        // process restart clears (log level, log buffer).
+                        // a Reload rebuilds its config, a tunnel-shape reset re-establishes it,
+                        // and AppRestart raises the badge only a process restart clears.
                         when {
                             need == Apply.AppRestart -> {
                                 restartPending = true
                                 emit("applyRequired", "Restart")
+                            }
+                            need == Apply.TunnelRestart && DataStore.serviceState.canStop -> {
+                                KernelServiceActions.restartTunnel()
                             }
                             need == Apply.Reload && DataStore.serviceState.canStop -> {
                                 SagerNet.reloadService()

@@ -52,7 +52,8 @@ import 'data/profile_document_service.dart'
         ProfileSelectionTarget,
         SelectionDocumentPublisher;
 import 'services/boot_guard.dart' show BootGuard, BootRecord, BootStage;
-import 'services/ui_overlay.dart' show mergeSettings, splitSettings, uiOnlyKeys;
+import 'services/ui_overlay.dart'
+    show mergeSettings, splitSettings, tunnelRestartKeys, uiOnlyKeys;
 import 'services/webdav_account.dart' show WebDavAccountStore;
 import 'services/webdav_client.dart' show WebDavChecker, defaultWebDavCheck;
 // ADR 0005 phase 4: the WebDAV file protocol and the THRN codec are Dart-owned.
@@ -1360,9 +1361,20 @@ class BoxController extends ChangeNotifier implements KernelHost {
       ok = await setPreferences(parts.overlay) && ok;
     }
     if (parts.authoritative.isNotEmpty) {
+      // A patch that touches the tunnel's shape needs a new descriptor. The host
+      // performs the restart (settings.patch covers every caller), so the UI must
+      // not raise the manual "Restart Flrone" badge for it.
+      final tunnelPatch = restart &&
+          running &&
+          !remote &&
+          parts.authoritative.keys.any(tunnelRestartKeys.contains);
       try {
-        _hostSettings = json(await settingsPatch(parts.authoritative));
-        if (restart && running && !remote) applyRequired = 'Restart';
+        _hostSettings = json(
+          await settingsPatch(parts.authoritative, restart: tunnelPatch),
+        );
+        if (restart && running && !remote && !tunnelPatch) {
+          applyRequired = 'Restart';
+        }
         _notify([BoxAspect.state]);
       } catch (error) {
         report(error);

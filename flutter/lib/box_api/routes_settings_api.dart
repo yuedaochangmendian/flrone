@@ -87,8 +87,17 @@ extension SettingsApi on BoxController {
     if (restart) 'restart': true,
   });
 
-  Future<dynamic> settingsPatch(Map<String, dynamic> values) =>
-      call('settings.patch', {'value': values});
+  /// [restart] is the UI's explicit "rebuild the running service for this patch"
+  /// intent. The host still derives the real apply level from the keys (a patch
+  /// can arrive from other callers), but carrying the intent keeps the channel
+  /// contract observable in widget tests.
+  Future<dynamic> settingsPatch(
+    Map<String, dynamic> values, {
+    bool restart = false,
+  }) => call('settings.patch', {
+    'value': values,
+    if (restart) 'restart': true,
+  });
 
   Future<dynamic> settingsReset(List<String> keys) =>
       call('settings.reset', {'keys': keys});

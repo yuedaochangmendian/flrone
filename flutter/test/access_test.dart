@@ -72,11 +72,11 @@ const offlineApp = {
   'name': 'Offline app',
   'internet': false,
 };
-Json ready([Json settings = const {}]) => {
+Json ready([Json settings = const {}, String status = 'Stopped']) => {
   'version': 'test',
   'coreVersion': 'test',
   'settings': {'perAppEnabled': true, ...settings},
-  'dashboard': {'status': 'Stopped'},
+  'dashboard': {'status': status},
 };
 
 void main() {
@@ -120,6 +120,42 @@ void main() {
     expect(edits.last['perAppEnabled'], true);
     expect(scaffold(tester).confirmationAction, isNull);
   });
+
+  testWidgets(
+    'saving per-app changes asks the host to rebuild the running tunnel',
+    (tester) async {
+      final edits = <Json>[];
+      final box = await openAccess(tester, (call) async {
+        if (call.method == 'ready') {
+          return ready({
+            'perAppMode': 1,
+            'perAppList': <String>[],
+          }, 'Started');
+        }
+        if (call.method == 'apps.list') return [visibleApp];
+        if (call.method == 'settings.patch') {
+          edits.add(json(call.arguments));
+          return json(edits.last['value']);
+        }
+        return null;
+      });
+      await tester.tap(find.text('Visible app'));
+      await tester.pumpAndSettle();
+      scaffold(tester).confirmationAction!.onPressed!();
+      await tester.pumpAndSettle();
+      expect(edits, hasLength(1));
+      // The patch carries the explicit "rebuild the service" intent; the host
+      // derives the actual level from the per-app keys and restarts the tunnel.
+      expect(edits.last['restart'], true);
+      expect(
+        (edits.last['value'] as Map)['perAppList'],
+        contains('visible.app'),
+      );
+      // No full-app restart hint: the tunnel is rebuilt in place.
+      expect(box.applyRequired, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'filters request cached metadata and preserve selections for hidden apps',
