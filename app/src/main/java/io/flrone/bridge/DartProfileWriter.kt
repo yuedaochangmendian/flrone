@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -82,8 +83,17 @@ object DartProfileWriter {
     private val pending: MutableSet<(Throwable) -> Unit> =
         Collections.newSetFromMap(ConcurrentHashMap<(Throwable) -> Unit, Boolean>())
 
-    @Volatile
-    private var nextId = 0
+    /**
+     * The envelope's per-call id (KB-10). Atomic: the profile writers run on
+     * several IO workers, and a plain `@Volatile var` + `++` loses increments
+     * under that concurrency. Dart's `profiles_doc` handler reads `method`/`args`
+     * only, so the id is a diagnostic correlator today rather than a reply key —
+     * keep it unique and never reuse it for routing.
+     */
+    private val nextId = AtomicInteger()
+
+    /** Allocates the next envelope id; visible for the JVM concurrency test. */
+    internal fun nextEnvelopeId(): Int = nextId.incrementAndGet()
 
     /** The UI engine hands its messenger over for fallback election. No attach. */
     fun registerUiMessenger(messenger: BinaryMessenger) {
@@ -629,11 +639,12 @@ object DartProfileWriter {
 
     private suspend fun <T> call(ch: MethodChannel, method: String, args: Any?): T? =
         suspendCancellableCoroutine { cont ->
-            val id = ++nextId
+            val id = nextEnvelopeId()
             // The envelope is what the owning engine's root isolate forwards to
-            // its worker; it echoes `id` back with the reply. A single gate
-            // settles the continuation: detach, late reply, cancel and invoke
-            // failure all claim it first.
+            // its worker; it carries the call `id` for diagnostics (Dart reads
+            // only `method`/`args` today and answers through the channel
+            // callback). A single gate settles the continuation: detach, late
+            // reply, cancel and invoke failure all claim it first.
             val envelope = mapOf<String, Any?>("id" to id, "method" to method, "args" to args)
             val gate = ReplyGate()
             val failHolder = arrayOfNulls<(Throwable) -> Unit>(1)

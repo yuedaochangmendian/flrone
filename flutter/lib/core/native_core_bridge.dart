@@ -104,9 +104,11 @@ class NativeCoreBridge {
     return (map['handle'] as num?)?.toInt() ?? 0;
   }
 
-  /// Which owner currently holds the kernel: `native`, `service`, or `none`.
-  /// The UI asks this before switching modes; `service` means a live service
-  /// engine already owns the tunnel and the UI must keep the proxy path.
+  /// Which owner currently holds the kernel: `native` or `none` (KB-12).
+  /// The runtime is single-engine: the service engine was deleted, so there is
+  /// no `service` answer any more. `native` means the process-scoped
+  /// `NativeCoreOwner` already owns an adoptable core; `none` means this UI
+  /// engine starts one through that same owner.
   Future<String> ownerKind() async {
     final raw = await _call('core.ownerKind');
     return raw is String ? raw : 'none';

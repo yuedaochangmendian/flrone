@@ -98,20 +98,26 @@ class VpnService : BaseVpnService(),
         // Capture the generation BEFORE closing: close bumps it, and the tun
         // token must still match the fd we are about to drop (CORE-02).
         val generation = io.flrone.bridge.NativeCoreOwner.currentGeneration()
-        // The close is idempotent; BaseService.killProcesses (called below via
-        // super) closes again as a no-op for the proxy-only path.
-        try {
-            withContext(Dispatchers.IO) {
-                io.flrone.bridge.NativeCoreOwner.closeProcess(generation)
-            }
-        } catch (error: Throwable) {
-            Logs.w("VpnLifecycleTrace stage=native-core-close failed type=${error.javaClass.name}")
-        }
         Logs.i(
             "VpnLifecycleTrace stage=tun-close begin " +
                 "hasConnection=${conn != null}"
         )
-        var cleanupError = releaseTun()
+        // CORE-17: both tails are blocking JNI crossings (the native close and
+        // `Core.stopTun` through releaseTun) and the normal stop path is the
+        // main looper. They run on one IO worker, in this order, so the
+        // platform thread never pays either crossing.
+        var cleanupError = try {
+            stopNativeAndTunOnIo(
+                close = { io.flrone.bridge.NativeCoreOwner.closeProcess(generation) },
+                release = { releaseTun() },
+                onCloseFailure = { error ->
+                    Logs.w("VpnLifecycleTrace stage=native-core-close failed type=${error.javaClass.name}")
+                },
+            )
+        } catch (error: Throwable) {
+            Logs.w("VpnLifecycleTrace stage=stop-worker failed type=${error.javaClass.name}")
+            error
+        }
         if (cleanupError == null) {
             Logs.i("VpnLifecycleTrace stage=tun-close success")
         } else {
@@ -246,16 +252,44 @@ class VpnService : BaseVpnService(),
      * The FFI route: the kernel asks for the tun through the C callback table. The fd
      * is fed back through Core.startTun with its TunInterface, so protect /
      * resolverProcess reach the kernel without any bridge.
+     *
+     * T7-11: the fd is only real once the kernel accepted it. A failed
+     * `Core.startTun` used to be logged and the fd returned anyway, so the core
+     * was told a tun it never received was live (and the descriptor leaked).
+     * The fd is now discarded on refusal and -1 answered — the "no tun" answer
+     * `FlroneCorePlatform.openTun` already fails the start on.
      */
     fun openTunJson(specJson: String, tun: io.flrone.core.TunInterface): Int {
         val fd = buildAndEstablish(JsonTunSpec(specJson))
-        runCatching { io.flrone.core.Core.startTun(fd, tun) }
-            .onFailure { Logs.w("bridge: startTun failed: ${it.message}") }
+        val accepted = tunFdAfterStart(
+            fd = fd,
+            start = { io.flrone.core.Core.startTun(fd, tun) },
+            discard = ::discardEstablishedTun,
+            onFailure = { failure -> Logs.w("bridge: startTun failed: ${failure.message}") },
+        )
+        if (accepted < 0) return accepted
         // The kernel now caches this fd. Record which core generation owns it
         // before old service instances can try to drop it (CORE-02); the token
         // is this instance's own (T18-2).
         io.flrone.bridge.TunTokenOwner.publish(tunGeneration)
-        return fd
+        return accepted
+    }
+
+    /**
+     * Drops the descriptor whose [Core.startTun] crossing failed (T7-11). The
+     * kernel never cached it, so there is nothing to send `Core.stopTun` for;
+     * the one-shot release gate is re-armed for the next establish instead.
+     */
+    private fun discardEstablishedTun() {
+        synchronized(tunLock) {
+            val current = conn
+            conn = null
+            tunReleased = true
+            current?.let { descriptor ->
+                runCatching { descriptor.close() }
+                    .onFailure { Logs.w("bridge: tun close after startTun failure failed: ${it.message}") }
+            }
+        }
     }
 
     private fun buildAndEstablish(options: TunSpec): Int {
@@ -388,6 +422,57 @@ class VpnService : BaseVpnService(),
         }, "flrone-vpn-destroy").start()
         super.onDestroy()
     }
+}
+
+/**
+ * CORE-17: the two blocking JNI tails of a stop, on one IO worker.
+ *
+ * `VpnService.killProcesses` is a suspend function called on the main looper by
+ * a normal stop. The native core close and the tun release (`Core.stopTun`
+ * through [VpnService.releaseTun]) both cross JNI and both may block, so they
+ * run here instead of on the caller's context, in the required order: the core
+ * is closed before the fd it cached is dropped.
+ *
+ * The close is best-effort — [VpnService]'s stop path is idempotent and the
+ * shared cleanup (a second close, `super.killProcesses`) still runs — while a
+ * release failure is returned for the service's cleanup-error chain.
+ * Extracted so the ordering and the "not on the caller's thread" contract are
+ * pinned by a JVM test.
+ */
+internal suspend fun stopNativeAndTunOnIo(
+    close: () -> Unit,
+    release: () -> Throwable?,
+    onCloseFailure: (Throwable) -> Unit = {},
+): Throwable? = withContext(Dispatchers.IO) {
+    try {
+        close()
+    } catch (error: Throwable) {
+        onCloseFailure(error)
+    }
+    release()
+}
+
+/**
+ * T7-11: one tun hand-off's contract.
+ *
+ * [start] feeds the descriptor to the kernel; only its success makes the fd
+ * real. On a refusal the descriptor is discarded and -1 is answered, so the
+ * caller never reports a tun the kernel does not own. Extracted (like
+ * [stopNativeAndTunOnIo]) so the failure contract is JVM-testable without a
+ * VpnService or libcore.
+ */
+internal fun tunFdAfterStart(
+    fd: Int,
+    start: () -> Unit,
+    discard: () -> Unit,
+    onFailure: (Throwable) -> Unit = {},
+): Int = try {
+    start()
+    fd
+} catch (error: Throwable) {
+    onFailure(error)
+    discard()
+    -1
 }
 
 private const val DNS_MODE_DISABLED = "disabled"

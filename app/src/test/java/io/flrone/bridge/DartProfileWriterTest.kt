@@ -13,6 +13,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The Kotlin -> Dart write surface (ADR 0005 final stage). Every catalog write
@@ -269,6 +272,29 @@ class DartProfileWriterTest {
         )) {
             assertTrue("applyDocument payload lost $key", seenArgs.containsKey(key))
         }
+    }
+
+    // --- KB-10: the envelope id is allocated atomically -----------------------
+
+    @Test
+    fun `envelope ids stay unique across concurrent writers`() {
+        // The writers run on several IO workers; a @Volatile var + `++` loses
+        // increments there, so two envelopes could carry the same id.
+        val writers = 8
+        val perWriter = 500
+        val ids = ConcurrentHashMap.newKeySet<Int>()
+        val start = CountDownLatch(1)
+        val done = CountDownLatch(writers)
+        repeat(writers) { index ->
+            Thread({
+                start.await()
+                repeat(perWriter) { ids.add(DartProfileWriter.nextEnvelopeId()) }
+                done.countDown()
+            }, "profile-writer-$index").start()
+        }
+        start.countDown()
+        assertTrue("the writers did not finish", done.await(20, TimeUnit.SECONDS))
+        assertEquals(writers * perWriter, ids.size)
     }
 
     /** The writer singletons are process-wide; restore the safe defaults. */

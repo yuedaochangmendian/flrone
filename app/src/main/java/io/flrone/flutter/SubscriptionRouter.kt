@@ -6,6 +6,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flrone.bridge.ReplyGate
 import io.flutter.plugin.common.MethodChannel
 import io.nekohasekai.sagernet.ktx.Logs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,11 +89,29 @@ internal object SubscriptionRouter {
     }
 
     /**
+     * Test seam: one invocation of the UI channel. Production is
+     * `MethodChannel.invokeMethod`; the JVM tests drive the delivery callbacks
+     * directly because decoding a real reply envelope needs the Flutter
+     * engine's native codec.
+     */
+    @Volatile
+    internal var invokeChannel: (MethodChannel, String, Any?, MethodChannel.Result) -> Unit =
+        { channel, action, args, callback -> channel.invokeMethod(action, args, callback) }
+
+    /**
      * The UI-attached delivery. The Dart handler is installed a moment after
      * the bridge attaches; a command in that window retries briefly rather
      * than surfacing "handler is not installed" (the same bounded wait the
-     * document writes give the owner election). The reply settles exactly once
-     * ([ReplyGate]), on the caller's [result].
+     * document writes give the owner election).
+     *
+     * KB-11: every caller's [result] settles exactly once — the fire-and-forget
+     * commands included. An attempt that comes back `notImplemented` delivered
+     * nothing, so it must not spend the one answer: the wait either delivers on
+     * a later attempt or reports the bounded timeout. The old code claimed the
+     * reply gate on the first `notImplemented`, so a fire-and-forget command
+     * whose handler came up during the retry window answered nothing at all
+     * (and an `awaitReply` command was told "not installed" even though the
+     * retry delivered it).
      */
     private fun dispatchToUi(
         result: MethodChannel.Result,
@@ -101,13 +120,9 @@ internal object SubscriptionRouter {
         awaitReply: Boolean,
     ) {
         scope.launch {
-            val settled = CompletableDeferred<Unit>()
             val gate = ReplyGate()
-            fun settle(block: () -> Unit) {
-                if (gate.claim()) {
-                    block()
-                    settled.complete(Unit)
-                }
+            fun answer(block: () -> Unit) {
+                if (gate.claim()) block()
             }
             val deadline = System.currentTimeMillis() + uiAttachTimeoutMs
             try {
@@ -118,49 +133,60 @@ internal object SubscriptionRouter {
                         // attached now, so fail this reply. The UI's resume
                         // catch-up (`subscription.due`) covers work that was
                         // due while it was gone.
-                        throw IllegalStateException(
-                            "$action was never delivered: the UI engine detached",
-                        )
+                        answer {
+                            result.error("failed", "$action was never delivered: the UI engine detached", null)
+                        }
+                        return@launch
                     }
                     var handlerMissing = false
+                    val attempted = CompletableDeferred<Unit>()
                     onMain {
                         if (channel !== uiChannel) {
-                            settle { /* a stale channel: nothing to deliver */ }
+                            // KB-11: an engine change between the channel read
+                            // and this post delivered nothing; the caller's
+                            // Result still settles instead of hanging forever.
+                            answer {
+                                result.error("failed", "$action was never delivered: the UI engine changed", null)
+                            }
+                            attempted.complete(Unit)
                             return@onMain
                         }
                         runCatching {
-                            channel.invokeMethod(action, args, object : MethodChannel.Result {
+                            invokeChannel(channel, action, args, object : MethodChannel.Result {
                                 override fun success(reply: Any?) {
-                                    if (awaitReply) settle { result.success(reply) }
-                                    else settle { result.success(null) }
+                                    answer { result.success(if (awaitReply) reply else null) }
+                                    attempted.complete(Unit)
                                 }
 
                                 override fun error(
                                     code: String,
                                     message: String?,
                                     details: Any?,
-                                ) = settle { result.error(code, message, details) }
+                                ) {
+                                    answer { result.error(code, message, details) }
+                                    attempted.complete(Unit)
+                                }
 
-                                override fun notImplemented() = settle {
+                                override fun notImplemented() {
+                                    // The handler raced this delivery: retry
+                                    // below, but leave the one answer for the
+                                    // attempt that actually delivers (KB-11).
                                     handlerMissing = true
-                                    if (awaitReply) result.error(
-                                        "failed",
-                                        "$action handler is not installed",
-                                        null,
-                                    )
+                                    attempted.complete(Unit)
                                 }
                             })
                         }.onFailure { failure ->
-                            settle { result.error("failed", failure.message ?: "$action failed", null) }
+                            answer { result.error("failed", failure.message ?: "$action failed", null) }
+                            attempted.complete(Unit)
                         }
                     }
-                    settled.await()
+                    attempted.await()
                     if (!handlerMissing) return@launch
                     // The Dart handler raced this command's delivery. Retry
                     // within the bounded window instead of failing a command
                     // the UI engine WILL be able to run in a moment.
                     if (System.currentTimeMillis() >= deadline) {
-                        if (awaitReply && gate.claim()) {
+                        answer {
                             result.error(
                                 "failed",
                                 "$action was never delivered: the UI subscription handler did not come up",
@@ -172,17 +198,27 @@ internal object SubscriptionRouter {
                     delay(100)
                 }
             } catch (e: Throwable) {
-                if (gate.claim()) {
-                    result.error("failed", e.message ?: "$action failed", null)
-                }
+                if (e is CancellationException) throw e
+                answer { result.error("failed", e.message ?: "$action failed", null) }
             }
         }
     }
 
-    /** Avoid a redundant main-looper hop when the caller already runs there. */
-    private inline fun onMain(crossinline block: () -> Unit) {
+    /**
+     * Test seam for the main-looper hop (KB-11): production runs [block] inline
+     * when already on the main looper and posts it otherwise; the JVM tests have
+     * no looper, so they run it inline and drive the delivery contract with a
+     * fake messenger.
+     */
+    @Volatile
+    internal var runOnMain: (() -> Unit) -> Unit = { block ->
         if (Looper.myLooper() == Looper.getMainLooper()) block()
         else Handler(Looper.getMainLooper()).post { block() }
+    }
+
+    /** Avoid a redundant main-looper hop when the caller already runs there. */
+    private fun onMain(block: () -> Unit) {
+        runOnMain(block)
     }
 
     // ------------------------------------------------------------------
