@@ -189,6 +189,27 @@ func selectorJSONInt(t *testing.T, value any) int64 {
 	return int64(number)
 }
 
+// decodeAutoSelectorStatusSelectors unwraps the reply's `selectors` JSON string
+// the same way the platform codec hands it to the client.
+func decodeAutoSelectorStatusSelectors(t *testing.T, reply map[string]any) []map[string]any {
+	t.Helper()
+	encoded, err := json.Marshal(reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Selectors string `json:"selectors"`
+	}
+	if err := json.Unmarshal(encoded, &wire); err != nil {
+		t.Fatal(err)
+	}
+	var selectors []map[string]any
+	if err := json.Unmarshal([]byte(wire.Selectors), &selectors); err != nil {
+		t.Fatal(err)
+	}
+	return selectors
+}
+
 func loadSelectorSnapshotFixture(t *testing.T, selectedProfileID int64) *selectorDocumentSnapshot {
 	t.Helper()
 	base := withConfigInputBase(t)
@@ -223,8 +244,10 @@ func TestSelectorIdentityUsesSelectionNotOutboundTag(t *testing.T) {
 func TestSelectorStatusReportsAllSelectorsAndCorePinnedID(t *testing.T) {
 	snapshot := loadSelectorSnapshotFixture(t, 10)
 	statuses := []*AutoSelectorStatus{
-		{Tag: "proxy", Phase: "ready", Pinned: "pool-0-0", MembersTotal: 1},
-		{Tag: "custom-sel", Phase: "ready", Pinned: "", MembersTotal: 1},
+		{Tag: "proxy", Phase: "ready", Pinned: "pool-0-0", MembersTotal: 1,
+			members: []*AutoSelectorMember{{Tag: "pool-0-0"}}},
+		{Tag: "custom-sel", Phase: "ready", Pinned: "pool-0-0", MembersTotal: 1,
+			members: []*AutoSelectorMember{{Tag: "pool-0-0"}}},
 	}
 
 	reply := buildAutoSelectorStatusReply(statuses, snapshot, autoSelectorIdentity{}, nil)
@@ -259,12 +282,155 @@ func TestSelectorStatusReportsAllSelectorsAndCorePinnedID(t *testing.T) {
 	if selectors[1]["tag"] != "custom-sel" {
 		t.Fatalf("second selector tag = %v, want custom-sel", selectors[1]["tag"])
 	}
-	// Sel B's stored pin is 3, but the core reports no pin: automatic wins.
-	if got := selectorJSONInt(t, selectors[1]["pinned_id"]); got != -1 {
-		t.Fatalf("empty status.Pinned mapped to %d, want -1 (not the document pin)", got)
+	// The second running group is a custom full config: it has no profiles
+	// document row, so it must not borrow Sel B's plan for its ids. Its own
+	// canonical-looking pin still reports -1 and stays visible as pinned_tag.
+	if got := selectorJSONInt(t, selectors[1]["selector_id"]); got != -1 {
+		t.Fatalf("non-primary selector_id = %d, want -1", got)
 	}
-	if selectors[1]["pinned_tag"] != "" {
-		t.Fatalf("pinned_tag = %v, want empty", selectors[1]["pinned_tag"])
+	if selectors[1]["selector_name"] != "custom-sel" {
+		t.Fatalf("non-primary selector_name = %v, want the kernel tag", selectors[1]["selector_name"])
+	}
+	members, ok := selectors[1]["members"].([]any)
+	if !ok || len(members) != 1 {
+		t.Fatalf("non-primary members = %#v, want one entry", selectors[1]["members"])
+	}
+	if got := selectorJSONInt(t, members[0].(map[string]any)["id"]); got != -1 {
+		t.Fatalf("non-primary member id = %d, want -1", got)
+	}
+	if got := selectorJSONInt(t, selectors[1]["pinned_id"]); got != -1 {
+		t.Fatalf("non-primary pinned_id = %d, want -1 (not Sel B's plan)", got)
+	}
+	if selectors[1]["pinned_tag"] != "pool-0-0" {
+		t.Fatalf("pinned_tag = %v, want pool-0-0", selectors[1]["pinned_tag"])
+	}
+	// The generated group keeps the exact mapping.
+	if got := selectorJSONInt(t, selectors[0]["selector_id"]); got != 10 {
+		t.Fatalf("primary selector_id = %d, want 10", got)
+	}
+	primaryMembers, ok := selectors[0]["members"].([]any)
+	if !ok || len(primaryMembers) != 1 {
+		t.Fatalf("primary members = %#v, want one entry", selectors[0]["members"])
+	}
+	if got := selectorJSONInt(t, primaryMembers[0].(map[string]any)["id"]); got != 3 {
+		t.Fatalf("primary member id = %d, want 3", got)
+	}
+}
+
+// The primary status is not always the first one: the resolved plan may belong
+// to a later group, and the earlier custom group must still report -1.
+func TestSelectorStatusNonPrimarySelectorDoesNotReusePrimaryPlan(t *testing.T) {
+	snapshot := loadSelectorSnapshotFixture(t, 10)
+	statuses := []*AutoSelectorStatus{
+		{Tag: "custom-sel", Phase: "ready", Pinned: "pool-0-0", MembersTotal: 1,
+			members: []*AutoSelectorMember{{Tag: "pool-0-0"}}},
+		{Tag: "warp-bypass", Phase: "ready", Pinned: "pool-0-0", MembersTotal: 1,
+			members: []*AutoSelectorMember{{Tag: "pool-0-0"}}},
+	}
+
+	// Sel A is resolved explicitly and WARP is on, so its generated group tag is
+	// warp-bypass — the second running status.
+	reply := buildAutoSelectorStatusReply(statuses, snapshot,
+		autoSelectorIdentity{Name: "Sel A"}, map[string]string{"enable_warp": "1"})
+	selectors := decodeAutoSelectorStatusSelectors(t, reply)
+	if len(selectors) != 2 {
+		t.Fatalf("selectors length = %d, want 2", len(selectors))
+	}
+	if got := selectorJSONInt(t, selectors[0]["selector_id"]); got != -1 {
+		t.Fatalf("custom selector_id = %d, want -1", got)
+	}
+	if got := selectorJSONInt(t, selectors[0]["pinned_id"]); got != -1 {
+		t.Fatalf("custom pinned_id = %d, want -1 (not Sel A's plan)", got)
+	}
+	members, ok := selectors[0]["members"].([]any)
+	if !ok || len(members) != 1 {
+		t.Fatalf("custom members = %#v, want one entry", selectors[0]["members"])
+	}
+	if got := selectorJSONInt(t, members[0].(map[string]any)["id"]); got != -1 {
+		t.Fatalf("custom member id = %d, want -1", got)
+	}
+	if selectors[1]["selector_name"] != "Sel A" || selectorJSONInt(t, selectors[1]["selector_id"]) != 1 {
+		t.Fatalf("warp-bypass selector = %v / %v, want Sel A / 1",
+			selectors[1]["selector_name"], selectors[1]["selector_id"])
+	}
+	if got := selectorJSONInt(t, selectors[1]["pinned_id"]); got != 2 {
+		t.Fatalf("Sel A pinned_id = %d, want 2", got)
+	}
+}
+
+// A settings write can change the derived group tag before the running core is
+// rebuilt. With one running selector the identity is still unambiguous.
+func TestSelectorStatusSingleRunningSelectorToleratesSettingsDrift(t *testing.T) {
+	snapshot := loadSelectorSnapshotFixture(t, 10)
+	statuses := []*AutoSelectorStatus{
+		{Tag: "warp-bypass", Phase: "ready", Pinned: "pool-0-0", MembersTotal: 1,
+			members: []*AutoSelectorMember{{Tag: "pool-0-0"}}},
+	}
+
+	// Settings say plain proxy, while the core still runs the WARP-tagged group.
+	reply := buildAutoSelectorStatusReply(statuses, snapshot,
+		autoSelectorIdentity{Name: "Sel B"}, map[string]string{"enable_warp": "0"})
+	selectors := decodeAutoSelectorStatusSelectors(t, reply)
+	if len(selectors) != 1 {
+		t.Fatalf("selectors length = %d, want 1", len(selectors))
+	}
+	if selectors[0]["selector_name"] != "Sel B" || selectorJSONInt(t, selectors[0]["selector_id"]) != 10 {
+		t.Fatalf("drifted single selector = %v / %v, want Sel B / 10",
+			selectors[0]["selector_name"], selectors[0]["selector_id"])
+	}
+	if got := selectorJSONInt(t, selectors[0]["pinned_id"]); got != 3 {
+		t.Fatalf("pinned_id = %d, want 3", got)
+	}
+}
+
+// With several running groups and no group tag matching the resolved selector,
+// nothing may claim the plan: attributing it to the first group would be the
+// original wrong-mapping bug.
+func TestSelectorStatusAmbiguousTagsMapNoPlan(t *testing.T) {
+	snapshot := loadSelectorSnapshotFixture(t, 10)
+	statuses := []*AutoSelectorStatus{
+		{Tag: "custom-a", Phase: "ready", Pinned: "pool-0-0"},
+		{Tag: "custom-b", Phase: "ready", Pinned: "pool-0-0"},
+	}
+
+	reply := buildAutoSelectorStatusReply(statuses, snapshot,
+		autoSelectorIdentity{Name: "Sel B"}, map[string]string{"enable_warp": "0"})
+	selectors := decodeAutoSelectorStatusSelectors(t, reply)
+	if len(selectors) != 2 {
+		t.Fatalf("selectors length = %d, want 2", len(selectors))
+	}
+	for index, selector := range selectors {
+		if got := selectorJSONInt(t, selector["selector_id"]); got != -1 {
+			t.Fatalf("selector %d selector_id = %d, want -1", index, got)
+		}
+		if got := selectorJSONInt(t, selector["pinned_id"]); got != -1 {
+			t.Fatalf("selector %d pinned_id = %d, want -1", index, got)
+		}
+	}
+}
+
+func TestSelectorStatusPlanOwnerIndex(t *testing.T) {
+	status := func(tag string) *AutoSelectorStatus { return &AutoSelectorStatus{Tag: tag} }
+	cases := []struct {
+		name       string
+		statuses   []*AutoSelectorStatus
+		primaryTag string
+		planned    bool
+		want       int
+	}{
+		{name: "no plan", statuses: []*AutoSelectorStatus{status("proxy")}, primaryTag: "proxy", planned: false, want: -1},
+		{name: "no status", statuses: nil, primaryTag: "proxy", planned: true, want: -1},
+		{name: "tag match first", statuses: []*AutoSelectorStatus{status("proxy"), status("custom")}, primaryTag: "proxy", planned: true, want: 0},
+		{name: "tag match later", statuses: []*AutoSelectorStatus{status("custom"), status("warp-bypass")}, primaryTag: "warp-bypass", planned: true, want: 1},
+		{name: "single status drift", statuses: []*AutoSelectorStatus{status("warp-bypass")}, primaryTag: "proxy", planned: true, want: 0},
+		{name: "no match multi", statuses: []*AutoSelectorStatus{status("custom-a"), status("custom-b")}, primaryTag: "proxy", planned: true, want: -1},
+		{name: "empty primary tag multi", statuses: []*AutoSelectorStatus{status("a"), status("b")}, primaryTag: "", planned: true, want: -1},
+		{name: "empty primary tag single", statuses: []*AutoSelectorStatus{status("a")}, primaryTag: "", planned: true, want: 0},
+	}
+	for _, test := range cases {
+		if got := selectorStatusPlanOwnerIndex(test.statuses, test.primaryTag, test.planned); got != test.want {
+			t.Fatalf("%s: owner index = %d, want %d", test.name, got, test.want)
+		}
 	}
 }
 
@@ -274,10 +440,14 @@ func TestSelectorStatusExplicitIdentitySelectsNamedSelector(t *testing.T) {
 		{Tag: "warp-bypass", Phase: "ready", Pinned: "pool-0-0"},
 		{Tag: "custom-sel", Phase: "ready", Pinned: ""},
 	}
-	reply := buildAutoSelectorStatusReply(statuses, snapshot, autoSelectorIdentity{Name: "Sel A"}, nil)
+	// WARP is on, so Sel A's generated group carries the warp-bypass tag the
+	// first running status reports; the explicit name still picks the profile.
+	reply := buildAutoSelectorStatusReply(statuses, snapshot,
+		autoSelectorIdentity{Name: "Sel A"}, map[string]string{"enable_warp": "1"})
 	encoded, _ := json.Marshal(reply)
 	var wire struct {
-		Status string `json:"status"`
+		Status    string `json:"status"`
+		Selectors string `json:"selectors"`
 	}
 	if err := json.Unmarshal(encoded, &wire); err != nil {
 		t.Fatal(err)
@@ -291,6 +461,17 @@ func TestSelectorStatusExplicitIdentitySelectsNamedSelector(t *testing.T) {
 	}
 	if got := selectorJSONInt(t, primary["pinned_id"]); got != 2 {
 		t.Fatalf("pinned_id = %d, want 2 for Sel A pool-0-0", got)
+	}
+	selectors := decodeAutoSelectorStatusSelectors(t, reply)
+	if len(selectors) != 2 {
+		t.Fatalf("selectors length = %d, want 2", len(selectors))
+	}
+	// The custom group is not described by the document: -1, tag as its name.
+	if got := selectorJSONInt(t, selectors[1]["selector_id"]); got != -1 {
+		t.Fatalf("custom selector_id = %d, want -1", got)
+	}
+	if selectors[1]["selector_name"] != "custom-sel" {
+		t.Fatalf("custom selector_name = %v, want custom-sel", selectors[1]["selector_name"])
 	}
 }
 
