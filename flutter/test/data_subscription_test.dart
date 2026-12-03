@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/test_app.dart';
+
 void main() {
   for (final data in BoxData.values) {
     testWidgets(
@@ -132,7 +134,7 @@ void main() {
         overrides: [boxControllerProvider.overrideWithValue(box)],
         child: BoxScope(
           controller: box,
-          child: const MaterialApp(home: SizedBox.expand()),
+          child: TestApp(child: const SizedBox.expand()),
         ),
       ),
     );
@@ -140,7 +142,7 @@ void main() {
     final navigator = Navigator.of(tester.element(find.byType(Navigator)));
     // Mount a subscription inside a real navigator route.
     navigator.push(
-      MaterialPageRoute<void>(
+      HostPageRoute<void>(
         builder: (_) => PageActivityScope(
           isActive: true,
           child: BoxDataSubscription(
@@ -155,7 +157,7 @@ void main() {
     // Push another route over the page: the subscription's route is no longer
     // current, so sampling stops even though PageActivityScope is still active.
     navigator.push(
-      MaterialPageRoute<void>(builder: (_) => const SizedBox.expand()),
+      HostPageRoute<void>(builder: (_) => const SizedBox.expand()),
     );
     await tester.pumpAndSettle();
     expect(

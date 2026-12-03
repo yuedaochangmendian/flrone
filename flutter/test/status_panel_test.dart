@@ -323,7 +323,7 @@ void main() {
             key: boundaryKey,
             child: ShapeBadge(
               shape: MaterialShapes.clover4Leaf,
-              color: Colors.blue,
+              color: const Color(0xff2196f3),
               size: 48,
               ring: const BorderSide(
                 color: Color(0xffff0000),

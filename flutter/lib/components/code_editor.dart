@@ -424,7 +424,7 @@ class _SuggestionPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Material(
+    return Surface(
       color: colors.surfaceContainerHigh,
       elevation: 4,
       child: SafeArea(
@@ -504,7 +504,7 @@ class JsonIssuesStrip extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 120),
-      child: Material(
+      child: Surface(
         color: colors.surfaceContainerLow,
         child: ListView(
           shrinkWrap: true,

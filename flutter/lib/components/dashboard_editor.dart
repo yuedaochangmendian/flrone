@@ -533,7 +533,7 @@ class _LiftedCard extends StatelessWidget {
           ),
         );
       },
-      child: Material(type: MaterialType.transparency, child: child),
+      child: Surface.transparent(child: child),
     );
   }
 }

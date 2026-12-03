@@ -7,7 +7,29 @@ import 'dart:async';
 
 import 'dart:math' as math;
 
-import 'package:flrone/widgets.dart';
+import 'package:flrone/widgets.dart' hide Colors, Tooltip;
+// This file is the frozen FlClash v0.9.2 presentation oracle: it renders the
+// upstream's own Material widgets so `status_panel_parity_test.dart` can A/B
+// their pixels against Prism's. It is the one deliberate Material import in
+// the repo — without it the parity baseline cannot exist. Only the symbols the
+// oracle actually paints are pulled in, and `flrone/widgets.dart` hides its own
+// `Colors`/`Tooltip`, so none of these collide.
+import 'package:flutter/material.dart'
+    as material
+    show
+        Colors,
+        ColorScheme,
+        InkResponse,
+        InkWell,
+        Material,
+        MaterialApp,
+        MaterialType,
+        NoSplash,
+        Scaffold,
+        ThemeData,
+        Tooltip;
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalMaterialLocalizations;
 import 'package:material_new_shapes/material_new_shapes.dart';
 
 const _ipMask = '*****';
@@ -299,17 +321,17 @@ class _ExitRow extends StatelessWidget {
     final info = this.info;
     final appLocalizations = context.appLocalizations;
     final Widget ip = info != null
-        ? Tooltip(
+        ? material.Tooltip(
             message: appLocalizations.details(appLocalizations.outboundIp),
             child: FocusRing(
               shape: AppShape.xs,
               standsOff: true,
-              child: InkWell(
+              child: material.InkWell(
                 onTap: () => showIpQualitySheet(context, ip: info.ip),
                 customBorder: AppShape.xs,
-                hoverColor: Colors.transparent,
-                splashColor: Colors.transparent,
-                highlightColor: Colors.transparent,
+                hoverColor: material.Colors.transparent,
+                splashColor: material.Colors.transparent,
+                highlightColor: material.Colors.transparent,
                 child: _IpText(ip: info.ip, style: style),
               ),
             ),
@@ -518,18 +540,20 @@ class _CountryBadgeState extends State<_CountryBadge>
       foreground.withValues(alpha: enabled && _hovered ? 0.08 : 0),
       DashboardColors.of(context).tone2,
     );
-    return Tooltip(
+    return material.Tooltip(
       message: tooltip,
       child: Semantics(
         button: true,
         enabled: enabled,
         label: tooltip,
-        child: InkResponse(
+        child: material.InkResponse(
           onTap: enabled ? widget.onRefresh : null,
           onHover: (value) => setState(() => _hovered = value),
           onFocusChange: (value) => setState(() => _focused = value),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          splashFactory: NoSplash.splashFactory,
+          overlayColor: const WidgetStatePropertyAll(
+            material.Colors.transparent,
+          ),
+          splashFactory: material.NoSplash.splashFactory,
           child: ElasticPress(
             enabled: enabled,
             child: AnimatedBuilder(
@@ -786,19 +810,21 @@ class FlClashStartToggleState extends State<FlClashStartToggle>
         ? appLocalizations.stop
         : appLocalizations.start;
     final stateDuration = context.motionDuration(_stateDuration);
-    return Tooltip(
+    return material.Tooltip(
       message: tooltip,
       child: Semantics(
         button: true,
         enabled: enabled,
         label: tooltip,
-        child: InkResponse(
+        child: material.InkResponse(
           onTap: enabled ? _toggle : null,
           onHover: (value) => setState(() => _hovered = value),
           onHighlightChanged: (value) => setState(() => _pressed = value),
           onFocusChange: (value) => setState(() => _focused = value),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          splashFactory: NoSplash.splashFactory,
+          overlayColor: const WidgetStatePropertyAll(
+            material.Colors.transparent,
+          ),
+          splashFactory: material.NoSplash.splashFactory,
           child: ElasticPress(
             enabled: enabled,
             child: TweenAnimationBuilder<double>(
@@ -818,7 +844,7 @@ class FlClashStartToggleState extends State<FlClashStartToggle>
                       color: glass ? null : color,
                       shadow: enabled
                           ? colorScheme.primary.withValues(alpha: 0.3)
-                          : Colors.transparent,
+                          : material.Colors.transparent,
                       ring: _focused
                           ? focusRingSide(colorScheme, standsOff: true)
                           : null,
@@ -1013,13 +1039,13 @@ class DashboardCard extends StatelessWidget {
           shape: shape,
           shadows: DashboardShadows.e1(context),
         ),
-        child: Material(
-          type: MaterialType.transparency,
+        child: material.Material(
+          type: material.MaterialType.transparency,
           child: onTap == null
               ? content
               : FocusRing(
                   shape: shape,
-                  child: InkWell(
+                  child: material.InkWell(
                     customBorder: shape,
                     onTap: onTap,
                     child: content,
@@ -1657,4 +1683,43 @@ class _ReferenceStrings {
   String get ipQualityRisky => chinese ? "风险" : "Risky";
   String get start => chinese ? "启动" : "Start";
   String get stop => chinese ? "暂停" : "Stop";
+}
+
+/// The frozen oracle's own Material host. All direct Material imports stay in
+/// this file; the parity test only supplies the scene under comparison.
+class ReferenceApp extends StatelessWidget {
+  const ReferenceApp({
+    super.key,
+    required this.locale,
+    required this.dark,
+    required this.fontFamily,
+    required this.fontFamilyFallback,
+    required this.child,
+  });
+
+  final Locale locale;
+  final bool dark;
+  final String fontFamily;
+  final List<String> fontFamilyFallback;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => material.MaterialApp(
+    locale: locale,
+    supportedLocales: const [Locale('en'), Locale('zh')],
+    localizationsDelegates: const [
+      BoxUiDelegate(),
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    theme: material.ThemeData(
+      useMaterial3: true,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+      colorScheme: material.ColorScheme.fromSeed(
+        seedColor: const Color(0xff007aff),
+        brightness: dark ? Brightness.dark : Brightness.light,
+      ),
+    ),
+    home: material.Scaffold(body: child),
+  );
 }

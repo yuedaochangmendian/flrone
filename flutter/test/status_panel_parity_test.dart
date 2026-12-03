@@ -1,5 +1,3 @@
-import 'package:material_ui/material_ui.dart' as material;
-
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -75,23 +73,12 @@ Widget _frame(
   overrides: [boxControllerProvider.overrideWithValue(box)],
   child: BoxScope(
     controller: box,
-    child: MaterialApp(
+    child: reference.ReferenceApp(
       locale: Locale(scenario.locale),
-      supportedLocales: const [Locale('en'), Locale('zh')],
-      localizationsDelegates: const [
-        BoxUiDelegate(),
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      theme: material.ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-        fontFamilyFallback: const ['FlroneStatusCJK'],
-        colorScheme: material.ColorScheme.fromSeed(
-          seedColor: const Color(0xff007aff),
-          brightness: scenario.dark ? Brightness.dark : Brightness.light,
-        ),
-      ),
-      home: Theme(
+      dark: scenario.dark,
+      fontFamily: 'Roboto',
+      fontFamilyFallback: const ['FlroneStatusCJK'],
+      child: Theme(
         data: ThemeData(
           fontFamily: 'Roboto',
           fontFamilyFallback: const ['FlroneStatusCJK'],
@@ -116,24 +103,22 @@ Widget _frame(
                   scale: math.max(1, scenario.scale),
                   child: reference.ReferenceRuntimeScope(
                     text: runtime,
-                    child: material.Scaffold(
-                      body: Align(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: UnconstrainedBox(
+                        constrainedAxis: Axis.horizontal,
                         alignment: Alignment.topCenter,
-                        child: UnconstrainedBox(
-                          constrainedAxis: Axis.horizontal,
-                          alignment: Alignment.topCenter,
-                          child: RepaintBoundary(
-                            key: boundary,
-                            child: ColoredBox(
-                              color: SurfaceLevel.page.colorOf(
-                                context.colorScheme,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: SizedBox(
-                                  width: scenario.width - 32,
-                                  child: child,
-                                ),
+                        child: RepaintBoundary(
+                          key: boundary,
+                          child: ColoredBox(
+                            color: SurfaceLevel.page.colorOf(
+                              context.colorScheme,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: SizedBox(
+                                width: scenario.width - 32,
+                                child: child,
                               ),
                             ),
                           ),

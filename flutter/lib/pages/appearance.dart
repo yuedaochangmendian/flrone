@@ -637,62 +637,57 @@ class _ColorSwatchState extends State<_ColorSwatch> {
       label: widget.label,
       child: SizedBox.square(
         dimension: _ColorSwatch.size,
-        child: Material(
-          type: MaterialType.transparency,
+        child: PressRegion(
           shape: AppShape.circle,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: AppShape.circle,
-            onTap: widget.onPressed,
-            onFocusChange: (value) => setState(() => _focused = value),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                AnimatedOpacity(
-                  opacity: selected || _focused ? 1 : 0,
-                  // F-UI-03: the selection ring/check are decoration; reduced
-                  // motion keeps the state change and drops the tween.
-                  duration: context.motionDuration(_ColorSwatch._duration),
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      shape: AppShape.circle.copyWith(
-                        side: BorderSide(
-                          color: selected ? fill : context.colorScheme.primary,
-                          width: _ColorSwatch._ring,
-                        ),
+          onTap: widget.onPressed,
+          onFocusChange: (value) => setState(() => _focused = value),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              AnimatedOpacity(
+                opacity: selected || _focused ? 1 : 0,
+                // F-UI-03: the selection ring/check are decoration; reduced
+                // motion keeps the state change and drops the tween.
+                duration: context.motionDuration(_ColorSwatch._duration),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: AppShape.circle.copyWith(
+                      side: BorderSide(
+                        color: selected ? fill : context.colorScheme.primary,
+                        width: _ColorSwatch._ring,
                       ),
                     ),
-                    child: const SizedBox.expand(),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              SizedBox.square(
+                dimension: _ColorSwatch.dot,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: fill,
+                    shape: AppShape.circle,
                   ),
                 ),
-                SizedBox.square(
-                  dimension: _ColorSwatch.dot,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: fill,
-                      shape: AppShape.circle,
-                    ),
-                  ),
+              ),
+              if (color == null)
+                const Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: _EyedropperBadge(size: _ColorSwatch._badge),
                 ),
-                if (color == null)
-                  const Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: _EyedropperBadge(size: _ColorSwatch._badge),
-                  ),
-                AnimatedScale(
-                  scale: selected ? 1 : 0,
-                  duration: context.motionDuration(_ColorSwatch._duration),
-                  curve: Curves.easeOutBack,
-                  child: GlyphIcon(
-                    AppGlyphs.check,
-                    size: 18,
-                    fill: 1,
-                    color: check,
-                  ),
+              AnimatedScale(
+                scale: selected ? 1 : 0,
+                duration: context.motionDuration(_ColorSwatch._duration),
+                curve: Curves.easeOutBack,
+                child: GlyphIcon(
+                  AppGlyphs.check,
+                  size: 18,
+                  fill: 1,
+                  color: check,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -754,26 +749,21 @@ class _AddColorButton extends StatelessWidget {
         button: true,
         child: SizedBox.square(
           dimension: _ColorSwatch.size,
-          child: Material(
-            type: MaterialType.transparency,
+          child: PressRegion(
             shape: AppShape.circle,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              customBorder: AppShape.circle,
-              onTap: onPressed,
-              child: Center(
-                child: Container(
-                  width: _ColorSwatch.dot,
-                  height: _ColorSwatch.dot,
-                  decoration: ShapeDecoration(
-                    color: context.raisedSurfaceLevel.colorOf(colorScheme),
-                    shape: AppShape.circle,
-                  ),
-                  child: GlyphIcon(
-                    AppGlyphs.add,
-                    size: 20,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+            onTap: onPressed,
+            child: Center(
+              child: Container(
+                width: _ColorSwatch.dot,
+                height: _ColorSwatch.dot,
+                decoration: ShapeDecoration(
+                  color: context.raisedSurfaceLevel.colorOf(colorScheme),
+                  shape: AppShape.circle,
+                ),
+                child: GlyphIcon(
+                  AppGlyphs.add,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ),

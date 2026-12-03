@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/update_download.dart';
@@ -20,6 +21,45 @@ Future<void> showUpdateDialog(
   context,
   child: _UpdateDialog(result: result, box: box),
 );
+
+/// The open-source licences the app ships, gathered from the registry
+/// [main] fills and shown in a Prism alert in place of Material's licence
+/// page. Reading the registry up front keeps the dialog a plain widget.
+Future<void> showLicensesDialog(BuildContext context) async {
+  final licenses = <String>[];
+  await for (final entry in LicenseRegistry.licenses) {
+    licenses.add(
+      entry.paragraphs.map((paragraph) => paragraph.text).join('\n\n'),
+    );
+  }
+  if (!context.mounted) {
+    return;
+  }
+  await showAppDialog<void>(
+    context,
+    child: AlertDialog(
+      title: context.tr('Licenses'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
+            children: [
+              for (final license in licenses)
+                Text(
+                  license,
+                  style: AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(height: 1.4),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 class _UpdateDialog extends StatefulWidget {
   const _UpdateDialog({required this.result, required this.box});
@@ -446,11 +486,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                   label: 'GPL-3.0',
                   color: context.raisedSurfaceLevel.colorOf(colors),
                   foreground: colors.onSurfaceVariant,
-                  onPressed: () => showLicensePage(
-                    context: context,
-                    applicationName: 'Flrone',
-                    applicationVersion: version,
-                  ),
+                  onPressed: () => showLicensesDialog(context),
                 ),
               ],
             ),

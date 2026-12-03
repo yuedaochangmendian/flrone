@@ -8,7 +8,6 @@ import 'dart:async';
 
 import 'package:flrone/pages/vpn_auth.dart';
 import 'package:flrone/widgets.dart';
-import 'package:material_ui/material_ui.dart' as material;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/test_app.dart';
@@ -67,14 +66,9 @@ Future<void> pumpDialog(
   int Function()? now,
 }) async {
   await tester.pumpWidget(
-    material.MaterialApp(
+    TestApp(
       locale: const Locale('en'),
-      localizationsDelegates: const [
-        BoxUiDelegate(),
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: const [Locale('en'), Locale('zh')],
-      home: Builder(
+      child: Builder(
         builder: (appContext) => MeasureScope(
           measure: Measure.of(appContext, 1),
           child: ViewScope(
@@ -85,11 +79,9 @@ Future<void> pumpDialog(
                 textScaler: TextScaler.linear(1),
                 disableAnimations: true,
               ),
-              child: material.Scaffold(
-                // The dialog is mounted directly (not through showFloatingDialog)
-                // so it stays inside this MeasureScope/ViewScope — the floating
-                // overlay route sits at the Navigator root, outside app scopes.
-                body: VpnChallengeDialog(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: VpnChallengeDialog(
                   challenge: challenge,
                   onSubmit: onSubmit,
                   onCancel: onCancel,

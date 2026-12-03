@@ -599,7 +599,7 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
         try {
           await _pages.animateToPage(
             page,
-            duration: kTabScrollDuration,
+            duration: context.motionDuration(const Duration(milliseconds: 300)),
             curve: Curves.easeOut,
           );
         } catch (_) {
@@ -1775,8 +1775,7 @@ class _ConfigurationOrderPageState
       ),
       body: AbsorbPointer(
         absorbing: _saving,
-        child: ReorderableListView.builder(
-          buildDefaultDragHandles: false,
+        child: PrismReorderableListView(
           padding: EdgeInsets.fromLTRB(
             16,
             context.contentTopPadding,

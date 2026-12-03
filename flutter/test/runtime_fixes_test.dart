@@ -31,8 +31,7 @@ void main() {
     tester,
   ) async {
     Widget toggle(bool enabled) => TestApp(
-      child: Material(
-        type: MaterialType.transparency,
+      child: Surface.transparent(
         child: Center(
           child: StartToggle(
             size: 88,

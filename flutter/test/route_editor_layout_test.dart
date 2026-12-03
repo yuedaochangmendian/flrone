@@ -109,11 +109,11 @@ void main() {
   testWidgets('the body starts below the bar once', (tester) async {
     await mount(tester);
     await openRouting(tester);
-    final list = tester.widget<ReorderableListView>(
+    final list = tester.widget<PrismReorderableListView>(
       find
           .descendant(
             of: find.byType(GlobalRulesPage),
-            matching: find.byType(ReorderableListView),
+            matching: find.byType(PrismReorderableListView),
           )
           .first,
     );
@@ -135,7 +135,7 @@ void main() {
     final list = find
         .descendant(
           of: find.byType(GlobalRulesPage),
-          matching: find.byType(ReorderableListView),
+          matching: find.byType(PrismReorderableListView),
         )
         .first;
     await tester.drag(list, const Offset(0, -400));
