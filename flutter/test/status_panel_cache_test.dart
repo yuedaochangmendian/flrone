@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flrone/common/egress_cache.dart';
 import 'package:flrone/components/status_panel.dart';
 import 'package:flrone/providers/box_providers.dart';
 import 'package:flrone/widgets.dart';
@@ -73,6 +74,7 @@ class _Harness {
   String ip = '203.0.113.9';
   int routeVersion = 1;
   bool failIP = false;
+  Completer<void>? egressGate;
   late BoxController box;
 
   Map<String, Object?> _ipInfo(String id) => {
@@ -89,10 +91,12 @@ class _Harness {
   Map<String, Object?> _dashboard() => {
     'status': 'Stopped',
     'mode': 'rule',
-    'selectedProfileId': 1,
+    'selectedProfileId': profileId,
     'startedAt': 1,
     'routeVersion': routeVersion,
   };
+
+  int profileId = 1;
 
   Future<void> mount(WidgetTester tester) async {
     reportFlutterErrors();
@@ -115,6 +119,7 @@ class _Harness {
               message: 'IP check failed',
             );
           }
+          if (egressGate != null) await egressGate!.future;
           return _ipInfo(args['id'] as String? ?? '');
         case 'dashboard.qualityCache.get':
           return {
@@ -172,6 +177,21 @@ class _Harness {
   void moveRoute() {
     routeVersion = 2;
     box.handleEvent({'type': 'dashboard', 'value': _dashboard()});
+  }
+
+  /// A selection-only round trip: the host version moves with the profile.
+  void selectProfile(int id) {
+    profileId = id;
+    routeVersion++;
+    box.handleEvent({'type': 'dashboard', 'value': _dashboard()});
+  }
+
+  /// Sends the observer callbacks a real background/foreground pair sends.
+  Future<void> returnToForeground(WidgetTester tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
   }
 }
 
@@ -255,6 +275,117 @@ void main() {
       reason: 'the confirmed failure belongs to the route, not to the card',
     );
     expect(find.text('Check failed'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a cache hit paints on the first frames after a remount', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await harness.mount(tester);
+    await tester.pumpAndSettle();
+    expect(harness.egressIds, hasLength(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    await tester.pumpWidget(_frame(harness.box));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('203.0.113.9'), findsOneWidget);
+    expect(
+      harness.egressIds,
+      hasLength(1),
+      reason: 'a fresh answer paints without asking the host again',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('returning to the foreground probes an expired cache', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await harness.mount(tester);
+    await tester.pumpAndSettle();
+    expect(harness.egressIds, hasLength(1));
+    expect(find.text('203.0.113.9'), findsOneWidget);
+
+    // flutter_test's pump does not advance DateTime.now, so take the answer out
+    // of the cache directly: it is the same EgressMiss an expired entry gives.
+    final key = EgressKey(
+      routeVersion: harness.routeVersion,
+      outbound: egressOutboundIdentity(
+        groups: harness.box.groups,
+        profileId: harness.box.selectedConfigurationId,
+      ),
+      context: egressTransportContext(harness.box),
+    );
+    harness.box.egressCache.invalidate(key);
+    expect(harness.egressIds, hasLength(1));
+
+    harness.ip = '198.51.100.2';
+    await harness.returnToForeground(tester);
+    await tester.pumpAndSettle();
+    expect(
+      harness.egressIds,
+      hasLength(2),
+      reason: 'a stale answer must be probed on resume, not left on screen',
+    );
+    expect(find.text('198.51.100.2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a selection round trip reuses the answer for that outbound', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await harness.mount(tester);
+    await tester.pumpAndSettle();
+    expect(harness.egressIds, hasLength(1));
+
+    harness
+      ..ip = '198.51.100.2'
+      ..selectProfile(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(harness.egressIds, hasLength(2));
+    expect(find.text('198.51.100.2'), findsOneWidget);
+
+    harness.selectProfile(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(
+      harness.egressIds,
+      hasLength(2),
+      reason: 'A→B→A returns to the same exit, so the old answer is reused',
+    );
+    expect(find.text('203.0.113.9'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a manual tap issues exactly one egress request', (tester) async {
+    final harness = _Harness();
+    await harness.mount(tester);
+    await tester.pumpAndSettle();
+    expect(harness.egressIds, hasLength(1));
+
+    harness.ip = '198.51.100.2';
+    final gate = Completer<void>();
+    harness.egressGate = gate;
+    await tester.tap(find.byTooltip('Retry'));
+    await tester.pump();
+    // The first request is still in flight; a second tap must not start another.
+    await tester.tap(find.byTooltip('Retry'));
+    await tester.pump();
+    expect(harness.egressIds, hasLength(2));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(harness.egressIds, hasLength(2));
+    expect(harness.forces, [false, true]);
+    expect(find.text('198.51.100.2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

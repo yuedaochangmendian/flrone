@@ -16,21 +16,33 @@ library;
 /// selected node/chain identity: the profile and every group's chosen member, so two chains
 /// that resolve through different groups cannot share an answer even inside one version.
 final class EgressKey {
-  const EgressKey({required this.routeVersion, required this.outbound});
+  const EgressKey({
+    required this.routeVersion,
+    required this.outbound,
+    this.context = '',
+  });
   final int? routeVersion;
   final String outbound;
+
+  /// The transport facts a host route version also covers (service start,
+  /// mode, network/LAN), without the selection that [outbound] already names.
+  /// Two answers may share an outbound but belong to different transports;
+  /// [context] keeps them from being reused across one.
+  final String context;
 
   @override
   bool operator ==(Object other) =>
       other is EgressKey &&
       other.routeVersion == routeVersion &&
-      other.outbound == outbound;
+      other.outbound == outbound &&
+      other.context == context;
 
   @override
-  int get hashCode => Object.hash(routeVersion, outbound);
+  int get hashCode => Object.hash(routeVersion, outbound, context);
 
   @override
-  String toString() => 'EgressKey(${routeVersion ?? '?'}, $outbound)';
+  String toString() =>
+      'EgressKey(${routeVersion ?? '?'}, $outbound, ${context.isEmpty ? '—' : context})';
 }
 
 /// The outbound half of [EgressKey]: the active profile plus every group's `tag:selected`.
@@ -120,12 +132,48 @@ class EgressCache {
   final _entries = <EgressKey, _EgressEntry>{};
   int? _route;
 
-  /// Drops every entry measured on another route. Null (a wire without the stamp) cannot
+  /// Drops every entry measured on another route. Null (a wire that predates it) cannot
   /// prove a move and leaves the map alone.
-  void noteRoute(int? routeVersion) {
+  ///
+  /// A selection-only move (A→B→A) is the exception: [keepOlder] leaves the answers
+  /// measured under older versions in place so [readLatest] can reuse one when the
+  /// selection comes back. Every other stamp move — a transport change or a host
+  /// bump with no matching selection change — still drops them.
+  void noteRoute(int? routeVersion, {bool keepOlder = false}) {
     if (routeVersion == null || routeVersion == _route) return;
     _route = routeVersion;
-    _entries.removeWhere((key, _) => key.routeVersion != routeVersion);
+    if (!keepOlder) {
+      _entries.removeWhere((key, _) => key.routeVersion != routeVersion);
+    }
+  }
+
+  /// The newest fresh answer measured for [key]'s outbound and transport context,
+  /// whatever route version it was stamped with. A selection round trip bumps the
+  /// host version twice while the exit itself returns to the one already measured;
+  /// reusing that answer (re-stamped by the caller) avoids a third probe.
+  ///
+  /// Only accepted answers are reusable — in-flight attempts and painted failures
+  /// keep their own throttle/cooldown and never stand in for a fresh measurement.
+  Map<String, dynamic>? readLatest(EgressKey key) {
+    final moment = now();
+    _EgressEntry? latest;
+    for (final entry in _entries.entries) {
+      final candidate = entry.value;
+      final answer = candidate.answer;
+      final answeredAt = candidate.answeredAt;
+      if (answer == null || answeredAt == null) continue;
+      if (entry.key.outbound != key.outbound ||
+          entry.key.context != key.context) {
+        continue;
+      }
+      final age = moment.difference(answeredAt);
+      if (age.isNegative || age >= maxAge) continue;
+      if (latest?.answeredAt == null ||
+          answeredAt.isAfter(latest!.answeredAt!)) {
+        latest = candidate;
+      }
+    }
+    return latest == null ? null : Map<String, dynamic>.from(latest.answer!);
   }
 
   EgressLookup read(EgressKey key) {
