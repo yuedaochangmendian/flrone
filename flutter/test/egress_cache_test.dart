@@ -58,6 +58,70 @@ void main() {
     },
   );
 
+  test('the key also separates transports under one outbound', () {
+    const key = EgressKey(routeVersion: 7, outbound: '3:proxy:A');
+    const restarted = EgressKey(
+      routeVersion: 8,
+      outbound: '3:proxy:A',
+      context: '2:Running:rule',
+    );
+    expect(key, isNot(restarted));
+    expect(key.hashCode, isNot(restarted.hashCode));
+  });
+
+  group('selection round trips', () {
+    const a = EgressKey(routeVersion: 7, outbound: '3:proxy:A', context: 'run');
+    const b = EgressKey(routeVersion: 8, outbound: '3:proxy:B', context: 'run');
+    const backToA = EgressKey(
+      routeVersion: 9,
+      outbound: '3:proxy:A',
+      context: 'run',
+    );
+
+    test('the last answer for the same outbound is reusable across versions', () {
+      cache.store(a, {'ip': '203.0.113.9'});
+      cache.store(b, {'ip': '198.51.100.2'});
+      cache.noteRoute(9, keepOlder: true);
+
+      expect(cache.read(backToA), isA<EgressMiss>());
+      expect(cache.readLatest(backToA)?['ip'], '203.0.113.9');
+    });
+
+    test('a different outbound or transport is not reused', () {
+      cache.store(a, {'ip': '203.0.113.9'});
+      cache.noteRoute(9, keepOlder: true);
+      expect(cache.readLatest(b), isNull);
+      expect(
+        cache.readLatest(
+          const EgressKey(
+            routeVersion: 9,
+            outbound: '3:proxy:A',
+            context: 'restarted',
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('an expired answer, attempt or failure is never reused', () {
+      cache.store(a, {'ip': '203.0.113.9'});
+      now = now.add(EgressCache.maxAge);
+      expect(cache.readLatest(backToA), isNull);
+
+      now = DateTime.utc(2026, 11, 23, 12);
+      cache.noteAttempt(a);
+      expect(cache.readLatest(backToA), isNull);
+      cache.storeFailure(a, 'failed');
+      expect(cache.readLatest(backToA), isNull);
+    });
+
+    test('an ordinary route move still drops older answers', () {
+      cache.store(a, {'ip': '203.0.113.9'});
+      cache.noteRoute(8);
+      expect(cache.readLatest(backToA), isNull);
+    });
+  });
+
   group('answers', () {
     test('a stored answer is a hit until exactly the TTL', () {
       cache.store(_key, {'ip': '203.0.113.9'});
