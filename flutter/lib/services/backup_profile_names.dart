@@ -110,3 +110,67 @@ Future<List<Map<String, dynamic>>> previewProfileNames(
   if (direct.isNotEmpty) return direct;
   return profileNamesFromContainerViaHost(host, bytes);
 }
+
+/// S-07: the confirmation preview over a database already on disk — the
+/// streamed container's staged SQLite file, read in place instead of being
+/// copied to yet another temp snapshot. Same reader order as
+/// [previewProfileNames]: ffi when a public libsqlite3 exists, host otherwise.
+Future<List<Map<String, dynamic>>> previewProfileNamesFromDatabase(
+  RoomSnapshotHost host,
+  String path,
+) async {
+  final direct = _profileNamesFromDatabaseFile(path);
+  if (direct.isNotEmpty) return direct;
+  return _profileNamesFromDatabaseViaHost(host, path);
+}
+
+/// The row shape both readers produce: one entry per group name, node counts
+/// always 0 (the container's staged database carries the same shape
+/// `FlroneBackup.profileNames` previews).
+List<Map<String, dynamic>> _profileNameRows(
+  Iterable<Map<String, Object?>> rows,
+) => [
+  for (final row in rows)
+    <String, dynamic>{
+      'name': row['name'] ?? '',
+      // FlroneBackup.profileNames always reports 0 (nodeCounts is empty).
+      'nodes': 0,
+    },
+];
+
+List<Map<String, dynamic>> _profileNamesFromDatabaseFile(String path) {
+  final sqlite = Sqlite.open();
+  if (sqlite == null) return <Map<String, dynamic>>[];
+  SqliteDatabase? db;
+  try {
+    db = sqlite.openDatabase(path, readOnly: true);
+    if (db == null) return <Map<String, dynamic>>[];
+    return _profileNameRows(db.query('SELECT id, name FROM profiles'));
+  } on Object {
+    return <Map<String, dynamic>>[];
+  } finally {
+    db?.close();
+  }
+}
+
+Future<List<Map<String, dynamic>>> _profileNamesFromDatabaseViaHost(
+  RoomSnapshotHost host,
+  String path,
+) async {
+  HostSqlHandle? handle;
+  try {
+    handle = await host.openSql(path, write: false);
+    final rows = await host.sqlQuery(handle, 'SELECT id, name FROM profiles');
+    return _profileNameRows(rows);
+  } on Object {
+    return <Map<String, dynamic>>[];
+  } finally {
+    if (handle != null) {
+      try {
+        await host.closeSql(handle);
+      } on Object {
+        // Best-effort cleanup.
+      }
+    }
+  }
+}

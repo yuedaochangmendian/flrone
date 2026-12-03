@@ -53,7 +53,9 @@ void main() {
     'pressing a tool or settings row colours its icon and label, in the entry colour',
     (tester) async {
       await mount(tester, 'test.tool_icon');
-      openPage(tester.element(find.byType(HomePage)), const ToolsPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const ToolsPage()),
+      );
       await tester.pumpAndSettle();
 
       // The toolbox and settings rows share the widget; each entry owns a Bettbox palette
@@ -146,17 +148,19 @@ void main() {
     'a card keeps its icon coloured while the finger drags to scroll',
     (tester) async {
       await mount(tester, 'test.card_tint');
-      openPage(
-        tester.element(find.byType(HomePage)),
-        BoxPage(
-          title: 'Probe',
-          children: [
-            for (var index = 0; index < 14; index++)
-              BoxPanel(
-                onTap: () {},
-                child: PanelTitle('Speed $index', AppGlyphs.speed),
-              ),
-          ],
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          BoxPage(
+            title: 'Probe',
+            children: [
+              for (var index = 0; index < 14; index++)
+                BoxPanel(
+                  onTap: () {},
+                  child: PanelTitle('Speed $index', AppGlyphs.speed),
+                ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();

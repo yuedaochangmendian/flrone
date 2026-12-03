@@ -1,9 +1,8 @@
+import 'dart:async';
 // The per-run VPN watch policy. The watcher lives on a Go Instance, so a
 // stop/start or a config reload creates a new one; a one-shot latch leaves the
 // new core with no listener. These tests pin the identity, retry and reset
 // rules with an injected arm/sleep, without an engine or a Flutter binding.
-
-import 'dart:async';
 
 import 'package:flrone/common/vpn_watch_armer.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,7 +136,7 @@ void main() {
     expect(calls, 1);
 
     key = null; // stop while the retry sleep is in flight
-    armer.onState(); // synchronous reset
+    unawaited(armer.onState()); // synchronous reset
     release.complete();
     await pending;
     expect(calls, 1); // no second arm after the stop

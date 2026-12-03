@@ -782,19 +782,21 @@ void main() {
       await tester.pumpAndSettle();
       final checkedAt = DateTime(2026, 11, 9, 12, 30);
       final qualityAt = checkedAt.subtract(const Duration(hours: 2));
-      openPage(
-        tester.element(find.byType(HomePage)),
-        EgressDetails(
-          info: {
-            'ip': '203.0.113.9',
-            'country': 'GB',
-            'organization': 'Example Business',
-            'type': 'business',
-            'quality': 'Good',
-            'source': 'ident.me',
-            'checkedAt': checkedAt.millisecondsSinceEpoch,
-            'qualityCheckedAt': qualityAt.millisecondsSinceEpoch,
-          },
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          EgressDetails(
+            info: {
+              'ip': '203.0.113.9',
+              'country': 'GB',
+              'organization': 'Example Business',
+              'type': 'business',
+              'quality': 'Good',
+              'source': 'ident.me',
+              'checkedAt': checkedAt.millisecondsSinceEpoch,
+              'qualityCheckedAt': qualityAt.millisecondsSinceEpoch,
+            },
+          ),
         ),
       );
       await tester.pumpAndSettle();

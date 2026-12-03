@@ -2,10 +2,11 @@
 //
 // This is the one WebDAV/backup channel method that is genuinely independent of
 // Room: `webdav.check` only needs the account map (Dart-owned since ADR 0005
-// phase 1 via `WebDavAccountStore`) and a PROPFIND/MKCOL round trip. The remaining methods
-// (`backup.create/open/restore`, `webdav.upload/read`) build or parse THRN
-// containers straight out of Room, so they stay on the channel until the whole
-// backup document store moves — see docs/adr/0002-bettbox-alignment.md.
+// phase 1 via `WebDavAccountStore`) and a PROPFIND/MKCOL round trip. The
+// remaining methods (`webdav.upload/read` over the THRN container and the
+// `throne_backups.json` index) are pure Dart too — `backup_webdav.dart` owns
+// the container/index layer, this file only the HTTP verbs (S-07: the download
+// caps and the streamed `downloadToFile`). See docs/adr/0002-bettbox-alignment.md.
 //
 // The behaviour here mirrors Kotlin `WebDavBackup.ensureDirectory()` / `check()`:
 // PROPFIND Depth 0 on the collection; on 404 create each path segment with MKCOL;

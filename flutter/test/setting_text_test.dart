@@ -47,7 +47,12 @@ void main() {
       final box = BoxController(channel: channel, events: events.stream);
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const SubscriptionPage());
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          const SubscriptionPage(),
+        ),
+      );
       await tester.pumpAndSettle();
       const example = 'empty means the built-in user agent';
       // An unconfigured value shows the example in its place on the row.

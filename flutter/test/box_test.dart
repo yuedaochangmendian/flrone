@@ -1647,7 +1647,7 @@ class _FakeKernel implements KernelControl {
   Stream<Map<String, dynamic>> get events => _controller.stream;
   @override
   void dispose() {
-    _controller.close();
+    unawaited(_controller.close());
   }
 }
 

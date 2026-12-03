@@ -1,9 +1,9 @@
+import 'dart:async';
 // S6 production queue wiring: the service-engine SubscriptionEngine turns the
 // pure queue/client into the wire events and host command surface. The refresh
 // data path itself is tested in subscription_refresh_test.dart; these tests pin
 // the production wiring without HTTP or a document store.
 
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flrone/data/configuration_store.dart'
@@ -193,7 +193,7 @@ void main() {
       4,
       1,
     ], foreground: false);
-    pending.then((_) => idle = true);
+    unawaited(pending.then((_) => idle = true));
     await Future<void>.delayed(Duration.zero);
     expect(idle, isFalse, reason: 'refreshMany must span the running queue');
     expect(engine.pendingGids, {1, 2});

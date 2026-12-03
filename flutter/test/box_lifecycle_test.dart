@@ -68,7 +68,7 @@ class _FakeKernel implements KernelControl {
   @override
   void dispose() {
     disposed = true;
-    _events.close();
+    unawaited(_events.close());
   }
 }
 

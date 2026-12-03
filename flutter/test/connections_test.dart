@@ -60,7 +60,9 @@ class _Harness {
     );
     await tester.pumpWidget(BoxApp(controller: box));
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byType(HomePage)), const ConnectionsPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const ConnectionsPage()),
+    );
     await tester.pumpAndSettle();
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
@@ -224,7 +226,7 @@ void main() {
     await tester.pumpWidget(BoxApp(controller: box));
     await tester.pumpAndSettle();
     final context = tester.element(find.byType(HomePage));
-    openPage(context, const ConnectionsPage());
+    unawaited(openPage(context, const ConnectionsPage()));
     await tester.pumpAndSettle();
     expect(feed.last['enabled'], true);
     final pageContext = tester.element(find.byType(ConnectionsPage));
@@ -335,7 +337,9 @@ void main() {
     final box = BoxController(channel: channel, events: events.stream);
     await tester.pumpWidget(BoxApp(controller: box));
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byType(HomePage)), const ConnectionsPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const ConnectionsPage()),
+    );
     await tester.pumpAndSettle();
     events.add({
       'type': 'connections',

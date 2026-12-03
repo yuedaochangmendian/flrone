@@ -1,9 +1,8 @@
+import 'dart:async';
 // The notification customisation rows on their own settings page: the switches and
 // the two templates write through settings.set with no restart badge (the service
 // applies them on its next update), and the button picker saves the host's fixed
 // order no matter the order the checkboxes were touched in.
-
-import 'dart:async';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/settings.dart';
@@ -48,7 +47,9 @@ Future<(BoxController, List<Json>, StreamController<dynamic>)> _openGeneral(
   final box = BoxController(channel: channel, events: events.stream);
   await tester.pumpWidget(BoxApp(controller: box));
   await tester.pumpAndSettle();
-  openPage(tester.element(find.byType(HomePage)), const NotificationPage());
+  unawaited(
+    openPage(tester.element(find.byType(HomePage)), const NotificationPage()),
+  );
   await tester.pumpAndSettle();
   return (box, edits, events);
 }

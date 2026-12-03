@@ -42,7 +42,9 @@ Future<void> _mount(
     ),
   );
   await tester.pumpAndSettle();
-  openPage(tester.element(find.byType(HomePage)), const InboundPage());
+  unawaited(
+    openPage(tester.element(find.byType(HomePage)), const InboundPage()),
+  );
   await tester.pumpAndSettle();
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox());

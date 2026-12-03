@@ -1,9 +1,8 @@
+import 'dart:async';
 // The Routing screen is now one global rule table: it reads getGlobalRules,
 // edits the list in memory, and commits with a whole-table saveGlobalRules.
 // These tests use the same fake kernel the app uses, so an assertion about the
 // wire is an assertion about what the Go side actually receives.
-
-import 'dart:async';
 
 import 'package:flrone/core/action.dart';
 import 'package:flrone/core/kernel_control.dart';
@@ -165,7 +164,9 @@ void main() {
   }
 
   Future<void> openRouting(WidgetTester tester) async {
-    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const RoutingPage()),
+    );
     await tester.pumpAndSettle();
   }
 

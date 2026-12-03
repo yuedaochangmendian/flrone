@@ -56,7 +56,12 @@ void main() {
   }
 
   Future<void> openToolbox(WidgetTester tester) async {
-    openPage(tester.element(find.byType(HomePage)), const NetworkToolboxPage());
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const NetworkToolboxPage(),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 

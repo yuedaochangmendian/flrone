@@ -1,11 +1,10 @@
+import 'dart:async';
 // The outbound picker's node catalog is the largest bridge payload. Once a
 // non-empty rows snapshot has been read it is returned from the client cache
 // until the profiles/groups state aspect moves (host push or explicit write
 // invalidation). Empty results are never cached, so a profile set written after
 // an empty read is picked up on the next open. The bus is the single read; the
 // old `groups.nodes` channel fallback is gone.
-
-import 'dart:async';
 
 import 'package:flrone/box.dart';
 import 'package:flrone/core/action.dart';
@@ -96,7 +95,7 @@ void main() {
 
   tearDown(() {
     box.dispose();
-    events.close();
+    unawaited(events.close());
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });

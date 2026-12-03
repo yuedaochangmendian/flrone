@@ -1,3 +1,4 @@
+import 'dart:async';
 // What the speed screen says when a run ended without measuring anything.
 //
 // `FlroneTestSessions.wire` carries the reason twice: the session's `failure` is
@@ -14,8 +15,6 @@
 // verdict can reach the page one tick before its reason does. That race is
 // covered here too: the page picks the row up rather than settling on the
 // generic sentence.
-
-import 'dart:async';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/speed_test.dart';
@@ -143,7 +142,9 @@ void main() {
       'sentence', (tester) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-error-row');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await _startRun(tester);
     expect(find.text('Stop'), findsOneWidget);
@@ -177,7 +178,9 @@ void main() {
       tester,
       channelName: 'test.speed-error-unreach',
     );
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await _startRun(tester);
 
@@ -201,7 +204,9 @@ void main() {
   ) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-error-died');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await _startRun(tester);
 
@@ -222,7 +227,9 @@ void main() {
       'engine\'s abort noise', (tester) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-error-stop');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await _startRun(tester);
 
@@ -245,7 +252,9 @@ void main() {
       'picked up', (tester) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-error-race');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await _startRun(tester);
 
@@ -283,7 +292,9 @@ void main() {
       channelName: 'test.speed-error-start',
       startReply: 0,
     );
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
 
     // The host holds a running speed session, so the false reply is its verdict.
@@ -332,7 +343,9 @@ void main() {
       channelName: 'test.speed-direction',
       stored: {'speedTestDirection': 'upload'},
     );
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await _startRun(tester);
     final args = json(
@@ -358,7 +371,9 @@ void main() {
       tester,
       channelName: 'test.speed-direction-both',
     );
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await _startRun(tester);
     final args = json(

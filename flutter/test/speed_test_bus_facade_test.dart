@@ -1,3 +1,4 @@
+import 'dart:async';
 // SpeedTestApi over the action bus (ADR 0004 P4a).
 //
 // The test-session controls moved off the `io.flrone/box` channel. These tests
@@ -6,8 +7,6 @@
 // a kernel failure is reported and folded to false exactly as `act` did (so a
 // failed start is never mistaken for a running session on the speed screen).
 // `visible` stays a channel subscription and is not exercised here.
-
-import 'dart:async';
 
 import 'package:flrone/box.dart';
 import 'package:flrone/core/action.dart';
@@ -86,7 +85,7 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
-    events.close();
+    unawaited(events.close());
   });
 
   /// A box with a bus kernel whose handler records every action it answers.

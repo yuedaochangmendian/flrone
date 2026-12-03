@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert' show base64Encode;
+import 'dart:io';
 
 import 'box_events.dart';
 import 'box_types.dart';
@@ -65,13 +65,16 @@ import 'services/backup_webdav.dart'
     show
         WebDavBackupFactory,
         WebDavBackupTransport,
+        WebDavBackupEntry,
         WebDavUploadResult,
         defaultWebDavBackupFactory,
         partProfiles,
         partRoutes,
         partSettings;
-import 'services/backup_store.dart' show thrnDecode;
-import 'services/backup_profile_names.dart' show previewProfileNames;
+import 'services/backup_store.dart' show thrnDecodeFromFile;
+import 'services/backup_write.dart' show RestoreResult;
+import 'services/backup_profile_names.dart'
+    show previewProfileNamesFromDatabase;
 import 'services/backup_write.dart'
     show
         BackupEnvironment,
@@ -100,6 +103,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
     KernelControl? kernelControl,
     WebDavChecker? webDavChecker,
     WebDavBackupFactory? webDavBackupFactory,
+    // S-07 test seam: stage the newest remote backup and build the envelope
+    // without dart:io. Widget tests run in a fake-async zone where real file
+    // I/O never completes; production leaves this null and uses the streamed
+    // [WebDavBackupService.stage] path.
+    Future<Map<String, dynamic>?> Function(WebDavBackupEntry entry)?
+    webDavRestoreStager,
     BackupEnvironmentFactory? backupEnvironmentFactory,
     Future<dynamic> Function(String scope)? backupCreator,
     Future<List<String>> Function(
@@ -135,6 +144,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
        // ADR 0005 phase 4: the WebDAV backup transport is Dart-owned. Inject the
        // service factory so widget tests need no HTTP server or Room.
        webDavBackup = webDavBackupFactory ?? defaultWebDavBackupFactory,
+       webDavRestoreStager = webDavRestoreStager,
        // ADR 0005 phase 4: the backup write path is Dart-owned. The environment
        // factory resolves the Room path and host facts; tests inject a synthetic
        // one so they need no device or native sqlite. Null means "resolve from
@@ -290,6 +300,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Builds the WebDAV backup service for the current account (ADR 0005 phase 4).
   final WebDavBackupFactory webDavBackup;
 
+  /// S-07: test seam for the staged WebDAV restore envelope (null in production).
+  final Future<Map<String, dynamic>?> Function(WebDavBackupEntry entry)?
+  webDavRestoreStager;
+
   /// Resolves the host facts the Dart backup writer needs (ADR 0005 phase 4).
   /// Null means resolve from `data.path` on this controller.
   final BackupEnvironmentFactory? backupEnvironment;
@@ -440,8 +454,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   Json preferences = {};
 
   /// Dashboard fields the FFI driver owns while it runs the core. In that mode the service
-  /// side has no box of its own: its meter has no TrafficUpdater and its status is the
-  /// service's, so both report zeros. Letting those land on the dashboard flipped every
+  /// side runs no box of its own: its snapshot's copy of these fields is a row of zeros,
+  /// and the host's traffic publish deliberately preserves the dashboard's values instead
+  /// of refreshing them. Letting the channel's copies land on the dashboard flipped every
   /// figure between the two sources once a second.
   static const driverOwnedDashboard = {
     'status',
@@ -1560,8 +1575,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
         lastDriverRateAt = DateTime.now();
       }
     }
-    // The driver's feed is the truth while it runs the core; the channel's dashboard and
-    // rates then carry the service meter's zeros and must not overwrite it.
+    // The driver's feed is the truth while it runs the core; the channel's dashboard
+    // and rates then carry the service side's zeros and must not overwrite it.
     final channelIsStale = _driverActive && !fromDriver;
     var aspects = const [BoxAspect.state];
     switch (item['type']) {
@@ -1709,7 +1724,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         aspects = const [BoxAspect.state, BoxAspect.appearance];
       case 'rates':
         // The driver's own status feed carries these numbers while it runs the core; the
-        // channel's copy is the service meter's, which has no TrafficUpdater in FFI mode and
+        // channel's copy is the service side's, which is not fed in FFI mode and
         // would alternate with the real rates once a second.
         if (channelIsStale) return;
         // A hidden app has no frame for the chart, so no point is appended: the FFI status

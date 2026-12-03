@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,11 +11,13 @@ void main() {
   ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) {
-      handler(request).catchError((Object error) {
-        request.response.statusCode = 500;
-        request.response.write('$error');
-        return request.response.close();
-      });
+      unawaited(
+        handler(request).catchError((Object error) {
+          request.response.statusCode = 500;
+          request.response.write('$error');
+          return request.response.close();
+        }),
+      );
     });
     addTearDown(() => server.close(force: true));
     return server;
