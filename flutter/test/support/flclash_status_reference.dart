@@ -1,5 +1,9 @@
 import 'dart:async';
 // Frozen FlClash v0.9.2 presentation oracle (GPL-3.0).
+// The deliberate Material import below is the registered test-only parity
+// exception (docs/ui-consistency.md); the pinned SDK deprecates it, so the
+// deprecation is silenced for this frozen file only.
+// ignore_for_file: deprecated_member_use
 // Source revision: 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Extracted from current_outbound.dart, card.dart, style.dart and layout.dart.
 // Provider reads and actions are replaced by fixtures; rendering is retained.
