@@ -1,5 +1,5 @@
 // TUIC: the QUIC outbound with flat QUIC keys and a mandatory TLS block
-// (types/Tuic.kt, tuic.cpp).
+// (the shared TUIC field set, tuic.cpp).
 package mobile
 
 import (

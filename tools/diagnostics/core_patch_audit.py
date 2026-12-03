@@ -93,7 +93,11 @@ OVERLAY_ANCHORS = {
         "func Version() string",
     ],
     "mobile/host_call.go": [
-        'case "new_instance":',
+        # R4: the dead instance arms (`new_instance`/`instance_start`/…) are
+        # gone; `instance_update_rule_sets` is the one instance method the
+        # Kotlin host still calls (NativeRuleSetUpdate) — its removal would be
+        # a silent break of the deferred tile/boot rule-set retry.
+        'case "instance_update_rule_sets":',
         'case "check_config":',
     ],
 }

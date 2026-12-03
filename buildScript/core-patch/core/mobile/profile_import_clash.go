@@ -1,13 +1,10 @@
 // The Clash-to-Throne stored-form importer (S5d).
 //
-// One entry of a Clash `proxies:` sequence becomes one node in the shape the
-// Kotlin exporters pin byte for byte. The source of truth is the Android
-// parseFromClash pair —
-// app/src/main/java/io/nekohasekai/sagernet/outbound/types/{Shadowsocks,Socks,
-// Http,Vmess,Vless,Trojan,Hysteria}.kt with common/{Tls,Transport,Multiplex}.kt
-// and outbound/import/ClashProxy.kt — and the JVM oracle pins in
-// ProfileStoredGoParityTest.kt. Every field below follows one of those getters;
-// a value that needs a Kotlin rule this file has not ported is refused with a
+// One entry of a Clash `proxies:` sequence becomes one node in the stored
+// form pinned by the Go parity vectors. The field rules follow the retired
+// Clash parser pair (the per-type `parseFromClash` getters over the shared
+// TLS/transport/multiplex field set); Go is now their only implementation.
+// A value that needs a rule this file has not ported is refused with a
 // reason instead of being approximated. No partially normalized node is ever
 // returned.
 //
@@ -793,7 +790,7 @@ func clashMux(p clashProxy) (map[string]any, error) {
 		return block, nil
 	}
 	if protocol := strings.TrimSpace(smux.String("protocol")); protocol != "" {
-		// acceptOptional drops a protocol outside muxProtocols.
+		// A protocol outside the three supported mux kinds is dropped.
 		switch protocol {
 		case "smux", "yamux", "h2mux":
 			block["protocol"] = protocol

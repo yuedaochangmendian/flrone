@@ -1,6 +1,6 @@
 // The share-link half of the profile codec (S5c): one link in, one Throne
-// stored-form node out, ported from the Kotlin outbound parsers that the
-// desktop profile code uses as its oracle.
+// stored-form node out, following the field rules of the retired Kotlin link
+// parsers (Go is now the only implementation).
 //
 // # Scope and refusal contract
 //
@@ -8,21 +8,20 @@
 // byte: http (without TLS), socks (all version spellings) and shadowsocks (all
 // userinfo encodings). A link carrying a field this file cannot yet port —
 // TLS, transport, multiplex, a host form Qt would rewrite differently — is
-// answered `supported:false` with a reason, never a half-normalised node. The
-// caller then falls back to Kotlin's importer, which remains the authority for
-// the unported protocols.
+// answered `supported:false` with a reason, never a half-normalised node.
+// There is no second importer to fall back to in this build.
 //
-// The oracle is the Kotlin source in this repository, not a second model:
+// The field rules are the stored-link contract preserved from the retired
+// Kotlin parser pair:
 //
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/link/{LinkParser,LinkCodec,Base64Strict,Hosts}.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/{Http,Socks,Shadowsocks}.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/common/DialFields.kt
+//   - the shared link codec rules (LinkParser, LinkCodec, Base64Strict, Hosts);
+//   - http/socks/shadowsocks fields;
+//   - the shared dial options.
 //
-// Each field below carries the name of the Kotlin function it follows. The
-// tests use link vectors whose expected stored JSON is the Kotlin parser's
-// exportToJson output (JsonObject's canonical sorted-key writer), so a
-// behavioural change in the Kotlin parser shows up as a failing test rather
-// than silently redefining "same".
+// Each field below carries the rule it follows. The tests use link vectors
+// whose expected stored JSON is pinned by Go vectors and the JVM ownership
+// test, so a behavioural change shows up as a failing test rather than
+// silently redefining "same".
 package mobile
 
 import (
@@ -217,8 +216,8 @@ func profileImportedNodeFromSimple(outbound *profileStoredSimple) (*profileImpor
 	}, nil
 }
 
-// profileImportHTTP follows Http.parseFromLink (Http.kt:43) and the base
-// Outbound.parseFromLink: https or security=tls parses the same Tls block as
+// profileImportHTTP follows the shared http link rule and the base link
+// contract: https or security=tls parses the same TLS block as
 // the other types, forces it on and defaults the port to 443.
 func profileImportHTTP(scheme string, link profileParsedLink, outbound *profileStoredSimple) error {
 	if scheme == "https" || strings.EqualFold(strings.TrimSpace(link.Query.Value("security")), "tls") {
@@ -226,14 +225,14 @@ func profileImportHTTP(scheme string, link profileParsedLink, outbound *profileS
 		if err != nil {
 			return err
 		}
-		// Http.parseFromLink forces tls.enabled after the parse (an explicit
+		// Http link rule: force tls.enabled after the parse (an explicit
 		// security=none on an https link still means TLS).
 		tls["enabled"] = true
 		outbound.TLS = tls
 		outbound.Port = 443
 	}
 	username, password := link.UserName, link.Password
-	// Http.kt: v2rayN base64s "user:pass" into the username; a plain name
+	// v2rayN base64s "user:pass" into the username; a plain name
 	// like "user" is also valid base64, so only a decoded colon splits it.
 	if password == "" && username != "" {
 		if decoded, ok := profileBase64Decode(username, false); ok {
@@ -269,10 +268,9 @@ func profileImportHTTP(scheme string, link profileParsedLink, outbound *profileS
 	return nil
 }
 
-// profileImportSocks follows Socks.parseFromLink (Socks.kt:51) and
-// parseVersion (Socks.kt:41): the explicit `version` query wins over the
-// scheme's implied version, and a scheme's version only applies when no
-// explicit value was supplied.
+// profileImportSocks follows the shared socks link rule: the explicit
+// `version` query wins over the scheme's implied version, and a scheme's
+// version only applies when no explicit value was supplied.
 func profileImportSocks(scheme string, link profileParsedLink, outbound *profileStoredSimple) error {
 	if link.Query.Has("version") {
 		version := strings.ToLower(strings.TrimSpace(link.Query.Value("version")))
@@ -283,8 +281,7 @@ func profileImportSocks(scheme string, link profileParsedLink, outbound *profile
 			outbound.Socks4 = true
 		case "5":
 		default:
-			// Kotlin warns about an unknown version but still builds SOCKS5.
-			// Keep that value semantics; a warning is not a stored field.
+			// An unknown version is a warning, not a stored field; build SOCKS5.
 		}
 	} else {
 		switch scheme {
@@ -297,7 +294,7 @@ func profileImportSocks(scheme string, link profileParsedLink, outbound *profile
 	}
 	if link.Password != "" || link.UserName != "" {
 		username, password := link.UserName, link.Password
-		// v2rayN base64 "user:pass" in the username (Socks.kt:66).
+		// v2rayN base64 "user:pass" in the username.
 		if password == "" && username != "" {
 			if decoded, ok := profileBase64Decode(username, false); ok {
 				text := string(decoded)
@@ -315,15 +312,15 @@ func profileImportSocks(scheme string, link profileParsedLink, outbound *profile
 	return nil
 }
 
-// profileImportShadowsocks follows Shadowsocks.parseFromLink (Shadowsocks.kt:146).
+// profileImportShadowsocks follows the stored shadowsocks link rule.
 // Only the SIP002 plain userinfo, the base64 userinfo and the v2rayN
 // all-base64 body are in scope; the base64 body is rejected earlier.
 func profileImportShadowsocks(link profileParsedLink, outbound *profileStoredSimple) error {
 	method, password := link.UserInfoPair()
 	if password == "" {
-		// Traditional base64 "method:password" in the username. Kotlin
-		// tries url-safe first, then the standard alphabet, and treats an
-		// empty decode as a parse failure.
+		// Traditional base64 "method:password" in the username: try url-safe
+		// first, then the standard alphabet, and treat an empty decode as a
+		// parse failure.
 		decoded, ok := profileBase64Decode(link.UserName, true)
 		if !ok || len(decoded) == 0 {
 			decoded, ok = profileBase64Decode(link.UserName, false)
@@ -355,8 +352,8 @@ func profileImportShadowsocks(link profileParsedLink, outbound *profileStoredSim
 	if link.Query.Has("uot") {
 		outbound.UOT = profileImportTruthy(link.Query.Value("uot"))
 	}
-	// Multiplex.parseFromLink (Multiplex.kt:221): without `mux` the settings
-	// are dropped by Kotlin too; with it the stored block is reproduced.
+	// Stored multiplex rule: without `mux` the settings are dropped; with it
+	// the stored block is reproduced.
 	mux, hasMux, err := profileImportMultiplex(link.Query)
 	if err != nil {
 		return err
@@ -403,10 +400,9 @@ func profileImportTruthy(value string) bool {
 	return err == nil && number > 0
 }
 
-// profileImportDialFields follows DialFields.parseFromLink (DialFields.kt:68)
-// for the eight flat dial options. The three validated string fields are
-// checked with the same rules Kotlin's acceptOptional applies: a link that
-// carries an invalid value keeps the default in Kotlin, so Go skips it too.
+// profileImportDialFields imports the eight flat dial options a share link
+// can carry. The three validated string fields follow one rule: a link that
+// carries an invalid value keeps the default, so Go skips it too.
 func profileImportDialFields(link profileParsedLink, outbound *profileStoredSimple) error {
 	query := link.Query
 	if query.Has("reuse_addr") {
@@ -464,11 +460,11 @@ func profileImportStripZone(value string) string {
 	return value
 }
 
-// profileImportValidDuration mirrors Validation.duration for the common
-// Go-style duration spellings (ns/us/ms/s/m/h with decimals and compound
-// runs). Kotlin also rejects a negative value for these dial fields; Go does
-// the same. A value this helper cannot prove valid is dropped, which matches
-// Kotlin's acceptOptional dropping a warning-level value.
+// profileImportValidDuration mirrors Validation.duration (Validation.kt) for
+// the common Go-style duration spellings (ns/us/ms/s/m/h with decimals and
+// compound runs). Kotlin also rejects a negative value for these dial fields;
+// Go does the same. A value this helper cannot prove valid is dropped, so a
+// warning-level value never replaces the default.
 func profileImportValidDuration(text string) bool {
 	if text == "" {
 		return true

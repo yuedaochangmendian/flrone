@@ -1,11 +1,10 @@
-// S5 mieru/snell/shadowtls parity tests. Every expected `json`, `link` and
-// `identity` below is the exact Kotlin exportToJson/toCompact, exportToLink and
-// exportIdentity output for the same input, produced by the JVM oracle in
-// app/src/test/java/io/nekohasekai/sagernet/outbound/NewOutboundsGoParityTest.kt
-// (types/{Mieru,Snell,ShadowTls}.kt, common/{Tls,DialFields}.kt).
+// S5 mieru/snell/shadowtls vectors. Every expected `json`, `link` and
+// `identity` below is the frozen stored-form output for the same input.
+// The field rules are the shared TLS/dial/Clash contract (the retired Kotlin
+// trio defined them; Go pins them here).
 //
-// The Kotlin oracle cannot exercise a vector whose parse reports an import
-// warning (vtr needs an Application), so the Kotlin parsers' own drop rules
+// A vector whose parse reports an import warning cannot be exercised on the
+// old oracle (vtr needs an Application), so the rule-level drop cases
 // (an invalid mieru port item, an invalid multiplexing level, an unpadded
 // traffic pattern) are pinned here as Go-only vectors.
 package mobile

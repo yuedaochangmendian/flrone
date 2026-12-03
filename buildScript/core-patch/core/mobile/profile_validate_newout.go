@@ -8,7 +8,7 @@
 // Kotlin validator instead of presenting a half-informed verdict.
 //
 // Two deliberate omissions, both warning-only on the Kotlin side: the TLS
-// server_name warning (CommonChecks.serverName) and the certificate/ECH PEM
+// server_name warning (a bare host passes) and the certificate/ECH PEM
 // warnings. Those fields are outside profileNewTLSTargetKeys, so a document
 // carrying them answers supported:false before any verdict is produced.
 package mobile

@@ -1,16 +1,13 @@
 // OpenVPN stored codec and `.ovpn` profile parser (S5 slice: OpenVPN/OpenConnect).
 //
-// Oracle: app/src/main/java/io/nekohasekai/sagernet/outbound/types/OpenVpn.kt
-// (the model, OpenVpn.parseFromJson / exportToJson, VpnFileImport and
-// OpenVpnChecks) plus outbound/Outbound.kt (base parse/export/identity) and
-// outbound/common/DialFields.kt. The JVM test OpenVpnGoParityTest pins the
-// bytes this file has to emit for the vectors the Go tests assert.
+// Contract: the retired OpenVPN model's parseFromJson/exportToJson rules,
+// VpnFileImport and its checks, plus the shared base outbound and dial options.
+// The Go vectors pin the bytes this file emits for the asserted cases.
 //
 // OpenVPN is a kernel *endpoint*: the stored type is `openvpn` (also accepted as
 // `openvpn-client`), the build type is `openvpn-client`, and there is no share
-// link — `Outbound.exportToLink` has no override here, so `exportToLink()` is
-// the dial-field query string (empty for a `.ovpn` import, which never sets a
-// dial field). OpenVPN is also absent from OutboundFactory's scheme table and
+// link — the stored form falls back to the dial-field query string (empty for
+// a `.ovpn` import, which never sets a dial field). OpenVPN is also absent from OutboundFactory's scheme table and
 // from its Clash list, so a `openvpn://` link or a Clash `type: openvpn` entry
 // has no Kotlin mapping; both are refused with that reason rather than guessed.
 //

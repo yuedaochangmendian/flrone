@@ -1,23 +1,22 @@
 // S5 (next slice): mieru, snell and shadowtls share-link, Clash, stored-JSON
 // and stored-validation support.
 //
-// The oracle is the Kotlin outbound trio, exactly as it is for the earlier
-// slices:
+// The stored-JSON contract of the retired Kotlin outbound trio is the same one
+// earlier slices use (shared TLS/dial/Clash field sets); Go is now the only
+// implementation:
 //
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/Mieru.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/Snell.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/ShadowTls.kt
-//   - outbound/common/{Tls,DialFields}.kt
-//   - outbound/import/ClashProxy.kt
+//   - mieru, snell and shadowtls fields;
+//   - the shared TLS and dial options;
+//   - the shared Clash proxy mapping.
 //
 // The stored JSON, identity and share link are produced by the shared
 // profileAdvancedNode helpers, so these three cannot drift from the
 // vmess/vless/trojan/tuic path. Every query key or stored field listed here is
-// one the Kotlin parser actually reads; a value this slice cannot normalise
+// one the stored contract reads; a value this slice cannot normalise
 // byte for byte is refused with supported:false, never dropped. Values the
-// Kotlin parser itself drops during an import (an invalid mieru port range, a
+// importer itself drops (an invalid mieru port range, a
 // warning-level invalid dial value) are dropped the same way, because that
-// drop is the oracle's own normalisation rather than an approximation.
+// drop is the contract's own normalisation rather than an approximation.
 //
 // Mieru and ShadowTLS have no Clash mapping in Kotlin (OutboundFactory's Clash
 // protocol list), so a Clash entry of either type is refused with that reason
@@ -98,7 +97,7 @@ func profileNewRefusal(err error) (profileImportUnsupported, bool) {
 }
 
 // profileMieruMultiplexingLevels is mieru.h mieruMultiplexing plus the
-// protobuf's MULTIPLEXING_DEFAULT (Mieru.kt mieruMultiplexingLevels).
+// protobuf's MULTIPLEXING_DEFAULT (the stored mieru multiplexing levels).
 var profileMieruMultiplexingLevels = []string{
 	"", "MULTIPLEXING_OFF", "MULTIPLEXING_LOW", "MULTIPLEXING_MIDDLE",
 	"MULTIPLEXING_HIGH", "MULTIPLEXING_DEFAULT",
@@ -342,8 +341,8 @@ func profileImportMieruLink(link profileParsedLink) (*profileImportedNode, error
 			continue
 		}
 		if strings.Contains(value, "-") {
-			// An invalid range is dropped with a warning, exactly like
-			// acceptOptional("port", mieruPortRange(port), port).
+			// An invalid range is dropped with a warning instead of
+			// refusing the link.
 			if profileMieruPortRangeValid(value) {
 				ranges = append(ranges, value)
 			}
@@ -1160,9 +1159,8 @@ func profileNewTLSImport(raw map[string]any) (map[string]any, []string, error) {
 		parsed["insecure"] = true
 	}
 	if value, present := raw["alpn"]; present {
-		// Tls.parseFromJson imports through jsonStringList then tlsLinkList:
-		// the items are joined with ',' and re-split, trimming and dropping
-		// empty entries.
+		// The stored alpn column round-trips as a JSON list whose items are
+		// joined with ',' and re-split, trimming and dropping empty entries.
 		joined := strings.Join(profileExportStringList(value), ",")
 		items := make([]any, 0, 2)
 		for _, part := range strings.Split(joined, ",") {

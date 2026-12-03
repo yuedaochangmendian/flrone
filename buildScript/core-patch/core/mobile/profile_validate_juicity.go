@@ -437,7 +437,7 @@ func profileS5HTTPToken(text string) bool {
 	return true
 }
 
-// profileS5ServerNameMessage is CommonChecks.serverName: a host, or a
+// profileS5ServerNameMessage validates a stored server name: a host, or a
 // host:port the rule reports separately.
 func profileS5ServerNameMessage(text string) string {
 	message := profileS5HostMessage(text)

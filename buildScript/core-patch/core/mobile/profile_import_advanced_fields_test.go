@@ -1,7 +1,7 @@
-// S5 advanced-import parity: each expected JSON/identity string is the exact
-// Kotlin exportToJson().toCompact() / exportIdentity().toCompact() output for
-// the vector, pinned in JVM ProfileStoredGoParityTest.kt. A mismatch means the
-// Go importer drifted from the Kotlin oracle.
+// S5 advanced-import vectors: each expected JSON/identity string is the frozen
+// stored-form output (exportToJson().toCompact() / exportIdentity().toCompact())
+// for the vector. A mismatch means the
+// Go importer drifted from the stored contract.
 package mobile
 
 import (

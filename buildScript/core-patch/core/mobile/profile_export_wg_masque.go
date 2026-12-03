@@ -1,16 +1,16 @@
 // S5 export slice for WireGuard and MASQUE: the stored-form exporter used by
 // the profileExport action (Dart's nodeLink / identityOfStoredNode).
 //
-// Oracle: WireGuard.exportToJson/exportToLink/exportIdentity and
-// Masque.exportToJson/exportIdentity (outbound/types/{WireGuard,Masque}.kt plus
-// outbound/Outbound.kt's base identity). The reader is the stored-row gate (no
+// Contract: the canonical stored-form export of WireGuard and MASQUE (the
+// retired models' exportToJson/exportToLink/exportIdentity plus the shared base
+// identity). The reader is the stored-row gate (no
 // ParseDiag), so the values a stored row carries come back rewritten only where
 // those exporters rewrite them (FixAddress/HostPrefixed, WriteKeepalive, the
 // Amnezia zero-value filter, the TLS canonical form).
 //
 // A document carrying a field this slice cannot reproduce byte for byte is
-// answered supported:false with the reason, and the caller falls back to the
-// Kotlin exporter unchanged -- the same contract as the other export slices.
+// answered supported:false with the reason; there is no second exporter to
+// fall back to in this build.
 package mobile
 
 import "strings"

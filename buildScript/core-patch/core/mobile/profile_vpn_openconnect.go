@@ -1,15 +1,14 @@
 // OpenConnect stored codec and profile parser (S5 slice: OpenVPN/OpenConnect).
 //
-// Oracle: app/src/main/java/io/nekohasekai/sagernet/outbound/types/OpenConnect.kt
-// (the model, parseFromJson / exportToJson, OpenConnectChecks and the OcImport
-// half of vpnFileImport.cpp) plus outbound/Outbound.kt and common/DialFields.kt.
-// The JVM test OpenVpnGoParityTest pins the bytes this file has to emit.
+// Contract: the retired OpenConnect model's parseFromJson/exportToJson rules,
+// its checks and the OcImport half of vpnFileImport.cpp, plus the shared base
+// outbound and dial options. The Go vectors pin the bytes this file emits.
 //
 // OpenConnect is a kernel *endpoint*: the core takes a single HTTPS URL, which
 // the stored row keeps split into `server`, `server_port` and `server_path`
-// (setServerUrl / composeServer). It has no share link (Outbound.exportToLink
-// has no override, so the link is the dial-field query string) and no Clash
-// mapping in Kotlin; `openconnect://` and `type: openconnect` in Clash are
+// (setServerUrl / composeServer). It has no share link (the stored form falls
+// back to the dial-field query string) and no Clash
+// mapping in the current app; `openconnect://` and `type: openconnect` in Clash are
 // refused with that reason.
 //
 // The profile form is an AnyConnect XML file, an `openconnect ...` command line
