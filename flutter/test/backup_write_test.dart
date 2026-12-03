@@ -2536,6 +2536,69 @@ void main() {
         reason: 'the restore did not start, so the restored catalog stays',
       );
     });
+
+    test(
+      'PR-01: a refused restore leaves no staged temp directory behind',
+      () async {
+        final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+        addTearDown(source.dispose);
+        await seedDocument(source.path, sampleDocument());
+        final envelope = await createBackup(
+          env: envFor(source.path),
+          scope: 'all',
+          sqlite: _openSqlite(),
+        );
+        final bytes = base64Decode(envelope['thr'] as String);
+
+        final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+        addTearDown(target.dispose);
+        await seedDocument(target.path, oldCatalogDocument());
+        // An interrupted restore whose rollback cannot run, so the next restore
+        // is refused by the journal gate — after the staged container was
+        // written and before any document is touched.
+        RestoreJournal.start(
+          databasePath: target.path,
+          profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
+          routesBefore: routeDocuments(target.path).snapshot().contents,
+        );
+        await seedDocument(target.path, sampleDocument());
+        RestoreJournal.advance(target.path, RestoreJournal.profilesPhase);
+
+        Set<String> stagedDirs() => {
+          for (final entity in Directory.systemTemp.listSync())
+            if (entity is Directory && entity.path.contains('thrn-restore-'))
+              entity.path,
+        };
+
+        final before = stagedDirs();
+        Object? failed;
+        try {
+          await restoreBackup(
+            env: envFor(
+              target.path,
+              applyProfiles: (doc) async =>
+                  throw StateError('the document is locked'),
+            ),
+            bytes: bytes,
+            scope: 'all',
+            strategy: 'Override',
+            sqlite: _openSqlite(),
+          );
+        } on Object catch (error) {
+          failed = error;
+        }
+
+        expect(failed, isA<BackupWriteException>());
+        expect(
+          stagedDirs().difference(before),
+          isEmpty,
+          reason:
+              'the refused restore must not leave its staged container (the '
+              'backup database) behind: the throw happens before the cleanup '
+              'only if the directory was created outside the try',
+        );
+      },
+    );
   });
 }
 

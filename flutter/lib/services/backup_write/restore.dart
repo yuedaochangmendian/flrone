@@ -106,34 +106,40 @@ Future<RestoreResult> restoreBackup({
   final opener = open ?? BackupDatabase.open;
   final useHost = (sqlite ?? resolveBackupSqlite()) == null && host != null;
   final effectiveHost = useHost ? host : null;
-  final dir = await Directory.systemTemp.createTemp('thrn-restore-');
-  final stagedPath = '${dir.path}/restore.db';
-  if (effectiveHost != null) {
-    await effectiveHost.writeBytes(stagedPath, embedded);
-  } else {
-    File(stagedPath).writeAsBytesSync(embedded);
-  }
   BackupDatabase? bak;
+  Directory? dir;
   final warnings = <String>[];
-  // D-08: heal an interrupted previous restore before this one starts — its
-  // journal holds the before-images of the Dart-owned documents. A healed
-  // state is reported, so a user re-running the restore knows why the catalog
-  // looked mixed. BK-1: when the heal could not put a document back, the
-  // journal is kept and this restore refuses to start — starting would
-  // overwrite the only copy of the before-images with the current (still
-  // mixed) state, so the retry the journal exists for would be lost.
-  final healed = await RestoreJournal.rollBackIfPending(
-    databasePath: env.databasePath,
-    applyProfiles: env.applyRestoredProfiles,
-  );
-  if (healed.note != null) warnings.add(healed.note!);
-  if (healed.incomplete) {
-    throw BackupWriteException(
-      '${healed.note} This restore was not started; run it again to retry '
-      'healing the interrupted one first.',
-    );
-  }
   try {
+    // PR-01: the staged container lives INSIDE this try, so every early throw
+    // below — the journal gate included — still reaches the finally that
+    // removes it. It used to be created before the heal, so a restore refused
+    // over an unhealed journal left one `thrn-restore-*` directory holding the
+    // backup database on disk on every retry.
+    dir = await Directory.systemTemp.createTemp('thrn-restore-');
+    final stagedPath = '${dir.path}/restore.db';
+    if (effectiveHost != null) {
+      await effectiveHost.writeBytes(stagedPath, embedded);
+    } else {
+      File(stagedPath).writeAsBytesSync(embedded);
+    }
+    // D-08: heal an interrupted previous restore before this one starts — its
+    // journal holds the before-images of the Dart-owned documents. A healed
+    // state is reported, so a user re-running the restore knows why the catalog
+    // looked mixed. BK-1: when the heal could not put a document back, the
+    // journal is kept and this restore refuses to start — starting would
+    // overwrite the only copy of the before-images with the current (still
+    // mixed) state, so the retry the journal exists for would be lost.
+    final healed = await RestoreJournal.rollBackIfPending(
+      databasePath: env.databasePath,
+      applyProfiles: env.applyRestoredProfiles,
+    );
+    if (healed.note != null) warnings.add(healed.note!);
+    if (healed.incomplete) {
+      throw BackupWriteException(
+        '${healed.note} This restore was not started; run it again to retry '
+        'healing the interrupted one first.',
+      );
+    }
     bak = await opener(
       stagedPath,
       readOnly: false,
@@ -341,10 +347,13 @@ Future<RestoreResult> restoreBackup({
     return RestoreResult(List<String>.unmodifiable(warnings), ui);
   } finally {
     await bak?.close();
-    try {
-      dir.deleteSync(recursive: true);
-    } on Object {
-      // best-effort cleanup
+    final staged = dir;
+    if (staged != null) {
+      try {
+        staged.deleteSync(recursive: true);
+      } on Object {
+        // best-effort cleanup
+      }
     }
   }
 }
