@@ -362,8 +362,7 @@ class _NodeOrderPageState extends ConsumerState<NodeOrderPage> {
     ),
     body: AbsorbPointer(
       absorbing: _saving,
-      child: ReorderableListView.builder(
-        buildDefaultDragHandles: false,
+      child: PrismReorderableListView(
         padding: EdgeInsets.fromLTRB(
           16,
           context.contentTopPadding,

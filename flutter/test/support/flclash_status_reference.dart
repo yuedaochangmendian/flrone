@@ -8,6 +8,21 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flrone/widgets.dart';
+// This file is the frozen FlClash v0.9.2 presentation oracle: it renders the
+// upstream's own Material widgets so `status_panel_parity_test.dart` can A/B
+// their pixels against Prism's. It is the one deliberate Material import in
+// the repo — without it the parity baseline cannot exist. Only the symbols the
+// oracle actually paints are pulled in, and `flrone/widgets.dart` hides its own
+// `Colors`/`Tooltip`, so none of these collide.
+import 'package:flutter/material.dart'
+    show
+        Colors,
+        InkResponse,
+        InkWell,
+        Material,
+        MaterialType,
+        NoSplash,
+        Tooltip;
 import 'package:material_new_shapes/material_new_shapes.dart';
 
 const _ipMask = '*****';
