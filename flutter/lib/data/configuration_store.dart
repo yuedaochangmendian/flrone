@@ -1225,26 +1225,6 @@ class ConfigurationStore {
     return removed;
   }
 
-  /// Deletes many profiles; returns the ids actually removed.
-  Future<List<int>> deleteNodes(Iterable<int> ids) async {
-    final wanted = ids.toSet();
-    final removed = <int>[];
-    await _edit((doc) {
-      final gids = <int>{};
-      doc.profiles.removeWhere((p) {
-        if (!wanted.contains(p.id)) return false;
-        removed.add(p.id);
-        gids.add(p.gid);
-        return true;
-      });
-      _pruneSelectorRefs(doc, removed.toSet());
-      for (final gid in gids) {
-        _compact(doc, gid);
-      }
-    });
-    return removed;
-  }
-
   /// Deletes an arbitrary mix of profile and group ids, used by the delete
   /// handlers (a group delete cascades to its members).
   Future<void> deleteIds({
@@ -1403,16 +1383,6 @@ class ConfigurationStore {
     await _edit((doc) {
       for (var i = 0; i < doc.profiles.length; i++) {
         if (wanted.contains(doc.profiles[i].id)) {
-          doc.profiles[i] = doc.profiles[i].copyWith(rx: 0, tx: 0);
-        }
-      }
-    });
-  }
-
-  Future<void> clearGroupTraffic(int gid) async {
-    await _edit((doc) {
-      for (var i = 0; i < doc.profiles.length; i++) {
-        if (doc.profiles[i].gid == gid) {
           doc.profiles[i] = doc.profiles[i].copyWith(rx: 0, tx: 0);
         }
       }

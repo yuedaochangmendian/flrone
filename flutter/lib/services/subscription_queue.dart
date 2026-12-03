@@ -73,10 +73,6 @@ abstract class SubscriptionQueueListener {
   void onReloadNeeded(int gid) {}
 }
 
-/// `GroupRepo.postUpdate`/`postReload` equivalent: profiles were deleted or
-/// changed in place and auto selectors must re-plan.
-typedef GroupChangedListener = void Function(int gid, List<int> disturbed);
-
 /// The in-process subscription job queue.
 class SubscriptionQueue {
   SubscriptionQueue({
@@ -100,8 +96,6 @@ class SubscriptionQueue {
   final Set<int> _pending = <int>{};
   final List<SubscriptionQueueListener> _listeners =
       <SubscriptionQueueListener>[];
-  final List<GroupChangedListener> _groupChangedListeners =
-      <GroupChangedListener>[];
   final List<Completer<void>> _idleWaiters = <Completer<void>>[];
 
   int _pendingBatch = 0;
@@ -147,11 +141,6 @@ class SubscriptionQueue {
     _listeners.remove(listener);
   }
 
-  void addGroupChangedListener(GroupChangedListener listener) {
-    if (_disposed || _groupChangedListeners.contains(listener)) return;
-    _groupChangedListeners.add(listener);
-  }
-
   /// Dispatch to all listeners; one throwing listener must not silence the rest.
   void _broadcast(void Function(SubscriptionQueueListener) action) {
     for (final listener in List<SubscriptionQueueListener>.of(_listeners)) {
@@ -183,18 +172,6 @@ class SubscriptionQueue {
 
   /// A refresh re-pointed something the running config resolves.
   void reloadNeeded(int gid) => _broadcast((l) => l.onReloadNeeded(gid));
-
-  void groupChanged(int gid, List<int> disturbed) {
-    for (final listener in List<GroupChangedListener>.of(
-      _groupChangedListeners,
-    )) {
-      try {
-        listener(gid, disturbed);
-      } catch (error, stack) {
-        _onListenerError?.call(error, stack);
-      }
-    }
-  }
 
   // ------------------------------------------------------------------ entry points
 
@@ -320,7 +297,6 @@ class SubscriptionQueue {
       _finishLocked(_queue.removeFirst());
     }
     _listeners.clear();
-    _groupChangedListeners.clear();
     _settleIdleWaiters();
   }
 

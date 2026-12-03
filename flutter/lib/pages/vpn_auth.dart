@@ -601,10 +601,6 @@ class _VpnChallengeDialogState extends State<VpnChallengeDialog> {
       ),
     );
   }
-
-  /// Exposed for widget tests: builds the answer from the current field values
-  /// using only the core's four documented keys.
-  Json answerForTest() => _answer();
 }
 
 /// Opens a challenge dialog and waits for it to close. The dialog itself never
