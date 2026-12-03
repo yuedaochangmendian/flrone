@@ -9,10 +9,7 @@
 // and are carried here as configStoredConstructs.
 package mobile
 
-import (
-	"fmt"
-	"sort"
-)
+import "fmt"
 
 type configOutboundSpec struct {
 	keys  []string
@@ -67,16 +64,6 @@ func configOutboundSpecFor(profileType string) (configOutboundSpec, bool) {
 	}
 	spec, ok := configOutboundSpecs[profileType]
 	return spec, ok
-}
-
-// configOutboundSpecTypes is the sorted spec-key list of the canonical table.
-func configOutboundSpecTypes() []string {
-	types := make([]string, 0, len(configOutboundSpecs))
-	for typeName := range configOutboundSpecs {
-		types = append(types, typeName)
-	}
-	sort.Strings(types)
-	return types
 }
 
 // configOutboundKnownTypes is the closed set of stored type strings the overlay
