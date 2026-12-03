@@ -44,7 +44,9 @@ Future<BoxController> openAccess(
   });
   await tester.pumpWidget(BoxApp(controller: box));
   await tester.pumpAndSettle();
-  openPage(tester.element(find.byType(HomePage)), const AccessPage());
+  unawaited(
+    openPage(tester.element(find.byType(HomePage)), const AccessPage()),
+  );
   await tester.pumpAndSettle();
   return box;
 }

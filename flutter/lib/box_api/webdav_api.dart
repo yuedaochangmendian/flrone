@@ -67,37 +67,99 @@ extension WebdavApi on BoxController {
   }
 
   /// Reads the newest remote backup. Listing, download, integrity checks and
-  /// envelope construction are pure Dart; only the container bytes are handed
-  /// to Kotlin `backup.restore` (which decodes `thr` itself). The envelope shape
-  /// is identical to `backup.create`/local open, so the page is unchanged.
+  /// envelope construction are pure Dart (ADR 0005 phase 4).
+  ///
+  /// S-07: the container is streamed into a staging file (`thrn-webdav-*` in
+  /// the system temp) and the envelope names it via `thrPath` — no base64
+  /// round trip, no second decode. The restore consumes the file straight off
+  /// the disk and deletes it when the restore ends; a read this restore never
+  /// starts (the user cancels the scope dialog, the app dies) is swept by the
+  /// next [webdavRead], which is the only place that stages a container.
+  /// `thr` (base64) stays as the legacy member for hosts/tests that still send
+  /// it.
   Future<dynamic> webdavRead() async {
     final service = await _newWebDavService();
     if (service == null) return null;
+    Directory? staging;
     try {
       final entries = await service.list();
       // The old Kotlin readWebdav() answered null when the folder had no
       // backups; the page turns that into "No remote backup found".
       if (entries.isEmpty) return null;
-      final bytes = await service.download(entries.first);
-      final container = thrnDecode(bytes);
+      // S-07 test seam: fake-async widget tests cannot drive the real staged
+      // file I/O, so they inject the finished envelope directly. Production
+      // always takes the streamed path below.
+      final stager = webDavRestoreStager;
+      if (stager != null) return await stager(entries.first);
+      // Production only: sweep containers a restore never consumed before
+      // staging a new one.
+      await _sweepStaleRestoreStaging();
+      staging = await Directory.systemTemp.createTemp('thrn-webdav-');
+      final containerFile = await service.stage(entries.first, staging);
+      final snapshotPath = '${staging.path}/preview.db';
+      final container = await thrnDecodeFromFile(
+        containerFile.path,
+        databaseTarget: snapshotPath,
+      );
+      // Best-effort preview for the confirmation count: the staged database is
+      // read in place (ffi where a public libsqlite3 exists, the host's SQL
+      // handle otherwise — on a stock device an empty preview used to reject
+      // every profiles-only restore as "holds no profiles"). The restore
+      // re-streams the container into its own staging file, so the preview
+      // file is removed as soon as the count is read.
+      final profiles = await previewProfileNamesFromDatabase(
+        roomSnapshotHost,
+        snapshotPath,
+      );
+      try {
+        await File(snapshotPath).delete();
+      } on Object {
+        // The staging sweep owns leftovers.
+      }
       return <String, dynamic>{
         'format': container.version,
         'createdAt': container.createdAt,
-        // Best-effort preview for the confirmation count. The restore itself
-        // reads `thr` and needs no profile list; the preview uses the ffi
-        // reader where available and falls back to the host's SQL handle on a
-        // stock device (where an empty preview used to reject every
-        // profiles-only restore as "holds no profiles").
-        'profiles': await previewProfileNames(
-          roomSnapshotHost,
-          container.database,
-        ),
-        'thr': base64Encode(bytes),
+        'profiles': profiles,
+        // S-07: the staged container file. The restore deletes it when done.
+        'thrPath': containerFile.path,
         'ui': container.flroneUi,
       };
     } on Object catch (error) {
+      // A failed read removes its whole staging directory — the container it
+      // staged is a temp file nobody else may use.
+      if (staging != null) {
+        try {
+          await staging.delete(recursive: true);
+        } on Object {
+          // The next read's sweep owns leftovers.
+        }
+      }
       report(error);
       return null;
+    }
+  }
+
+  /// S-07: removes staging directories a previous WebDAV read left behind —
+  /// the user cancelled the restore after [webdavRead] staged its container,
+  /// or the process died mid-restore. Only this method stages, so anything
+  /// matching the prefix is disposable; the container inside a live restore's
+  /// envelope is deleted by the restore itself, never here (one WebDAV read
+  /// runs at a time, so a live envelope is never a sweep victim in practice —
+  /// and even then the sweep only runs before the next read stages a new one).
+  Future<void> _sweepStaleRestoreStaging() async {
+    try {
+      await for (final dir in Directory.systemTemp.list()) {
+        if (dir is Directory && dir.path.contains('thrn-webdav-')) {
+          try {
+            await dir.delete(recursive: true);
+          } on Object {
+            // A dir a live restore still holds cannot be removed on some
+            // platforms; the next sweep tries again.
+          }
+        }
+      }
+    } on Object {
+      // No temp directory is not an error worth reporting.
     }
   }
 }

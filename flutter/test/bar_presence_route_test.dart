@@ -1,3 +1,4 @@
+import 'dart:async';
 // A dialog changes the page route's `isCurrent` without moving its motion, so
 // a bar item gated on the route has no signal to repaint once the dialog pops
 // — the reported "the page's top-right buttons stay gone after closing a
@@ -73,9 +74,11 @@ void main() {
                 tooltip: 'New',
                 onPressed: () {
                   opened++;
-                  showFloatingDialog<void>(
-                    context: context,
-                    child: const Text('Dialog body'),
+                  unawaited(
+                    showFloatingDialog<void>(
+                      context: context,
+                      child: const Text('Dialog body'),
+                    ),
                   );
                 },
               ),

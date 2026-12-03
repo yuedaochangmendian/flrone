@@ -77,9 +77,11 @@ void main() {
       }
       return null;
     });
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const ProtocolFormPage(id: 1),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const ProtocolFormPage(id: 1),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Edit settings'), findsWidgets);
@@ -129,9 +131,11 @@ void main() {
         store: store,
       ),
     );
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const AutoSelectorPage(id: 9),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const AutoSelectorPage(id: 9),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Auto selector'), findsWidgets);
@@ -168,9 +172,11 @@ void main() {
       }
       return null;
     });
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const ProtocolFormPage(id: 2),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const ProtocolFormPage(id: 2),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('X-Padding bytes'), findsOneWidget);
@@ -211,9 +217,11 @@ void main() {
       }
       return null;
     });
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const ProtocolFormPage(id: 3),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const ProtocolFormPage(id: 3),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('MTU'), findsOneWidget);

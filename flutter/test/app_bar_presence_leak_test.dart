@@ -1,3 +1,4 @@
+import 'dart:async';
 // A page's app-bar actions must not outlive it. `BarItemPresence` lifts an
 // action out of its page into the root overlay while a card route moves the
 // page, so a bug there paints the previous page's icons (refresh / overflow /
@@ -89,7 +90,7 @@ void main() {
     await tester.pumpAndSettle();
     _expectShown(tester, 'New');
 
-    openPage(tester.element(find.byTooltip('New')), _plain());
+    unawaited(openPage(tester.element(find.byTooltip('New')), _plain()));
     await tester.pumpAndSettle();
     _expectGone(tester, 'New');
     _expectGone(tester, 'Save');
@@ -149,9 +150,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('open-form'));
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byTooltip('New')), _plain());
+    unawaited(openPage(tester.element(find.byTooltip('New')), _plain()));
     await tester.pumpAndSettle();
-    openPage(tester.element(find.text('Appearance')), _plain());
+    unawaited(openPage(tester.element(find.text('Appearance')), _plain()));
     await tester.pumpAndSettle();
     _expectGone(tester, 'New');
     _expectGone(tester, 'Save');
@@ -191,7 +192,7 @@ void main() {
     // Re-enter from the same home, but with a different action-less page.
     await tester.tap(find.text('open-form'));
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byTooltip('New')), _plain());
+    unawaited(openPage(tester.element(find.byTooltip('New')), _plain()));
     await tester.pumpAndSettle();
 
     _expectGone(tester, 'New');

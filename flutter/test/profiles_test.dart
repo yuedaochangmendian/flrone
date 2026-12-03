@@ -402,9 +402,11 @@ void main() {
         return null;
       },
     );
-    openForm(
-      tester.element(find.byType(HomePage)),
-      const ConfigurationForm(initial: _remote),
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationForm(initial: _remote),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(2), '14');
@@ -443,9 +445,11 @@ void main() {
       await _profiles(tester);
       expect(find.text('Profile 39').hitTestable(), findsOneWidget);
       expect(find.text('Profile 1').hitTestable(), findsNothing);
-      openForm(
-        tester.element(find.byType(HomePage)),
-        const ConfigurationsPage(picker: true),
+      unawaited(
+        openForm(
+          tester.element(find.byType(HomePage)),
+          const ConfigurationsPage(picker: true),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Profile 1').hitTestable(), findsOneWidget);
@@ -485,9 +489,11 @@ void main() {
             },
           );
           if (picker) {
-            openForm(
-              tester.element(find.byType(HomePage)),
-              const ConfigurationsPage(picker: true),
+            unawaited(
+              openForm(
+                tester.element(find.byType(HomePage)),
+                const ConfigurationsPage(picker: true),
+              ),
             );
             await tester.pumpAndSettle();
           } else {
@@ -541,9 +547,11 @@ void main() {
         ),
       );
       await _mount(tester, profileStore: store);
-      openForm(
-        tester.element(find.byType(HomePage)),
-        const ConfigurationOrderPage(),
+      unawaited(
+        openForm(
+          tester.element(find.byType(HomePage)),
+          const ConfigurationOrderPage(),
+        ),
       );
       await tester.pumpAndSettle();
       tester
@@ -619,10 +627,12 @@ void main() {
           return null;
         },
       );
-      openForm(
-        tester.element(find.byType(HomePage)),
-        const ConfigurationForm(
-          initial: {'content': '{"log":{"level":"info"}}'},
+      unawaited(
+        openForm(
+          tester.element(find.byType(HomePage)),
+          const ConfigurationForm(
+            initial: {'content': '{"log":{"level":"info"}}'},
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -644,9 +654,11 @@ void main() {
         return null;
       },
     );
-    openForm(
-      tester.element(find.byType(HomePage)),
-      const ConfigurationForm(initial: _remote),
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationForm(initial: _remote),
+      ),
     );
     await tester.pumpAndSettle();
     // The host names the subscription from its Profile-Title or URL host.
@@ -678,9 +690,11 @@ void main() {
       'interval': 120,
       'updatedAt': 1700000000000,
     };
-    openForm(
-      tester.element(find.byType(HomePage)),
-      const ConfigurationForm(initial: imported),
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationForm(initial: imported),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Save').last);
@@ -1237,9 +1251,11 @@ void main() {
     );
     // The add sheet stays open until it is popped, so its future is not the
     // test's to await; the flow continues through the sheet's own widgets.
-    openForm(
-      tester.element(find.byType(HomePage)),
-      const AddConfigurationPage(),
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const AddConfigurationPage(),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('New node'));

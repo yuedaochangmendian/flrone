@@ -189,9 +189,11 @@ void main() {
       );
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(
-        tester.element(find.byType(HomePage)),
-        const ProfileConfigurationPage(profile: {'id': 7, 'name': 'Sub'}),
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          const ProfileConfigurationPage(profile: {'id': 7, 'name': 'Sub'}),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('node-a'), findsOneWidget);
@@ -245,9 +247,11 @@ void main() {
       );
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openForm(
-        tester.element(find.byType(HomePage)),
-        const ConfigurationEditor(profile: {'id': 7, 'name': 'Remote'}),
+      unawaited(
+        openForm(
+          tester.element(find.byType(HomePage)),
+          const ConfigurationEditor(profile: {'id': 7, 'name': 'Remote'}),
+        ),
       );
       await tester.pumpAndSettle();
       const draft = '{"nodes":[]}';
@@ -320,15 +324,17 @@ void main() {
       );
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(
-        tester.element(find.byType(HomePage)),
-        const ConfigurationEditor(
-          profile: {
-            'id': 7,
-            'name': 'Remote',
-            'remote': true,
-            'url': 'https://example.org/profile.json',
-          },
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          const ConfigurationEditor(
+            profile: {
+              'id': 7,
+              'name': 'Remote',
+              'remote': true,
+              'url': 'https://example.org/profile.json',
+            },
+          ),
         ),
       );
       await tester.pumpAndSettle();

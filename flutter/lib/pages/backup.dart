@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/services.dart';
@@ -7,7 +8,7 @@ import 'package:flutter/services.dart';
 import '../widgets.dart';
 import '../components/form.dart';
 import '../data/configuration_document_status.dart';
-import '../services/backup_store.dart' show thrnDecode;
+import '../services/backup_store.dart' show thrnDecode, thrnDecodeFromFile;
 import '../services/backup_write.dart'
     show RestoreResult, backupDeviceLocalKeys, backupSensitiveSettingKeys;
 import '../services/room_snapshot_host.dart' show tolerantBase64Decode;
@@ -600,7 +601,10 @@ Future<void> restorePayload(
   // security-sensitive settings from a container. Naming them in the
   // confirmation is the difference between "everything is replaced" and the
   // truth, and it is the same list the restore reports afterwards.
-  final kept = restoreKeptKeys(payload);
+  final kept = await restoreKeptKeys(payload);
+  // The staged-container meta read crosses an async gap; the page may have
+  // gone away while the container file was read.
+  if (!context.mounted) return;
   final approved = await showAppDialog<bool>(
     context,
     child: _RestoreConfirm(
@@ -613,11 +617,25 @@ Future<void> restorePayload(
   if (approved != true || !context.mounted) return;
   onLoading?.call(true);
   final Object? restored;
+  // S-07: a `thrPath` envelope names a staged container file (the WebDAV
+  // download, or a host-staged .thrbackup). Whatever the restore answered —
+  // success, failure, a thrown refusal — the file is disposable after this
+  // point, so it is removed here where both the production and the injected
+  // restorer run through.
   try {
     // A failed restore throws (nothing is half-applied: the profiles document
     // is written first, atomically), so the page's caller reports it.
     restored = await box.backupRestore(payload, scope, strategy);
   } finally {
+    final stagedPath = payload['thrPath'];
+    if (stagedPath is String && stagedPath.isNotEmpty) {
+      try {
+        final file = File(stagedPath);
+        if (file.existsSync()) file.deleteSync();
+      } on Object {
+        // The next WebDAV read's staging sweep owns leftovers.
+      }
+    }
     onLoading?.call(false);
   }
   if (!context.mounted) return;
@@ -672,29 +690,59 @@ class RestoreKeptKeys {
 /// Reads [payload]'s container just far enough to name what the restore will
 /// refuse to take. A container this build cannot decode is the restore's error
 /// to report (the dialog must not become a second decoder); the static half of
-/// the policy is still shown.
-RestoreKeptKeys restoreKeptKeys(Json payload) {
+/// the policy is still shown. The container arrives either as a staged file
+/// (`thrPath`, S-07 — read meta-only, no entries buffered) or as the legacy
+/// base64 `thr` member.
+Future<RestoreKeptKeys> restoreKeptKeys(Json payload) async {
   final settings = backupSensitiveSettingKeys.toList()..sort();
+  // S-07: the envelope already carries the UI payload the read decoded from
+  // the container meta. Use it instead of decoding the staged container a
+  // second time — this is the confirmation's preview, not a validator.
+  final previewUi = payload['ui'];
+  if (previewUi is Map) {
+    return _keptKeysFromUi(
+      previewUi.map((k, v) => MapEntry<String, Object?>('$k', v)),
+      settings,
+    );
+  }
+  final stagedPath = payload['thrPath'];
+  if (stagedPath is String && stagedPath.isNotEmpty) {
+    try {
+      // S-07: the confirmation decodes only the container's meta from the
+      // staged file (its database entry is seeked past, never buffered).
+      final ui = (await thrnDecodeFromFile(stagedPath)).flroneUi;
+      return _keptKeysFromUi(ui, settings);
+    } on Object {
+      return RestoreKeptKeys(deviceLocal: const [], settings: settings);
+    }
+  }
   final encoded = payload['thr'];
   if (encoded is! String || encoded.isEmpty) {
     return RestoreKeptKeys(deviceLocal: const [], settings: settings);
   }
   try {
     final ui = thrnDecode(tolerantBase64Decode(encoded)).flroneUi;
-    final preferences = ui['preferences'];
-    final carried = preferences is Map
-        ? {for (final key in preferences.keys) '$key'}
-        : const <String>{};
-    return RestoreKeptKeys(
-      deviceLocal: [
-        for (final key in backupDeviceLocalKeys)
-          if (carried.contains(key)) key,
-      ]..sort(),
-      settings: settings,
-    );
+    return _keptKeysFromUi(ui, settings);
   } on Object {
     return RestoreKeptKeys(deviceLocal: const [], settings: settings);
   }
+}
+
+RestoreKeptKeys _keptKeysFromUi(
+  Map<String, Object?> ui,
+  List<String> settings,
+) {
+  final preferences = ui['preferences'];
+  final carried = preferences is Map
+      ? {for (final key in preferences.keys) '$key'}
+      : const <String>{};
+  return RestoreKeptKeys(
+    deviceLocal: [
+      for (final key in backupDeviceLocalKeys)
+        if (carried.contains(key)) key,
+    ]..sort(),
+    settings: settings,
+  );
 }
 
 /// The restore's warnings, whichever path answered: the production path returns

@@ -3,6 +3,8 @@
 // or Room. Each field is injectable so a test can model success, latency,
 // empty listings, auth failures and corrupt downloads.
 
+import 'dart:io';
+
 import 'package:flrone/services/backup_webdav.dart';
 
 class FakeWebDavBackup implements WebDavBackupTransport {
@@ -30,6 +32,7 @@ class FakeWebDavBackup implements WebDavBackupTransport {
   final List<List<int>> uploaded = <List<int>>[];
   final List<Set<String>> uploadedParts = <Set<String>>[];
   int downloadCount = 0;
+  int stageCount = 0;
 
   @override
   Future<WebDavUploadResult> upload(List<int> bytes, Set<String> parts) async {
@@ -51,5 +54,16 @@ class FakeWebDavBackup implements WebDavBackupTransport {
     if (downloadError != null) throw downloadError!;
     downloadCount++;
     return downloadBytes;
+  }
+
+  /// S-07: writes the staged bytes into [directory] and hands the file back —
+  /// the same contract the real service keeps, minus the HTTP transfer.
+  @override
+  Future<File> stage(WebDavBackupEntry entry, Directory directory) async {
+    if (downloadError != null) throw downloadError!;
+    stageCount++;
+    final file = File('${directory.path}/${entry.file}');
+    await file.writeAsBytes(downloadBytes, flush: true);
+    return file;
   }
 }

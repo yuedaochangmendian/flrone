@@ -77,12 +77,11 @@ class KernelService implements KernelControl, ActionInvoker {
   bool get remote => false;
 
   /// [host] is the only door to the platform (Android duties and display-only
-  /// snapshots). The UI engine passes `BoxController`; the service engine passes
-  /// `ServiceBridgeClient`, which owns its own MethodChannel.
+  /// snapshots). The UI engine passes `BoxController`; tests pass a stub.
   ///
-  /// [sink] is where channel-shaped events go. In the service engine it writes
-  /// to the UI over IPC; when absent (the in-process default and the tests) a
-  /// local broadcast controller is used so [events] keeps working.
+  /// [sink] is where channel-shaped events go. When absent (the in-process
+  /// default and the tests) a local broadcast controller is used so [events]
+  /// keeps working.
   KernelService(
     this.host, {
     KernelEventSink? sink,

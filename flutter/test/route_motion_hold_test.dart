@@ -88,12 +88,16 @@ void main() {
   }
 
   Future<void> openLogs(WidgetTester tester) async {
-    openPage(tester.element(find.byType(HomePage)), const LogsPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const LogsPage()),
+    );
     await tester.pumpAndSettle();
   }
 
   Future<void> openConnections(WidgetTester tester) async {
-    openPage(tester.element(find.byType(HomePage)), const ConnectionsPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const ConnectionsPage()),
+    );
     await tester.pumpAndSettle();
   }
 

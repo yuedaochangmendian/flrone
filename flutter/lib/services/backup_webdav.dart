@@ -6,16 +6,22 @@
 // listing, the index read-modify-write under ETag, and file naming. It is pure
 // Dart and testable against an in-process HttpServer.
 //
-// The THRN container bytes themselves still come from / go to the Kotlin
-// `backup.create` / `backup.restore` handlers, because filling them needs the
-// Room snapshot (see docs/adr/0005 phase 4 and the note in backup_store.dart).
-// This module owns everything around those bytes: where they are stored, the
-// index that describes them, and integrity checks on download.
+// The THRN container itself is Dart-owned end to end (S-07: `stage` streams a
+// download straight to a staging file instead of buffering it; `download` keeps
+// the in-memory shape for callers that genuinely need the bytes). This module
+// owns everything around the bytes: where they are stored, the index that
+// describes them, and integrity checks on download.
 
 import 'dart:convert';
+import 'dart:io';
 
 import '../services/backup_store.dart'
-    show thrnSha256Hex, thrnDecode, ThrnFormatException;
+    show
+        thrnDecode,
+        thrnDecodeFromFile,
+        thrnSha256File,
+        thrnSha256Hex,
+        ThrnFormatException;
 import 'webdav_client.dart'
     show
         WebDavClient,
@@ -112,6 +118,12 @@ abstract class WebDavBackupTransport {
   Future<WebDavUploadResult> upload(List<int> bytes, Set<String> parts);
   Future<List<WebDavBackupEntry>> list();
   Future<List<int>> download(WebDavBackupEntry entry);
+
+  /// S-07: streams [entry] into [directory] as a staged file instead of
+  /// buffering the container. The file is verified against the index's size/
+  /// sha256 and refused (and removed) when it is not a readable THRN
+  /// container — the same checks [download] applies, without the buffer.
+  Future<File> stage(WebDavBackupEntry entry, Directory directory);
 }
 
 /// The WebDAV backup folder: listing, index and integrity checks.
@@ -240,6 +252,46 @@ class WebDavBackupService implements WebDavBackupTransport {
       throw WebDavException('The remote backup cannot be read: $e');
     }
     return bytes;
+  }
+
+  /// S-07: streams [entry] into [directory] and hands back the staged
+  /// container file. The transfer runs chunk by chunk ([WebDavClient
+  /// .downloadToFile]); the index's size/sha256 are verified by streaming the
+  /// staged file, and the THRN shape is checked with a meta-only read, so the
+  /// peak memory stays at one chunk instead of container + decode. Every
+  /// refusal removes the staged file: a half-written container left behind
+  /// would only be found later, by the restore edge that tries to decode it.
+  @override
+  Future<File> stage(WebDavBackupEntry entry, Directory directory) async {
+    final target = File('${directory.path}/${entry.file}');
+    await _client.downloadToFile(entry.file, target);
+    try {
+      if (entry.expectedSize >= 0 || entry.expectedSha256.isNotEmpty) {
+        final actual = await target.length();
+        final sizeOk = entry.expectedSize < 0 || entry.expectedSize == actual;
+        final shaOk =
+            entry.expectedSha256.isEmpty ||
+            await thrnSha256File(target.path) == entry.expectedSha256;
+        if (!sizeOk || !shaOk) {
+          throw const WebDavException(
+            'The remote backup was changed or damaged',
+          );
+        }
+      }
+      try {
+        await thrnDecodeFromFile(target.path); // meta-only shape check
+      } on ThrnFormatException catch (e) {
+        throw WebDavException('The remote backup cannot be read: $e');
+      }
+      return target;
+    } on WebDavException {
+      try {
+        await target.delete();
+      } on Object {
+        // Best effort: the next staging sweep removes the leftovers.
+      }
+      rethrow;
+    }
   }
 
   /// Deletes [entry]'s file (404 is fine) and drops it from the index.

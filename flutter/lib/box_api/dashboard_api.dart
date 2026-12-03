@@ -50,29 +50,50 @@ extension BackupApi on BoxController {
     final injected = backupRestoreFn;
     if (injected != null) return injected(backup, '$scope', '$strategy');
     final payload = json(backup);
-    final encoded = payload['thr'];
-    if (encoded is! String || encoded.isEmpty) {
-      throw const FormatException('Backup envelope has no container');
-    }
     final env = await _environment();
-    final result = await restoreBackup(
-      env: env,
-      // Tolerant decode: Kotlin's `Base64.DEFAULT` wraps at 76 columns and a
-      // `.thrbackup` staged through the host carries those newlines.
-      bytes: tolerantBase64Decode(encoded),
-      scope: '$scope',
-      strategy: '$strategy',
-      host: roomSnapshotHost,
-      // The native bridge refreshed the catalog after a restore; keep that
-      // contract so the proxies/profiles screens redraw the new rows.
-      refresh: () => call('data.refresh'),
-      // A full-scope restore restores the UI documents through the narrow host
-      // writer; the WebDAV account (a credential) is never restored.
-      applyUi: '$scope' == 'all'
-          ? (ui) => call('data.applyBackupUi', {'ui': ui})
-          : null,
-    );
-    if (result.warnings.isNotEmpty) {
+    final Object? result;
+    final stagedPath = payload['thrPath'];
+    if (stagedPath is String && stagedPath.isNotEmpty) {
+      // S-07: the envelope names a container file on disk (the WebDAV staging
+      // download, or a host-staged .thrbackup). It is consumed straight off
+      // the disk — no base64 round trip, no second decode. Deleting it is the
+      // caller's job ([restorePayload] wraps this call), so an injected
+      // restorer observes the same lifecycle the production one does.
+      result = await restoreBackup(
+        env: env,
+        containerPath: stagedPath,
+        scope: '$scope',
+        strategy: '$strategy',
+        host: roomSnapshotHost,
+        // The native bridge refreshed the catalog after a restore; keep that
+        // contract so the proxies/profiles screens redraw the new rows.
+        refresh: () => call('data.refresh'),
+        // A full-scope restore restores the UI documents through the narrow host
+        // writer; the WebDAV account (a credential) is never restored.
+        applyUi: '$scope' == 'all'
+            ? (ui) => call('data.applyBackupUi', {'ui': ui})
+            : null,
+      );
+    } else {
+      final encoded = payload['thr'];
+      if (encoded is! String || encoded.isEmpty) {
+        throw const FormatException('Backup envelope has no container');
+      }
+      result = await restoreBackup(
+        env: env,
+        // Tolerant decode: Kotlin's `Base64.DEFAULT` wraps at 76 columns and a
+        // `.thrbackup` staged through the host carries those newlines.
+        bytes: tolerantBase64Decode(encoded),
+        scope: '$scope',
+        strategy: '$strategy',
+        host: roomSnapshotHost,
+        refresh: () => call('data.refresh'),
+        applyUi: '$scope' == 'all'
+            ? (ui) => call('data.applyBackupUi', {'ui': ui})
+            : null,
+      );
+    }
+    if (result is RestoreResult && result.warnings.isNotEmpty) {
       report(result.warnings.join('\n'));
     }
     // A wording-only note: the restore's profile part is a document write that
