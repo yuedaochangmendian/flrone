@@ -39,10 +39,6 @@ object CoreHost {
         return TestBatch(events, data.optInt("cursor", cursor), data.optBoolean("done"))
     }
 
-    fun cancelTests() {
-        call("cancel_test")
-    }
-
     /** Install the Go-side log sink that forwards lines over `platform_request("log")`. */
     fun setLogSink() {
         call("set_log_sink")

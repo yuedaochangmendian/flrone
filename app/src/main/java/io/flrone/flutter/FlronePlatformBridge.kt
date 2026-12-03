@@ -1,6 +1,5 @@
 package io.flrone.flutter
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -45,6 +44,7 @@ import io.flrone.bridge.FlroneBackup
 import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneCommands
 import io.flrone.bridge.HostFactsStore
+import io.flrone.bridge.LowRamDevice
 import io.flrone.bridge.FlroneImports
 import io.flrone.bridge.FlroneEgress
 import io.flrone.bridge.FlroneGroupsWire
@@ -448,9 +448,9 @@ class FlronePlatformBridge(
         // its last peak. A sample is pushed every second while the service runs, and not at all
         // while it is stopped — the window belongs to the session that produced it.
         //
-        // In ffiMode this side owns no TrafficUpdater, so the meter stays at zero and a sample
-        // would only push those zeros: the FFI driver's status feed is the sparkline's source
-        // then, and the two would alternate on screen once a second.
+        // In ffiMode the FFI status feed owns the traffic counters; this bridge keeps only a
+        // mirrored dashboard value, so forcing a sample here would add a second series and
+        // make the sparkline alternate between the two sources once a second.
         //
         // `uiVisible` is the FlClash rule for the same ticker: a backgrounded app has no frame
         // to draw, so it stops sampling until the lifecycle observer reports it visible again.
@@ -2122,16 +2122,11 @@ class FlronePlatformBridge(
         ),
         "intent" to takeIntent(),
         // A low-RAM device gets a smaller decoded-image budget than the 50 MiB the UI assumes.
-        "lowRam" to lowRamDevice(),
+        "lowRam" to LowRamDevice.of(app),
         // The badge an AppRestart-level write or reset raised; it clears only when the restart
         // gives the process a fresh [restartPending].
         "applyRequired" to (if (restartPending) "Restart" else null),
     )
-
-    /** `ActivityManager.isLowRamDevice`: Android's own memory class, not a build flag of ours. */
-    private fun lowRamDevice(): Boolean = runCatching {
-        (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
-    }.getOrDefault(false)
 
     private fun dashboardWire(state: FlroneUiState): Map<String, Any?> {
         val dashboard = state.dashboard
