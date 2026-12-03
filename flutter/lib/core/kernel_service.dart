@@ -90,7 +90,10 @@ class KernelService implements KernelControl, ActionInvoker {
     Future<KernelMemoryStats> Function()? memoryStatsReader,
     Future<NativeStartOutcome> Function(String coreConfig, String identity)?
     nativeStart,
-    Future<void> Function()? nativeStop,
+    /// [nativeStop] receives the handle this instance adopted: the owner refuses a
+    /// stale one, so a stop that was issued before a newer run took over cannot
+    /// close that run (T7-01/t9).
+    Future<void> Function(int handle)? nativeStop,
   }) : _ownsEvents = sink == null,
        _clock = clock,
        _memoryStatsReader = memoryStatsReader,
@@ -133,8 +136,10 @@ class KernelService implements KernelControl, ActionInvoker {
   /// The stop half of the native owner seam. Called only by an explicit
   /// stop/reload — never by dispose: a UI engine teardown must leave the
   /// process-owned core running behind the foreground service. Absent on the
-  /// service-engine path and on tests that do not use a native owner.
-  final Future<void> Function()? _nativeStop;
+  /// service-engine path and on tests that do not use a native owner. The
+  /// argument is the handle this instance adopted, so the owner can refuse a
+  /// stale stop (T7-01/t9, CORE-02).
+  final Future<void> Function(int handle)? _nativeStop;
   late final KernelEventSink _eventSink;
   final bool _ownsEvents;
   final StreamController<Map<String, dynamic>> _localEvents =
@@ -1335,11 +1340,12 @@ class KernelService implements KernelControl, ActionInvoker {
       await worker.stop();
       // A native core is owned by the process owner, not this worker: an
       // explicit stop/reload is the only path allowed to release it. A plain
-      // dispose deliberately never reaches here.
+      // dispose deliberately never reaches here. The handle names the instance
+      // this stop means, so the owner refuses to close a newer one (T7-01/t9).
       final nativeStop = _nativeStop;
       if (nativeStop != null) {
         try {
-          await nativeStop();
+          await nativeStop(handle);
         } catch (error) {
           report(error);
         }

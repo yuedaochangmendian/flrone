@@ -52,8 +52,8 @@ Future<void> main() async {
   await _declareNativeUi(native);
   final controller = BoxController(
     nativeStart: nativeStartViaBridge(native),
-    nativeStop: () async {
-      await native.nativeClose();
+    nativeStop: (handle) async {
+      await native.nativeClose(handle: handle);
     },
   );
   final kernel = controller.kernel;

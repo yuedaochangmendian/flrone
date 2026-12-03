@@ -263,13 +263,13 @@ void main() {
 
     test('stop and dispose never close the adopted handle', () async {
       _aliveHandle = 55;
-      var nativeStops = 0;
+      final nativeStops = <int>[];
       final service = KernelService(
         host.box,
         nativeStart: (config, identity) async =>
             const NativeStartOutcome(handle: 55, alreadyRunning: false),
-        nativeStop: () async {
-          nativeStops++;
+        nativeStop: (handle) async {
+          nativeStops.add(handle);
         },
       );
       service.debugAttach(
@@ -282,13 +282,15 @@ void main() {
       await service.stopService();
       expect(
         nativeStops,
-        1,
-        reason: 'an explicit stop releases the process core',
+        [55],
+        reason:
+            'an explicit stop releases the process core, and names the handle it '
+            'adopted so the owner can refuse a stale one (T7-01/t9)',
       );
       service.dispose();
       expect(
         nativeStops,
-        1,
+        [55],
         reason: 'UI engine teardown must leave the native core running',
       );
       expect(
@@ -312,7 +314,7 @@ void main() {
               alreadyRunning: false,
             );
           },
-          nativeStop: () async {
+          nativeStop: (handle) async {
             nativeStops++;
           },
         );

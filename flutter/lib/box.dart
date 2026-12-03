@@ -117,7 +117,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
     this.documentRelay,
     Future<NativeStartOutcome> Function(String coreConfig, String identity)?
     nativeStart,
-    Future<void> Function()? nativeStop,
+    /// Receives the adopted handle: the process owner refuses a stale one, so a stop
+    /// issued before a newer run took over cannot close that run (T7-01/t9).
+    Future<void> Function(int handle)? nativeStop,
   }) : _channel = channel ?? const MethodChannel('io.flrone/box'),
        // EventChannel uses the same codec as MethodChannel, so its payloads
        // arrive as `_Map<Object?, Object?>` too.

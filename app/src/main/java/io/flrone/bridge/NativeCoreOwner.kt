@@ -380,16 +380,36 @@ internal class NativeCoreOwner private constructor(
      * in-flight start's reservation — that start then closes its own orphan
      * handle — while an expected-generation close of nothing is a plain no.
      *
+     * Handle protocol (T7-01/t9, the Dart-driven stop): the UI engine's
+     * `core.nativeClose` cannot know the generation — it adopted a handle — so
+     * it names the instance by [expectedHandle], the handle [start]/[nativeHandle]
+     * gave it. Two rules follow, and both exist so a *stale* UI stop cannot win
+     * over a newer run:
+     *
+     *  * a published core whose handle differs is left alone (`CloseResult(false)`),
+     *    exactly like a mismatched generation;
+     *  * a handle-named close of *nothing* (no snapshot) must not cancel an in-flight
+     *    reservation: it cannot tell whether that start is the one it means, and the
+     *    T18-1 cancel rule is only safe for the callers that carry the reservation's
+     *    own token (the platform destroy/stop paths, which pass a generation or no
+     *    token at all).
+     *
+     * Both tokens may be given; then both must match. The tokenless call keeps the
+     * "close whatever is current" answer the platform paths were built around.
+     *
      * Tun ordering belongs to the caller (BaseService/VpnService): close the
      * core with [close] first, then release the VpnService fd through
      * Core.stopTun / VpnService.releaseTun. The tun fd is owned by VpnService;
      * this owner never touches it.
      */
-    fun close(expectedGeneration: Long? = null): CloseResult {
+    fun close(expectedGeneration: Long? = null, expectedHandle: Long = 0L): CloseResult {
         val owned: Long
         synchronized(stateLock) {
             val published = snapshot
             if (published == null) {
+                // A handle names a published instance; nothing published means this close cannot
+                // identify what it would cancel, so it must be a no rather than a guess.
+                if (expectedHandle != 0L) return CloseResult(false)
                 // Nothing published; only an in-flight start can own a handle
                 // that is not visible yet. A stop carrying the reserved token
                 // (or no token) CANCELS the reservation — bump the counter so
@@ -400,6 +420,9 @@ internal class NativeCoreOwner private constructor(
                     generationCounter += 1
                     activeGeneration = generationCounter
                 }
+                return CloseResult(false)
+            }
+            if (expectedHandle != 0L && expectedHandle != published.handle) {
                 return CloseResult(false)
             }
             if (expectedGeneration != null && expectedGeneration != published.generation) {
