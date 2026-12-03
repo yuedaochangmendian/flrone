@@ -39,6 +39,7 @@ Future<BoxController> _mount(
   WebDavBackupTransport? webDavBackup,
   Future<ConfigurationDocumentStatus> Function()? documentStatus,
   Future<Map<String, dynamic>> Function()? kotlinView,
+  List<String> restoreWarnings = const [],
 }) async {
   // ADR 0005 phase 4: backup.create/restore are Dart-owned now. The widget
   // tests still assert on the old channel calls as the envelope contract, so
@@ -68,7 +69,9 @@ Future<BoxController> _mount(
         'strategy': strategy,
       }),
     );
-    return <String>[];
+    // The production path answers the RestoreResult; the injected one answers
+    // the warning list, which is what the page's result dialog renders.
+    return restoreWarnings;
   }
 
   reportFlutterErrors();
@@ -743,5 +746,202 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  group('S-01/S-02 WebDAV opt-in and restore preview', () {
+    Finder formSwitch() => find.descendant(
+      of: find.byType(WebDAVForm),
+      matching: find.byType(Switch),
+    );
+
+    /// Every `webdavAccount` value the form wrote to the preferences document.
+    List<Map<String, dynamic>> accountWrites(List<MethodCall> calls) => [
+      for (final call in calls)
+        if (call.method == 'preferences.set')
+          if ((json(call.arguments)['value'] as Map)['webdavAccount']
+              case final Map account)
+            Map<String, dynamic>.from(account),
+    ];
+
+    testWidgets('the cleartext opt-in is off by default and gates an http '
+        'account', (tester) async {
+      final calls = <MethodCall>[];
+      await _mount(tester, (call) async => null, recordCalls: calls);
+      await tester.tap(find.text('Bind'));
+      await tester.pumpAndSettle();
+
+      // S-01: default off, exactly like the transport policy.
+      expect(tester.widget<Switch>(formSwitch()).value, isFalse);
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'http://127.0.0.1:8080/dav');
+      await tester.enterText(fields.at(1), 'account');
+      await tester.enterText(fields.at(2), 'synthetic');
+      await tester.tap(find.byTooltip('Save'));
+      await tester.pumpAndSettle();
+
+      // The form shows the transport's own wording, so the two cannot drift.
+      expect(
+        find.text('Cleartext HTTP needs an explicit local-network opt-in'),
+        findsWidgets,
+      );
+      expect(accountWrites(calls), isEmpty);
+    });
+
+    testWidgets('the opt-in saves with the account and shows the risk text', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      await _mount(tester, (call) async => null, recordCalls: calls);
+      await tester.tap(find.text('Bind'));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'http://127.0.0.1:8080/dav');
+      await tester.tap(formSwitch());
+      await tester.pumpAndSettle();
+      // The section hint becomes the cleartext warning while the opt-in is on.
+      expect(
+        find.textContaining('Cleartext HTTP is only for a WebDAV server'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Save'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WebDAVForm), findsNothing);
+      final written = accountWrites(calls).last;
+      expect(written['uri'], 'http://127.0.0.1:8080/dav');
+      expect(written['allowCleartext'], isTrue);
+    });
+
+    testWidgets('a public http host is refused even with the opt-in on', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      await _mount(tester, (call) async => null, recordCalls: calls);
+      await tester.tap(find.text('Bind'));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'http://dav.example.test/dav');
+      await tester.tap(formSwitch());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Save'));
+      await tester.pumpAndSettle();
+
+      // The opt-in lifts the loopback/private rule only; a public cleartext
+      // host stays refused.
+      expect(
+        find.text(
+          'Cleartext HTTP is only allowed for loopback or private network hosts',
+        ),
+        findsWidgets,
+      );
+      expect(accountWrites(calls), isEmpty);
+    });
+
+    test('the restore preview names the sensitive settings and device-local '
+        'keys', () {
+      final container = thrnEncode(
+        {
+          'parts': <String, Object?>{'profiles': true, 'settings': true},
+          'flrone_ui': <String, Object?>{
+            'preferences': <String, Object?>{
+              'webdavAccount': 'enc:v1:x',
+              'kernel_applied_options': 'secret',
+              'theme': 'dark',
+            },
+          },
+        },
+        {thrnDatabase: utf8.encode('SQLite format 3\u0000')},
+      );
+      final kept = restoreKeptKeys({'thr': base64Encode(container)});
+      expect(
+        kept.settings,
+        containsAll(<String>[
+          'allowLan',
+          'inboundAuth',
+          'serviceMode',
+          'core_box_api_secret',
+        ]),
+      );
+      expect(
+        kept.deviceLocal,
+        containsAll(<String>['webdavAccount', 'kernel_applied_options']),
+      );
+      expect(
+        kept.deviceLocal,
+        isNot(contains('theme')),
+        reason: 'a user preference the restore does take is not "kept"',
+      );
+
+      // A container this build cannot read still reports the static policy and
+      // never throws: the dialog is not a second decoder.
+      final broken = restoreKeptKeys({
+        'thr': base64Encode(utf8.encode('not a container')),
+      });
+      expect(broken.settings, isNotEmpty);
+      expect(broken.deviceLocal, isEmpty);
+    });
+
+    testWidgets('the confirmation previews the kept keys and the result '
+        'dialog lists the warnings', (tester) async {
+      final container = thrnEncode(
+        {
+          'parts': <String, Object?>{'profiles': true, 'settings': true},
+          'flrone_ui': <String, Object?>{
+            'preferences': <String, Object?>{'webdavAccount': 'enc:v1:x'},
+          },
+        },
+        {thrnDatabase: utf8.encode('SQLite format 3\u0000')},
+      );
+      final entry = WebDavBackupEntry(
+        file: 'throne_backup_test.thrbackup',
+        createdAt: 1,
+        size: container.length,
+        deviceName: 'Pixel',
+        platform: 'android',
+        appVersion: '4.10.1',
+        parts: const ['profiles'],
+        indexed: true,
+        thisDevice: false,
+      );
+      final fake = FakeWebDavBackup(entries: [entry], downloadBytes: container);
+      await _mount(
+        tester,
+        (call) async => null,
+        account: _account,
+        webDavBackup: fake,
+        restoreWarnings: const [
+          'This device kept its own values for the security-sensitive settings '
+              'allowLan.',
+        ],
+      );
+
+      await _tapRow(tester, 'remote-restore');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore all data'));
+      await tester.pumpAndSettle();
+
+      // S-02/D-05: before the write, name what the restore refuses to take.
+      expect(find.textContaining('keep this device'), findsOneWidget);
+      expect(
+        find.textContaining('allowLan, core_box_api_secret'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('webdavAccount'), findsOneWidget);
+
+      await tester.tap(find.text('Restore').last);
+      await tester.pumpAndSettle();
+
+      // …and the result dialog reports them instead of a bare "Restore
+      // complete".
+      expect(find.text('Restore complete'), findsOneWidget);
+      expect(
+        find.textContaining('security-sensitive settings allowLan'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 }

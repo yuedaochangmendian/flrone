@@ -463,4 +463,76 @@ void main() {
       },
     );
   });
+
+  group('S-01 cleartext opt-in travels with the account', () {
+    test(
+      'a legacy account has no flag, so the transport default applies',
+      () async {
+        final prefs = <String, dynamic>{
+          webdavAccountKey: Map<String, dynamic>.from(_legacy),
+        };
+        final writes = <Map<String, dynamic>>[];
+        final store = _store(prefs, writes);
+
+        final read = await store.read();
+        expect(
+          read!.containsKey(webdavAllowCleartextKey),
+          isFalse,
+          reason: 'the account map shape is unchanged unless the user opted in',
+        );
+      },
+    );
+
+    test('an opted-in account round-trips the flag', () async {
+      final prefs = <String, dynamic>{};
+      final writes = <Map<String, dynamic>>[];
+      final store = _store(prefs, writes);
+      final account = <String, dynamic>{
+        ..._legacy,
+        webdavAllowCleartextKey: true,
+      };
+
+      final saved = await store.save(account);
+      expect(saved![webdavAllowCleartextKey], isTrue);
+      final stored = prefs[webdavAccountKey] as Map<String, dynamic>;
+      expect(stored[webdavAllowCleartextKey], isTrue);
+      expect(stored['password'], '${_fakeMarker}old-secret');
+
+      final cold = _store(Map<String, dynamic>.from(prefs), writes);
+      expect((await cold.read())![webdavAllowCleartextKey], isTrue);
+    });
+
+    test('turning the opt-in off removes the flag again', () async {
+      final prefs = <String, dynamic>{
+        webdavAccountKey: <String, dynamic>{
+          ..._legacy,
+          webdavAllowCleartextKey: true,
+        },
+      };
+      final writes = <Map<String, dynamic>>[];
+      final store = _store(prefs, writes);
+
+      final saved = await store.save(Map<String, dynamic>.from(_legacy));
+      expect(saved!.containsKey(webdavAllowCleartextKey), isFalse);
+      final stored = prefs[webdavAccountKey] as Map<String, dynamic>;
+      expect(stored.containsKey(webdavAllowCleartextKey), isFalse);
+      // The un-opted-in account keeps the map shape a legacy build reads.
+      expect(stored.keys.toSet(), {'uri', 'user', 'password', 'fileName'});
+    });
+
+    test('a document that says "true" as a string is still off', () async {
+      final prefs = <String, dynamic>{
+        webdavAccountKey: <String, dynamic>{
+          ..._legacy,
+          webdavAllowCleartextKey: 'true',
+        },
+      };
+      final store = _store(prefs, <Map<String, dynamic>>[]);
+      // A hand-edited document must not opt itself into cleartext.
+      expect(
+        (await store.read())!.containsKey(webdavAllowCleartextKey),
+        isFalse,
+      );
+    });
+  });
 }

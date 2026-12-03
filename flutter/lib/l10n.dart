@@ -4,6 +4,21 @@ import 'package:flutter/widgets.dart';
 import 'ui/l10n.dart';
 
 const _zh = <String, String>{
+  // S-01 cleartext policy + S-02 restore preview. Kept at the top of the table
+  // so this batch's hunk stays away from the tail another PH-D task edits.
+  'Allow cleartext HTTP': '允许本地网明文 HTTP',
+  'Cleartext HTTP is only for a WebDAV server on this device or local network. The account password and every backup travel unencrypted; anyone on the network can read them.':
+      '明文 HTTP 仅适用于本机或本地网内的 WebDAV 服务器。账户密码与每个备份都会以未加密形式传输，同一网络中的任何人都能读取。',
+  'These security-sensitive settings keep this device\'s values: {keys}.':
+      '以下安全敏感设置保留本机取值：{keys}。',
+  'Device-local data in this backup is not restored: {keys}.':
+      '此备份中的本机数据不会被恢复：{keys}。',
+  'HTTPS is required for this connection': '此连接必须使用 HTTPS',
+  'Cleartext HTTP needs an explicit local-network opt-in':
+      '明文 HTTP 需要显式开启本地网选项',
+  'Cleartext HTTP is only allowed for loopback or private network hosts':
+      '明文 HTTP 仅允许用于回环或私有网地址',
+  'Credentials cannot be sent over a cleartext connection': '不能在明文连接上发送凭据',
   'Merge profiles': '合并配置',
   'Merge profiles…': '合并配置…',
   'Merge': '合并',
