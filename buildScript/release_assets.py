@@ -30,7 +30,7 @@ def fail(message):
 
 def pinned_build_tools():
     """The buildToolsVersion the Gradle build uses (buildSrc Helpers.kt): the runner may carry newer ones."""
-    found = re.search(r'buildToolsVersion = "([^"]+)"', (ROOT / "buildSrc/src/main/kotlin/Helpers.kt").read_text())
+    found = re.search(r'buildToolsVersion = "([^"]+)"', (ROOT / "buildSrc/src/main/kotlin/Helpers.kt").read_text(encoding="utf-8"))
     return found.group(1) if found else None
 
 
@@ -55,7 +55,7 @@ def run(*args, merge_stderr=False):
 
 
 def core_ref():
-    for line in (ROOT / "nb4a.properties").read_text().splitlines():
+    for line in (ROOT / "nb4a.properties").read_text(encoding="utf-8").splitlines():
         if line.startswith("THRONE_CORE_REF="):
             return line.split("=", 1)[1].strip()
     fail("THRONE_CORE_REF missing in nb4a.properties")
@@ -117,7 +117,7 @@ def main():
         fail("usage: release_assets.py <apk-dir> <dist-dir> <stable|preview>")
     apk_dir, dist, channel = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     abis = expected_abis(channel)
-    metadata = json.loads((apk_dir / "output-metadata.json").read_text())
+    metadata = json.loads((apk_dir / "output-metadata.json").read_text(encoding="utf-8"))
     apksigner, aapt2 = build_tool("apksigner"), build_tool("aapt2")
 
     by_abi = {}
