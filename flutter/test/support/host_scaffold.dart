@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/ui.dart';
 
 /// A page to stand a widget on where a test is not about the page.

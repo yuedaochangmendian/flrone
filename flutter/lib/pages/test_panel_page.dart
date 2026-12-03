@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flrone/ui/tooltip.dart';
+
 import '../widgets.dart';
 import '../components/data_subscription.dart';
 import '../components/speed_gauge.dart';

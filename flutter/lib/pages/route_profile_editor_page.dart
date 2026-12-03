@@ -644,8 +644,7 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
                     );
                   },
                 )
-              : ReorderableListView.builder(
-                  buildDefaultDragHandles: false,
+              : PrismReorderableListView(
                   padding: EdgeInsets.fromLTRB(
                     16,
                     context.contentTopPadding,

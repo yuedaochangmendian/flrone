@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flrone/ui/tooltip.dart';
 
 import '../../providers/box_providers.dart';
 import '../../widgets.dart';
@@ -95,11 +96,7 @@ class _ConnectivityPanelState extends ConsumerState<ConnectivityPanel> {
                         minimumSize: const Size.square(32),
                       ),
                       icon: store.running
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const ActivityIndicator(size: 16)
                           : const GlyphIcon(AppGlyphs.refresh, size: 19),
                       onPressed: store.running
                           ? null

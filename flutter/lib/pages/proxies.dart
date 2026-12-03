@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flrone/ui/tooltip.dart';
+
 import '../widgets.dart';
 import '../components/data_subscription.dart';
 import '../components/proxy_card.dart';

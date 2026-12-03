@@ -241,77 +241,72 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
               : _session.undo.redo,
         ),
       ],
-      body: Material(
-        type: MaterialType.transparency,
-        child: Padding(
-          padding: EdgeInsets.only(
-            top: context.appBarInset,
-            bottom: MediaQuery.paddingOf(context).bottom,
-          ),
-          child: Column(
-            children: [
-              if (_search)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: TextField(
-                    controller: _find,
-                    autofocus: true,
-                    onSubmitted: (_) => _nextMatch(),
-                    decoration: InputDecoration(
-                      hintText: context.tr('Search'),
-                      suffixIcon: IconButton(
-                        icon: const GlyphIcon(AppGlyphs.arrowDown),
-                        onPressed: _nextMatch,
-                      ),
+      body: Padding(
+        padding: EdgeInsets.only(
+          top: context.appBarInset,
+          bottom: MediaQuery.paddingOf(context).bottom,
+        ),
+        child: Column(
+          children: [
+            if (_search)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: TextField(
+                  controller: _find,
+                  autofocus: true,
+                  onSubmitted: (_) => _nextMatch(),
+                  decoration: InputDecoration(
+                    hintText: context.tr('Search'),
+                    suffixIcon: IconButton(
+                      icon: const GlyphIcon(AppGlyphs.arrowDown),
+                      onPressed: _nextMatch,
                     ),
                   ),
                 ),
-              if (_session.error != null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  color: context.colorScheme.errorContainer,
-                  child: SelectableText(
-                    _session.error!,
-                    style: TextStyle(
-                      color: context.colorScheme.onErrorContainer,
-                    ),
-                  ),
-                ),
-              if (widget.profile['remote'] == true)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    context.tr(
-                      'Configuration changes will replace the remote content until its next update.',
-                    ),
-                    style: context.listCaptionStyle,
-                  ),
-                ),
-              Expanded(
-                child: _session.original == null
-                    ? _session.error == null
-                          ? const SizedBox.shrink()
-                          : ErrorState(_session.error!, retry: _load)
-                    : Column(
-                        children: [
-                          JsonIssuesStrip(
-                            issues: _session.text.issues,
-                            text: _session.text.text,
-                            controller: _session.text,
-                          ),
-                          Expanded(
-                            child: CodeEditor(
-                              controller: _session.text,
-                              undoController: _session.undo,
-                              readOnly: _saving || _checking || _loading,
-                            ),
-                          ),
-                        ],
-                      ),
               ),
-            ],
-          ),
+            if (_session.error != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                color: context.colorScheme.errorContainer,
+                child: SelectableText(
+                  _session.error!,
+                  style: TextStyle(color: context.colorScheme.onErrorContainer),
+                ),
+              ),
+            if (widget.profile['remote'] == true)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  context.tr(
+                    'Configuration changes will replace the remote content until its next update.',
+                  ),
+                  style: context.listCaptionStyle,
+                ),
+              ),
+            Expanded(
+              child: _session.original == null
+                  ? _session.error == null
+                        ? const SizedBox.shrink()
+                        : ErrorState(_session.error!, retry: _load)
+                  : Column(
+                      children: [
+                        JsonIssuesStrip(
+                          issues: _session.text.issues,
+                          text: _session.text.text,
+                          controller: _session.text,
+                        ),
+                        Expanded(
+                          child: CodeEditor(
+                            controller: _session.text,
+                            undoController: _session.undo,
+                            readOnly: _saving || _checking || _loading,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
         ),
       ),
     ),

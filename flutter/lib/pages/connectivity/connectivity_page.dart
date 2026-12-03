@@ -429,11 +429,7 @@ class _ServiceRow extends ConsumerWidget {
               iconSize: 18,
               style: ButtonStyle.from(minimumSize: const Size.square(32)),
               icon: testing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const ActivityIndicator(size: 16)
                   : const GlyphIcon(AppGlyphs.refresh, size: 18),
               onPressed: testing
                   ? null

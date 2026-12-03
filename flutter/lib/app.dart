@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     show debugPrint, defaultTargetPlatform, kDebugMode;
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'common/refresh_gate.dart';
@@ -520,7 +521,7 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
             supportedLocales: const [Locale('en'), Locale('zh')],
             localizationsDelegates: const [
               BoxUiDelegate(),
-              ...GlobalMaterialLocalizations.delegates,
+              GlobalWidgetsLocalizations.delegate,
             ],
             textScale: scale,
             minTextScale: .8,
