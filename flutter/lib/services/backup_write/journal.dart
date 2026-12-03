@@ -17,15 +17,54 @@ part of '../backup_write.dart';
 // the restore's host handle lives — an interrupted host-side section cannot be
 // rolled back from the journal and stays a documented, warned-about window.
 //
+// BK-2: the recorded `phase` is not decoration. A journal left behind by a
+// process kill names the last section that reached the disk, so the heal reverts
+// exactly the documents the restore may have written by then. A document the
+// phase proves untouched is left alone: the kernel owns the route document and
+// may have written it after the crash, so reverting it to the pre-crash bytes
+// would delete a legitimate later edit.
+//
+// BK-1: a rollback that fails keeps the journal. The before-images are the only
+// copy of the pre-restore state, so a failed step is retried by the next
+// restore instead of being lost with a one-shot warning.
+//
 // The journal itself follows the atomic write protocol: temp file, flush,
 // rename (D-01). Every operation is best effort — a filesystem that cannot
 // hold the journal degrades to the pre-journal behaviour instead of blocking a
 // restore.
 
+/// Outcome of [RestoreJournal.rollBackIfPending]: the note the next restore
+/// appends to its warnings, plus whether the rollback still has work left.
+class RestoreJournalHeal {
+  const RestoreJournalHeal(this.note, {this.incomplete = false});
+
+  /// The user-facing note, or null when the journal held nothing to undo.
+  final String? note;
+
+  /// BK-1: a rollback step that can work later failed, so the journal was kept
+  /// and the next restore retries it.
+  final bool incomplete;
+}
+
 class RestoreJournal {
   RestoreJournal._();
 
   static const _fileName = '.restore-journal';
+
+  /// The journal phases, in commit order: [advance] records the last section
+  /// whose documents reached the disk. The journal itself is written before the
+  /// profiles document and advanced after it, which is why [startedPhase] still
+  /// implies "the profiles document may already be new".
+  static const String startedPhase = 'started';
+  static const String profilesPhase = 'profiles';
+  static const String settingsPhase = 'settings';
+  static const String routesPhase = 'routes';
+
+  /// The terminal phase: the route write (the last document write) committed
+  /// and the UI documents were applied, so every section is on disk and only
+  /// the journal delete is missing. Rolling anything back from here would turn
+  /// a finished restore into a mix.
+  static const String uiPhase = 'ui';
 
   /// Whether an interrupted restore left a journal behind. Read-only probe for
   /// callers (the restore itself heals via [rollBackIfPending]).
@@ -50,7 +89,7 @@ class RestoreJournal {
       if (!file.parent.existsSync()) return;
       _write(file, <String, dynamic>{
         'version': 1,
-        'phase': 'started',
+        'phase': startedPhase,
         'profilesBefore': profilesBefore,
         'routesBefore': routesBefore,
       });
@@ -85,67 +124,157 @@ class RestoreJournal {
   }
 
   /// Detects a leftover journal and rolls the Dart-owned documents back to
-  /// their before-images. Returns the user-facing note, or null when there was
-  /// nothing pending (or the journal could not be used).
-  static Future<String?> rollBackIfPending({
+  /// their before-images, as far as the recorded phase says the interrupted
+  /// restore could have written. Returns the user-facing note (null when there
+  /// was nothing pending) and whether a retry is still needed.
+  static Future<RestoreJournalHeal> rollBackIfPending({
     required String databasePath,
     Future<void> Function(ProfilesDocument doc)? applyProfiles,
   }) async {
     Map<String, dynamic>? journal;
     try {
       final file = File(_pathFor(databasePath));
-      if (!file.existsSync()) return null;
+      if (!file.existsSync()) return const RestoreJournalHeal(null);
       final decoded = jsonDecode(file.readAsStringSync());
       if (decoded is! Map) {
         file.deleteSync();
-        return null;
+        return const RestoreJournalHeal(null);
       }
       journal = Map<String, dynamic>.from(decoded);
     } on Object {
-      return null;
+      return const RestoreJournalHeal(null);
+    }
+    final phase = journal['phase'];
+    final scope = _scopeForPhase(phase is String ? phase : null);
+    if (!scope.profiles && !scope.routes) {
+      // [uiPhase]: every document is on disk, the restore had committed and
+      // only the delete is missing. Dropping the journal is the whole heal.
+      finish(databasePath);
+      return const RestoreJournalHeal(null);
     }
     final notes = <String>[];
-    final profilesBefore = journal['profilesBefore'];
-    if (profilesBefore is String && applyProfiles != null) {
-      try {
-        await applyProfiles(
-          ProfilesDocument.fromJson(
+    var incomplete = false;
+    if (scope.profiles) {
+      final profilesBefore = journal['profilesBefore'];
+      if (profilesBefore is String) {
+        ProfilesDocument? before;
+        try {
+          before = ProfilesDocument.fromJson(
             Map<String, dynamic>.from(jsonDecode(profilesBefore)),
-          ),
-        );
-        notes.add('the configuration document was rolled back');
-      } on Object catch (error) {
+          );
+        } on Object catch (error) {
+          // Terminal, not retryable: a before-image that does not parse can
+          // never be replayed, so keeping the journal would block every later
+          // restore.
+          notes.add(
+            'the recorded configuration document cannot be read ($error)',
+          );
+        }
+        if (before != null) {
+          if (applyProfiles == null) {
+            notes.add(
+              'the configuration document could not be rolled back (this '
+              'install cannot write it)',
+            );
+            incomplete = true;
+          } else {
+            try {
+              await applyProfiles(before);
+              notes.add('the configuration document was rolled back');
+            } on Object catch (error) {
+              notes.add(
+                'the configuration document could not be rolled back ($error)',
+              );
+              incomplete = true;
+            }
+          }
+        }
+      } else if (profilesBefore == null) {
         notes.add(
-          'the configuration document could not be rolled back ($error)',
+          'the configuration document did not exist before that restore and '
+          'cannot be made absent again',
+        );
+      } else {
+        // A before-image of the wrong type can never be replayed: report it and
+        // let the journal go, or every later restore would be blocked by it.
+        notes.add(
+          'the recorded configuration document is unreadable and cannot be '
+          'rolled back',
         );
       }
-    } else if (profilesBefore == null) {
-      notes.add(
-        'the configuration document did not exist before that restore and '
-        'cannot be made absent again',
+    }
+    if (scope.routes) {
+      final routesBefore = journal['routesBefore'];
+      if (routesBefore is Map) {
+        try {
+          final snapshot = RouteDocumentsSnapshot(<String, String?>{
+            for (final entry in routesBefore.entries)
+              '${entry.key}': entry.value is String
+                  ? entry.value as String
+                  : null,
+          });
+          final note = RouteDocuments(
+            Directory(documentsDirFromDatabasePath(databasePath)),
+          ).restoreSnapshotOrThrow(snapshot);
+          if (note.isNotEmpty) notes.add(note);
+        } on Object catch (error) {
+          notes.add('the route documents could not be rolled back ($error)');
+          incomplete = true;
+        }
+      }
+    }
+    final detail = notes.isEmpty ? '' : ' ${notes.join('; ')}.';
+    if (incomplete) {
+      // BK-1: keep the journal — it holds the only copy of the before-images,
+      // and every rollback write is idempotent, so the retry redoes the
+      // sections that already succeeded without harm.
+      return RestoreJournalHeal(
+        'A previous restore was interrupted before it finished;$detail '
+        'The restore journal was kept so the next restore retries the '
+        'rollback.',
+        incomplete: true,
       );
     }
-    final routesBefore = journal['routesBefore'];
-    if (routesBefore is Map) {
-      try {
-        final snapshot = RouteDocumentsSnapshot(<String, String?>{
-          for (final entry in routesBefore.entries)
-            '${entry.key}': entry.value is String
-                ? entry.value as String
-                : null,
-        });
-        final note = RouteDocuments(
-          Directory(documentsDirFromDatabasePath(databasePath)),
-        ).restoreSnapshot(snapshot);
-        if (note.isNotEmpty) notes.add(note);
-      } on Object catch (error) {
-        notes.add('the route documents could not be rolled back ($error)');
-      }
-    }
     finish(databasePath);
-    if (notes.isEmpty) return null;
-    return 'A previous restore was interrupted before it finished; '
-        '${notes.join('; ')}.';
+    if (notes.isEmpty) return const RestoreJournalHeal(null);
+    return RestoreJournalHeal(
+      'A previous restore was interrupted before it finished;$detail',
+    );
+  }
+
+  /// How far a rollback has to reach for a journal left in [phase] (BK-2).
+  ///
+  /// A document is reverted unless the phase proves the interrupted restore
+  /// never reached it, and a committed restore is never reverted. The phases,
+  /// in commit order:
+  ///
+  /// * [startedPhase] — the profiles write may be in flight (the journal is
+  ///   written before it, the advance after it), so profiles go back; the
+  ///   route write cannot have started, so the routes are left alone;
+  /// * [profilesPhase] — the profiles document is new, the route documents are
+  ///   still untouched;
+  /// * [settingsPhase] — the route write may be in flight from here on, so
+  ///   the route documents go back with the profiles;
+  /// * [routesPhase] — profiles and routes are both restore-written; the UI
+  ///   documents follow them;
+  /// * [uiPhase] — every section is on disk, so nothing may be rolled back
+  ///   (see [rollBackIfPending]).
+  ///
+  /// An unknown or missing phase is a journal from another build: fall back to
+  /// the full scope, which is the safe direction because every before-image
+  /// write is idempotent.
+  static ({bool profiles, bool routes}) _scopeForPhase(String? phase) {
+    switch (phase) {
+      case uiPhase:
+        return (profiles: false, routes: false);
+      case startedPhase:
+      case profilesPhase:
+        return (profiles: true, routes: false);
+      default:
+        // [settingsPhase], [routesPhase], and any phase this build does not
+        // know.
+        return (profiles: true, routes: true);
+    }
   }
 
   static String _pathFor(String databasePath) =>

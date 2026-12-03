@@ -44,6 +44,12 @@ Map<String, String> withoutCleartextHeaders(Map<String, String> headers) =>
 /// DNS names are deliberately not resolved here: a name that resolves to a
 /// private address later would be a DNS-rebinding surface. Only literals get
 /// the local-network exception.
+///
+/// SECD-1: the unspecified addresses (`0.0.0.0`, `::`, and their IPv4-mapped
+/// `::ffff:0.0.0.0` spelling) are explicitly *not* local. They are never a
+/// remote destination — a client that dials them reaches whatever the platform
+/// decides — so the opt-in exception must not cover them. `0/8` ("this
+/// network") is excluded with them for the same reason.
 bool isLocalNetworkHost(String host) {
   final normalized = host.trim().toLowerCase();
   if (normalized.isEmpty) return false;
@@ -52,33 +58,47 @@ bool isLocalNetworkHost(String host) {
   }
   final address = InternetAddress.tryParse(normalized);
   if (address == null) return false;
-  if (address.isLoopback || address.isLinkLocal) return true;
   final raw = address.rawAddress;
+  if (_isUnspecifiedAddress(raw)) return false;
+  if (address.isLoopback || address.isLinkLocal) return true;
   if (address.type == InternetAddressType.IPv4) {
     if (raw.length < 4) return false;
-    return _privateIpv4(raw[0], raw[1], raw[2]);
+    return _privateIpv4(raw[0], raw[1]);
   }
   if (raw.length == 16) {
     // IPv4-mapped IPv6 (::ffff:a.b.c.d) inherits the IPv4 decision.
-    var mapped = true;
-    for (var i = 0; i < 10; i++) {
-      if (raw[i] != 0) mapped = false;
-    }
-    if (mapped && raw[10] == 0xff && raw[11] == 0xff) {
-      return _privateIpv4(raw[12], raw[13], raw[14]);
+    if (_isIpv4Mapped(raw)) {
+      return _privateIpv4(raw[12], raw[13]);
     }
     // fc00::/7 unique local addresses.
     if ((raw[0] & 0xfe) == 0xfc) return true;
-    // All-zero (unspecified) is not a remote destination.
-    if (raw.every((byte) => byte == 0)) return true;
   }
   return false;
 }
 
-bool _privateIpv4(int a, int b, int c) =>
+/// `0.0.0.0` (4 raw bytes) or `::` (16 raw bytes), plus the IPv4-mapped
+/// spelling `::ffff:0.0.0.0` that embeds the IPv4 unspecified address.
+bool _isUnspecifiedAddress(List<int> raw) {
+  if (raw.every((byte) => byte == 0)) return true;
+  return raw.length == 16 &&
+      _isIpv4Mapped(raw) &&
+      raw[12] == 0 &&
+      raw[13] == 0 &&
+      raw[14] == 0 &&
+      raw[15] == 0;
+}
+
+/// Whether the 16-byte address is `::ffff:a.b.c.d` (RFC 4291 §2.5.5.2).
+bool _isIpv4Mapped(List<int> raw) {
+  for (var i = 0; i < 10; i++) {
+    if (raw[i] != 0) return false;
+  }
+  return raw[10] == 0xff && raw[11] == 0xff;
+}
+
+bool _privateIpv4(int a, int b) =>
     a == 10 ||
     a == 127 ||
-    a == 0 ||
     (a == 172 && b >= 16 && b <= 31) ||
     (a == 192 && b == 168) ||
     (a == 169 && b == 254) ||

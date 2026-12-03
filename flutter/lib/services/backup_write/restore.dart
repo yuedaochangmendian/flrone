@@ -118,12 +118,21 @@ Future<RestoreResult> restoreBackup({
   // D-08: heal an interrupted previous restore before this one starts — its
   // journal holds the before-images of the Dart-owned documents. A healed
   // state is reported, so a user re-running the restore knows why the catalog
-  // looked mixed.
+  // looked mixed. BK-1: when the heal could not put a document back, the
+  // journal is kept and this restore refuses to start — starting would
+  // overwrite the only copy of the before-images with the current (still
+  // mixed) state, so the retry the journal exists for would be lost.
   final healed = await RestoreJournal.rollBackIfPending(
     databasePath: env.databasePath,
     applyProfiles: env.applyRestoredProfiles,
   );
-  if (healed != null) warnings.add(healed);
+  if (healed.note != null) warnings.add(healed.note!);
+  if (healed.incomplete) {
+    throw BackupWriteException(
+      '${healed.note} This restore was not started; run it again to retry '
+      'healing the interrupted one first.',
+    );
+  }
   try {
     bak = await opener(
       stagedPath,
@@ -204,7 +213,7 @@ Future<RestoreResult> restoreBackup({
             'restored: $error',
           );
         }
-        RestoreJournal.advance(env.databasePath, 'settings');
+        RestoreJournal.advance(env.databasePath, RestoreJournal.profilesPhase);
       }
       // ADR 0006 stage C2c2a: settings and markers leave through the host's
       // document writers, one call each. The selection repair rides
@@ -243,7 +252,7 @@ Future<RestoreResult> restoreBackup({
         }
         await restoreMarkers(_tableToMaps(staged.markers));
       }
-      RestoreJournal.advance(env.databasePath, 'routes');
+      RestoreJournal.advance(env.databasePath, RestoreJournal.settingsPhase);
 
       // ADR 0002 phase 3c: the store the app reads after a restore is the
       // kernel's global route document, not a database table. The document
@@ -289,10 +298,15 @@ Future<RestoreResult> restoreBackup({
         }
       }
 
+      // BK-2: the route write is the last document write before the UI
+      // documents, so recording it is what lets a later heal tell "the routes
+      // are restore-written" from "the routes were never touched".
+      RestoreJournal.advance(env.databasePath, RestoreJournal.routesPhase);
+
       if (scope == 'all' && applyUi != null) {
         await applyUi(ui);
       }
-      RestoreJournal.advance(env.databasePath, 'ui');
+      RestoreJournal.advance(env.databasePath, RestoreJournal.uiPhase);
     } on Object catch (error) {
       // Symmetric rollback: every section written above is put back here, so a
       // failure can never leave new settings/markers over old profiles/routes
