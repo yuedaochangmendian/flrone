@@ -177,52 +177,61 @@ void main() {
     // never be restored, so it must not be downloaded either.
     expect(WebDavClient.maxDownloadBytes, 64 << 20);
     expect(WebDavClient.maxDocumentBytes, 16 << 20);
-    expect(WebDavClient.maxDownloadBytes, greaterThan(WebDavClient.maxDocumentBytes));
+    expect(
+      WebDavClient.maxDownloadBytes,
+      greaterThan(WebDavClient.maxDocumentBytes),
+    );
   });
 
-  test('S-07: downloadBytes refuses a chunked body over the cap mid-stream', () async {
-    await dav!.start((request) async {
-      // No content-length: the response is chunked, so only the streaming counter
-      // can stop it. The client may drop the connection mid-write.
-      try {
-        for (var i = 0; i < 8; i++) {
-          request.response.add(List<int>.filled(512, 7));
-          await request.response.flush();
+  test(
+    'S-07: downloadBytes refuses a chunked body over the cap mid-stream',
+    () async {
+      await dav!.start((request) async {
+        // No content-length: the response is chunked, so only the streaming counter
+        // can stop it. The client may drop the connection mid-write.
+        try {
+          for (var i = 0; i < 8; i++) {
+            request.response.add(List<int>.filled(512, 7));
+            await request.response.flush();
+          }
+          await request.response.close();
+        } catch (_) {
+          // expected once the client refuses
         }
-        await request.response.close();
-      } catch (_) {
-        // expected once the client refuses
-      }
-    });
+      });
 
-    await expectLater(
-      client(downloadBytesLimit: 1024).downloadBytes('big.thrbackup'),
-      throwsA(
-        isA<WebDavException>().having(
-          (e) => e.message,
-          'message',
-          contains('too large'),
+      await expectLater(
+        client(downloadBytesLimit: 1024).downloadBytes('big.thrbackup'),
+        throwsA(
+          isA<WebDavException>().having(
+            (e) => e.message,
+            'message',
+            contains('too large'),
+          ),
         ),
-      ),
-    );
-  });
+      );
+    },
+  );
 
-  test('S-07: a declared content-length over the cap is refused before reading', () async {
-    await dav!.start((request) async {
-      try {
-        request.response.contentLength = 4096;
-        request.response.add(List<int>.filled(4096, 0));
-        await request.response.close();
-      } catch (_) {
-        // expected: the client drains and hangs up
-      }
-    });
+  test(
+    'S-07: a declared content-length over the cap is refused before reading',
+    () async {
+      await dav!.start((request) async {
+        try {
+          request.response.contentLength = 4096;
+          request.response.add(List<int>.filled(4096, 0));
+          await request.response.close();
+        } catch (_) {
+          // expected: the client drains and hangs up
+        }
+      });
 
-    await expectLater(
-      client(downloadBytesLimit: 1024).downloadBytes('big.thrbackup'),
-      throwsA(isA<WebDavException>()),
-    );
-  });
+      await expectLater(
+        client(downloadBytesLimit: 1024).downloadBytes('big.thrbackup'),
+        throwsA(isA<WebDavException>()),
+      );
+    },
+  );
 
   test('S-07: downloadToFile refuses over-cap bytes and leaves no partial file', () async {
     final temp = await Directory.systemTemp.createTemp('webdav-test-');
