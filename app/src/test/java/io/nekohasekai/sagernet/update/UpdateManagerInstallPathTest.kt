@@ -59,7 +59,14 @@ class UpdateManagerInstallPathTest {
 
     @Test
     fun remoteAssetNamesAreSingleFileNamesInsideTheUpdateDir() {
-        assertEquals("Flrone-2.0-arm64-v8a.apk", UpdateManager.safeAssetName("Flrone-2.0-arm64-v8a.apk"))
+        for (good in listOf(
+            "Flrone-2.0-arm64-v8a.apk",
+            "Flrone.apk.part",
+            "a b.apk",
+        )) {
+            assertEquals(good, UpdateManager.safeAssetName(good))
+            assertEquals(File(dir, good), UpdateManager.resolvedUpdateFile(dir, good))
+        }
         for (bad in listOf(
             "../../shared_prefs/x.xml", "..\\shared_prefs\\x.xml", "sub/x.apk",
             "C:\\temp\\x.apk", ".", "..", "", " ", "a..b.apk", "x\u0000.apk",
@@ -67,8 +74,32 @@ class UpdateManagerInstallPathTest {
             assertEquals("unsafe name accepted: $bad", null, UpdateManager.safeAssetName(bad))
             assertEquals("unsafe path accepted: $bad", null, UpdateManager.resolvedUpdateFile(dir, bad))
         }
-        val safe = UpdateManager.resolvedUpdateFile(dir, "Flrone.apk")
-        assertEquals(File(dir, "Flrone.apk"), safe)
-        assertEquals(File(dir, "Flrone.apk.part"), UpdateManager.resolvedUpdateFile(dir, "Flrone.apk.part"))
+    }
+
+    @Test
+    fun assetNameRejectionMatchesDartSafeNameItemByItem() {
+        // SEC-2: `flutter/lib/services/update_download.dart` `_safeName` now refuses
+        // exactly this set, so both halves name the same file on disk.
+        val refusedByBoth = listOf(
+            "sub/x.apk", // '/'
+            "sub\\x.apk", // '\'
+            "a..b.apk", // embedded ".."
+            "Flrone..apk", // embedded ".."
+            " a.apk", // leading whitespace (trim would change it)
+            "a.apk ", // trailing whitespace
+            "\ta.apk", // tab is whitespace
+            "", // trim leaves nothing
+            "   ", // trim leaves nothing
+            ".", // stays ".", not a file name to write
+            "..", // trim leaves nothing
+            "x\u0000.apk", // NUL: Dart's File would throw on it
+        )
+        for (name in refusedByBoth) {
+            assertEquals("accepted a name the Dart half refuses: $name", null, UpdateManager.safeAssetName(name))
+            assertEquals("accepted a path the Dart half refuses: $name", null, UpdateManager.resolvedUpdateFile(dir, name))
+        }
+        for (name in listOf("Flrone-2.0-arm64-v8a.apk", "a b.apk", "x.apk.", ".hidden.apk")) {
+            assertEquals(name, UpdateManager.safeAssetName(name))
+        }
     }
 }

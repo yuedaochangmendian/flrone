@@ -169,7 +169,7 @@ class UpdateDownloader {
     }
     _cancelled = false;
     final name = _safeName(fileName);
-    if (name.isEmpty) throw const UpdateMissingAssetException();
+    if (name == null) throw const UpdateMissingAssetException();
     await updateDir.create(recursive: true);
     final separator = Platform.pathSeparator;
     final part = File('${updateDir.path}$separator$name.part');
@@ -472,11 +472,21 @@ class UpdateDownloader {
   }
 
   /// The manifest names the APK asset; keep only a plain file name out of it.
-  static String _safeName(String fileName) => fileName
-      .replaceAll('/', ' ')
-      .replaceAll('\\', ' ')
-      .replaceAll('..', ' ')
-      .trim();
+  ///
+  /// SEC-2: this refuses a name that is not already plain instead of rewriting
+  /// it, and the host half (`UpdateManager.safeAssetName` in Kotlin) refuses
+  /// exactly the same set — no `'/'`, no `'\\'`, no embedded `..`, no NUL, no
+  /// leading/trailing whitespace, and not `''`/`'.'`/`'..'`. A name that used to
+  /// be rewritten was downloaded under a name the host gate never validated, so
+  /// it is a missing asset now.
+  static String? _safeName(String fileName) {
+    if (fileName.isEmpty || fileName != fileName.trim()) return null;
+    if (fileName == '.' || fileName == '..') return null;
+    if (fileName.contains('/') || fileName.contains('\\')) return null;
+    if (fileName.contains('..')) return null;
+    if (fileName.contains('\u0000')) return null;
+    return fileName;
+  }
 }
 
 /// The full Dart half of the loop: download → verify → install. [install] runs only after
