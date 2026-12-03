@@ -6,6 +6,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -494,6 +495,108 @@ void main() {
 
       expect(fs.writes, 1);
       expect((await store.profile(1))!.gid, 1);
+    });
+  });
+  group('IoConfigurationStoreFs lock: a stale reclaim is a take, not a delete', () {
+    const fs = IoConfigurationStoreFs();
+    late Directory dir;
+    late String path;
+    late File lock;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('flrone-lock-');
+      path = '${dir.path}${Platform.pathSeparator}profiles.json';
+      lock = File('$path.lock');
+    });
+
+    tearDown(() async {
+      IoConfigurationStoreFs.takeForReap = IoConfigurationStoreFs.renameTake;
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // best effort
+      }
+    });
+
+    /// A lock older than the reaper's 10 s threshold.
+    Future<void> staleLock() async {
+      await lock.create(exclusive: true);
+      await lock.setLastModified(
+        DateTime.now().subtract(const Duration(seconds: 30)),
+      );
+    }
+
+    test(
+      'a lock re-created in the take window is put back, not deleted',
+      () async {
+        await staleLock();
+        // ATOM-2: the holder releases the stale lock and a new writer acquires
+        // the same path in the window between the stale decision and the take.
+        // The take moves whatever is there now — the LIVE lock — so the recheck
+        // must put the name back instead of the old code's bare delete.
+        IoConfigurationStoreFs.takeForReap = (from, to) async {
+          await from.delete();
+          await from.create(exclusive: true);
+          return IoConfigurationStoreFs.renameTake(from, to);
+        };
+        var ran = false;
+        final pending = fs.withExclusiveLock<void>(path, () async {
+          ran = true;
+        });
+        // Let the first iteration stat, take, recheck and restore.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(
+          await lock.exists(),
+          isTrue,
+          reason: 'the live lock a writer created in the window must survive',
+        );
+        expect(ran, isFalse, reason: 'the caller is still waiting for it');
+
+        // The new holder finishes and releases; the caller then acquires.
+        await lock.delete();
+        await pending;
+        expect(ran, isTrue);
+        expect(
+          await lock.exists(),
+          isFalse,
+          reason: 'the caller releases its own lock',
+        );
+      },
+    );
+
+    test(
+      'a genuinely stale lock is reclaimed and leaves no duplicate',
+      () async {
+        await staleLock();
+        var ran = false;
+        await fs.withExclusiveLock<void>(path, () async {
+          ran = true;
+        });
+        expect(ran, isTrue);
+        expect(await lock.exists(), isFalse);
+        final leftovers = [
+          for (final entity in dir.listSync())
+            if (entity.path.contains('.stale-')) entity.path,
+        ];
+        expect(leftovers, isEmpty, reason: 'the taken duplicate is removed');
+      },
+    );
+
+    test('a fresh lock is left alone until its holder releases it', () async {
+      await lock.create(exclusive: true);
+      var ran = false;
+      final pending = fs.withExclusiveLock<void>(path, () async {
+        ran = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(
+        await lock.exists(),
+        isTrue,
+        reason: 'a lock younger than the threshold is never taken',
+      );
+      await lock.delete();
+      await pending;
+      expect(ran, isTrue);
     });
   });
 }

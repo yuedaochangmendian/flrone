@@ -694,6 +694,88 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
   static const _lockRetryStep = Duration(milliseconds: 10);
   static const _lockStaleAge = Duration(seconds: 10);
 
+  /// Test seam (ATOM-2): the take in [_reapIfStale].
+  ///
+  /// The default renames the lock to a name only this call can pick. A test
+  /// overrides it to place a freshly re-created lock in the window between the
+  /// stale decision and the take — the race the protocol has to survive.
+  static Future<bool> Function(File from, File to) takeForReap = renameTake;
+
+  /// The default [takeForReap]: rename the lock to a name only this call can
+  /// pick. Public so a test can simulate the window and then perform the take.
+  static Future<bool> renameTake(File from, File to) async {
+    try {
+      await from.rename(to.path);
+      return true;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// A name no other reaper can pick: the clock separates processes/isolates,
+  /// the counter separates two takes in the same microsecond.
+  static int _reapSeq = 0;
+  static String _takenName(File lock) =>
+      '${lock.path}.stale-${DateTime.now().microsecondsSinceEpoch}'
+      '-${_reapSeq++}';
+
+  /// Reclaims a lock whose holder died without releasing it (a lock older than
+  /// [_lockStaleAge]).
+  ///
+  /// A bare `delete()` here is a check-then-delete race (ATOM-2): the holder
+  /// may release the lock and another writer acquire it between the mtime check
+  /// and the delete, so the delete removes the LIVE owner's lock and two
+  /// writers end up on one document. The stale file is therefore TAKEN by
+  /// renaming it to a name only this call can pick — rename is atomic, so it
+  /// either moves the very file that was just stat'ed, or the path was already
+  /// gone and nothing is reaped. The taken file is re-checked: a fresh mtime
+  /// there means a holder re-created the lock in that window, so the name is
+  /// restored (never over a third writer's lock) and nothing is removed.
+  ///
+  /// This mirrors `SelectionDocumentLock.reapIfStale` in Kotlin, including its
+  /// test seam, so the two halves of the protocol cannot drift.
+  static Future<void> _reapIfStale(File lock) async {
+    final DateTime modified;
+    try {
+      modified = await lock.lastModified();
+    } on FileSystemException {
+      // The holder removed/replaced it between the create and the stat; the
+      // next loop iteration retries from a fresh create.
+      return;
+    }
+    if (DateTime.now().difference(modified) <= _lockStaleAge) return;
+    final taken = File(_takenName(lock));
+    if (!await takeForReap(lock, taken)) return;
+    final bool live;
+    try {
+      live =
+          DateTime.now().difference(await taken.lastModified()) <=
+          _lockStaleAge;
+    } on FileSystemException {
+      // The taken file is already gone: nothing left to restore or remove.
+      return;
+    }
+    if (live) {
+      // A holder re-created the lock in the window: put the name back, and
+      // never over a third writer's lock. dart:io's rename replaces the
+      // destination on every platform, so the no-replace primitive is an
+      // exclusive create — a lock file is empty, so existence plus mtime is
+      // the whole of its state, and the fresh mtime is the safe direction for
+      // the next reaper.
+      try {
+        await lock.create(exclusive: true);
+      } on FileSystemException {
+        // A third writer owns the name again: drop our duplicate instead of
+        // clobbering it.
+      }
+    }
+    try {
+      await taken.delete();
+    } on FileSystemException {
+      // Best effort: a leftover `.stale-` file is inert (nothing looks at it).
+    }
+  }
+
   @override
   Future<T> withExclusiveLock<T>(
     String path,
@@ -723,15 +805,7 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
           if (!alreadyExists || DateTime.now().isAfter(deadline)) {
             return await action();
           }
-          try {
-            final modified = await lockFile.lastModified();
-            if (DateTime.now().difference(modified) > _lockStaleAge) {
-              await lockFile.delete();
-            }
-          } on FileSystemException {
-            // The holder removed/replaced it between the create and the stat;
-            // the next loop iteration retries from a fresh create.
-          }
+          await _reapIfStale(lockFile);
           await Future<void>.delayed(_lockRetryStep);
         } on UnsupportedError {
           return await action();
@@ -753,6 +827,16 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
           // A stale-lock reaper may have removed it; nothing left to clean.
         }
       }
+      // ATOM-2, release side (documented, not closed here): if `action()` ran
+      // longer than [_lockStaleAge], a reaper may have TAKEN this lock and a
+      // new holder may own the name again; this delete would then remove the
+      // live owner's lock. Closing that needs an owner token written into the
+      // lock file (compare-and-delete) — a protocol change on both sides of the
+      // lock (Kotlin `SelectionDocumentLock` writes an empty file too) plus
+      // ADR 0008 / atomic-write-protocol.md, so it is registered as a residual
+      // rather than guessed at with an mtime comparison, which is coarser than
+      // the window on a low-resolution filesystem and would leak our own lock
+      // for the full stale age when it guesses wrong.
     }
   }
 }
