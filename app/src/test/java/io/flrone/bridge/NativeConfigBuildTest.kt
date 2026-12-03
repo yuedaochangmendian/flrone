@@ -39,8 +39,43 @@ class NativeConfigBuildTest {
         val parsed = NativeConfigBuild.parseConfigBuild(
             """{"id":"native-boot","method":"configBuild","code":0,"data":{"coreConfig":"{\"inbounds\":[]}","involvedProfileIds":[7,9],"deferRuleSets":false}}""",
         )!!
-        assertEquals("""{"inbounds":[]}""", parsed.first)
-        assertEquals(listOf(7L, 9L), parsed.second)
+        assertEquals("""{"inbounds":[]}""", parsed.coreConfig)
+        assertEquals(listOf(7L, 9L), parsed.involvedProfileIds)
+    }
+
+    // --- C-09: the reply's deferRuleSets is what the builder actually used ---------
+
+    @Test
+    fun `the reply's deferRuleSets is parsed for both values`() {
+        assertEquals(
+            false,
+            NativeConfigBuild.parseConfigBuild(
+                """{"code":0,"data":{"coreConfig":"{}","deferRuleSets":false}}""",
+            )!!.deferRuleSets,
+        )
+        assertEquals(
+            true,
+            NativeConfigBuild.parseConfigBuild(
+                """{"code":0,"data":{"coreConfig":"{}","deferRuleSets":true}}""",
+            )!!.deferRuleSets,
+        )
+    }
+
+    @Test
+    fun `an absent or malformed deferRuleSets stays unknown so the request value wins`() {
+        // The reply is authoritative only when it carries a real boolean: a
+        // partial reply must not turn the request's "defer" into a default false
+        // (the headless caller falls back to the value it sent).
+        assertNull(
+            NativeConfigBuild.parseConfigBuild(
+                """{"code":0,"data":{"coreConfig":"{}"}}""",
+            )!!.deferRuleSets,
+        )
+        assertNull(
+            NativeConfigBuild.parseConfigBuild(
+                """{"code":0,"data":{"coreConfig":"{}","deferRuleSets":"true"}}""",
+            )!!.deferRuleSets,
+        )
     }
 
     @Test
@@ -68,11 +103,11 @@ class NativeConfigBuildTest {
         val parsed = NativeConfigBuild.parseConfigBuild(
             """{"code":0,"data":{"coreConfig":"{}","involvedProfileIds":[1,"2",3.5,"bad"]}}""",
         )!!
-        assertEquals(listOf(1L, 2L, 3L), parsed.second)
+        assertEquals(listOf(1L, 2L, 3L), parsed.involvedProfileIds)
         assertTrue(
             NativeConfigBuild.parseConfigBuild(
                 """{"code":0,"data":{"coreConfig":"{}"}}""",
-            )!!.second.isEmpty(),
+            )!!.involvedProfileIds.isEmpty(),
         )
     }
 

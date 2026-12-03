@@ -105,9 +105,10 @@ object FlroneTestSessions {
     // --- the platform_request bridge -----------------------------------------
 
     /**
-     * Go's relay for the six `speedTestSession*` actions. Returns a JSON value that
-     * Go decodes verbatim into the ActionResult, or a plain error string (which Go
-     * turns into a non-zero code / ActionException on the Dart side).
+     * Go's relay for the five `speedTestSession*` actions (start/stop/dismiss/sort/remove —
+     * `test_session_actions.go`). Returns a JSON value that Go decodes verbatim into the
+     * ActionResult, or a plain error string (which Go turns into a non-zero code /
+     * ActionException on the Dart side).
      *
      * `platformRequest` is a synchronous JNI callback, so the suspend controls
      * are driven through [runBlocking] on the callback thread; each one already

@@ -831,8 +831,9 @@ class FlronePlatformBridge(
                 // Preferences are one JSON document under one key: every write re-serialises the
                 // whole map and rewrites the file, so this is disk IO like ready.
                 "preferences.set" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val values = call.argument<Map<String, Any?>>("value").orEmpty()
+                    // KB-14: a malformed value must fail loudly; the old `orEmpty()`
+                    // wrote an empty document and answered success.
+                    val values = call.mapArgument("value") ?: invalidArgument("value must be a map")
                     result.respondIo { uiStore.writePreferences(values) }
                 }
                 // ADR 0005 phase 2: settings.get is gone. The merged full view (Dart overlay
@@ -869,8 +870,9 @@ class FlronePlatformBridge(
                     }
                 }
                 "settings.patch" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val values = call.argument<Map<String, Any?>>("value").orEmpty()
+                    // KB-14: a malformed value must fail loudly; the old `orEmpty()`
+                    // merged an empty patch and answered success.
+                    val values = call.mapArgument("value") ?: invalidArgument("value must be a map")
                     val overlay = values.keys.filter { it in UI_ONLY_KEYS }
                     if (overlay.isNotEmpty()) {
                         invalidArgument("UI-only settings must not cross the channel: $overlay")
@@ -1754,14 +1756,18 @@ class FlronePlatformBridge(
 
     private fun writeQualityCache(ip: String, value: Any?) {
         if (ip.isBlank()) return
-        val merged = uiStore.readMap(FlroneUiStore.QUALITY_KEY).toMutableMap()
-        if (value == null) merged.remove(ip) else merged[ip] = value
-        // Bounded: an entry per IP the user has ever connected through would grow without limit.
-        if (merged.size > 512) {
-            val oldest = merged.keys.take(merged.size - 512)
-            oldest.forEach { merged.remove(it) }
+        // KB-09: this is a read-merge-write of the quality document, which the
+        // 1 Hz probe and any other UI writer share. FlroneUiStore.updateMap runs
+        // the merge under the store's in-process lock so neither side's entry is
+        // dropped by a concurrent read of the old map.
+        uiStore.updateMap(FlroneUiStore.QUALITY_KEY) { merged ->
+            if (value == null) merged.remove(ip) else merged[ip] = value
+            // Bounded: an entry per IP the user has ever connected through would grow without limit.
+            if (merged.size > 512) {
+                val oldest = merged.keys.take(merged.size - 512)
+                oldest.forEach { merged.remove(it) }
+            }
         }
-        uiStore.writeMap(FlroneUiStore.QUALITY_KEY, merged)
     }
 
     // ------------------------------------------------------------------------------------------------ LAN access
@@ -2227,7 +2233,6 @@ class FlronePlatformBridge(
      * UI to show the badge.
      */
     private fun applySettings(values: Map<String, Any?>) {
-        val overlay = uiStore.readMap(FlroneUiStore.SETTINGS_KEY).toMutableMap()
         values.forEach { (key, value) ->
             if (ThroneSettings.has(key)) {
                 if (ThroneSettings.set(key, value) == Apply.AppRestart) restartPending = true
@@ -2236,11 +2241,18 @@ class FlronePlatformBridge(
                     "remoteDns" -> (value as? String)?.let(DnsServerHistory::rememberRemote)
                     "directDns" -> (value as? String)?.let(DnsServerHistory::rememberDirect)
                 }
-            } else {
-                if (value == null) overlay.remove(key) else overlay[key] = value
             }
         }
-        uiStore.writeMap(FlroneUiStore.SETTINGS_KEY, overlay)
+        // KB-09: the unknown-key overlay is a read-merge-write of the settings
+        // document. It joins the store's lock instead of reading and writing the
+        // map on its own, so a concurrent patch cannot drop either side's keys.
+        uiStore.updateMap(FlroneUiStore.SETTINGS_KEY) { overlay ->
+            values.forEach { (key, value) ->
+                if (!ThroneSettings.has(key)) {
+                    if (value == null) overlay.remove(key) else overlay[key] = value
+                }
+            }
+        }
     }
 
     /**

@@ -74,7 +74,7 @@ internal object NativeConfigBuild {
             Logs.w("nativeConfig: config.prepare answered no usable selection")
             return@withContext null
         }
-        val deferRuleSets = prepared["deferRuleSets"] == true
+        val requestedDeferRuleSets = prepared["deferRuleSets"] == true
         // A UI engine owns the selection document while it is attached. Writing
         // it from here would race Dart's publisher; an automatic start in that
         // window fails closed. writeSelection repeats the check inside the
@@ -93,7 +93,7 @@ internal object NativeConfigBuild {
         val action = JSONObject()
             .put("id", "native-boot")
             .put("method", "configBuild")
-            .put("data", JSONObject().put("deferRuleSets", deferRuleSets))
+            .put("data", JSONObject().put("deferRuleSets", requestedDeferRuleSets))
             .toString()
         // CORE-07/T7-12: configBuild reads the Go base/working/temp paths that
         // CoreRuntime's off-main setup installs. A tile/boot start can race that
@@ -108,21 +108,42 @@ internal object NativeConfigBuild {
             Logs.w("nativeConfig: configBuild returned no usable config")
             return@withContext null
         }
+        // C-09: the reply echoes the value the builder actually used — the request
+        // override applied, and false for a custom full config that already carries
+        // its own rule-sets — while the pre-build answer is what config.prepare
+        // spent. The accepted record (and the post-start NativeRuleSetUpdate it
+        // drives) must follow the builder's decision, not the stale consent.
+        val appliedDeferRuleSets = built.deferRuleSets ?: requestedDeferRuleSets
         val options = linkedMapOf<String, Any?>(
-            "coreConfig" to built.first,
-            "involvedProfileIds" to built.second,
-            "deferRuleSets" to deferRuleSets,
+            "coreConfig" to built.coreConfig,
+            "involvedProfileIds" to built.involvedProfileIds,
+            "deferRuleSets" to appliedDeferRuleSets,
         )
         AppliedConfigStore.store(fingerprint, options)
         NativeTileStart.from(fingerprint, options)
     }
 
     /**
-     * Parses the `RunAction` envelope. Pure so the wire shape is testable
-     * without libcore: success is `{code:0,data:{coreConfig,involvedProfileIds}}`;
-     * an error code or a missing/empty config is rejected.
+     * The accepted half of a `configBuild` reply.
+     *
+     * [deferRuleSets] is the builder's own answer (`configBuildReply`), not the
+     * request's: it is null only when an older/partial reply omits the field, in
+     * which case the caller keeps the request value it sent (C-09).
      */
-    internal fun parseConfigBuild(raw: String): Pair<String, List<Long>>? {
+    internal data class BuiltConfig(
+        val coreConfig: String,
+        val involvedProfileIds: List<Long>,
+        val deferRuleSets: Boolean?,
+    )
+
+    /**
+     * Parses the `RunAction` envelope. Pure so the wire shape is testable
+     * without libcore: success is
+     * `{code:0,data:{coreConfig,involvedProfileIds,deferRuleSets}}`; an error
+     * code or a missing/empty config is rejected. The involved ids and the
+     * rule-set flag stay optional so an older reply still parses.
+     */
+    internal fun parseConfigBuild(raw: String): BuiltConfig? {
         val answer = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         if (answer.optInt("code", -1) != 0) return null
         val data = when (val value = answer.opt("data")) {
@@ -142,7 +163,11 @@ internal object NativeConfigBuild {
                 }
             }
         }
-        return coreConfig to ids
+        // Only a real boolean is the builder's answer: absent or malformed
+        // (a partial/older reply) stays null so the caller keeps the request
+        // value instead of silently overriding it with a default false.
+        val deferRuleSets = data.opt("deferRuleSets") as? Boolean
+        return BuiltConfig(coreConfig, ids, deferRuleSets)
     }
 
     /**

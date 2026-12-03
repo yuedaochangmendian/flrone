@@ -1,6 +1,8 @@
 package io.flrone.flutter
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import io.flrone.bridge.BootGate
 import io.flrone.bridge.FlroneBackup
 import io.flrone.bridge.FlronePreferences
@@ -10,20 +12,83 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
+ * The one-document storage behind [FlroneUiStore].
+ *
+ * Structured as a seam (KB-09): the store's read-modify-write serialisation is
+ * what the JVM tests drive, without an Android Context or SharedPreferences.
+ * Production is [SharedPreferencesDocumentStore].
+ */
+internal interface UiDocumentStore {
+
+    /** The raw JSON text stored under [key], or null. */
+    fun get(key: String): String?
+
+    /**
+     * Applies [edits] as ONE transaction (null removes the key) and answers
+     * whether the write landed: `commit` is synchronous, `apply` only orders the
+     * in-memory change and flushes later.
+     */
+    fun apply(edits: Map<String, String?>, synchronous: Boolean): Boolean
+}
+
+/** The production [UiDocumentStore]: the `flrone_ui` SharedPreferences document. */
+private class SharedPreferencesDocumentStore(
+    private val preferences: SharedPreferences,
+) : UiDocumentStore {
+
+    override fun get(key: String): String? = preferences.getString(key, null)
+
+    @SuppressLint("ApplySharedPref") // D-09: the restore path must be on disk, not queued.
+    override fun apply(edits: Map<String, String?>, synchronous: Boolean): Boolean {
+        val editor = preferences.edit()
+        for ((key, value) in edits) {
+            if (value == null) editor.remove(key) else editor.putString(key, value)
+        }
+        return if (synchronous) {
+            editor.commit()
+        } else {
+            editor.apply()
+            true
+        }
+    }
+}
+
+/**
  * The Flrone interface documents (preferences, settings, quality) behind one store.
  *
  * The bridge keeps the payload/business rules (settings overlays, wire shaping, event pushes);
- * this class owns only the `flrone_ui` SharedPreferences document and the mirrors that must be
- * replayed whenever the preference document is rewritten. Both mirroring sites (a normal write
- * and a rollback) are kept here so they cannot drift apart.
+ * this class owns only the `flrone_ui` document store and the mirrors that must be replayed
+ * whenever the preference document is rewritten. Both mirroring sites (a normal write and a
+ * rollback) are kept here so they cannot drift apart.
+ *
+ * KB-09: every read-modify-write sequence runs under [documentLock]. The callers are spread over
+ * the platform thread and IO workers (`preferences.set`, `settings.patch`, the quality probe), and
+ * two merges that both read the old document would otherwise drop one update. The mirror side
+ * effects stay inside the same critical section so the derived boot marker/theme always describe
+ * the document that was just written.
  */
-internal class FlroneUiStore(private val appContext: Context) {
+internal class FlroneUiStore(
+    private val documents: UiDocumentStore,
+    private val mirrorBootMarker: (Any?) -> Unit = {},
+    private val applyNightTheme: (String) -> Unit = {},
+) {
 
-    private val preferences = FlronePreferences.open(appContext)
+    constructor(appContext: Context) : this(
+        documents = SharedPreferencesDocumentStore(FlronePreferences.open(appContext)),
+        mirrorBootMarker = { value ->
+            if (!BootGate.mirror(BootGate.mirrorFile(appContext.filesDir), value)) {
+                Logs.w("preferences: could not mirror the boot marker")
+            }
+        },
+        applyNightTheme = ::applyNightThemeToDataStore,
+    )
+
+    /** Serialises every read-modify-write of the three JSON documents in this process (KB-09). */
+    private val documentLock = Any()
 
     /** Preferences are one JSON document so bool, number, list and nested map types survive the round trip. */
     fun writePreferences(values: Map<String, Any?>): Map<String, Any?> =
-        writePreferences(values, synchronous = false)
+        synchronized(documentLock) { writePreferencesLocked(values, synchronous = false) }
 
     /**
      * D-09: the restore path writes through [commit], not [apply]. The restore
@@ -33,13 +98,13 @@ internal class FlroneUiStore(private val appContext: Context) {
      * rollback path always used `commit` for the same reason.
      */
     fun writePreferencesSync(values: Map<String, Any?>): Map<String, Any?> =
-        writePreferences(values, synchronous = true)
+        synchronized(documentLock) { writePreferencesLocked(values, synchronous = true) }
 
-    private fun writePreferences(
+    private fun writePreferencesLocked(
         values: Map<String, Any?>,
         synchronous: Boolean,
     ): Map<String, Any?> {
-        val merged = readPreferences().toMutableMap()
+        val merged = readJsonMap(PREFERENCES_KEY).toMutableMap()
         values.forEach { (key, value) ->
             if (value == null) merged.remove(key) else merged[key] = value
         }
@@ -49,21 +114,12 @@ internal class FlroneUiStore(private val appContext: Context) {
         // preference to documents/boot_guard.json for BaseService (`BootGate.PREFERENCE_KEY` is
         // Dart's `BootGuard.preferenceKey`). Best effort: without the mirror the gate stays open,
         // which is exactly the pre-gate behaviour.
-        if (!BootGate.mirror(BootGate.mirrorFile(appContext.filesDir), merged[BootGate.PREFERENCE_KEY])) {
-            Logs.w("preferences: could not mirror the boot marker")
-        }
+        mirrorBootMarker(merged[BootGate.PREFERENCE_KEY])
         // The app's light/dark choice lives in these prefs, but the native screens
         // that outlive Flutter (UpdateActivity, the notification's SwitchActivity)
         // are themed from DataStore.nightTheme, which nothing else writes. Mirror
         // the choice so those screens stop ignoring it.
-        (values["theme"] as? String)?.let { theme ->
-            val mode = when (theme) {
-                "light" -> 2   // MODE_NIGHT_NO
-                "dark" -> 1    // MODE_NIGHT_YES
-                else -> 0      // MODE_NIGHT_FOLLOW_SYSTEM
-            }
-            if (DataStore.nightTheme != mode) DataStore.nightTheme = mode
-        }
+        (values["theme"] as? String)?.let(applyNightTheme)
         return merged
     }
 
@@ -80,11 +136,13 @@ internal class FlroneUiStore(private val appContext: Context) {
         readPreferences().filterKeys { it != WEBDAV_ACCOUNT_KEY }
 
     /** The raw JSON strings behind the three documents a full-scope restore rewrites. */
-    fun uiDocSnapshot(): Map<String, String?> = mapOf(
-        "uiPreferences" to preferences.getString(PREFERENCES_KEY, null),
-        "uiSettings" to preferences.getString(SETTINGS_KEY, null),
-        "uiQuality" to preferences.getString(QUALITY_KEY, null),
-    )
+    fun uiDocSnapshot(): Map<String, String?> = synchronized(documentLock) {
+        mapOf(
+            "uiPreferences" to documents.get(PREFERENCES_KEY),
+            "uiSettings" to documents.get(SETTINGS_KEY),
+            "uiQuality" to documents.get(QUALITY_KEY),
+        )
+    }
 
     /**
      * Outcome of a rollback: [restored] is the preference wire captured immediately after
@@ -101,64 +159,76 @@ internal class FlroneUiStore(private val appContext: Context) {
      * what actually landed. No events are emitted here: the bridge publishes
      * them once the caller has this result.
      */
-    fun restoreUiDocSet(args: Map<String, Any?>): RestoreResult {
-        val documents = listOf(
+    fun restoreUiDocSet(args: Map<String, Any?>): RestoreResult = synchronized(documentLock) {
+        val documentsByArgument = listOf(
             "uiPreferences" to PREFERENCES_KEY,
             "uiSettings" to SETTINGS_KEY,
             "uiQuality" to QUALITY_KEY,
         )
-        if (documents.none { args.containsKey(it.first) }) {
+        if (documentsByArgument.none { args.containsKey(it.first) }) {
             // A caller that predates the UI capture: leave the UI documents
             // alone rather than reading every key as "absent before".
-            return RestoreResult("", null)
+            return@synchronized RestoreResult("", null)
         }
-        val edit = preferences.edit()
-        for ((argument, key) in documents) {
+        val edits = LinkedHashMap<String, String?>()
+        for ((argument, key) in documentsByArgument) {
             when (val raw = args[argument]) {
-                is String -> edit.putString(key, raw)
-                null -> edit.remove(key)
-                else -> return RestoreResult(
+                is String -> edits[key] = raw
+                null -> edits[key] = null
+                else -> return@synchronized RestoreResult(
                     "The previous UI documents could not be restored " +
                         "(unexpected $argument payload); the restored ones are still in place.",
                     null,
                 )
             }
         }
-        if (!edit.commit()) {
-            return RestoreResult(
+        // KB-09: one editor transaction for all three documents: a concurrent
+        // write cannot interleave with a half-applied rollback.
+        if (!documents.apply(edits, synchronous = true)) {
+            return@synchronized RestoreResult(
                 "The previous UI documents could not be restored; " +
                     "the restored ones are still in place.",
                 null,
             )
         }
-        val restored = readPreferences()
-        if (!BootGate.mirror(BootGate.mirrorFile(appContext.filesDir), restored[BootGate.PREFERENCE_KEY])) {
-            Logs.w("preferences: could not mirror the boot marker during rollback")
-        }
-        (restored["theme"] as? String)?.let { theme ->
-            val mode = when (theme) {
-                "light" -> 2   // MODE_NIGHT_NO
-                "dark" -> 1    // MODE_NIGHT_YES
-                else -> 0      // MODE_NIGHT_FOLLOW_SYSTEM
-            }
-            if (DataStore.nightTheme != mode) DataStore.nightTheme = mode
-        }
-        return RestoreResult("The previous UI documents were restored.", restored)
+        val restored = readJsonMap(PREFERENCES_KEY)
+        mirrorBootMarker(restored[BootGate.PREFERENCE_KEY])
+        (restored["theme"] as? String)?.let(applyNightTheme)
+        RestoreResult("The previous UI documents were restored.", restored)
     }
 
-    /** Public read of one JSON document; the business layer never sees SharedPreferences directly. */
-    fun readMap(key: String): Map<String, Any?> = readJsonMap(key)
+    /**
+     * Read-modify-write one document under the store's lock (KB-09).
+     * [transform] mutates the wire map; the result is written back and returned.
+     * Callers that used to read and write on their own thread (`settings.patch`,
+     * the quality cache) go through here so their merge cannot be lost against a
+     * concurrent writer.
+     */
+    fun updateMap(key: String, transform: (MutableMap<String, Any?>) -> Unit): Map<String, Any?> =
+        synchronized(documentLock) {
+            val merged = readJsonMap(key).toMutableMap()
+            transform(merged)
+            writeJsonMap(key, merged)
+            merged
+        }
 
-    /** Public write of one JSON document; merge semantics belong to the caller. */
+    /** Public read of one JSON document; the business layer never sees SharedPreferences directly. */
+    fun readMap(key: String): Map<String, Any?> = synchronized(documentLock) { readJsonMap(key) }
+
+    /**
+     * Public write of one JSON document. The caller owns the merge semantics, so
+     * a read-merge-write must go through [updateMap] instead (KB-09).
+     */
     fun writeMap(key: String, values: Map<String, Any?>) =
-        writeJsonMap(key, values)
+        synchronized(documentLock) { writeJsonMap(key, values) }
 
     /** D-09: the synchronous (commit) write the restore path uses. */
     fun writeMapSync(key: String, values: Map<String, Any?>) =
-        writeJsonMap(key, values, synchronous = true)
+        synchronized(documentLock) { writeJsonMap(key, values, synchronous = true) }
 
+    /** Callers must hold [documentLock]. */
     private fun readJsonMap(key: String): Map<String, Any?> {
-        val stored = preferences.getString(key, null) ?: return emptyMap()
+        val stored = documents.get(key) ?: return emptyMap()
         return runCatching {
             when (val parsed = FlroneBackup.jsonToWire(JSONObject(stored))) {
                 is Map<*, *> -> parsed.entries.associate { it.key.toString() to it.value }
@@ -167,6 +237,7 @@ internal class FlroneUiStore(private val appContext: Context) {
         }.getOrDefault(emptyMap())
     }
 
+    /** Callers must hold [documentLock]. */
     private fun writeJsonMap(
         key: String,
         values: Map<String, Any?>,
@@ -174,8 +245,7 @@ internal class FlroneUiStore(private val appContext: Context) {
     ) {
         val json = JSONObject()
         values.forEach { (name, value) -> json.put(name, wireToJson(value)) }
-        val editor = preferences.edit().putString(key, json.toString())
-        if (synchronous) editor.commit() else editor.apply()
+        documents.apply(mapOf(key to json.toString()), synchronous)
     }
 
     private fun wireToJson(value: Any?): Any = when (value) {
@@ -196,4 +266,14 @@ internal class FlroneUiStore(private val appContext: Context) {
         // it is device-local and never goes into a backup. Dart is its only writer.
         const val WEBDAV_ACCOUNT_KEY = "webdavAccount"
     }
+}
+
+/** The production theme mirror: the native screens read `DataStore.nightTheme`. */
+private fun applyNightThemeToDataStore(theme: String) {
+    val mode = when (theme) {
+        "light" -> 2   // MODE_NIGHT_NO
+        "dark" -> 1    // MODE_NIGHT_YES
+        else -> 0      // MODE_NIGHT_FOLLOW_SYSTEM
+    }
+    if (DataStore.nightTheme != mode) DataStore.nightTheme = mode
 }
