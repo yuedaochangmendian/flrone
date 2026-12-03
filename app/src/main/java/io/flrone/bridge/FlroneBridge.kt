@@ -66,7 +66,12 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                 runCatching { CoreLog.write("[service] state -> $state${if (msg.isNullOrEmpty()) "" else " ($msg)"}") }
             }
             when (state) {
-                BaseService.State.Connected -> if (connectedAt == null) connectedAt = System.currentTimeMillis()
+                BaseService.State.Connected -> {
+                    if (connectedAt == null) connectedAt = System.currentTimeMillis()
+                    // Warm the exit cache before the card is opened: a bounded IO
+                    // coroutine whose failures stay silent (no card error).
+                    FlroneEgress.prewarm(direct = false)
+                }
                 // A start invalidates the exit the previous session reported; a stop makes the direct answer stale.
                 BaseService.State.Connecting, BaseService.State.Stopping -> FlroneEgress.invalidate()
                 BaseService.State.Stopped, BaseService.State.Idle -> {
@@ -130,6 +135,7 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
         // the new one (the card also discards it by version, but a fresh card starts at the new
         // version and would otherwise accept the old cache).
         FlroneEgress.invalidate()
+        FlroneEgress.prewarm(direct = !DataStore.serviceState.connected)
         return version
     }
 
@@ -155,7 +161,10 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                 selections = groups.map { "${it.tag}:${it.selected}" },
             ),
         )
-        if (observation.moved) FlroneEgress.invalidate()
+        if (observation.moved) {
+            FlroneEgress.invalidate()
+            FlroneEgress.prewarm(direct = !DataStore.serviceState.connected)
+        }
         return observation.version
     }
 
@@ -240,7 +249,11 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
     fun setUiVisible(visible: Boolean) {
         val resumed = cadence.onVisibilityChanged(visible)
         // Before install there is no loop to wake; install publishes its first frame anyway.
-        if (resumed && installed) tickerWake.trySend(Unit)
+        if (resumed && installed) {
+            tickerWake.trySend(Unit)
+            // The first card open after a resume should read a warm cache.
+            FlroneEgress.prewarm(direct = !DataStore.serviceState.connected)
+        }
     }
 
     fun shutdown() {
@@ -251,6 +264,7 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
         ticker?.cancel()
         ticker = null
         refreshDebouncer.cancel()
+        FlroneEgress.cancelPrewarm()
     }
 
     // ------------------------------------------------------------------------------------------------ repository callbacks

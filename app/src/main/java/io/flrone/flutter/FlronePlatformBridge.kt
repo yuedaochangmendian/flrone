@@ -1687,6 +1687,8 @@ class FlronePlatformBridge(
         val direct = !DataStore.serviceState.connected
         val cachedAt = FlroneEgress.cachedAt(direct)
         var failure: String? = null
+        // A forced tap joins an in-flight probe instead of cancelling and starting a
+        // second race (see EgressProbeGate); a double tap therefore costs one check.
         val info = FlroneEgress.probe(force = force, direct = direct) { failure = it }
         val checkedAt = FlroneEgress.cachedAt(direct)
         if (force && failure != null && checkedAt == cachedAt) error(failure!!)
