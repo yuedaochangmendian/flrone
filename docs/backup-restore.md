@@ -1,6 +1,6 @@
 # 备份容器与恢复链路的内存纪律（S-07）
 
-状态：登记（4.18.1 数据安全批次建立）。本文是 `.thrbackup` / WebDAV 备份容器**内存上限契约**与恢复链路**峰值形状**的登记处：哪些上限已在树中、残余的二次持有在哪、零拷贝的设计方向是什么。写序与原子性见 `docs/atomic-write-protocol.md`（含 D-10 §5.2 的 route 文档残余窗口），传输不变量见 `docs/transport-invariants.md`。
+状态：生效（4.18.1 数据安全批次建立；S-07 零拷贝已随 t1/t2 落地，2026-12-03 评审 F1 后按实现重写 §2–§3）。本文是 `.thrbackup` / WebDAV 备份容器**内存上限契约**与恢复链路**峰值形状**的登记处：哪些上限已在树中、边界上传的是什么、残余在哪。写序与原子性见 `docs/atomic-write-protocol.md`（含 D-10 §5.2 的 route 文档残余窗口），传输不变量见 `docs/transport-invariants.md`。
 
 ## 1. 上限契约（已在树中，只收紧不放宽）
 
@@ -16,23 +16,30 @@
 - `downloadToFile` 逐块流式写盘，活跃集合是**一个 chunk**而不是整包 + 写缓冲；被拒（超限）或中断的传输在 `finally` 里先关 sink 再删残片——半写容器留给之后的恢复边去解码只会把错误推迟。
 - `downloadBytes` / `send` / `propfindFolder` 在读取循环里逐块计数，敌意服务器不能靠谎报或吞掉 `content-length` 绕过上限。
 
-## 2. 恢复链路的峰值形状（残余登记）
+## 2. 恢复链路（4.18.1 B3 落地后的实际实现）
 
-远程恢复（`webdav_api.dart` `webdavRead`）当前链路：
+两条生产恢复路径都**只传容器路径（`thrPath`），不做 base64 往返、不做第二次解码**：
 
-```
-download 缓冲（≤64 MiB） → thrnDecode（Dart 解容器：index/database/ui）
-  → 信封 'thr': base64Encode(bytes)（约 85 MiB 字符串）
-  → Kotlin backup.restore 再解码一次
-```
+- **SAF `backup.open` / 外部 VIEW-SEND `files.open`（宿主侧 stage）**：URI → `FlroneImports.copyCapped` 以 64 KiB 窗口流式写入私有容器文件（超限在读到那一刻拒绝并删残片，沿用 `MAX_BACKUP_BYTES` 64 MiB；非容器文本写 String 前另套 `requireTextCap` 16 MiB）→ `FlroneBackup.stageFileBlocking` 从文件流式解 THRN（`ThrBackup.read(FileInputStream, previewDb)`，database entry 由 `Reader.copy` 按 64 KiB 写盘）→ 回执 `{format, createdAt, profiles, ui, thrPath}`，**无 `thr`**。
+- **WebDAV 远程恢复（Dart 侧 stage）**：`WebDavClient.downloadToFile` 流式落盘（64 MiB 上限 + 失败删残片）→ `WebDavBackupService.stage` 流式计算 SHA-256 核对索引、meta-only THRN 形状检查，任何拒绝都删 staged 文件 → `thrnDecodeFromFile(containerPath, databaseTarget: preview.db)` 流式解析（meta 常驻、database entry 按 64 KiB 流入文件、其余 entry seek 跳过）→ 预览直接在 staged 文件上开只读 SQLite（ffi 优先、host SQL 兜底）→ 信封同样只有 `thrPath`。
 
-同一载荷在边界上被持有**三次**（原始 bytes、base64 字符串、宿主侧解码 bytes）：64 MiB 上限把最坏峰值从"数百 MB"压到约 64 + 85 + 64 MiB（再加容器内部结构拷贝），普通设备可承受，低内存设备仍紧。本地 `.thrbackup` 恢复同样整包 `thrnDecode` 后分片交给宿主（`services/backup_write/restore.dart`）。
+**恢复消费**：`restoreBackup(containerPath)` 的 `thrnDecodeFromFile` 把 database entry 直接流入 restore 自己的 `thrn-restore-*` staging 文件（旧的"解码后 writeBytes/writeAsBytesSync"整段删除）；`restorePayload` 在成功/失败后同步删除 `thrPath` 指向的文件（消费方删除语义），预览 DB 用完即删。用户放弃确认时，宿主侧残留按 6 小时 TTL、WebDAV staging 目录按下次读取 sweep 兜底，均有界。
 
-这就是 S-07 的残余：**下载/传输面已收紧，恢复链路仍是 base64 二次持有**（REM 批次登记，原文见 `E:\dsh\remediation\flrone-2026-12-03\fix\REM\sec-p3.md` §"残余"）。
+**峰值形状**：容器永不进堆——宿主 Java 堆只剩两个 64 KiB 流窗口 + preview 游标（64 MiB 容器下约 0.1–数 MiB），Dart 侧同为 64 KiB chunk；磁盘上是一份容器文件 + staged DB。
 
-## 3. 设计方向：零拷贝 / 降低峰值（4.18.1 B3 落地；合并后随实现更新本节）
+**legacy 兼容面**：本地 JSON 备份信封（用户重选 JSON）仍走 `openJson`/`stage(bytes)` 携带 base64 `thr`，载荷受 16 MiB 文本上限约束；Dart 消费端 `thrPath` 优先、legacy `thr` 兼容。
 
-- **目标形态是路径传递 + 宿主流式恢复**：Dart 把下载好的容器文件**路径**交给宿主（spill 文件 / documents 路径），`backup.restore` 由宿主直接读文件、流式解码，Dart 不再为信封做 base64，也不再为解码持有整包字节——边界上只剩一个路径字符串，峰值回到"磁盘上一个文件 + 宿主解码中的单份缓冲"。
-- 这是一次跨语言 wire 契约变更（`backup.restore` / `backup.open` 的信封形状），必须 Dart/Kotlin 同轮改并跑 `action_contract` / `channel_audit` / `ffi_regression_test`；恢复确认页的预览（组名/节点计数）走 index + ui 元数据的轻量路径，不需要整包字节参与。
-- 分步走的降峰值中间态（若协议改造拆轮）：去掉 base64（bytes 直走 spill/FFI）、`thrnDecode` 后尽早释放原始 bytes 引用、预览复用同一次解码的产物而不是再解一遍。
-- 无论走到哪一步，§1 的上限契约不变，只收紧不放宽；宿主侧 64 MiB 容器上限是兼容面（换钥/升级路径依赖它的稳定语义）。
+**残余（本批后仍在）**：
+
+- WebDAV **上传（create）**路径仍有一次 base64 往返：`backupCreate` 信封（本地 JSON 备份格式需要 `thr` base64）→ `webdavUpload` 解码 → PUT；raw-bytes 变体 + `uploadFromFile` 流式 PUT 是独立小改动，未纳入本批。
+- 本地"备份"导出的 JSON 信封格式以 base64 `thr` 落盘——格式兼容面，不动。
+
+**历史残余（已消除）**：REM 批次登记的"download bytes → `thrnDecode` → `base64Encode('thr')`（约 85 MiB 字符串）→ Kotlin 再解码"三次持有链路，随 4.18.1 B3（t1/t2）的 `thrPath` 契约消除；登记原文见 `E:\dsh\remediation\flrone-2026-12-03\fix\REM\sec-p3.md`。
+
+## 3. 设计不变量（零拷贝已落地，4.18.1 B3）
+
+- 边界上只传**一个路径字符串**（`thrPath`），不传容器字节：Dart 与宿主各自流式读同一份磁盘文件，内存峰值与容器大小脱钩。
+- 所有权契约：`stageFile` / `stage` 成功后文件归 Dart，`restorePayload` 负责删除（成功/失败都删）；宿主侧放弃确认的残留按 6 h TTL 有界清理。
+- 失败即删残片的纪律贯穿全链（`copyCapped`、`downloadToFile`、`stage` 的拒绝路径、`thrnDecodeFromFile` 的半写 staged database）：半写容器不留给解码边。
+- §1 的上限契约不变，只收紧不放宽；宿主 64 MiB 容器上限是兼容面（换钥/升级路径依赖它的稳定语义）。
+- 后续方向（未纳入本批）：WebDAV create 的 raw-bytes + 流式 PUT，消除上传侧最后一次 base64 往返（§2 残余第一条）。
