@@ -5,6 +5,32 @@ diagnostics that used to need adb into a one-tap export.
 
 **Changes**
 
+**Hardening (preview 17)**
+
+* **Core lifecycle and action bus.** Generation tokens now fence stale core/TUN
+  teardown, the JNI crossing runs off the main thread, message-port detach is
+  part of the C ABI (35 live exports), and the Go action bus reports bounded
+  deadlines, encoded-result fallbacks and panic fences.
+* **Profiles and subscriptions.** Multi-selector status no longer reuses the
+  primary plan, selection writes are race-free (rename-take lock), and
+  subscription refresh has an overall deadline, retry/guard reporting and a
+  terminal apply check.
+* **Data and backup.** Document writes are atomic (fsync/rename), the restore
+  journal heals by phase and refuses to start over an unhealed rollback, and
+  backup limits and key filters agree on both ports.
+* **Security.** Android and Dart cleartext policy now agree (loopback/private
+  literals only), WebDAV has an explicit local-network cleartext opt-in,
+  imported remote URLs are rejected before they are saved, and host errors are
+  redacted.
+* **UI and accessibility.** 48 dp targets, chart semantics, reduce-motion
+  coverage, the restored i18n gate, and explicit WebDAV/restore dialogs.
+* **Background cost.** Dashboard cadence is adaptive (1 s visible, 5 s hidden;
+  2 s/10 s on low-RAM devices), widget and notification updates throttle
+  off-screen, and Dart pauses sparkline/notification work while hidden.
+* **Cleanup and gates.** Dead code was removed across Kotlin, Dart, Go, C/C++
+  and tooling; bindgen now emits the action-bus and FFI shapes byte-for-byte;
+  1649 Flutter tests, 827 JVM tests and the three-ABI build pass locally.
+
 * **Merge profiles.** Select two or more profile cards: the kernel combines
   their stored sing-box documents (outbounds, route rules and rule-sets, with
   tag collisions renamed and references rewritten), and the result becomes a

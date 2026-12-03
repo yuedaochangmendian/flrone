@@ -4,6 +4,27 @@
 
 **变更**
 
+**加固（preview 17）**
+
+* **内核生命周期与 action bus。** 代际 token 拦住过期的 core/TUN 收尾，JNI
+  跨线不再阻塞主线程，message port detach 纳入 C ABI（35 个 live
+  exports），Go action bus 增加有界 deadline、encoded-result 回退与 panic
+  围栏。
+* **配置与订阅。** 多 selector 状态不再复用主 plan，选择写入无竞态
+  （rename-take 锁），订阅刷新有整体 deadline、重试/guard 上报与 apply 终态
+  校验。
+* **数据与备份。** 文档写入改为原子（fsync/rename），恢复 journal 按 phase
+  自愈且未治愈回滚时拒绝新恢复，备份上限与键过滤两端一致。
+* **安全。** Android 与 Dart 明文策略对齐（仅 loopback/私网字面量），WebDAV
+  增加显式本地网明文 opt-in，导入的 remote URL 保存前即拒绝，宿主错误脱敏。
+* **UI 与无障碍。** 48 dp 点击目标、图表语义、reduce-motion 覆盖、恢复的
+  i18n 门禁，以及明确的 WebDAV/恢复对话框。
+* **后台开销。** 仪表盘 cadence 自适应（可见 1 s、隐藏 5 s；低内存设备
+  2 s/10 s），小组件与通知在息屏时节流，Dart 隐藏时暂停 sparkline/通知。
+* **清理与门禁。** Kotlin、Dart、Go、C/C++ 与工具链的死代码清理；bindgen
+  逐字节输出 action-bus 与 FFI 形状；本机通过 1649 个 Flutter 测试、827 个
+  JVM 测试与三 ABI 构建。
+
 * **合并配置。** 选择两个或更多配置卡：内核合并它们保存的 sing-box 文档
   （出站、路由规则与规则集；tag 冲突会重命名并同步改写引用），结果经 Dart
   文档服务创建为一个新配置。原配置保持不变，弹窗会列出全部提示（重命名的
