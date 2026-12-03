@@ -1881,17 +1881,38 @@ class FlronePlatformBridge(
     private suspend fun openBackupDocument(): Map<String, Any?>? {
         val host = activity as? FlroneActivity ?: error("The file picker is unavailable")
         val uri = host.pickDocument() ?: return null
-        val bytes = withContext(Dispatchers.IO) {
-            // The picker hands us a content URI of unverified size; the cap keeps a
-            // mislabeled multi-gigabyte file from being buffered whole (OOM) before
-            // the THRN magic check can refuse it.
-            host.contentResolver.openInputStream(uri)?.use {
-                FlroneImports.readCapped(it, FlroneImports.MAX_BACKUP_BYTES, "The backup is too large to open")
+        // S-07: the picker's content URI is streamed into a private container
+        // file, never buffered whole. THRN containers reach Dart by path
+        // (`thrPath`); a non-container is read as text under the smaller cap.
+        return withContext(Dispatchers.IO) {
+            val container = FlroneBackup.newContainerFile()
+            var handedOver = false
+            try {
+                val size = host.contentResolver.openInputStream(uri)?.use {
+                    FlroneImports.copyCapped(
+                        it,
+                        container,
+                        FlroneImports.MAX_BACKUP_BYTES,
+                        "The backup is too large to open",
+                    )
+                } ?: error("The selected file cannot be read")
+                if (FlroneBackup.hasMagic(container)) {
+                    val envelope = FlroneBackup.stageFileBlocking(container)
+                        ?: error("This is not a Throne backup")
+                    // Dart owns the container file from here: restore deletes it
+                    // on success and on failure, and the TTL prune catches a
+                    // confirmation the user abandoned.
+                    handedOver = true
+                    envelope
+                } else {
+                    FlroneImports.requireTextCap(size.toInt(), "The file is too large to import")
+                    val text = container.readText(Charsets.UTF_8)
+                    FlroneBackup.openJson(text) ?: error("This is not a Throne backup")
+                }
+            } finally {
+                if (!handedOver) runCatching { container.delete() }
             }
-        } ?: error("The selected file cannot be read")
-        // Magic check + up to 64 MiB UTF-8 decode + JSON parse all run on IO;
-        // only the picker above needed the platform thread.
-        return FlroneBackup.openAny(bytes) ?: error("This is not a Throne backup")
+        }
     }
 
     /** A picked file becomes the same draft a pasted link becomes, so both open the same editor. */

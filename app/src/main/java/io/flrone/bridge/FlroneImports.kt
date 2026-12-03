@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 
 /**
@@ -88,5 +89,47 @@ object FlroneImports {
             }
         }
         return out.toByteArray()
+    }
+
+    /**
+     * S-07 host side: copies [input] into [target] through a fixed 64 KiB window,
+     * refusing anything beyond [maxBytes] *during* the copy. Returns the byte
+     * count so the caller can apply a second, smaller cap before decoding the
+     * file as text (see [requireTextCap]).
+     *
+     * Unlike [readCapped] the payload is never buffered whole: the SAF picker
+     * and the VIEW/SEND share edge can hand a container of up to
+     * [MAX_BACKUP_BYTES] to the staged, streaming decoder without a second
+     * 64 MiB heap copy. A refused or broken transfer deletes the partial file,
+     * so a half-written container can never reach a decoder.
+     */
+    fun copyCapped(
+        input: InputStream,
+        target: File,
+        maxBytes: Long,
+        tooLargeMessage: String,
+    ): Long {
+        val buffer = ByteArray(64 * 1024)
+        var written = 0L
+        var failed = false
+        try {
+            input.use { source ->
+                target.outputStream().use { sink ->
+                    while (true) {
+                        val read = source.read(buffer)
+                        if (read < 0) break
+                        written += read
+                        if (written > maxBytes) throw TooLarge(tooLargeMessage)
+                        sink.write(buffer, 0, read)
+                    }
+                }
+            }
+            return written
+        } catch (e: Throwable) {
+            failed = true
+            throw e
+        } finally {
+            if (failed) runCatching { target.delete() }
+        }
     }
 }
