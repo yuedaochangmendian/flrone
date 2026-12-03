@@ -375,27 +375,33 @@ class ConfigurationCard extends StatelessWidget {
 }
 
 /// Uses the reference's 365-day years and 30-day months for compact ages.
+///
+/// F-UI-08: the units and the two edge labels go through the app's one
+/// translation table ([tr], the caller passes `context.tr`) instead of the
+/// self-built English/Chinese pair this used to carry. A second table cannot be
+/// seen by the i18n gate, and it would have stayed English for every locale
+/// that is not `zh`.
 String configurationUpdateLabel(
   int? milliseconds,
   DateTime now, {
-  required bool chinese,
+  required String Function(String key) tr,
 }) {
   if (milliseconds == null || milliseconds <= 0) {
-    return chinese ? '未知' : 'Unknown';
+    return tr('Unknown');
   }
   final elapsed = now.difference(
     DateTime.fromMillisecondsSinceEpoch(milliseconds),
   );
-  for (final (count, en, zh) in [
-    (elapsed.inDays ~/ 365, 'y', '年'),
-    (elapsed.inDays ~/ 30, 'mo', '个月'),
-    (elapsed.inDays, 'd', '天'),
-    (elapsed.inHours, 'h', '小时'),
-    (elapsed.inMinutes, 'm', '分钟'),
+  for (final (count, key) in [
+    (elapsed.inDays ~/ 365, '{count}y ago'),
+    (elapsed.inDays ~/ 30, '{count}mo ago'),
+    (elapsed.inDays, '{count}d ago'),
+    (elapsed.inHours, '{count}h ago'),
+    (elapsed.inMinutes, '{count}m ago'),
   ]) {
-    if (count > 0) return chinese ? '$count $zh前' : '$count$en ago';
+    if (count > 0) return tr(key).replaceAll('{count}', '$count');
   }
-  return chinese ? '刚刚' : 'Just now';
+  return tr('Just now');
 }
 
 class ConfigurationUpdateTime extends StatefulWidget {
@@ -462,7 +468,7 @@ class _ConfigurationUpdateTimeState extends State<ConfigurationUpdateTime>
     final age = configurationUpdateLabel(
       widget.milliseconds,
       DateTime.now(),
-      chinese: Localizations.localeOf(context).languageCode == 'zh',
+      tr: context.tr,
     );
     final date = (widget.milliseconds ?? 0) <= 0
         ? context.tr('Unknown')

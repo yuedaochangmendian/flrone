@@ -236,27 +236,30 @@ class _UpdateNotesState extends State<_UpdateNotes> {
   Widget _languageLink(String code, String label) {
     final selected = _selected == code;
     final colors = context.colorScheme;
-    return InkWell(
-      onTap: selected
+    // F-UI-13: the link keeps its small visual, but PressSurface lays the
+    // theme's 48dp tap target out around it instead of the 22dp ink it had.
+    return PressSurface(
+      fill: Colors.transparent,
+      shape: AppShape.all(AppCorner.xs),
+      tapTarget: Card.tapTargetOf(context),
+      minimum: const BoxConstraints(minHeight: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+      onPressed: selected
           ? null
           : () => setState(() {
               _language = code;
               _expanded = false;
             }),
-      borderRadius: BorderRadius.circular(AppCorner.xs),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-        child: Text(
-          label,
-          style: AppTextStyle.footnote
-              .of(context)
-              .copyWith(
-                color: selected ? colors.primary : colors.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w600 : null,
-                decoration: selected ? null : TextDecoration.underline,
-                decorationColor: colors.onSurfaceVariant,
-              ),
-        ),
+      child: Text(
+        label,
+        style: AppTextStyle.footnote
+            .of(context)
+            .copyWith(
+              color: selected ? colors.primary : colors.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : null,
+              decoration: selected ? null : TextDecoration.underline,
+              decorationColor: colors.onSurfaceVariant,
+            ),
       ),
     );
   }
@@ -534,6 +537,9 @@ class _Pill extends StatelessWidget {
     foreground: foreground,
     onPressed: onPressed,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    // F-UI-13: the version/licence entries are 24dp of text; the theme's 48dp
+    // tap target is laid out around that visual.
+    tapTarget: Card.tapTargetOf(context),
     child: Text(
       label,
       style: AppTextStyle.caption1

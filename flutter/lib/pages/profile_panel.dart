@@ -44,21 +44,30 @@ class _ProfilePanelState extends ConsumerState<ProfilePanel> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (profile?['remote'] == true)
-                  SizedBox.square(
-                    dimension: 26,
-                    child: _updating
-                        ? const Center(child: ActivityIndicator(size: 18))
-                        : IconButton(
-                            padding: EdgeInsets.zero,
-                            tooltip: context.tr('Update'),
-                            icon: const GlyphIcon(AppGlyphs.sync, size: 18),
-                            onPressed: () async {
-                              setState(() => _updating = true);
-                              await box.configurationUpdate(profile!['id']);
-                              if (mounted) setState(() => _updating = false);
-                            },
+                  // F-UI-02: 26dp visual, the theme's 48dp tap target. The
+                  // SizedBox this button used to sit in gave it a tight 26dp
+                  // constraint, so the tap target Prism lays out around the
+                  // glyph was clamped back to the visual. The spinner keeps the
+                  // same footprint, so starting an update does not jump the row.
+                  _updating
+                      ? const SizedBox.square(
+                          dimension: 48,
+                          child: Center(child: ActivityIndicator(size: 18)),
+                        )
+                      : IconButton(
+                          padding: EdgeInsets.zero,
+                          iconSize: 18,
+                          tooltip: context.tr('Update'),
+                          style: ButtonStyle.from(
+                            minimumSize: const Size.square(26),
                           ),
-                  ),
+                          icon: const GlyphIcon(AppGlyphs.sync, size: 18),
+                          onPressed: () async {
+                            setState(() => _updating = true);
+                            await box.configurationUpdate(profile!['id']);
+                            if (mounted) setState(() => _updating = false);
+                          },
+                        ),
                 const GlyphIcon(AppGlyphs.chevronForward, size: 18),
               ],
             ),
@@ -75,19 +84,20 @@ class _ProfilePanelState extends ConsumerState<ProfilePanel> {
                 ),
               ),
               if (!remote && profiles.length > 1)
-                SizedBox.square(
-                  dimension: 32,
-                  child: IconButton(
-                    padding: EdgeInsets.zero,
-                    tooltip: context.tr('Switch profile'),
-                    icon: const GlyphIcon(AppGlyphs.swap, size: 18),
-                    onPressed: transitioning
-                        ? null
-                        : () => openForm(
-                            context,
-                            const ConfigurationsPage(picker: true),
-                          ),
-                  ),
+                // F-UI-02: 32dp visual with the theme's 48dp tap target (see
+                // the update button above).
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  iconSize: 18,
+                  tooltip: context.tr('Switch profile'),
+                  style: ButtonStyle.from(minimumSize: const Size.square(32)),
+                  icon: const GlyphIcon(AppGlyphs.swap, size: 18),
+                  onPressed: transitioning
+                      ? null
+                      : () => openForm(
+                          context,
+                          const ConfigurationsPage(picker: true),
+                        ),
                 ),
             ],
           ),

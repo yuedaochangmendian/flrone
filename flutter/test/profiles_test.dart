@@ -178,27 +178,38 @@ void main() {
     'compact update ages preserve unknown values and reference thresholds',
     () {
       final now = DateTime.utc(2026, 10, 29, 12);
-      for (final (age, en, zh) in [
-        (const Duration(seconds: 59), 'Just now', '刚刚'),
-        (const Duration(minutes: 1), '1m ago', '1 分钟前'),
-        (const Duration(hours: 1), '1h ago', '1 小时前'),
-        (const Duration(days: 1), '1d ago', '1 天前'),
-        (const Duration(days: 30), '1mo ago', '1 个月前'),
-        (const Duration(days: 365), '1y ago', '1 年前'),
+      // F-UI-08: the formatter returns translation keys now; the zh side of
+      // every key it can produce is enforced by test/i18n_coverage_test.dart.
+      String label(int? updatedAt) =>
+          configurationUpdateLabel(updatedAt, now, tr: (key) => key);
+      for (final (age, expected) in [
+        (const Duration(seconds: 59), 'Just now'),
+        (const Duration(minutes: 1), '1m ago'),
+        (const Duration(hours: 1), '1h ago'),
+        (const Duration(days: 1), '1d ago'),
+        (const Duration(days: 30), '1mo ago'),
+        (const Duration(days: 365), '1y ago'),
       ]) {
-        final updated = now.subtract(age).millisecondsSinceEpoch;
-        expect(configurationUpdateLabel(updated, now, chinese: false), en);
-        expect(configurationUpdateLabel(updated, now, chinese: true), zh);
+        expect(label(now.subtract(age).millisecondsSinceEpoch), expected);
       }
-      expect(configurationUpdateLabel(0, now, chinese: false), 'Unknown');
-      expect(configurationUpdateLabel(null, now, chinese: true), '未知');
+      expect(label(0), 'Unknown');
+      expect(label(null), 'Unknown');
+      expect(
+        label(now.add(const Duration(days: 1)).millisecondsSinceEpoch),
+        'Just now',
+        reason: 'a future stamp is not an age',
+      );
+      // The substitution contract the zh table relies on: the count replaces
+      // `{count}` inside the translated key.
       expect(
         configurationUpdateLabel(
-          now.add(const Duration(days: 1)).millisecondsSinceEpoch,
+          now.subtract(const Duration(minutes: 1)).millisecondsSinceEpoch,
           now,
-          chinese: false,
+          tr: (key) => key
+              .replaceAll('{count}m ago', '{count} 分钟前')
+              .replaceAll('{count}', '1'),
         ),
-        'Just now',
+        '1 分钟前',
       );
     },
   );

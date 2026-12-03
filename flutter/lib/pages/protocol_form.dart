@@ -1086,7 +1086,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           invalid: invalid,
           trailing: FormRowTextField(
             controller: controller,
-            hintText: field.hint,
+            hintText: field.hint == null ? null : context.tr(field.hint!),
             onChanged: (value) {
               _set(
                 field.path,
@@ -1215,7 +1215,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           invalid: invalid,
           trailing: FormRowTextField(
             controller: controller,
-            hintText: field.hint,
+            hintText: field.hint == null ? null : context.tr(field.hint!),
             onChanged: (value) {
               final trimmed = value.trim();
               if (trimmed.isEmpty) {
@@ -1265,7 +1265,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           invalid: invalid,
           trailing: FormRowTextField(
             controller: controller,
-            hintText: field.hint,
+            hintText: field.hint == null ? null : context.tr(field.hint!),
             obscureText: isPassword,
             autocorrect: false,
             enableSuggestions: !isPassword,

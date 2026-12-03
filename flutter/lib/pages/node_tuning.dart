@@ -200,7 +200,7 @@ class _NodeTuningPageState extends ConsumerState<NodeTuningPage> {
                 title: context.tr('Fragment fallback delay'),
                 trailing: FormRowTextField(
                   initialValue: '${_info['fragmentFallbackDelay'] ?? ''}',
-                  hintText: 'e.g. 200ms',
+                  hintText: context.tr('e.g. 200ms'),
                   autocorrect: false,
                   onChanged: (value) => _set('fragmentFallbackDelay', value),
                 ),

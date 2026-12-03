@@ -174,6 +174,14 @@ class _StartToggleState extends State<StartToggle>
       : 0;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // F-UI-03: the morph is the button's feedback; reduced motion still turns
+    // the state over, just without the 450 ms spring.
+    _controller.duration = context.motionDuration(_morphDuration);
+  }
+
+  @override
   void didUpdateWidget(StartToggle oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.running != widget.running) {
@@ -289,7 +297,7 @@ class _StartToggleState extends State<StartToggle>
                         )
                       : TweenAnimationBuilder<double>(
                           tween: Tween(end: widget.running ? 1 : 0),
-                          duration: _morphDuration,
+                          duration: context.motionDuration(_morphDuration),
                           curve: Curves.easeOutBack,
                           builder: (_, progress, _) => GlyphIcon(
                             AppGlyphs.playPause(progress),

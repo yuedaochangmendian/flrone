@@ -5,20 +5,82 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+/// Every string literal that is a whole `tr()` argument or a whole branch of
+/// one: `tr('x')`, `tr(cond ? 'A' : 'B')`, `tr(table[key] ?? 'C')`.
+///
+/// F-UI-06: the gate used to match only `tr('literal')`, so every key chosen by
+/// a ternary or a lookup table — the route rule editor's action/strategy rows —
+/// was invisible to it. A branch that is not a bare literal (`tr(labels[key])`,
+/// `tr(prefix + 'x')`) is skipped: its text is not a key. Adjacent literals are
+/// joined, because that is how Dart spells one long key (`'Empty ' 'state'`).
+Set<String> trLiterals(String source) {
+  final literal = RegExp(
+    r'''\btr\(\s*((?:[^()'"]|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")*)\)''',
+  );
+  final keys = <String>{};
+  for (final match in literal.allMatches(source)) {
+    final argument = match.group(1)!;
+    final branches = <(StringBuffer, bool)>[(StringBuffer(), false)];
+    var depth = 0;
+    var i = 0;
+    while (i < argument.length) {
+      final ch = argument[i];
+      final (text, other) = branches.last;
+      if (ch == '[') {
+        depth++;
+      } else if (ch == ']') {
+        depth = depth > 0 ? depth - 1 : 0;
+      }
+      final splits =
+          depth == 0 && (ch == '?' || ch == ':' || ch == '|' || ch == '&');
+      if (splits) {
+        branches.add((StringBuffer(), false));
+      } else if (depth > 0) {
+        branches.last = (text..write('_'), true);
+      } else if (ch == "'" || ch == '"') {
+        var j = i + 1;
+        while (j < argument.length) {
+          if (argument[j] == r'\') {
+            j += 2;
+            continue;
+          }
+          if (argument[j] == ch) break;
+          j++;
+        }
+        branches.last = (text..write(argument.substring(i + 1, j)), other);
+        i = j;
+      } else if (ch.trim().isNotEmpty) {
+        branches.last = (text..write(ch), true);
+      }
+      i++;
+    }
+    for (final (text, other) in branches) {
+      final key = text.toString().trim();
+      if (!other && key.isNotEmpty) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+String zhRegion() {
+  final zh = File('lib/l10n.dart').readAsStringSync();
+  final mapStart = zh.indexOf('const _zh = <String, String>{');
+  final mapEnd = zh.indexOf('};', mapStart);
+  return zh.substring(mapStart, mapEnd);
+}
+
+Set<String> zhKeys() => {
+  ...RegExp(r"'((?:[^'\\]|\\.)*)':")
+      .allMatches(zhRegion())
+      .map((m) => m.group(1)!),
+  ...RegExp(r'"((?:[^"\\]|\\.)*)":')
+      .allMatches(zhRegion())
+      .map((m) => m.group(1)!),
+};
+
 void main() {
   test('every tr key has a zh translation', () {
-    final zh = File('lib/l10n.dart').readAsStringSync();
-    final mapStart = zh.indexOf('const _zh = <String, String>{');
-    final mapEnd = zh.indexOf('};', mapStart);
-    final region = zh.substring(mapStart, mapEnd);
-    final keys = <String>{
-      ...RegExp(r"'((?:[^'\\]|\\.)*)':")
-          .allMatches(region)
-          .map((m) => m.group(1)!),
-      ...RegExp(r'"((?:[^"\\]|\\.)*)":')
-          .allMatches(region)
-          .map((m) => m.group(1)!),
-    };
+    final keys = zhKeys();
 
     final missing = <String, List<String>>{};
     final lib = Directory('lib');
@@ -28,16 +90,7 @@ void main() {
         continue;
       }
       final source = file.readAsStringSync();
-      final used = <String>{};
-
-      // The direct literal form tr('...'): the deterministic key set. Dynamic lookups
-      // (map-key passthroughs, ternary expressions) keep the runtime English fallback and
-      // are not enforceable here.
-      used.addAll(
-        RegExp(r"\btr\(\s*'((?:[^'\\]|\\.)*)'\s*[,)]")
-            .allMatches(source)
-            .map((m) => m.group(1)!),
-      );
+      final used = trLiterals(source);
 
       // The form labels and section titles the schema pages pass dynamically.
       if (file.path.endsWith('protocol_form.dart')) {
@@ -50,6 +103,23 @@ void main() {
           RegExp(r"_Section\('([^']+)'")
               .allMatches(source)
               .map((m) => m.group(1)!),
+        );
+        // The field hints are rendered through tr(field.hint!) at the widget,
+        // so their declarations are the only place the literal appears.
+        used.addAll(
+          RegExp(r"hint:\s*'([^']+)'")
+              .allMatches(source)
+              .map((m) => m.group(1)!),
+        );
+      }
+
+      // The route rule enum labels: wire values the editor passes to tr().
+      if (file.path.endsWith('route_texts.dart')) {
+        used.addAll(
+          RegExp(r"\(value:\s*'(?:[^'\\]|\\.)*',\s*label:\s*'([^']*)'\)")
+              .allMatches(source)
+              .map((m) => m.group(1)!)
+              .where((label) => label.isNotEmpty),
         );
       }
 
@@ -69,25 +139,17 @@ void main() {
   });
 
   test('no unused zh keys remain in the dictionary', () {
-    final zh = File('lib/l10n.dart').readAsStringSync();
-    final mapStart = zh.indexOf('const _zh = <String, String>{');
-    final mapEnd = zh.indexOf('};', mapStart);
-    final region = zh.substring(mapStart, mapEnd);
-    final keys = <String>{
-      ...RegExp(r"'((?:[^'\\]|\\.)*)':")
-          .allMatches(region)
-          .map((m) => m.group(1)!),
-      ...RegExp(r'"((?:[^"\\]|\\.)*)":')
-          .allMatches(region)
-          .map((m) => m.group(1)!),
-    };
+    final keys = zhKeys();
 
     // Everything outside the dictionary counts as a use: direct tr() literals,
     // the _t() getters at the tail of l10n.dart, dynamic-key tables such as
     // _descriptions, and even comments that pin a key for a host-supplied label.
     // A key whose literal appears nowhere else can never be passed to tr().
-    final outside = zh.substring(0, mapStart) + zh.substring(mapEnd);
-    final corpus = StringBuffer(outside);
+    final zh = File('lib/l10n.dart').readAsStringSync();
+    final mapStart = zh.indexOf('const _zh = <String, String>{');
+    final mapEnd = zh.indexOf('};', mapStart);
+    final corpus = StringBuffer()..write(zh.substring(0, mapStart));
+    corpus.write(zh.substring(mapEnd));
     final lib = Directory('lib');
     for (final file in lib.listSync(recursive: true).whereType<File>()) {
       if (!file.path.endsWith('.dart') ||

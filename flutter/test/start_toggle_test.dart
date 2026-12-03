@@ -69,13 +69,14 @@ void main() {
     expect(_morphProgress(tester), 1);
   });
 
-  testWidgets('reduce motion leaves the FlClash timeline intact', (
+  testWidgets('reduce motion snaps the morph instead of animating it', (
     tester,
   ) async {
-    // Verbatim parity: FlClash's `_StartToggle` morphs on its 450 ms timeline
-    // regardless of `disableAnimations` (the state layer is the only part
-    // behind motionDuration upstream). The button is aligned code-for-code,
-    // so the morph runs here too.
+    // F-UI-03: the morph is the button's feedback, so a reader who asked the
+    // system to remove animations gets the end state without the 450 ms
+    // timeline — the contract this file's header states. (It used to keep the
+    // FlClash timeline running under reduce motion, which left the one
+    // user-visible transition on the dashboard unaddressed.)
     await tester.pumpWidget(
       _toggle(running: false, onTap: () {}, disableAnimations: true),
     );
@@ -85,10 +86,13 @@ void main() {
     await tester.pumpWidget(
       _toggle(running: true, onTap: () {}, disableAnimations: true),
     );
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
     final mid = _morphProgress(tester);
-    expect(mid, isNotNull);
-    expect(mid! > 0 && mid < 1, isTrue, reason: 'mid-morph was $mid');
+    expect(
+      mid,
+      1,
+      reason: 'reduced motion must not paint a mid-morph frame ($mid)',
+    );
     await tester.pumpAndSettle();
     expect(_morphProgress(tester), 1);
   });

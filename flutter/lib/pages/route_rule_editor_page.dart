@@ -639,7 +639,7 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
                     ListItem.input(
                       title: Text(context.tr('Fragment fallback delay')),
                       dialogTitle: context.tr('Fragment fallback delay'),
-                      hintText: 'e.g. 500ms',
+                      hintText: context.tr('e.g. 500ms'),
                       value:
                           _rule['tls_fragment_fallback_delay']?.toString() ??
                           '',

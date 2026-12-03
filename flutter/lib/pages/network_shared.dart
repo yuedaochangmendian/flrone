@@ -84,8 +84,19 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
     });
   }
 
+  /// F-UI-04: `_totals()` walks every day of the visible period and merges four
+  /// maps, then the page sorts three of them. The store notifies at ~1 Hz while
+  /// the tunnel carries traffic, so the result is memoised on the ledger's
+  /// revision plus the visible range: a tick that carried no new data (or a
+  /// settings-only notify) costs neither the merge nor the sorts.
+  ({int revision, DateTime from, DateTime to})? _totalsKey;
+  _Totals? _totalsCache;
+
   _Totals _totals() {
     final (from, to) = _range;
+    final key = (revision: _ledger.revision, from: from, to: to);
+    final cached = _totalsCache;
+    if (cached != null && _totalsKey == key) return cached;
     final totals = _Totals();
     for (
       var day = from;
@@ -105,7 +116,8 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
       totals.merge(totals.nodes, traffic.nodes);
       totals.merge(totals.rules, traffic.rules);
     }
-    return totals;
+    _totalsKey = key;
+    return _totalsCache = totals;
   }
 
   /// The ledger's switches moved to the network toolbox; the action opens them there.
@@ -113,87 +125,98 @@ class _TrafficStatsPageState extends State<TrafficStatsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _store,
-      builder: (context, _) {
-        final totals = _totals();
-        final rules = totals.sorted(totals.rules);
-        final ranking = totals.sorted(
-          _rankingNodes ? totals.nodes : totals.hosts,
-        );
-        return BoxPage(
-          title: 'Traffic statistics',
-          actions: [
-            IconButtonData(
-              glyph: AppGlyphs.settings,
-              tooltip: context.tr('Settings'),
-              onPressed: _openToolbox,
-            ),
+    return BoxPage(
+      title: 'Traffic statistics',
+      actions: [
+        IconButtonData(
+          glyph: AppGlyphs.settings,
+          tooltip: context.tr('Settings'),
+          onPressed: _openToolbox,
+        ),
+      ],
+      children: [
+        const SizedBox(height: 8),
+        // F-UI-04: only the widgets that draw ledger state listen to it. The
+        // page chrome (toolbar, period switch, date navigation) is built once
+        // per state change instead of once per 1 Hz sample.
+        ListenableBuilder(
+          listenable: _store,
+          builder: (context, _) => _store.enabled
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _DisabledCard(onOpen: _openToolbox),
+                ),
+        ),
+        SegmentedControl<_Period>(
+          segments: [
+            (_Period.day, context.tr('Today')),
+            (_Period.week, context.tr('This week')),
+            (_Period.month, context.tr('This month')),
           ],
-          children: [
-            const SizedBox(height: 8),
-            if (!_store.enabled) ...[
-              _DisabledCard(onOpen: _openToolbox),
-              const SizedBox(height: 16),
-            ],
-            SegmentedControl<_Period>(
-              segments: [
-                (_Period.day, context.tr('Today')),
-                (_Period.week, context.tr('This week')),
-                (_Period.month, context.tr('This month')),
+          value: _period,
+          onChanged: (value) => setState(() {
+            _period = value;
+            _anchor = DateTime.now();
+          }),
+        ),
+        const SizedBox(height: 12),
+        _DateNav(
+          title: _title,
+          onPrevious: () => _move(-1),
+          onNext: _canGoForward ? () => _move(1) : null,
+        ),
+        const SizedBox(height: 12),
+        ListenableBuilder(
+          listenable: _store,
+          builder: (context, _) {
+            final totals = _totals();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SummaryCard(totals: totals),
+                const SizedBox(height: 20),
+                Text(context.tr('Rule hits'), style: context.listTitleStyle),
+                const SizedBox(height: 8),
+                _RankingCard(
+                  entries: totals.sorted(totals.rules),
+                  empty: context.tr('No data'),
+                  icon: (_) => GlyphIcon(
+                    AppGlyphs.rules,
+                    size: 22,
+                    color: context.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(context.tr('Ranking'), style: context.listTitleStyle),
+                const SizedBox(height: 8),
+                SegmentedControl<bool>(
+                  segments: [
+                    (false, context.tr('Domain')),
+                    (true, context.tr('Node')),
+                  ],
+                  value: _rankingNodes,
+                  onChanged: (value) => setState(() => _rankingNodes = value),
+                ),
+                const SizedBox(height: 8),
+                _RankingCard(
+                  entries: totals.sorted(
+                    _rankingNodes ? totals.nodes : totals.hosts,
+                  ),
+                  empty: context.tr('No data'),
+                  icon: (name) => _rankingNodes
+                      ? GlyphIcon(
+                          AppGlyphs.proxies,
+                          size: 22,
+                          color: context.colorScheme.onSurfaceVariant,
+                        )
+                      : _DomainIcon(domain: name, enabled: _store.webIcons),
+                ),
               ],
-              value: _period,
-              onChanged: (value) => setState(() {
-                _period = value;
-                _anchor = DateTime.now();
-              }),
-            ),
-            const SizedBox(height: 12),
-            _DateNav(
-              title: _title,
-              onPrevious: () => _move(-1),
-              onNext: _canGoForward ? () => _move(1) : null,
-            ),
-            const SizedBox(height: 12),
-            _SummaryCard(totals: totals),
-            const SizedBox(height: 20),
-            Text(context.tr('Rule hits'), style: context.listTitleStyle),
-            const SizedBox(height: 8),
-            _RankingCard(
-              entries: rules,
-              empty: context.tr('No data'),
-              icon: (_) => GlyphIcon(
-                AppGlyphs.rules,
-                size: 22,
-                color: context.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(context.tr('Ranking'), style: context.listTitleStyle),
-            const SizedBox(height: 8),
-            SegmentedControl<bool>(
-              segments: [
-                (false, context.tr('Domain')),
-                (true, context.tr('Node')),
-              ],
-              value: _rankingNodes,
-              onChanged: (value) => setState(() => _rankingNodes = value),
-            ),
-            const SizedBox(height: 8),
-            _RankingCard(
-              entries: ranking,
-              empty: context.tr('No data'),
-              icon: (name) => _rankingNodes
-                  ? GlyphIcon(
-                      AppGlyphs.proxies,
-                      size: 22,
-                      color: context.colorScheme.onSurfaceVariant,
-                    )
-                  : _DomainIcon(domain: name, enabled: _store.webIcons),
-            ),
-          ],
-        );
-      },
+            );
+          },
+        ),
+      ],
     );
   }
 }
