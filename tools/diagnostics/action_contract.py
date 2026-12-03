@@ -34,8 +34,6 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GO_ACTION = ROOT / "buildScript" / "core-patch" / "core" / "mobile" / "action.go"
-GO_ACTION_DIR = ROOT / "buildScript" / "core-patch" / "core" / "mobile"
 # Method constants live next to their domain: action.go (bus core), route_actions.go
 # (the single global rule table: getGlobalRules / saveGlobalRules /
 # deleteGlobalRule / saveGlobalRulesPatch),
@@ -48,8 +46,6 @@ GO_ACTION_DIR = ROOT / "buildScript" / "core-patch" / "core" / "mobile"
 # here.
 # The C entry point lives in the generated runtime (bindgen.py's
 # emit_go_runtime), not in a hand-written bridge file.
-GO_BRIDGE = ROOT / "buildScript" / "core-patch" / "core" / "mobile" / "bridge_runtime.go"
-DART_ACTION = ROOT / "flutter" / "lib" / "core" / "action.dart"
 
 # A push event's method tag. It is posted without an id and has no handler;
 # requiring one would be a false positive.

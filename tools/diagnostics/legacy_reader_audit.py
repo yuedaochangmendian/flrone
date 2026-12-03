@@ -53,16 +53,6 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-APP_SRC = REPO_ROOT / "app" / "src"
-FLUTTER_LIB = REPO_ROOT / "flutter" / "lib"
-HOST_FACTS = APP_SRC / "main" / "java" / "io" / "flrone" / "bridge" / "HostFactsStore.kt"
-SETTINGS_STORE = (
-    APP_SRC / "main" / "java" / "io" / "nekohasekai" / "sagernet" / "database" / "SettingsJsonStore.kt"
-)
-ROUTE_STORE = (
-    APP_SRC / "main" / "java" / "io" / "nekohasekai" / "sagernet" / "database" / "RouteJsonStore.kt"
-)
-CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 AUDIT_NAME = "legacy_reader_audit.py"
 
 # Tokens that must not appear in app code at all. Room's own transitive

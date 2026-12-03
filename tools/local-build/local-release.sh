@@ -86,11 +86,6 @@ if [ "$ALLOW_DIRTY" = true ] && [ "$PUBLISH" = true ]; then
     say "--allow-dirty implies --build-only; the result will not be uploaded"
     PUBLISH=false
 fi
-# --allow-dirty is for looking at a build, not for publishing one: the APK would
-# contain files the tag does not.
-if [ "$ALLOW_DIRTY" = true ] && [ "$PUBLISH" = true ]; then
-    die "--allow-dirty cannot be combined with --publish (the release must match its commit)"
-fi
 
 # The kernel, the Flutter AAR and the sing-box schema are content-keyed: these
 # steps are instant no-ops when the tracked inputs (overlay, Dart sources, pins,

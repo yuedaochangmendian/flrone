@@ -117,7 +117,6 @@ DYNAMIC_CALL_RE = re.compile(
     rf"(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?!String\s+method\b)(?!['\s)])"
     rf"|(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?!String\s+method\b)(?='(?:[^'\\]|\\.)*\$)",
     re.IGNORECASE)
-KOTLIN_METHOD_RE = re.compile(r'"([a-zA-Z][a-zA-Z0-9_.:]*)"\s*->')
 EMIT_RE = re.compile(r'\bemit\(\s*"([a-zA-Z][a-zA-Z0-9_]*)"')
 DART_CASE_RE = re.compile(r"case\s+'([a-zA-Z][a-zA-Z0-9_.:]*)'")
 DART_CHANNEL_RE = re.compile(r"(?:Method|Event)Channel\(\s*'([^']+)'")

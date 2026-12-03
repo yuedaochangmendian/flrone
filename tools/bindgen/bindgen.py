@@ -402,7 +402,6 @@ def classify(classes: dict[str, Cls]) -> dict:
 # ---------------------------------------------------------------------------
 
 PRIM_C = {"int": "int32_t", "long": "int64_t", "boolean": "int8_t"}
-PRIM_GO = {"int": "int32", "long": "int64", "boolean": "bool"}
 
 
 def c_type_of(java: str) -> str:
@@ -417,18 +416,6 @@ def c_type_of(java: str) -> str:
     if java == "byte[]":
         return "uint8_t *"
     return "int64_t"  # handle
-
-
-def go_type_of(java: str) -> str:
-    if java == "void":
-        return ""
-    if java in PRIM_GO:
-        return PRIM_GO[java]
-    if java == "String":
-        return "string"
-    if java == "byte[]":
-        return "[]byte"
-    return "interface{}"  # stored in the handle table
 
 
 def export_name(cls: str, java_name: str) -> str:
@@ -2064,18 +2051,6 @@ var _ = unsafe.Pointer(nil)
 
 
 # ---- Dart --------------------------------------------------------------
-
-DART_C = {
-    "void": "void", "int": "int", "long": "int", "boolean": "int",
-    "String": "Pointer<Utf8>", "byte[]": "Pointer<Uint8>", None: "int",
-}
-DART_D = {"void": "void", "int": "int", "long": "int", "boolean": "bool",
-          "String": "String", "byte[]": "List<int>"}
-
-
-def dart_ffi_type(java: str) -> str:
-    return {"void": "Void", "int": "Int32", "long": "Int64", "boolean": "Int8",
-            "String": "Pointer<Utf8>", "byte[]": "Pointer<Uint8>"}.get(java, "Int64")
 
 
 def emit_dart(surface: dict) -> str:

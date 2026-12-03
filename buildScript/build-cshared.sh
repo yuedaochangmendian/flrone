@@ -9,8 +9,8 @@
 # the library package ThroneCore/mobile.
 #
 # Output: <dest>/<abi>/libthrone.so (plus the generated header), three ABIs by
-# default. This is the foundation for the strict Bettbox bridge; the gomobile
-# AAR remains the shipped path until the Kotlin host stops importing gobind.
+# default. This is the shipped kernel path: core/build.gradle.kts stages these
+# files for the APK and the CMake shim links them; gomobile/gobind are not used.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
