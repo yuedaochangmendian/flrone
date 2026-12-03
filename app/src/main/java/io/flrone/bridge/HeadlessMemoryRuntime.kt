@@ -74,6 +74,9 @@ object HeadlessMemoryRuntime {
     @Volatile
     private var uiVisible: Boolean = false
 
+    /** The visibility fact for paths that need "is there a window to start an activity from" (T7-08). */
+    val uiIsVisible: Boolean get() = uiVisible
+
     @Volatile
     private var coreRunning: Boolean = false
 

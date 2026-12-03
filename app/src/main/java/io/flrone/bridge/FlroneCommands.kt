@@ -3,6 +3,7 @@ package io.flrone.bridge
 import android.content.Intent
 import android.net.Uri
 import io.nekohasekai.sagernet.Action
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.DataStore
@@ -167,8 +168,14 @@ object FlroneCommands {
     private fun applySelection(profileId: Long, announce: Boolean = true): Long? {
         if (profileId <= 0L) return null
         val previous = DataStore.selectedProxy
-        DataStore.selectedProxy = profileId
-        DataStore.currentProfile = profileId
+        // KB-07/T7-07: the selection is one fact stored as two keys, so it is one settings-document
+        // write (and one fsync) instead of two back-to-back rewrites on the caller's thread.
+        DataStore.configurationStore.putAllAndNotify(
+            linkedMapOf(
+                Key.PROFILE_ID to profileId.toString(),
+                Key.PROFILE_CURRENT to profileId.toString(),
+            )
+        )
         if (announce && DataStore.serviceState.canStop && previous != profileId) {
             app.sendBroadcast(
                 Intent(Action.SWITCH_PROFILE)

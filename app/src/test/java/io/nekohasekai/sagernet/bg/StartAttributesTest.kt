@@ -63,4 +63,20 @@ class StartAttributesTest {
         )
         assertEquals(true, BaseService.StartAttributes.alwaysOnStart(true, false, true))
     }
+
+    // T7-02: the sticky restart bit is the third remembered attribute. A null intent is the
+    // system resuming a run that was live, which is what makes the service rebuild the core
+    // itself; every explicit intent carries its own answer, even an empty one.
+
+    @Test
+    fun `a null intent is the sticky restart`() {
+        assertEquals(true, BaseService.StartAttributes.stickyRestart(hasIntent = false))
+    }
+
+    @Test
+    fun `every explicit intent is not a sticky restart`() {
+        // The user's start, a tile/boot/widget start and the platform's always-on start all carry
+        // an intent: none of them is the system resuming something nobody asked for now.
+        assertEquals(false, BaseService.StartAttributes.stickyRestart(hasIntent = true))
+    }
 }

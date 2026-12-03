@@ -137,10 +137,19 @@ object BootGate {
      * What kind of start this is. Every silent flag counts, including [EngineStartArgs.PREWARM]:
      * a prewarm that finished first leaves a warm engine for the later start, and the warm path
      * must not be mistaken for a user's deliberate start. A start with no flags at all is a user
-     * start, unless the platform's always-on action says otherwise.
+     * start, unless the platform's always-on action says otherwise — or the intent was null.
+     *
+     * [stickyRestart] is the START_STICKY resume (T7-02): the system brought the service back
+     * because the run was live, not because anybody asked for it now, so the service has to
+     * rebuild the core itself and the boot guard gates it exactly like the other silent starts.
      */
-    fun isAutomaticStart(args: List<String>, alwaysOnStart: Boolean): Boolean =
-        alwaysOnStart ||
+    fun isAutomaticStart(
+        args: List<String>,
+        alwaysOnStart: Boolean,
+        stickyRestart: Boolean = false,
+    ): Boolean =
+        stickyRestart ||
+            alwaysOnStart ||
             EngineStartArgs.QUICK in args ||
             EngineStartArgs.BOOT in args ||
             EngineStartArgs.PREWARM in args
@@ -149,6 +158,11 @@ object BootGate {
      * A blocked automatic start is held; a user start is never held, and nothing is held when
      * there is no fresh evidence of a launch that died before the UI came up.
      */
-    fun shouldHoldStart(args: List<String>, alwaysOnStart: Boolean, bootBlocked: Boolean): Boolean =
-        bootBlocked && isAutomaticStart(args, alwaysOnStart)
+    fun shouldHoldStart(
+        args: List<String>,
+        alwaysOnStart: Boolean,
+        bootBlocked: Boolean,
+        stickyRestart: Boolean = false,
+    ): Boolean =
+        bootBlocked && isAutomaticStart(args, alwaysOnStart, stickyRestart)
 }

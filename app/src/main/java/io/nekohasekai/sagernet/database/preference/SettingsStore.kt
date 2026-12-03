@@ -105,6 +105,22 @@ class SettingsStore(
         SettingsJsonStore.putAll(values)
     }
 
+    /**
+     * Upserts [values] as ONE document write, then notifies the listeners once per key.
+     *
+     * The middle ground between [putAll] (one write, no listeners) and one `putX` call per key
+     * (a whole-document rewrite plus fsync each): a change that carries several keys of one fact —
+     * the profile selection is the id *and* the current-profile row ([io.flrone.bridge.FlroneBridge.onSelectedProfile])
+     * — needs the widgets and the UI to hear about every key, but not at the price of writing the
+     * document once per key on the thread that triggered it (KB-07/T7-07).
+     */
+    fun putAllAndNotify(values: Map<String, String>) {
+        if (values.isEmpty()) return
+        requireMounted()
+        SettingsJsonStore.putAll(values)
+        for (key in values.keys) fireChangeListener(key)
+    }
+
     fun reset() {
         requireMounted()
         SettingsJsonStore.reset()

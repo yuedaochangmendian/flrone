@@ -81,6 +81,74 @@ void main() {
     expect(box.dashboard['modes'], isEmpty);
   });
 
+  // t13/T7-06: the service hands an automatic start it cannot build itself to the UI engine. The
+  // three paths the hand-off must serve: the UI is online (it starts the core), the UI's start
+  // fails (the failure is reported, never thrown into the event loop), and there is no UI-side
+  // request at all (an unknown/older event leaves the core alone).
+
+  test('a serviceStartWanted event runs the UI engine own start', () async {
+    final kernel = _FakeKernel();
+    final live = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
+    addTearDown(live.dispose);
+
+    live.handleEvent({'type': 'serviceStartWanted', 'value': true});
+    await pumpEventQueue();
+
+    expect(
+      kernel.startCalls,
+      1,
+      reason: 'the hand-off is answered by KernelControl.startService',
+    );
+  });
+
+  test('a failed hand-off start is reported, not thrown', () async {
+    final kernel = _FakeKernel();
+    kernel.startBehavior = () async => throw StateError('no usable config');
+    final live = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
+    addTearDown(live.dispose);
+    final messages = <String>[];
+    final subscription = live.messageEvents.listen(
+      (event) => messages.add(event.text),
+    );
+    addTearDown(subscription.cancel);
+
+    live.handleEvent({'type': 'serviceStartWanted', 'value': true});
+    await pumpEventQueue();
+
+    expect(kernel.startCalls, 1);
+    expect(
+      messages.join('\n'),
+      contains('no usable config'),
+      reason: 'the service is waiting on this start; silence would leave it to fail closed',
+    );
+  });
+
+  test('an unrelated event does not start the core', () async {
+    final kernel = _FakeKernel();
+    final live = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
+    addTearDown(live.dispose);
+
+    // An older host has no start channel; its reload event must not turn into a start, and an
+    // unknown type is ignored rather than parsed as one.
+    live.handleEvent({'type': 'serviceReload', 'value': true});
+    live.handleEvent({'type': 'serviceStartAccepted', 'value': true});
+    await pumpEventQueue();
+
+    expect(kernel.startCalls, 0);
+  });
+
   test('ruleSets event sets state and notifies watchers', () {
     var notified = 0;
     box.addListener(() => notified++);

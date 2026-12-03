@@ -117,4 +117,60 @@ class SettingsStoreTest {
         )
         assertEquals("two-two-two", store().getString("shared"))
     }
+
+    // KB-07/T7-07: a fact stored as several keys is one document write, and every key's listeners
+    // still fire. Writing key by key rewrote and fsynced settings.json once per key on the thread
+    // that triggered the change (the notification/tile broadcast's main looper).
+
+    @Test
+    fun `putAllAndNotify writes the document once and notifies every key`() {
+        val store = store()
+        // Seed the documents first so the first-access write is not part of the count.
+        store.putString("seed", "1")
+        val seen = mutableListOf<String>()
+        store.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
+            override fun onPreferenceDataStoreChanged(store: androidx.preference.PreferenceDataStore, key: String) {
+                seen += key
+            }
+        })
+        SettingsJsonStore.resetWriteCount()
+
+        store.putAllAndNotify(mapOf("profile_id" to "7", "profile_current" to "7"))
+
+        assertEquals(1L, SettingsJsonStore.writes)
+        assertEquals(listOf("profile_id", "profile_current"), seen)
+        assertEquals("7", store.getString("profile_id"))
+        assertEquals("7", store.getString("profile_current"))
+    }
+
+    @Test
+    fun `putAll stays silent and putAllAndNotify is the batching middle ground`() {
+        val store = store()
+        store.putString("seed", "1")
+        val seen = mutableListOf<String>()
+        store.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
+            override fun onPreferenceDataStoreChanged(store: androidx.preference.PreferenceDataStore, key: String) {
+                seen += key
+            }
+        })
+
+        // The bulk path is for restores: one write, no listeners.
+        SettingsJsonStore.resetWriteCount()
+        store.putAll(mapOf("a" to "1", "b" to "2"))
+        assertEquals(1L, SettingsJsonStore.writes)
+        assertTrue("putAll must not notify: $seen", seen.isEmpty())
+
+        // Two separate puts are two writes — the cost the batching caller avoids.
+        SettingsJsonStore.resetWriteCount()
+        store.putString("c", "3")
+        store.putString("d", "4")
+        assertEquals(2L, SettingsJsonStore.writes)
+
+        // An empty batch is not a write and not a notification.
+        SettingsJsonStore.resetWriteCount()
+        seen.clear()
+        store.putAllAndNotify(emptyMap())
+        assertEquals(0L, SettingsJsonStore.writes)
+        assertTrue(seen.isEmpty())
+    }
 }

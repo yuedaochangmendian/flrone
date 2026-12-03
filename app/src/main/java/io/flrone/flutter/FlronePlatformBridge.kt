@@ -251,6 +251,13 @@ class FlronePlatformBridge(
         runCatching { emit("serviceStop", mapOf("revision" to revision)) }
     }
 
+    /**
+     * t13/T7-06: the automatic-start hand-off. The service could not build a config because this
+     * engine owns the selection document, so it asks the UI to run its own start; Dart answers by
+     * calling `KernelControl.startService()` (build + native start + `state.markRunning`).
+     */
+    private val startWantedSink: () -> Unit = { runCatching { emit("serviceStartWanted", true) } }
+
     @Volatile
     private var lastTestSession: Map<String, Any?>? = null
 
@@ -388,7 +395,7 @@ class FlronePlatformBridge(
         // reload/stop paths take over when the callback is absent. Identity-
         // guarded so a re-attach that already rebound a hook keeps its own.
         io.flrone.bridge.FlroneKernel.releaseEngineHooks(
-            kernelClaim, wifiChangedSink, reloadWantedSink, stopWantedSink,
+            kernelClaim, wifiChangedSink, reloadWantedSink, stopWantedSink, startWantedSink,
         )
         // Single-engine phase 2: this UI was the PRIMARY document owner.
         // Detaching here fails every in-flight write (fail closed — a
@@ -1478,11 +1485,12 @@ class FlronePlatformBridge(
                     result.success(null)
                 }
                 // A native UI kernel has no service bridge to install the
-                // platform→Dart reload/stop callbacks. Bind them to this
+                // platform→Dart reload/stop/start callbacks. Bind them to this
                 // engine's event stream; a closed bridge's emit is a no-op.
                 "kernel.bindUiKernel" -> result.respond {
                     FlroneKernel.onReloadWanted = reloadWantedSink
                     FlroneKernel.onStopWanted = stopWantedSink
+                    FlroneKernel.onStartWanted = startWantedSink
                     null
                 }
                 "state.setMode" -> result.respondIo {
