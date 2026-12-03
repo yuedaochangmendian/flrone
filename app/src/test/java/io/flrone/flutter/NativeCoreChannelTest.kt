@@ -97,7 +97,9 @@ class NativeCoreChannelTest {
     fun `status handle and close take no arguments`() {
         assertEquals(ParsedCall.Status, parseNativeCoreCall("core.nativeStatus", null))
         assertEquals(ParsedCall.Handle, parseNativeCoreCall("core.nativeHandle", null))
-        assertEquals(ParsedCall.Close, parseNativeCoreCall("core.nativeClose", null))
+        // T7-01/t9: the stop's token is optional — an older UI build sends none.
+        assertEquals(ParsedCall.Close(), parseNativeCoreCall("core.nativeClose", null))
+        assertEquals(ParsedCall.Close(), parseNativeCoreCall("core.nativeClose", mapOf<String, Any>()))
         assertEquals(ParsedCall.OwnerKind, parseNativeCoreCall("core.ownerKind", null))
         assertEquals(
             ParsedCall.Invalid("arguments must be a map"),
@@ -106,6 +108,27 @@ class NativeCoreChannelTest {
         assertEquals(
             ParsedCall.Invalid("unexpected arguments"),
             parseNativeCoreCall("core.nativeClose", mapOf("coreConfig" to "secret")),
+        )
+    }
+
+    @Test
+    fun `a close carries the handle it means, and only a positive one`() {
+        assertEquals(
+            ParsedCall.Close(91L),
+            parseNativeCoreCall("core.nativeClose", mapOf("handle" to 91L)),
+        )
+        assertEquals(
+            ParsedCall.Close(92L),
+            // A channel payload decodes numbers as Int when they fit.
+            parseNativeCoreCall("core.nativeClose", mapOf("handle" to 92)),
+        )
+        for (bad in listOf(0, -1, 0L, "91", 1.5, null)) {
+            val parsed = parseNativeCoreCall("core.nativeClose", mapOf("handle" to bad)) as ParsedCall.Invalid
+            assertTrue("handle=$bad must be refused: ${parsed.reason}", parsed.reason.contains("handle"))
+        }
+        assertEquals(
+            ParsedCall.Invalid("unexpected arguments"),
+            parseNativeCoreCall("core.nativeClose", mapOf("handle" to 91L, "extra" to 1)),
         )
     }
 
@@ -179,6 +202,46 @@ class NativeCoreChannelTest {
         override fun send(channel: String, message: ByteBuffer?) {}
         override fun send(channel: String, message: ByteBuffer?, callback: BinaryMessenger.BinaryReply?) {}
         override fun setMessageHandler(channel: String, handler: BinaryMessenger.BinaryMessageHandler?) {}
+    }
+
+    /** A core that records what was closed, so a refused close is observable. */
+    private class ClosingCore : NativeCoreOwner.CoreAdapter {
+        @Volatile var nextHandle = 91L
+        val closed = java.util.Collections.synchronizedList(mutableListOf<Long>())
+
+        override fun startInstance(coreConfig: String): Long = nextHandle
+        override fun closeInstance(handle: Long) {
+            closed.add(handle)
+        }
+        override fun instanceAlive(handle: Long): Boolean = true
+        override fun instanceStatus(handle: Long): String = "{}"
+        override fun lastError(): String = ""
+    }
+
+    @Test
+    fun `a close carrying a stale handle leaves the live core alone`() {
+        // T7-01/t9: the Dart-driven stop names the instance it adopted. A stop that was already in
+        // flight when a newer run took over must not close (or cancel) that run.
+        val core = ClosingCore()
+        val owner = NativeCoreOwner.forTesting(core)
+        val channel = NativeCoreChannel(FakeMessenger(), owner)
+        assertTrue(owner.start("""{"inbounds":[]}""", "profile=1") is NativeCoreOwner.StartResult.Started)
+        val live = owner.nativeHandle
+        assertEquals(91L, live)
+
+        val stale = RecordingResult()
+        channel.onMethodCall(MethodCall("core.nativeClose", mapOf("handle" to 900L)), stale)
+        assertTrue("the close never answered", stale.settled.await(5, TimeUnit.SECONDS))
+        assertEquals(mapOf("closed" to false), stale.successValue)
+        assertTrue("a refused close must not drop the live core", owner.isRunning)
+        assertTrue(core.closed.isEmpty())
+
+        val current = RecordingResult()
+        channel.onMethodCall(MethodCall("core.nativeClose", mapOf("handle" to live)), current)
+        assertTrue("the close never answered", current.settled.await(5, TimeUnit.SECONDS))
+        assertEquals(mapOf("closed" to true), current.successValue)
+        assertEquals(listOf(live), core.closed)
+        assertFalse(owner.isRunning)
     }
 
     private class RecordingResult : MethodChannel.Result {

@@ -124,8 +124,18 @@ class NativeCoreBridge {
 
   /// Explicit service stop. Calls outside a service stop are a no-op unless a
   /// core is owned; the UI engine must never call this on dispose.
-  Future<bool> nativeClose() async {
-    final raw = await _call('core.nativeClose');
+  ///
+  /// [handle] names the instance this engine means, as handed out by
+  /// [nativeStart] or [nativeHandle] (T7-01/t9). The owner refuses a handle that
+  /// is not the core it currently owns, so a *stale* UI stop — one that was
+  /// issued before a newer run took over — can no longer close that newer core
+  /// or cancel its in-flight start (CORE-02). A 0 (an engine that never saw a
+  /// handle) keeps the tokenless "close what is current" answer.
+  Future<bool> nativeClose({int handle = 0}) async {
+    final raw = await _call(
+      'core.nativeClose',
+      handle > 0 ? <String, dynamic>{'handle': handle} : null,
+    );
     final map = asStringKeyedMap(raw, context: 'nativeClose reply');
     return map['closed'] == true;
   }

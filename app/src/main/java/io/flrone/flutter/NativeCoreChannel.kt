@@ -131,7 +131,14 @@ internal class NativeCoreChannel(
             }
             is ParsedCall.Close -> runAsync {
                 respond(result) {
-                    mapOf("closed" to owner.close().closed)
+                    // T7-01/t9: the stop names the instance it means (the handle Dart adopted).
+                    // A stale handle is refused by the owner instead of closing a newer core; a
+                    // tokenless close (an older UI build) keeps the old "close what is current".
+                    val closed = owner.close(expectedHandle = parsed.expectedHandle).closed
+                    if (!closed && parsed.expectedHandle != 0L) {
+                        Logs.i("nativeCore: close refused; handle ${parsed.expectedHandle} is not the owned core")
+                    }
+                    mapOf("closed" to closed)
                 }
             }
         }
@@ -159,7 +166,9 @@ internal sealed class ParsedCall {
     object OwnerKind : ParsedCall()
     /** Declare whether the UI engine drives the kernel natively. */
     data class SetUiMode(val active: Boolean) : ParsedCall()
-    object Close : ParsedCall()
+
+    /** The stop; [expectedHandle] names the instance (0 = an older caller's tokenless stop). */
+    data class Close(val expectedHandle: Long = 0L) : ParsedCall()
     data class Invalid(val reason: String) : ParsedCall()
     object Unknown : ParsedCall()
 }
@@ -168,10 +177,13 @@ internal sealed class ParsedCall {
  * Validates one `io.flrone/native_core` call. [arguments] must be a map with
  * `coreConfig: String` and `identity: String` for `core.nativeStart`, and a
  * map with `active: Boolean` for `core.uiMode`. `core.ownerKind`,
- * `core.nativeStatus`, `core.nativeHandle` and `core.nativeClose` take no
- * arguments. The config is checked only as a type — its content is not parsed,
- * logged, or included in a reason. S-12 additionally bounds the length and
- * rejects NUL so a C-string boundary cannot truncate or magnify the input.
+ * `core.nativeStatus` and `core.nativeHandle` take no arguments;
+ * `core.nativeClose` takes an optional `handle: Long` naming the instance it
+ * stops (T7-01/t9 — absent means an older caller, which the owner answers as
+ * "close what is current"). The config is checked only as a type — its content
+ * is not parsed, logged, or included in a reason. S-12 additionally bounds the
+ * length and rejects NUL so a C-string boundary cannot truncate or magnify the
+ * input.
  */
 internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
     if (method !in setOf(
@@ -188,6 +200,22 @@ internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
         if (args.size != 1) return ParsedCall.Invalid("unexpected arguments")
         return ParsedCall.SetUiMode(active)
     }
+    if (method == "core.nativeClose") {
+        if (arguments == null) return ParsedCall.Close()
+        val args = arguments as? Map<*, *> ?: return ParsedCall.Invalid("arguments must be a map")
+        if (args.isEmpty()) return ParsedCall.Close()
+        if (args.size != 1 || !args.containsKey("handle")) {
+            return ParsedCall.Invalid("unexpected arguments")
+        }
+        val raw = args["handle"] as? Number
+            ?: return ParsedCall.Invalid("handle must be a number")
+        val handle = raw.toLong()
+        if (raw.toDouble() != handle.toDouble()) {
+            return ParsedCall.Invalid("handle must be an integer")
+        }
+        if (handle <= 0L) return ParsedCall.Invalid("handle must be a positive handle")
+        return ParsedCall.Close(handle)
+    }
     if (method != "core.nativeStart") {
         if (arguments != null && arguments !is Map<*, *>) return ParsedCall.Invalid("arguments must be a map")
         if (arguments is Map<*, *> && arguments.isNotEmpty()) return ParsedCall.Invalid("unexpected arguments")
@@ -195,7 +223,7 @@ internal fun parseNativeCoreCall(method: String, arguments: Any?): ParsedCall {
             "core.nativeStatus" -> ParsedCall.Status
             "core.nativeHandle" -> ParsedCall.Handle
             "core.ownerKind" -> ParsedCall.OwnerKind
-            else -> ParsedCall.Close
+            else -> ParsedCall.Close()
         }
     }
     val args = arguments as? Map<*, *> ?: return ParsedCall.Invalid("arguments must be a map")

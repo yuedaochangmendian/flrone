@@ -274,4 +274,87 @@ class NativeCoreOwnerConcurrencyTest {
         assertTrue(TunTokenOwner.release(0L))
         assertEquals(2, stopCalls)
     }
+
+    // ---- T7-01/t9: the Dart-driven stop names the handle it adopted ----
+    //
+    // The UI engine cannot know the generation (`core.nativeClose` adopts a handle), so its stop
+    // names the instance by handle. Two rules keep a *stale* UI stop from winning over a newer run.
+
+    @Test
+    fun `a close naming the current handle closes it`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        val handle = owner.nativeHandle
+        assertEquals(91L, handle)
+
+        assertTrue(owner.close(expectedHandle = handle).closed)
+        assertEquals(listOf(91L), core.closed)
+        assertFalse(owner.isRunning)
+    }
+
+    @Test
+    fun `a close naming a stale handle cannot close the newer core`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        owner.start(config, identity)
+        val oldHandle = owner.nativeHandle
+        assertTrue(owner.close(expectedHandle = oldHandle).closed)
+
+        core.nextHandle = 92L
+        assertTrue(owner.start(config, identity) is NativeCoreOwner.StartResult.Started)
+        assertEquals(92L, owner.nativeHandle)
+
+        // The UI's stop was in flight before the newer run published; it names the handle it
+        // adopted, so the owner refuses instead of closing 92.
+        assertFalse(owner.close(expectedHandle = oldHandle).closed)
+        assertEquals(listOf(91L), core.closed)
+        assertTrue(owner.isRunning)
+        assertEquals(92L, owner.nativeHandle)
+    }
+
+    @Test
+    fun `a handle-named close does not cancel an in-flight start`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        owner.start(config, identity)
+        val oldHandle = owner.nativeHandle
+        assertTrue(owner.close(expectedHandle = oldHandle).closed)
+
+        core.holdStart = true
+        core.nextHandle = 92L
+        val startThread = Thread { owner.start(config, identity) }
+        startThread.start()
+        assertTrue(core.startEntered.await(5, TimeUnit.SECONDS))
+        val reserved = NativeCoreOwner.currentGeneration()
+
+        // A handle names a *published* instance, so it cannot identify this reservation: the
+        // close must be a no rather than a cancel. Cancelling here is exactly T18-1's hole on
+        // the Dart path — a stale UI stop would kill the newer start.
+        assertFalse(owner.close(expectedHandle = oldHandle).closed)
+        assertEquals(
+            "the reservation must survive a handle-named close",
+            reserved,
+            NativeCoreOwner.currentGeneration(),
+        )
+
+        core.releaseStart()
+        startThread.join(5000)
+        assertTrue(owner.isRunning)
+        assertEquals(92L, owner.nativeHandle)
+        assertEquals(listOf(91L), core.closed)
+    }
+
+    @Test
+    fun `a tokenless close keeps the close-what-is-current answer`() {
+        val core = FakeCore()
+        val owner = owner(core)
+        owner.start(config, identity)
+        core.nextHandle = 92L
+        // A caller that never saw a handle (the platform destroy path passes only a generation,
+        // and an older UI build passes nothing) must still be able to release the core.
+        assertTrue(owner.close().closed)
+        assertEquals(listOf(91L), core.closed)
+        assertFalse(owner.isRunning)
+    }
 }
