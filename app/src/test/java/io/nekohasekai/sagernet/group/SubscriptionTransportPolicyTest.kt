@@ -106,7 +106,6 @@ class SubscriptionTransportPolicyTest {
             "http://192.168.1.7/sub",
             "http://169.254.1.1/sub",
             "http://100.64.0.1/sub",
-            "http://0.1.2.3/sub",
             "http://[::1]/sub",
             "http://[::1]:9090/sub",
             "http://[fc00::1]/sub",
@@ -128,8 +127,13 @@ class SubscriptionTransportPolicyTest {
             "http://100.128.0.1/sub",
             "http://100.63.255.255/sub",
             "http://127.0.0.256/sub",
+            // PR-02: 0/8 ("this network") is not local on either half — Dart's
+            // `_privateIpv4` (SECD-1) dropped `a == 0`, so this Kotlin rule did too.
+            "http://0.1.2.3/sub",
+            "http://0.9.9.9/sub",
             "http://0.0.0.0/sub",
             "http://[::]/sub",
+            "http://[::ffff:0.0.0.0]/sub",
             "http://[2001:db8::1]/sub",
         )
         for (url in remote) {

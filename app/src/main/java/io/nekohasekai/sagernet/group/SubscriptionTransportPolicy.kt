@@ -76,8 +76,9 @@ internal object SubscriptionTransportPolicy {
 
     /**
      * Whether [host] is a loopback/private/link-local IP literal, or `localhost`:
-     * Dart's `isLocalNetworkHost`, without the unspecified-address allowance
-     * SECD-1 reports on the Dart side (`0.0.0.0` / `::` are not destinations).
+     * the same rule as Dart's `isLocalNetworkHost` (`transport_security.dart`,
+     * SEC-1 + SECD-1) — the unspecified addresses (`0.0.0.0`, `::`, their
+     * `::ffff:0.0.0.0` spelling) and the whole `0/8` block are never local.
      *
      * DNS names are deliberately not resolved: a name that resolves to a private
      * address later would be a DNS-rebinding surface, so only literals get the
@@ -117,7 +118,14 @@ internal object SubscriptionTransportPolicy {
     /** Hex digits, dots and colons only: a numeric IPv6 literal, never a name to resolve. */
     private val IPV6 = Regex("""^[0-9a-f:.]+$""")
 
-    /** 0/8, 10/8, 127/8, 172.16/12, 192.168/16, 169.254/16 and 100.64/10, minus the unspecified address. */
+    /**
+     * 10/8, 127/8, 172.16/12, 192.168/16, 169.254/16 and 100.64/10.
+     *
+     * PR-02: `0/8` ("this network") and the unspecified address are deliberately
+     * absent. Dart's `_privateIpv4` (SECD-1, `transport_security.dart`) dropped
+     * `a == 0` for the same reason — a dial to them reaches whatever the platform
+     * decides — so the two halves now agree item by item.
+     */
     private fun isLocalIpv4(host: String): Boolean {
         val groups = IPV4.matchEntire(host)?.groupValues ?: return false
         val octets = groups.subList(1, groups.size).map { it.toInt() }
@@ -125,14 +133,17 @@ internal object SubscriptionTransportPolicy {
         if (octets.all { it == 0 }) return false
         val a = octets[0]
         val b = octets[1]
-        return a == 0 || a == 10 || a == 127 ||
+        return a == 10 || a == 127 ||
             (a == 172 && b in 16..31) ||
             (a == 192 && b == 168) ||
             (a == 169 && b == 254) ||
             (a == 100 && b in 64..127)
     }
 
-    /** ::1, fc00::/7, fe80::/10 and ::ffff:a.b.c.d (which inherits the IPv4 decision); never `::`. */
+    /**
+     * ::1, fc00::/7, fe80::/10 and ::ffff:a.b.c.d (which inherits the IPv4
+     * decision); `::` and `::ffff:0.0.0.0` are unspecified, not local.
+     */
     private fun isLocalIpv6(host: String): Boolean {
         if (!IPV6.matches(host)) return false
         val address = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
@@ -143,11 +154,14 @@ internal object SubscriptionTransportPolicy {
         if (address.isLoopbackAddress) return true
         if ((raw[0].toInt() and 0xfe) == 0xfc) return true
         if (raw[0] == 0xfe.toByte() && (raw[1].toInt() and 0xc0) == 0x80) return true
-        if (raw.take(10).all { it == 0.toByte() } && raw[10] == 0xff.toByte() && raw[11] == 0xff.toByte()) {
-            return isLocalIpv4(dotted(raw.toList().subList(12, 16)))
-        }
+        // ::ffff:a.b.c.d — an embedded IPv4 unspecified address stays refused (PR-02).
+        if (isIpv4Mapped(raw)) return isLocalIpv4(dotted(raw.toList().subList(12, 16)))
         return false
     }
+
+    /** Whether the 16-byte address is `::ffff:a.b.c.d` (RFC 4291 §2.5.5.2). */
+    private fun isIpv4Mapped(raw: ByteArray): Boolean =
+        raw.take(10).all { it == 0.toByte() } && raw[10] == 0xff.toByte() && raw[11] == 0xff.toByte()
 
     private fun dotted(bytes: List<Byte>): String = bytes.joinToString(".") { (it.toInt() and 0xff).toString() }
 }
