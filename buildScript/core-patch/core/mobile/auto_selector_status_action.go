@@ -211,6 +211,7 @@ func buildAutoSelectorStatusReply(
 	plan, profile, planned := selectorPlanForRow(snapshot, profileRow)
 	if !planned {
 		profile = simpleConfigProfile{}
+		plan = nil
 	}
 
 	primaryTag := identity.Tag
@@ -224,16 +225,57 @@ func buildAutoSelectorStatusReply(
 			break
 		}
 	}
+	// Only the group the app itself generated can be described by the profiles
+	// document: a generated config holds at most one auto-selector group, tagged
+	// `proxy`/`warp-bypass`, while every other running group comes from a custom
+	// full config whose member tags the user authored. Mapping the resolved plan
+	// onto those would report another selector's profile ids as their members.
+	ownerIndex := selectorStatusPlanOwnerIndex(statuses, primaryTag, planned)
 
 	selectorObjects := make([]map[string]any, 0, len(statuses))
-	for _, status := range statuses {
-		selectorObjects = append(selectorObjects, autoSelectorStatusJSON(status, profile, plan))
+	for index, status := range statuses {
+		statusProfile := simpleConfigProfile{}
+		var statusPlan *configSelectorPlan
+		if index == ownerIndex {
+			statusProfile, statusPlan = profile, plan
+		}
+		selectorObjects = append(selectorObjects, autoSelectorStatusJSON(status, statusProfile, statusPlan))
 	}
 	primary, _ := json.Marshal(selectorObjects[primaryIndex])
 	all, _ := json.Marshal(selectorObjects)
 	return map[string]any{"status": string(primary), "selectors": string(all)}
 }
 
+// selectorStatusPlanOwnerIndex picks the one running status whose plan must be
+// the resolved profiles-document plan, or -1 when no status may borrow it.
+// Identity is the kernel group tag: a generated config tags its only
+// auto-selector group `proxy` (or `warp-bypass` when WARP takes proxy), so a
+// status with that tag is the one the document describes. A settings edit can
+// change the derived tag while the core still runs the config built from the
+// previous settings; with exactly one running selector there is nothing else it
+// could be. Everything else reports -1 with its raw tag kept for diagnostics,
+// instead of borrowing the primary selector's plan.
+func selectorStatusPlanOwnerIndex(statuses []*AutoSelectorStatus, primaryTag string, planned bool) int {
+	if !planned || len(statuses) == 0 {
+		return -1
+	}
+	if primaryTag != "" {
+		for index, status := range statuses {
+			if status.Tag == primaryTag {
+				return index
+			}
+		}
+	}
+	if len(statuses) == 1 {
+		return 0
+	}
+	return -1
+}
+
+// autoSelectorStatusJSON renders one running selector. A nil plan/profile means
+// this group is not the generated one the profiles document describes (custom
+// full config): selector_id, every member id and pinned_id stay -1 while `tag`
+// and `pinned_tag` carry the core's own names for diagnostics.
 func autoSelectorStatusJSON(status *AutoSelectorStatus, profile simpleConfigProfile, plan *configSelectorPlan) map[string]any {
 	selectorID := int64(-1)
 	selectorName := status.Tag
