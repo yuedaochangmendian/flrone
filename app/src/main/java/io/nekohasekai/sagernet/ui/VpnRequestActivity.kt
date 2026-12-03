@@ -119,8 +119,14 @@ class VpnRequestActivity : AppCompatActivity() {
         override fun parseResult(resultCode: Int, intent: Intent?) =
             if (resultCode == Activity.RESULT_OK) {
                 // A deferred start is already waiting and starts the service once the answer
-                // reaches it; the platform's own start has no waiter and needs this hop.
-                if (!deferred()) SagerNet.startService()
+                // reaches it; the platform's own start has no waiter, so this hop starts it.
+                //
+                // That hop is a *quick* (automatic) start (T7-08): the platform fallback has no
+                // UI engine in the process — the notification it posts opens this activity
+                // directly — so a plain start would leave the service in `Connecting` with nobody
+                // to build a config, and the user who just granted the permission would get no
+                // tunnel. An automatic start rebuilds the accepted config itself.
+                if (!deferred()) SagerNet.startServiceQuick()
                 false
             } else {
                 Logs.e("Failed to start VpnService: $intent")

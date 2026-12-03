@@ -10,8 +10,8 @@ import android.os.ParcelFileDescriptor
 import io.nekohasekai.sagernet.*
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.*
-import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.utils.PlatformNotifications
+import io.nekohasekai.sagernet.utils.VpnConsentPrompt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
@@ -157,17 +157,22 @@ class VpnService : BaseVpnService(),
         // branch remains the fallback for a platform-started service that has no consent yet.
         if (DataStore.serviceMode == Key.MODE_VPN) {
             if (prepare(this) != null) {
-                startActivity(
-                    Intent(
-                        this, VpnRequestActivity::class.java
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                // T7-08: only a start the app did not issue reaches here (always-on VPN, boot, a
+                // sticky restart after a revoke), so there is usually no window to start the
+                // consent activity from — and Android 10+ silently drops a background
+                // `startActivity`. The grant is now asked for through a notification, whose tap
+                // is the user gesture that makes the activity start legal; a visible UI keeps the
+                // direct hop. Either way the service stops: it cannot run without the permission.
+                VpnConsentPrompt.request(this, io.flrone.bridge.HeadlessMemoryRuntime.uiIsVisible)
+                stopRunner()
+                return Service.START_NOT_STICKY
             } else {
                 // A platform start (always-on, boot) does not come through SagerNet.startService,
                 // which owns the one-tunnel rule; enforcing it here too keeps a proxy-only
                 // service from surviving underneath the tun. Only on the path that really starts
                 // the tunnel — a stray restart in proxy mode below must not kill the proxy.
                 SagerNet.stopOtherService()
+                PlatformNotifications.cancelVpnConsentRequired(this)
                 return super<BaseService.Interface>.onStartCommand(intent, flags, startId)
             }
         }

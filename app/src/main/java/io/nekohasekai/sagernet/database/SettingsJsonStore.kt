@@ -81,6 +81,23 @@ object SettingsJsonStore {
         }
     }
 
+    /**
+     * How many document writes this process performed, counted (see [writeRows]).
+     *
+     * A test seam for the "one write per fact" contract the batching callers rely on
+     * (KB-07/T7-07): [resetWriteCount] then the call under test, then this. Counts both documents
+     * ([SETTINGS] and [MARKERS]), so a test that seeds a document first resets after the seed.
+     */
+    private val writeCounter = java.util.concurrent.atomic.AtomicLong()
+
+    /** Document writes since [resetWriteCount]. Test seam (the unit-test source set is a friend). */
+    internal val writes: Long get() = writeCounter.get()
+
+    /** Test seam: zeroes the write counter; production has no reader. */
+    internal fun resetWriteCount() {
+        writeCounter.set(0L)
+    }
+
     // ------------------------------------------------------------------------------------------------ documents
 
     /**
@@ -163,6 +180,7 @@ object SettingsJsonStore {
         }
         document.put("rows", array)
         io.flrone.bridge.DocumentAtomicWrite.write(file, document.toString())
+        writeCounter.incrementAndGet()
         synchronized(lock) {
             if (name == SETTINGS) {
                 settingsCache = Parsed(file.lastModified(), file.length(), LinkedHashMap(normalized))

@@ -46,6 +46,15 @@ class BaseService {
             previousAlwaysOn: Boolean,
             hasIntent: Boolean,
         ): Boolean = if (hasIntent) newAlwaysOn else previousAlwaysOn
+
+        /**
+         * Whether this command is the system's START_STICKY restart (a null intent): the run was
+         * live when the last process died, so *the service itself* has to rebuild the core (T7-02).
+         * A non-null intent — the user's start, a tile/boot/widget start, the platform's always-on
+         * start — always carries its own answer, even when it carries no engine args at all.
+         */
+        @JvmStatic
+        fun stickyRestart(hasIntent: Boolean): Boolean = !hasIntent
     }
 
     enum class State(
@@ -99,6 +108,18 @@ class BaseService {
          * without an intent.
          */
         var alwaysOnStart = false
+
+        /**
+         * Whether the command that brought this service up was the system's START_STICKY restart
+         * (a null intent, see [StartAttributes.stickyRestart]).
+         *
+         * A sticky restart is nobody's request — the system just resumed a run that was live — so
+         * it must be treated like the automatic starts ([io.flrone.bridge.BootGate.isAutomaticStart]):
+         * the service rebuilds the core itself. Before T7-02 it was classified as a user start,
+         * took no start branch, and stayed `Connecting` with no core while the system believed the
+         * service was restored.
+         */
+        var stickyRestart = false
 
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
@@ -174,15 +195,33 @@ class BaseService {
             if (callback != null) callback() else reloadNative()
         }
 
-        /** Runs [id] instead of the current profile, staying in the foreground; the running profile is left alone. */
+        /**
+         * Runs [id] instead of the current profile, staying in the foreground; the running profile is left alone.
+         *
+         * T7-07/KB-07: the notification button, the widget and the tile all reach here through a
+         * broadcast receiver, i.e. on the main looper, and every settings key is a whole-document
+         * read-modify-write plus fsync. The selection used to rewrite `settings.json` three times
+         * on that thread in the middle of a node switch (once below, twice in
+         * [io.flrone.bridge.FlroneBridge.onSelectedProfile]), which is jank the user feels as the
+         * notification hesitating. The write is one batched document write now, and the whole
+         * hop — group walk included, it reads the profile document — runs on IO.
+         */
         fun switchProfile(id: Long) {
             if (id <= 0L) return
-            DataStore.selectedProxy = id
+            runOnIoDispatcher { applySwitch(id) }
+        }
+
+        /** The IO half of [switchProfile]; [switchRelative] uses it after its group walk. */
+        private fun applySwitch(id: Long) {
+            // A UI that already mirrored the selection into the store (its own path writes both
+            // keys before broadcasting) must not pay for a second whole-document write here.
+            if (DataStore.selectedProxy != id || DataStore.currentProfile != id) {
+                FlroneBridge.onSelectedProfile(id)
+            }
             val s = data.state
             if (s.canStop && data.runningProfileId == id) return
             // Same-process replacement for cbSelectorUpdate: update the shared store and let the
             // bridge republish, so the tile/notification and the UI all see the new selection.
-            FlroneBridge.onSelectedProfile(id)
             // The UI kernel owns the core: a profile change is a rebuild, not a selector
             // flip. Asking it here is what makes this platform path reach the same
             // `config.prepare` + Dart selection projection as a UI choice (ADR 0008 S4).
@@ -194,10 +233,14 @@ class BaseService {
 
         /** The neighbour [step] away in the group of the selected profile, wrapping around. */
         fun switchRelative(step: Int) {
-            val current = DataStore.selectedProxy.takeIf { it > 0L }
-                ?: data.runningProfileId.takeIf { it > 0L } ?: return
-            val target = ProfileOrder.neighbour(current, step) ?: return
-            switchProfile(target.id)
+            // The group walk reads the profile document ([ProfileOrder.neighbour]): off the main
+            // thread for the same reason the write is (T7-07/KB-07).
+            runOnIoDispatcher {
+                val current = DataStore.selectedProxy.takeIf { it > 0L }
+                    ?: data.runningProfileId.takeIf { it > 0L } ?: return@runOnIoDispatcher
+                val target = ProfileOrder.neighbour(current, step) ?: return@runOnIoDispatcher
+                applySwitch(target.id)
+            }
         }
 
         /**
@@ -451,9 +494,12 @@ class BaseService {
          */
         fun publishKernelStats(stats: io.nekohasekai.sagernet.aidl.SpeedDisplayData) {
             val context = this as Context
-            // Both sinks are main-thread and suspending; the status feed arrives once a second
-            // from the channel, so hop rather than assume.
-            runOnMainDispatcher {
+            // T7-04: neither sink needs the main thread — the builder is serialized by its own
+            // lock, and NotificationManager/AppWidgetManager accept calls from any thread — while
+            // the render reads settings (title/body templates, the speed toggles), which is a
+            // settings.json stat pair per second if it runs where the status feed arrives. The
+            // feed is a 1 Hz channel message, so the hop used to put that read on the main thread.
+            runOnIoDispatcher {
                 data.notification?.apply {
                     if (listenPostSpeed) postNotificationSpeedUpdate(stats)
                 }
@@ -569,6 +615,9 @@ class BaseService {
                 data.alwaysOnStart,
                 intent != null,
             )
+            // T7-02: remember that this resume was the system's, not the user's. It decides the
+            // start branch below: a sticky restart has to rebuild the core itself.
+            data.stickyRestart = StartAttributes.stickyRestart(intent != null)
 
             // START_STICKY: when the system reclaims the service under memory pressure it is
             // restarted with a null intent, so the proxy reconnects instead of silently dropping.
@@ -602,11 +651,12 @@ class BaseService {
          * builds the config, calls `core.nativeStart` and reports
          * `state.markRunning`, which promotes it through [KernelRunningState].
          *
-         * A tile / boot / always-on start has no UI to build a config, so it
-         * replays the last accepted one from [AppliedConfigStore]. A record
-         * whose fingerprint no longer matches is stale — starting a service
-         * engine instead would kill the UI's ownership — so the service fails
-         * closed in that case.
+         * An automatic start — tile / boot / always-on, and the START_STICKY restart the system
+         * issues after a reclaim (T7-02) — has no user behind it, so it replays the last accepted
+         * config from [AppliedConfigStore] or builds one natively. A record whose fingerprint no
+         * longer matches is stale, and a build cannot write the selection document while a UI
+         * engine owns it: that is the one case where the start is handed to the attached UI
+         * (T7-06) instead of failing closed and killing a start that may already be in flight.
          */
         private fun Interface.startProxyNative(engineArgs: List<String>) {
             val ctx = this as Context
@@ -624,7 +674,7 @@ class BaseService {
                 System.currentTimeMillis(),
             )
             if (io.flrone.bridge.BootGate.shouldHoldStart(
-                    engineArgs, data.alwaysOnStart, bootBlocked,
+                    engineArgs, data.alwaysOnStart, bootBlocked, data.stickyRestart,
                 )
             ) {
                 Logs.i("service: boot gate held the native automatic start")
@@ -655,7 +705,14 @@ class BaseService {
                 start = CoroutineStart.LAZY,
             ) {
                 try {
-                    if (io.flrone.bridge.BootGate.isAutomaticStart(engineArgs, data.alwaysOnStart)) {
+                    // T7-02: a sticky restart is automatic too. Nobody asked the app to start,
+                    // and with no UI engine in the (new) process the service is the only owner
+                    // that can rebuild the core, so it must take this branch instead of waiting for
+                    // a Dart start that will never come.
+                    if (io.flrone.bridge.BootGate.isAutomaticStart(
+                            engineArgs, data.alwaysOnStart, data.stickyRestart,
+                        )
+                    ) {
                         val fingerprint = io.flrone.bridge.AppliedConfigStore.fingerprint()
                         // The fast path: the last accepted config still describes
                         // the current documents. The first run (or a stale record)
@@ -663,37 +720,58 @@ class BaseService {
                         val accepted = io.flrone.bridge.NativeTileStart.fromStore(fingerprint)
                             ?: io.flrone.bridge.NativeConfigBuild.build()
                         if (accepted == null) {
-                            Logs.w("service: native automatic start has no usable config; stopping")
-                            failRunner("${ctx.getString(R.string.service_failed)}: no usable config")
-                            return@launch
-                        }
-                        val owner = io.flrone.bridge.NativeCoreOwner.process()
-                        when (val started = owner.start(accepted.coreConfig, accepted.identity)) {
-                            is io.flrone.bridge.NativeCoreOwner.StartResult.Started,
-                            is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning,
-                            -> {
-                                // The core is up: publish the kernel fact and promote the
-                                // service through the one shared running-state rule.
-                                KernelRunningState.markRunning(accepted.involvedProfileIds)
-                                if (accepted.deferRuleSets) {
-                                    // A deferred start left the uncached rule-sets empty and
-                                    // there is no Dart kernel worker on this path to retry.
-                                    val handle = when (started) {
-                                        is io.flrone.bridge.NativeCoreOwner.StartResult.Started -> started.handle
-                                        is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning -> started.handle
-                                        else -> 0L
-                                    }
-                                    io.flrone.bridge.NativeRuleSetUpdate.schedule(handle)
-                                }
-                            }
-                            is io.flrone.bridge.NativeCoreOwner.StartResult.Failed -> {
-                                Logs.w("service: native automatic start failed; stopping")
-                                failRunner("${ctx.getString(R.string.service_failed)}: native core start failed")
+                            // T7-06: a UI engine owns the selection document, so the headless
+                            // build is refused by design — the core can only come from that
+                            // engine's own start. Hand the start over and wait for it instead of
+                            // failing closed, which used to tear the service (and its VpnService)
+                            // down under a start that was already in flight. The body below still
+                            // runs (receiver, notification, state), so the promoted start is a
+                            // service start like any other.
+                            val handedOff = KernelStartWatchdog.handsOffToUi(
+                                io.flrone.bridge.DartProfileWriter.attached(),
+                            ) && awaitUiHandoff()
+                            if (!handedOff) {
+                                Logs.w("service: native automatic start has no usable config; stopping")
+                                failRunner("${ctx.getString(R.string.service_failed)}: no usable config")
                                 return@launch
+                            }
+                            Logs.i("service: the attached UI engine started the core; continuing the start")
+                        }
+                        if (accepted != null) {
+                            val owner = io.flrone.bridge.NativeCoreOwner.process()
+                            when (val started = owner.start(accepted.coreConfig, accepted.identity)) {
+                                is io.flrone.bridge.NativeCoreOwner.StartResult.Started,
+                                is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning,
+                                -> {
+                                    // The core is up: publish the kernel fact and promote the
+                                    // service through the one shared running-state rule.
+                                    KernelRunningState.markRunning(accepted.involvedProfileIds)
+                                    if (accepted.deferRuleSets) {
+                                        // A deferred start left the uncached rule-sets empty and
+                                        // there is no Dart kernel worker on this path to retry.
+                                        val handle = when (started) {
+                                            is io.flrone.bridge.NativeCoreOwner.StartResult.Started -> started.handle
+                                            is io.flrone.bridge.NativeCoreOwner.StartResult.AlreadyRunning -> started.handle
+                                            else -> 0L
+                                        }
+                                        io.flrone.bridge.NativeRuleSetUpdate.schedule(handle)
+                                    }
+                                }
+                                is io.flrone.bridge.NativeCoreOwner.StartResult.Failed -> {
+                                    Logs.w("service: native automatic start failed; stopping")
+                                    failRunner("${ctx.getString(R.string.service_failed)}: native core start failed")
+                                    return@launch
+                                }
                             }
                         }
                     }
                     startProxyBody()
+                    // T7-02: the tail guard. A start that neither rebuilt a core nor handed the
+                    // start to a UI engine has nobody left to produce one — a sticky restart
+                    // before this fix, or the consent fallback's plain start filed before the UI
+                    // comes up. Bounded, so the service reports the failure instead of sitting in
+                    // `Connecting` (and showing a notification for a tunnel that is not there).
+                    awaitCoreOrFail()
                 } catch (_: CancellationException) { // canceller's responsibility to call stopRunner
                 } catch (exc: Throwable) {
                     Logs.w(exc)
@@ -708,6 +786,59 @@ class BaseService {
             }
             data.connectingJob = job
             job.start()
+        }
+
+        /**
+         * T7-06: hands an automatic start whose native config build was refused over to the
+         * attached UI engine.
+         *
+         * The UI owns the selection document and the native core, so the reload channel that
+         * already exists for widget/tile reloads is the way to tell it a start is pending; its own
+         * start then builds the config in Dart and starts the core. Answers true only when that
+         * kernel actually reported running inside the hand-off window — everything else stays a
+         * failure, so the service does not pretend a core exists.
+         */
+        private suspend fun Interface.awaitUiHandoff(): Boolean {
+            val data = data
+            Logs.i("service: native automatic start handed to the attached UI engine")
+            runCatching { io.flrone.bridge.FlroneKernel.onReloadWanted?.invoke() }
+                .onFailure { Logs.w("service: the UI reload channel failed: ${it.message}") }
+            val outcome = KernelStartWatchdog.await(
+                isRunning = { data.kernelRunning },
+                // `Stopping` is the stop that owns the outcome, never `Stopped`: a start is
+                // `Stopped` until its body runs, and this wait is before the body.
+                isStopped = { data.state == State.Stopping },
+                windowMs = KernelStartWatchdog.UI_HANDOFF_WINDOW_MS,
+                // The engine that owns the config is gone: waiting longer cannot start a core.
+                isSuperseded = { !io.flrone.bridge.DartProfileWriter.attached() },
+            )
+            if (outcome != KernelStartWatchdog.Outcome.RUNNING) {
+                Logs.w("service: the UI hand-off ended without a core ($outcome)")
+            }
+            return outcome == KernelStartWatchdog.Outcome.RUNNING
+        }
+
+        /**
+         * T7-02's watchdog: waits a bounded window for a core that somebody else may still start,
+         * and fails the start when nobody does.
+         *
+         * A UI engine that attaches while this waits owns the start and bounds it itself (its own
+         * host calls time out and it reports the failure), so the wait ends and the normal
+         * `state.markRunning` promotion is left in place.
+         */
+        private suspend fun Interface.awaitCoreOrFail() {
+            val data = data
+            if (data.kernelRunning) return
+            val outcome = KernelStartWatchdog.await(
+                isRunning = { data.kernelRunning },
+                isStopped = { data.state == State.Stopping || data.state == State.Stopped },
+                windowMs = KernelStartWatchdog.NO_UI_WINDOW_MS,
+                isSuperseded = { io.flrone.bridge.DartProfileWriter.attached() },
+            )
+            if (outcome == KernelStartWatchdog.Outcome.TIMED_OUT) {
+                Logs.w("service: no core started and no UI engine owns the start; stopping")
+                failRunner("${(this as Context).getString(R.string.service_failed)}: the core did not start")
+            }
         }
 
         /** [startProxy]'s document, settings and notification half. Never on the main thread. */

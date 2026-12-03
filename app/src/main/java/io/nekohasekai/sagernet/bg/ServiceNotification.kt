@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
 import android.os.Build
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -25,11 +24,13 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
-import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.ui.SwitchActivity
 import io.nekohasekai.sagernet.utils.Theme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -252,7 +253,14 @@ class ServiceNotification(
             addAction(Intent.ACTION_SCREEN_OFF)
         })
 
-        runOnMainDispatcher {
+        // T7-04: this hop used to be the main looper. Resolving the button set reads
+        // settings.json, and `ProfileOrder.canCycle` below reads the profile document — two disk
+        // reads the init blocked the main thread on, on the very path (a tile, a boot or a
+        // notification start) where the user is waiting for the service. Both halves are safe off
+        // main: the builder is serialized by [buildLock], `NotificationManager.notify` and
+        // `Service.startForeground` may be called from any thread, and `show()` posts its own
+        // failure report to the main looper.
+        runOnIoDispatcher {
             updateActions()
             show()
         }
@@ -260,26 +268,41 @@ class ServiceNotification(
 
     // internal, not private: BaseService.applyNotificationSettings re-applies the
     // button set when the setting changes under a running service.
-    internal suspend fun updateActions() {
-        service as Context
+    /**
+     * T7-04: what the button set depends on, resolved before the builder is touched.
+     * `notificationActions()` reads settings.json and [ProfileOrder.canCycle] reads the profile
+     * document, so both used to run on whichever thread called this — including the main looper
+     * from the init block and `refresh()`.
+     */
+    private data class ActionPlan(val actions: List<String>, val canCycle: Boolean)
+
+    /** Resolves [ActionPlan] off the main thread; safe from any caller. */
+    private suspend fun resolveActions(): ActionPlan = withContext(Dispatchers.IO) {
         val actions = notificationActions()
         val profileId = service.data.runningProfileId.takeIf { it > 0L } ?: DataStore.selectedProxy
-        val canCycle = (ACTION_NEXT in actions || ACTION_PREVIOUS in actions) && ProfileOrder.canCycle(profileId)
+        val canCycle = (ACTION_NEXT in actions || ACTION_PREVIOUS in actions) &&
+            ProfileOrder.canCycle(profileId)
+        ActionPlan(actions, canCycle)
+    }
+
+    internal suspend fun updateActions() {
+        val plan = resolveActions()
+        service as Context
         useBuilder {
             it.clearActions()
-            for (action in actions) when (action) {
+            for (action in plan.actions) when (action) {
                 ACTION_STOP -> it.addAction(
                     broadcastAction(R.drawable.ic_notification_stop, service.getText(R.string.stop), Action.CLOSE, 1)
                 )
 
-                ACTION_PREVIOUS -> if (canCycle) it.addAction(
+                ACTION_PREVIOUS -> if (plan.canCycle) it.addAction(
                     broadcastAction(
                         R.drawable.ic_notification_previous, service.getText(R.string.notification_previous),
                         Action.SWITCH_PREVIOUS, 2,
                     )
                 )
 
-                ACTION_NEXT -> if (canCycle) it.addAction(
+                ACTION_NEXT -> if (plan.canCycle) it.addAction(
                     broadcastAction(
                         R.drawable.ic_notification_next, service.getText(R.string.notification_next),
                         Action.SWITCH_NEXT, 3,
@@ -321,26 +344,42 @@ class ServiceNotification(
     }
 
 
-    private suspend fun show() =
-        useBuilder {
-            try {
-                if (Build.VERSION.SDK_INT >= 34) {
-                    (service as Service).startForeground(
-                        notificationId,
-                        it.build(),
-                        FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
-                    )
-                } else {
-                    (service as Service).startForeground(notificationId, it.build())
+    /**
+     * Posts the foreground notification (T7-05).
+     *
+     * A `startForegroundService` start that never reaches `Service.startForeground` is killed by
+     * the platform when the ~5 s window runs out, so a swallowed failure here is not a cosmetic
+     * miss: it is a service that dies with no explanation. The post is retried inside the window
+     * ([ForegroundPost]); when every attempt fails the service is failed with the reason, which is
+     * the only outcome the user can act on.
+     */
+    private suspend fun show() {
+        val posted = ForegroundPost.attempt(
+            post = {
+                useBuilder { builder ->
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        (service as Service).startForeground(
+                            notificationId,
+                            builder.build(),
+                            FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
+                        )
+                    } else {
+                        (service as Service).startForeground(notificationId, builder.build())
+                    }
                 }
-            } catch (e: Exception) {
-                Toast.makeText(
-                    SagerNet.application,
-                    "startForeground: $e",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            },
+        )
+        posted.exceptionOrNull()?.let { error ->
+            Logs.w(
+                "notification: startForeground failed after ${ForegroundPost.MAX_ATTEMPTS} attempts: " +
+                    "${error.javaClass.simpleName} ${error.message}"
+            )
+            service.failRunner(
+                ctx.getString(R.string.service_failed) + " startForeground: " +
+                    (error.message ?: error.javaClass.simpleName)
+            )
         }
+    }
 
     private suspend fun update() = useBuilder {
         val context = service as Service

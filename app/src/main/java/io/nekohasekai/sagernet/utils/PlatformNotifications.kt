@@ -20,6 +20,7 @@ object PlatformNotifications {
     private const val TAG = "platform"
     private const val ID_WIFI_RULES = 1
     private const val ID_ALWAYS_ON = 2
+    private const val ID_VPN_CONSENT = 3
 
     fun wifiRulesInactive(context: Context) = post(
         context, ID_WIFI_RULES, R.string.wifi_rules_inactive_title, R.string.wifi_rules_inactive_text,
@@ -34,6 +35,20 @@ object PlatformNotifications {
     )
 
     fun cancelAlwaysOnNoProfile(context: Context) = cancel(context, ID_ALWAYS_ON)
+
+    /**
+     * T7-08: the platform starts the VpnService (always-on VPN, boot) before any consent exists,
+     * and a background `startActivity` cannot open the consent dialog. The tap on this
+     * notification is the user gesture that makes the start legal; [VpnRequestActivity] owns the
+     * rest of the hop. The service stops either way — it cannot run without the permission.
+     */
+    fun vpnConsentRequired(context: Context) = post(
+        context, ID_VPN_CONSENT, R.string.vpn_consent_required_title, R.string.vpn_consent_required_text,
+        Intent(context, io.nekohasekai.sagernet.ui.VpnRequestActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    fun cancelVpnConsentRequired(context: Context) = cancel(context, ID_VPN_CONSENT)
 
     private fun mainIntent(context: Context) = Intent(context, io.flrone.flutter.FlroneActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

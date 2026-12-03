@@ -203,6 +203,7 @@ class BootGateTest {
         val label: String,
         val args: List<String>,
         val alwaysOn: Boolean,
+        val stickyRestart: Boolean = false,
     )
 
     private val starts = listOf(
@@ -212,16 +213,30 @@ class BootGateTest {
         Start("quick+boot", listOf(EngineStartArgs.QUICK, EngineStartArgs.BOOT), false),
         Start("prewarm", listOf(EngineStartArgs.PREWARM), false),
         Start("always-on", emptyList(), true),
+        // T7-02: the START_STICKY resume. Nobody asked for it now, so it is automatic even though
+        // it carries no engine args at all.
+        Start("sticky restart", emptyList(), false, stickyRestart = true),
+        Start("sticky restart of a quick start", listOf(EngineStartArgs.QUICK), false, stickyRestart = true),
     )
 
     @Test
-    fun `automatic is exactly quick boot prewarm or the platform action`() {
+    fun `automatic is exactly quick boot prewarm the platform action or a sticky restart`() {
         for (start in starts) {
             assertEquals(
                 start.label,
                 start.label != "user",
-                BootGate.isAutomaticStart(start.args, start.alwaysOn),
+                BootGate.isAutomaticStart(start.args, start.alwaysOn, start.stickyRestart),
             )
         }
+    }
+
+    @Test
+    fun `a sticky restart is gated by the boot guard like every other silent start`() {
+        // The previous launch died before the UI came up: the sticky service must not race it.
+        assertTrue(BootGate.shouldHoldStart(emptyList(), false, bootBlocked = true, stickyRestart = true))
+        // No evidence of a failed launch: the sticky restart proceeds and rebuilds its core.
+        assertFalse(BootGate.shouldHoldStart(emptyList(), false, bootBlocked = false, stickyRestart = true))
+        // The user's own start is never held, sticky bit or not.
+        assertFalse(BootGate.shouldHoldStart(emptyList(), false, bootBlocked = true, stickyRestart = false))
     }
 }
