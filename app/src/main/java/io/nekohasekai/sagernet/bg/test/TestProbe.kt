@@ -8,8 +8,10 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.completeWith
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.data.config.GeneratedConfig
+import io.flrone.bridge.LowRamDevice
 import io.flrone.core.CoreInstance
 import io.flrone.core.CoreTestRequest
+import io.nekohasekai.sagernet.ktx.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -24,10 +26,16 @@ internal const val TEST_BATCH_SIZE = 100
 
 /**
  * Probes of one batch running at once (the desktop pool allows 10). Every probe is a whole sing-box next to the
- * running VPN instance in :bg, and a custom full config brings its own DNS, routes and rule-sets: three keeps the
- * peak around a few hundred MB on 2-4 GB phones while slow probes still overlap.
+ * running VPN instance in :bg, and a custom full config brings its own DNS, routes and rule-sets. A normal-RAM
+ * device gets four overlapping probes; a low-RAM device keeps three so the peak stays around a few hundred MB on
+ * 2-4 GB phones while slow probes still overlap.
  */
-internal const val MAX_PARALLEL_PROBES = 3
+internal const val MAX_PARALLEL_PROBES = 4
+internal const val MAX_PARALLEL_PROBES_LOW_RAM = 3
+
+/** The probe-concurrency policy, separated so a JVM test can pin both memory classes without Android. */
+internal fun maxParallelProbes(lowRamDevice: Boolean): Int =
+    if (lowRamDevice) MAX_PARALLEL_PROBES_LOW_RAM else MAX_PARALLEL_PROBES
 
 /** probe.ErrTestAborted: the core's text for a tag a stop kept from starting. */
 internal const val ERROR_ABORTED = "test aborted"
@@ -112,7 +120,7 @@ internal class ProbeResult(
 
 /**
  * runLatencyGroup (TestRunner.cpp:307-406) for URL and IP tests: batches of [TEST_BATCH_SIZE] profiles, one test build
- * each, its probes at most [MAX_PARALLEL_PROBES] at a time; results are reported in arrival order, a chunk per wake-up.
+ * each, its probes at most [maxParallelProbes] at a time; results are reported in arrival order, a chunk per wake-up.
  */
 internal abstract class LatencySweep(protected val session: TestSession) {
 
@@ -137,7 +145,7 @@ internal abstract class LatencySweep(protected val session: TestSession) {
     private suspend fun runBatch(batch: List<ProxyEntity>) = coroutineScope {
         val ids = batch.map { it.id }
         val results = Channel<ProbeResult>(Channel.UNLIMITED)
-        val gate = Semaphore(MAX_PARALLEL_PROBES)
+        val gate = Semaphore(maxParallelProbes(LowRamDevice.of(app)))
         launch {
             try {
                 runBuild(ids, batch, results, gate)
