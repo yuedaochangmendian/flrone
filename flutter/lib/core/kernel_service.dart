@@ -90,6 +90,7 @@ class KernelService implements KernelControl, ActionInvoker {
     Future<KernelMemoryStats> Function()? memoryStatsReader,
     Future<NativeStartOutcome> Function(String coreConfig, String identity)?
     nativeStart,
+
     /// [nativeStop] receives the handle this instance adopted: the owner refuses a
     /// stale one, so a stop that was issued before a newer run took over cannot
     /// close that run (T7-01/t9).

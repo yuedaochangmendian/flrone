@@ -288,11 +288,9 @@ void main() {
             'adopted so the owner can refuse a stale one (T7-01/t9)',
       );
       service.dispose();
-      expect(
-        nativeStops,
-        [55],
-        reason: 'UI engine teardown must leave the native core running',
-      );
+      expect(nativeStops, [
+        55,
+      ], reason: 'UI engine teardown must leave the native core running');
       expect(
         _closeCalls,
         isEmpty,

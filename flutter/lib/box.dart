@@ -117,6 +117,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     this.documentRelay,
     Future<NativeStartOutcome> Function(String coreConfig, String identity)?
     nativeStart,
+
     /// Receives the adopted handle: the process owner refuses a stale one, so a stop
     /// issued before a newer run took over cannot close that run (T7-01/t9).
     Future<void> Function(int handle)? nativeStop,
