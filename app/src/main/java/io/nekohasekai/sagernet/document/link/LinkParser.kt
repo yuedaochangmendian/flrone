@@ -8,19 +8,6 @@ class LinkQuery(@JvmField val items: List<Pair<String, String>>) {
     /** QUrlQuery::queryItemValue(key): PrettyDecoded, first match, "" when absent. */
     fun value(key: String): String = items.firstOrNull { it.first == key }?.second ?: ""
 
-    /** QUrlQuery::queryItemValue(key, QUrl::FullyDecoded). */
-    fun valueFully(key: String): String = LinkCodec.decodeFully(value(key))
-
-    /**
-     * formDecodedQueryValue (utils.cpp:20-26): the FullyEncoded value with '+' read as a space, as urlencode()-style
-     * panels send it, then percent-decoded; an encoded %2B stays a '+'.
-     */
-    fun valueFormDecoded(key: String): String =
-        LinkCodec.decodeFully(LinkCodec.recodeQueryFullyEncoded(value(key)).replace("+", "%20"))
-
-    /** GetQueryValue (Utils.cpp:69-75): [default] when the item is absent OR empty. */
-    fun valueOr(key: String, default: String): String = value(key).ifEmpty { default }
-
     fun isEmpty(): Boolean = items.isEmpty()
 
     companion object {
@@ -48,20 +35,8 @@ class ParsedLink(
     /** QUrl::isValid(). */
     val isValid: Boolean get() = !invalidPort && !invalidHost
 
-    /** The only error is "Invalid port": the desktop's TLS/QUIC/uTLS/ECH/Reality parsers still read such links. */
-    val invalidPortOnly: Boolean get() = invalidPort && !invalidHost
-
     /** QUrl::port(defaultPort). */
     fun port(default: Int): Int = if (port >= 0) port else default
-
-    /**
-     * [userName] and [password] of a scheme whose user-info is always `id:secret` (Android only, #91): QUrl splits at a
-     * literal ':' before decoding, so an encoded `%3A` leaves the whole pair in [userName] and [password] empty.
-     */
-    fun userInfoPair(): Pair<String, String> {
-        if (password.isNotEmpty() || !userName.contains(':')) return userName to password
-        return userName.substringBefore(':') to userName.substringAfter(':')
-    }
 }
 
 /** QUrl(link) in TolerantMode, reduced to what the profile parsers read. */

@@ -15,16 +15,18 @@ import (
 
 // Stage 0 of the S5 stored-form export/import/validate parity harness.
 //
-// The fixtures are owned by the Kotlin oracle (ProfileCorpusTest):
+// The fixtures are frozen under
 //
 //	app/src/test/resources/profile-corpus/<case>/
-//	    input.txt       raw oracle input (stored JSON, share link, template type)
+//	    input.txt       raw input (stored JSON, share link, template type)
 //	    case.json       descriptor: mode, source, format, context, formats,
 //	                    expectError, include
-//	    expected.json   frozen envelope written by ProfileCorpusTest in update mode:
-//	                    {version, generatedBy, sha256, payload}
+//	    expected.json   frozen envelope: {version, generatedBy, sha256, payload}
 //
-// This test validates the envelope and its SHA-256, so a hand-edited or stale
+// The Kotlin oracle (ProfileCorpusTest) that produced them has been deleted and
+// there is no regeneration path left: `generatedBy` records it as a historical
+// stamp, and editing a fixture by hand is the only way to change one. This test
+// validates the envelope and its SHA-256, so a hand-edited or stale
 // expected.json cannot pass any of the three harnesses. Each included case is
 // then replayed through the Go action the editor calls and compared field by
 // field against the frozen payload: newOutbound templates, stored export
@@ -137,7 +139,7 @@ func canonicalJSONValue(value any) ([]byte, error) {
 }
 
 // canonicalProfileCorpusString encodes a string without encoding/json's HTML
-// escaping (of &, <, >). The Python checker and the Kotlin oracle both emit
+// escaping (of &, <, >). The Python checker and the frozen fixtures both carry
 // those characters verbatim, so the SHA must match their bytes.
 func canonicalProfileCorpusString(s string) ([]byte, error) {
 	var buf bytes.Buffer

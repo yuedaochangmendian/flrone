@@ -18,18 +18,6 @@ internal object UrlText {
     /** QUrl::fileName(): the last path segment, fully decoded. */
     fun fileName(url: String): String = parse(url)?.path?.substringAfterLast('/')?.let { percentDecode(it) } ?: ""
 
-    /** The path of a `scheme://host/<payload>` deep link after the host's slash (QUrl::path().mid(1)), fully decoded. */
-    fun deepLinkPayload(text: String, prefixLength: Int): String {
-        var end = text.length
-        for (i in prefixLength until text.length) {
-            if (text[i] == '?' || text[i] == '#') {
-                end = i
-                break
-            }
-        }
-        return percentDecode(text.substring(prefixLength, end))
-    }
-
     fun percentDecode(s: String): String {
         if (s.indexOf('%') < 0) return s
         val out = ByteArrayOutputStream(s.length)

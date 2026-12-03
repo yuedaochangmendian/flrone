@@ -20,7 +20,6 @@ and Gradle then runs the same tasks CI runs.
 | Android SDK | platform 37, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1 | `/e/hu/toolchain/android-sdk` |
 | Go | **1.27.4** — the version CI pins in `.github/actions/throne-core/action.yml` and the toolchain Throne 1.5.0-dev builds with; `build-cshared.sh` runs `GOTOOLCHAIN=local` | `/e/hu/toolchain/go-1.27.4` (versioned); `/e/hu/toolchain/go` is the shared alias |
 | Flutter | `3.50.0` — the version CI pins in `.github/actions/android-build/action.yml` | `/e/hu/toolchain/flutter-3.50.0` (versioned); `/e/hu/toolchain/flutter` is the shared alias and may be older |
-| gomobile/gobind | only needed for the AAR path CI uses; the c-shared path does not use them | `~/go/bin` |
 
 `local-env.sh` picks the Go 1.26+ and Flutter 3.50.0 installs when they exist and
 prints every resolved path; it warns when the Flutter in use is not the CI pin.
@@ -197,7 +196,6 @@ ADR 0008 records 1,240 Flutter / 523 JVM at S8), a debug APK per ABI under
 | Gradle: `Connection refused` for an uncached artifact | A stale `systemProp.*.proxyPort` in `$GRADLE_USER_HOME/gradle.properties` | That file sets `127.0.0.1:7890`; keep it pointing at the active proxy |
 | `go.mod requires go >= 1.26.0 (running go 1.25.5; GOTOOLCHAIN=local)` | `build-cshared.sh` pins the local toolchain for the cross build | Install Go 1.27.4 as `E:/hu/toolchain/go-1.27.4`; `local-env.sh` prefers it |
 | `invalid flag in #cgo LDFLAGS: -l:libcronet.a` | Go 1.26 rejects that link-flag form; CI builds with 1.27 | Use Go 1.27 (see above) |
-| `binary is out of date, re-install it` (gomobile) | gomobile built with another Go version | Only affects the gomobile AAR path; the c-shared path does not use gomobile |
 | `schemagen` fails after a core cache hit | Missing `script/build_android.sh` in the checkout | Re-run `--only=core`, which re-applies the overlay |
 
 ## Not reproduced locally

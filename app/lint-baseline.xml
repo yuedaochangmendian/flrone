@@ -28882,15 +28882,4 @@
             column="19"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="                    if (Uri.parse(link.toString()).scheme == &quot;content&quot;) {"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/io/nekohasekai/sagernet/widget/LinkOrContentPreference.kt"
-            line="40"
-            column="25"/>
-    </issue>
-
 </issues>

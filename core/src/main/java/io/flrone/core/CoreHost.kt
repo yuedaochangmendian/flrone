@@ -94,29 +94,4 @@ object CoreHost {
     }
 
     fun checkConfig(config: String) = call("check_config", JSONObject().put("config", config))
-
-    data class ResolvedDomain(val domain: String, val error: String, val addresses: List<String>)
-
-    fun resolveDomains(coreConfig: String, domains: List<String>): List<ResolvedDomain> {
-        val params = JSONObject()
-            .put("coreConfig", coreConfig)
-            .put("domains", JSONArray(domains))
-        val data = call("resolve_domains", params) as? JSONObject
-        val results = data?.optJSONArray("results") ?: return emptyList()
-        return buildList(results.length()) {
-            for (i in 0 until results.length()) {
-                val row = results.optJSONObject(i) ?: continue
-                val addresses = row.optJSONArray("addresses") ?: JSONArray()
-                add(
-                    ResolvedDomain(
-                        domain = row.optString("domain"),
-                        error = row.optString("error"),
-                        addresses = buildList(addresses.length()) {
-                            for (j in 0 until addresses.length()) add(addresses.optString(j))
-                        },
-                    ),
-                )
-            }
-        }
-    }
 }

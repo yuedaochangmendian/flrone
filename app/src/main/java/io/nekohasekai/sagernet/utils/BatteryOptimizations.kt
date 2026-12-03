@@ -46,26 +46,6 @@ object BatteryOptimizations {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context)),
     )
 
-    /** Where an exempt app can be put back under optimization. */
-    fun settingsIntent(context: Context): Intent? = firstResolvable(
-        context,
-        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context)),
-    )
-
-    /** App info, whose battery page lifts "Restricted". */
-    fun detailsIntent(context: Context): Intent? = firstResolvable(
-        context,
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context)),
-    )
-
-    /** The screen that changes the current [state]. */
-    fun actionIntent(context: Context): Intent? = when (state(context)) {
-        State.OPTIMIZED -> requestIntent(context)
-        State.UNRESTRICTED -> settingsIntent(context)
-        State.RESTRICTED -> detailsIntent(context)
-    }
-
     fun launch(context: Context, intent: Intent?): Boolean {
         if (intent == null) return false
         return try {

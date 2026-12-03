@@ -117,7 +117,6 @@ DYNAMIC_CALL_RE = re.compile(
     rf"(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?!String\s+method\b)(?!['\s)])"
     rf"|(?<!\?){DISPATCH_RECEIVER}\s*\(\s*(?!String\s+method\b)(?='(?:[^'\\]|\\.)*\$)",
     re.IGNORECASE)
-KOTLIN_METHOD_RE = re.compile(r'"([a-zA-Z][a-zA-Z0-9_.:]*)"\s*->')
 EMIT_RE = re.compile(r'\bemit\(\s*"([a-zA-Z][a-zA-Z0-9_]*)"')
 DART_CASE_RE = re.compile(r"case\s+'([a-zA-Z][a-zA-Z0-9_.:]*)'")
 DART_CHANNEL_RE = re.compile(r"(?:Method|Event)Channel\(\s*'([^']+)'")
@@ -717,10 +716,15 @@ def extended_contract_failures(root: Path) -> list[str]:
             problems.append(
                 f"Kotlin routes unknown ui_subscriptions commands: "
                 f"{sorted(kotlin_literals - UI_SUBSCRIPTION_COMMANDS)}")
-        # SubscriptionRouter.kt dispatches through a variable `action` at two
-        # sites. Pin the sites themselves so the allowlist cannot go stale.
-        if router.count("invokeMethod(action,") < 2:
-            problems.append("SubscriptionRouter dynamic invokeMethod(action, ...) sites changed")
+        # SubscriptionRouter.kt dispatches through a variable `action` from one
+        # live site: `awaitUiOnce` (through the `invokeChannel` test seam whose
+        # production default is `MethodChannel.invokeMethod`). The old
+        # `dispatch(result, …)` entry and its second site were deleted with the
+        # service engine (KB-11); pin the live call and the seam default so the
+        # allowlist cannot go stale.
+        if (router.count("invokeChannel(channel, action,") < 1
+                or router.count("invokeMethod(action,") < 1):
+            problems.append("SubscriptionRouter dynamic dispatch through `action` changed")
 
     document_dart = _source(root, DOCUMENT_DART)
     document_kt = _source(root, DOCUMENT_WRITER_KT)
@@ -815,7 +819,8 @@ def _self_test() -> int:
         router_path = root / SUBSCRIPTION_ROUTER_KT
         router_path.parent.mkdir(parents=True, exist_ok=True)
         router_path.write_text(
-            "channel.invokeMethod(action, args)\nchannel.invokeMethod(action, args, callback)\n",
+            "invokeChannel(channel, action, args, callback)\n"
+            "channel.invokeMethod(action, args, callback)\n",
             encoding="utf-8")
         document_path = root / DOCUMENT_DART
         document_path.parent.mkdir(parents=True, exist_ok=True)

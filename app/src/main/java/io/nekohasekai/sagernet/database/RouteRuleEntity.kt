@@ -1,7 +1,5 @@
 package io.nekohasekai.sagernet.database
 
-import io.nekohasekai.sagernet.document.json.JsonArray
-import io.nekohasekai.sagernet.document.json.JsonInput
 import io.nekohasekai.sagernet.document.json.JsonValues
 import io.nekohasekai.sagernet.route.RouteRule
 
@@ -56,53 +54,6 @@ open class RouteRuleColumns() {
     var tlsFragmentFallbackDelay: String = ""
     var tlsRecordFragment: Boolean = false
     var disabled: Boolean = false
-
-    fun toModel(): RouteRule = RouteRule().also {
-        it.name = name
-        it.type = type
-        it.ip_version = ipVersion
-        it.network = network
-        it.protocol = protocol
-        it.inbound = listFromJson(inboundJson)
-        it.domain = listFromJson(domainJson)
-        it.domain_suffix = listFromJson(domainSuffixJson)
-        it.domain_keyword = listFromJson(domainKeywordJson)
-        it.domain_regex = listFromJson(domainRegexJson)
-        it.source_ip_cidr = listFromJson(sourceIpCidrJson)
-        it.source_ip_is_private = sourceIpIsPrivate
-        it.ip_cidr = listFromJson(ipCidrJson)
-        it.ip_is_private = ipIsPrivate
-        it.source_port = listFromJson(sourcePortJson)
-        it.source_port_range = listFromJson(sourcePortRangeJson)
-        it.port = listFromJson(portJson)
-        it.port_range = listFromJson(portRangeJson)
-        it.process_name = listFromJson(processNameJson)
-        it.process_path = listFromJson(processPathJson)
-        it.process_path_regex = listFromJson(processPathRegexJson)
-        it.package_name = listFromJson(packageNameJson)
-        it.rule_set = listFromJson(ruleSetJson)
-        it.invert = invert
-        it.outbound_id = outboundId
-        it.action = action
-        it.reject_method = rejectMethod
-        it.no_drop = noDrop
-        it.override_address = overrideAddress
-        it.override_port = overridePort
-        it.sniffers = listFromJson(sniffersJson)
-        it.sniff_override_dest = sniffOverrideDest
-        it.strategy = strategy
-        it.wifi_ssid = listFromJson(wifiSsidJson)
-        it.wifi_bssid = listFromJson(wifiBssidJson)
-        it.tls_spoof = tlsSpoof
-        it.tls_spoof_method = tlsSpoofMethod
-        it.network_type = listFromJson(networkTypeJson)
-        it.network_is_expensive = networkIsExpensive
-        it.package_name_regex = listFromJson(packageNameRegexJson)
-        it.tls_fragment = tlsFragment
-        it.tls_fragment_fallback_delay = tlsFragmentFallbackDelay
-        it.tls_record_fragment = tlsRecordFragment
-        it.disabled = disabled
-    }
 
     /** Overwrites the shared columns from [r]; the keys (profile id, order, own id) stay the caller's. */
     fun fillFrom(r: RouteRule) {
@@ -172,13 +123,6 @@ open class RouteRuleColumns() {
     companion object {
         /** QListStr2QJsonArray (Utils.cpp:110-118) written compact. */
         fun listToJson(list: List<String>): String = JsonValues.stringArray(list).toCompact()
-
-        /** A stored list column; anything that is not a JSON array reads as empty (RoutesRepo.cpp:426-429). */
-        fun listFromJson(text: String?): MutableList<String> {
-            if (text.isNullOrBlank()) return ArrayList()
-            val arr = JsonInput.parseValue(text) as? JsonArray ?: return ArrayList()
-            return arr.strings().filterTo(ArrayList()) { it.isNotBlank() }
-        }
     }
 }
 

@@ -36,9 +36,8 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 
 | File | Role |
 | --- | --- |
-| `FlroneBridge.kt` | Mirrors service state (delivered in-process by `BaseService`), the catalog and repo listener callbacks into `FlroneUiState`; debounces bursts, ticks run time/memory once a second. |
+| `FlroneBridge.kt` | Mirrors service state (delivered in-process by `BaseService`), the catalog and repo listener callbacks into `FlroneUiState`; debounces bursts and publishes run time/memory on an adaptive cadence (`BackgroundCadence`: 1 s while a window is visible, 5 s hidden, 2 s/10 s on a low-RAM device; a resume publishes immediately). |
 | `FlroneCatalog.kt` | Maps a Throne group to a B-box group and its members to nodes; a subscription group is also a B-box profile card with quota/expiry. Profiles come from the Dart-owned document via `DartProfileStore`, not from a reconstructable `ProfileManager` snapshot. |
-| `FlroneTrafficMeter.kt` | Turns the kernel's status snapshot into dashboard rates, totals and the two 30-point sparklines (one sample/second). |
 | `FlroneMode.kt` | The outbound mode switch, implemented as a routing-profile rewrite (see below). |
 | `FlroneEgress.kt` | Outbound IP / country / organisation, probed through the running mixed inbound or the phone's own connection while stopped; several sources are raced under an 8 s budget and the winner is named on the wire. |
 | `FlroneCommands.kt` | The write half: start/stop, mode, selection, tests, subscription refresh, delete, open URL. |

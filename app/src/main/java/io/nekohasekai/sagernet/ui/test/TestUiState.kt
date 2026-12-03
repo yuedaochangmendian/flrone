@@ -46,13 +46,6 @@ data class LatencyHistogram(
     val failed: Int = 0,
     val connectOnly: Int = 0,
 ) {
-    /** Counts of the desktop colour bands ≤100 ms, ≤300 ms, >300 ms. */
-    fun bandCounts(): IntArray {
-        val bands = IntArray(3)
-        bins.forEachIndexed { i, n -> bands[if (i < 5) 0 else if (i < 10) 1 else 2] += n }
-        return bands
-    }
-
     companion object {
         /** Five bins per desktop band: ≤100, ≤300, >300 ms. */
         @JvmField
@@ -63,9 +56,6 @@ data class LatencyHistogram(
             for (i in EDGES.indices) if (ms <= EDGES[i]) return i
             return EDGES.size
         }
-
-        /** A latency inside bin [i], for its colour band. */
-        fun sampleOf(i: Int): Int = if (i < EDGES.size) EDGES[i] else EDGES.last() + 1
     }
 }
 

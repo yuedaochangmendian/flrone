@@ -8,8 +8,7 @@
 #
 # The key is <THRONE_CORE_REF>-<PROD_HASH>-<flutter sdk>-<flutter module hash>.
 # It names the `build-inputs-*` artifact that ci.yml's build job uploads and that
-# stable-release.yml's release job (and, when it starts late enough to see it,
-# ci.yml's fdroid-build job) downloads instead of rebuilding.
+# stable-release.yml's release job downloads instead of rebuilding.
 #
 # Why the key is provable:
 #  * PROD_HASH is the value .github/actions/throne-core names its caches with,

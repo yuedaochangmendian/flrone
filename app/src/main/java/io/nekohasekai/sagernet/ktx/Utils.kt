@@ -216,7 +216,6 @@ fun Context.getColorAttr(@AttrRes resId: Int): Int {
 }
 
 const val isOss = BuildConfig.FLAVOR == "oss"
-const val isPreview = BuildConfig.PREVIEW
 
 // Resumes once; later results are dropped (CancellableContinuation.tryResume is internal).
 fun <T> CancellableContinuation<T>.completeWith(result: Result<T>) {

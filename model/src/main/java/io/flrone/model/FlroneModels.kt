@@ -21,17 +21,6 @@ data class Traffic(
     val downloadTotal: Long = 0,
 )
 
-data class EgressInfo(
-    val ip: String? = null,
-    val country: String? = null,
-    val organization: String? = null,
-    val asn: String? = null,
-    val type: String? = null,
-    val quality: String? = null,
-    val checking: Boolean = false,
-    val error: String? = null,
-)
-
 data class ProxyNode(
     val id: Long = 0L,
     val tag: String,

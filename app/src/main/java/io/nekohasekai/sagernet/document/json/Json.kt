@@ -56,19 +56,11 @@ class JsonObject : Iterable<Map.Entry<String, Any>> {
     fun array(key: String): JsonArray = map[key] as? JsonArray ?: JsonArray()
     fun isString(key: String): Boolean = map[key] is String
     fun isObject(key: String): Boolean = map[key] is JsonObject
-    fun isArray(key: String): Boolean = map[key] is JsonArray
     fun isBool(key: String): Boolean = map[key] is Boolean
-    fun isNumber(key: String): Boolean = map[key].let { it is Long || it is Double }
     fun isNull(key: String): Boolean = map[key] === JsonNull
-
-    /** QJsonValue::toVariant().toString(). */
-    fun variantString(key: String): String = JsonValues.variantToString(map[key])
 
     /** QJsonValue::toVariant().toLongLong(). */
     fun variantLong(key: String): Long = JsonValues.variantToLong(map[key])
-
-    /** QJsonValue::toVariant().toInt(). */
-    fun variantInt(key: String): Int = JsonValues.variantToInt(map[key])
 
     fun toCompact(): String = JsonWriter.write(this)
     override fun toString(): String = toCompact()
@@ -161,14 +153,6 @@ object JsonValues {
         else -> 0.0
     }
 
-    fun variantToString(v: Any?): String = when (v) {
-        is String -> v
-        is Boolean -> if (v) "true" else "false"
-        is Long -> v.toString()
-        is Double -> JsonWriter.formatDouble(v)
-        else -> ""
-    }
-
     fun variantToLong(v: Any?): Long = when (v) {
         is Long -> v
         is Double -> qRound64(v)
@@ -176,9 +160,6 @@ object JsonValues {
         is String -> QtStrings.toLong(v)
         else -> 0L
     }
-
-    // QVariant::toInt() narrows the 64-bit conversion without a range check.
-    fun variantToInt(v: Any?): Int = variantToLong(v).toInt()
 
     fun qRound64(d: Double): Long = if (d >= 0) (d + 0.5).toLong() else (d - 0.5).toLong()
 
@@ -195,30 +176,6 @@ object JsonValues {
         for (item in list) {
             if (item.isBlank()) continue
             out.add(item)
-        }
-        return out
-    }
-
-    /** jsonObjectToQStringList (utils.cpp:24-32): [k1, v1, k2, v2, ...] in QJsonObject (sorted) key order. */
-    @JvmStatic
-    fun objectToPairList(obj: JsonObject): MutableList<String> {
-        val out = ArrayList<String>()
-        for (key in obj.sortedKeys()) {
-            out.add(key)
-            out.add(obj.string(key))
-        }
-        return out
-    }
-
-    /** qStringListToJsonObject (utils.cpp:34-47): an odd-length list gives an empty object. */
-    @JvmStatic
-    fun pairListToObject(list: List<String>): JsonObject {
-        val out = JsonObject()
-        if (list.size % 2 != 0) return out
-        var i = 0
-        while (i < list.size) {
-            out[list[i]] = list[i + 1]
-            i += 2
         }
         return out
     }

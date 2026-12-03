@@ -10,9 +10,8 @@ data class CoreConfig(
     val outboundTags: List<String> = emptyList(),
 ) {
     companion object {
-        /** The exit of the main config (the started profile) and the direct outbound after it. */
+        /** The exit of the main config (the started profile). */
         const val TAG_PROXY = "proxy"
-        const val TAG_DIRECT = "direct"
 
         @JvmStatic
         @JvmOverloads

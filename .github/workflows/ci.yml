@@ -141,11 +141,12 @@ jobs:
       - name: Check config.build test golden fixtures
         if: ${{ needs.changes.outputs.code == 'true' }}
         run: python3 tools/diagnostics/config_golden.py --suite test --check
-      # The S5 profile stored-form corpus is frozen by the Kotlin ProfileCorpusTest
-      # oracle; the Go harness in the throne-core action validates envelopes/SHA and
-      # (once the Go codec lands) compares bytes. This independent pass validates
-      # descriptor shape, envelope, SHA-256 and generator stamp without Gradle, and
-      # exercises the checker's own detectors against synthetic cases.
+      # The S5 profile stored-form corpus is frozen (the Kotlin ProfileCorpusTest
+      # oracle that produced it was deleted); the Go harness in the throne-core action
+      # validates envelopes/SHA and compares bytes for every implemented mode. This
+      # independent pass validates descriptor shape, envelope, SHA-256 and generator
+      # stamp without Gradle, and exercises the checker's own detectors against
+      # synthetic cases.
       - name: Check profile stored-form corpus fixtures
         if: ${{ needs.changes.outputs.code == 'true' }}
         run: |

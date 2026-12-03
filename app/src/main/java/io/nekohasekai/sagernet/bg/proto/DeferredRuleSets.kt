@@ -22,8 +22,6 @@ object DeferredRuleSets {
     /** How long the consent waits for the start it was given for (VPN consent, a Wi-Fi prompt); a stale one lapses. */
     private const val CONSENT_WINDOW_MS = 5 * 60_000L
 
-    fun isStartFailure(message: String?): Boolean = message?.contains(START_FAILURE) == true
-
     /** The failed set's tag and the cause, from the core's start error. */
     fun describe(message: String): String = message.substringAfter(START_FAILURE)
 

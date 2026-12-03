@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.validation
 
-import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.app
@@ -36,9 +35,6 @@ fun MutableList<Issue>.addIssue(severity: Severity, field: String, message: Stri
 
 /** QCoreApplication::translate("Validation", …) on Android: resolved on the calling thread, from any process. */
 fun vtr(@StringRes id: Int, vararg args: Any): String = if (args.isEmpty()) app.getString(id) else app.getString(id, *args)
-
-fun vplural(@PluralsRes id: Int, count: Int, vararg args: Any): String =
-    app.resources.getQuantityString(id, count, *(if (args.isEmpty()) arrayOf<Any>(count) else args))
 
 /**
  * The shared field grammar (include/global/Validation.hpp, src/global/Validation.cpp). Every check returns an empty

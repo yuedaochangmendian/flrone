@@ -44,10 +44,6 @@ object TestSessionClient {
 
     val state: StateFlow<TestUiState> get() = mutableState
 
-    /** The panel's expanded flag, kept here so it survives the fragment. */
-    @Volatile
-    var panelExpanded = false
-
     private var model: TestSessionModel? = null
     private var publishJob: Job? = null
     private var lastPublish = 0L
@@ -134,13 +130,6 @@ object TestSessionClient {
         scope.launch {
             delay(STOP_TIMEOUT_MS)
             synchronized(lock) { if (m.running) finishLocked(m, cancelled = true, failure = TestFailure.NONE) }
-        }
-    }
-
-    /** Stops whatever session the engine runs (one this panel does not own, e.g. after a UI restart). */
-    fun stopBackgroundSession() {
-        scope.launch(Dispatchers.IO) {
-            runCatching { TestEngine.stop() }.onFailure { Logs.w(it) }
         }
     }
 

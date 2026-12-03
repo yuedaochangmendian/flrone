@@ -50,14 +50,6 @@ object Base64Strict {
         return out.copyOf(offset)
     }
 
-    /** DecodeB64IfValid converted to a QString: "" when invalid (callers treat empty as failure). */
-    @JvmStatic
-    @JvmOverloads
-    fun decodeToString(input: String, urlSafe: Boolean = false): String {
-        val bytes = decode(input, urlSafe) ?: return ""
-        return String(bytes, Charsets.UTF_8)
-    }
-
     /**
      * QByteArray::fromBase64 WITHOUT AbortOnBase64DecodingErrors (ssh.cpp:23/31/39, trusttunnel.cpp:51-105): every
      * character outside the chosen alphabet, `=` included, is skipped and leftover bits are dropped.

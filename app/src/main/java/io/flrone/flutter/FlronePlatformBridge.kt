@@ -617,16 +617,6 @@ class FlronePlatformBridge(
     private fun invalidArgument(message: String): Nothing = throw InvalidArgument(message)
 
     /**
-     * An entity id from the call arguments.
-     *
-     * A missing id used to fall back to -1, which the repositories answered with an empty result
-     * or a generic "No such …" — a malformed call then looked exactly like a deleted row.
-     * Requiring the argument names the real fault instead.
-     */
-    private fun MethodCall.requireId(name: String = "id"): Long =
-        (argument<Number>(name) ?: invalidArgument("Missing $name")).toLong()
-
-    /**
      * Runs [block] on the scope's dispatcher (the main thread) and answers the call with whatever it
      * produces. A thrown exception becomes the platform error whose message the UI shows, so a
      * failure is never a silent empty screen. A block that does I/O must switch dispatchers itself.

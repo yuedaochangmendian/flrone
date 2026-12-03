@@ -4,12 +4,9 @@ import java.util.zip.CRC32
 
 object RuleSets {
     const val ADBLOCK_TAG = "throne-adblocksingbox"
-    const val ADBLOCK_URL = "https://raw.githubusercontent.com/appshubcc/bett-rules/" +
-        "6c94c585ffd997c9748508fad991c39377c6e333/geo/geosite/category-ads-all.srs"
 
     /** ruleset_mirror values (Const.hpp:51-61). */
     const val MIRROR_GITHUB = 0
-    const val MIRROR_CLOUDFLARE = 1
     const val MIRROR_GCORE = 2
     const val MIRROR_QUANTIL = 3
     const val MIRROR_FASTLY = 4

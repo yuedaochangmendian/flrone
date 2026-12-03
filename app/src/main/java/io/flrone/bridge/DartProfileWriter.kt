@@ -148,23 +148,6 @@ object DartProfileWriter {
         return true
     }
 
-    /**
-     * Elects the UI engine as *fallback* owner. Kept as the explicit test /
-     * legacy seam (same channel as [attachUi]; the distinction is only which
-     * role name the election records, and that a service attach wins over a
-     * fallback — not over a primary UI owner).
-     */
-    @Synchronized
-    fun attachUiFallback(): Boolean {
-        if (role == OwnerRole.SERVICE && channel != null) return false
-        if (role == OwnerRole.UI && channel != null) return true
-        val messenger = uiMessenger ?: return false
-        channel = MethodChannel(messenger, "io.flrone/profiles_doc")
-        role = OwnerRole.UI
-        DartProfileStore.invalidate()
-        return true
-    }
-
     /** Detaches only the named role; the other owner is left untouched. */
     @Synchronized
     fun detach(owner: OwnerRole) {

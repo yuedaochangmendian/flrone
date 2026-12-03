@@ -166,9 +166,6 @@ typedef _ErrMsgD = Pointer<Utf8> Function(Pointer<Void> db);
 typedef _ChangesC = Int32 Function(Pointer<Void> db);
 typedef _ChangesD = int Function(Pointer<Void> db);
 
-typedef _RowIdC = Int64 Function(Pointer<Void> db);
-typedef _RowIdD = int Function(Pointer<Void> db);
-
 typedef _BusyC = Int32 Function(Pointer<Void> db, Int32 ms);
 typedef _BusyD = int Function(Pointer<Void> db, int ms);
 
@@ -244,12 +241,6 @@ class SqliteDatabase {
     } finally {
       _lib._finalize(stmt);
     }
-  }
-
-  /// The rowid of the last successful INSERT.
-  int get lastInsertRowId {
-    if (_closed) throw StateError('connection closed: $path');
-    return _lib._lastRowId(_db);
   }
 
   /// Closes the connection. Idempotent: a second call is a no-op, so a shutdown
@@ -420,9 +411,6 @@ class Sqlite {
     );
     _errmsg = _lib.lookupFunction<_ErrMsgC, _ErrMsgD>('sqlite3_errmsg');
     _changes = _lib.lookupFunction<_ChangesC, _ChangesD>('sqlite3_changes');
-    _lastRowId = _lib.lookupFunction<_RowIdC, _RowIdD>(
-      'sqlite3_last_insert_rowid',
-    );
     _busyTimeout = _lib.lookupFunction<_BusyC, _BusyD>('sqlite3_busy_timeout');
   }
 
@@ -449,7 +437,6 @@ class Sqlite {
   late final _ColumnBlobD _columnBlob;
   late final _ErrMsgD _errmsg;
   late final _ChangesD _changes;
-  late final _RowIdD _lastRowId;
   late final _BusyD _busyTimeout;
 
   static Sqlite? _instance;

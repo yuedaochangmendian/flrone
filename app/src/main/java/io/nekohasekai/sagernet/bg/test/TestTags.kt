@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.bg.test
 
-import io.nekohasekai.sagernet.bg.proto.CoreConfig
 import io.nekohasekai.sagernet.document.json.JsonInput
 import io.nekohasekai.sagernet.document.json.JsonObject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,15 +41,6 @@ internal object TestTags {
      * when untagged), else the `direct` outbound it falls back to.
      */
     fun defaultOutbound(coreConfig: String): String = defaultOutbound(JsonInput.parseObject(coreConfig))
-
-    /** The tag a test of the running instance built from [coreConfig] reports (prepareTestEnv's testCurrent). */
-    fun ofCurrent(coreConfig: String): String {
-        val config = JsonInput.parseObject(coreConfig)
-        val hasProxy = listOf("outbounds", "endpoints").any { key ->
-            config.array(key).any { (it as? JsonObject)?.string("tag") == CoreConfig.TAG_PROXY }
-        }
-        return if (hasProxy) CoreConfig.TAG_PROXY else defaultOutbound(config)
-    }
 
     private fun defaultOutbound(config: JsonObject): String {
         val routeFinal = config.obj("route").string("final")

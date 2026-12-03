@@ -153,16 +153,6 @@ internal object KernelServiceActions {
         DataStore.baseService?.publishKernelStats(stats)
     }
 
-    /**
-     * Wi-Fi rules in FFI mode: the Android callback belongs to the host, the core that re-reads
-     * the SSID/BSSID belongs to Dart. [onChanged] is announced on every change; there is no UI
-     * event sink on the service engine, so the callback simply pokes the kernel-side driver.
-     */
-    fun watchWifi(enabled: Boolean, onChanged: (() -> Unit)?) {
-        FlroneKernel.onWifiChanged = if (enabled) onChanged else null
-        DataStore.baseService?.watchWifiRules(enabled)
-    }
-
     /** Lifecycle breadcrumbs, written into the same core.log the log screen shows. */
     fun note(text: String) {
         if (text.isNotEmpty()) {

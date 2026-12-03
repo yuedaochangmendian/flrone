@@ -30,8 +30,6 @@ BRIDGE_KEY = re.compile(
 HELPER_TYPE = re.compile(r'(boolEntry|intEntry|textEntry|listEntry)\(\s*"([A-Za-z0-9_]+)"')
 APPLY_LEVEL = re.compile(r'Apply\.(None|Reload|TunnelRestart|AppRestart)')
 KEY_CONST = re.compile(r'const val ([A-Z0-9_]+) = "([A-Za-z0-9_]+)"')
-STORE_PROP = re.compile(r'DataStore\.([a-zA-Z0-9_]+)')
-ALIAS_ROW = re.compile(r'"([A-Za-z0-9_]+)"\s+to\s+"([A-Za-z0-9_]+)"')
 
 # --- hand-written archetype table --------------------------------------------
 # Maps bridgeKey to (codecName, rowNames). The codecName must match a codec
