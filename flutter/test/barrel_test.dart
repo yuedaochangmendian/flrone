@@ -29,6 +29,15 @@ const _pageLibraries = {
 
 final _materialUi = RegExp(r"package:material_ui/material_ui\.dart");
 
+/// Direct Material/Cupertino library imports are the other way the barrel can
+/// regress: a page can bypass Prism without touching the barrel at all. The
+/// only frozen exception is the FlClash parity oracle under test/support, which
+/// deliberately renders with Material to keep the pixel A/B honest; it is not
+/// under lib/ and is not scanned here.
+final _directFrameworkUi = RegExp(
+  r"""import\s+['"]package:flutter/(?:material|cupertino)\.dart['"]""",
+);
+
 void main() {
   final widgets = File('lib/widgets.dart').readAsStringSync();
   final appExports = File('lib/app_exports.dart').readAsStringSync();
@@ -83,5 +92,23 @@ void main() {
     ]) {
       expect(appExports, contains("export '$library';"));
     }
+  });
+
+  test('lib never imports Material, Cupertino or material_ui directly', () {
+    final offenders = <String>[];
+    for (final entity in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final source = entity.readAsStringSync();
+      if (_directFrameworkUi.hasMatch(source) || _materialUi.hasMatch(source)) {
+        offenders.add(entity.path);
+      }
+    }
+    expect(
+      offenders,
+      isEmpty,
+      reason:
+          'Prism is the only UI source; Material/Cupertino imports are only '
+          'allowed in the frozen FlClash parity oracle under test/support.',
+    );
   });
 }
