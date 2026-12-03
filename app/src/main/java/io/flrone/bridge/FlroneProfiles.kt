@@ -247,11 +247,16 @@ object FlroneProfiles {
         // http:// or jar:// stream must never be opened from an intent's payload.
         FlroneImports.requireOpenableScheme(uri.scheme)
         val bytes = app.contentResolver.openInputStream(uri)?.use {
-            FlroneImports.readCapped(it, FlroneImports.MAX_IMPORT_BYTES, "The file is too large to import")
+            // S-10: this edge can carry a real `.thrbackup` (a VIEW/SEND of a shared file), so it
+            // reads with the SAF restore's container cap. Reading with MAX_IMPORT_BYTES made a
+            // backup that restores from the picker fail as "too large" when it was shared instead.
+            FlroneImports.readCapped(it, FlroneImports.MAX_BACKUP_BYTES, "The backup is too large to open")
         } ?: error("The file could not be read")
         val backup = FlroneBackup.open(bytes)
         // The envelope carries the container; its absence is the importer's turn.
         if (backup != null) return@withContext mapOf("backup" to backup)
+        // Not a container: the text importer's own, smaller cap applies before the decode.
+        FlroneImports.requireTextCap(bytes.size, "The file is too large to import")
         decode(String(bytes, Charsets.UTF_8))
     }
 
@@ -274,10 +279,15 @@ object FlroneProfiles {
         val target = wrapped ?: raw
         val remote = target.startsWith("http://", ignoreCase = true) || target.startsWith("https://", ignoreCase = true)
         if (remote) {
-            val name = runCatching { java.net.URI(target).host }.getOrNull().orEmpty()
+            // S-13: a link/shared document is unsolicited input, and `remote` + `autoUpdate` makes
+            // the app fetch it after the first save. Refuse a loopback/link-local/private-network
+            // target here, before a draft can be saved; a LAN subscription the user really wants
+            // can still be typed into the group editor.
+            val url = ImportedRemoteUrl.requireImportable(target)
+            val name = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
             return mapOf(
                 "name" to name,
-                "url" to target,
+                "url" to url,
                 "remote" to true,
                 "autoUpdate" to true,
                 // Imported subscriptions start on a daily refresh; the editor

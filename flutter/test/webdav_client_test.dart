@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flrone/services/webdav_client.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,16 +42,21 @@ void main() {
     await dav?.stop();
   });
 
-  WebDavClient client({Duration requestTimeout = const Duration(seconds: 2)}) =>
-      WebDavClient(
-        uri: dav!.url,
-        user: 'u',
-        password: 'p',
-        directory: 'Backups',
-        requestTimeout: requestTimeout,
-        // The fake is loopback http: the transport policy opt-in is explicit.
-        allowCleartext: true,
-      );
+  WebDavClient client({
+    Duration requestTimeout = const Duration(seconds: 2),
+    int? downloadBytesLimit,
+    int? documentBytesLimit,
+  }) => WebDavClient(
+    uri: dav!.url,
+    user: 'u',
+    password: 'p',
+    directory: 'Backups',
+    requestTimeout: requestTimeout,
+    // The fake is loopback http: the transport policy opt-in is explicit.
+    allowCleartext: true,
+    downloadBytesLimit: downloadBytesLimit,
+    documentBytesLimit: documentBytesLimit,
+  );
 
   test(
     'check: PROPFIND 2xx means connected, with Basic auth and Depth 0',
@@ -157,6 +163,153 @@ void main() {
     expect(await written.readAsBytes(), payload);
     expect(dav!.methods, ['GET']);
     expect(dav!.paths, ['/Backups/b.thrbackup']);
+  });
+
+  // ------------------------------------------------------------------ S-07 caps
+  //
+  // The download cap is the OOM bound for the whole WebDAV restore: the bytes are
+  // buffered here and then held twice more (THRN decode + the base64 `thr` member
+  // handed to Kotlin). These tests drive the refusal with a kilobyte-sized cap so
+  // they do not stream the production limit.
+
+  test('S-07: the default caps are the host container ceiling and a document bound', () {
+    // Aligned with FlroneImports.MAX_BACKUP_BYTES (64 MiB): a container above it can
+    // never be restored, so it must not be downloaded either.
+    expect(WebDavClient.maxDownloadBytes, 64 << 20);
+    expect(WebDavClient.maxDocumentBytes, 16 << 20);
+    expect(
+      WebDavClient.maxDownloadBytes,
+      greaterThan(WebDavClient.maxDocumentBytes),
+    );
+  });
+
+  test(
+    'S-07: downloadBytes refuses a chunked body over the cap mid-stream',
+    () async {
+      await dav!.start((request) async {
+        // No content-length: the response is chunked, so only the streaming counter
+        // can stop it. The client may drop the connection mid-write.
+        try {
+          for (var i = 0; i < 8; i++) {
+            request.response.add(List<int>.filled(512, 7));
+            await request.response.flush();
+          }
+          await request.response.close();
+        } catch (_) {
+          // expected once the client refuses
+        }
+      });
+
+      await expectLater(
+        client(downloadBytesLimit: 1024).downloadBytes('big.thrbackup'),
+        throwsA(
+          isA<WebDavException>().having(
+            (e) => e.message,
+            'message',
+            contains('too large'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'S-07: a declared content-length over the cap is refused before reading',
+    () async {
+      await dav!.start((request) async {
+        try {
+          request.response.contentLength = 4096;
+          request.response.add(List<int>.filled(4096, 0));
+          await request.response.close();
+        } catch (_) {
+          // expected: the client drains and hangs up
+        }
+      });
+
+      await expectLater(
+        client(downloadBytesLimit: 1024).downloadBytes('big.thrbackup'),
+        throwsA(isA<WebDavException>()),
+      );
+    },
+  );
+
+  test('S-07: downloadToFile refuses over-cap bytes and leaves no partial file', () async {
+    final temp = await Directory.systemTemp.createTemp('webdav-test-');
+    addTearDown(() => temp.delete(recursive: true));
+    await dav!.start((request) async {
+      try {
+        for (var i = 0; i < 8; i++) {
+          request.response.add(List<int>.filled(512, 9));
+          await request.response.flush();
+        }
+        await request.response.close();
+      } catch (_) {
+        // expected once the client refuses
+      }
+    });
+
+    final target = File('${temp.path}/partial.thrbackup');
+    await expectLater(
+      client(downloadBytesLimit: 1024).downloadToFile('big.thrbackup', target),
+      throwsA(isA<WebDavException>()),
+    );
+    // A half-written container on disk would only be found by the restore edge
+    // that tries to decode it.
+    expect(await target.exists(), isFalse);
+  });
+
+  test('S-07: downloadToFile streams a multi-chunk body intact', () async {
+    final temp = await Directory.systemTemp.createTemp('webdav-test-');
+    addTearDown(() => temp.delete(recursive: true));
+    final payload = List<int>.generate(4096, (index) => index % 251);
+    await dav!.start((request) async {
+      for (var offset = 0; offset < payload.length; offset += 512) {
+        request.response.add(
+          payload.sublist(offset, math.min(offset + 512, payload.length)),
+        );
+        await request.response.flush();
+      }
+      await request.response.close();
+    });
+
+    final target = File('${temp.path}/streamed.thrbackup');
+    await client().downloadToFile('b.thrbackup', target);
+    expect(await target.readAsBytes(), payload);
+  });
+
+  test('S-07: send refuses an over-cap document body', () async {
+    await dav!.start((request) async {
+      try {
+        request.response.add(List<int>.filled(4096, 1));
+        await request.response.flush();
+        await request.response.close();
+      } catch (_) {
+        // expected once the client refuses
+      }
+    });
+
+    await expectLater(
+      client(documentBytesLimit: 1024).send('GET', 'throne_backups.json'),
+      throwsA(isA<WebDavException>()),
+    );
+  });
+
+  test('S-07: propfindFolder refuses an over-cap listing', () async {
+    await dav!.start((request) async {
+      try {
+        request.response.statusCode = HttpStatus.multiStatus;
+        request.response.add(List<int>.filled(4096, 1));
+        await request.response.flush();
+        await request.response.close();
+      } catch (_) {
+        // expected once the client refuses
+      }
+    });
+
+    await expectLater(
+      client(documentBytesLimit: 1024).propfindFolder(1),
+      throwsA(isA<WebDavException>()),
+    );
   });
 
   test(

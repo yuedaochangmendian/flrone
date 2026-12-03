@@ -3,6 +3,7 @@ package io.flrone.bridge
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -77,5 +78,36 @@ class FlroneImportsTest {
     @Test
     fun `an empty stream reads to an empty payload`() {
         assertEquals(0, FlroneImports.readCapped(ByteArrayInputStream(ByteArray(0)), 16, "too large").size)
+    }
+
+    // S-10: the external `.thrbackup` edge (files.open from a VIEW/SEND) reads with the container
+    // cap so a backup the SAF picker restores is not refused when it is shared instead; a payload
+    // that turns out to be text then falls back to the importer's own, smaller cap.
+
+    @Test
+    fun `a container may be four times the text importer's cap`() {
+        assertEquals(16L * 1024 * 1024, FlroneImports.MAX_IMPORT_BYTES)
+        assertEquals(64L * 1024 * 1024, FlroneImports.MAX_BACKUP_BYTES)
+        assertTrue(FlroneImports.MAX_BACKUP_BYTES > FlroneImports.MAX_IMPORT_BYTES)
+    }
+
+    @Test
+    fun `the text cap accepts its own limit and refuses one byte past it`() {
+        FlroneImports.requireTextCap(FlroneImports.MAX_IMPORT_BYTES.toInt(), "too large")
+        val error = assertThrows(FlroneImports.TooLarge::class.java) {
+            FlroneImports.requireTextCap(FlroneImports.MAX_IMPORT_BYTES.toInt() + 1, "The file is too large to import")
+        }
+        assertEquals("The file is too large to import", error.message)
+    }
+
+    @Test
+    fun `the text cap is not the container cap`() {
+        // A payload inside the container cap but past the text cap is exactly the case that used
+        // to be decoded into a String (twice its size in UTF-16) before any refusal.
+        val betweenTheCaps = FlroneImports.MAX_IMPORT_BYTES.toInt() + 1
+        assertTrue(betweenTheCaps.toLong() < FlroneImports.MAX_BACKUP_BYTES)
+        assertThrows(FlroneImports.TooLarge::class.java) {
+            FlroneImports.requireTextCap(betweenTheCaps, "too large")
+        }
     }
 }

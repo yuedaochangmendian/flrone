@@ -120,7 +120,13 @@ class WebDavClient {
     // loopback/private-network WebDAV server. Basic auth never goes out in the
     // clear to a public host.
     this.allowCleartext = false,
-  }) : base = _parseUri(uri, allowLocalNetwork: allowCleartext) {
+    // S-07: the size caps, overridable so a test can prove the refusal with a few
+    // kilobytes instead of streaming the production limit.
+    int? downloadBytesLimit,
+    int? documentBytesLimit,
+  }) : base = _parseUri(uri, allowLocalNetwork: allowCleartext),
+       downloadLimit = downloadBytesLimit ?? maxDownloadBytes,
+       documentLimit = documentBytesLimit ?? maxDocumentBytes {
     final segments = directory
         .trim()
         .split('/')
@@ -259,7 +265,33 @@ class WebDavClient {
   /// The whole container is buffered before any decoder runs, so a broken or hostile server
   /// must not be able to grow this isolate without bound. The index and THRN decoders have
   /// their own per-entry caps; this is the outer one that covers the bytes before they run.
-  static const maxDownloadBytes = 256 << 20;
+  ///
+  /// S-07: the cap is the container ceiling the host already enforces on a `.thrbackup`
+  /// ([FlroneImports.MAX_BACKUP_BYTES] = 64 MiB, the `backup.open` read), not an arbitrary
+  /// "big enough" number. At 256 MiB a hostile or corrupted server could make this isolate
+  /// allocate a quarter of a gigabyte *before* the first decoder ran, and the restore path
+  /// then holds the same payload twice more (`thrnDecode` + the base64 `thr` member of the
+  /// envelope handed to Kotlin) — which is what actually OOMs a phone. A container above the
+  /// host's own ceiling can never be restored, so downloading it is pure cost.
+  static const maxDownloadBytes = 64 << 20;
+
+  /// S-07: the cap for this protocol's *documents* — PROPFIND listings and a PUT/GET body in
+  /// [send] — which are parsed whole. A listing is metadata, not a container, and a hostile
+  /// server must not be able to stream an unbounded XML/JSON body into this isolate either.
+  static const maxDocumentBytes = 16 << 20;
+
+  /// The per-instance caps, defaulting to [maxDownloadBytes]/[maxDocumentBytes]. [downloadLimit]
+  /// and [documentLimit] exist so a test can prove the refusal with a few kilobytes instead of
+  /// streaming the real limit.
+  final int downloadLimit;
+  final int documentLimit;
+
+  WebDavException get _downloadTooLarge => WebDavException(
+    'The remote backup is too large (over ${downloadLimit ~/ (1 << 20)} MiB)',
+  );
+
+  WebDavException get _documentTooLarge =>
+      const WebDavException('The WebDAV response is too large');
 
   Future<List<int>> downloadBytes(String name) => _run((client) async {
     final request = await _open('GET', fileUrl(name), client);
@@ -273,35 +305,73 @@ class WebDavClient {
     }
     _requireOk(response.statusCode, response.headers.value('location'));
     final declared = response.contentLength;
-    if (declared > maxDownloadBytes) {
+    if (declared > downloadLimit) {
       await response.drain<void>();
-      throw WebDavException(
-        'The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)',
-      );
+      throw _downloadTooLarge;
     }
     final buffer = BytesBuilder(copy: false);
     await for (final chunk in response.timeout(requestTimeout)) {
       buffer.add(chunk);
-      if (buffer.length > maxDownloadBytes) {
-        throw WebDavException(
-          'The remote backup is too large (over ${maxDownloadBytes ~/ (1 << 20)} MiB)',
-        );
+      if (buffer.length > downloadLimit) {
+        throw _downloadTooLarge;
       }
     }
     return buffer.takeBytes();
   }, mapHttpExceptions: false);
 
-  /// Downloads into [target], creating parent directories. `file not found`
-  /// on the server throws before the file is touched.
-  Future<File> downloadToFile(String name, File target) async {
-    final bytes = await downloadBytes(name);
+  /// Downloads into [target], creating parent directories. `file not found` on the server throws
+  /// before the file is touched.
+  ///
+  /// S-07: streamed chunk by chunk, so the live set stays at one chunk instead of the whole
+  /// container *plus* the write buffer. A refused (over [downloadLimit]) or broken transfer
+  /// deletes what it wrote: a half-written container left on disk would only be found later,
+  /// by the restore edge that tries to decode it.
+  Future<File> downloadToFile(String name, File target) => _run((client) async {
+    final request = await _open('GET', fileUrl(name), client);
+    final response = await request.close().timeout(requestTimeout);
+    if (response.statusCode == 404) {
+      await response.drain<void>();
+      throw WebDavException(
+        'The remote backup file is missing',
+        statusCode: 404,
+      );
+    }
+    _requireOk(response.statusCode, response.headers.value('location'));
+    final declared = response.contentLength;
+    if (declared > downloadLimit) {
+      await response.drain<void>();
+      throw _downloadTooLarge;
+    }
     await target.parent.create(recursive: true);
-    return target.writeAsBytes(bytes);
-  }
+    final sink = target.openWrite();
+    var written = 0;
+    var failed = false;
+    try {
+      await for (final chunk in response.timeout(requestTimeout)) {
+        written += chunk.length;
+        if (written > downloadLimit) throw _downloadTooLarge;
+        sink.add(chunk);
+      }
+      await sink.flush();
+      return target;
+    } catch (_) {
+      failed = true;
+      rethrow;
+    } finally {
+      // Close before deleting: a target still held open cannot be removed (and the
+      // close must not replace the refusal the caller needs to see).
+      await _ignoreFailure(sink.close);
+      if (failed) await _ignoreFailure(target.delete);
+    }
+  }, mapHttpExceptions: false);
 
   /// Sends an arbitrary WebDAV verb to a file in the backup folder and returns
   /// the raw response (no 2xx check). Used by the backup index protocol, which
   /// must inspect 404/412 itself; [headers] may carry an ETag for round 2.
+  ///
+  /// S-07: the response body is bounded by [documentLimit] while it is read. This verb carries
+  /// the index and other small documents, so an unbounded body here is the same OOM surface the
+  /// download cap closes.
   Future<WebDavResponse> send(
     String method,
     String name, {
@@ -322,6 +392,7 @@ class WebDavClient {
     final buffer = BytesBuilder(copy: false);
     await for (final chunk in response.timeout(requestTimeout)) {
       buffer.add(chunk);
+      if (buffer.length > documentLimit) throw _documentTooLarge;
     }
     return WebDavResponse(
       response.statusCode,
@@ -344,6 +415,7 @@ class WebDavClient {
     final buffer = BytesBuilder(copy: false);
     await for (final chunk in response.timeout(requestTimeout)) {
       buffer.add(chunk);
+      if (buffer.length > documentLimit) throw _documentTooLarge;
     }
     return WebDavResponse(
       response.statusCode,
@@ -351,6 +423,16 @@ class WebDavClient {
       _headersOf(response.headers),
     );
   });
+
+  /// [Future]s whose error we deliberately ignore: a refused transfer's cleanup must not
+  /// replace the refusal the caller needs to see.
+  static Future<void> _ignoreFailure(FutureOr<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {
+      // best effort
+    }
+  }
 
   static const _propfindBody =
       '<?xml version="1.0" encoding="utf-8"?>'

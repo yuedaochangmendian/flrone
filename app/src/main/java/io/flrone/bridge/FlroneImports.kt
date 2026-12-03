@@ -25,8 +25,23 @@ object FlroneImports {
      * A `.thrbackup` container is a THRN archive of a SQLite database; a large catalog can
      * legitimately exceed the 16 MiB import cap, so the SAF restore edge gets the subscription
      * fetcher's own budget (SubscriptionFetch.MAX_BYTES) instead of no cap at all.
+     *
+     * S-10: the *external* `.thrbackup` edge (`files.open` from a VIEW/SEND intent,
+     * [FlroneProfiles.decodeFile]) reads with this cap too. It used to read with
+     * [MAX_IMPORT_BYTES], so a backup the SAF picker restored fine was refused as "too large"
+     * when the same file was shared into the app — the two ways in disagreed by 4×.
      */
     const val MAX_BACKUP_BYTES: Long = 64L * 1024 * 1024
+
+    /**
+     * S-10: the second half of a container-or-text read. The payload is read with
+     * [MAX_BACKUP_BYTES] because it may be a container, and once the THRN magic says it is not,
+     * the text importer's smaller cap applies *before* the bytes are decoded into a String —
+     * a 60 MiB text file would otherwise become a 120 MiB UTF-16 string.
+     */
+    fun requireTextCap(size: Int, tooLargeMessage: String) {
+        if (size.toLong() > MAX_IMPORT_BYTES) throw TooLarge(tooLargeMessage)
+    }
 
     /**
      * The only scheme an outside file may ride. S-05: `file://` is refused —
