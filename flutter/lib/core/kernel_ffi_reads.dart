@@ -320,7 +320,8 @@ void _pumpMain(List<Object?> init) {
       final snapshot = throneStatusSnapshot(ffi, handle);
       replies.send(<String, Object?>{
         'id': id,
-        'readable': snapshot != null && statusSnapshotCountersAvailable(snapshot),
+        'readable':
+            snapshot != null && statusSnapshotCountersAvailable(snapshot),
         'alive': ffi.throne_Instance_alive(handle) != 0,
       });
     } catch (error) {
