@@ -2042,7 +2042,7 @@ void main() {
           'core_box_api_secret': 'planted',
         },
       );
-      seedDocument(source.path, sampleDocument());
+      await seedDocument(source.path, sampleDocument());
       final envelope = await createBackup(
         env: envFor(source.path, sink: sourceSink),
         scope: 'all',
@@ -2183,7 +2183,7 @@ void main() {
       // Restoring it must leave a populated target catalog untouched.
       final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
       addTearDown(target.dispose);
-      seedDocument(target.path, sampleDocument());
+      await seedDocument(target.path, sampleDocument());
       await restoreBackup(
         env: envFor(target.path),
         bytes: base64Decode(envelope['thr'] as String),
@@ -2202,7 +2202,7 @@ void main() {
     test('D-03: an unreadable profiles document fails the export', () async {
       final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
       addTearDown(source.dispose);
-      seedDocument(source.path, sampleDocument());
+      await seedDocument(source.path, sampleDocument());
       // The document exists but cannot be parsed: the old export turned this
       // into an empty-catalog container with parts.profiles=true.
       final documents = Directory(documentsDirFromDatabasePath(source.path))
@@ -2225,7 +2225,7 @@ void main() {
       () async {
         final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
         addTearDown(source.dispose);
-        seedDocument(source.path, sampleDocument());
+        await seedDocument(source.path, sampleDocument());
         final env = BackupEnvironment(
           databasePath: source.path,
           appVersion: 'test',
