@@ -251,7 +251,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var netUseProxy by SettingsRegistry.NET_USE_PROXY
     var netInsecure by SettingsRegistry.NET_INSECURE
     var subAutoUpdate by SettingsRegistry.SUB_AUTO_UPDATE
-    var subAutoUpdateLast by SettingsRegistry.SUB_AUTO_UPDATE_LAST
     var subClear by SettingsRegistry.SUB_CLEAR
     var subShowChangePopup by SettingsRegistry.SUB_SHOW_CHANGE_POPUP
     var subSendHwid by SettingsRegistry.SUB_SEND_HWID
@@ -269,12 +268,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var warpPublicKey by SettingsRegistry.WARP_PUBLIC_KEY
     var warpIfcAddrs by SettingsRegistry.WARP_IFC_ADDRS
     var warpReserved by SettingsRegistry.WARP_RESERVED
-    var warpAmneziaPackets by SettingsRegistry.WARP_AMNEZIA_PACKETS
     var warpTosAccepted by SettingsRegistry.WARP_TOS_ACCEPTED
     var warpMasqueEp by SettingsRegistry.WARP_MASQUE_EP
     var warpMasquePrivateKey by SettingsRegistry.WARP_MASQUE_PRIVATE_KEY
     var warpMasquePeerPublicKey by SettingsRegistry.WARP_MASQUE_PEER_PUBLIC_KEY
-    var warpMasqueIfcAddrs by SettingsRegistry.WARP_MASQUE_IFC_ADDRS
     var warpMasqueSni by SettingsRegistry.WARP_MASQUE_SNI
     var warpMasqueHttpMode by SettingsRegistry.WARP_MASQUE_HTTP_MODE
     var warpApiHosts by SettingsRegistry.WARP_API_HOSTS
@@ -325,8 +322,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     // ------------------------------------------------------------------------------------------------ old cache, DO NOT ADD
 
     var dirty by profileCacheStore.boolean(Key.PROFILE_DIRTY)
-    var editingId by profileCacheStore.long(Key.PROFILE_ID)
-    var editingGroup by profileCacheStore.long(Key.PROFILE_GROUP)
 
     var serverConfig by profileCacheStore.string(Key.SERVER_CONFIG)
 

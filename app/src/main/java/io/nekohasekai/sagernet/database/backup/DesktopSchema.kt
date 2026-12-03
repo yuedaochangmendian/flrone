@@ -13,18 +13,11 @@ package io.nekohasekai.sagernet.database.backup
  */
 object DesktopSchema {
 
-    const val ENTITY_IDS = "entity_ids"
     const val PROFILES = "profiles"
     const val GROUPS = "groups"
     const val GROUPS_ORDER = "groups_order"
-    const val ROUTE_PROFILES = "route_profiles"
-    const val ROUTE_RULES = "route_rules"
-    const val GLOBAL_ROUTE_RULES = "global_route_rules"
     const val SETTINGS = "settings"
     const val MARKERS = "markers"
-
-    /** remember_id's "no profile" (Const.hpp NoProfileId). */
-    const val NO_PROFILE_ID = -1919L
 
     val DDL: List<String> = listOf(
         """

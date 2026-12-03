@@ -205,14 +205,6 @@ internal class NativeCoreOwner private constructor(
         internal fun clearForTesting() = synchronized(this) { instance = null }
 
         /**
-         * Whether the UI has chosen native kernel ownership. Reads the process
-         * singleton when one exists, so a service-side caller with no owner
-         * reference can consult the flag without creating one. False when no
-         * owner is installed (no UI has asked for the native channel yet).
-         */
-        fun isUiKernelActive(): Boolean = instance?.uiKernelActive == true
-
-        /**
          * Whether the process currently owns a native core, independent of the
          * UI-mode flag. A UI engine that has been destroyed no longer holds the
          * mode flag, but its native core can still be running behind the

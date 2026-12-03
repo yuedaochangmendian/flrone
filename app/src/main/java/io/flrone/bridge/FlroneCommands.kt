@@ -239,10 +239,6 @@ object FlroneCommands {
         return false
     }
 
-    fun selectProfile(id: Long) {
-        scope.launch { selectProfileAwait(id) }
-    }
-
     /** Awaitable variant: completes after the selection is persisted, so the caller can
      *  safely rebuild the core config without racing the DB write. */
     suspend fun selectProfileAwait(id: Long) {

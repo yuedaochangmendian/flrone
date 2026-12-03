@@ -1,9 +1,6 @@
 package io.nekohasekai.sagernet.validation
 
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.document.json.JsonArray
-import io.nekohasekai.sagernet.document.json.JsonNull
-import io.nekohasekai.sagernet.document.link.LinkQuery
 
 /**
  * Configs::ParseDiag (include/configs/ParseDiagnostics.h): opt-in import diagnostics. The innermost live [Scope] on the
@@ -77,36 +74,4 @@ object ParseDiag {
             scope.close()
         }
     }
-}
-
-/** AcceptOptional (utils.cpp): import gate for an optional value; a non-empty rule [message] is reported as ignored. */
-fun acceptOptional(field: String, message: String, value: String = ""): Boolean {
-    if (message.isEmpty()) return true
-    ParseDiag.warn(field, vtr(R.string.validation_value_ignored, message), value)
-    return false
-}
-
-/** ReadQueryInt (utils.cpp): the item as a whole number in [min, max], else [current] (reported when present but unusable). */
-fun readQueryInt(query: LinkQuery, key: String, current: Int, min: Int = 0, max: Int = Int.MAX_VALUE): Int {
-    if (!query.has(key)) return current
-    val text = query.value(key).trim()
-    if (!acceptOptional(key, Validation.int(text, min.toLong(), max.toLong()), text)) return current
-    return Validation.toInt(text)?.toInt() ?: current
-}
-
-/** JsonStringList (utils.cpp): sing-box Listable values, one string or an array of strings; other JSON types are reported and skipped. */
-fun jsonStringList(value: Any?, field: String): MutableList<String> {
-    if (value is String) return mutableListOf(value)
-    if (value == null || value === JsonNull) return ArrayList()
-    if (value !is JsonArray) {
-        ParseDiag.warn(field, vtr(R.string.validation_json_list_type))
-        return ArrayList()
-    }
-    val items = ArrayList<String>()
-    var skipped = false
-    for (item in value) {
-        if (item is String) items.add(item) else skipped = true
-    }
-    if (skipped) ParseDiag.warn(field, vtr(R.string.validation_json_list_items))
-    return items
 }

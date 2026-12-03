@@ -144,14 +144,6 @@ object Theme {
         }
     }
 
-    // Whether the White theme is in effect (not at night, where it falls back to Black, and not under Monet)
-    fun isWhiteTheme(): Boolean {
-        if (usingMonetTheme()) {
-            return false
-        }
-        return DataStore.appTheme == WHITE && !usingNightMode()
-    }
-
     var currentNightMode = -1
     fun getNightMode(): Int {
         if (currentNightMode == -1) {

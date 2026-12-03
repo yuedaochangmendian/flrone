@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.database
 
 import android.os.Parcelable
-import androidx.annotation.ColorInt
 import kotlinx.parcelize.Parcelize
 
 /**
@@ -37,16 +36,6 @@ data class ProxyEntity(
     var testError: String? = null,
 ) : Parcelable {
 
-    /**
-     * The lowercase display name, type and address on separate lines, what the profile search matches.
-     * S8: derived from the stored columns through [StoredProfile].
-     */
-    fun searchText(): String {
-        val displayType = StoredProfile.displayType(type, outboundJson)
-        return (StoredProfile.displayName(name, type, outboundJson) + "\n" + displayType + "\n" +
-            StoredProfile.displayAddress(type, outboundJson)).lowercase()
-    }
-
     fun displayName(): String = StoredProfile.displayName(name, type, outboundJson)
 
     fun displayAddress(): String = StoredProfile.displayAddress(type, outboundJson)
@@ -73,9 +62,6 @@ data class ProxyEntity(
         latency = ms
         latencyAt = if (ms == 0) 0L else System.currentTimeMillis() / 1000
     }
-
-    fun hasTestResults(): Boolean = latency != 0 || testCountry != null || ipOut != null || dlSpeed != null ||
-        ulSpeed != null || testError != null
 
     /** Profile::ClearTestResults, plus the Android-only error text. */
     fun clearTestResults() {
@@ -150,17 +136,6 @@ data class ProxyEntity(
         }
     }
 
-    /** Profile::DisplayLatencyColor; 0 = no colour (untested). */
-    @ColorInt
-    fun latencyColor(): Int = when {
-        latency == LATENCY_CONNECT_ONLY -> COLOR_CONNECT_ONLY
-        latency < 0 -> COLOR_FAILED
-        latency == 0 -> 0
-        latency <= 100 -> COLOR_FAST
-        latency <= 300 -> COLOR_MEDIUM
-        else -> COLOR_SLOW
-    }
-
     companion object {
         const val TABLE = "profiles"
 
@@ -169,12 +144,6 @@ data class ProxyEntity(
 
         /** The rate text of a failed speed test. */
         const val SPEED_NA = "N/A"
-
-        @ColorInt private const val COLOR_CONNECT_ONLY = 0xFF00ACC1.toInt()
-        @ColorInt private const val COLOR_FAILED = 0xFF9E9E9E.toInt()
-        @ColorInt private const val COLOR_FAST = 0xFF43A047.toInt()
-        @ColorInt private const val COLOR_MEDIUM = 0xFFF9A825.toInt()
-        @ColorInt private const val COLOR_SLOW = 0xFFE53935.toInt()
 
         /** Profile::IsWorking for a latency code: a measured latency or a connect-only tunnel. */
         @JvmStatic
@@ -188,28 +157,6 @@ data class ProxyEntity(
         @JvmStatic
         fun isTestAborted(error: String): Boolean =
             error.contains("test aborted") || error.contains("context canceled")
-
-        /** CountryCodeToFlag: each letter shifted to its regional indicator symbol. */
-        @JvmStatic
-        fun countryFlag(code: String): String {
-            val sb = StringBuilder()
-            code.uppercase().forEach { c -> sb.appendCodePoint(c.code + 0x1F1A5) }
-            return sb.toString()
-        }
     }
 
 }
-
-/** A profile row without its data: list order, names and types. */
-data class ProfileName(
-    val id: Long,
-    val groupId: Long,
-    val type: String,
-    val name: String?,
-)
-
-/** A profile's stored position in its group. */
-data class ProfilePosition(
-    val id: Long,
-    val userOrder: Long,
-)

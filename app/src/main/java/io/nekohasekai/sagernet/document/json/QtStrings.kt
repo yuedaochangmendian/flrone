@@ -31,36 +31,12 @@ object QtStrings {
         return t.toIntOrNull()
     }
 
-    /** Utils.hpp:110-113 — the whole string when [sub] is absent. */
-    @JvmStatic
-    fun substrBefore(str: String, sub: String): String {
-        val pos = str.indexOf(sub)
-        return if (pos == -1) str else str.substring(0, pos)
-    }
-
-    /** Utils.hpp:115-118 — the whole string when [sub] is absent. */
-    @JvmStatic
-    fun substrAfter(str: String, sub: String): String {
-        val pos = str.indexOf(sub)
-        return if (pos == -1) str else str.substring(pos + sub.length)
-    }
-
     /** QString::split with KeepEmptyParts: "" gives one empty element, "a," gives two. */
     @JvmStatic
     fun split(s: String, separator: String): MutableList<String> = s.split(separator).toMutableList()
-
-    /** QString::split with Qt::SkipEmptyParts. */
-    @JvmStatic
-    fun splitSkipEmpty(s: String, separator: String): MutableList<String> =
-        s.split(separator).filterTo(ArrayList()) { it.isNotEmpty() }
 
     /** xrayStreamSetting.cpp:17-23 splitList: comma separated, trimmed, blanks dropped. */
     @JvmStatic
     fun splitList(s: String): MutableList<String> =
         s.split(',').map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() }
-
-    /** QString::section(sep, 0, 0, SectionSkipEmpty): the first non-empty field. */
-    @JvmStatic
-    fun sectionFirstSkipEmpty(s: String, separator: Char): String =
-        s.split(separator).firstOrNull { it.isNotEmpty() } ?: ""
 }

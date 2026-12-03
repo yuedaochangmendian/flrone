@@ -10,9 +10,6 @@ internal object ProfileImportScan {
     private fun isBase64Char(c: Char): Boolean =
         c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '+' || c == '/' || c == '='
 
-    private fun isUrlSafeBase64Char(c: Char): Boolean =
-        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_' || c == '='
-
     /** scan::trim: ASCII whitespace and NBSP on both ends, a BOM at the front. */
     fun trim(s: String): String {
         var start = 0
@@ -94,10 +91,6 @@ internal object ProfileImportScan {
 
     fun looksLikeBase64(s: String): Boolean = s.isNotEmpty() && s.all { isBase64Char(it) }
 
-    /** The url-safe alphabet, which only counts when a `-` or `_` proves it is not standard base64. */
-    fun looksLikeUrlSafeBase64(s: String): Boolean =
-        s.isNotEmpty() && s.all { isUrlSafeBase64Char(it) } && s.any { it == '-' || it == '_' }
-
     /** scan::looksLikeWrappedBase64: one blob wrapped at a fixed column, as `base64` and MIME emit it. */
     fun looksLikeWrappedBase64(s: String): Boolean {
         var width = 0
@@ -129,13 +122,4 @@ internal object ProfileImportScan {
 
     /** scan::decodeBase64 (AbortOnBase64DecodingErrors): null when invalid or empty. */
     fun decodeBase64(s: String): String? = Base64Strict.decode(s)?.takeIf { it.isNotEmpty() }?.let { String(it, Charsets.UTF_8) }
-
-    fun decodeBase64UrlSafe(s: String): String? =
-        Base64Strict.decode(s, urlSafe = true)?.takeIf { it.isNotEmpty() }?.let { String(it, Charsets.UTF_8) }
-
-    /** QByteArray::fromBase64 without abort: characters outside the alphabet (line breaks, padding) are skipped. */
-    fun decodeBase64Lenient(s: String): String? {
-        val filtered = s.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' }
-        return decodeBase64(filtered)
-    }
 }

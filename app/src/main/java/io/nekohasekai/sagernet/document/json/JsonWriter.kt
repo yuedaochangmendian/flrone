@@ -130,15 +130,6 @@ object JsonWriter {
      * (QJsonObject2QString(obj, false)): keys sorted, four-space indent, `"key": value`, one element per line,
      * empty containers as an opening line and a closing bracket, and a newline after the top-level object.
      */
-    @JvmStatic
-    fun writeIndented(obj: JsonObject): String {
-        val sb = StringBuilder()
-        sb.append("{\n")
-        appendObjectContent(obj, sb, 1)
-        sb.append("}\n")
-        return sb.toString()
-    }
-
     private fun appendObjectContent(obj: JsonObject, sb: StringBuilder, indent: Int) {
         val indentString = " ".repeat(4 * indent)
         val keys = obj.sortedKeys()

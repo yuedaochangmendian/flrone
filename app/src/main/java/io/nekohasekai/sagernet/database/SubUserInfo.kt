@@ -32,9 +32,6 @@ data class SubUserInfo(
 
     val remaining: Long get() = if (total > used) total - used else 0L
 
-    val percentUsed: Double
-        get() = if (total <= 0) 0.0 else (used.toDouble() / total.toDouble() * 100.0).coerceIn(0.0, 100.0)
-
     fun isExpired(nowSeconds: Long = System.currentTimeMillis() / 1000): Boolean = expire in 1 until nowSeconds
 
     fun toJson(): JsonObject {

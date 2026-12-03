@@ -110,9 +110,6 @@ object TestEngine {
         }
     }
 
-    /** The running session id, 0 when idle. */
-    fun runningSession(): Int = current?.id ?: 0
-
     /**
      * Waits for a running session to finish, then URL-tests [ids] and persists the results (desktop queueUrlTests);
      * cancelling the caller stops the tests. [onResult] gets each stored result on a test thread, a profile possibly

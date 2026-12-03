@@ -2,14 +2,10 @@ package io.flrone.flutter
 
 import android.os.Handler
 import android.os.Looper
-import io.flutter.plugin.common.BinaryMessenger
 import io.flrone.bridge.ReplyGate
 import io.flutter.plugin.common.MethodChannel
 import io.nekohasekai.sagernet.ktx.Logs
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -37,15 +33,6 @@ import kotlin.coroutines.resumeWithException
  */
 internal object SubscriptionRouter {
 
-    /** Delivers the router's async replies without a second engine. */
-    private val scope = kotlinx.coroutines.CoroutineScope(
-        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
-    )
-
-    /** The bounded wait for the UI engine's Dart handler to install itself. */
-    @Volatile
-    internal var uiAttachTimeoutMs: Long = 2_000L
-
     /**
      * The UI engine's subscription command channel, built on the messenger
      * `FlronePlatformBridge.attach` registered. Null before attach or after
@@ -56,160 +43,7 @@ internal object SubscriptionRouter {
     @Volatile
     internal var uiChannel: MethodChannel? = null
 
-    /** True while a UI bridge is attached and may take commands. */
-    internal fun uiAttached(): Boolean = uiChannel != null
-
-    /**
-     * Delivers one subscription command to the owning engine's Dart queue.
-     * [awaitReply] marks the request/reply commands (`subscription.refreshMany`,
-     * `subscription.create`) whose caller must not report success before the
-     * queue idled; the others are fire-and-forget — their success reply means
-     * "delivered and enqueued", NOT "refresh finished" (the outcome arrives
-     * later as `subscriptionReport` events, exactly like the old service path).
-     *
-     * Fails [result] when no engine can take the command — the same
-     * fail-closed contract the document writes follow.
-     */
-    fun dispatch(
-        result: MethodChannel.Result,
-        action: String,
-        args: Map<String, Any?>,
-        awaitReply: Boolean,
-    ) {
-        if (uiAttached()) {
-            Logs.i("subscription: $action routed to the UI engine queue")
-            dispatchToUi(result, action, args, awaitReply)
-            return
-        }
-        // Single-engine: there is no service engine to fall back to. Fail the
-        // command so WorkManager retries / the editor shows the error instead
-        // of reporting a delivery that never happened.
-        Logs.w("subscription: $action has no UI engine to receive it")
-        result.error("failed", "$action needs the UI engine, which is not attached", null)
-    }
-
-    /**
-     * Test seam: one invocation of the UI channel. Production is
-     * `MethodChannel.invokeMethod`; the JVM tests drive the delivery callbacks
-     * directly because decoding a real reply envelope needs the Flutter
-     * engine's native codec.
-     */
-    @Volatile
-    internal var invokeChannel: (MethodChannel, String, Any?, MethodChannel.Result) -> Unit =
-        { channel, action, args, callback -> channel.invokeMethod(action, args, callback) }
-
-    /**
-     * The UI-attached delivery. The Dart handler is installed a moment after
-     * the bridge attaches; a command in that window retries briefly rather
-     * than surfacing "handler is not installed" (the same bounded wait the
-     * document writes give the owner election).
-     *
-     * KB-11: every caller's [result] settles exactly once — the fire-and-forget
-     * commands included. An attempt that comes back `notImplemented` delivered
-     * nothing, so it must not spend the one answer: the wait either delivers on
-     * a later attempt or reports the bounded timeout. The old code claimed the
-     * reply gate on the first `notImplemented`, so a fire-and-forget command
-     * whose handler came up during the retry window answered nothing at all
-     * (and an `awaitReply` command was told "not installed" even though the
-     * retry delivered it).
-     */
-    private fun dispatchToUi(
-        result: MethodChannel.Result,
-        action: String,
-        args: Map<String, Any?>,
-        awaitReply: Boolean,
-    ) {
-        scope.launch {
-            val gate = ReplyGate()
-            fun answer(block: () -> Unit) {
-                if (gate.claim()) block()
-            }
-            val deadline = System.currentTimeMillis() + uiAttachTimeoutMs
-            try {
-                while (true) {
-                    val channel = uiChannel
-                    if (channel == null) {
-                        // The UI detached mid-dispatch: no document owner is
-                        // attached now, so fail this reply. The UI's resume
-                        // catch-up (`subscription.due`) covers work that was
-                        // due while it was gone.
-                        answer {
-                            result.error("failed", "$action was never delivered: the UI engine detached", null)
-                        }
-                        return@launch
-                    }
-                    var handlerMissing = false
-                    val attempted = CompletableDeferred<Unit>()
-                    onMain {
-                        if (channel !== uiChannel) {
-                            // KB-11: an engine change between the channel read
-                            // and this post delivered nothing; the caller's
-                            // Result still settles instead of hanging forever.
-                            answer {
-                                result.error("failed", "$action was never delivered: the UI engine changed", null)
-                            }
-                            attempted.complete(Unit)
-                            return@onMain
-                        }
-                        runCatching {
-                            invokeChannel(channel, action, args, object : MethodChannel.Result {
-                                override fun success(reply: Any?) {
-                                    answer { result.success(if (awaitReply) reply else null) }
-                                    attempted.complete(Unit)
-                                }
-
-                                override fun error(
-                                    code: String,
-                                    message: String?,
-                                    details: Any?,
-                                ) {
-                                    answer { result.error(code, message, details) }
-                                    attempted.complete(Unit)
-                                }
-
-                                override fun notImplemented() {
-                                    // The handler raced this delivery: retry
-                                    // below, but leave the one answer for the
-                                    // attempt that actually delivers (KB-11).
-                                    handlerMissing = true
-                                    attempted.complete(Unit)
-                                }
-                            })
-                        }.onFailure { failure ->
-                            answer { result.error("failed", failure.message ?: "$action failed", null) }
-                            attempted.complete(Unit)
-                        }
-                    }
-                    attempted.await()
-                    if (!handlerMissing) return@launch
-                    // The Dart handler raced this command's delivery. Retry
-                    // within the bounded window instead of failing a command
-                    // the UI engine WILL be able to run in a moment.
-                    if (System.currentTimeMillis() >= deadline) {
-                        answer {
-                            result.error(
-                                "failed",
-                                "$action was never delivered: the UI subscription handler did not come up",
-                                null,
-                            )
-                        }
-                        return@launch
-                    }
-                    delay(100)
-                }
-            } catch (e: Throwable) {
-                if (e is CancellationException) throw e
-                answer { result.error("failed", e.message ?: "$action failed", null) }
-            }
-        }
-    }
-
-    /**
-     * Test seam for the main-looper hop (KB-11): production runs [block] inline
-     * when already on the main looper and posts it otherwise; the JVM tests have
-     * no looper, so they run it inline and drive the delivery contract with a
-     * fake messenger.
-     */
+    /** Test seam for the main-looper hop: production hops to the main looper when needed. */
     @Volatile
     internal var runOnMain: (() -> Unit) -> Unit = { block ->
         if (Looper.myLooper() == Looper.getMainLooper()) block()
@@ -221,6 +55,15 @@ internal object SubscriptionRouter {
         runOnMain(block)
     }
 
+    /**
+     * Test seam: one invocation of the UI channel. Production is `MethodChannel.invokeMethod`;
+     * the JVM tests drive the delivery callbacks directly, because decoding a real reply
+     * envelope goes through the Flutter engine's codec and its `android.util.Log` calls.
+     */
+    @Volatile
+    internal var invokeChannel: (MethodChannel, String, Any?, MethodChannel.Result) -> Unit =
+        { channel, action, args, callback -> channel.invokeMethod(action, args, callback) }
+
     // ------------------------------------------------------------------
     // The Kotlin callers (the poller, the editor, the tile-boot paths) speak
     // suspending functions, not MethodChannel.Result. These two are their
@@ -229,9 +72,14 @@ internal object SubscriptionRouter {
     // ------------------------------------------------------------------
 
     /**
-     * Fire-and-forget [dispatch] for Kotlin callers. Fails with
+     * Fire-and-forget dispatch for Kotlin callers. Fails with
      * [IllegalStateException] when no engine can take the command (the caller
      * decides whether that is a retry, an error dialog or a log line).
+     *
+     * The success reply means "delivered and enqueued", NOT "refresh finished"
+     * (the outcome arrives later as `subscriptionReport` events, exactly like
+     * the old service path). The bounded handler-install retry in [awaitUi]
+     * settles each attempt's continuation at most once (KB-11).
      */
     suspend fun dispatchSuspend(action: String, args: Map<String, Any?> = emptyMap()) {
         val channel = uiChannel
@@ -246,7 +94,7 @@ internal object SubscriptionRouter {
     }
 
     /**
-     * Awaitable [dispatch] for Kotlin callers (the poller's refreshMany, the
+     * Awaitable dispatch for Kotlin callers (the poller's refreshMany, the
      * editor's create): the reply settles only after the owning queue idled.
      */
     suspend fun dispatchSuspendAwait(action: String, args: Map<String, Any?>): Any? {
@@ -306,7 +154,7 @@ internal object SubscriptionRouter {
                 return@onMain
             }
             runCatching {
-                channel.invokeMethod(action, args, object : MethodChannel.Result {
+                invokeChannel(channel, action, args, object : MethodChannel.Result {
                     override fun success(reply: Any?) = settle {
                         if (awaitReply) cont.resume(reply) else cont.resume(null)
                     }
