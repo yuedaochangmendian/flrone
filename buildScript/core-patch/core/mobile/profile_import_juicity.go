@@ -1,22 +1,20 @@
 // S5 (next slice): juicity, naive, ssh and trusttunnel share-link, Clash,
 // stored-JSON and stored-validation support.
 //
-// The oracle is the Kotlin outbound quartet, exactly as it is for the earlier
-// slices:
+// The stored-JSON contract of the retired Kotlin outbound quartet is the same
+// one the earlier slices use (the shared TLS/dial/Clash field sets); Go is now
+// the only implementation:
 //
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/Juicity.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/Naive.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/Ssh.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/TrustTunnel.kt
-//   - outbound/common/{Tls,DialFields}.kt
-//   - outbound/import/{ClashProxy,ProfileImport}.kt
+//   - juicity, naive, ssh and trusttunnel fields (shared link/Clash/JSON rules);
+//   - the shared TLS and dial options;
+//   - the shared Clash proxy mapping.
 //
 // The stored JSON, identity and share link are produced by the shared
 // profileAdvancedNode helpers, so these four cannot drift from the
 // vmess/vless/trojan/tuic/newout path. Every query key or stored field listed
-// here is one the Kotlin parser actually reads; a value this slice cannot
+// here is one the stored contract reads; a value this slice cannot
 // normalise byte for byte is refused with supported:false, never dropped.
-// Values the Kotlin importer itself drops during an import (an invalid
+// Values the importer itself drops (an invalid
 // congestion-control name, an unknown TLS cipher) are dropped the same way,
 // because that drop is the oracle's own normalisation rather than an
 // approximation.

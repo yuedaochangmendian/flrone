@@ -1,10 +1,10 @@
-// S5d: the stored-row half of the removed Xray support, ported from
-// app/src/main/java/io/nekohasekai/sagernet/outbound/import/LegacyXray.kt.
+// S5d: the stored-row half of the removed Xray support, following the rules of
+// the retired LegacyXray converter.
 //
 // The Xray runtime is gone; a stored `xrayvless` row, a `custom` row of one of
 // the removed Xray subtypes, or an Xray-shaped object stored without its own
 // `type` must still load as the sing-box outbound that means the same thing.
-// This port builds the same sing-box object the Kotlin converter builds and exports
+// This file builds the same sing-box object the retired converter built and exports
 // the accepted node with the existing stored-form helpers
 // (profileAdvancedNode / profileStoredSimple*). Nothing is approximated: a
 // shape this slice cannot reproduce byte-for-byte is refused with the plain

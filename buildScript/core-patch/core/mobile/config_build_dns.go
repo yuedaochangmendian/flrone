@@ -1,6 +1,6 @@
 // DNS addresses, DNS objects and predefined (hosts-file) answers for the
-// config builder, ported from DnsServers.kt (ParseDnsAddress, buildDnsObj,
-// routeExcludePrefix, PredefinedDns).
+// config builder. The parser follows the shared ParseDnsAddress/buildDnsObj/
+// routeExcludePrefix/PredefinedDns rules; Go owns them now.
 package mobile
 
 import (
@@ -314,8 +314,8 @@ func configPunycodeDigit(digit int) byte {
 	return byte('0' + digit - 26)
 }
 
-// configIsHostname is the HOSTNAME regex from DnsServers.kt without its
-// lookahead (Go's RE2 has no lookaround): 1-253 characters before an optional
+// configIsHostname is the HOSTNAME rule without its lookahead (Go's RE2 has no
+// lookaround): 1-253 characters before an optional
 // trailing dot, labels of 1-63 characters that start and end with
 // [A-Za-z0-9_] and may carry [A-Za-z0-9_-] in between.
 func configIsHostname(text string) bool {

@@ -1,6 +1,6 @@
-// Prefix arithmetic for the config builder, ported from Cidrs.kt
-// (generate.cpp:249-328): parsePrefix, prefixContains, prefixesOverlap and
-// subtractPrefix. The tun's route_exclude_address is the one consumer: the
+// Prefix arithmetic for the config builder (parsePrefix, prefixContains,
+// prefixesOverlap and subtractPrefix; the retired Kotlin build used the same
+// generate.cpp rules). The tun's route_exclude_address is the one consumer: the
 // saved private ranges minus every prefix the tun address itself covers.
 package mobile
 

@@ -913,8 +913,8 @@ func profileNormalizeStoredFlatQUIC(fields map[string]any) {
 	}
 }
 
-// profileStoredStringListValue is jsonStringList: a bare string is one item,
-// an array keeps its string items.
+// profileStoredStringListValue reads a JSON list column: a bare string is
+// one item, an array keeps its string items.
 func profileStoredStringListValue(value any) ([]string, bool) {
 	switch typed := value.(type) {
 	case string:

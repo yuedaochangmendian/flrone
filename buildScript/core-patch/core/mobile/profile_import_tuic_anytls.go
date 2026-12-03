@@ -1,18 +1,17 @@
 // S5 (next slice): TUIC and AnyTLS share-link, Clash, stored-JSON and stored
 // validation support.
 //
-// The oracle is the Kotlin outbound pair, exactly as it is for the other
-// advanced types:
+// The stored-JSON contract of the retired Kotlin outbound pair is the same one
+// the other advanced types use; Go is now the only implementation:
 //
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/Tuic.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/AnyTls.kt
-//   - outbound/common/{Tls,QuicFields,DialFields}.kt
-//   - outbound/import/ClashProxy.kt and Outbound.kt
+//   - TUIC and AnyTLS fields;
+//   - the shared TLS and QUIC field sets;
+//   - the shared Clash and base outbound mapping.
 //
 // The stored JSON, identity and share link are produced by the shared
 // profileStoredAdvanced helpers, so these two types cannot drift from the
 // vmess/vless/trojan/hysteria path. Every query key listed here is one the
-// Kotlin parser actually reads; a key it would read but this slice cannot
+// stored contract reads; a key it would read but this slice cannot
 // normalise byte for byte is refused with supported:false, never dropped.
 package mobile
 

@@ -1,7 +1,8 @@
 // OpenVPN outbound parsing and building.
 //
-// OpenVPN is a port of OpenVpn.parseFromJson / OpenVpn.Tls.parseFromJson and
-// OpenVpn.build (Kotlin outbound/types/OpenVpn.kt). The stored profile type is
+// OpenVPN is the stored-JSON contract of OpenVpn.Tls.parseFromJson and
+// OpenVpn.build (the retired Kotlin outbound model; Go owns both now). The
+// stored profile type is
 // `openvpn` but the core object is `openvpn-client`. Its `tls` object is the
 // OpenVPN TLS block (certificate paths, fingerprints, TLS-crypt), NOT the
 // sing-box TLS block handled by config_build_tls.go, and it is an endpoint in
@@ -9,7 +10,7 @@
 //
 // Profile loading has no ParseDiag active, so ovpnKeep / ovpnReadChecked keep
 // every stored value: validation is an import-time concern, not a build-time
-// one. The byte-for-byte contract is the Kotlin build() output.
+// one. The byte-for-byte contract is the stored config object's shape.
 package mobile
 
 import (

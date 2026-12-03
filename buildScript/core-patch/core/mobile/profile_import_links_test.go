@@ -34,8 +34,8 @@ func profileImportRefusal(t *testing.T, link string) string {
 	return refused.Reason
 }
 
-// Oracles: Http.kt:43 (parseFromLink), Outbound.kt:324 (base parse),
-// DialFields.kt:68, profile_export_simple.go's stored form.
+// Frozen http link vectors: the shared parse/export rules and
+// profile_export_simple.go's stored form.
 func TestProfileImportHTTPFromKotlinOracle(t *testing.T) {
 	for _, tc := range []struct {
 		link string
@@ -55,19 +55,19 @@ func TestProfileImportHTTPFromKotlinOracle(t *testing.T) {
 			"",
 		},
 		{
-			// v2rayN base64 user:pass in the username (Http.kt:51-57).
+			// v2rayN base64 user:pass in the username.
 			"http://dTpw@example.com/?path=/p",
 			`{"password":"p","path":"/p","server":"example.com","server_port":80,"type":"http","username":"u"}`,
 			"",
 		},
 		{
-			// Password-only userinfo is copied to the username (Http.kt:59).
+			// Password-only userinfo is copied to the username.
 			"http://:token@example.com/",
 			`{"password":"token","server":"example.com","server_port":80,"type":"http","username":"token"}`,
 			"",
 		},
 		{
-			// Dial fields are merged flat (DialFields.kt:68).
+			// Dial fields are merged flat.
 			"http://example.com?reuse_addr=true&tcp_fast_open=true&connect_timeout=5s",
 			`{"connect_timeout":"5s","reuse_addr":true,"server":"example.com","server_port":80,"tcp_fast_open":true,"type":"http"}`,
 			"",
@@ -86,7 +86,7 @@ func TestProfileImportHTTPFromKotlinOracle(t *testing.T) {
 	}
 }
 
-// Oracles: Socks.kt:51 (parseFromLink), Socks.kt:41 (parseVersion).
+// Frozen socks link vectors: the shared parse/version rules.
 func TestProfileImportSocksFromKotlinOracle(t *testing.T) {
 	for _, tc := range []struct {
 		link string
@@ -109,12 +109,12 @@ func TestProfileImportSocksFromKotlinOracle(t *testing.T) {
 			`{"server":"host","server_port":1082,"type":"socks","version":"4a"}`,
 		},
 		{
-			// The explicit version query wins over the scheme (Socks.kt:56).
+			// The explicit version query wins over the scheme.
 			"socks4://host?version=5",
 			`{"server":"host","server_port":1080,"type":"socks"}`,
 		},
 		{
-			// uot value semantics: "true" or a positive int (Socks.kt:75).
+			// uot value semantics: "true" or a positive int.
 			"socks5://host?uot=true",
 			`{"server":"host","server_port":1080,"type":"socks","uot":true}`,
 		},
@@ -127,7 +127,7 @@ func TestProfileImportSocksFromKotlinOracle(t *testing.T) {
 			`{"server":"host","server_port":1080,"type":"socks"}`,
 		},
 		{
-			// v2rayN base64 user:pass in username (Socks.kt:66).
+			// v2rayN base64 user:pass in username.
 			"socks5://dTpw@host",
 			`{"password":"p","server":"host","server_port":1080,"type":"socks","username":"u"}`,
 		},
@@ -139,8 +139,8 @@ func TestProfileImportSocksFromKotlinOracle(t *testing.T) {
 	}
 }
 
-// Oracles: Shadowsocks.kt:146 (parseFromLink), 37 (decode), 41 (methodName),
-// 44 (pluginName), profile_export_simple.go's stored form.
+// Frozen shadowsocks link vectors: the shared parse/decode/method-name/plugin
+// rules and profile_export_simple.go's stored form.
 func TestProfileImportShadowsocksFromKotlinOracle(t *testing.T) {
 	legacyUser := profileBase64Encode([]byte("aes-256-gcm:secret"), true, true)
 	for _, tc := range []struct {
@@ -168,7 +168,7 @@ func TestProfileImportShadowsocksFromKotlinOracle(t *testing.T) {
 			`{"method":"aes-256-gcm","password":"secret","plugin":"obfs-local","plugin_opts":"obfs=http","server":"host","server_port":8388,"type":"shadowsocks"}`,
 		},
 		{
-			// plugin-opts overrides the plugin spec's options (Shadowsocks.kt:190).
+			// plugin-opts overrides the plugin spec's options.
 			"ss://aes-256-gcm:secret@host:8388?plugin=obfs-local&plugin-opts=mode%3Dtls",
 			`{"method":"aes-256-gcm","password":"secret","plugin":"obfs-local","plugin_opts":"mode=tls","server":"host","server_port":8388,"type":"shadowsocks"}`,
 		},

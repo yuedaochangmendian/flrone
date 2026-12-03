@@ -1,8 +1,7 @@
-// S5 TUIC/AnyTLS parity tests. Every expected `json`, `link` and `identity`
-// below is the exact Kotlin exportToJson/toCompact, exportToLink and
-// exportIdentity output for the same input, produced by the JVM oracle in
-// app/src/test/java/io/nekohasekai/sagernet/outbound/ProfileStoredGoParityTest.kt
-// (types/Tuic.kt, types/AnyTls.kt, common/{Tls,QuicFields,DialFields}.kt).
+// S5 TUIC/AnyTLS vectors. Every expected `json`, `link` and `identity`
+// below is the frozen stored-form output for the same input; the
+// field rules are the shared TLS/QUIC/Clash contract (the retired Kotlin pair
+// defined them; Go pins them here).
 package mobile
 
 import (

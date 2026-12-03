@@ -1,17 +1,17 @@
 // The involved-profile record of one config build.
 //
-// The Kotlin generator wraps its profile provider in RecordingProfiles
-// (ConfigGenerator.kt:1146-1151): every profile a build reads is added to a
-// LinkedHashSet and handed back as GeneratedConfig.involvedProfileIds, which
-// BoxInstance reports as `config.build`'s third key. The set is not decoration:
+// The record follows the same rule the retired Kotlin generator did: every
+// profile a build reads is collected into a LinkedHashSet and handed back as
+// GeneratedConfig.involvedProfileIds, which BoxInstance reports as
+// `config.build`'s third key. The set is not decoration:
 // `state.markRunning` persists it and ProfileManager.runningUses refuses to
 // delete a node a running chain still uses.
 //
-// This file is the Go port of that wrapper. The builder reads profiles through
+// Go owns that wrapper now. The builder reads profiles through
 // configBuilder.readProfile and through configBuildChain, and both record the id
-// on the same sites Kotlin's reads.get does:
+// at the same decision points:
 //
-//   - the selected profile, first (ConfigGenerator.build :52);
+//   - the selected profile, first;
 //   - every route outbound and its chain hops (:133, :149);
 //   - the main chain's landing proxy, chain hops and front proxy (:522-529);
 //   - a chain per route outbound group (:536-543);

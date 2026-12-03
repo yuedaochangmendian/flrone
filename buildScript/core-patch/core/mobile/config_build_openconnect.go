@@ -1,10 +1,10 @@
 // OpenConnect: the sing-box endpoint whose core takes a single HTTPS URL.
 //
-// This is the Go counterpart of types/OpenConnect.kt: build() reproduces
-// OpenConnect.build (including composeServer and every nested object), and
-// parseOpenConnect reproduces OpenConnect.parseFromJson for DB loads. There is
+// This file owns the stored endpoint contract: build() composes the server and
+// every nested object, and
+// parseOpenConnect reproduces the stored-JSON form for DB loads. There is
 // no ParseDiag scope here, so the import-only checked readers keep every stored
-// value exactly as the Kotlin loader does on a DB load.
+// value exactly as the writer left it.
 package mobile
 
 import (

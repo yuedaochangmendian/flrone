@@ -1,7 +1,7 @@
-// S5d parity tests. The vectors below are the cases pinned by
-// app/src/test/java/io/nekohasekai/sagernet/outbound/import/LegacyXrayTest.kt
+// S5d parity tests. The vectors below are the cases pinned by the retired
+// LegacyXray JVM test
 // plus the frozen `migrate-xray-vless` profile-corpus case (read from
-// FLRONE_PROFILE_CORPUS_DIR). The stored JSON is the exact Kotlin
+// FLRONE_PROFILE_CORPUS_DIR). The stored JSON is the exact canonical
 // exportToJson().toCompact() output; the refusal text is a plain source
 // string, so no Android resource is involved.
 package mobile
@@ -288,8 +288,8 @@ func TestMigrateCustomXrayOutbound(t *testing.T) {
 }
 
 // TestMigrateOtherProtocolsAndRefusals covers the remaining CONVERTIBLE_PROTOCOLS
-// and the explicit refusal branches that LegacyXray.kt implements but its JVM
-// test does not assert.
+// and the explicit refusal branches the retired converter implemented but its
+// JVM test did not assert.
 func TestMigrateOtherProtocolsAndRefusals(t *testing.T) {
 	cases := []struct {
 		name     string

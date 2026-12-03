@@ -1,6 +1,6 @@
-// Clash YAML subscription import, ported from the Android/Kotlin pair
-// app/src/main/java/io/nekohasekai/sagernet/outbound/import/ClashYaml.kt and
-// ClashProxy.kt (the desktop's Parser::clash, clash::from_node and load_opt).
+// Clash YAML subscription import. It follows the retired Android/Kotlin pair's
+// field rules (the desktop's Parser::clash, clash::from_node and load_opt);
+// Go is now the only implementation.
 //
 // This is a slice with NO production caller yet: nothing in the action layer
 // imports these symbols. A later wiring step can move the shared JSON tree to
