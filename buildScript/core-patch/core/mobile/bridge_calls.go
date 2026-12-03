@@ -238,12 +238,7 @@ func throne_Instance_alive(handle C.int64_t) (out C.int32_t) {
 //export throne_Instance_updateRuleSets
 func throne_Instance_updateRuleSets(handle C.int64_t) C.int64_t {
 	defer guardExport("throne_Instance_updateRuleSets")
-	v, err := handleGet(int64(handle)).(*Instance).UpdateRuleSets()
-	if err != nil {
-		setErr(err)
-		return 0
-	}
-	return marshal_handle(v)
+	return C.int64_t(updateRuleSetsFor(int64(handle)))
 }
 
 //export throne_Instance_updateWIFIState
@@ -274,6 +269,7 @@ func throne_Mobile_setLogSink() {
 //export throne_Mobile_setup
 func throne_Mobile_setup(options C.int64_t) {
 	defer guardExport("throne_Mobile_setup")
+	clearErr()
 	if err := Setup(handleGet(int64(options)).(*SetupOptions)); err != nil {
 		setErr(err)
 	}

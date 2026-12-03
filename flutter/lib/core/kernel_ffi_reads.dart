@@ -313,11 +313,14 @@ void _pumpMain(List<Object?> init) {
     if (id is! int || handle is! int) return;
     try {
       // The snapshot decodes the same JSON the Go side also pushes as an FLS1
-      // frame; here only "did it answer" matters, and the push already happened.
+      // frame; here only "did it answer, with counters" matters, and the push
+      // already happened. A degraded marker ({"alive":1,"degraded":1}) means the
+      // Go read panicked: the core is up but this is not a readable beat
+      // (CORE-14), so the heartbeat policy must not count it.
       final snapshot = throneStatusSnapshot(ffi, handle);
       replies.send(<String, Object?>{
         'id': id,
-        'readable': snapshot != null,
+        'readable': snapshot != null && statusSnapshotCountersAvailable(snapshot),
         'alive': ffi.throne_Instance_alive(handle) != 0,
       });
     } catch (error) {

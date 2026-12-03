@@ -50,6 +50,10 @@ var (
 	bridgeFd    int32
 	bridgeTunI  unsafe.Pointer
 	messagePort int64 = -1
+	// portDropWarned keeps a dead port from logging once per event: the first
+	// rejected post is worth a line, the next ten thousand are not. Reset by
+	// attachMessagePort.
+	portDropWarned bool
 )
 
 // actionSlots bounds concurrent message-port actions. A slot is acquired
@@ -114,6 +118,50 @@ func bridgeTun() unsafe.Pointer {
 
 // --- Dart message port ------------------------------------------------------
 
+// attachMessagePort publishes the ReceivePort unsolicited Go events are posted
+// to. A non-positive port means "detached": nothing is posted.
+func attachMessagePort(port int64) {
+	bridgeMu.Lock()
+	messagePort = port
+	portDropWarned = false
+	bridgeMu.Unlock()
+}
+
+// detachMessagePort clears the port only when it still names the caller's own
+// port. Checking the token keeps a late teardown from an old Dart engine from
+// silencing the engine that replaced it (CORE-19).
+func detachMessagePort(port int64) bool {
+	if port < 0 {
+		return false
+	}
+	bridgeMu.Lock()
+	detached := messagePort == port
+	if detached {
+		messagePort = -1
+	}
+	bridgeMu.Unlock()
+	return detached
+}
+
+// messagePortSnapshot reads the current port under the bridge lock.
+func messagePortSnapshot() int64 {
+	bridgeMu.Lock()
+	defer bridgeMu.Unlock()
+	return messagePort
+}
+
+// warnPortDrop logs the first post a dead port rejects. A torn-down engine used
+// to leave the Go side posting into a closed ReceivePort forever, silently.
+func warnPortDrop(port int64) {
+	bridgeMu.Lock()
+	warned := portDropWarned
+	portDropWarned = true
+	bridgeMu.Unlock()
+	if !warned {
+		stdlog.Printf("[event] message port %d rejected a post; events are dropped until the next attach", port)
+	}
+}
+
 //export throne_init_dart_api
 func throne_init_dart_api(api unsafe.Pointer) {
 	defer guardExport("throne_init_dart_api")
@@ -125,9 +173,16 @@ func throne_init_dart_api(api unsafe.Pointer) {
 //export throne_attach_message_port
 func throne_attach_message_port(port C.int64_t) {
 	defer guardExport("throne_attach_message_port")
-	bridgeMu.Lock()
-	messagePort = int64(port)
-	bridgeMu.Unlock()
+	attachMessagePort(int64(port))
+}
+
+//export throne_detach_message_port
+func throne_detach_message_port(port C.int64_t) C.int32_t {
+	defer guardExport("throne_detach_message_port")
+	if detachMessagePort(int64(port)) {
+		return 1
+	}
+	return 0
 }
 
 //export throne_run_action
@@ -275,9 +330,7 @@ func guardProbeAsync(name string) {
 
 // sendEvent posts one JSON event to the attached message port (logs, ...).
 func sendEvent(method string, data interface{}) {
-	bridgeMu.Lock()
-	port := messagePort
-	bridgeMu.Unlock()
+	port := messagePortSnapshot()
 	if port < 0 {
 		return
 	}
@@ -286,31 +339,39 @@ func sendEvent(method string, data interface{}) {
 		stdlog.Printf("[event] encode %s: %v", method, err)
 		return
 	}
-	sendToPort(port, string(msg))
+	if !sendToPort(port, string(msg)) {
+		warnPortDrop(port)
+	}
 }
 
 //export throne_status_snapshot
 func throne_status_snapshot(handle C.int64_t) (out *C.char) {
+	defer func() { _ = recover() }()
+	return C.CString(statusSnapshotJSON(int64(handle)))
+}
+
+// statusSnapshotJSON is the heartbeat's one-crossing read. A panic here (a box
+// closing under the read, say) must stay local and must not reach the typed
+// error channel, which the next Instance.start would otherwise read and mistake
+// for its own failure. The degraded marker keeps the heartbeat honest ("core
+// answered, numbers unavailable"): the Dart side does not count it as a beat,
+// so a snapshot that keeps panicking on a box that really stopped still reaches
+// the lost-core path instead of masking it.
+func statusSnapshotJSON(handle int64) (out string) {
 	defer func() {
-		if recover() != nil {
-			out = C.CString(`{"alive":1}`)
+		if r := recover(); r != nil {
+			stdlog.Printf("[status] snapshot panic: %v", r)
+			out = `{"alive":1,"degraded":1}`
 		}
 	}()
-	out = C.CString("")
-	// This is the heartbeat: it runs once a second for as long as the core is up,
-	// so a panic here (a box closing under the read, say) must stay local and must
-	// not reach the typed error channel, which the next Instance.start would
-	// otherwise read and mistake for its own failure. The alive marker keeps the
-	// heartbeat honest ("core answered, numbers unavailable"); answering empty
-	// made the driver treat a read race as a dead kernel and restart loop.
-	v := handleGet(int64(handle))
+	v := handleGet(handle)
 	inst, ok := v.(*Instance)
 	if !ok || inst == nil {
-		return out
+		return ""
 	}
 	st := inst.Status()
 	if st == nil {
-		return out
+		return ""
 	}
 	snap := map[string]int64{
 		"memory":         st.Memory,
@@ -333,7 +394,7 @@ func throne_status_snapshot(handle C.int64_t) (out *C.char) {
 	// for slot.
 	emitStatusFrame(snap)
 	b, _ := json.Marshal(snap)
-	return C.CString(string(b))
+	return string(b)
 }
 
 func boolToInt(v bool) int64 {
@@ -341,6 +402,31 @@ func boolToInt(v bool) int64 {
 		return 1
 	}
 	return 0
+}
+
+// --- Instance crossings that own their error slot ---------------------------
+
+// updateRuleSetsCrossing is the seam for throne_Instance_updateRuleSets. The
+// crossing clears the typed error channel at entry (one crossing owns one
+// message, CORE-15); tests swap this var to prove a stale message left by an
+// unchecked crossing is dropped on the success path, without a live box.
+var updateRuleSetsCrossing = func(inst *Instance) (*RuleSetUpdateResult, error) {
+	return inst.UpdateRuleSets()
+}
+
+// updateRuleSetsFor is the Go body of throne_Instance_updateRuleSets. The
+// entry clearErr makes the crossing own the typed error slot (CORE-15): a
+// message left behind by an unchecked crossing (needWIFIState, a log sink, an
+// ExchangeContext on a dead handle) must not fail a successful update. The
+// plain signature keeps the crossing testable without cgo.
+func updateRuleSetsFor(handle int64) int64 {
+	clearErr()
+	v, err := updateRuleSetsCrossing(handleGet(handle).(*Instance))
+	if err != nil {
+		setErr(err)
+		return 0
+	}
+	return int64(marshal_handle(v))
 }
 
 func postTo(port int64, method string, data interface{}) {
@@ -393,13 +479,13 @@ func sendLogFrame(entries []logEntry) {
 	if len(entries) == 0 {
 		return
 	}
-	bridgeMu.Lock()
-	port := messagePort
-	bridgeMu.Unlock()
+	port := messagePortSnapshot()
 	if port < 0 {
 		return
 	}
-	sendBytesToPort(port, encodeLogFrame(entries))
+	if !sendBytesToPort(port, encodeLogFrame(entries)) {
+		warnPortDrop(port)
+	}
 }
 
 type portLogSink struct{}

@@ -58,6 +58,9 @@ void throne_init_dart_api(void * api);
 /* Receives unsolicited events (logs, ...) as JSON strings via Dart_PostCObject. */
 void throne_attach_message_port(int64_t port);
 
+/* Detach the port passed to throne_attach_message_port: 1 when it was the attached one, 0 when a newer engine already replaced it. After a detach no event is posted until the next attach (CORE-19). */
+int32_t throne_detach_message_port(int64_t port);
+
 /* Release a string returned by any throne_* export. */
 void throne_free(char * p);
 

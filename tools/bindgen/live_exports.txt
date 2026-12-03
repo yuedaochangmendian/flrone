@@ -14,6 +14,7 @@ throne_Mobile_setLogSink  # kernel_worker.dart:171 - install the log sink once i
 throne_Instance_alive  # kernel_worker.dart:195,233 - cheap liveness probe for heartbeat + adopt
 throne_init_dart_api  # throne_kernel.dart:27 - hand NativeApi.initializeApiDLData to Go
 throne_attach_message_port  # throne_kernel.dart:28 - receive unsolicited kernel events
+throne_detach_message_port  # throne_kernel.dart:dispose() - stop posting into a torn-down engine's port
 throne_invoke_action  # throne_kernel.dart:87 / action.dart - async action bus entry
 throne_Mobile_setup  # throne_kernel.dart:114 - DynamicLibrary.lookup capability probe
 
@@ -78,8 +79,9 @@ throne_getAndroidVpnOptions  # tun inbound section of the core config (host-side
 # throne_status_snapshot  (already listed above: one-crossing status JSON + pushed event)
 # throne_init_dart_api  (already listed above: Dart_InitializeApiDL glue)
 # throne_attach_message_port  (already listed above: ReceivePort for unsolicited events)
+# throne_detach_message_port  (already listed above: clear the port on engine teardown)
 # throne_start_tun  (already listed above: feed fd + TunInterface token before Start)
 # throne_stop_tun  (already listed above: drop the cached tun descriptor)
 # throne_register_callbacks  (already listed above: install the 4-slot Go->platform callback table)
 
-# Total live exports: 34 (prune_exports.py narrows bindgen.py's 427 to this list).
+# Total live exports: 35 (prune_exports.py narrows bindgen.py's 427 to this list).
