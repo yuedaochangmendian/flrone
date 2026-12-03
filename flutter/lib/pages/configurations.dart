@@ -664,7 +664,10 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
   }
 
   void _flashSwitch() {
-    if (mounted) _flash.forward(from: 0);
+    // F-UI-03: the 700 ms highlight is decoration around the switch; reduced
+    // motion shows the new state without replaying it.
+    if (!mounted || context.disableAnimations) return;
+    _flash.forward(from: 0);
   }
 
   /// Opens the reorder sheet over the node page's current rows. The sheet edits

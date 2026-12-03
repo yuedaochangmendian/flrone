@@ -59,4 +59,37 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets('a shared page error is announced as a live region', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(
+      const HostApp(
+        home: BoxPage(
+          title: 'Profile',
+          error: 'The profile could not be saved',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('The profile could not be saved'), findsOneWidget);
+    final root = tester
+        .binding
+        .renderViews
+        .first
+        .owner!
+        .semanticsOwner!
+        .rootSemanticsNode!;
+    expect(
+      _hasLiveRegion(root, 'The profile could not be saved'),
+      isTrue,
+      reason:
+          'BoxPage.error must be a live region so a save failure is announced '
+          'while the reader is somewhere else in the body',
+    );
+    semantics.dispose();
+  });
 }

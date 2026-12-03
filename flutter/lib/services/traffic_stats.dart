@@ -226,6 +226,12 @@ class TrafficLedger {
   final Map<String, DayTraffic> days = {};
   String? _sessionDay;
 
+  /// F-UI-04: a monotonic counter over the stored data. A page that derives
+  /// aggregates (the traffic statistics page merges seven days of four maps and
+  /// sorts three of them) can key its memo on this instead of recomputing on
+  /// every `ChangeNotifier` tick, which fires at ~1 Hz while the tunnel runs.
+  int revision = 0;
+
   static String keyOf(DateTime at) =>
       '${at.year}-${_two(at.month)}-${_two(at.day)}';
 
@@ -248,6 +254,7 @@ class TrafficLedger {
       profileId: profileId,
       profileName: profileName,
     );
+    revision++;
     if (_sessionDay != key) {
       _sessionDay = key;
       prune(at);
@@ -258,6 +265,7 @@ class TrafficLedger {
   void mergeAttribution(Json payload) {
     final day = days.putIfAbsent(keyOf(_clock()), DayTraffic.new);
     day.mergeAttribution(payload);
+    revision++;
   }
 
   void prune(DateTime now, {int? retentionDays}) {
@@ -298,6 +306,7 @@ class TrafficLedger {
         days[entry.key.toString()] = DayTraffic.fromJson(json(value));
       }
     }
+    revision++;
     prune(_clock());
   }
 }

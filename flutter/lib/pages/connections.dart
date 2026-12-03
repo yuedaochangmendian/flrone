@@ -668,24 +668,20 @@ class ConnectionRecord extends ConsumerWidget {
       onTap: () => openPage(context, ConnectionDetail(initial: c)),
       header: RecordHeader(
         trailing: !closed && running
-            ? Tooltip(
-                message: context.tr('Close this connection'),
-                child: Semantics(
-                  button: true,
-                  child: InkWell(
-                    customBorder: AppShape.circle,
-                    onTap: () => box.connectionsClose(c['id']),
-                    child: SizedBox.square(
-                      dimension: 28,
-                      child: Center(
-                        child: GlyphIcon(
-                          AppGlyphs.block,
-                          size: 16,
-                          color: context.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
+            // F-UI-02: 28dp visual, the theme's 48dp tap target. The old
+            // SizedBox.square(28) around the InkWell gave the row a tight 28dp
+            // constraint, so this destructive action was 28dp to hit and had no
+            // semantics beyond its tooltip.
+            ? IconButton(
+                tooltip: context.tr('Close this connection'),
+                padding: EdgeInsets.zero,
+                iconSize: 16,
+                style: ButtonStyle.from(minimumSize: const Size.square(28)),
+                onPressed: () => box.connectionsClose(c['id']),
+                icon: GlyphIcon(
+                  AppGlyphs.block,
+                  size: 16,
+                  color: context.colorScheme.onSurfaceVariant,
                 ),
               )
             : null,

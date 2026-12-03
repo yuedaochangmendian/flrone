@@ -39,6 +39,14 @@ class _TestPanelPageState extends ConsumerState<TestPanelPage> {
   // -1 follows the Testing settings' speed test mode until the picker changes it.
   late int _speedMode;
 
+  /// F-UI-05: one stable instance for the whole page lifetime. The parent
+  /// rebuilds on every relay tick (progress must move); an identical child
+  /// widget is what lets Flutter skip the ranking subtree instead of replaying
+  /// every row.
+  late final Widget _rankingSection = _FastestServersSection(
+    speedOnly: widget.speedOnly,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -296,7 +304,6 @@ class _TestPanelPageState extends ConsumerState<TestPanelPage> {
     final running = session['running'] == true;
     final finished = active && !running;
     final groupId = (session['groupId'] as num? ?? 0).toInt();
-    final ranking = rows(session['ranking']);
     final scopes = _scopes;
     return BoxDataSubscription(
       data: BoxData.testSession,
@@ -540,57 +547,73 @@ class _TestPanelPageState extends ConsumerState<TestPanelPage> {
               // Keep the finished graph in the panel until the session is dismissed so the two
               // curves and their final figures remain inspectable after the test stops.
               if (session['speed'] != null) _speedLive(session),
-              if (ranking.isNotEmpty)
-                generateSection(
-                  title: context.tr('Fastest servers'),
-                  items: [
-                    for (final (index, ranked) in ranking.indexed)
-                      ListItem(
-                        title: Text(
-                          ranked['name']?.toString().isNotEmpty == true
-                              ? ranked['name'].toString()
-                              : '#${ranked['profileId']}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          [
-                            if ((ranked['latency'] as num? ?? 0) > 0)
-                              '${ranked['latency']} ms',
-                            if (ranked['dlSpeed']?.toString().isNotEmpty ==
-                                true)
-                              ranked['dlSpeed'].toString(),
-                            if (ranked['ulSpeed']?.toString().isNotEmpty ==
-                                true)
-                              '↑ ${ranked['ulSpeed']}',
-                            if (ranked['country']?.toString().isNotEmpty ==
-                                true)
-                              ranked['country'].toString(),
-                          ].join(' · '),
-                        ),
-                        trailing: !widget.speedOnly && index == 0 && !running
-                            ? TextButton(
-                                onPressed: () => box.configurationSelectProfile(
-                                  (ranked['profileId'] as num).toInt(),
-                                ),
-                                child: Text(context.tr('Connect')),
-                              )
-                            : null,
-                        onTap: widget.speedOnly || running
-                            ? null
-                            : () => box.configurationSelectProfile(
-                                (ranked['profileId'] as num).toInt(),
-                              ),
-                      ),
-                  ],
-                  footer: widget.speedOnly
-                      ? null
-                      : context.tr('Tap a result to connect through it.'),
-                ),
+              // F-UI-05: a stable widget instance over a structurally compared
+              // view, so a progress-only relay (the common case while a batch
+              // runs) does not replay the whole ranking list.
+              _rankingSection,
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// F-UI-05: the ranked results, in their own consumer so the 200–400 ms session
+/// relays that only move progress counters never reach these rows.
+class _FastestServersSection extends ConsumerWidget {
+  const _FastestServersSection({required this.speedOnly});
+
+  final bool speedOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(testSessionRankingProvider);
+    if (view.rows.isEmpty) return const SizedBox.shrink();
+    final box = ref.read(boxControllerProvider);
+    final running = view.running;
+    return generateSection(
+      title: context.tr('Fastest servers'),
+      items: [
+        for (final (index, ranked) in view.rows.indexed)
+          ListItem(
+            title: Text(
+              ranked['name']?.toString().isNotEmpty == true
+                  ? ranked['name'].toString()
+                  : '#${ranked['profileId']}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              [
+                if ((ranked['latency'] as num? ?? 0) > 0)
+                  '${ranked['latency']} ms',
+                if (ranked['dlSpeed']?.toString().isNotEmpty == true)
+                  ranked['dlSpeed'].toString(),
+                if (ranked['ulSpeed']?.toString().isNotEmpty == true)
+                  '↑ ${ranked['ulSpeed']}',
+                if (ranked['country']?.toString().isNotEmpty == true)
+                  ranked['country'].toString(),
+              ].join(' · '),
+            ),
+            trailing: !speedOnly && index == 0 && !running
+                ? TextButton(
+                    onPressed: () => box.configurationSelectProfile(
+                      (ranked['profileId'] as num).toInt(),
+                    ),
+                    child: Text(context.tr('Connect')),
+                  )
+                : null,
+            onTap: speedOnly || running
+                ? null
+                : () => box.configurationSelectProfile(
+                    (ranked['profileId'] as num).toInt(),
+                  ),
+          ),
+      ],
+      footer: speedOnly
+          ? null
+          : context.tr('Tap a result to connect through it.'),
     );
   }
 }

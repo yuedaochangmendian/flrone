@@ -394,7 +394,11 @@ class _ServiceRow extends ConsumerWidget {
                     Row(
                       children: [
                         if (flag.isNotEmpty) ...[
-                          Text(flag, style: const TextStyle(fontSize: 11)),
+                          // F-UI-12: the flag kept a hard-coded 11px and
+                          // ignored the text scaler, so at 1.4x the card's
+                          // other text grew and the flag did not. caption2 is
+                          // the 11px role next to it, scaled by the reader.
+                          Text(flag, style: AppTextStyle.caption2.of(context)),
                           const SizedBox(width: 4),
                         ],
                         Flexible(

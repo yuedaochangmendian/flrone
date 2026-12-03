@@ -55,6 +55,22 @@ VpnChallengeKind vpnChallengeKindOf(String kind) => switch (kind) {
   _ => VpnChallengeKind.unknown,
 };
 
+/// What tapping the dashboard's challenge hint does, as the trailing label says.
+///
+/// F-UI-10: the hint used to say "Open link" for every kind, so an OTP or
+/// password challenge — which opens the sign-in sheet, it has no link — told the
+/// user the wrong thing about the tap. Only a challenge that actually carries a
+/// URL opens one.
+String vpnChallengeActionLabel(
+  VpnChallenge challenge,
+  String Function(String key) tr,
+) => switch (challenge.type) {
+  VpnChallengeKind.openUrl ||
+  VpnChallengeKind.browser when challenge.url.isNotEmpty => tr('Open link'),
+  VpnChallengeKind.message => tr('Details'),
+  _ => tr('Sign in'),
+};
+
 class VpnChoice {
   const VpnChoice({required this.value, required this.label});
   final String value;

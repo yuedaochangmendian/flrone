@@ -107,10 +107,18 @@ class BoxPage extends StatelessWidget {
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
-                    error!,
-                    style: context.listCaptionStyle.copyWith(
-                      color: context.colorScheme.error,
+                  // F-UI-01: a validation/save failure appears above the body
+                  // while the reader is somewhere in it, so the shared page
+                  // error has to be a live region — the same contract the
+                  // editors declare for their own inline errors
+                  // (route_rule_editor_page.dart, profile_configuration.dart).
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error!,
+                      style: context.listCaptionStyle.copyWith(
+                        color: context.colorScheme.error,
+                      ),
                     ),
                   ),
                 )

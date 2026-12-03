@@ -447,7 +447,7 @@ class _SuggestionPanel extends StatelessWidget {
                   const Spacer(),
                   IconButton(
                     icon: const GlyphIcon(AppGlyphs.close),
-                    tooltip: 'Dismiss',
+                    tooltip: context.tr('Dismiss'),
                     onPressed: onDismiss,
                   ),
                 ],

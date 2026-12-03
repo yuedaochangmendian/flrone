@@ -355,7 +355,9 @@ class _LogsPageState extends ConsumerState<LogsPage>
     _keywords.value = [
       ScaffoldKeyword(
         key: 'all',
-        label: 'all ${_rows.length}',
+        label: context
+            .tr('all {count}')
+            .replaceAll('{count}', '${_rows.length}'),
         selected: _levels.isEmpty,
         onPressed: () {
           setState(() {

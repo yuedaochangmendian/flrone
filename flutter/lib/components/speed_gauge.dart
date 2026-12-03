@@ -207,37 +207,42 @@ class _SpeedGaugeState extends State<SpeedGauge> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final size = widget.size;
-    return SizedBox(
-      width: size,
-      height: size * .92,
-      // The gauge animates on its own controllers and repaints every frame;
-      // a boundary keeps that churn inside its own layer.
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          // The needle and the connecting sweep are independent; either one ticking
-          // must repaint the same gauge.
-          animation: Listenable.merge([_controller, _spinController]),
-          builder: (context, _) => CustomPaint(
-            painter: SpeedGaugePainter(
-              fraction: _chase.value,
-              color: widget.color,
-              accentColor: widget.accentColor ?? secondSeriesColor(context),
-              trackColor: widget.trackColor ?? scheme.surfaceContainerHighest,
-              needleColor: widget.needleColor ?? scheme.onSurface,
-              passedLabelColor: widget.passedLabelColor ?? scheme.onSurface,
-              labelStyle:
-                  widget.labelStyle ??
-                  AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(
-                        fontSize: size / 20,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.outline.withValues(alpha: .75),
-                      ),
-              spin: widget.spinning ? _spinController.value : null,
-              showNeedle: widget.showNeedle,
+    return ExcludeSemantics(
+      // F-UI-11: the gauge paints the value the readout beside it already
+      // announces. Excluding it says so explicitly instead of leaving the
+      // screen reader to guess whether the picture carries information.
+      child: SizedBox(
+        width: size,
+        height: size * .92,
+        // The gauge animates on its own controllers and repaints every frame;
+        // a boundary keeps that churn inside its own layer.
+        child: RepaintBoundary(
+          child: AnimatedBuilder(
+            // The needle and the connecting sweep are independent; either one ticking
+            // must repaint the same gauge.
+            animation: Listenable.merge([_controller, _spinController]),
+            builder: (context, _) => CustomPaint(
+              painter: SpeedGaugePainter(
+                fraction: _chase.value,
+                color: widget.color,
+                accentColor: widget.accentColor ?? secondSeriesColor(context),
+                trackColor: widget.trackColor ?? scheme.surfaceContainerHighest,
+                needleColor: widget.needleColor ?? scheme.onSurface,
+                passedLabelColor: widget.passedLabelColor ?? scheme.onSurface,
+                labelStyle:
+                    widget.labelStyle ??
+                    AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(
+                          fontSize: size / 20,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.outline.withValues(alpha: .75),
+                        ),
+                spin: widget.spinning ? _spinController.value : null,
+                showNeedle: widget.showNeedle,
+              ),
+              child: const SizedBox.shrink(),
             ),
-            child: const SizedBox.shrink(),
           ),
         ),
       ),
@@ -465,7 +470,11 @@ class SpeedPhaseSteps extends StatelessWidget {
           for (var i = 0; i < _phases.length; i++) ...[
             if (i > 0)
               AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
+                // F-UI-03: the phase dots are decoration; reduced motion keeps
+                // the state change and drops the 300 ms tween.
+                duration: context.motionDuration(
+                  const Duration(milliseconds: 300),
+                ),
                 width: 16 * scale,
                 height: 1.5 * scale,
                 margin: EdgeInsets.symmetric(horizontal: 5 * scale),
@@ -507,7 +516,7 @@ class _PhaseDot extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: context.motionDuration(const Duration(milliseconds: 300)),
           width: (active ? 14 : 6) * scale,
           height: 6 * scale,
           decoration: BoxDecoration(
@@ -517,7 +526,7 @@ class _PhaseDot extends StatelessWidget {
         ),
         SizedBox(width: 4 * scale),
         AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 300),
+          duration: context.motionDuration(const Duration(milliseconds: 300)),
           style: AppTextStyle.caption2
               .of(context)
               .copyWith(
@@ -561,16 +570,24 @@ class SpeedCurves extends StatelessWidget {
     // The two lines use distinct hues, so an overlapping download and upload are
     // never read as one series. Callers pass the same pair to their legend.
     final colors = speedSeriesColors(context);
-    return SizedBox(
-      height: height,
-      child: CustomPaint(
-        painter: SpeedCurvesPainter(
-          download: [for (final value in download) value / scale],
-          upload: [for (final value in upload) value / scale],
-          downloadColor: downloadColor ?? colors.download,
-          uploadColor: uploadColor ?? colors.upload,
-          gridColor: scheme.outlineVariant.withValues(alpha: .5),
-          revision: revision,
+    return Semantics(
+      // F-UI-11: a painted chart has no text of its own, so a reader hears only
+      // the neighbouring readout and never learns that a history exists.
+      image: true,
+      label: context.tr('Speed history'),
+      child: ExcludeSemantics(
+        child: SizedBox(
+          height: height,
+          child: CustomPaint(
+            painter: SpeedCurvesPainter(
+              download: [for (final value in download) value / scale],
+              upload: [for (final value in upload) value / scale],
+              downloadColor: downloadColor ?? colors.download,
+              uploadColor: uploadColor ?? colors.upload,
+              gridColor: scheme.outlineVariant.withValues(alpha: .5),
+              revision: revision,
+            ),
+          ),
         ),
       ),
     );

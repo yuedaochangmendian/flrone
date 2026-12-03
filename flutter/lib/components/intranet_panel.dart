@@ -113,9 +113,12 @@ class IntranetPanel extends ConsumerWidget {
           InkWell(
             onTap: () => openForm(context, const IntranetDetails()),
             child: SizedBox(
+              // F-UI-13: the address row is a tap target; 48dp is the
+              // Material minimum, and the IP keeps its own size inside it.
               height:
-                  AppTextStyle.title1.leading *
-                  MediaQuery.textScalerOf(context).scale(1),
+                  (AppTextStyle.title1.leading *
+                          MediaQuery.textScalerOf(context).scale(1))
+                      .clamp(48.0, double.infinity),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: lan['addresses'] is! List

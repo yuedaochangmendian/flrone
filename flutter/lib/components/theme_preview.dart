@@ -191,9 +191,11 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
             borderRadius: AppRadius.all(corner),
             child: TweenAnimationBuilder<ColorScheme>(
               tween: _ColorSchemeTween(end: colorScheme),
-              duration: _duration,
+              // F-UI-03: the preview's colour cross-fade and tab swap are
+              // decoration; reduced motion shows the result at once.
+              duration: context.motionDuration(_duration),
               builder: (_, colorScheme, _) => AnimatedSwitcher(
-                duration: _duration,
+                duration: context.motionDuration(_duration),
                 child: AnimatedBuilder(
                   key: ValueKey((floatingBar, liquidGlass)),
                   animation: _slideCurve,

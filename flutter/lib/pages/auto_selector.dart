@@ -218,7 +218,7 @@ class _AutoSelectorPageState extends ConsumerState<AutoSelectorPage>
       actions: [
         IconButtonData(
           glyph: AppGlyphs.refresh,
-          tooltip: 'Refresh',
+          tooltip: context.tr('Refresh'),
           onPressed: _load,
         ),
       ],

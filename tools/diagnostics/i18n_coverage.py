@@ -274,8 +274,11 @@ def main() -> int:
     res_dir: Path = args.res_dir
     base_issues: list[str] = []
     base_strings_root = parse_xml(res_dir / "values" / "strings.xml", base_issues)
+    # arrays.xml is optional: a repository with no string-array resources has no
+    # such file, and a missing optional file must not be a parse failure (it used
+    # to make the gate FATAL before it checked a single locale).
     base_arrays_root = parse_xml(res_dir / "values" / "arrays.xml", base_issues)
-    if base_issues or base_strings_root is None or base_arrays_root is None:
+    if base_issues or base_strings_root is None:
         for line in base_issues:
             print(f"BASE: {line}")
         print("FATAL: cannot parse base resources")

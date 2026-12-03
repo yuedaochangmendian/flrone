@@ -599,7 +599,9 @@ class _ColorSwatch extends StatefulWidget {
     this.menuItems,
   });
 
-  static const double size = 44;
+  /// F-UI-13: 48dp, the Material touch-target baseline. The 44dp swatch was
+  /// the one interactive control on this page under it.
+  static const double size = 48;
   static const double dot = 32;
   static const double _ring = 2.5;
   static const _duration = Duration(milliseconds: 200);
@@ -648,7 +650,9 @@ class _ColorSwatchState extends State<_ColorSwatch> {
               children: [
                 AnimatedOpacity(
                   opacity: selected || _focused ? 1 : 0,
-                  duration: _ColorSwatch._duration,
+                  // F-UI-03: the selection ring/check are decoration; reduced
+                  // motion keeps the state change and drops the tween.
+                  duration: context.motionDuration(_ColorSwatch._duration),
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
                       shape: AppShape.circle.copyWith(
@@ -678,7 +682,7 @@ class _ColorSwatchState extends State<_ColorSwatch> {
                   ),
                 AnimatedScale(
                   scale: selected ? 1 : 0,
-                  duration: _ColorSwatch._duration,
+                  duration: context.motionDuration(_ColorSwatch._duration),
                   curve: Curves.easeOutBack,
                   child: GlyphIcon(
                     AppGlyphs.check,

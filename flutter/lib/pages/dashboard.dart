@@ -11,7 +11,12 @@ import '../providers/box_providers.dart';
 import '../components/dashboard_editor.dart';
 
 import 'about.dart' show showUpdateDialog;
-import 'vpn_auth.dart' show VpnAuthHost, VpnChallenge, vpnAuthHostProvider;
+import 'vpn_auth.dart'
+    show
+        VpnAuthHost,
+        VpnChallenge,
+        vpnAuthHostProvider,
+        vpnChallengeActionLabel;
 import 'speed_test.dart';
 import '../components/status_panel.dart';
 import '../components/connections_panel.dart';
@@ -301,21 +306,31 @@ class _DashboardNotices extends ConsumerWidget {
     final applyRequired = ref.watch(applyRequiredProvider);
     final update = ref.watch(_updateOfferProvider);
     final vpnHost = ref.watch(vpnAuthHostProvider);
-    final vpnChallenge = vpnHost.pending.value;
-    if (!(running && applyRequired != null) &&
-        update == null &&
-        vpnChallenge == null) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: gap,
-      children: [
-        const VpnAuthNotice(),
-        if (update != null) _UpdateNotice(offer: update),
-        if (running && applyRequired != null)
-          _RestartHint(key: ValueKey(applyRequired)),
-      ],
+    // F-UI-09: `pending` is a ValueNotifier, not part of the provider's value,
+    // so reading `.value` here never rebuilt this widget when a challenge
+    // arrived — and because the "nothing to show" case returns before the
+    // column, `VpnAuthNotice` (the manual fallback for a dialog that was
+    // dismissed or failed) did not even mount until some other watched value
+    // changed. Listening is what makes the notice appear with the challenge.
+    return ValueListenableBuilder<VpnChallenge?>(
+      valueListenable: vpnHost.pending,
+      builder: (context, vpnChallenge, _) {
+        if (!(running && applyRequired != null) &&
+            update == null &&
+            vpnChallenge == null) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: [
+            const VpnAuthNotice(),
+            if (update != null) _UpdateNotice(offer: update),
+            if (running && applyRequired != null)
+              _RestartHint(key: ValueKey(applyRequired)),
+          ],
+        );
+      },
     );
   }
 }
@@ -340,7 +355,8 @@ class VpnAuthNotice extends ConsumerWidget {
             '${context.tr('Sign-in required')}: ${challenge.endpointTag}',
           ),
           subtitle: Text(context.tr('needs input')),
-          trailing: Text(context.tr('Open link')),
+          // F-UI-10: the action names what the tap does (sign-in sheet vs link).
+          trailing: Text(vpnChallengeActionLabel(challenge, context.tr)),
           onTap: () => host.coordinator.openNow(box.vpnStatusSnapshot),
         );
       },
@@ -475,7 +491,9 @@ class _RestartHintState extends ConsumerState<_RestartHint> {
   Widget build(BuildContext context) {
     final box = ref.read(boxControllerProvider);
     return AnimatedSize(
-      duration: midDuration,
+      // F-UI-03: collapsing the hint is decoration; reduced motion drops the
+      // tween and keeps the hint's lifetime.
+      duration: context.motionDuration(midDuration),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       child: _visible

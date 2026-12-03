@@ -1011,7 +1011,8 @@ class _GaugeReadout extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
+        // F-UI-03: the phase label swap is a transition, not information.
+        duration: context.motionDuration(const Duration(milliseconds: 200)),
         child: Text(
           label,
           key: ValueKey(label),

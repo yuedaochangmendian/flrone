@@ -323,6 +323,50 @@ final proxyTestSessionViewProvider = Provider<ProxyTestSessionView>(
   }),
 );
 
+/// The ranked results the test panel's "Fastest servers" section draws.
+///
+/// F-UI-05: a running batch relays the whole session map every 200–400 ms
+/// (progress counters, the speed envelope, the histogram), and the section used
+/// to replay every ranking row — hundreds of them — on each relay. The view
+/// compares structurally on the fields those rows render plus the flag that
+/// decides whether a row is tappable, so a progress-only relay is a no-op for
+/// the section while a real ranking change still delivers.
+class TestSessionRankingView {
+  const TestSessionRankingView({
+    required this.rows,
+    required this.signature,
+    required this.running,
+  });
+
+  final List<Json> rows;
+  final String signature;
+  final bool running;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TestSessionRankingView &&
+      other.signature == signature &&
+      other.running == running;
+
+  @override
+  int get hashCode => Object.hash(signature, running);
+}
+
+final testSessionRankingProvider = Provider<TestSessionRankingView>((ref) {
+  final session = _readField(ref, _testSessionAspects, (b) => b.testSession);
+  final ranking = rows(session['ranking']);
+  return TestSessionRankingView(
+    rows: List<Json>.unmodifiable(ranking),
+    signature: [
+      for (final row in ranking)
+        '${row['profileId']}\u0001${row['name']}\u0001${row['latency']}'
+            '\u0001${row['dlSpeed']}\u0001${row['ulSpeed']}'
+            '\u0001${row['country']}',
+    ].join('\u0000'),
+    running: session['running'] == true,
+  );
+});
+
 /// Last rule-set update status pushed by the kernel worker. Replaced only on
 /// [BoxAspect.ruleSetsStatus], so the routing caption stays out of the 1 Hz ticks.
 final ruleSetsProvider = Provider<Json>(
