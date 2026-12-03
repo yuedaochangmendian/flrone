@@ -2092,6 +2092,10 @@ class FlronePlatformBridge(
         "version" to BuildConfig.VERSION_NAME,
         // The version CI injects into the core (`-ldflags -X constant.Version`). It used to be a
         // literal placeholder here, so the settings page could not tell which core an APK carried.
+        // `ready` is answered on IO, so a cold-start bootstrap still in flight (CORE-07/T7-12)
+        // loads the library on this worker rather than the platform thread; `version` needs
+        // none of the base paths CoreRuntime.setup installs, so it is not gated (gating would
+        // only delay the first UI payload behind a setup it does not use).
         "coreVersion" to runCatching { CoreHost.version() }.getOrNull()?.trim().orEmpty(),
         // The upstream commit the AAR was built from; short enough for a subtitle.
         "coreRef" to BuildConfig.THRONE_CORE_REF.orEmpty(),
