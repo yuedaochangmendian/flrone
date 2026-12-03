@@ -173,9 +173,7 @@ class EgressCache {
         latest = candidate;
       }
     }
-    return latest == null
-        ? null
-        : Map<String, dynamic>.from(latest.answer!);
+    return latest == null ? null : Map<String, dynamic>.from(latest.answer!);
   }
 
   EgressLookup read(EgressKey key) {

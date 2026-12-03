@@ -78,14 +78,17 @@ void main() {
       context: 'run',
     );
 
-    test('the last answer for the same outbound is reusable across versions', () {
-      cache.store(a, {'ip': '203.0.113.9'});
-      cache.store(b, {'ip': '198.51.100.2'});
-      cache.noteRoute(9, keepOlder: true);
+    test(
+      'the last answer for the same outbound is reusable across versions',
+      () {
+        cache.store(a, {'ip': '203.0.113.9'});
+        cache.store(b, {'ip': '198.51.100.2'});
+        cache.noteRoute(9, keepOlder: true);
 
-      expect(cache.read(backToA), isA<EgressMiss>());
-      expect(cache.readLatest(backToA)?['ip'], '203.0.113.9');
-    });
+        expect(cache.read(backToA), isA<EgressMiss>());
+        expect(cache.readLatest(backToA)?['ip'], '203.0.113.9');
+      },
+    );
 
     test('a different outbound or transport is not reused', () {
       cache.store(a, {'ip': '203.0.113.9'});
