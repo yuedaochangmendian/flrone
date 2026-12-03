@@ -33,6 +33,7 @@ class ThroneKernel implements ActionInvoker {
     ffi.throne_init_dart_api(NativeApi.initializeApiDLData);
     ffi.throne_attach_message_port(_port.sendPort.nativePort);
     _port.listen((raw) {
+      if (_disposed) return;
       // Logs arrive as one binary frame per pump drain (see
       // bridge_log_frame.dart); every other event is still JSON.
       final lines = decodeBridgeLogFrame(raw);
@@ -98,6 +99,7 @@ class ThroneKernel implements ActionInvoker {
     // per call, and keeping one long-lived reply port avoids allocating an
     // isolate port for every request. Results are demuxed by their echoed id.
     _replyPort.listen((raw) {
+      if (_disposed) return;
       final result = ActionResult.decode(raw);
       if (result == null || result.id.isEmpty) return;
       final completer = _pending.remove(result.id);
@@ -118,6 +120,7 @@ class ThroneKernel implements ActionInvoker {
   final ReceivePort _replyPort;
   final _speedTestStates = StreamController<Map<String, dynamic>>.broadcast();
   Map<String, dynamic> _lastSpeedTestState = const {};
+  bool _disposed = false;
 
   /// The newest pushed speed-test frame, `{}` before any run. A screen that
   /// opens mid-test paints from this instead of issuing a query.
@@ -237,6 +240,13 @@ class ThroneKernel implements ActionInvoker {
   ReplyPort openReply() => ReplyPort._();
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    // Tell Go to stop posting to this port before it is closed (CORE-19). The
+    // token detach only clears the port when it is still ours, so a replacement
+    // engine that attached after this one keeps receiving events. In-flight
+    // action replies are per-call ports; their completers are failed below.
+    ffi.throne_detach_message_port(_port.sendPort.nativePort);
     for (final completer in _pending.values) {
       if (!completer.isCompleted) {
         completer.completeError(

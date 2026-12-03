@@ -91,6 +91,10 @@ EXTRA_EXPORTS = [
      "Dart_InitializeApiDL — pass NativeApi.initializeApiDLData once at startup."),
     ("throne_attach_message_port", "void", [("int64_t", "port")],
      "Receives unsolicited events (logs, ...) as JSON strings via Dart_PostCObject."),
+    ("throne_detach_message_port", "int32_t", [("int64_t", "port")],
+     "Detach the port passed to throne_attach_message_port: 1 when it was the "
+     "attached one, 0 when a newer engine already replaced it. After a detach no "
+     "event is posted until the next attach (CORE-19)."),
     ("throne_free", "void", [("char *", "p")],
      "Release a string returned by any throne_* export."),
     ("throne_last_error", "char *", [],
@@ -882,11 +886,20 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
                     "clearInstance(inst)",
                 ]
             if sig.symbol in ("throne_Instance_close", "throne_Instance_start",
-                              "throne_Mobile_newInstance"):
-                # These are the crossing boundaries the Dart heartbeat/error channel
-                # resets on; stale errors from unchecked calls must not be blamed on
-                # the next start. See clearErr's comment above.
+                              "throne_Mobile_newInstance",
+                              "throne_Mobile_setup"):
+                # These are the crossings whose Dart wrapper reads the typed error
+                # channel right after the call: each one owns its message slot, so
+                # a stale error left by an unchecked crossing (needWIFIState, a
+                # log sink, an ExchangeContext on a dead handle) cannot fail this
+                # call — CORE-15. clearErr's comment above spells the start/restart
+                # case out.
                 body.insert(0, "clearErr()")
+            if sig.symbol == "throne_Instance_updateRuleSets":
+                # CORE-15: the body is updateRuleSetsFor (bridge_runtime.go), which
+                # clears the error slot at entry and goes through a package var so
+                # the crossing is testable without a live box.
+                body = ["return C.int64_t(updateRuleSetsFor(int64(handle)))"]
             L.extend("\t" + line for line in body)
             if sig.symbol == "throne_Instance_close":
                 L.append("\tthrone_handle_release(handle)")
@@ -1183,6 +1196,10 @@ var (
 \tbridgeFd    int32
 \tbridgeTunI  unsafe.Pointer
 \tmessagePort int64 = -1
+\t// portDropWarned keeps a dead port from logging once per event: the first
+\t// rejected post is worth a line, the next ten thousand are not. Reset by
+\t// attachMessagePort.
+\tportDropWarned bool
 )
 
 {_ACTION_SLOT_SUPPORT}
@@ -1226,6 +1243,50 @@ func bridgeTun() unsafe.Pointer {{
 
 // --- Dart message port ------------------------------------------------------
 
+// attachMessagePort publishes the ReceivePort unsolicited Go events are posted
+// to. A non-positive port means "detached": nothing is posted.
+func attachMessagePort(port int64) {{
+\tbridgeMu.Lock()
+\tmessagePort = port
+\tportDropWarned = false
+\tbridgeMu.Unlock()
+}}
+
+// detachMessagePort clears the port only when it still names the caller's own
+// port. Checking the token keeps a late teardown from an old Dart engine from
+// silencing the engine that replaced it (CORE-19).
+func detachMessagePort(port int64) bool {{
+\tif port < 0 {{
+\t\treturn false
+\t}}
+\tbridgeMu.Lock()
+\tdetached := messagePort == port
+\tif detached {{
+\t\tmessagePort = -1
+\t}}
+\tbridgeMu.Unlock()
+\treturn detached
+}}
+
+// messagePortSnapshot reads the current port under the bridge lock.
+func messagePortSnapshot() int64 {{
+\tbridgeMu.Lock()
+\tdefer bridgeMu.Unlock()
+\treturn messagePort
+}}
+
+// warnPortDrop logs the first post a dead port rejects. A torn-down engine used
+// to leave the Go side posting into a closed ReceivePort forever, silently.
+func warnPortDrop(port int64) {{
+\tbridgeMu.Lock()
+\twarned := portDropWarned
+\tportDropWarned = true
+\tbridgeMu.Unlock()
+\tif !warned {{
+\t\tstdlog.Printf("[event] message port %d rejected a post; events are dropped until the next attach", port)
+\t}}
+}}
+
 //export throne_init_dart_api
 func throne_init_dart_api(api unsafe.Pointer) {{
 \tif err := initDartApi(api); err != nil {{
@@ -1235,9 +1296,15 @@ func throne_init_dart_api(api unsafe.Pointer) {{
 
 //export throne_attach_message_port
 func throne_attach_message_port(port C.int64_t) {{
-\tbridgeMu.Lock()
-\tmessagePort = int64(port)
-\tbridgeMu.Unlock()
+\tattachMessagePort(int64(port))
+}}
+
+//export throne_detach_message_port
+func throne_detach_message_port(port C.int64_t) C.int32_t {{
+\tif detachMessagePort(int64(port)) {{
+\t\treturn 1
+\t}}
+\treturn 0
 }}
 
 //export throne_run_action
@@ -1292,9 +1359,7 @@ func postRaw(port int64, msg string) {{
 {_DISPATCH_ACTION}
 // sendEvent posts one JSON event to the attached message port (logs, ...).
 func sendEvent(method string, data interface{{}}) {{
-\tbridgeMu.Lock()
-\tport := messagePort
-\tbridgeMu.Unlock()
+\tport := messagePortSnapshot()
 \tif port < 0 {{
 \t\treturn
 \t}}
@@ -1303,31 +1368,39 @@ func sendEvent(method string, data interface{{}}) {{
 \t\tstdlog.Printf("[event] encode %s: %v", method, err)
 \t\treturn
 \t}}
-\tsendToPort(port, string(msg))
+\tif !sendToPort(port, string(msg)) {{
+\t\twarnPortDrop(port)
+\t}}
 }}
 
 //export throne_status_snapshot
 func throne_status_snapshot(handle C.int64_t) (out *C.char) {{
+\tdefer func() {{ _ = recover() }}()
+\treturn C.CString(statusSnapshotJSON(int64(handle)))
+}}
+
+// statusSnapshotJSON is the heartbeat's one-crossing read. A panic here (a box
+// closing under the read, say) must stay local and must not reach the typed
+// error channel, which the next Instance.start would otherwise read and mistake
+// for its own failure. The degraded marker keeps the heartbeat honest ("core
+// answered, numbers unavailable"): the Dart side does not count it as a beat,
+// so a snapshot that keeps panicking on a box that really stopped still reaches
+// the lost-core path instead of masking it.
+func statusSnapshotJSON(handle int64) (out string) {{
 \tdefer func() {{
-\t\tif recover() != nil {{
-\t\t\tout = C.CString(`{{"alive":1}}`)
+\t\tif r := recover(); r != nil {{
+\t\t\tstdlog.Printf("[status] snapshot panic: %v", r)
+\t\t\tout = `{{"alive":1,"degraded":1}}`
 \t\t}}
 \t}}()
-\tout = C.CString("")
-\t// This is the heartbeat: it runs once a second for as long as the core is up,
-\t// so a panic here (a box closing under the read, say) must stay local and must
-\t// not reach the typed error channel, which the next Instance.start would
-\t// otherwise read and mistake for its own failure. The alive marker keeps the
-\t// heartbeat honest ("core answered, numbers unavailable"); answering empty
-\t// made the driver treat a read race as a dead kernel and restart loop.
-\tv := handleGet(int64(handle))
+\tv := handleGet(handle)
 \tinst, ok := v.(*Instance)
 \tif !ok || inst == nil {{
-\t\treturn out
+\t\treturn ""
 \t}}
 \tst := inst.Status()
 \tif st == nil {{
-\t\treturn out
+\t\treturn ""
 \t}}
 \tsnap := map[string]int64{{
 \t\t"memory":         st.Memory,
@@ -1350,7 +1423,7 @@ func throne_status_snapshot(handle C.int64_t) (out *C.char) {{
 \t// for slot.
 \temitStatusFrame(snap)
 \tb, _ := json.Marshal(snap)
-\treturn C.CString(string(b))
+\treturn string(b)
 }}
 
 func boolToInt(v bool) int64 {{
@@ -1358,6 +1431,31 @@ func boolToInt(v bool) int64 {{
 \t\treturn 1
 \t}}
 \treturn 0
+}}
+
+// --- Instance crossings that own their error slot ---------------------------
+
+// updateRuleSetsCrossing is the seam for throne_Instance_updateRuleSets. The
+// crossing clears the typed error channel at entry (one crossing owns one
+// message, CORE-15); tests swap this var to prove a stale message left by an
+// unchecked crossing is dropped on the success path, without a live box.
+var updateRuleSetsCrossing = func(inst *Instance) (*RuleSetUpdateResult, error) {{
+\treturn inst.UpdateRuleSets()
+}}
+
+// updateRuleSetsFor is the Go body of throne_Instance_updateRuleSets. The
+// entry clearErr makes the crossing own the typed error slot (CORE-15): a
+// message left behind by an unchecked crossing (needWIFIState, a log sink, an
+// ExchangeContext on a dead handle) must not fail a successful update. The
+// plain signature keeps the crossing testable without cgo.
+func updateRuleSetsFor(handle int64) int64 {{
+\tclearErr()
+\tv, err := updateRuleSetsCrossing(handleGet(handle).(*Instance))
+\tif err != nil {{
+\t\tsetErr(err)
+\t\treturn 0
+\t}}
+\treturn int64(marshal_handle(v))
 }}
 
 func postTo(port int64, method string, data interface{{}}) {{
@@ -1410,13 +1508,13 @@ func sendLogFrame(entries []logEntry) {{
 \tif len(entries) == 0 {{
 \t\treturn
 \t}}
-\tbridgeMu.Lock()
-\tport := messagePort
-\tbridgeMu.Unlock()
+\tport := messagePortSnapshot()
 \tif port < 0 {{
 \t\treturn
 \t}}
-\tsendBytesToPort(port, encodeLogFrame(entries))
+\tif !sendBytesToPort(port, encodeLogFrame(entries)) {{
+\t\twarnPortDrop(port)
+\t}}
 }}
 
 type portLogSink struct{{}}
@@ -2080,6 +2178,24 @@ def emit_dart(surface: dict) -> str:
         "  if (msg.isNotEmpty) throw StateError(msg);",
         "}",
         "",
+        "/// Reads the crossing's error and, when it throws, releases the handle the",
+        "/// crossing already created. The Go side answers a successful crossing with a",
+        "/// handle and a failed one with 0, so a handle plus an error means the error",
+        "/// is stale (left by a call that never checked it) — and the handle must not",
+        "/// leak because the caller never receives it (CORE-15).",
+        "void _checkErrReleasing(ThroneFFI ffi, int handle) {",
+        "  if (handle == 0) {",
+        "    _checkErr(ffi);",
+        "    return;",
+        "  }",
+        "  try {",
+        "    _checkErr(ffi);",
+        "  } catch (_) {",
+        "    ffi.throne_handle_release(handle);",
+        "    rethrow;",
+        "  }",
+        "}",
+        "",
         "extension _BytesMalloc on Uint8List {",
         "  Pointer<Uint8> mallocUint8() {",
         "    final p = malloc<Uint8>(length);",
@@ -2120,6 +2236,13 @@ def emit_dart(surface: dict) -> str:
         "    return null;",
         "  }",
         "}",
+        "",
+        "/// True while the snapshot still carries real counters. The Go side answers a",
+        "/// panicking read with {\"alive\":1,\"degraded\":1}: the core answered, but the",
+        "/// numbers are unavailable, so the heartbeat must not count it as a beat",
+        "/// (CORE-14). The typed error channel is deliberately untouched by that path.",
+        "bool statusSnapshotCountersAvailable(Map<String, int> snapshot) =>",
+        "    (snapshot['degraded'] ?? 0) == 0;",
         "",
         "/// The message of the last failed crossing, or an empty string.",
         "///",
@@ -2232,7 +2355,9 @@ def emit_dart(surface: dict) -> str:
             ind = "      " if wrap_try else "    "
             L.append(f"{ind}final h = _ffi.{sig.symbol}({', '.join(fa)});")
             if sig.throws:
-                L.append(f"{ind}_checkErr(_ffi);")
+                # A constructor/static factory always yields a handle: release it
+                # if the read of the crossing's error throws (CORE-15).
+                L.append(f"{ind}_checkErrReleasing(_ffi, h);")
             L.append(f"{ind}return Throne{cls}(_ffi, h);")
             if wrap_try:
                 L.append("    } finally {")
@@ -2295,7 +2420,12 @@ def emit_dart(surface: dict) -> str:
             else:
                 L.append(f"{ind}final r = {call};")
             if sig.throws:
-                L.append(f"{ind}_checkErr(_ffi);")
+                if ret not in ("String", "void", "int", "long", "bool"):
+                    # The crossing already created the Go-side result handle; a
+                    # stale error must release it before rethrowing (CORE-15).
+                    L.append(f"{ind}_checkErrReleasing(_ffi, r);")
+                else:
+                    L.append(f"{ind}_checkErr(_ffi);")
             if sig.ret == "String":
                 L.append(f"{ind}return r;")
             elif sig.ret == "void":

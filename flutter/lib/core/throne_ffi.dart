@@ -125,6 +125,11 @@ class ThroneFFI {
   void throne_attach_message_port(int port) =>
       _throne_attach_message_port(port);
 
+  late final _throne_detach_message_port =
+      _lookup<NativeFunction<Int32 Function(Int64)>>('throne_detach_message_port').asFunction<int Function(int port)>();
+  int throne_detach_message_port(int port) =>
+      _throne_detach_message_port(port);
+
   late final _throne_free =
       _lookup<NativeFunction<Void Function(Pointer<Utf8>)>>('throne_free').asFunction<void Function(Pointer<Utf8> p)>();
   void throne_free(Pointer<Utf8> p) =>
@@ -207,6 +212,24 @@ void _checkErr(ThroneFFI ffi) {
   if (msg.isNotEmpty) throw StateError(msg);
 }
 
+/// Reads the crossing's error and, when it throws, releases the handle the
+/// crossing already created. The Go side answers a successful crossing with a
+/// handle and a failed one with 0, so a handle plus an error means the error
+/// is stale (left by a call that never checked it) — and the handle must not
+/// leak because the caller never receives it (CORE-15).
+void _checkErrReleasing(ThroneFFI ffi, int handle) {
+  if (handle == 0) {
+    _checkErr(ffi);
+    return;
+  }
+  try {
+    _checkErr(ffi);
+  } catch (_) {
+    ffi.throne_handle_release(handle);
+    rethrow;
+  }
+}
+
 extension _BytesMalloc on Uint8List {
   Pointer<Uint8> mallocUint8() {
     final p = malloc<Uint8>(length);
@@ -247,6 +270,13 @@ Map<String, int>? throneStatusSnapshot(ThroneFFI ffi, int handle) {
     return null;
   }
 }
+
+/// True while the snapshot still carries real counters. The Go side answers a
+/// panicking read with {"alive":1,"degraded":1}: the core answered, but the
+/// numbers are unavailable, so the heartbeat must not count it as a beat
+/// (CORE-14). The typed error channel is deliberately untouched by that path.
+bool statusSnapshotCountersAvailable(Map<String, int> snapshot) =>
+    (snapshot['degraded'] ?? 0) == 0;
 
 /// The message of the last failed crossing, or an empty string.
 ///
@@ -344,7 +374,7 @@ class ThroneInstance {
 
   ThroneRuleSetUpdateResult? updateRuleSets() {
     final r = _ffi.throne_Instance_updateRuleSets(handle);
-    _checkErr(_ffi);
+    _checkErrReleasing(_ffi, r);
     return r == 0 ? null : ThroneRuleSetUpdateResult(_ffi, r);
   }
 
@@ -387,7 +417,7 @@ class ThroneMobile {
 
   static ThroneInstance? newInstance(ThroneFFI _ffi, int options) {
     final r = _ffi.throne_Mobile_newInstance(options);
-    _checkErr(_ffi);
+    _checkErrReleasing(_ffi, r);
     return r == 0 ? null : ThroneInstance(_ffi, r);
   }
 

@@ -459,14 +459,17 @@ class KernelService implements KernelControl, ActionInvoker {
   ///
   /// This is an explicit opt-in path: it does not change [initialize]'s default
   /// (which still spawns a worker and builds an instance from a config). The
-  /// worker wraps the existing handle without starting or releasing it; the
-  /// heartbeat, status feed and action bus are the same ones [debugAttach]
-  /// wires, so the rest of the driver is unchanged.
+  /// worker wraps the existing handle without starting it (it is already
+  /// started; [KernelWorker.start] only arms the heartbeat clock) and releases
+  /// it only when [ownsHandle] says so. The heartbeat, status feed and action
+  /// bus are the same ones [debugAttach] wires, so the rest of the driver is
+  /// unchanged.
   ///
-  /// [ownsHandle] must be false for a native-core handle. When false, neither
-  /// [stopService] nor [dispose] closes the handle: the service stop in Kotlin
-  /// is the only release path. A retry after a failed adopt is safe — an
-  /// already-attached driver is left untouched.
+  /// [ownsHandle] is honoured (CORE-11): false for a handle the process
+  /// singleton owns — then neither [stopService] nor [dispose] closes it and the
+  /// service stop in Kotlin is the only release path; true when this driver
+  /// takes the handle over and must close/release it. A retry after a failed
+  /// adopt is safe — an already-attached driver is left untouched.
   Future<bool> adopt(
     int handle, {
     required bool ownsHandle,

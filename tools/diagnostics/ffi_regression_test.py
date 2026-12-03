@@ -63,6 +63,7 @@ class FfiHardeningTests(unittest.TestCase):
             "throne_status_snapshot", "throne_Instance_alive", "throne_Instance_start",
             "throne_TunOptions_toJSON", "throne_start_tun", "throne_register_callbacks",
             "throne_run_action", "throne_host_call", "throne_free",
+            "throne_detach_message_port",
         }
         self.assertLessEqual(pinned, live,
                              f"pinned exports missing from the whitelist: {sorted(pinned - live)}")
@@ -90,10 +91,15 @@ class FfiHardeningTests(unittest.TestCase):
     def test_status_snapshot_is_one_crossing_without_a_handle(self) -> None:
         snap = export_body(self.runtime, "throne_status_snapshot")
         self.assertNotIn("marshal_handle", snap)
+        # The export is a thin thunk; the one-crossing read (and its degraded
+        # fence) lives in the plain-Go body so a Go test can exercise it.
+        self.assertIn("statusSnapshotJSON(int64(handle))", snap)
+        start = self.runtime.index("func statusSnapshotJSON(")
+        body = self.runtime[start:self.runtime.index("\nfunc ", start + 10)]
         for field in ("memory", "goroutines", "connectionsIn", "connectionsOut",
                       "uplink", "downlink", "uplinkTotal", "downlinkTotal"):
-            self.assertIn(f'"{field}"', snap)
-        self.assertIn("emitStatusFrame(snap)", snap,
+            self.assertIn(f'"{field}"', body)
+        self.assertIn("emitStatusFrame(snap)", body,
                       "the UI is driven by a pushed binary status frame, not by a poll result")
 
     def test_ui_isolate_never_opens_the_ffi_library(self) -> None:
@@ -463,6 +469,88 @@ class JniCgoBoundaryTests(unittest.TestCase):
                       "a panicking closer must be reported as the close error")
         self.assertIn("close(done)\n\t\t}()", body.replace("\r", ""),
                       "the done channel must be closed in the fence defer")
+
+
+class P3LifecycleTests(unittest.TestCase):
+    """P3 pins for the remaining FFI/lifecycle findings (CORE-11/14/15/19).
+
+    Same static-contract style as JniCgoBoundaryTests: they hold the *shape* the
+    device behaviour depends on, so a regeneration or refactor cannot silently
+    drop the ownership/degraded/detach semantics again.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.calls = (PATCH / "bridge_calls.go").read_text(encoding="utf-8")
+        cls.runtime = (PATCH / "bridge_runtime.go").read_text(encoding="utf-8")
+        cls.worker = (CORE / "kernel_worker.dart").read_text(encoding="utf-8")
+        cls.kernel = (CORE / "throne_kernel.dart").read_text(encoding="utf-8")
+        cls.ffi = (CORE / "throne_ffi.dart").read_text(encoding="utf-8")
+
+    def test_message_port_detach_uses_the_callers_token(self) -> None:
+        """CORE-19: a torn-down engine's detach must not silence its successor."""
+        detach = export_body(self.runtime, "throne_detach_message_port")
+        self.assertIn("detachMessagePort(int64(port))", detach)
+        self.assertIn("func detachMessagePort(port int64) bool", self.runtime)
+        self.assertIn("detached := messagePort == port", self.runtime,
+                      "a detach must only clear the port it was given")
+        # A dead port must not be spammed once per event.
+        self.assertIn("warnPortDrop(port)", self.runtime)
+        self.assertIn("portDropWarned = false", self.runtime,
+                      "attaching resets the drop warning")
+        # The Dart engine detaches before closing its ports and ignores late events.
+        self.assertIn("throne_detach_message_port(_port.sendPort.nativePort)", self.kernel)
+        self.assertIn("if (_disposed) return;", self.kernel)
+        self.assertIn("if (_disposed) return;\n    _disposed = true;", self.kernel,
+                      "dispose must be idempotent")
+
+    def test_status_snapshot_panic_is_degraded_not_healthy(self) -> None:
+        """CORE-14: the panic fence answers a marker the heartbeat cannot count."""
+        start = self.runtime.index("func statusSnapshotJSON(")
+        body = self.runtime[start:self.runtime.index("\nfunc ", start + 10)]
+        self.assertIn("recover()", body)
+        self.assertIn('"degraded":1', body,
+                      "a panicking status read must be distinguishable from a healthy beat")
+        self.assertIn('`{"alive":1,"degraded":1}`', body)
+        self.assertNotIn("setErr", body,
+                         "the status panic must not poison the typed error channel")
+        # Dart: the marker is parsed, then excluded from the heartbeat's beat test.
+        self.assertIn("bool statusSnapshotCountersAvailable(Map<String, int> snapshot)", self.ffi)
+        self.assertIn("snapshot['degraded']", self.ffi)
+        self.assertIn("snapshotReadable: readable", self.worker)
+        self.assertIn("statusSnapshotCountersAvailable(snapshot)", self.worker)
+
+    def test_update_rule_sets_owns_its_error_slot(self) -> None:
+        """CORE-15: the crossing clears a stale error and never leaks its handle."""
+        export = export_body(self.calls, "throne_Instance_updateRuleSets")
+        self.assertIn("return C.int64_t(updateRuleSetsFor(int64(handle)))", export)
+        start = self.runtime.index("func updateRuleSetsFor(")
+        body = self.runtime[start:self.runtime.index("\nfunc ", start + 10)]
+        self.assertIn("clearErr()", body, "the crossing must clear the previous message")
+        self.assertLess(body.index("clearErr()"), body.index("updateRuleSetsCrossing"),
+                        "the clear must happen before the crossing reads the channel")
+        # The reader side releases a handle it already received before throwing.
+        self.assertIn("void _checkErrReleasing(ThroneFFI ffi, int handle)", self.ffi)
+        self.assertIn("ffi.throne_handle_release(handle);", self.ffi)
+        self.assertIn("_checkErrReleasing(_ffi, r);", self.ffi)
+        # Other crossings whose Dart wrapper reads the error channel own it too.
+        setup = export_body(self.calls, "throne_Mobile_setup")
+        self.assertIn("clearErr()", setup)
+
+    def test_adopt_ownership_is_honoured(self) -> None:
+        """CORE-11: ownsHandle decides release, and attachment never re-starts."""
+        self.assertIn("_instanceOwned = adoptedHandle == null || ownsHandle", self.worker)
+        self.assertIn("_attached = adoptedHandle != null", self.worker)
+        self.assertIn("? ThroneInstance(ffi, adoptedHandle)", self.worker,
+                      "an owned adoption must use the wrapper that releases")
+        self.assertIn(": ThroneInstance.adopted(ffi, adoptedHandle)", self.worker)
+        adopt_handle = self.worker[self.worker.index("Future<void> adoptHandle("):]
+        self.assertIn("_instanceOwned = ownsHandle;", adopt_handle,
+                      "adoptHandle must honour the ownership it is given")
+        self.assertIn("if (_attached) {", self.worker,
+                      "an attached (already-started) box must never be started again")
+        self.assertNotIn("bool get _adopted", self.worker,
+                         "the dead ownsHandle-era getter must stay gone")
 
 
 if __name__ == "__main__":
