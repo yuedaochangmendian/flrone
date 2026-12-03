@@ -415,6 +415,7 @@ BackupEnvironment envFor(
   void Function(ProfilesDocument doc)? onRestored,
   Map<String, Object?>? preferences,
   Future<Object?> Function(List<Map<String, Object?>> rows)? restoreGlobalRules,
+  Future<void> Function(ProfilesDocument doc)? applyProfiles,
 }) {
   final documents = sink ?? BackupSink();
   return BackupEnvironment(
@@ -442,10 +443,12 @@ BackupEnvironment envFor(
       final store = documentStore(path);
       return await store.exists() ? await store.readFresh() : null;
     },
-    applyRestoredProfiles: (doc) async {
-      await documentStore(path).replaceAll(doc);
-      onRestored?.call(doc);
-    },
+    applyRestoredProfiles:
+        applyProfiles ??
+        (doc) async {
+          await documentStore(path).replaceAll(doc);
+          onRestored?.call(doc);
+        },
     settingsSnapshot: () async => documents.snapshotSettings(),
     markersSnapshot: () async => documents.snapshotMarkers(),
     restoreSettings: (request) async => documents.restoreSettings(request),

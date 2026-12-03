@@ -2295,6 +2295,311 @@ void main() {
       },
     );
   });
+
+  group('PH-D BK-1/BK-2 restore journal phases', () {
+    const beforeRules = <Map<String, Object?>>[
+      {'rule_id': 1, 'rule_order': 0, 'name': 'before-rule', 'action': 'route'},
+    ];
+    const laterRules = <Map<String, Object?>>[
+      {'rule_id': 9, 'rule_order': 0, 'name': 'later-rule', 'action': 'route'},
+    ];
+
+    String journalFile(String databasePath) =>
+        '${Directory(documentsDirFromDatabasePath(databasePath)).path}'
+        '${Platform.pathSeparator}.restore-journal';
+
+    Map<String, dynamic> readJournal(String databasePath) =>
+        Map<String, dynamic>.from(
+          jsonDecode(File(journalFile(databasePath)).readAsStringSync()) as Map,
+        );
+
+    /// A temp database path seeded with the pre-restore catalog and route
+    /// document — the state a journal's before-images describe.
+    Future<String> journalTarget() async {
+      final root = await Directory.systemTemp.createTemp('thrn-journal-');
+      addTearDown(() {
+        try {
+          root.deleteSync(recursive: true);
+        } on Object {
+          // best-effort cleanup
+        }
+      });
+      final databasePath = '${root.path}/databases/sager_net.db';
+      await seedDocument(databasePath, oldCatalogDocument());
+      seedRouteDocuments(databasePath, global: beforeRules);
+      return databasePath;
+    }
+
+    Future<RestoreJournalHeal> heal(
+      String databasePath, {
+      Future<void> Function(ProfilesDocument doc)? applyProfiles,
+    }) => RestoreJournal.rollBackIfPending(
+      databasePath: databasePath,
+      applyProfiles:
+          applyProfiles ?? (doc) => documentStore(databasePath).replaceAll(doc),
+    );
+
+    // The phase→scope contract: a document is reverted unless the phase proves
+    // the interrupted restore never reached it, and a committed restore is not
+    // reverted at all.
+    const phaseScopes = <(String, bool, bool)>[
+      (RestoreJournal.startedPhase, true, false),
+      (RestoreJournal.profilesPhase, true, false),
+      (RestoreJournal.settingsPhase, true, true),
+      (RestoreJournal.routesPhase, true, true),
+      (RestoreJournal.uiPhase, false, false),
+    ];
+    for (final (phase, profilesRolledBack, routesRolledBack) in phaseScopes) {
+      test('BK-2: a journal in phase "$phase" reverts profiles='
+          '$profilesRolledBack routes=$routesRolledBack', () async {
+        final databasePath = await journalTarget();
+        RestoreJournal.start(
+          databasePath: databasePath,
+          profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
+          routesBefore: routeDocuments(databasePath).snapshot().contents,
+        );
+        // The interrupted restore wrote the newer catalog; the kernel then
+        // wrote the routes itself, which is why a phase that predates the
+        // route write must leave them alone.
+        await seedDocument(databasePath, sampleDocument());
+        seedRouteDocuments(databasePath, global: laterRules);
+        RestoreJournal.advance(databasePath, phase);
+
+        final healed = await heal(databasePath);
+
+        expect(healed.incomplete, isFalse);
+        expect(
+          (await documentStore(databasePath).readFresh()).profiles.first.name,
+          profilesRolledBack ? 'old-node' : 'node-a',
+          reason: 'phase "$phase"',
+        );
+        expect(
+          routeDocuments(databasePath)
+              .readTable('global_route_rules')
+              .single['name'],
+          routesRolledBack ? 'before-rule' : 'later-rule',
+          reason: 'phase "$phase"',
+        );
+        expect(RestoreJournal.exists(databasePath), isFalse);
+        if (profilesRolledBack || routesRolledBack) {
+          expect(healed.note, contains('previous restore was interrupted'));
+        } else {
+          expect(
+            healed.note,
+            isNull,
+            reason: 'a finished restore has no heal to report',
+          );
+        }
+      });
+    }
+
+    test(
+      'BK-1: a failed profile rollback keeps the journal and the retry heals',
+      () async {
+        final databasePath = await journalTarget();
+        RestoreJournal.start(
+          databasePath: databasePath,
+          profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
+          routesBefore: routeDocuments(databasePath).snapshot().contents,
+        );
+        await seedDocument(databasePath, sampleDocument());
+        RestoreJournal.advance(databasePath, RestoreJournal.profilesPhase);
+
+        var attempts = 0;
+        final failed = await heal(
+          databasePath,
+          applyProfiles: (doc) async {
+            attempts++;
+            throw StateError('the document is locked');
+          },
+        );
+
+        expect(attempts, 1);
+        expect(failed.incomplete, isTrue);
+        expect(failed.note, contains('could not be rolled back'));
+        expect(
+          RestoreJournal.exists(databasePath),
+          isTrue,
+          reason: 'the before-images are the only copy of the old state',
+        );
+        expect(
+          (await documentStore(databasePath).readFresh()).profiles.first.name,
+          'node-a',
+          reason: 'the failed rollback left the restored catalog in place',
+        );
+
+        // The next restore retries the same before-images and heals.
+        final healed = await heal(databasePath);
+        expect(healed.incomplete, isFalse);
+        expect(
+          (await documentStore(databasePath).readFresh()).profiles.single.name,
+          'old-node',
+        );
+        expect(RestoreJournal.exists(databasePath), isFalse);
+      },
+    );
+
+    test('BK-1: a failed route rollback keeps the journal too', () async {
+      final databasePath = await journalTarget();
+      final raw = routeDocuments(databasePath)
+          .snapshot()
+          .contents['global_route_rules']!;
+      // A directory where the document belongs: the rollback write cannot
+      // replace it, which is the retryable failure the journal must survive.
+      final routePath =
+          '${Directory(documentsDirFromDatabasePath(databasePath)).path}'
+          '${Platform.pathSeparator}global_route_rules.json';
+      File(routePath).deleteSync();
+      Directory(routePath).createSync(recursive: true);
+
+      RestoreJournal.start(
+        databasePath: databasePath,
+        profilesBefore: jsonEncode(sampleDocument().toJson()),
+        routesBefore: {'global_route_rules': raw},
+      );
+      RestoreJournal.advance(databasePath, RestoreJournal.routesPhase);
+
+      final failed = await heal(databasePath);
+      expect(failed.incomplete, isTrue);
+      expect(failed.note, contains('route documents could not be rolled back'));
+      expect(RestoreJournal.exists(databasePath), isTrue);
+
+      // The blocker clears: the retry puts the document back and drops the
+      // journal.
+      Directory(routePath).deleteSync(recursive: true);
+      final healed = await heal(databasePath);
+      expect(healed.incomplete, isFalse);
+      expect(RestoreJournal.exists(databasePath), isFalse);
+      expect(
+        routeDocuments(databasePath)
+            .readTable('global_route_rules')
+            .single['name'],
+        'before-rule',
+      );
+    });
+
+    test('BK-1: an unhealed journal makes the next restore refuse instead of '
+        'overwriting its before-images', () async {
+      final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(source.dispose);
+      await seedDocument(source.path, sampleDocument());
+      final envelope = await createBackup(
+        env: envFor(source.path),
+        scope: 'all',
+        sqlite: _openSqlite(),
+      );
+      final bytes = base64Decode(envelope['thr'] as String);
+
+      final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(target.dispose);
+      await seedDocument(target.path, oldCatalogDocument());
+      RestoreJournal.start(
+        databasePath: target.path,
+        profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
+        routesBefore: routeDocuments(target.path).snapshot().contents,
+      );
+      await seedDocument(target.path, sampleDocument());
+      RestoreJournal.advance(target.path, RestoreJournal.profilesPhase);
+
+      Object? failed;
+      try {
+        await restoreBackup(
+          env: envFor(
+            target.path,
+            applyProfiles: (doc) async =>
+                throw StateError('the document is locked'),
+          ),
+          bytes: bytes,
+          scope: 'all',
+          strategy: 'Override',
+          sqlite: _openSqlite(),
+        );
+      } on Object catch (error) {
+        failed = error;
+      }
+
+      expect(failed, isA<BackupWriteException>());
+      expect('$failed', contains('was not started'));
+      expect(
+        RestoreJournal.exists(target.path),
+        isTrue,
+        reason: 'starting would overwrite the only copy of the before-images',
+      );
+      expect(
+        readJournal(target.path)['phase'],
+        RestoreJournal.profilesPhase,
+        reason: 'the interrupted journal is untouched',
+      );
+      expect(
+        (await documentStore(target.path).readFresh()).profiles.first.name,
+        'node-a',
+        reason: 'the restore did not start, so the restored catalog stays',
+      );
+    });
+
+    test(
+      'PR-01: a refused restore leaves no staged temp directory behind',
+      () async {
+        final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+        addTearDown(source.dispose);
+        await seedDocument(source.path, sampleDocument());
+        final envelope = await createBackup(
+          env: envFor(source.path),
+          scope: 'all',
+          sqlite: _openSqlite(),
+        );
+        final bytes = base64Decode(envelope['thr'] as String);
+
+        final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+        addTearDown(target.dispose);
+        await seedDocument(target.path, oldCatalogDocument());
+        // An interrupted restore whose rollback cannot run, so the next restore
+        // is refused by the journal gate — after the staged container was
+        // written and before any document is touched.
+        RestoreJournal.start(
+          databasePath: target.path,
+          profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
+          routesBefore: routeDocuments(target.path).snapshot().contents,
+        );
+        await seedDocument(target.path, sampleDocument());
+        RestoreJournal.advance(target.path, RestoreJournal.profilesPhase);
+
+        Set<String> stagedDirs() => {
+          for (final entity in Directory.systemTemp.listSync())
+            if (entity is Directory && entity.path.contains('thrn-restore-'))
+              entity.path,
+        };
+
+        final before = stagedDirs();
+        Object? failed;
+        try {
+          await restoreBackup(
+            env: envFor(
+              target.path,
+              applyProfiles: (doc) async =>
+                  throw StateError('the document is locked'),
+            ),
+            bytes: bytes,
+            scope: 'all',
+            strategy: 'Override',
+            sqlite: _openSqlite(),
+          );
+        } on Object catch (error) {
+          failed = error;
+        }
+
+        expect(failed, isA<BackupWriteException>());
+        expect(
+          stagedDirs().difference(before),
+          isEmpty,
+          reason:
+              'the refused restore must not leave its staged container (the '
+              'backup database) behind: the throw happens before the cleanup '
+              'only if the directory was created outside the try',
+        );
+      },
+    );
+  });
 }
 
 /// A sink that records the settings restore request, so a test can assert the

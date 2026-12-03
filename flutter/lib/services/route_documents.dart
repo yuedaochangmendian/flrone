@@ -119,21 +119,29 @@ class RouteDocuments {
   /// returns the note the restore appends to its error text. Never throws: the
   /// original failure is what the user must read first.
   String restoreSnapshot(RouteDocumentsSnapshot snapshot) {
-    var removed = false;
     try {
-      for (final table in routeDocumentTables) {
-        final raw = snapshot.contents[table];
-        final file = _file(table);
-        if (raw != null) {
-          _writePayload(table, raw);
-        } else if (file.existsSync()) {
-          file.deleteSync();
-          removed = true;
-        }
-      }
+      return restoreSnapshotOrThrow(snapshot);
     } on Object catch (error) {
       return 'The previous route document could not be restored ($error); '
           'the restored routes are still in place.';
+    }
+  }
+
+  /// [restoreSnapshot] without the failure swallow (BK-1): the restore journal
+  /// has to tell "the document was put back" from "it could not be", because
+  /// only the failed case keeps the journal for a retry. Still returns the
+  /// success note the restore's error text carries.
+  String restoreSnapshotOrThrow(RouteDocumentsSnapshot snapshot) {
+    var removed = false;
+    for (final table in routeDocumentTables) {
+      final raw = snapshot.contents[table];
+      final file = _file(table);
+      if (raw != null) {
+        _writePayload(table, raw);
+      } else if (file.existsSync()) {
+        file.deleteSync();
+        removed = true;
+      }
     }
     if (!snapshot.hadDocuments) {
       return removed
