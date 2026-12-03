@@ -51,7 +51,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const PresetsPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const PresetsPage()),
+      );
       await tester.pumpAndSettle();
 
       // The active Mux mode owns the pool row; the advanced tuning rows were

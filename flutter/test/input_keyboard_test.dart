@@ -161,10 +161,12 @@ void main() {
     tester,
   ) async {
     await mount(tester);
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const ConfigurationForm(
-        initial: {'remote': true, 'url': 'https://example.com/sub'},
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationForm(
+          initial: {'remote': true, 'url': 'https://example.com/sub'},
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -188,11 +190,13 @@ void main() {
     // The rule editor is the Routing screen's own page now: the profile card's
     // pencil opens the profile, and a list field opens the one-value-per-line
     // editor this asserts on.
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const RouteRuleEditorPage(
-        initial: {'action': 'route', 'outbound_id': -2},
-        isNew: true,
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const RouteRuleEditorPage(
+          initial: {'action': 'route', 'outbound_id': -2},
+          isNew: true,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -207,7 +211,9 @@ void main() {
 
   testWidgets('the routing rule action opens the preset sheet', (tester) async {
     await mount(tester);
-    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const RoutingPage()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Preset rules'));
@@ -222,7 +228,9 @@ void main() {
     tester,
   ) async {
     await mount(tester);
-    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const RoutingPage()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Preset rules'));
@@ -241,7 +249,9 @@ void main() {
     tester,
   ) async {
     await mount(tester);
-    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const RoutingPage()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Preset rules'));

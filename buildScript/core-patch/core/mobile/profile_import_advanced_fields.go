@@ -12,10 +12,11 @@ import (
 
 // --- shared link field parsers ---------------------------------------------
 
-// profileImportTLS parses Tls.parseFromLink (Tls.kt:780). The field set below
-// is the TLS surface Kotlin actually reads and writes; a value Kotlin would
-// normalize away (unknown cipher/curve, invalid duration) is dropped exactly
-// where Kotlin drops it, so the stored bytes match the JVM oracle.
+// profileImportTLS parses the share-link TLS field set; Go is now the only
+// reader/writer of it. The field set below
+// follows the stored TLS contract, and a value that contract normalizes away
+// (unknown cipher/curve, invalid duration) is dropped here too; the Go vectors
+// pin the resulting bytes.
 //
 // utlsSupported mirrors UTls.supported: Hysteria and TUIC set it false, where
 // parseFromLink keeps any non-empty fp verbatim instead of validating it.
@@ -336,12 +337,12 @@ func stringList(value string) []any {
 	return items
 }
 
-// profileImportTransport parses Transport.parseFromLink (Transport.kt:170).
+// profileImportTransport parses the link transport field set.
 // Supported: ws/http/grpc/httpupgrade/quic with their common headers/early-data
 // fields, plus xhttp (including the Xray `extra` object's scalar fields, raw
-// xmux and headers map) and mkcp. Values checked() would drop (an invalid
+// xmux and headers map) and mkcp. Fields that fail validation (an invalid
 // method or duration) are dropped; a type or mode the core rejects is refused,
-// as Transport.validate refuses it.
+// as the stored transport contract requires.
 func profileImportTransport(link profileParsedLink, tlsEnabled bool) (map[string]any, bool, error) {
 	query := link.Query
 	linkType := singBoxTransportType(query.Value("type"))
@@ -439,8 +440,8 @@ func profileImportTransport(link profileParsedLink, tlsEnabled bool) (map[string
 		}
 	}
 	if query.Has("max_early_data") {
-		// readQueryInt keeps the current value (0) for a negative or
-		// unparsable number.
+		// A negative or unparsable number keeps the default (0), so the
+		// field stays unset.
 		if value := profileImportQtInt(query.Value("max_early_data")); value > 0 {
 			transport["max_early_data"] = value
 		}
@@ -523,10 +524,10 @@ func profileImportKCPTransport(query profileLinkQuery) (map[string]any, bool, er
 	return transport, true, nil
 }
 
-// profileImportXHTTPTransport parses Transport.parseXhttpLink + parseXhttpExtra
-// + exportToJson. The xhttp mode list and x_padding_bytes default are pinned to
-// Transport.kt. The Xray `extra` object keeps every subfield Kotlin writes,
-// including `xmux` (verbatim) and `headers` (as the stored headers object).
+// profileImportXHTTPTransport parses the link's xhttp form (extra fields).
+// The xhttp mode list and x_padding_bytes default are pinned to the stored
+// transport contract. The Xray `extra` object keeps every subfield the writer
+// emits, including `xmux` (verbatim) and `headers` (as the stored headers object).
 func profileImportXHTTPTransport(query profileLinkQuery) (map[string]any, bool, error) {
 	transport := map[string]any{"type": "xhttp"}
 	if query.Has("host") {
@@ -693,7 +694,7 @@ func profileXHTTPExtra(extra map[string]any, transport map[string]any, xPadding,
 			transport["xmux"] = nested
 		}
 	}
-	// headers: only when the link itself carried none (Transport.kt guard).
+	// headers: only when the link itself carried none (stored-transport guard).
 	if value, present := extra["headers"]; present {
 		if nested, ok := value.(map[string]any); ok && len(nested) > 0 {
 			if existing, _ := transport["headers"].(map[string]any); len(existing) == 0 {
@@ -726,8 +727,9 @@ func profileImportMultiplex(query profileLinkQuery) (map[string]any, bool, error
 		return block, true, nil
 	}
 	if query.Has("mux_protocol") {
-		// acceptOptional drops a protocol outside muxProtocols; the multiplex
-		// block itself stays (Custom multiplex with no protocol is valid).
+		// A protocol outside the three supported mux kinds is dropped; the
+		// multiplex block itself stays (Custom multiplex with no protocol is
+		// valid).
 		protocol := strings.TrimSpace(query.Value("mux_protocol"))
 		switch protocol {
 		case "smux", "yamux", "h2mux":

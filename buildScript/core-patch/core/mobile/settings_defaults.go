@@ -804,7 +804,7 @@ func loadSimpleConfigSettingsFromValues(values map[string]string) simpleConfigSe
 }
 
 // ---------------------------------------------------------------------------
-// Validators (SettingValidators.kt / SettingsRegistry.kt).
+// Validators (the stored settings registry and its declaration rules).
 // ---------------------------------------------------------------------------
 
 func configOneOf(values ...string) func(string) bool {

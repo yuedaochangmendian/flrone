@@ -1,13 +1,11 @@
 // S5c, second half: the TLS/transport-bearing share links (vmess, vless,
 // trojan, hysteria/hysteria2/hy2).
 //
-// Oracle: the Kotlin parsers and their exportToJson writers —
-// app/src/main/java/io/nekohasekai/sagernet/outbound/types/{Vmess,Vless,Trojan,Hysteria}.kt,
-// outbound/common/{Tls,Transport,Multiplex,QuicFields}.kt. The JVM test
-// ProfileStoredGoParityTest pins the exact bytes this file has to emit for
-// every vector the Go tests claim.
+// Contract: the stored TLS/transport field set that the retired Kotlin parsers
+// and export writers defined. The Go test vectors pin the exact bytes this
+// file has to emit for every vector the Go tests claim.
 //
-// Refusal contract: any link carrying a field whose Kotlin normalization has
+// Refusal contract: any link carrying a field whose normalization has
 // not been ported here — unported certificate/PEM handling, unknown uTLS
 // fingerprints on uTLS-capable types, V2RayN throneExtra on the URL form,
 // invalid advanced-TLS values, or an unknown transport type — is answered

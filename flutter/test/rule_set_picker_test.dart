@@ -1,7 +1,7 @@
+import 'dart:async';
 // The rule-set picker follows Prism's selection-sheet shape: the sets already on
 // the rule come first, and the catalog below is paged in as the reader scrolls.
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flrone/core/action.dart';
@@ -114,16 +114,18 @@ void main() {
     await tester.pumpAndSettle();
     exposedPath = '${database.path}/sager_net.db';
 
-    openPage(
-      tester.element(find.byType(HomePage)),
-      RouteRuleEditorPage(
-        // The editor receives rules through ruleFromWire, so the flat list key
-        // is `rule_set` (the wire's `rule_set_json` is translated there).
-        initial: ruleFromWire(const {
-          'action': 'route',
-          'outbound_id': -2,
-          'rule_set_json': ['set-100'],
-        }),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        RouteRuleEditorPage(
+          // The editor receives rules through ruleFromWire, so the flat list key
+          // is `rule_set` (the wire's `rule_set_json` is translated there).
+          initial: ruleFromWire(const {
+            'action': 'route',
+            'outbound_id': -2,
+            'rule_set_json': ['set-100'],
+          }),
+        ),
       ),
     );
     await tester.pumpAndSettle();

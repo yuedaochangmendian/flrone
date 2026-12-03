@@ -1,6 +1,6 @@
-// Oracle vectors for the S5 export advanced slice. Every expected string is
-// the Kotlin Outbound.exportToJson/exportToLink/exportIdentity output for the
-// same stored document, pinned by ProfileStoredGoParityTest.kt.
+// Vectors for the S5 export advanced slice. Every expected string is the
+// canonical stored export output (exportToJson/exportToLink/exportIdentity) for
+// the same stored document; the literals are frozen here.
 package mobile
 
 import (

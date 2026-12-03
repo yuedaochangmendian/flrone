@@ -191,9 +191,11 @@ void main() {
         ..up = 1 << 19
         ..down = 1 << 19;
 
-      openPage(
-        tester.element(find.byType(HomePage)),
-        TrafficStatsPage(ledger: ledger),
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          TrafficStatsPage(ledger: ledger),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -223,7 +225,9 @@ void main() {
     'the tools page lists the network toolbox entry instead of the tool rows',
     (tester) async {
       await mountApp(tester, 'test.traffic-tools');
-      openPage(tester.element(find.byType(HomePage)), const ToolsPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const ToolsPage()),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Network toolbox'), findsOneWidget);
       // Both rows moved into the toolbox.

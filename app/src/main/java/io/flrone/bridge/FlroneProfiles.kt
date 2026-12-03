@@ -246,18 +246,38 @@ object FlroneProfiles {
         // re-checked here so no future caller can hand this edge an arbitrary address — a
         // http:// or jar:// stream must never be opened from an intent's payload.
         FlroneImports.requireOpenableScheme(uri.scheme)
-        val bytes = app.contentResolver.openInputStream(uri)?.use {
-            // S-10: this edge can carry a real `.thrbackup` (a VIEW/SEND of a shared file), so it
-            // reads with the SAF restore's container cap. Reading with MAX_IMPORT_BYTES made a
-            // backup that restores from the picker fail as "too large" when it was shared instead.
-            FlroneImports.readCapped(it, FlroneImports.MAX_BACKUP_BYTES, "The backup is too large to open")
-        } ?: error("The file could not be read")
-        val backup = FlroneBackup.open(bytes)
-        // The envelope carries the container; its absence is the importer's turn.
-        if (backup != null) return@withContext mapOf("backup" to backup)
-        // Not a container: the text importer's own, smaller cap applies before the decode.
-        FlroneImports.requireTextCap(bytes.size, "The file is too large to import")
-        decode(String(bytes, Charsets.UTF_8))
+        // S-07: stream the shared file into a private container file instead of
+        // buffering up to 64 MiB in the heap and base64-encoding it again. A
+        // THRN container reaches Dart by path; a plain document stays on the
+        // text importer's smaller, pre-decode cap.
+        val container = FlroneBackup.newContainerFile()
+        var handedOver = false
+        try {
+            val size = app.contentResolver.openInputStream(uri)?.use {
+                // S-10: this edge can carry a real `.thrbackup`, so it reads with
+                // the SAF restore's container cap. Reading with MAX_IMPORT_BYTES
+                // made a backup that restores from the picker fail as "too
+                // large" when the same file was shared instead.
+                FlroneImports.copyCapped(
+                    it,
+                    container,
+                    FlroneImports.MAX_BACKUP_BYTES,
+                    "The backup is too large to open",
+                )
+            } ?: error("The file could not be read")
+            if (FlroneBackup.hasMagic(container)) {
+                val backup = FlroneBackup.stageFileBlocking(container)
+                    ?: error("This is not a Throne backup")
+                handedOver = true // Dart deletes thrPath after the restore
+                return@withContext mapOf("backup" to backup)
+            }
+            // Not a container: the text importer's own, smaller cap applies
+            // before the bytes are decoded into a String.
+            FlroneImports.requireTextCap(size.toInt(), "The file is too large to import")
+            decode(container.readText(Charsets.UTF_8))
+        } finally {
+            if (!handedOver) runCatching { container.delete() }
+        }
     }
 
     /**

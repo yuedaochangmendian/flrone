@@ -686,12 +686,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const TestPanelPage(
-        speedOnly: true,
-        profileIds: [10],
-        initialSpeedMode: 0,
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const TestPanelPage(
+          speedOnly: true,
+          profileIds: [10],
+          initialSpeedMode: 0,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -771,9 +773,11 @@ void main() {
       attachSessionBus(box, calls);
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(
-        tester.element(find.byType(HomePage)),
-        const SpeedTestPage(outbound: 'Node A'),
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          const SpeedTestPage(outbound: 'Node A'),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -863,7 +867,9 @@ void main() {
     attachSessionBus(box, calls);
     await tester.pumpWidget(BoxApp(controller: box));
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Start'));

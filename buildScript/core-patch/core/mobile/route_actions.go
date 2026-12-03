@@ -26,6 +26,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,6 +79,42 @@ func init() {
 // --- the single rule table ----------------------------------------------------
 
 const globalRulesDoc = "global_route_rules"
+
+// lockRouteDocument takes the cross-process route document lock
+// (`documents/global_route_rules.json.lock`, document_lock.go: the Go half of
+// the Dart `ConfigurationStoreFs.withExclusiveLock` / Kotlin
+// `SelectionDocumentLock` protocol). It is the D-10 §5.2 closure: a whole-set
+// replace writer that shares this lock can no longer race a kernel
+// read-modify-write into the re-check/rename window — the kernel's whole
+// read-decide-write critical section now runs under the same lock that writer
+// holds.
+//
+// Lock order for every route handler is route-document lock first, then
+// routeStoreMu; nothing takes them the other way round, so there is no
+// lock-order cycle. A writer that cannot get the lock (unwritable directory,
+// or the 5 s deadline passing with a foreign holder) degrades to the unlocked
+// critical section exactly like Dart's `withExclusiveLock` — the pre-lock
+// §5.2 window is back for that write, which is the registered degrade.
+// Callers must treat the return as a release func and defer it.
+func lockRouteDocument() (release func()) {
+	dir, err := documentsDir()
+	if err != nil {
+		return func() {}
+	}
+	// The documents directory is created by Setup (and again by writeDocument),
+	// but a first write after a wiped directory would fail the exclusive
+	// create with ENOENT and silently degrade for this one save; make the
+	// directory like writeDocument does, and degrade only if that is
+	// impossible too.
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return func() {}
+	}
+	release, locked := acquireDocumentLock(filepath.Join(dir, globalRulesDoc+".json.lock"))
+	if !locked {
+		return func() {}
+	}
+	return release
+}
 
 // readGlobalRulesLocked loads the one rule table in display order plus its
 // revision. A missing document is an empty table at revision 0 — there is no
@@ -314,6 +352,10 @@ func handleSaveGlobalRules(data json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("saveGlobalRules: the payload has no \"rules\" field")
 	}
 	rules := *payload.Rules
+	// D-10 §5.2: the read-decide-write critical section below runs under the
+	// cross-process route document lock, so a whole-set replace writer holding
+	// the same `$path.lock` cannot publish between the read and the write.
+	defer lockRouteDocument()()
 	routeStoreMu.Lock()
 	defer routeStoreMu.Unlock()
 
@@ -368,6 +410,8 @@ func handleDeleteGlobalRule(data json.RawMessage) (any, error) {
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return nil, err
 	}
+	// D-10 §5.2, same critical section discipline as the whole-table save.
+	defer lockRouteDocument()()
 	routeStoreMu.Lock()
 	defer routeStoreMu.Unlock()
 
@@ -420,6 +464,11 @@ func handleRestoreGlobalRules(data json.RawMessage) (any, error) {
 		// before calling; the live document survives untouched.
 		return nil, nil
 	}
+	// D-10 §5.2, same critical section discipline as the whole-table save: the
+	// privileged whole-set replace is the write that most needs the shared
+	// `$path.lock`, because its Dart twin is the one writer outside this
+	// process.
+	defer lockRouteDocument()()
 	routeStoreMu.Lock()
 	defer routeStoreMu.Unlock()
 
@@ -486,6 +535,8 @@ func handleSaveGlobalRulesPatch(data json.RawMessage) (any, error) {
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return nil, err
 	}
+	// D-10 §5.2, same critical section discipline as the whole-table save.
+	defer lockRouteDocument()()
 	routeStoreMu.Lock()
 	defer routeStoreMu.Unlock()
 

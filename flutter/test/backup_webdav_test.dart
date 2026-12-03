@@ -308,6 +308,86 @@ void main() {
       );
     });
   });
+
+  group('S-07: staged download', () {
+    Future<void> serveContainer(List<int> bytes) => dav!.start((request) async {
+      if (request.method == 'GET') {
+        request.response.statusCode = HttpStatus.ok;
+        request.response.headers.contentLength = bytes.length;
+        request.response.add(bytes);
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
+      }
+      await request.response.close();
+    });
+
+    WebDavBackupEntry entryFor(List<int> bytes, {String? sha}) =>
+        WebDavBackupEntry(
+          file: 'throne_backup_test.thrbackup',
+          createdAt: 1,
+          size: bytes.length,
+          deviceName: 'Pixel',
+          platform: 'android',
+          appVersion: '4.10.1',
+          parts: const ['profiles'],
+          indexed: true,
+          thisDevice: false,
+          expectedSize: bytes.length,
+          expectedSha256: sha ?? thrnSha256Hex(bytes),
+        );
+
+    test('streams the container to a file instead of buffering it', () async {
+      final container = _sampleContainer('Thu Sep 24 03:43:00 2026');
+      await serveContainer(container);
+      final dir = await Directory.systemTemp.createTemp('thrn-stage-');
+      addTearDown(() => dir.delete(recursive: true));
+
+      final staged = await service().stage(entryFor(container), dir);
+      expect(await staged.readAsBytes(), container);
+      expect(staged.parent.path, dir.path);
+    });
+
+    test(
+      'a hash mismatch refuses the file and leaves nothing behind',
+      () async {
+        final container = _sampleContainer('Thu Sep 24 03:43:00 2026');
+        await serveContainer(container);
+        final dir = await Directory.systemTemp.createTemp('thrn-stage-');
+        addTearDown(() => dir.delete(recursive: true));
+
+        await expectLater(
+          service().stage(entryFor(container, sha: '0' * 64), dir),
+          throwsA(
+            isA<WebDavException>().having(
+              (e) => e.message,
+              'message',
+              contains('changed or damaged'),
+            ),
+          ),
+        );
+        expect(await dir.list().isEmpty, isTrue);
+      },
+    );
+
+    test('a non-THRN file is refused and removed after staging', () async {
+      final bytes = utf8.encode('not a backup');
+      await serveContainer(bytes);
+      final dir = await Directory.systemTemp.createTemp('thrn-stage-');
+      addTearDown(() => dir.delete(recursive: true));
+
+      await expectLater(
+        service().stage(entryFor(bytes), dir),
+        throwsA(
+          isA<WebDavException>().having(
+            (e) => e.message,
+            'message',
+            contains('cannot be read'),
+          ),
+        ),
+      );
+      expect(await dir.list().isEmpty, isTrue);
+    });
+  });
 }
 
 /// Small wrapper so tests can pass a custom timeout to WebDavClient.

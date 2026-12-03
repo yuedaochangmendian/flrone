@@ -92,7 +92,9 @@ void main() {
 
     // Open the pilot page through the app so it inherits both ProviderScope
     // and the BoxScope the rest of the app already builds.
-    openPage(tester.element(find.byType(HomePage)), const ConnectivityPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const ConnectivityPage()),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(ConnectivityPage), findsOneWidget);
 
@@ -197,7 +199,9 @@ void main() {
 
         await tester.pumpWidget(BoxApp(controller: box));
         await tester.pumpAndSettle();
-        openPage(tester.element(find.byType(HomePage)), const GeneralPage());
+        unawaited(
+          openPage(tester.element(find.byType(HomePage)), const GeneralPage()),
+        );
         await tester.pumpAndSettle();
         expect(find.text('VPN'), findsOneWidget);
         expect(find.text('Proxy only'), findsNothing);
@@ -304,9 +308,11 @@ void main() {
 
         await tester.pumpWidget(BoxApp(controller: box));
         await tester.pumpAndSettle();
-        openPage(
-          tester.element(find.byType(HomePage)),
-          const ConnectionsPage(),
+        unawaited(
+          openPage(
+            tester.element(find.byType(HomePage)),
+            const ConnectionsPage(),
+          ),
         );
         await tester.pumpAndSettle();
         expect(find.text('Tunnel is not running'), findsOneWidget);
@@ -352,7 +358,9 @@ void main() {
 
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const AboutPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const AboutPage()),
+      );
       await tester.pumpAndSettle();
       expect(find.text('v1.0'), findsOneWidget);
 

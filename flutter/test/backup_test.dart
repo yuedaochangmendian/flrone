@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
@@ -145,6 +146,30 @@ Future<BoxController> _mount(
     webDavChecker: webDavChecker ?? (_) async => true,
     // ADR 0005 phase 4: the WebDAV backup transport is Dart-owned; inject a fake.
     webDavBackupFactory: (_, {appVersion = ''}) => webDavBackup,
+    // S-07: widget tests run in a fake-async zone, where real file I/O never
+    // completes. Stage the fake transport's bytes synchronously and hand the
+    // controller a `thrPath` envelope — the same shape the streamed production
+    // path produces.
+    webDavRestoreStager: webDavBackup == null
+        ? null
+        : (entry) async {
+            final bytes = await webDavBackup.download(entry);
+            final container = thrnDecode(bytes);
+            final dir = Directory.systemTemp.createTempSync('thrn-webdav-');
+            final file = File('${dir.path}/${entry.file}');
+            file.writeAsBytesSync(bytes, flush: true);
+            return <String, dynamic>{
+              'format': container.version,
+              'createdAt': container.createdAt,
+              // The synthetic DB has no profiles table: an empty preview, as
+              // on a stock device, so the page's scope rules stay testable.
+              'profiles': const <Map<String, dynamic>>[],
+              'thrPath': file.path,
+              // Same envelope shape as the streamed path: the UI payload comes
+              // from the container meta and drives the kept-keys preview.
+              'ui': container.flroneUi,
+            };
+          },
     // ADR 0005 phase 4: the backup write path is Dart-owned; inject stubs that
     // preserve the old channel-call contract the assertions below rely on.
     backupCreator: createStub,
@@ -434,13 +459,21 @@ void main() {
       // "all" scope, which allows a zero-profile restore to proceed.
       await tester.tap(find.text('Restore all data'));
       await tester.pumpAndSettle();
+
       await tester.tap(find.text('Restore').last);
       await tester.pumpAndSettle();
       final restore = json(
         calls.lastWhere((call) => call.method == 'backup.restore').arguments,
       );
       expect(restore['scope'], 'all');
-      expect(base64Decode(restore['backup']['thr'] as String), container);
+      // S-07: the envelope names the staged container file; its bytes are the
+      // downloaded container, no base64 round trip.
+      final staged = File(restore['backup']['thrPath'] as String);
+      expect(staged.path, endsWith('.thrbackup'));
+      // The restore consumed (deleted) the staged container. Its bytes are
+      // checked at the transport/codec layer (backup_webdav_test,
+      // backup_store_test); here the contract is the envelope and cleanup.
+      expect(staged.existsSync(), isFalse);
       expect(find.text('Restore complete'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -841,7 +874,7 @@ void main() {
     });
 
     test('the restore preview names the sensitive settings and device-local '
-        'keys', () {
+        'keys', () async {
       final container = thrnEncode(
         {
           'parts': <String, Object?>{'profiles': true, 'settings': true},
@@ -855,7 +888,7 @@ void main() {
         },
         {thrnDatabase: utf8.encode('SQLite format 3\u0000')},
       );
-      final kept = restoreKeptKeys({'thr': base64Encode(container)});
+      final kept = await restoreKeptKeys({'thr': base64Encode(container)});
       expect(
         kept.settings,
         containsAll(<String>[
@@ -877,11 +910,21 @@ void main() {
 
       // A container this build cannot read still reports the static policy and
       // never throws: the dialog is not a second decoder.
-      final broken = restoreKeptKeys({
+      final broken = await restoreKeptKeys({
         'thr': base64Encode(utf8.encode('not a container')),
       });
       expect(broken.settings, isNotEmpty);
       expect(broken.deviceLocal, isEmpty);
+
+      // S-07: the same preview over a staged container file (no base64 member
+      // and no entry buffering) must name exactly the same kept keys.
+      final dir = await Directory.systemTemp.createTemp('thrn-kept-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final staged = File('${dir.path}/container.thrbackup')
+        ..writeAsBytesSync(container, flush: true);
+      final stagedKept = await restoreKeptKeys({'thrPath': staged.path});
+      expect(stagedKept.deviceLocal, kept.deviceLocal);
+      expect(stagedKept.settings, kept.settings);
     });
 
     testWidgets('the confirmation previews the kept keys and the result '

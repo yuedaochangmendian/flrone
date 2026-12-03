@@ -3,6 +3,7 @@
 // needed. The `minimalLayout` and `androidMeta` expectations are copied from
 // the Kotlin tests so a byte-level divergence fails loudly on the Dart side.
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flrone/services/backup_store.dart';
@@ -441,6 +442,138 @@ void main() {
           'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0',
         ),
       );
+    });
+  });
+
+  group('S-07: streamed decode from a container file', () {
+    Future<Directory> stagedDir() =>
+        Directory.systemTemp.createTemp('thrn-codec-');
+
+    test(
+      'streams the database entry to disk and keeps only the meta',
+      () async {
+        final dir = await stagedDir();
+        addTearDown(() => dir.delete(recursive: true));
+        // More than one stream chunk, to exercise the read/write loop instead
+        // of a single read. The icons entry sorts after database and must be
+        // seeked past, not staged.
+        final database = Uint8List.fromList(
+          List<int>.generate(200 * 1024, (i) => (i * 7) & 0xFF),
+        );
+        final container = thrnEncode(
+          {
+            'parts': <String, Object?>{'profiles': true, 'routes': true},
+            'created_at': 'Thu Sep 24 03:43:00 2026',
+          },
+          {
+            thrnDatabase: database,
+            'icons/example': utf8.encode('not the database'),
+          },
+        );
+        final source = File('${dir.path}/container.thrbackup')
+          ..writeAsBytesSync(container, flush: true);
+        final target = '${dir.path}/restore.db';
+
+        final decoded = await thrnDecodeFromFile(
+          source.path,
+          databaseTarget: target,
+        );
+
+        expect(decoded.version, thrnFormatVersion);
+        expect(decoded.createdAt, 'Thu Sep 24 03:43:00 2026');
+        expect(decoded.keys, contains(thrnDatabase));
+        expect(decoded.parts.profiles, isTrue);
+        expect(decoded.parts.routes, isTrue);
+        expect(decoded.database, isNull, reason: 'no in-memory entry buffer');
+        expect(decoded.databaseFile, target);
+        expect(decoded.hasDatabase, isTrue);
+        expect(await File(target).readAsBytes(), database);
+      },
+    );
+
+    test(
+      'a meta-only decode sees the database part without staging it',
+      () async {
+        final dir = await stagedDir();
+        addTearDown(() => dir.delete(recursive: true));
+        final source = File('${dir.path}/container.thrbackup')
+          ..writeAsBytesSync(
+            thrnEncode(
+              {
+                'parts': <String, Object?>{'profiles': true},
+                'flrone_ui': {
+                  'preferences': {'webdavAccount': 'kept'},
+                },
+              },
+              {thrnDatabase: utf8.encode('SQLite format 3\u0000')},
+            ),
+            flush: true,
+          );
+
+        final decoded = await thrnDecodeFromFile(source.path);
+        expect(decoded.databaseFile, isNull);
+        expect(decoded.hasDatabase, isFalse);
+        expect(
+          decoded.parts.profiles,
+          isTrue,
+          reason: 'keys still report the entry',
+        );
+        expect(decoded.flroneUi['preferences'], {'webdavAccount': 'kept'});
+      },
+    );
+
+    test('a non-THRN file is refused as not a backup', () async {
+      final dir = await stagedDir();
+      addTearDown(() => dir.delete(recursive: true));
+      final source = File('${dir.path}/plain')
+        ..writeAsStringSync('not a backup');
+      await expectLater(
+        thrnDecodeFromFile(source.path),
+        throwsA(
+          isA<ThrnFormatException>().having(
+            (e) => e.kind,
+            'kind',
+            ThrnFailure.notBackup,
+          ),
+        ),
+      );
+    });
+
+    test('a truncated database leaves no partially staged file', () async {
+      final dir = await stagedDir();
+      addTearDown(() => dir.delete(recursive: true));
+      final full = thrnEncode(
+        {
+          'parts': <String, Object?>{'profiles': true},
+        },
+        {thrnDatabase: List<int>.filled(4096, 7)},
+      );
+      final source = File('${dir.path}/truncated.thrbackup')
+        ..writeAsBytesSync(full.sublist(0, full.length - 100), flush: true);
+      final target = File('${dir.path}/restore.db');
+      await expectLater(
+        thrnDecodeFromFile(source.path, databaseTarget: target.path),
+        throwsA(
+          isA<ThrnFormatException>().having(
+            (e) => e.kind,
+            'kind',
+            ThrnFailure.corrupt,
+          ),
+        ),
+      );
+      expect(await target.exists(), isFalse);
+    });
+
+    test('thrnSha256File matches the in-memory digest across chunks', () async {
+      final dir = await stagedDir();
+      addTearDown(() => dir.delete(recursive: true));
+      final bytes = List<int>.generate(
+        thrnStreamChunk * 2 + 37,
+        (i) => (i * 31 + 5) & 0xFF,
+      );
+      final source = File('${dir.path}/bytes')
+        ..writeAsBytesSync(bytes, flush: true);
+      expect(await thrnSha256File(source.path), thrnSha256Hex(bytes));
     });
   });
 }

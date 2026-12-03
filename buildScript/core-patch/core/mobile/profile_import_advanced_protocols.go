@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// profileImportVMessV2RayN mirrors Vmess.parseV2RayN (Vmess.kt:106) for the
+// profileImportVMessV2RayN parses the V2RayN JSON form for the
 // subset of the V2RayN JSON schema the parity vector exercises. A link with
 // fields outside that subset is refused rather than quietly defaulted.
 func profileImportVMessV2RayN(payload string) (*profileStoredAdvanced, error) {
@@ -213,7 +213,7 @@ func profileImportAdvanced(scheme string, link profileParsedLink, raw string) (*
 }
 
 func profileImportVMess(link profileParsedLink, raw string) (*profileImportedNode, error) {
-	// Vmess.kt:81: the V2RayN base64 JSON form is tried before the URL form.
+	// The V2RayN base64 JSON form is tried before the URL form.
 	payload := raw
 	if index := strings.Index(payload, "vmess://"); index >= 0 {
 		payload = payload[index+len("vmess://"):]
@@ -696,7 +696,7 @@ func profileImportQuicFields(query profileLinkQuery, fields map[string]any) erro
 		}
 	}
 	if query.Has("quic_initial_packet_size") {
-		// acceptOptional: a size outside 1200..1452 is dropped, not refused.
+		// A size outside 1200..1452 is dropped, not refused.
 		value := profileImportQtInt(query.Value("quic_initial_packet_size"))
 		if value > 0 && value >= 1200 && value <= 1452 {
 			fields["initial_packet_size"] = value

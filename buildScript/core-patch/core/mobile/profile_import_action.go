@@ -15,12 +15,12 @@
 // emits a node, so a partially normalized link or body cannot reach the
 // document store.
 //
-// Supported protocols (all byte-pinned against Kotlin exportToJson in the
-// JVM ProfileStoredGoParityTest and the Go *_test.go vectors):
+// Supported protocols (all byte-pinned by the Go *_test.go vectors):
 //
 //   - direct/http/socks/shadowsocks from the first slice (no TLS);
 //   - vmess (V2RayN base64 JSON and URL forms), vless, trojan: the full TLS
-//     surface Tls.kt reads (SNI/ALPN/insecure/pins/ECH/REALITY/uTLS, min/max
+//     the full TLS
+//     field surface (SNI/ALPN/insecure/pins/ECH/REALITY/uTLS, min/max
 //     version, cipher suites, curves, fragment/record_fragment, spoof and
 //     tls_tricks), flow, encryption, packetEncoding, and the ws / http /
 //     httpupgrade / grpc / quic / xhttp (with extra.xmux) / mkcp transports;

@@ -2,14 +2,15 @@
 // used by the profileExport action (Dart's nodeLink) for the three types the
 // import slice added.
 //
-// Oracle: Mieru.exportToJson/exportToLink/exportIdentity, Snell's and
-// ShadowTls' (outbound/types/{Mieru,Snell,ShadowTls}.kt plus common/Tls.kt).
+// Contract: the canonical stored-form export of mieru, snell and shadowtls
+// (the retired models' exportToJson/exportToLink/exportIdentity plus the shared
+// TLS field set).
 // The reader is the stored-row gate (no ParseDiag), so the values a stored row
 // carries come back rewritten only where those exporters rewrite them.
 //
 // A document carrying a field this slice cannot reproduce byte for byte is
-// answered supported:false with the reason, and the caller falls back to the
-// Kotlin exporter unchanged -- the same contract as the other export slices.
+// answered supported:false with the reason; there is no second exporter to
+// fall back to in this build.
 package mobile
 
 import "strings"

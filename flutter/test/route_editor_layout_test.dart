@@ -1,9 +1,8 @@
+import 'dart:async';
 // The single global rule list's layout: a long rule summary must not squeeze
 // its row, the list must not double its top inset, and scrolling must neither
 // overflow nor throw. There is no profile metadata any more — the harness is
 // the routing screen's fake kernel answering the global table.
-
-import 'dart:async';
 
 import 'package:flrone/core/action.dart';
 import 'package:flrone/app.dart';
@@ -93,7 +92,9 @@ void main() {
   }
 
   Future<void> openRouting(WidgetTester tester) async {
-    openPage(tester.element(find.byType(HomePage)), const RoutingPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const RoutingPage()),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(GlobalRulesPage), findsOneWidget);
   }

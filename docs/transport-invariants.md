@@ -28,7 +28,7 @@ is a bug waiting to drift.
 | UI visibility signal | `ui.visible` on every lifecycle change; hidden skips the 1 s rates sample | `flutter/lib/app.dart`, `FlronePlatformBridge` (`uiVisible`) | aligned (wave 2) |
 | Frame stall / loop stall logging | 100 ms stall, 12 ms frame work, 25 ms loop tick — **removed from the app** with `frame_watch.dart` (v4.17.2); the remaining `turn_profiler.dart` only measures one start-toggle turn (>25/>50 ms gap, 25 ms drift) and is not a general watchdog | former `flutter/lib/core/frame_watch.dart` (deleted), current `flutter/lib/core/turn_profiler.dart` | excluded (recorder removed; v4.17.2) |
 | Traffic cadence | 1 Hz core status (`rates` rides along) | `flutter/lib/core/kernel_worker.dart` heartbeat | aligned |
-| Traffic window | 30 points, ≥700 ms apart | `flutter/lib/box.dart` (`trafficWindow`, `trafficSampleGap`) | aligned |
+| Traffic window | 30 points, ≥700 ms apart; on a low-RAM device (`ready.lowRam`, Android's `isLowRamDevice`) the gap widens to 2 s (`TrafficHistory.defaultLowRamGap`) — the chart is decoration and the day/hour totals come from the traffic ledger, so the slower window loses no traffic count | `flutter/lib/box.dart` (`trafficWindow`, `trafficSampleGap`), `flutter/lib/data/traffic_history.dart` (`sampleGap`, `defaultGap`, `defaultLowRamGap`) | aligned |
 | Traffic ledger flush | 5 min (forced on background) | `flutter/lib/services/traffic_stats.dart` (`flushEvery`) | aligned |
 | Action timeouts | 30 s default / 2 min start / 1 min stop+reload | `kernel_control.dart` + `kernel_service.dart` | aligned |
 | Heartbeat grace / give-up | 12 s after start / 8 s without a good beat | `flutter/lib/core/kernel_worker.dart` | aligned |

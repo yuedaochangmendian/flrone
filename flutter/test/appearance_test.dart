@@ -38,7 +38,9 @@ void main() {
       final box = BoxController(channel: channel, events: events.stream);
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const AppearancePage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const AppearancePage()),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Font family'), findsNothing);
       await Scrollable.ensureVisible(
@@ -98,7 +100,9 @@ void main() {
       );
       tester.element(find.byType(AppearancePage)).safeNestedPop();
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const AppearancePage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const AppearancePage()),
+      );
       await tester.pumpAndSettle();
       expect(box.preferences['pureBlack'], true);
       expect(box.preferences['tabAnimation'], 'fade');

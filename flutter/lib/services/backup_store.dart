@@ -22,6 +22,7 @@
 // Trailing bytes are ignored on read, exactly as Qt does.
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 /// BACKUP_FORMAT_VERSION from ThrBackup.kt. Only version 2 is written; 1 is
@@ -96,19 +97,41 @@ class ThrnParts {
 /// A parsed container. [files] holds every entry's bytes (the codec keeps them
 /// all — unlike Kotlin, which streams only `database` to disk); callers that
 /// want the SQLite snapshot take `files[thrnDatabase]`.
+///
+/// S-07: a container decoded by [thrnDecodeFromFile] buffers no entries — its
+/// `database` entry was streamed into a file on disk, named by [databaseFile].
+/// [hasDatabase] covers both shapes, so callers never special-case them.
 class ThrnContainer {
   const ThrnContainer({
     required this.version,
     required this.meta,
-    required this.files,
+    this.files = const <String, Uint8List>{},
+    this.databaseFile,
+    this.entryKeys,
   });
 
   final int version;
   final Map<String, Object?> meta;
   final Map<String, Uint8List> files;
 
-  Set<String> get keys => files.keys.toSet();
+  /// The file the `database` entry was streamed into, when this container was
+  /// decoded from disk ([thrnDecodeFromFile]); null for an in-memory decode.
+  final String? databaseFile;
+
+  /// The entry names seen by a streamed decode. Without it a meta-only decode
+  /// (which skips every entry) would look like a container with no database
+  /// part, and the restore preview would misreport the parts it carries.
+  final Set<String>? entryKeys;
+
+  Set<String> get keys =>
+      entryKeys ??
+      (databaseFile != null
+          // A streamed container holds no buffered entries, but the database part
+          // exists on disk — the parts computation must see it.
+          ? <String>{...files.keys, thrnDatabase}
+          : files.keys.toSet());
   Uint8List? get database => files[thrnDatabase];
+  bool get hasDatabase => database != null || databaseFile != null;
 
   String get createdAt => _string(meta['created_at']);
   String get platform => _string(meta['platform']);
@@ -251,6 +274,195 @@ ThrnContainer thrnDecode(List<int> bytes) {
 
 ThrnFormatException _corrupt(String what) =>
     ThrnFormatException(ThrnFailure.corrupt, 'Damaged backup file: $what');
+
+/// Sequential reader over an open container file. Mirrors [_Reader] exactly
+/// (the same failure kinds and the same limits) so a file-streamed decode and
+/// an in-memory decode can never disagree about what a container is.
+class _FileReader {
+  _FileReader(this._file, this._length);
+
+  final RandomAccessFile _file;
+  final int _length;
+
+  Future<void> _need(int n) async {
+    final position = await _file.position();
+    if (n < 0 || position + n > _length) {
+      throw _corrupt('unexpected end of file');
+    }
+  }
+
+  Future<int> u32() async {
+    await _need(4);
+    final data = await _file.read(4);
+    return data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24);
+  }
+
+  Future<String?> qstring() async {
+    final n = await u32();
+    if (n == _nullSize) return null;
+    if (n > _maxSize) throw _corrupt('invalid length');
+    if (n.isOdd) throw _corrupt('odd string length');
+    if (n > _maxText) throw _corrupt('string too long');
+    final data = await _read(n);
+    final units = List<int>.generate(
+      n ~/ 2,
+      (i) => data[2 * i] | (data[2 * i + 1] << 8),
+    );
+    try {
+      return String.fromCharCodes(units);
+    } catch (_) {
+      // A lone surrogate cannot be represented in a Dart String; Qt keeps it.
+      // Replace it rather than losing the whole container (the keys that carry
+      // such data are icons, which the restore never consumes).
+      return String.fromCharCodes(
+        units.map((u) => u >= 0xD800 && u <= 0xDFFF ? 0xFFFD : u),
+      );
+    }
+  }
+
+  Future<int> size() async {
+    final n = await u32();
+    if (n == _nullSize) return 0; // handled by qstring as the null marker
+    if (n > _maxSize) throw _corrupt('invalid length');
+    return n;
+  }
+
+  Future<Uint8List> _read(int n) async {
+    await _need(n);
+    return (await _file.read(n)).sublist(0);
+  }
+}
+
+/// Reads a container from [path] without buffering the whole container (S-07:
+/// the restore link's peak memory). The `database` entry is copied to
+/// [databaseTarget] in [thrnStreamChunk] pieces instead of being held whole;
+/// every other entry is seeked past. The returned [ThrnContainer] carries only
+/// the meta — its `database` entry lives at `ThrnContainer.databaseFile`, so
+/// callers open the staged file instead of a `files[thrnDatabase]` buffer.
+///
+/// Structural violations throw the same [ThrnFormatException] kinds as
+/// [thrnDecode]; a partially staged [databaseTarget] is removed on failure, so
+/// a refused container never leaves a half-written database behind.
+const int thrnStreamChunk = 64 << 10;
+
+Future<ThrnContainer> thrnDecodeFromFile(
+  String path, {
+  String? databaseTarget,
+}) async {
+  final file = File(path);
+  final int length;
+  RandomAccessFile? raf;
+  try {
+    length = await file.length();
+    raf = await file.open(mode: FileMode.read);
+  } on FileSystemException {
+    throw _corrupt('container cannot be opened');
+  }
+  final reader = raf;
+  var stagedDatabase = false;
+  try {
+    final r = _FileReader(reader, length);
+    final magic = await reader.read(_magic.length);
+    if (magic.length < _magic.length || !thrnHasMagic(magic)) {
+      throw const ThrnFormatException(
+        ThrnFailure.notBackup,
+        'Not a valid Throne backup file.',
+      );
+    }
+    final version = await r.u32();
+    if (version < 1 || version > thrnFormatVersion) {
+      throw ThrnFormatException(
+        ThrnFailure.unsupportedVersion,
+        'Unsupported backup format version: $version',
+        version: version,
+      );
+    }
+    final metaText = await r.qstring();
+    final meta = metaText == null
+        ? <String, Object?>{}
+        : _parseObjectOrEmpty(metaText);
+    final count = await r.u32();
+    if (count == _nullSize) throw _corrupt('invalid entry count');
+    final entryKeys = <String>{};
+    for (var i = 0; i < count; i++) {
+      final key = await r.qstring();
+      if (key == null) throw _corrupt('null entry name');
+      entryKeys.add(key);
+      final size = await r.size();
+      final isDatabase = key == thrnDatabase && databaseTarget != null;
+      final position = await reader.position();
+      if (position + size > length) throw _corrupt('unexpected end of file');
+      if (!isDatabase) {
+        await reader.setPosition(position + size);
+        continue;
+      }
+      // Stream the database entry straight to its target: one chunk at a
+      // time, never the whole entry in memory. The staged file is closed
+      // before the restore's SQLite opener touches it.
+      final target = await File(databaseTarget).open(mode: FileMode.write);
+      try {
+        var remaining = size;
+        final buffer = Uint8List(
+          size < thrnStreamChunk ? (size == 0 ? 1 : size) : thrnStreamChunk,
+        );
+        while (remaining > 0) {
+          final take = remaining < thrnStreamChunk
+              ? remaining
+              : thrnStreamChunk;
+          final read = await reader.readInto(buffer, 0, take);
+          if (read <= 0) throw _corrupt('unexpected end of file');
+          await target.writeFrom(buffer, 0, read);
+          remaining -= read;
+        }
+        await target.flush();
+      } finally {
+        await target.close();
+      }
+      stagedDatabase = true;
+    }
+    return ThrnContainer(
+      version: version,
+      meta: meta,
+      databaseFile: stagedDatabase ? databaseTarget : null,
+      entryKeys: entryKeys,
+    );
+  } on Object {
+    // S-07 failure cleanup: the staged database of a refused container is a
+    // half-written file nobody can read; remove it with the refusal.
+    if (stagedDatabase) {
+      try {
+        await File(databaseTarget!).delete();
+      } on Object {
+        // Best effort: the caller's own cleanup runs after this too.
+      }
+    }
+    rethrow;
+  } finally {
+    await reader.close();
+  }
+}
+
+/// The SHA-256 of a file, streamed in [thrnStreamChunk] pieces (S-07: a
+/// downloaded container is verified against the index without buffering it).
+Future<String> thrnSha256File(String path) async {
+  final raf = await File(path).open(mode: FileMode.read);
+  try {
+    final digest = ThrnSha256();
+    final chunk = Uint8List(thrnStreamChunk);
+    while (true) {
+      final read = await raf.readInto(chunk, 0, thrnStreamChunk);
+      if (read <= 0) break;
+      // update() absorbs the whole list; slice the read tail.
+      digest.update(
+        read == thrnStreamChunk ? chunk : Uint8List.sublistView(chunk, 0, read),
+      );
+    }
+    final out = digest.finalize();
+    return out.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  } finally {
+    await raf.close();
+  }
+}
 
 Map<String, Object?> _parseObjectOrEmpty(String text) {
   try {

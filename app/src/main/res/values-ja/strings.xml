@@ -28,8 +28,6 @@
     <string name="open_settings">設定を開く</string>
     <string name="need_restart">変更を適用するにはアプリを再起動してください</string>
     <string name="reset_connections">接続をリセット</string>
-    <string name="test_concurrency">テストの同時実行数</string>
-    <string name="connection_test_timeout">テストタイムアウト (ms)</string>
     <string name="update_dialog_title">新しいバージョンが利用可能です</string>
     <string name="open_app_settings">システム設定を開く</string>
 
@@ -55,7 +53,6 @@
     <string name="notification_previous">前へ</string>
     <string name="notification_switch">切り替え…</string>
     <string name="notification_switching">切り替え中…</string>
-    <string name="subs_auto_update_running">自動更新：%1$s を実行中</string>
     <string name="subs_http_error">%1$s の転送エラー - サーバー応答：%2$s</string>
     <string name="subs_insecure_redirect">安全でないリダイレクト</string>
     <string name="subs_request_error">購読 %1$s のリクエストエラー：%2$s</string>
@@ -121,6 +118,8 @@
     <string name="update_up_to_date">Throne は最新です</string>
     <string name="update_verifying">更新を検証中…</string>
     <string name="vpn_dialog_copy_command">コマンドをコピー</string>
+    <string name="vpn_consent_required_title">VPN の権限が必要です</string>
+    <string name="vpn_consent_required_text">タップして Flrone による VPN の作成を許可してください。Android が確認を求めます。</string>
     <string name="vpn_dialog_missing_message">このデバイスには VPN 接続を確認できる画面がないため、Throne は要求できません。adb で一度付与してください：\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nまたはサービスモードを「プロキシのみ」に切り替えてください。</string>
     <string name="vpn_dialog_missing_title">VPN 確認を利用できません</string>
     <string name="vpn_dialog_use_proxy">プロキシモードを使用</string>
@@ -146,8 +145,6 @@
         <item quantity="other">他 %d 件</item>
     </plurals>
 
-    <string name="cag_api_dashboard">sing-box API / ダッシュボード</string>
-    <string name="dns_in_port">DNS サーバーポート</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">選択した TLS バージョンはこのシステムでは対応していません。</string>
     <string name="subs_server_interval">購読サーバーの更新間隔：%1$d 時間</string>
@@ -213,11 +210,6 @@
     <string name="validation_item_echo">項目 %1$s（「%2$s」）：%3$s</string>
     <string name="validation_value_ignored">%1$s 値は無視されました。</string>
     <string name="validation_value_invalid">値が無効です。</string>
-    <string name="validation_json_list_type">テキストまたはテキストのリストが必要なため、値は無視されました。</string>
-    <string name="validation_json_list_items">テキストでないリスト項目は無視されました。</string>
-    <string name="validation_header_pipe">共有リンクでヘッダーの区切りに使われる「|」は含められません。</string>
-    <string name="validation_header_pairs">Name=value の組をスペースで区切って書き、スペースを含む値は引用符で囲んでください（例：User-Agent=\"Mozilla/5.0\" X-Token=abc）。</string>
-    <string name="validation_sni_port">ポートは付けず、ドメイン名のみ入力してください。</string>
     <string name="validation_route_domain_scheme">https:// のようなスキームは付けず、ドメインのみ書いてください。このままでは一致しません。</string>
     <string name="validation_route_domain_spaces">ドメインにスペースは含まれないため、一致しません。</string>
     <string name="validation_route_domain_path">パスは付けず、ドメインのみ書いてください。このままでは一致しません。</string>
@@ -232,12 +224,5 @@
     <string name="validation_route_process_name_path">chrome.exe のように、プログラムのファイル名のみ書いてください。パス付きの名前は一致しません。完全なパスで一致させるには、代わりにプロセスパスの条件を使用してください。</string>
     <string name="validation_route_process_path_absolute">C:\\Program Files\\App\\app.exe や /usr/bin/app のように、完全なパスを書いてください。</string>
     <string name="validation_route_rule_set_unknown">不明なルールセットです。geosite-google のような組み込みの名前、またはバイナリ .srs ファイルの http(s) URL を使用してください。</string>
-    <string name="validation_header_value">1000 文字未満の 1 行にしてください。</string>
-    <string name="validation_hwid_param">不明または不正なパラメーター「%1$s」です。hwid=…、os=…、osVersion=…、model=… をカンマで区切って使用してください。</string>
-    <string name="validation_millis">ミリ秒の整数を入力してください（例：%1$s、単位は付けません）。</string>
-    <string name="validation_millis_or_default">ミリ秒の整数を入力してください（例：%1$s、単位は付けません）。既定を使う場合は 0 です。</string>
-    <string name="validation_group_update_interval">30 分以上にしてください。既定のままにするには空にします。</string>
-    <string name="validation_port_used">ポート %1$s は既に %2$s が使用しています。別のポートを選んでください。</string>
-    <string name="validation_private_range_all">すべてのアドレスが対象になり、Tun が何もルーティングできなくなります。</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

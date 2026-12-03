@@ -40,7 +40,9 @@ const (
 
 // routeStoreMu serialises every read-modify-write. The dispatcher runs each action on its
 // own goroutine, and two concurrent saves racing on one document is exactly the lost-update
-// this lock exists to prevent.
+// this lock exists to prevent. It only guards this process: the writers outside it (the
+// Dart whole-set replace) share the cross-process route document lock instead
+// (lockRouteDocument / document_lock.go, D-10 §5.2), and every write path here holds both.
 var routeStoreMu sync.Mutex
 
 // The three durable-write steps are seams so a unit test can assert the exact

@@ -1,3 +1,4 @@
+import 'dart:async';
 // The speed screen's feed, as the host actually delivers it.
 //
 // The host relays `testSession` events only while `groups.testSession.visible`
@@ -12,8 +13,6 @@
 // and the page used to send `dashboard.selectedConfigurationId`, which the bridge sets
 // to the *group* id — the engine resolved no profile, measured nothing, emitted no
 // speed snapshot, and the page's spinner never stopped.
-
-import 'dart:async';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/speed_test.dart';
@@ -173,7 +172,9 @@ void main() {
       reportFlutterErrors();
       final harness = await _boot(tester, channelName: 'test.speed-feed');
       // Opened the way the dashboard's Network speed card opens it.
-      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+      );
       await tester.pumpAndSettle();
 
       // The page asks the host to relay the session feed. Without this call the
@@ -234,7 +235,9 @@ void main() {
       channelName: 'test.speed-feed-busy',
       startReply: 0,
     );
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Start'));
@@ -271,7 +274,9 @@ void main() {
   ) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-feed-honest');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
 
     // No run yet, so nothing measured: the page must not advertise knobs the
@@ -302,9 +307,11 @@ void main() {
       withGroups: true,
     );
     // The node card names the node: its tag resolves through the groupNodes bus action.
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const SpeedTestPage(outbound: 'Node A'),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const SpeedTestPage(outbound: 'Node A'),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
@@ -333,7 +340,9 @@ void main() {
       channelName: 'test.speed-args-group',
       withGroups: true,
     );
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
     await tester.pump();
@@ -359,7 +368,9 @@ void main() {
     // resolves the running profile on the host side. The dashboard's id rides
     // along only as the row key (TestSessionClient ignores it for this mode).
     final harness = await _boot(tester, channelName: 'test.speed-args-current');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
     await tester.pump();
@@ -384,9 +395,11 @@ void main() {
       withGroups: true,
     );
     // The node card's Download entry: download only, no upload.
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const SpeedTestPage(outbound: 'Node A', download: true, upload: false),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const SpeedTestPage(outbound: 'Node A', download: true, upload: false),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
@@ -411,9 +424,11 @@ void main() {
       withGroups: true,
     );
     // The Upload entry: upload only.
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const SpeedTestPage(outbound: 'Node A', download: false),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const SpeedTestPage(outbound: 'Node A', download: false),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
@@ -438,9 +453,11 @@ void main() {
       channelName: 'test.speed-restart',
       withGroups: true,
     );
-    openPage(
-      tester.element(find.byType(HomePage)),
-      const SpeedTestPage(outbound: 'Node A'),
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const SpeedTestPage(outbound: 'Node A'),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -509,7 +526,9 @@ void main() {
       'shows why', (tester) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-empty');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Start'));
@@ -536,7 +555,9 @@ void main() {
   testWidgets('a failed or cancelled stage writes no history', (tester) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-failure');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Start'));
@@ -586,7 +607,9 @@ void main() {
       channelName: 'test.speed-live',
       dashboardStatus: 'Stopped',
     );
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     // Opened while the core was down: the route row says so.
     expect(find.text('Core stopped'), findsOneWidget);
@@ -609,7 +632,9 @@ void main() {
   ) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-live-down');
-    openPage(tester.element(find.byType(HomePage)), const SpeedTestPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Core stopped'), findsNothing);
 

@@ -117,7 +117,9 @@ void main() {
       await events.close();
       messenger.setMockMethodCallHandler(channel, null);
     });
-    openPage(tester.element(find.byType(HomePage)), const LogsPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const LogsPage()),
+    );
     await tester.pumpAndSettle();
   }
 

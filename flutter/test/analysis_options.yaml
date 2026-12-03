@@ -1,0 +1,13 @@
+include: ../analysis_options.yaml
+
+# t14 follow-up: the tests are the one place a dropped Future used to vanish
+# silently — a throwing async helper's error surfaced as an unhandled zone
+# error instead of failing the test that caused it. These two rules make every
+# un-awaited or outright discarded Future an analyzer error inside test/**.
+# lib/ keeps its own baseline: production code has deliberate fire-and-forget
+# edges (event emission, background sweeps) that are documented at the call
+# site, and enabling the rules there is a separate, larger sweep.
+linter:
+  rules:
+    - unawaited_futures
+    - discarded_futures

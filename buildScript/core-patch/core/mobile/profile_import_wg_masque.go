@@ -2,40 +2,39 @@
 // codec — share link (wireguard), Clash (masque), JSON/SIP008 and the
 // profileValidate "stored" draft.
 //
-// The oracle is the Kotlin outbound pair:
+// The stored-JSON contract of the retired Kotlin outbound pair; Go is now the
+// only implementation:
 //
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/WireGuard.kt
-//   - app/src/main/java/io/nekohasekai/sagernet/outbound/types/Masque.kt
-//   - outbound/common/{Tls,DialFields,QuicFields}.kt
-//   - outbound/Outbound.kt (base parseFromJson/exportToJson/exportIdentity)
-//   - outbound/import/{ClashProxy,ProfileImport}.kt
+//   - WireGuard and MASQUE fields;
+//   - the shared TLS/dial/QUIC options;
+//   - the base outbound parse/export/identity rules;
+//   - the shared Clash proxy mapping.
 //
 // Both types are sing-box endpoints: their `server`/`server_port` are
 // vestigial for WireGuard (the peer carries the address; exportToJson never
 // writes the base keys) and the live values for MASQUE. The stored document
 // therefore has two different shapes and cannot go through the shared
-// profileStoredAdvanced model, so this slice carries its own pair. Every
-// exporter here mirrors one Kotlin function:
+// profileStoredAdvanced model, so this slice carries its own pair. The
+// exporters below cover the stored object, share link and identity forms:
 //
-//	WireGuard.exportToJson   -> profileWgObject
-//	WireGuard.exportToLink   -> profileWgLink
-//	Masque.exportToJson      -> profileMasqueObject
-//	WireGuard/Masque exportIdentity -> profileWgIdentity/profileMasqueIdentity
+//	stored WireGuard object   -> profileWgObject
+//	WireGuard share link      -> profileWgLink
+//	stored MASQUE object      -> profileMasqueObject
+//	identity of either type   -> profileWgIdentity/profileMasqueIdentity
 //
-// Refusal contract: a document carrying a field or value whose Kotlin
-// normalization is not ported here is answered supported:false with a reason;
-// the caller falls back to Kotlin. Kotlin's own parse-time drops (an invalid
+// Refusal contract: a document carrying a field or value outside the modeled
+// normalization is answered supported:false with a reason; there is no second
+// importer to fall back to in this build. Parse-time drops (an invalid
 // reserved list, a keepalive a range cannot express, an out-of-range Amnezia
-// integer that only shapes this side) are reproduced, because they are the
-// oracle's normalization rather than an approximation. S1-S4 are the one case
-// where Kotlin reports an Error and refuses the whole profile: that refusal is
+// integer that only shapes this side) are reproduced as stored-form rules.
+// S1-S4 are the one case that refuses the whole profile: that refusal is
 // reproduced too.
 //
 // Not ported, deliberately:
 //   - the wg-quick/AmneziaWG INI body (SubscriptionParser wireguardFile). It
 //     needs PCIRE-compatible name extraction out of comments; a body with
 //     "[Interface]"+"[Peer]" is refused with that reason.
-//   - MASQUE share links: Kotlin has none (exportToLink returns "").
+//   - MASQUE share links: the stored form has none (the link is "").
 //   - Clash WireGuard: OutboundFactory's Clash table has no `wireguard` entry.
 package mobile
 

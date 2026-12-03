@@ -11,8 +11,9 @@
 //    snapshots; legacy per-profile route containers are no longer read — a
 //    container with only the old per-profile tables and no global table simply
 //    carries no routes;
-//  * restore stages the container (through `backup.container`, the backup's own
-//    file) and writes the documents back: the Dart profiles document, the route
+//  * restore stages the container's database into its own temp file (S-07:
+//    streamed entry by entry from the container file, never buffered whole)
+//    and writes the documents back: the Dart profiles document, the route
 //    documents, the host's settings/markers documents. Nothing is read from or
 //    written to Room.
 //
@@ -38,9 +39,11 @@ import '../data/configuration_store.dart'
 import 'route_documents.dart';
 import 'backup_store.dart'
     show
+        ThrnContainer,
         ThrnParts,
         thrnAndroidMeta,
         thrnDecode,
+        thrnDecodeFromFile,
         thrnEncode,
         thrnPartsFromMeta,
         thrnTextDate;

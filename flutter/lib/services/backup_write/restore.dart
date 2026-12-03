@@ -38,8 +38,13 @@ class RestoreResult {
 /// Dart document, routes into the kernel's route documents, settings/markers
 /// into the host's documents.
 ///
-/// [bytes] is the decoded `thr` member; [scope] and [strategy] keep the same
-/// semantics as `FlroneBackup.restore`. [env] supplies the document directory
+/// The container is given either as decoded bytes ([bytes], the legacy
+/// in-memory shape the base64 envelope still feeds) or as a file on disk
+/// ([containerPath], S-07: the WebDAV download and a host-staged `.thrbackup`
+/// are consumed straight off the disk — the `database` entry is streamed into
+/// this restore's staging file and never buffered whole). Exactly one of the
+/// two must be given. [scope] and [strategy] keep the same semantics as
+/// `FlroneBackup.restore`. [env] supplies the document directory
 /// (derived from [BackupEnvironment.databasePath]) and the document sinks. No
 /// live database is opened (ADR 0006 stage C2c2a).
 ///
@@ -55,7 +60,8 @@ class RestoreResult {
 /// the four data-plane documents still roll back.
 Future<RestoreResult> restoreBackup({
   required BackupEnvironment env,
-  required List<int> bytes,
+  List<int>? bytes,
+  String? containerPath,
   required String scope,
   required String strategy,
   Sqlite? sqlite,
@@ -70,39 +76,11 @@ Future<RestoreResult> restoreBackup({
   void Function()? refresh,
   Future<void> Function(Map<String, Object?> ui)? applyUi,
 }) async {
-  final container = thrnDecode(bytes);
-  final available = thrnPartsFromMeta(
-    container.version,
-    container.meta,
-    container.keys,
-  );
-  final allParts = scope != 'profiles';
-  final choice = RestoreChoice(
-    profiles: available.profiles,
-    routes: available.routes && allParts && strategy == 'Override',
-    settings: available.settings && allParts,
-  );
-  if (!choice.any) {
-    throw const BackupWriteException(
-      'This backup holds nothing Throne can restore',
+  if ((bytes == null) == (containerPath == null)) {
+    throw ArgumentError(
+      'restoreBackup takes exactly one of bytes / containerPath',
     );
   }
-  final embedded = container.database;
-  if (embedded == null || embedded.isEmpty) {
-    throw const BackupWriteException('This backup has no database entry');
-  }
-  // Refuse before any write when the profiles part has nowhere to go. The
-  // document is the live copy, so "commit the routes and skip the document"
-  // would leave the restore half applied and the old catalog on screen
-  // (ADR 0006 stage B).
-  final applyProfiles = choice.profiles ? env.applyRestoredProfiles : null;
-  if (choice.profiles && applyProfiles == null) {
-    throw const BackupWriteException(
-      'This install cannot write the configuration document, so the restore '
-      'was not applied. Nothing was changed.',
-    );
-  }
-
   final opener = open ?? BackupDatabase.open;
   final useHost = (sqlite ?? resolveBackupSqlite()) == null && host != null;
   final effectiveHost = useHost ? host : null;
@@ -117,10 +95,57 @@ Future<RestoreResult> restoreBackup({
     // backup database on disk on every retry.
     dir = await Directory.systemTemp.createTemp('thrn-restore-');
     final stagedPath = '${dir.path}/restore.db';
-    if (effectiveHost != null) {
-      await effectiveHost.writeBytes(stagedPath, embedded);
+    final ThrnContainer container;
+    if (containerPath != null) {
+      // S-07: the container file is decoded in place — the database entry
+      // streams into this restore's staging file, so the peak memory stays at
+      // one chunk instead of container + base64 + decode. The staged file is
+      // deleted with the temp directory below, on every outcome.
+      container = await thrnDecodeFromFile(
+        containerPath,
+        databaseTarget: stagedPath,
+      );
     } else {
-      File(stagedPath).writeAsBytesSync(embedded);
+      container = thrnDecode(bytes!);
+      final embedded = container.database;
+      if (embedded == null || embedded.isEmpty) {
+        throw const BackupWriteException('This backup has no database entry');
+      }
+      if (effectiveHost != null) {
+        await effectiveHost.writeBytes(stagedPath, embedded);
+      } else {
+        File(stagedPath).writeAsBytesSync(embedded);
+      }
+    }
+    if (!container.hasDatabase) {
+      throw const BackupWriteException('This backup has no database entry');
+    }
+    final available = thrnPartsFromMeta(
+      container.version,
+      container.meta,
+      container.keys,
+    );
+    final allParts = scope != 'profiles';
+    final choice = RestoreChoice(
+      profiles: available.profiles,
+      routes: available.routes && allParts && strategy == 'Override',
+      settings: available.settings && allParts,
+    );
+    if (!choice.any) {
+      throw const BackupWriteException(
+        'This backup holds nothing Throne can restore',
+      );
+    }
+    // Refuse before any write when the profiles part has nowhere to go. The
+    // document is the live copy, so "commit the routes and skip the document"
+    // would leave the restore half applied and the old catalog on screen
+    // (ADR 0006 stage B).
+    final applyProfiles = choice.profiles ? env.applyRestoredProfiles : null;
+    if (choice.profiles && applyProfiles == null) {
+      throw const BackupWriteException(
+        'This install cannot write the configuration document, so the restore '
+        'was not applied. Nothing was changed.',
+      );
     }
     // D-08: heal an interrupted previous restore before this one starts — its
     // journal holds the before-images of the Dart-owned documents. A healed

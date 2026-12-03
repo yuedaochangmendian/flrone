@@ -2606,6 +2606,106 @@ void main() {
         );
       },
     );
+
+    test(
+      'S-07: a restore consumes a staged container file without buffering it',
+      () async {
+        final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+        addTearDown(source.dispose);
+        await seedDocument(source.path, sampleDocument());
+        seedRouteDocuments(source.path);
+        final envelope = await createBackup(
+          env: envFor(source.path),
+          scope: 'all',
+          sqlite: _openSqlite(),
+        );
+        final containerBytes = base64Decode(envelope['thr'] as String);
+
+        // The container the WebDAV staging (or the host) hands over is a file,
+        // not bytes: the restore streams its database entry into the staging
+        // file instead of decoding the whole container into memory.
+        final staged = Directory.systemTemp.createTempSync('thrn-staged-');
+        addTearDown(() => staged.deleteSync(recursive: true));
+        final containerFile = File('${staged.path}/download.thrbackup');
+        await containerFile.writeAsBytes(containerBytes, flush: true);
+
+        final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+        addTearDown(target.dispose);
+        await seedDocument(target.path, oldCatalogDocument());
+
+        await restoreBackup(
+          env: envFor(target.path),
+          containerPath: containerFile.path,
+          scope: 'all',
+          strategy: 'Override',
+          sqlite: _openSqlite(),
+        );
+
+        // The same outcome the bytes path produces: the catalog is replaced.
+        final doc = await restoredDocument(target.path);
+        expect(
+          doc.profiles.map((p) => p.name),
+          containsAll(['node-a', 'dart-only']),
+        );
+        expect(doc.groups.map((g) => g.name), containsAll(['Default', 'Sub']));
+        // The consumer owns the staged container file; the restore itself only
+        // cleans its own staging directory.
+        expect(await containerFile.exists(), isTrue);
+      },
+    );
+
+    test('S-07: a refused containerPath restore cleans its staging file and reports', () async {
+      final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(target.dispose);
+      await seedDocument(target.path, oldCatalogDocument());
+      final staged = Directory.systemTemp.createTempSync('thrn-staged-');
+      addTearDown(() => staged.deleteSync(recursive: true));
+      // Truncated after the magic: the streamed decode refuses mid-entry.
+      final broken = File('${staged.path}/broken.thrbackup');
+      await broken.writeAsBytes([0x54, 0x48, 0x52, 0x4E, 1, 0], flush: true);
+
+      Set<String> stagedDirs() => {
+        for (final entity in Directory.systemTemp.listSync())
+          if (entity is Directory && entity.path.contains('thrn-restore-'))
+            entity.path,
+      };
+      final before = stagedDirs();
+
+      Object? failed;
+      try {
+        await restoreBackup(
+          env: envFor(target.path),
+          containerPath: broken.path,
+          scope: 'all',
+          strategy: 'Override',
+          sqlite: _openSqlite(),
+        );
+      } on Object catch (error) {
+        failed = error;
+      }
+      expect(failed, isA<Exception>());
+      // The streamed decode reports the same corruption kinds the in-memory
+      // decode does.
+      expect('$failed', contains('Damaged backup file'));
+      // Nothing was restored, and the restore's own staging is gone.
+      final kept = await restoredDocument(target.path);
+      expect(kept.profiles.single.name, 'old-node');
+      expect(stagedDirs().difference(before), isEmpty);
+    });
+
+    test('S-07: restoreBackup requires exactly one container source', () async {
+      final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(target.dispose);
+      await expectLater(
+        restoreBackup(
+          env: envFor(target.path),
+          scope: 'profiles',
+          strategy: 'Override',
+          sqlite: _openSqlite(),
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }
 

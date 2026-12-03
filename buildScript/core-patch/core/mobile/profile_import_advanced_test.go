@@ -1,8 +1,7 @@
-// S5c advanced-link parity tests. Every expected `json` below is the exact
-// Kotlin exportToJson().toCompact() output, produced by the JVM oracle
-// app/src/test/java/io/nekohasekai/sagernet/outbound/ProfileStoredGoParityTest.kt
-// (and cross-checked with the standalone Kotlin harness). A mismatch means the
-// Go importer has drifted from Kotlin's stored form.
+// S5c advanced-link vectors. Every expected `json` below is the frozen stored
+// form (exportToJson().toCompact()) for the link, cross-checked with the
+// stored-document contract. A mismatch means the Go importer has drifted from
+// the stored form.
 package mobile
 
 import (

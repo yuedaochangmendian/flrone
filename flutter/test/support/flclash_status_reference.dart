@@ -1,3 +1,4 @@
+import 'dart:async';
 // Frozen FlClash v0.9.2 presentation oracle (GPL-3.0).
 // Source revision: 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Extracted from current_outbound.dart, card.dart, style.dart and layout.dart.
@@ -753,7 +754,7 @@ class FlClashStartToggleState extends State<FlClashStartToggle>
   void didUpdateWidget(FlClashStartToggle oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.running != widget.running) {
-      widget.running ? _controller.forward() : _controller.reverse();
+      unawaited(widget.running ? _controller.forward() : _controller.reverse());
     }
   }
 

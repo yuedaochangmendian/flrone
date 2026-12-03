@@ -1,3 +1,4 @@
+import 'dart:async';
 // Focused tests for the S6 Dart subscription queue/state machine (ADR 0008 S6).
 // The injected runner replaces Kotlin/Go entirely: no HTTP, no platform
 // channels, no document writes. Each case owns a fresh queue.
@@ -5,8 +6,6 @@
 // Tasks use Completers to hold a job in flight; `_gate()` returns a task that
 // suspends until released. The runner simply calls each job's task, recording
 // start/finish order. No fake clocks or extra pumps needed.
-
-import 'dart:async';
 
 import 'package:flrone/services/subscription_client.dart';
 import 'package:flrone/services/subscription_queue.dart';
@@ -185,7 +184,7 @@ void main() {
       );
       expect(queue.outstanding, 1);
       var idle = false;
-      queue.awaitIdle().then((_) => idle = true);
+      unawaited(queue.awaitIdle().then((_) => idle = true));
       await _yield();
       expect(idle, isFalse);
 
@@ -203,7 +202,7 @@ void main() {
   test('awaitIdle completes immediately when already idle', () async {
     final queue = SubscriptionQueue();
     var completed = false;
-    queue.awaitIdle().then((_) => completed = true);
+    unawaited(queue.awaitIdle().then((_) => completed = true));
     await _yield();
     expect(completed, isTrue);
   });

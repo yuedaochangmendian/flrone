@@ -47,7 +47,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        openPage(tester.element(find.byType(HomePage)), const AboutPage());
+        unawaited(
+          openPage(tester.element(find.byType(HomePage)), const AboutPage()),
+        );
         await tester.pumpAndSettle();
         // The hero is the launcher's artwork, so the asset has to be in the bundle and not just named.
         expect(
@@ -164,7 +166,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byType(HomePage)), const AboutPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const AboutPage()),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('v1.0'));
     await tester.tap(find.text('v1.0'));
@@ -238,7 +242,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byType(HomePage)), const AboutPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const AboutPage()),
+    );
     await tester.pumpAndSettle();
 
     // The version badge is the only update control; the channel/auto-check
@@ -282,7 +288,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byType(HomePage)), const GeneralPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const GeneralPage()),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Update settings'), findsNothing);
     expect(find.text('Allow beta versions'), findsNothing);
@@ -326,7 +334,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    openPage(tester.element(find.byType(HomePage)), const AboutPage());
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const AboutPage()),
+    );
     await tester.pumpAndSettle();
     // An offer with a release page but no APK must still offer a working link.
     await tester.ensureVisible(find.text('v1.0'));
@@ -389,7 +399,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const AboutPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const AboutPage()),
+      );
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('v1.0'));
       await tester.tap(find.text('v1.0'));

@@ -1,8 +1,6 @@
-// S5d Clash-to-stored parity tests. Every expected `json` below is the exact
-// output of the Kotlin parsers' exportToJson().toCompact() for the same proxies
-// entry, produced by the JVM oracle in ProfileStoredGoParityTest.kt (and
-// cross-checked with the standalone Kotlin Clash oracle). A mismatch means the
-// Go importer has drifted from Kotlin's stored form.
+// S5d Clash-to-stored vectors. Every expected `json` below is the frozen stored
+// form for the same proxies entry, cross-checked with the stored-document
+// contract. A mismatch means the Go importer has drifted from the stored form.
 package mobile
 
 import (

@@ -900,8 +900,8 @@ func profileOpenConnectCompressionMessage(model *profileOpenConnect) string {
 	return "compression_mode cannot be \"all\" while compression is disabled"
 }
 
-// profileVpnServerNameMessage is CommonChecks.serverName: an SNI is a domain
-// name or IP address, without a scheme or port.
+// profileVpnServerNameMessage validates an SNI: a domain name or IP address,
+// without a scheme or port.
 func profileVpnServerNameMessage(text string) string {
 	// Validation.host runs with Empty.Allowed here, so an empty name is fine.
 	if profileVpnTrimmed(text) == "" || profileVpnHostOK(text) {

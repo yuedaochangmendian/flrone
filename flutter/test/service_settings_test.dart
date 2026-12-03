@@ -44,7 +44,9 @@ void main() {
       final box = BoxController(channel: channel, events: events.stream);
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const GeneralPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const GeneralPage()),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(GeneralPage), findsOneWidget);
       expect(find.text('Apply service changes'), findsNothing);
@@ -118,7 +120,9 @@ void main() {
       final box = BoxController(channel: channel, events: events.stream);
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const GeneralPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const GeneralPage()),
+      );
       await tester.pumpAndSettle();
       // Only an autoRestart switch asks the host to reload, which is what puts the page in this state.
       await tester.scrollUntilVisible(
@@ -215,7 +219,9 @@ void main() {
       final box = BoxController(channel: channel, events: events.stream);
       await tester.pumpWidget(BoxApp(controller: box));
       await tester.pumpAndSettle();
-      openPage(tester.element(find.byType(HomePage)), const InboundPage());
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const InboundPage()),
+      );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Proxy bypass'),

@@ -2,11 +2,10 @@
 // tls_tricks, uTLS details, the quic and xhttp-extra transports, and the
 // Hysteria2 realm/pin/QUIC surface.
 //
-// Every expected stored JSON / link / identity below is the exact Kotlin
-// exportToJson().toCompact() / exportToLink() / exportIdentity().toCompact()
-// output, produced by the JVM oracle in ProfileStoredGoParityTest.kt
-// (`advanced tls2 …`, `advanced quic …`, `advanced xhttp …`,
-// `advanced hysteria2 …`, `clash tls2 edge fields`).
+// Every expected stored JSON / link / identity below is the frozen stored-form
+// output (exportToJson().toCompact() / exportToLink() / exportIdentity()) for
+// the `advanced tls2 …`, `advanced quic …`, `advanced xhttp …`,
+// `advanced hysteria2 …`, and `clash tls2 edge fields` vectors.
 package mobile
 
 import (

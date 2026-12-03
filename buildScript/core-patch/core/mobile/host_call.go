@@ -12,10 +12,14 @@
 //	request  {"method":"check_config","params":{"config":"..."}}
 //	response {"ok":true,"data":...} | {"ok":false,"error":"..."}
 //
-// The dispatcher is intentionally additive: no handler here changes the typed
-// exports, and the async action bus remains the path for Dart. Callers on the
-// Android main thread must move a host call to a worker; several handlers block
-// (build_test_config, new_instance/instance_start, instance_update_rule_sets).
+// The async action bus remains the path for Dart, and every operation here
+// still runs through the same Go implementation the typed exports use. The
+// instance lifecycle is not on this surface: Dart speaks the typed C ABI
+// (`throne_Mobile_newInstance` / `Instance.start/close`), and the only
+// instance call the Kotlin host makes is `instance_update_rule_sets`
+// (NativeRuleSetUpdate). Callers on the Android main thread must move a host
+// call to a worker; several handlers block (build_test_config,
+// instance_update_rule_sets).
 package mobile
 
 import (
@@ -143,35 +147,6 @@ func dispatchHostCall(method string, params json.RawMessage) (any, error) {
 			}
 		}
 		return configTestResultPayload(buildTestCoreConfig(inputs, candidates)), nil
-	case "new_instance":
-		var request struct {
-			CoreConfig string `json:"coreConfig"`
-		}
-		if err := decodeHostParams(params, &request); err != nil {
-			return nil, err
-		}
-		options := &StartOptions{CoreConfig: request.CoreConfig}
-		instance, err := NewInstance(bridgePlatform, options)
-		if err != nil {
-			return nil, err
-		}
-		registerInstance(instance)
-		return map[string]any{"handle": marshal_handle(instance)}, nil
-	case "instance_start":
-		instance, err := hostInstanceParam(params)
-		if err != nil {
-			return nil, err
-		}
-		return nil, instance.Start()
-	case "instance_close":
-		instance, handle, err := hostInstanceHandleParam(params)
-		if err != nil {
-			return nil, err
-		}
-		closeErr := instance.Close()
-		clearInstance(instance)
-		hostReleaseHandle(handle)
-		return nil, closeErr
 	case "instance_update_rule_sets":
 		instance, err := hostInstanceParam(params)
 		if err != nil {
@@ -182,30 +157,6 @@ func dispatchHostCall(method string, params json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"updated": update.Updated, "error": update.Error}, nil
-	case "instance_local_dns_failure":
-		instance, err := hostInstanceParam(params)
-		if err != nil {
-			return nil, err
-		}
-		failure := instance.LocalDNSFailure()
-		if failure == nil {
-			return nil, nil
-		}
-		return map[string]any{"servers": failure.Servers}, nil
-	case "instance_outbound_stats":
-		var request struct {
-			Handle    int64  `json:"handle"`
-			Tag       string `json:"tag"`
-			Direction string `json:"direction"`
-		}
-		if err := decodeHostParams(params, &request); err != nil {
-			return nil, err
-		}
-		instance, err := hostInstance(request.Handle)
-		if err != nil {
-			return nil, err
-		}
-		return instance.QueryOutboundStats(request.Tag, request.Direction), nil
 	case "query_speed_test":
 		result := QuerySpeedTest()
 		if result == nil {
@@ -273,28 +224,6 @@ func hostInstanceParam(params json.RawMessage) (*Instance, error) {
 		return nil, err
 	}
 	return hostInstance(request.Handle)
-}
-
-func hostInstanceHandleParam(params json.RawMessage) (*Instance, int64, error) {
-	var request struct {
-		Handle int64 `json:"handle"`
-	}
-	if err := decodeHostParams(params, &request); err != nil {
-		return nil, 0, err
-	}
-	instance, err := hostInstance(request.Handle)
-	return instance, request.Handle, err
-}
-
-// hostReleaseHandle drops the handle registry entry after a close, mirroring
-// throne_Instance_close (which also calls throne_handle_release).
-func hostReleaseHandle(handle int64) {
-	handlesMu.Lock()
-	defer handlesMu.Unlock()
-	if _, ok := handles[handle]; ok {
-		delete(handles, handle)
-		handleReleased++
-	}
 }
 
 // hostLogSink forwards the kernel's formatted log lines over the same JSON

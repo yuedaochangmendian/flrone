@@ -1,9 +1,9 @@
+import 'dart:async';
 // The host already puts a subscription's quota and expiry on the profile wire
 // (`FlroneCatalog.trafficOf`/`expiryOf` format them); these tests pin what the
 // card and the details page do with them — including the segments that must
 // not be printed at all.
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flrone/components/configuration_card.dart';
@@ -317,9 +317,11 @@ void main() {
     tester,
   ) async {
     await _mountApp(tester, [_full]);
-    openForm(
-      tester.element(find.byType(HomePage)),
-      const ConfigurationDetailsPage(profile: _full),
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationDetailsPage(profile: _full),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Remaining'), findsOneWidget);
@@ -338,9 +340,11 @@ void main() {
       'remote': false,
     };
     await _mountApp(tester, [local], selected: 2);
-    openForm(
-      tester.element(find.byType(HomePage)),
-      const ConfigurationDetailsPage(profile: local),
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationDetailsPage(profile: local),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Remaining'), findsNothing);
@@ -368,9 +372,11 @@ void main() {
         return null;
       },
     );
-    openForm(
-      tester.element(find.byType(HomePage)),
-      const ConfigurationDetailsPage(profile: _full),
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationDetailsPage(profile: _full),
+      ),
     );
     await tester.pumpAndSettle();
 

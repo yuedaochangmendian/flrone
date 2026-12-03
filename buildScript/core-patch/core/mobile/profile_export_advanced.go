@@ -1,14 +1,14 @@
 // S5 export, advanced slice: the stored-form exporter for the five TLS/
 // transport-bearing types (vmess, vless, trojan, hysteria, hysteria2).
 //
-// Oracle: Outbound.exportToJson/exportToLink/exportIdentity on the Kotlin
-// models (outbound/types/{Vmess,Vless,Trojan,Hysteria}.kt plus outbound/common/
-// {Tls,Transport,Multiplex,QuicFields}.kt) and LinkBuilder.formatQuery. The
-// JVM test ProfileStoredGoParityTest pins the exact bytes this file emits.
+// Contract: the canonical stored-form export that the retired Kotlin models
+// defined (Outbound.exportToJson/exportToLink/exportIdentity over the TLS,
+// transport, multiplex and QUIC field sets) plus LinkBuilder.formatQuery;
+// the Go test vectors pin the exact bytes this file emits.
 //
-// This file reads a stored JSON document (NodeRow.outbound_json) the way
-// Outbound.parseFromJson does and re-emits the canonical form. It is the
-// inverse of profile_import_advanced.go: a field whose Kotlin normalisation
+// This file reads a stored JSON document (NodeRow.outbound_json) the way the
+// stored-form parser does and re-emits the canonical form. It is the
+// inverse of profile_import_advanced.go: a column whose normalisation
 // has not been ported here is refused with a concrete reason, never silently
 // defaulted. The dispatcher in profile_export_simple.go falls back to the
 // Kotlin exporter on any refusal.
@@ -348,8 +348,9 @@ func profileExportDialFields(object map[string]any) (map[string]any, error) {
 	return fields, nil
 }
 
-// stringList is jsonStringList: a bare string is one item, a JSON array keeps
-// string items, anything else is empty. Items are not trimmed by that helper.
+// profileExportStringList reads a JSON list column: a bare string is one
+// item, a JSON array keeps its string items, anything else is empty. Items
+// are not trimmed.
 func profileExportStringList(value any) []string {
 	return configJSONStringListValue(value)
 }

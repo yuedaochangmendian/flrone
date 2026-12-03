@@ -1,6 +1,5 @@
 package io.flrone.flutter
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -45,6 +44,7 @@ import io.flrone.bridge.FlroneBackup
 import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneCommands
 import io.flrone.bridge.HostFactsStore
+import io.flrone.bridge.LowRamDevice
 import io.flrone.bridge.FlroneImports
 import io.flrone.bridge.FlroneEgress
 import io.flrone.bridge.FlroneGroupsWire
@@ -448,9 +448,9 @@ class FlronePlatformBridge(
         // its last peak. A sample is pushed every second while the service runs, and not at all
         // while it is stopped — the window belongs to the session that produced it.
         //
-        // In ffiMode this side owns no TrafficUpdater, so the meter stays at zero and a sample
-        // would only push those zeros: the FFI driver's status feed is the sparkline's source
-        // then, and the two would alternate on screen once a second.
+        // In ffiMode the FFI status feed owns the traffic counters; this bridge keeps only a
+        // mirrored dashboard value, so forcing a sample here would add a second series and
+        // make the sparkline alternate between the two sources once a second.
         //
         // `uiVisible` is the FlClash rule for the same ticker: a backgrounded app has no frame
         // to draw, so it stops sampling until the lifecycle observer reports it visible again.
@@ -1881,17 +1881,38 @@ class FlronePlatformBridge(
     private suspend fun openBackupDocument(): Map<String, Any?>? {
         val host = activity as? FlroneActivity ?: error("The file picker is unavailable")
         val uri = host.pickDocument() ?: return null
-        val bytes = withContext(Dispatchers.IO) {
-            // The picker hands us a content URI of unverified size; the cap keeps a
-            // mislabeled multi-gigabyte file from being buffered whole (OOM) before
-            // the THRN magic check can refuse it.
-            host.contentResolver.openInputStream(uri)?.use {
-                FlroneImports.readCapped(it, FlroneImports.MAX_BACKUP_BYTES, "The backup is too large to open")
+        // S-07: the picker's content URI is streamed into a private container
+        // file, never buffered whole. THRN containers reach Dart by path
+        // (`thrPath`); a non-container is read as text under the smaller cap.
+        return withContext(Dispatchers.IO) {
+            val container = FlroneBackup.newContainerFile()
+            var handedOver = false
+            try {
+                val size = host.contentResolver.openInputStream(uri)?.use {
+                    FlroneImports.copyCapped(
+                        it,
+                        container,
+                        FlroneImports.MAX_BACKUP_BYTES,
+                        "The backup is too large to open",
+                    )
+                } ?: error("The selected file cannot be read")
+                if (FlroneBackup.hasMagic(container)) {
+                    val envelope = FlroneBackup.stageFileBlocking(container)
+                        ?: error("This is not a Throne backup")
+                    // Dart owns the container file from here: restore deletes it
+                    // on success and on failure, and the TTL prune catches a
+                    // confirmation the user abandoned.
+                    handedOver = true
+                    envelope
+                } else {
+                    FlroneImports.requireTextCap(size.toInt(), "The file is too large to import")
+                    val text = container.readText(Charsets.UTF_8)
+                    FlroneBackup.openJson(text) ?: error("This is not a Throne backup")
+                }
+            } finally {
+                if (!handedOver) runCatching { container.delete() }
             }
-        } ?: error("The selected file cannot be read")
-        // Magic check + up to 64 MiB UTF-8 decode + JSON parse all run on IO;
-        // only the picker above needed the platform thread.
-        return FlroneBackup.openAny(bytes) ?: error("This is not a Throne backup")
+        }
     }
 
     /** A picked file becomes the same draft a pasted link becomes, so both open the same editor. */
@@ -2122,16 +2143,11 @@ class FlronePlatformBridge(
         ),
         "intent" to takeIntent(),
         // A low-RAM device gets a smaller decoded-image budget than the 50 MiB the UI assumes.
-        "lowRam" to lowRamDevice(),
+        "lowRam" to LowRamDevice.of(app),
         // The badge an AppRestart-level write or reset raised; it clears only when the restart
         // gives the process a fresh [restartPending].
         "applyRequired" to (if (restartPending) "Restart" else null),
     )
-
-    /** `ActivityManager.isLowRamDevice`: Android's own memory class, not a build flag of ours. */
-    private fun lowRamDevice(): Boolean = runCatching {
-        (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
-    }.getOrDefault(false)
 
     private fun dashboardWire(state: FlroneUiState): Map<String, Any?> {
         val dashboard = state.dashboard

@@ -20,7 +20,7 @@ func configJSONObjectValue(value any) map[string]any {
 	return object
 }
 
-// configJSONStringListValue is jsonStringList: a bare string is a
+// configJSONStringListValue reads a JSON list column: a bare string is a
 // single-element list, an array keeps its string items, anything else is
 // empty. Items are not trimmed.
 func configJSONStringListValue(value any) []string {

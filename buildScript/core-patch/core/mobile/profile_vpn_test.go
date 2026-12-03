@@ -1,8 +1,6 @@
-// Byte-parity tests for the OpenVPN/OpenConnect slice against the Kotlin
-// oracle. Every expected string below was produced by the Kotlin models in
-// app/src/test/java/io/nekohasekai/sagernet/outbound/OpenVpnGoParityTest.kt,
-// which pins the same literals, so a change on either side fails here or there
-// instead of drifting silently.
+// Stored-form vectors for the OpenVPN/OpenConnect slice. Every expected string
+// below is frozen here, so a change to the codec fails this suite instead of
+// drifting silently.
 package mobile
 
 import (

@@ -30,8 +30,6 @@
     <!-- batch 6 additions -->
     <string name="need_restart">Start appen på nytt for å bruke endringer</string>
     <string name="reset_connections">Nullstill tilkoblinger</string>
-    <string name="test_concurrency">Testsamtidighet</string>
-    <string name="connection_test_timeout">Test tidsavbrudd (ms)</string>
     <string name="update_dialog_title">Ny versjon tilgjengelig</string>
     <string name="open_app_settings">Åpne systeminnstillinger</string>
     <string name="cag_mixed_inbound">Blandet inngang (SOCKS + HTTP)</string>
@@ -45,7 +43,6 @@
     <string name="subs_requesting">Ber om abonnement: %1$s</string>
     <string name="subs_request_error">Feil ved forespørsel om abonnement %1$s: %2$s</string>
     <string name="subs_request_finished">Abonnementsforespørsel fullført: %1$s</string>
-    <string name="subs_auto_update_running">Automatisk oppdatering: kjører %1$s</string>
     <plurals name="confirm_more_names">
         <item quantity="one">og %d mer</item>
         <item quantity="other">og %d mer</item>
@@ -137,6 +134,8 @@
     <string name="vpn_dialog_missing_message">Denne enheten har ingen skjerm for å bekrefte VPN-tilgang, så Throne kan ikke be om den. Gi den én gang over adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\neller bytt tjenestemodusen til \"Kun mellomtjener\".</string>
     <string name="vpn_dialog_use_proxy">Bruk mellomtjenermodus</string>
     <string name="vpn_dialog_copy_command">Kopier kommando</string>
+    <string name="vpn_consent_required_title">VPN-tillatelse trengs</string>
+    <string name="vpn_consent_required_text">Trykk for å la Flrone opprette VPN-et sitt. Android vil be om bekreftelse.</string>
     <string name="widget_toggle_name">Bryter</string>
     <string name="widget_toggle_description">Start eller stopp VPN-en med ett trykk</string>
     <string name="widget_status_name">Status</string>
@@ -148,8 +147,6 @@
     <string name="widget_next">Neste tjener</string>
     <string name="widget_toggle">Start eller stopp</string>
 
-    <string name="cag_api_dashboard">sing-box API / oversikt</string>
-    <string name="dns_in_port">DNS-tjenerport</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">Den valgte TLS-versjonen støttes ikke på dette systemet.</string>
     <string name="subs_server_interval">Oppdateringsintervall fra abonnementstjeneren: %1$d time(r)</string>
@@ -215,11 +212,6 @@
     <string name="validation_item_echo">Element %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s Verdien ble ignorert.</string>
     <string name="validation_value_invalid">Ikke en gyldig verdi.</string>
-    <string name="validation_json_list_type">Forventet tekst eller en liste med tekst, så verdien ble ignorert.</string>
-    <string name="validation_json_list_items">Listeelementer som ikke er tekst, ble ignorert.</string>
-    <string name="validation_header_pipe">Kan ikke inneholde \"|\", som skiller hoder i delingslenker.</string>
-    <string name="validation_header_pairs">Skriv Navn=verdi-par atskilt med mellomrom, og sett verdier som inneholder mellomrom, i anførselstegn, for eksempel User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Skriv bare domenenavnet, uten port.</string>
     <string name="validation_route_domain_scheme">Skriv bare domenet, uten skjema som https://; slik det står nå, matcher det aldri.</string>
     <string name="validation_route_domain_spaces">Et domene har ingen mellomrom, så dette matcher aldri.</string>
     <string name="validation_route_domain_path">Skriv bare domenet, uten sti; slik det står nå, matcher det aldri.</string>
@@ -234,12 +226,5 @@
     <string name="validation_route_process_name_path">Skriv bare programmets filnavn, som chrome.exe; et navn med sti matcher aldri. Match en full sti med en prosessstibetingelse i stedet.</string>
     <string name="validation_route_process_path_absolute">Skriv hele stien, som C:\\Program Files\\App\\app.exe eller /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Ukjent regelsett. Bruk et innebygd navn som geosite-google, eller en http(s)-URL til en binær .srs-fil.</string>
-    <string name="validation_header_value">Må være kortere enn 1000 tegn, på én enkelt linje.</string>
-    <string name="validation_hwid_param">Ukjent eller ugyldig parameter \"%1$s\". Bruk hwid=…, os=…, osVersion=…, model=… atskilt med komma.</string>
-    <string name="validation_millis">Skriv inn et heltall i millisekunder, for eksempel %1$s (uten enhet).</string>
-    <string name="validation_millis_or_default">Skriv inn et heltall i millisekunder, for eksempel %1$s (uten enhet), eller 0 for standard.</string>
-    <string name="validation_group_update_interval">Må være minst 30 minutter, eller tom for å beholde standard.</string>
-    <string name="validation_port_used">Porten %1$s brukes allerede av: %2$s. Velg en annen port.</string>
-    <string name="validation_private_range_all">Dette dekker alle adresser, noe som ville hindre Tun i å rute noe som helst.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>
