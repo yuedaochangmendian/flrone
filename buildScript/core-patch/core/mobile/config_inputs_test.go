@@ -544,6 +544,11 @@ func TestStartBuildRequiresAValidSelectionDocument(t *testing.T) {
 	}
 }
 
+// A start build's document is valid but names a profile that no longer exists.
+// The resolver keeps FlroneKernel.resolveProfile's fallback (selectedProxy,
+// else the first profile) instead of converting projection staleness into a
+// start failure; `simpleConfigSelectionFromIDs` documents that policy. The
+// missing/unparsable-document cases above remain hard errors (ADR 0008 S4).
 func TestSelectionDocumentMissingProfileFallsBackToFirst(t *testing.T) {
 	base := withConfigInputBase(t)
 	writeDocumentFixture(t, base, profilesDocumentName, configInputsProfiles)

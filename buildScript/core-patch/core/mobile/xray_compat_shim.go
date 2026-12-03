@@ -20,6 +20,10 @@ type shimPlatform struct {
 	enabled  bool
 }
 
+// installShimProtector publishes the platform scan/warp dials protect through.
+// NewInstance installs it only after a successful box.New — a failed load has
+// nothing to protect and must not leave a stale pointer — and Instance.Close
+// releases it at stop.
 func installShimProtector(platform PlatformInterface) {
 	if platform == nil {
 		return
@@ -30,6 +34,9 @@ func installShimProtector(platform PlatformInterface) {
 	})
 }
 
+// releaseShimProtector clears the published platform, but only when it is still
+// this platform (CAS): a stale Close must not release an install a newer load
+// has already made. It is idempotent; no state means no-op.
 func releaseShimProtector(platform PlatformInterface) {
 	if state := activePlatform.Load(); state != nil && state.platform == platform {
 		activePlatform.CompareAndSwap(state, nil)

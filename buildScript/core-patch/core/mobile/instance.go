@@ -226,7 +226,6 @@ func NewInstance(platform PlatformInterface, options *StartOptions) (*Instance, 
 	}
 	startBoundaryGC()
 
-	installShimProtector(platform)
 	ctx := newBoxContext(platform, newPlatformInterfaceWrapper(platform))
 	boxOptions, err := parseConfig(ctx, options.CoreConfig)
 	if err != nil {
@@ -247,6 +246,12 @@ func NewInstance(platform PlatformInterface, options *StartOptions) (*Instance, 
 		restoreFailedLoadRelease()
 		return nil, E.Cause(err, "create service")
 	}
+	// Install the scan/warp protector only once the box exists: a parse or
+	// box.New failure has nothing to protect, and installing before the load
+	// succeeded left activePlatform pointing at a platform no instance owned
+	// until some later Close — or forever when no later instance came (GO-13).
+	// Start() is the first path that dials, and it runs after this point.
+	installShimProtector(platform)
 	var routeRules []option.Rule
 	if boxOptions.Route != nil {
 		routeRules = boxOptions.Route.Rules

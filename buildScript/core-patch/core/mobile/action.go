@@ -23,6 +23,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	stdlog "log"
+	"sort"
 	"time"
 )
 
@@ -107,15 +109,50 @@ func registerContextHandler(method Method, handler contextActionHandler) {
 	contextActionHandlers[method] = handler
 }
 
-// register adds one handler. A duplicate is a programming error: keep the
-// first registration and let dispatchAction's unknown-method path stay
-// unreachable, rather than panicking in init (a cgo boundary must never see a
-// Go panic, even during package initialization).
-func register(method Method, handler actionHandler) {
-	if _, exists := actionHandlers[method]; exists {
-		return
+// duplicateActionRegistrations records every wire method that was registered a
+// second time. init order would decide which handler won; keeping the first is
+// the safe choice (a later file must not silently steal a live method), but a
+// duplicate is a programming error, so it is recorded instead of swallowed.
+// The read-only `action_registry` host call reports the record, and
+// TestNoDuplicateActionRegistrations fails the moment a real duplicate lands.
+// Registration happens during package init, before any export or action can run,
+// so the map needs no lock.
+var duplicateActionRegistrations = map[Method]int{}
+
+// registerHandler is register's testable core: it takes the registries so a
+// unit test can prove duplicate handling without mutating the package globals
+// (a probe Method constant in a _test.go file would fail action_contract's
+// static scan).
+func registerHandler(registry map[Method]actionHandler, duplicates map[Method]int, method Method, handler actionHandler) bool {
+	if _, exists := registry[method]; exists {
+		duplicates[method]++
+		stdlog.Printf("[action] duplicate registration for %q ignored; keeping the first handler", method)
+		return false
 	}
-	actionHandlers[method] = handler
+	registry[method] = handler
+	return true
+}
+
+// duplicateActionNames is the sorted wire-name list behind the read-only
+// `action_registry` host-call diagnostics. It is empty in a healthy build;
+// TestNoDuplicateActionRegistrations enforces that.
+func duplicateActionNames() []string {
+	names := make([]string, 0, len(duplicateActionRegistrations))
+	for method := range duplicateActionRegistrations {
+		names = append(names, string(method))
+	}
+	sort.Strings(names)
+	return names
+}
+
+// register adds one handler. A duplicate is a programming error: keep the
+// first registration and dispatchAction's unknown-method path stay unreachable,
+// rather than panicking in init (a cgo boundary must never see a Go panic, even
+// during package initialization). The duplicate is still recorded — see
+// duplicateActionRegistrations — so the diagnostics and the regression test can
+// see it.
+func register(method Method, handler actionHandler) {
+	registerHandler(actionHandlers, duplicateActionRegistrations, method, handler)
 }
 
 func init() {
