@@ -7,9 +7,9 @@ import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' as material;
 
 import 'support/errors.dart';
+import 'support/test_app.dart';
 
 /// The status card mounted on its own, so the test can tear it down and mount it again
 /// without disposing the controller (which owns the cache).
@@ -17,20 +17,9 @@ Widget _frame(BoxController box) => ProviderScope(
   overrides: [boxControllerProvider.overrideWithValue(box)],
   child: BoxScope(
     controller: box,
-    child: MaterialApp(
+    child: TestApp(
       locale: const Locale('en'),
-      supportedLocales: const [Locale('en'), Locale('zh')],
-      localizationsDelegates: const [
-        BoxUiDelegate(),
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      theme: material.ThemeData(
-        useMaterial3: true,
-        colorScheme: material.ColorScheme.fromSeed(
-          seedColor: const Color(0xff007aff),
-        ),
-      ),
-      home: Builder(
+      child: Builder(
         builder: (context) => MeasureScope(
           measure: Measure.of(context, 1),
           child: ViewScope(
@@ -41,20 +30,11 @@ Widget _frame(BoxController box) => ProviderScope(
                 textScaler: TextScaler.linear(1),
                 disableAnimations: true,
               ),
-              child: Theme(
-                data: ThemeData(
-                  colorScheme: ColorScheme.fromSeed(
-                    seedColor: const Color(0xff007aff),
-                  ),
-                ),
-                child: material.Scaffold(
-                  body: Align(
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: const StatusPanel(),
-                    ),
-                  ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: const StatusPanel(),
                 ),
               ),
             ),

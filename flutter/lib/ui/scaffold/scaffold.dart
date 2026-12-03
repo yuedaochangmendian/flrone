@@ -1,5 +1,3 @@
-import 'package:material_ui/material_ui.dart' as material;
-
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
@@ -877,8 +875,7 @@ class ScaffoldState extends State<Scaffold>
     final docked = form.dockedSearch;
     return PrismScaffold(
       bar: _buildAppBar(backAction, form),
-      body: material.Material(
-        type: material.MaterialType.transparency,
+      body: Surface.transparent(
         child: SortModeScope(sorting: _sorting, child: widget.body),
       ),
       headerListenable: keywords,

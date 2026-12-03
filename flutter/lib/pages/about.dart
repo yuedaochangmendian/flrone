@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flrone/ui/theme_data.dart';
 
 import '../services/update_download.dart';
 import '../widgets.dart';

@@ -555,8 +555,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       tester
-          .widget<ReorderableListView>(find.byType(ReorderableListView))
-          .onReorderItem!(0, 1);
+          .widget<PrismReorderableListView>(
+            find.byType(PrismReorderableListView),
+          )
+          .onReorderItem(0, 1);
       await tester.pumpAndSettle();
 
       // The write fails (a filesystem error stands in for the old native
@@ -936,8 +938,10 @@ void main() {
       );
 
       tester
-          .widget<ReorderableListView>(find.byType(ReorderableListView))
-          .onReorderItem!(0, 1);
+          .widget<PrismReorderableListView>(
+            find.byType(PrismReorderableListView),
+          )
+          .onReorderItem(0, 1);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Save').last);
       await tester.pumpAndSettle();

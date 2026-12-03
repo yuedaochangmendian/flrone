@@ -124,19 +124,24 @@ coordinator instead of creating a page-local alternative.
 ### Dependency exceptions (strict Prism alignment, 2026-12-04)
 
 Aligned against FlClash upstream v0.9.5, whose `pubspec.yaml` carries only
-`dynamic_color` and `flutter_svg` beside the SDK. Flrone keeps three extra UI
-packages; each is registered here rather than silently dropped.
+`dynamic_color` and `flutter_svg` beside the SDK. Flrone keeps two extra UI
+packages; each is registered here rather than silently dropped. The Material
+compatibility package `material_ui` was removed in Batch E; the only direct
+Material import left in the repository is the frozen parity oracle described
+below.
 
 - **`material_color_utilities` — direct dependency removed.** The HCT colour
   math now comes from the vendored Prism layer (`package:flrone/ui/hct/hct.dart`,
   the same source `ui/color.dart`, `navigation_dock.dart` and `tool_icon.dart`
   already use). `components/palette.dart` and `components/speed_gauge.dart` were
   the last two direct consumers and now import the vendored `Hct`. The package
-  still appears in `pubspec.lock` as a **transitive** dependency because
-  `material_ui` 1.5.0 itself pins `material_color_utilities: ^0.13.0`; it leaves
-  the lock entirely only when `material_ui` is removed (stage 7 of the
-  prism-native refactor). No product colour behaviour changed — the vendored
+  still appears in `pubspec.lock` as a **transitive** dependency of another
+  retained package. No product colour behaviour changed — the vendored
   `Hct.from`/`Hct.fromInt`/`toInt` match the package API exactly.
+- **`material_ui` — removed.** Batch A dropped its barrel re-export from
+  `widgets.dart`; Batch E removed the last internal imports from the dialog
+  field host and page scaffold (both now use Prism surfaces), deleted the
+  direct dependency, and confirmed `flutter/lib` has no `material_ui` import.
 - **`material_new_shapes` — kept, registered as dependency debt (artwork).**
   `lib/ui/shapes/` is a complete, self-contained vendored implementation (MIT,
   `shapes.dart` + parts) exposing every symbol the six consumer components use:
@@ -155,6 +160,13 @@ packages; each is registered here rather than silently dropped.
   it with the default `SliverList` would regress scroll/latency performance on
   large logs, so it is retained on purpose and is not part of the Material
   de-scoping.
+- **Frozen parity oracle — test-only Material exception.**
+  `test/support/flclash_status_reference.dart` is the frozen FlClash v0.9.2
+  presentation oracle used by `status_panel_parity_test.dart`. It keeps a
+  show-limited `package:flutter/material.dart` import (and a Material host for
+  the oracle's own A/B scene) so pixel parity stays comparable. This is the
+  only direct Material import in the repository; no application code under
+  `flutter/lib` imports `material.dart`, `cupertino.dart`, or `material_ui`.
 
 ## Verification
 

@@ -1,8 +1,6 @@
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flrone/ui/theme_data.dart';
-import 'package:flrone/ui/tooltip.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
