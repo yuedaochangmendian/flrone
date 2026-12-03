@@ -269,6 +269,13 @@ jobs:
           # broken parser cannot pass by finding nothing.
           python3 tools/diagnostics/settings_defaults_contract.py --self-test
           python3 tools/diagnostics/settings_defaults_contract.py
+          # D-06: the device-local / Android-only backup key lists live three times
+          # (SettingsRegistry authority, FlroneRoomSnapshot restore merge, Dart
+          # backup_write). Their predecessor gate was retired with Room and the lists
+          # had already drifted, so a key only one side knew about could be exported
+          # or overwritten by a restore. The self-test injects each drift direction.
+          python3 tools/diagnostics/settings_key_lists_contract.py --self-test
+          python3 tools/diagnostics/settings_key_lists_contract.py
           python3 tools/diagnostics/ffi_regression_test.py
           python3 tools/diagnostics/generated_models_check.py
           # ADR 0006 legacy-Room-chain removal: Room AND its one-time seed chain

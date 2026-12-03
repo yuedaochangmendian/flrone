@@ -11,6 +11,10 @@ import io.nekohasekai.sagernet.database.SettingsJsonStore
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 /**
  * The staged-table wire parser for the host restore (P14) and the settings/
@@ -413,5 +417,50 @@ class FlroneRoomSnapshotTest {
             DocumentAtomicWrite.move = original
         }
         assertEquals("restored", SettingsJsonStore.get("remote_dns"))
+    }
+
+    @Test
+    fun `a security-sensitive write that races the restore is kept, not replaced away`() {
+        // D-07: the merge used to read the live rows outside the store's write
+        // lock and then replace the whole set inside it, so a write landing in
+        // that window was silently reverted. Here another thread writes `allowLan`
+        // while the restore waits for the lock: the merge must read after that
+        // write and keep the device's value (S-02 already refuses the container's).
+        val merging = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>(null)
+        val writer = thread(name = "sensitive-write") {
+            try {
+                SettingsJsonStore.rewriteSettings { current ->
+                    merging.countDown()
+                    assertTrue("the test never released the writer", release.await(10, TimeUnit.SECONDS))
+                    LinkedHashMap(current).apply { put("allowLan", "false") }
+                }
+            } catch (error: Throwable) {
+                failure.set(error)
+            }
+        }
+        assertTrue("the writer never entered its transform", merging.await(10, TimeUnit.SECONDS))
+
+        // The restore queues behind that writer: it cannot read the rows until the
+        // writer commits, and the merge has to see them.
+        val restored = thread(name = "settings-restore") {
+            try {
+                restore(true, mapOf("allowLan" to "true", "remote_dns" to "container"))
+            } catch (error: Throwable) {
+                failure.set(error)
+            }
+        }
+        release.countDown()
+        writer.join()
+        restored.join()
+        failure.get()?.let { throw it }
+
+        assertEquals(
+            "the merge replaced the row the racing writer had just committed",
+            "false",
+            SettingsJsonStore.get("allowLan"),
+        )
+        assertEquals("container", SettingsJsonStore.get("remote_dns"))
     }
 }

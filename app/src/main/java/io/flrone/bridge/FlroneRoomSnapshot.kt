@@ -165,8 +165,10 @@ object FlroneRoomSnapshot {
      *    Android-only values when the container does not name them;
      *  - the LAN guard resets `inbound_address` to loopback and reports it.
      *
-     * The write is one whole-set replace ([SettingsJsonStore.replaceAll]), so a
-     * crash cannot leave the settings half merged.
+     * The write is one whole-set replace inside the store's write lock
+     * ([SettingsJsonStore.rewriteSettings]): a crash cannot leave the settings half
+     * merged, and a settings write that lands while this merge runs is either seen
+     * by it or survives it (D-07).
      */
     @Suppress("UNCHECKED_CAST")
     fun restoreSettings(args: Map<String, Any?>): Map<String, Any?> {
@@ -181,77 +183,85 @@ object FlroneRoomSnapshot {
             null
         }
 
-        val next = LinkedHashMap(settings())
-        if (incoming != null) {
-            // Keys that vanish from the container (and are not this device's
-            // own) are deleted, exactly like the old table rewrite.
-            for (existing in next.keys.toList()) {
-                if (DEVICE_LOCAL_SETTINGS.contains(existing)) continue
-                if (SENSITIVE_SETTINGS.contains(existing)) continue
-                if (!fromAndroid && ANDROID_ONLY_SETTINGS.contains(existing)) continue
-                if (!incoming.containsKey(existing)) next.remove(existing)
-            }
-            for ((key, value) in incoming) {
-                if (DEVICE_LOCAL_SETTINGS.contains(key)) continue
-                // S-02: a container never rewrites the security-sensitive
-                // settings (LAN/inbound exposure, service mode, the core API
-                // secret). This device keeps its own value; the restore warns
-                // about every key it kept.
-                if (SENSITIVE_SETTINGS.contains(key)) {
-                    if (incoming.containsKey(key) && next[key] != value) {
-                        warnings += "This device kept its own value for the " +
-                            "security-sensitive setting $key."
-                    }
-                    continue
-                }
-                if (!fromAndroid && ANDROID_ONLY_SETTINGS.contains(key)) {
-                    // Desktop backup on Android: Android-only keys are
-                    // INSERT OR IGNORE — keep the phone's value if present.
-                    if (!next.containsKey(key)) next[key] = value
-                    continue
-                }
-                next[key] = value
-            }
-        }
-
-        // Selection repair. Null id sets mean "Dart has no document to name the
-        // catalog" (a pre-migration install): that selection key is left alone.
         val groupIds = restoredIds(args["restoredGroupIds"])
-        if (groupIds != null) {
-            val current = next["current_group"]?.trim()?.toLongOrNull()
-            if (current == null || groupIds.none { it == current }) {
-                putOrRemove(next, "current_group", groupIds.firstOrNull()?.toString())
-            }
-        }
         val profileIds = restoredIds(args["restoredProfileIds"])?.toSet()
-        if (profileIds != null) {
-            // Desktop backup: the desktop's `remember_id` is the selected node;
-            // translate it only when it names a row the restore carried.
-            if (hasSettings && restoredProfiles && !fromAndroid) {
-                val remember = incoming?.get("remember_id")?.trim()?.toLongOrNull()
-                if (remember != null && remember in profileIds) {
-                    next["profileId"] = remember.toString()
-                    next["profileCurrent"] = remember.toString()
+
+        // WS-P2-09 / D-07: the read, the merge and the write are one critical
+        // section. Reading the live rows out here let a settings write that landed
+        // while the merge ran (a toggle, a service status) be reverted by the
+        // whole-set replace; `rewriteSettings` runs this block under the same
+        // monitor and `$path.lock` the write takes, so such a write lands either
+        // before the merge (and is seen) or after it (and survives).
+        SettingsJsonStore.rewriteSettings { current ->
+            val next = LinkedHashMap(current)
+            if (incoming != null) {
+                // Keys that vanish from the container (and are not this device's
+                // own) are deleted, exactly like the old table rewrite.
+                for (existing in next.keys.toList()) {
+                    if (DEVICE_LOCAL_SETTINGS.contains(existing)) continue
+                    if (SENSITIVE_SETTINGS.contains(existing)) continue
+                    if (!fromAndroid && ANDROID_ONLY_SETTINGS.contains(existing)) continue
+                    if (!incoming.containsKey(existing)) next.remove(existing)
+                }
+                for ((key, value) in incoming) {
+                    if (DEVICE_LOCAL_SETTINGS.contains(key)) continue
+                    // S-02: a container never rewrites the security-sensitive
+                    // settings (LAN/inbound exposure, service mode, the core API
+                    // secret). This device keeps its own value; the restore warns
+                    // about every key it kept.
+                    if (SENSITIVE_SETTINGS.contains(key)) {
+                        if (incoming.containsKey(key) && next[key] != value) {
+                            warnings += "This device kept its own value for the " +
+                                "security-sensitive setting $key."
+                        }
+                        continue
+                    }
+                    if (!fromAndroid && ANDROID_ONLY_SETTINGS.contains(key)) {
+                        // Desktop backup on Android: Android-only keys are
+                        // INSERT OR IGNORE — keep the phone's value if present.
+                        if (!next.containsKey(key)) next[key] = value
+                        continue
+                    }
+                    next[key] = value
                 }
             }
-            for (key in listOf("profileId", "profileCurrent")) {
-                val id = next[key]?.trim()?.toLongOrNull()
-                if (id != null && id > 0 && id !in profileIds) next.remove(key)
-            }
-        }
-        // Same guard as Dart's `_lanWasOn`: a backup that allowed other devices
-        // to connect is restored with the host closed and the caller told,
-        // instead of silently re-exposing the proxy.
-        if (incoming != null) {
-            val inbound = incoming["inbound_address"]?.trim()
-            if (!inbound.isNullOrEmpty() && inbound != "127.0.0.1") {
-                next["inbound_address"] = "127.0.0.1"
-                warnings += "The backup lets other devices connect (inbound address $inbound); " +
-                    "this was turned off. Turn it on again in the inbound settings if you need it."
-            }
-        }
 
-        SettingsJsonStore.replaceAll(next)
+            // Selection repair. Null id sets mean "Dart has no document to name the
+            // catalog" (a pre-migration install): that selection key is left alone.
+            if (groupIds != null) {
+                val currentGroup = next["current_group"]?.trim()?.toLongOrNull()
+                if (currentGroup == null || groupIds.none { it == currentGroup }) {
+                    putOrRemove(next, "current_group", groupIds.firstOrNull()?.toString())
+                }
+            }
+            if (profileIds != null) {
+                // Desktop backup: the desktop's `remember_id` is the selected node;
+                // translate it only when it names a row the restore carried.
+                if (hasSettings && restoredProfiles && !fromAndroid) {
+                    val remember = incoming?.get("remember_id")?.trim()?.toLongOrNull()
+                    if (remember != null && remember in profileIds) {
+                        next["profileId"] = remember.toString()
+                        next["profileCurrent"] = remember.toString()
+                    }
+                }
+                for (key in listOf("profileId", "profileCurrent")) {
+                    val id = next[key]?.trim()?.toLongOrNull()
+                    if (id != null && id > 0 && id !in profileIds) next.remove(key)
+                }
+            }
+            // Same guard as Dart's `_lanWasOn`: a backup that allowed other devices
+            // to connect is restored with the host closed and the caller told,
+            // instead of silently re-exposing the proxy.
+            if (incoming != null) {
+                val inbound = incoming["inbound_address"]?.trim()
+                if (!inbound.isNullOrEmpty() && inbound != "127.0.0.1") {
+                    next["inbound_address"] = "127.0.0.1"
+                    warnings += "The backup lets other devices connect (inbound address $inbound); " +
+                        "this was turned off. Turn it on again in the inbound settings if you need it."
+                }
+            }
+            next
+        }
         return mapOf("warnings" to warnings)
     }
 
@@ -561,6 +571,13 @@ object FlroneRoomSnapshot {
         return out
     }
 
+    /**
+     * The device-local settings a restore never takes from a container, in the same order as
+     * `SettingsRegistry.DEVICE_LOCAL_KEYS` (the authority); `tools/diagnostics/settings_key_lists_contract.py`
+     * keeps the two equal and holds Dart's `backupDeviceLocalKeys` to it plus the preference-document keys
+     * that are not settings rows at all. `runningRoute` is the legacy row the registry already names
+     * (`SettingsRegistry.LEGACY_RUNNING_ROUTE`).
+     */
     private val DEVICE_LOCAL_SETTINGS: Set<String> = setOf(
         "webdavServer", "webdavUsername", "webdavPassword", "webdavPath",
         "deviceId", "deviceName", "batteryPromptShown", "hwidFallback",
@@ -582,10 +599,12 @@ object FlroneRoomSnapshot {
     )
     /**
      * Mirrors SettingsRegistry.ANDROID_KEYS (the authority) and Dart's
-     * backupAndroidKeys; room_snapshot_audit.py checks all three sets are equal.
-     * Most of the device-local keys below are also in [DEVICE_LOCAL_SETTINGS],
-     * which is checked first in [restoreSettings], so their presence here is
-     * inert; listing them keeps the cross-language contract single-valued.
+     * backupAndroidKeys; `tools/diagnostics/settings_key_lists_contract.py` keeps all
+     * three equal (D-06 — the retired `room_snapshot_audit.py` used to, and this list
+     * had already drifted by the legacy `runningRoute` row). Most of the device-local
+     * keys below are also in [DEVICE_LOCAL_SETTINGS], which is checked first in
+     * [restoreSettings], so their presence here is inert; listing them keeps the
+     * cross-language contract single-valued.
      */
     private val ANDROID_ONLY_SETTINGS: Set<String> = setOf(
         "serviceMode", "proxyApps", "bypassMode", "individual", "appendHttpProxy",

@@ -22,6 +22,15 @@ import 'dart:io';
 /// `global_route_rules.json` has no routes.
 const routeDocumentTables = ['global_route_rules'];
 
+/// How many times a whole-set replace re-stages its payload when the document's
+/// revision moves under it (the kernel saved while the restore was writing).
+const _revisionPublishAttempts = 3;
+
+/// Test seam (D-10): called after a payload is staged and before the target's
+/// revision is re-read, so a test can model the kernel publishing a newer
+/// revision in exactly that window. Production leaves this null.
+void Function(String table)? routeDocumentBeforePublish;
+
 /// A pre-replace capture of the route document: the raw file content, or
 /// `null` where the document did not exist. [RouteDocuments.restoreSnapshot]
 /// puts it back; [hadDocuments] distinguishes "nothing was there" from "an
@@ -90,18 +99,61 @@ class RouteDocuments {
   /// Replaces the document atomically: temp file, flush, rename — the exact
   /// discipline of Go's `writeDocument`, so a crash mid-write leaves the
   /// previous file intact. [revision] is written verbatim; callers that change
-  /// the rows must pass the current revision + 1.
+  /// the rows normally leave it null and let the publish decide.
+  ///
+  /// WS-P2-09 (D-10): with no explicit [revision], the value is decided at
+  /// *publish* time, not at call time. This document's everyday writer is the Go
+  /// kernel, which shares no lock with this process, so a base read before a
+  /// staged payload is written can be stale by the time the rename lands: the
+  /// restore would then reuse the revision the kernel just wrote, and an editor
+  /// holding that revision would get its patch accepted over rows it never saw.
+  /// The payload is therefore staged first and the target's revision re-read
+  /// right before the rename; a moved base re-stages on the newer one. The one
+  /// window this cannot close (a kernel write between the last re-read and the
+  /// rename) is registered in `docs/atomic-write-protocol.md` §5.2.
   void writeTable(
     String table,
     List<Map<String, Object?>> rows, {
     int? revision,
   }) {
-    final next = revision ?? (readRevision(table) + 1);
-    _writePayload(
-      table,
-      jsonEncode({'version': 2, 'name': table, 'rows': rows, 'revision': next}),
-    );
+    if (revision != null) {
+      // An explicit revision is the caller's decision (a rollback puts the
+      // previous bytes back verbatim): stage and publish it as given.
+      _writePayload(table, _payload(table, rows, revision));
+      return;
+    }
+    var base = readRevision(table);
+    for (var attempt = 0; attempt < _revisionPublishAttempts; attempt++) {
+      final staged = _stage(table, _payload(table, rows, base + 1));
+      routeDocumentBeforePublish?.call(table);
+      final current = readRevision(table);
+      if (current != base) {
+        // The document moved while this payload was staged: publishing it now
+        // would reuse a revision already on disk. Re-stage on the newer base.
+        if (staged.existsSync()) staged.deleteSync();
+        base = current;
+        continue;
+      }
+      _commit(table, staged);
+      return;
+    }
+    // A writer that keeps moving the document is the kernel working through
+    // saves. Land the restore on the freshest base visible here instead of
+    // refusing a whole-set replace the user asked for; the §5.2 window is the
+    // same one the loop above narrows, not a new one.
+    _writePayload(table, _payload(table, rows, readRevision(table) + 1));
   }
+
+  String _payload(
+    String table,
+    List<Map<String, Object?>> rows,
+    int revision,
+  ) => jsonEncode({
+    'version': 2,
+    'name': table,
+    'rows': rows,
+    'revision': revision,
+  });
 
   /// Captures the document exactly as the kernel left it — raw text, not rows,
   /// so a rollback puts back every column this build does not understand and
@@ -153,7 +205,8 @@ class RouteDocuments {
     return 'The previous route document was restored.';
   }
 
-  /// The atomic replacement both [writeTable] and [restoreSnapshot] use.
+  /// The atomic replacement both [writeTable] and [restoreSnapshot] use: stage
+  /// the payload, then publish it.
   ///
   /// WS-P2-09 (D-01): the old rename-failure fallback wrote the payload
   /// straight into the target — exactly the truncation the temp+rename
@@ -164,16 +217,33 @@ class RouteDocuments {
   /// directory-fsync API, so the parent-dir sync of the Kotlin/Go writers is
   /// not reproducible here (see docs/atomic-write-protocol.md).
   void _writePayload(String table, String payload) {
+    _commit(table, _stage(table, payload));
+  }
+
+  /// Writes [payload] beside the target and flushes it. The bytes are on disk
+  /// before [writeTable]'s publish check reads the document, so that check is
+  /// the only thing between the base decision and the rename.
+  File _stage(String table, String payload) {
     dir.createSync(recursive: true);
-    final file = _file(table);
     final temp = File(
-      '${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+      '${_file(table).path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
     );
     try {
       temp.writeAsStringSync(payload, flush: true);
-      temp.renameSync(file.path);
     } on FileSystemException {
       if (temp.existsSync()) temp.deleteSync();
+      rethrow;
+    }
+    return temp;
+  }
+
+  /// Publishes a staged payload over the target. A failure removes the temp and
+  /// rethrows, leaving the previous document untouched.
+  void _commit(String table, File staged) {
+    try {
+      staged.renameSync(_file(table).path);
+    } on FileSystemException {
+      if (staged.existsSync()) staged.deleteSync();
       rethrow;
     }
   }

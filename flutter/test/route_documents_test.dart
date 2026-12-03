@@ -183,4 +183,94 @@ void main() {
       }
     },
   );
+
+  group('D-10: the revision is decided at publish time', () {
+    File documentFile() =>
+        File('${root.path}${Platform.pathSeparator}global_route_rules.json');
+
+    /// Writes the document the way the Go kernel does (temp+rename by
+    /// construction is not needed here: the point is the revision on disk).
+    void kernelSave(String table, int revision, String name) {
+      documentFile().writeAsStringSync(
+        jsonEncode({
+          'version': 2,
+          'name': table,
+          'rows': [
+            {'id': 9, 'name': name},
+          ],
+          'revision': revision,
+        }),
+      );
+    }
+
+    tearDown(() {
+      routeDocumentBeforePublish = null;
+    });
+
+    test('a kernel save while the payload is staged is not overwritten', () {
+      docs.writeTable('global_route_rules', [
+        {'id': 1, 'name': 'old'},
+      ]);
+      expect(docs.readRevision('global_route_rules'), 1);
+
+      var interleaved = false;
+      routeDocumentBeforePublish = (table) {
+        if (interleaved) return;
+        interleaved = true;
+        // The kernel publishes its own rows at revision 2 after this restore's
+        // payload (revision 2, built from base 1) has already been staged.
+        kernelSave(table, 2, 'kernel');
+      };
+
+      docs.restore(
+        globalRules: [
+          {'id': 2, 'name': 'new'},
+        ],
+      );
+
+      expect(
+        docs.readRevision('global_route_rules'),
+        3,
+        reason: 'the restore must not reuse the revision the kernel published',
+      );
+      expect(docs.readTable('global_route_rules').single['name'], 'new');
+      expect(
+        root.listSync().where((entry) => entry.path.endsWith('.tmp')),
+        isEmpty,
+        reason: 'a re-staged payload must not leave its temp file behind',
+      );
+    });
+
+    test('a writer that keeps saving cannot push the revision backwards', () {
+      docs.writeTable('global_route_rules', [
+        {'id': 1, 'name': 'old'},
+      ]);
+
+      var kernelRevision = 1;
+      routeDocumentBeforePublish = (table) {
+        kernelRevision++;
+        kernelSave(table, kernelRevision, 'kernel');
+      };
+
+      docs.restore(
+        globalRules: [
+          {'id': 2, 'name': 'new'},
+        ],
+      );
+
+      expect(
+        docs.readRevision('global_route_rules'),
+        greaterThan(kernelRevision),
+        reason: 'after the retry budget the freshest base still moves forward',
+      );
+      expect(docs.readTable('global_route_rules').single['name'], 'new');
+    });
+
+    test('an explicit revision is still written verbatim', () {
+      docs.writeTable('global_route_rules', [
+        {'id': 1, 'name': 'fixed'},
+      ], revision: 7);
+      expect(docs.readRevision('global_route_rules'), 7);
+    });
+  });
 }
