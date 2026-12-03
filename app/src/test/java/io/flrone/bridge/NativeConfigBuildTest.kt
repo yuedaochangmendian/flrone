@@ -99,17 +99,83 @@ class NativeConfigBuildTest {
 
     @Test
     fun `a newer UI selection is not overwritten`() {
-        val future = System.currentTimeMillis() + 60_000
+        // Inside the 60 s drift tolerance: a UI selection that landed while (or
+        // after) this prepare ran, i.e. genuinely newer than the build.
+        val newer = System.currentTimeMillis() + 5_000
         selectionFile().writeText(
-            """{"version":1,"selectedProfileId":9,"currentGroupId":5,"updatedAt":$future}""",
+            """{"version":1,"selectedProfileId":9,"currentGroupId":5,"updatedAt":$newer}""",
         )
         // The headless prepare resolved an OLDER selection; the document holds a
-        // newer UI intent (clock-drift tolerant comparison) and must win.
+        // newer UI intent and must win.
         assertTrue(NativeConfigBuild.writeSelection(dir.path, 1, 2) { false })
         val value = JSONObject(selectionFile().readText())
         assertEquals(9, value.getLong("selectedProfileId"))
         assertEquals(5, value.getLong("currentGroupId"))
-        assertEquals(future, value.getLong("updatedAt"))
+        assertEquals(newer, value.getLong("updatedAt"))
+    }
+
+    @Test
+    fun `a stamp beyond the drift tolerance is a clock jump and is projected over`() {
+        // 90 s ahead of this build cannot be a selection that landed during it:
+        // trusting the stamp would skip every projection until the wall clock
+        // caught up (ATOM-1). It is stale input for this build and is rewritten.
+        val jumped = System.currentTimeMillis() + 90_000
+        selectionFile().writeText(
+            """{"version":1,"selectedProfileId":9,"currentGroupId":5,"updatedAt":$jumped}""",
+        )
+        assertTrue(NativeConfigBuild.writeSelection(dir.path, 1, 2) { false })
+        val value = JSONObject(selectionFile().readText())
+        assertEquals(1, value.getLong("selectedProfileId"))
+        assertEquals(2, value.getLong("currentGroupId"))
+        assertTrue("the jumped stamp must be replaced", value.getLong("updatedAt") < jumped)
+    }
+
+    @Test
+    fun `a different selection stamped before this prepare is projected over`() {
+        // The document is older than this build and names another selection
+        // (a deletion fallback resolved a different profile): the prepare answer
+        // is the current intent and must land. The old ">= now - 60 s" test
+        // skipped this write and left the document stale for up to a minute.
+        val older = System.currentTimeMillis() - 5_000
+        selectionFile().writeText(
+            """{"version":1,"selectedProfileId":9,"currentGroupId":5,"updatedAt":$older}""",
+        )
+        assertTrue(NativeConfigBuild.writeSelection(dir.path, 1, 2) { false })
+        val value = JSONObject(selectionFile().readText())
+        assertEquals(1, value.getLong("selectedProfileId"))
+        assertEquals(2, value.getLong("currentGroupId"))
+        assertTrue(value.getLong("updatedAt") > older)
+    }
+
+    @Test
+    fun `an unchanged selection is not rewritten even with an implausible stamp`() {
+        // Same selection: the document already describes this build's input, so
+        // no rewrite (and no applied-config fingerprint churn) is allowed even
+        // when the stamp is a wall-clock anomaly.
+        val jumped = System.currentTimeMillis() + 90_000
+        selectionFile().writeText(
+            """{"version":1,"selectedProfileId":1,"currentGroupId":2,"updatedAt":$jumped}""",
+        )
+        val before = selectionFile().readText()
+        assertTrue(NativeConfigBuild.writeSelection(dir.path, 1, 2) { false })
+        assertEquals(before, selectionFile().readText())
+    }
+
+    @Test
+    fun `the freshness reference is this prepare's start, not the write instant`() {
+        // The documented rule compares against the instant prepare started, the
+        // same reference Dart's projector takes. A stamp 25 s in the past but
+        // 5 s AFTER the prepare start therefore still counts as newer intent:
+        // the prepare cannot have observed it.
+        val prepareStartedAt = System.currentTimeMillis() - 30_000
+        val landedDuringPrepare = prepareStartedAt + 5_000
+        selectionFile().writeText(
+            """{"version":1,"selectedProfileId":9,"currentGroupId":5,"updatedAt":$landedDuringPrepare}""",
+        )
+        assertTrue(NativeConfigBuild.writeSelection(dir.path, 1, 2, prepareStartedAt) { false })
+        val value = JSONObject(selectionFile().readText())
+        assertEquals(9, value.getLong("selectedProfileId"))
+        assertEquals(landedDuringPrepare, value.getLong("updatedAt"))
     }
 
     @Test
@@ -131,14 +197,15 @@ class NativeConfigBuildTest {
     }
 
     @Test
-    fun `an unchanged or older selection is not rewritten`() {
-        val now = System.currentTimeMillis() - 5_000
+    fun `an unchanged selection is not rewritten`() {
+        val older = System.currentTimeMillis() - 5_000
         selectionFile().writeText(
-            """{"version":1,"selectedProfileId":1,"currentGroupId":2,"updatedAt":$now}""",
+            """{"version":1,"selectedProfileId":1,"currentGroupId":2,"updatedAt":$older}""",
         )
         val before = selectionFile().readText()
-        // Same selection, older stamp: no write, no updatedAt churn (the applied
-        // config fingerprint must survive an automatic boot re-prepare).
+        // Same selection (whatever its stamp): no write, no updatedAt churn — the
+        // applied config fingerprint must survive an automatic boot re-prepare.
+        // This is the ids branch of the rule, identical to Dart's projector.
         assertTrue(NativeConfigBuild.writeSelection(dir.path, 1, 2) { false })
         assertEquals(before, selectionFile().readText())
     }
