@@ -329,6 +329,20 @@ func minInt(a, b int) int {
 	return b
 }
 
+// cloneAttribution copies an attribution baseline. connectionAttribution
+// mutates the map it is given (new ids, pruned ids), so the feed hands it a
+// copy and commits the result only after the event was delivered.
+func cloneAttribution(source map[string][2]int64) map[string][2]int64 {
+	if source == nil {
+		return nil
+	}
+	clone := make(map[string][2]int64, len(source))
+	for id, totals := range source {
+		clone[id] = totals
+	}
+	return clone
+}
+
 // connectionAttribution accumulates one tick's per-key deltas. It is the Go
 // counterpart of the retired Kotlin TrafficAttribution.tick: a first sighting
 // only records a baseline, except for a connection that was created after the

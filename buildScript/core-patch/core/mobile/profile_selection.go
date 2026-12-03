@@ -34,17 +34,22 @@ type profileSelection struct {
 }
 
 // readProfileSelection loads Dart's selection document from one documents
-// directory. Three outcomes are distinguished by the caller:
+// directory. It reports the document's state and never decides policy; the
+// caller chooses what an absent or invalid document means:
 //
-//   - (nil, nil): the file is absent — fall back to settings;
+//   - (nil, nil): the file is absent;
 //   - (nil, error): the file exists but is unreadable or parses to an invalid
-//     shape — also fall back (the error is for diagnostics, not a hard failure);
-//   - (selection, nil): a valid document, which the caller gates against
-//     settings before using.
+//     shape (the error is the cause the caller can report);
+//   - (selection, nil): a valid document.
 //
-// Keeping "absent" and "invalid" distinct from a valid selection while never
-// failing the build for either is deliberate: migration must be silent, but a
-// corrupt file is still worth reporting.
+// A start build makes the first two outcomes fatal
+// (`simpleConfigSelectionFromInputs`): ADR 0008 S4 says `config.build` reads the
+// document as its only selection source and must never fall back to settings,
+// because a fallback could silently start a profile other than the one the UI
+// showed. There is no production fallback to settings — the fixture and
+// buildTest entries that keep the settings selection are test-only sources, not
+// a migration path. The auto-selector status read treats absence/invalid as
+// "no selection" because it only decorates a status.
 func readProfileSelection(dir string) (*profileSelection, error) {
 	path := filepath.Join(dir, profileSelectionDocumentName)
 	data, err := os.ReadFile(path)
@@ -61,9 +66,11 @@ func readProfileSelection(dir string) (*profileSelection, error) {
 
 // parseProfileSelection validates the exact wire shape Dart writes. A wrong
 // version, a non-positive selected id, a missing/invalid updatedAt or malformed
-// JSON all return an error so the caller falls back. Unknown extra keys are
-// tolerated (a newer Dart adding informational fields must not break an older
-// Go); the four known keys and their types are the contract.
+// JSON all return an error; a start build reports that as a hard failure and
+// never falls back to settings. Unknown extra keys are tolerated (a newer Dart
+// adding informational fields must not break an older Go); the four known keys
+// and their types are the contract. Whether the selected id still names a
+// profile in profiles.json is the caller's business, not a wire-shape error.
 func parseProfileSelection(data []byte) (*profileSelection, error) {
 	var wire struct {
 		Version           int   `json:"version"`

@@ -68,6 +68,15 @@ func dispatchHostCall(method string, params json.RawMessage) (any, error) {
 		return Version(), nil
 	case "go_version":
 		return GoVersion(), nil
+	case "action_registry":
+		// Read-only registry health for diagnostics and tests. A duplicate wire
+		// method keeps the first handler (a later file must not steal a live
+		// method), but init order decided that silently; report it here instead
+		// (GO-14). Not part of the action bus: no action calls this.
+		return map[string]any{
+			"handlers":         len(actionHandlers),
+			"duplicateActions": duplicateActionNames(),
+		}, nil
 	case "setup":
 		var request struct {
 			BasePath    string `json:"basePath"`
@@ -259,6 +268,9 @@ func dispatchHostCall(method string, params json.RawMessage) (any, error) {
 		return pollHostTest(params)
 	case "cancel_test":
 		StopTests()
+		// The cancelled sessions have no consumer left by construction; drop
+		// their event rings instead of retaining them until process exit (GO-11).
+		dropAllHostTestSessions()
 		return nil, nil
 	case "set_log_sink":
 		SetLogSink(hostLogSink{})

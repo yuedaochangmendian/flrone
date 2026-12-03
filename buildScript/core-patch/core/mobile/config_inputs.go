@@ -398,6 +398,17 @@ func simpleConfigSelectionFromProfiles(nodes []simpleConfigProfile, groupRows []
 // simpleConfigSelectionFromIDs is the shared resolver: a valid selected id
 // picks that profile (a stale one falls back to the first usable profile, as
 // FlroneKernel always did); the current group id is passed through for the UI.
+//
+// The fallback is deliberate and covers projection staleness, not a malformed
+// document: `selectedProfileId` is typed and positive, but the row it names may
+// have been deleted after Dart wrote the document, and this read-only layer
+// cannot persist a replacement. ADR 0008 S4's hard-error rule is about the
+// document being missing or unparsable (a start must not silently read
+// settings); the dangling-id behaviour stays FlroneKernel's
+// `resolveProfile`: selectedProxy, else the first profile. It is pinned by
+// TestSelectionDocumentMissingProfileFallsBackToFirst, so changing it to a
+// hard error is a product/ADR decision that must move that test and this
+// comment together.
 func simpleConfigSelectionFromIDs(nodes []simpleConfigProfile, groupRows []row, selectedID, currentGroupID int64) (simpleConfigSelection, error) {
 	if len(nodes) == 0 {
 		return simpleConfigSelection{}, errors.New("profiles.json has no usable profiles")

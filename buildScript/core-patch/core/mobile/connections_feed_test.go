@@ -211,7 +211,10 @@ func TestConnectionsActionsAreRegistered(t *testing.T) {
 func TestConnectionRowsSkipUnchanged(t *testing.T) {
 	original := emitConnectionsRows
 	var sent [][]map[string]any
-	emitConnectionsRows = func(rows []map[string]any) { sent = append(sent, rows) }
+	emitConnectionsRows = func(rows []map[string]any) bool {
+		sent = append(sent, rows)
+		return true
+	}
 	t.Cleanup(func() { emitConnectionsRows = original })
 
 	feed := &connectionsFeed{}
@@ -253,5 +256,161 @@ func TestConnectionsWatchState(t *testing.T) {
 	}
 	if state.(map[string]any)["rows"] != false {
 		t.Fatalf("rows still enabled: %+v", state)
+	}
+}
+
+// withFreshConnectionFeed swaps the process-global feed for one test so a
+// watchdog/lease stop cannot leak into the other feed tests.
+func withFreshConnectionFeed(t *testing.T) *connectionsFeed {
+	t.Helper()
+	previous := connectionFeed
+	connectionFeed = &connectionsFeed{
+		rowsInterval: connectionsRowsDefaultInterval,
+		attrInterval: connectionsAttrDefaultInterval,
+		wake:         make(chan struct{}, 1),
+	}
+	t.Cleanup(func() { connectionFeed = previous })
+	return connectionFeed
+}
+
+// GO-11: a consumer that disappeared leaves no one to turn the feed off. The
+// event post's own result is the detector: a run of failed posts stops sampling.
+func TestConnectionsFeedWatchdogStopsAfterFailedPosts(t *testing.T) {
+	feed := &connectionsFeed{running: true, rowsEnabled: true, stop: make(chan struct{})}
+	for i := 1; i < connectionsFeedFailedPostLimit; i++ {
+		if feed.notePostResult(feedPostFailed) {
+			t.Fatalf("watchdog stopped after only %d failure(s)", i)
+		}
+	}
+	// Idle ticks send nothing and must not disguise a failure run.
+	if feed.notePostResult(feedPostSkipped) {
+		t.Fatal("an idle tick stopped the feed")
+	}
+	// A delivered event resets the run: a transient port change must not stop a
+	// feed whose consumer is still there.
+	if feed.notePostResult(feedPostDelivered) {
+		t.Fatal("a delivered event stopped the feed")
+	}
+	for i := 1; i < connectionsFeedFailedPostLimit; i++ {
+		if feed.notePostResult(feedPostFailed) {
+			t.Fatalf("the delivered event did not reset the failure count (stopped at %d)", i)
+		}
+	}
+	feed.mu.Lock()
+	stop := feed.stop
+	feed.mu.Unlock()
+	if !feed.notePostResult(feedPostFailed) {
+		t.Fatal("watchdog did not stop after a full run of failed posts")
+	}
+	feed.mu.Lock()
+	running, rows, stopAfter := feed.running, feed.rowsEnabled, feed.stop
+	feed.mu.Unlock()
+	if running || rows {
+		t.Fatalf("feed still enabled after the watchdog stop: running=%v rows=%v", running, rows)
+	}
+	if stopAfter != nil {
+		t.Fatal("stopped feed kept its stop channel")
+	}
+	select {
+	case <-stop:
+	default:
+		t.Fatal("watchdog stop closed no channel")
+	}
+}
+
+// A failed row post must not be remembered as sent: the next tick retries the
+// same snapshot instead of leaving a reconnected consumer permanently behind.
+func TestConnectionRowsRetryAfterFailedDelivery(t *testing.T) {
+	original := emitConnectionsRows
+	deliver := false
+	attempts := 0
+	emitConnectionsRows = func(rows []map[string]any) bool {
+		attempts++
+		return deliver
+	}
+	t.Cleanup(func() { emitConnectionsRows = original })
+
+	feed := &connectionsFeed{rowsEnabled: true}
+	sample := testSample("a", 1, 2)
+	sample.CreatedAt = 1000
+	if got := feed.publishRows([]connectionSample{sample}, nil, time.Unix(100, 0)); got != feedPostFailed {
+		t.Fatalf("failed post result = %v, want failed", got)
+	}
+	if got := feed.publishRows([]connectionSample{sample}, nil, time.Unix(100, 0)); got != feedPostFailed {
+		t.Fatalf("retry result = %v, want another attempt", got)
+	}
+	if attempts != 2 {
+		t.Fatalf("attempts = %d, want 2 (the failed rows must be retried)", attempts)
+	}
+
+	deliver = true
+	if got := feed.publishRows([]connectionSample{sample}, nil, time.Unix(101, 0)); got != feedPostDelivered {
+		t.Fatalf("delivered result = %v, want delivered", got)
+	}
+	// Now acknowledged: the identical rows are suppressed as before.
+	if got := feed.publishRows([]connectionSample{sample}, nil, time.Unix(102, 0)); got != feedPostSkipped {
+		t.Fatalf("unchanged result = %v, want skipped", got)
+	}
+}
+
+// GO-11: an opted-in watch lease stops a feed whose consumer stopped renewing.
+func TestConnectionsWatchLeaseStopsFeedWhenNotRenewed(t *testing.T) {
+	feed := withFreshConnectionFeed(t)
+	if _, err := feed.update(connectionsWatchRequest{
+		Feed: "rows", Enabled: true, IntervalMs: 900, LeaseMs: 60000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	feed.mu.Lock()
+	running, leased := feed.running, !feed.leaseUntil.IsZero()
+	feed.mu.Unlock()
+	if !running || !leased {
+		t.Fatalf("feed did not start with a lease: running=%v leased=%v", running, leased)
+	}
+
+	// A renewal pushes the deadline out before it expires.
+	feed.mu.Lock()
+	before := feed.leaseUntil
+	feed.mu.Unlock()
+	if _, err := feed.update(connectionsWatchRequest{
+		Feed: "rows", Enabled: true, IntervalMs: 900, LeaseMs: 120000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	feed.mu.Lock()
+	after := feed.leaseUntil
+	feed.mu.Unlock()
+	if !after.After(before) {
+		t.Fatalf("lease was not renewed: before=%v after=%v", before, after)
+	}
+
+	// The deadline passes with no renewal: the feed stops even though the watch
+	// still says enabled.
+	feed.mu.Lock()
+	feed.leaseUntil = time.Now().Add(-time.Second)
+	feed.mu.Unlock()
+	if !feed.expireLease(time.Now()) {
+		t.Fatal("an expired lease did not stop the feed")
+	}
+	feed.mu.Lock()
+	running, rows, lease := feed.running, feed.rowsEnabled, feed.leaseUntil
+	feed.mu.Unlock()
+	if running || rows {
+		t.Fatalf("feed still enabled after lease expiry: running=%v rows=%v", running, rows)
+	}
+	if !lease.IsZero() {
+		t.Fatalf("expired lease was not cleared: %v", lease)
+	}
+}
+
+func TestConnectionLeaseClamp(t *testing.T) {
+	if got := connectionLease(1); got != connectionsLeaseMin {
+		t.Fatalf("tiny lease = %v, want %v", got, connectionsLeaseMin)
+	}
+	if got := connectionLease(int64(connectionsLeaseMax/time.Millisecond) + 1); got != connectionsLeaseMax {
+		t.Fatalf("huge lease = %v, want %v", got, connectionsLeaseMax)
+	}
+	if got := connectionLease(int64(time.Minute / time.Millisecond)); got != time.Minute {
+		t.Fatalf("minute lease = %v, want %v", got, time.Minute)
 	}
 }
