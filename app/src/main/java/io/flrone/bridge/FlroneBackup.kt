@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
 
 /**
  * The read-only edge of backup import (ADR 0005 phase 4).
@@ -18,9 +19,17 @@ import java.io.File
  * Creating a backup and writing one back into Room are Dart-owned now
  * (`flutter/lib/services/backup_write.dart` + `backup_store.dart`). What stays
  * native is exactly the SAF/decode path the platform needs: a `.thrbackup` or a
- * JSON envelope the user selected is turned into the same preview envelope the
- * confirmation dialog reads. The actual restore decodes that envelope's `thr`
- * member on the Dart side; decoding here is read-only and writes no Room tables.
+ * JSON envelope the user selected is turned into the same envelope the
+ * confirmation dialog reads. The actual restore decodes that envelope's
+ * container on the Dart side; decoding here is read-only and writes no Room tables.
+ *
+ * S-07: a THRN container is stage-**file**-backed. The host streams the picked
+ * file into a private container file, streams the container's `database` entry
+ * into a preview SQLite, and hands Dart only the container path (`thrPath`)
+ * plus the preview. There is no `Base64.encodeToString(bytes)` copy of the
+ * whole container on this path any more; Dart re-reads the file in bounded
+ * chunks when the restore commits. The text (JSON-envelope) branch still
+ * carries a base64 `thr` member — its payload is at most the 16 MiB text cap.
  *
  * The `profiles` member is the preview: group names and their node counts —
  * enough for "Restore N profiles?" to say what is about to replace what.
@@ -29,35 +38,90 @@ object FlroneBackup {
 
     private const val KEY = "thr"
 
+    /** The envelope field Dart reads a staged container path from. */
+    internal const val THR_PATH = "thrPath"
+
+    /** Prefix of the private container files the restore consumes by path. */
+    private const val STAGED_PREFIX = "flrone-restore-"
+
+    /** Container files whose restore never started are pruned after this long. */
+    private const val STAGED_TTL_MS = 6L * 60 * 60 * 1000
+
     /**
-     * A .thrbackup the platform handed us (a VIEW or SEND of a "THRN" container). It becomes the same envelope
-     * a backup produces, so the confirmation needs no path of its own.
-     *
-     * Returns null when [bytes] are not a Throne backup at all — a shared document is the importer's business —
-     * and refuses a container it cannot read, which only the magic can tell apart.
+     * A private, non-preexisting container file for [stageFile]. The picker's
+     * URI is streamed into it; Dart owns the file after [stageFile] answers and
+     * deletes it when the restore finishes. Files from abandoned restores are
+     * pruned here so a cancelled confirmation cannot accumulate containers.
      */
-    suspend fun open(bytes: ByteArray): Map<String, Any?>? = withContext(Dispatchers.IO) {
-        // "THRN" first and silently: a plain document is not a broken backup.
-        if (!ThrBackup.hasMagic(ByteArrayInputStream(bytes))) return@withContext null
-        stage(bytes)
+    internal fun newContainerFile(): File {
+        runCatching {
+            File(System.getProperty("java.io.tmpdir") ?: ".")
+                .listFiles { f -> f.name.startsWith(STAGED_PREFIX) && f.name.endsWith(".thrbackup") }
+                ?.forEach { f ->
+                    if (System.currentTimeMillis() - f.lastModified() > STAGED_TTL_MS) {
+                        runCatching { f.delete() }
+                    }
+                }
+        }
+        return File.createTempFile(STAGED_PREFIX, ".thrbackup")
     }
+
+    /** Whether [file] starts with the THRN magic; consumes nothing beyond 4 bytes. */
+    internal fun hasMagic(file: File): Boolean = FileInputStream(file).use { ThrBackup.hasMagic(it) }
 
     /**
      * JVM test seam: receives the thread name that decodes a picked backup.
      * The picker itself must run on the platform thread, but the magic check,
-     * the 64 MiB UTF-8 conversion and the JSON parse must not (KB-06).
+     * the container's streaming decode and the JSON parse must not (KB-06).
      */
     internal var decodeThreadObserver: ((String) -> Unit)? = null
 
     /**
-     * Opens either backup shape from bytes. The picker hands over up to
-     * [FlroneImports.MAX_BACKUP_BYTES] (64 MiB), so both the THRN magic check and
-     * the JSON fallback's bytes→String decode belong on IO together — one
-     * dispatcher switch for the whole decision.
+     * Stages a `.thrbackup` the platform handed us (a VIEW/SEND or the SAF
+     * picker) from a file, without ever holding the container in the heap. The
+     * reply is the same envelope the confirmation dialog reads; its [THR_PATH]
+     * is owned by Dart from here on (the restore deletes it on either outcome).
+     *
+     * Returns null when [file] is not a THRN container at all — a shared
+     * document is the importer's business — and throws for a container it
+     * cannot read, which only the magic can tell apart.
      */
-    suspend fun openAny(bytes: ByteArray): Map<String, Any?>? = withContext(Dispatchers.IO) {
+    suspend fun stageFile(file: File): Map<String, Any?>? = withContext(Dispatchers.IO) {
         decodeThreadObserver?.invoke(Thread.currentThread().name)
-        open(bytes) ?: openJson(bytes.toString(Charsets.UTF_8))
+        stageFileBlocking(file)
+    }
+
+    /**
+     * The streaming core of [stageFile], callable from a JVM test without a
+     * coroutine. The container's `database` entry goes straight from [file]
+     * into a private preview SQLite; no `ByteArray` of the container exists.
+     */
+    internal fun stageFileBlocking(file: File): Map<String, Any?>? {
+        val preview = File.createTempFile("flrone-backup-preview-", ".db")
+        try {
+            FileInputStream(file).use { input ->
+                val contents = try {
+                    ThrBackup.read(input, preview)
+                } catch (e: ThrBackup.FormatException) {
+                    Logs.w(e)
+                    if (e.kind == ThrBackup.Kind.NOT_BACKUP) return null
+                    error("This backup cannot be read")
+                }
+                return mapOf(
+                    "format" to contents.formatVersion,
+                    "createdAt" to contents.createdAt,
+                    "profiles" to profileNames(preview),
+                    "ui" to uiFromMeta(contents.meta),
+                    // S-07: the container stays on disk. Dart re-reads it in
+                    // bounded chunks when the restore commits, so the heap
+                    // never carries a base64 copy of the whole backup.
+                    THR_PATH to file.absolutePath,
+                )
+            }
+        } finally {
+            // The preview is a throwaway; the container file is not — Dart owns it.
+            runCatching { preview.delete() }
+        }
     }
 
     /**
@@ -66,6 +130,7 @@ object FlroneBackup {
      * preview. Returns null when the text is not an envelope at all, so the caller can say so.
      */
     suspend fun openJson(text: String): Map<String, Any?>? = withContext(Dispatchers.IO) {
+        decodeThreadObserver?.invoke(Thread.currentThread().name)
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return@withContext null
         val encoded = root.optString(KEY).takeIf { it.isNotBlank() } ?: return@withContext null
         val bytes = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull()
@@ -98,7 +163,12 @@ object FlroneBackup {
         return ui.associate { (key, value) -> key to metaToWire(value) }
     }
 
-    /** Decodes a container and returns the envelope the UI previews. */
+    /**
+     * The legacy JSON-envelope branch. The text was capped at 16 MiB before it
+     * was decoded, so re-encoding the `thr` member for Dart is bounded here;
+     * a THRN container picked from SAF/VIEW/SEND goes through [stageFile] and
+     * never uses this heap copy.
+     */
     private fun stage(bytes: ByteArray, ui: Map<String, Any?> = emptyMap()): Map<String, Any?> {
         // Read-only decode: stream the container's database entry to a temp file so
         // `profileNames` can preview the groups. No Room table is written here.
