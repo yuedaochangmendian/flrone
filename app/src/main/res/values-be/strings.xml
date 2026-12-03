@@ -22,7 +22,6 @@
     <string name="cleartext_http_warning">Трафік HTTP адкрытым тэкстам небяспечны</string>
     <string name="connecting">Падлучэнне…</string>
     <string name="connection_test">Тэст злучэння</string>
-    <string name="connection_test_timeout">Тайм-аўт тэсту (мс)</string>
     <string name="error_title">Памылка</string>
     <string name="file_manager_missing">У вашай прылады няма стандартнага выбаршчыка файлаў Android, калі ласка, усталюйце яго, напрыклад Material Files.</string>
     <string name="forward_success">Проксі запушчаны.</string>
@@ -51,7 +50,6 @@
     <string name="service_vpn">Сэрвіс VPN</string>
     <string name="stop">Спыніць</string>
     <string name="stopping">Выключэнне…</string>
-    <string name="subs_auto_update_running">Аўтаматычнае абнаўленне: выконваецца %1$s</string>
     <string name="subs_http_error">Памылка перадачы %1$s - сервер адказаў: %2$s</string>
     <string name="subs_insecure_redirect">Небяспечнае перанакіраванне</string>
     <string name="subs_request_error">Памылка запыту падпіскі %1$s: %2$s</string>
@@ -61,7 +59,6 @@
     <string name="subs_response_too_large">Адказ большы за %1$d МБ</string>
     <string name="subs_too_many_redirects">Занадта шмат перанакіраванняў</string>
     <string name="subscription_import">Імпартаваць падпіску</string>
-    <string name="test_concurrency">Канкурэнтнасць тэсту</string>
     <string name="test_engine_fg_busy">Праца ў фоне…</string>
     <string name="test_engine_fg_subscriptions">Абнаўленне падпісак…</string>
     <string name="test_engine_ip_current_unsupported">Тэст IP бягучага злучэння не падтрымліваецца</string>
@@ -120,6 +117,8 @@
     <string name="update_up_to_date">Throne абноўлены</string>
     <string name="update_verifying">Праверка абнаўлення…</string>
     <string name="vpn_dialog_copy_command">Скапіяваць каманду</string>
+    <string name="vpn_consent_required_title">Патрэбны дазвол VPN</string>
+    <string name="vpn_consent_required_text">Націсніце, каб дазволіць Flrone стварыць VPN. Android запытае пацвярджэнне.</string>
     <string name="vpn_dialog_missing_message">У гэтай прылады няма экрана для пацвярджэння доступу да VPN, таму Throne не можа папрасіць яго. Дазволіце яго адзін раз праз adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nабо пераключыце рэжым сэрвісу на «Толькі проксі».</string>
     <string name="vpn_dialog_missing_title">Пацвярджэнне VPN недаступна</string>
     <string name="vpn_dialog_use_proxy">Выкарыстоўваць рэжым проксі</string>
@@ -150,8 +149,6 @@
         <item quantity="other">і яшчэ %d</item>
     </plurals>
 
-    <string name="cag_api_dashboard">API sing-box / Панэль</string>
-    <string name="dns_in_port">Порт сервера DNS</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">Выбраная версія TLS не падтрымліваецца ў гэтай сістэме.</string>
     <string name="subs_server_interval">Інтэрвал абнаўлення ад сервера падпіскі: %1$d г</string>
@@ -217,11 +214,6 @@
     <string name="validation_item_echo">Элемент %1$s («%2$s»): %3$s</string>
     <string name="validation_value_ignored">%1$s Значэнне праігнаравана.</string>
     <string name="validation_value_invalid">Не сапраўднае значэнне.</string>
-    <string name="validation_json_list_type">Чакаўся тэкст або спіс тэкстаў, таму значэнне праігнаравана.</string>
-    <string name="validation_json_list_items">Элементы спіса, якія не з\'яўляюцца тэкстам, праігнараваны.</string>
-    <string name="validation_header_pipe">Не павінна змяшчаць «|», якім у спасылках для абагульвання падзяляюцца загалоўкі.</string>
-    <string name="validation_header_pairs">Запішыце пары Імя=значэнне праз прабелы, бяручы ў двукоссе значэнні з прабеламі, напрыклад User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Укажыце толькі даменнае імя, без порта.</string>
     <string name="validation_route_domain_scheme">Запішыце толькі дамен, без схемы, такой як https://; у такім выглядзе гэта ніколі не адпавядае.</string>
     <string name="validation_route_domain_spaces">У даменным імені няма прабелаў, таму гэта ніколі не адпавядае.</string>
     <string name="validation_route_domain_path">Запішыце толькі дамен, без шляху; у такім выглядзе гэта ніколі не адпавядае.</string>
@@ -236,12 +228,5 @@
     <string name="validation_route_process_name_path">Запішыце толькі імя файла праграмы, напрыклад chrome.exe; імя са шляхам ніколі не адпавядае. Для поўнага шляху выкарыстоўвайце ўмову шляху працэсу.</string>
     <string name="validation_route_process_path_absolute">Запішыце поўны шлях, напрыклад C:\\Program Files\\App\\app.exe або /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Невядомы набор правіл. Выкарыстоўвайце ўбудаваную назву, напрыклад geosite-google, або URL http(s) бінарнага файла .srs.</string>
-    <string name="validation_header_value">Павінна быць карацейшым за 1000 сімвалаў і ў адным радку.</string>
-    <string name="validation_hwid_param">Невядомы або няправільны параметр «%1$s». Выкарыстоўвайце hwid=…, os=…, osVersion=…, model=…, падзеленыя коскамі.</string>
-    <string name="validation_millis">Увядзіце цэлы лік мілісекунд, напрыклад %1$s (без адзінкі).</string>
-    <string name="validation_millis_or_default">Увядзіце цэлы лік мілісекунд, напрыклад %1$s (без адзінкі), або 0 для прадвызначанага.</string>
-    <string name="validation_group_update_interval">Павінна быць не менш за 30 хвілін або пуста, каб захаваць прадвызначанае.</string>
-    <string name="validation_port_used">Порт %1$s ужо выкарыстоўваецца: %2$s. Абярыце іншы порт.</string>
-    <string name="validation_private_range_all">Гэта ахоплівае ўсе адрасы, і Tun перастаў бы маршрутызаваць што-небудзь.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

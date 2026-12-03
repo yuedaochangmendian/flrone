@@ -25,12 +25,10 @@
 <string name="stop">Остановить</string>
 <string name="stopping">Выключение…</string>
 <string name="subscription_import">Импортировать подписку</string>
-<string name="test_concurrency">Число параллельных подключений</string>
 <string name="update_dialog_title">Доступна новая версия</string>
 <string name="vpn_permission_denied">Отказано в разрешении на создание службы VPN</string>
     <string name="connection_test">Проверка соединения</string>
     <string name="open_settings">Открыть настройки</string>
-    <string name="connection_test_timeout">Тайм-аут проверки (мс)</string>
     <string name="open_app_settings">Открыть настройки системы</string>
 
     <string name="always_on_vpn_no_profile">У всегда активного VPN нет профиля</string>
@@ -55,7 +53,6 @@
     <string name="notification_previous">Назад</string>
     <string name="notification_switch">Переключить…</string>
     <string name="notification_switching">Переключение…</string>
-    <string name="subs_auto_update_running">Автообновление: выполняется %1$s</string>
     <string name="subs_http_error">Ошибка передачи %1$s — ответ сервера: %2$s</string>
     <string name="subs_insecure_redirect">Небезопасный редирект</string>
     <string name="subs_request_error">Ошибка запроса подписки %1$s: %2$s</string>
@@ -121,6 +118,8 @@
     <string name="update_up_to_date">Throne обновлён до последней версии</string>
     <string name="update_verifying">Проверка обновления…</string>
     <string name="vpn_dialog_copy_command">Копировать команду</string>
+    <string name="vpn_consent_required_title">Требуется разрешение VPN</string>
+    <string name="vpn_consent_required_text">Нажмите, чтобы разрешить Flrone создать VPN. Android запросит подтверждение.</string>
     <string name="vpn_dialog_missing_message">На этом устройстве нет экрана для подтверждения доступа к VPN, поэтому Throne не может его запросить. Выдайте его один раз через adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nлибо переключите режим службы на «Только прокси».</string>
     <string name="vpn_dialog_missing_title">Подтверждение VPN недоступно</string>
     <string name="vpn_dialog_use_proxy">Использовать режим прокси</string>
@@ -149,8 +148,6 @@
         <item quantity="other">и ещё %d</item>
     </plurals>
 
-    <string name="cag_api_dashboard">API sing-box / Панель</string>
-    <string name="dns_in_port">Порт DNS-сервера</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">Выбранная версия TLS не поддерживается в этой системе.</string>
     <string name="subs_server_interval">Интервал обновления от сервера подписки: %1$d ч</string>
@@ -216,11 +213,6 @@
     <string name="validation_item_echo">Элемент %1$s («%2$s»): %3$s</string>
     <string name="validation_value_ignored">%1$s Значение проигнорировано.</string>
     <string name="validation_value_invalid">Недопустимое значение.</string>
-    <string name="validation_json_list_type">Ожидался текст или список текстов, поэтому значение проигнорировано.</string>
-    <string name="validation_json_list_items">Элементы списка, не являющиеся текстом, проигнорированы.</string>
-    <string name="validation_header_pipe">Не должно содержать «|», который разделяет заголовки в ссылках для обмена.</string>
-    <string name="validation_header_pairs">Записывайте пары Имя=значение через пробел, а значения с пробелами берите в кавычки, например User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Введите только доменное имя, без порта.</string>
     <string name="validation_route_domain_scheme">Пишите только домен, без схемы вроде https://; в таком виде правило никогда не совпадёт.</string>
     <string name="validation_route_domain_spaces">В домене нет пробелов, поэтому правило никогда не совпадёт.</string>
     <string name="validation_route_domain_path">Пишите только домен, без пути; в таком виде правило никогда не совпадёт.</string>
@@ -235,12 +227,5 @@
     <string name="validation_route_process_name_path">Пишите только имя файла программы, например chrome.exe; имя с путём никогда не совпадёт. Для полного пути используйте условие «Путь процесса».</string>
     <string name="validation_route_process_path_absolute">Пишите полный путь, например C:\\Program Files\\App\\app.exe или /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Неизвестный набор правил. Используйте встроенное имя вроде geosite-google или http(s) URL двоичного файла .srs.</string>
-    <string name="validation_header_value">Должно быть короче 1000 символов, в одну строку.</string>
-    <string name="validation_hwid_param">Неизвестный или некорректный параметр «%1$s». Используйте hwid=…, os=…, osVersion=…, model=…, разделяя их запятыми.</string>
-    <string name="validation_millis">Введите целое число миллисекунд, например %1$s (без единицы).</string>
-    <string name="validation_millis_or_default">Введите целое число миллисекунд, например %1$s (без единицы), или 0 для значения по умолчанию.</string>
-    <string name="validation_group_update_interval">Должно быть не менее 30 минут или пусто, чтобы оставить значение по умолчанию.</string>
-    <string name="validation_port_used">Порт %1$s уже используется: %2$s. Выберите другой порт.</string>
-    <string name="validation_private_range_all">Это охватывает все адреса, из-за чего Tun перестал бы что-либо маршрутизировать.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

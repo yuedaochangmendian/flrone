@@ -31,7 +31,6 @@
     <string name="notification_previous">上一個</string>
     <string name="notification_switch">切換…</string>
     <string name="notification_switching">切換中…</string>
-    <string name="subs_auto_update_running">自動更新：正在執行 %1$s</string>
     <string name="subs_http_error">傳輸 %1$s 出錯 - 伺服器回覆：%2$s</string>
     <string name="subs_insecure_redirect">不安全重定向</string>
     <string name="subs_request_error">請求訂閱 %1$s 出錯：%2$s</string>
@@ -97,6 +96,8 @@
     <string name="update_up_to_date">Throne 已是最新版本</string>
     <string name="update_verifying">正在校驗更新…</string>
     <string name="vpn_dialog_copy_command">複製命令</string>
+    <string name="vpn_consent_required_title">需要 VPN 權限</string>
+    <string name="vpn_consent_required_text">點按以允許 Flrone 建立其 VPN。Android 將要求確認。</string>
     <string name="vpn_dialog_missing_message">此裝置沒有可用於確認 VPN 授權的界面，Throne 無法請求授權。請透過 adb 授予一次：\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\n或將執行模式切換為「僅代理」。</string>
     <string name="vpn_dialog_missing_title">無法請求 VPN 確認</string>
     <string name="vpn_dialog_use_proxy">使用代理模式</string>
@@ -141,13 +142,9 @@
     <string name="open_settings">開啟設定</string>
     <string name="need_restart">重新啟動應用程式以應用更改</string>
     <string name="reset_connections">重置連線</string>
-    <string name="test_concurrency">測試併發</string>
-    <string name="connection_test_timeout">測試超時（ms）</string>
     <string name="update_dialog_title">發現新版本</string>
     <string name="open_app_settings">開啟系統設定</string>
 
-    <string name="cag_api_dashboard">sing-box API / 儀表板</string>
-    <string name="dns_in_port">DNS 伺服器端口</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">此系統不支持所選的 TLS 版本。</string>
     <string name="subs_server_interval">訂閱伺服器更新間隔：%1$d 小時</string>
@@ -213,11 +210,6 @@
     <string name="validation_item_echo">第 %1$s 項（「%2$s」）：%3$s</string>
     <string name="validation_value_ignored">%1$s 該值已被忽略。</string>
     <string name="validation_value_invalid">不是有效值。</string>
-    <string name="validation_json_list_type">預期為文字或文字列表，因此該值已被忽略。</string>
-    <string name="validation_json_list_items">列表中不是文字的項目已被忽略。</string>
-    <string name="validation_header_pipe">不得包含「|」，它在分享連結中用於分隔請求頭。</string>
-    <string name="validation_header_pairs">請以空格分隔，寫成「名稱=值」的組合，含空格的值請加引號，例如 User-Agent=\"Mozilla/5.0\" X-Token=abc。</string>
-    <string name="validation_sni_port">只填寫域名，不要加上端口。</string>
     <string name="validation_route_domain_scheme">只寫域名，不要加 https:// 之類的協議前綴；按目前寫法永遠不會匹配。</string>
     <string name="validation_route_domain_spaces">域名中沒有空格，因此這永遠不會匹配。</string>
     <string name="validation_route_domain_path">只寫域名，不要加路徑；按目前寫法永遠不會匹配。</string>
@@ -232,12 +224,5 @@
     <string name="validation_route_process_name_path">只寫程式的檔案名稱，例如 chrome.exe；帶路徑的名稱永遠不會匹配。要匹配完整路徑，請改用進程路徑條件。</string>
     <string name="validation_route_process_path_absolute">請寫完整路徑，例如 C:\\Program Files\\App\\app.exe 或 /usr/bin/app。</string>
     <string name="validation_route_rule_set_unknown">未知規則集。請使用內建名稱（如 geosite-google），或二進位 .srs 檔案的 http(s) URL。</string>
-    <string name="validation_header_value">必須短於 1000 個字元，且為單行。</string>
-    <string name="validation_hwid_param">未知或格式錯誤的引數「%1$s」。請使用以逗號分隔的 hwid=…、os=…、osVersion=…、model=…。</string>
-    <string name="validation_millis">請輸入整數毫秒數，例如 %1$s（不加單位）。</string>
-    <string name="validation_millis_or_default">請輸入整數毫秒數，例如 %1$s（不加單位），或輸入 0 使用預設值。</string>
-    <string name="validation_group_update_interval">必須至少 30 分鐘，或留空以保持預設。</string>
-    <string name="validation_port_used">端口 %1$s 已被以下項目佔用：%2$s。請選擇其他端口。</string>
-    <string name="validation_private_range_all">這涵蓋所有地址，會導致 Tun 不路由任何流量。</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

@@ -34,14 +34,12 @@
     <string name="apply">Застосувати</string>
     <string name="need_reload">Перезавантажте службу проксі, щоб застосувати зміни</string>
     <string name="connection_test">Тест з\'єднання</string>
-    <string name="connection_test_timeout">Час очікування минув</string>
     <string name="service_subscription">Служба оновлення підписок</string>
     <string name="subscription_import">Імпортувати підписку</string>
     <string name="profile_import">Імпортувати профіль</string>
     <string name="open_settings">Відкрити налаштування</string>
     <string name="need_restart">Перезапустіть програму, щоб застосувати зміни</string>
     <string name="reset_connections">Скинути з\'єднання</string>
-    <string name="test_concurrency">Паралелізм тесту</string>
 
     <string name="always_on_vpn_no_profile">У завжди активного VPN немає профілю</string>
     <string name="always_on_vpn_no_profile_text">Виберіть профіль у Throne; доти завжди активний VPN не зможе підключитися.</string>
@@ -65,7 +63,6 @@
     <string name="notification_previous">Назад</string>
     <string name="notification_switch">Перемкнути…</string>
     <string name="notification_switching">Перемикання…</string>
-    <string name="subs_auto_update_running">Автооновлення: виконується %1$s</string>
     <string name="subs_http_error">Помилка передачі %1$s — відповідь сервера: %2$s</string>
     <string name="subs_insecure_redirect">Небезпечне переспрямовування</string>
     <string name="subs_request_error">Помилка запиту підписки %1$s: %2$s</string>
@@ -131,6 +128,8 @@
     <string name="update_up_to_date">Throne оновлено до останньої версії</string>
     <string name="update_verifying">Перевірка оновлення…</string>
     <string name="vpn_dialog_copy_command">Копіювати команду</string>
+    <string name="vpn_consent_required_title">Потрібен дозвіл VPN</string>
+    <string name="vpn_consent_required_text">Натисніть, щоб дозволити Flrone створити VPN. Android запросить підтвердження.</string>
     <string name="vpn_dialog_missing_message">На цьому пристрої немає екрана для підтвердження доступу до VPN, тому Throne не може його запитати. Надайте його один раз через adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nабо переключіть режим служби на «Лише проксі».</string>
     <string name="vpn_dialog_missing_title">Підтвердження VPN недоступне</string>
     <string name="vpn_dialog_use_proxy">Використовувати режим проксі</string>
@@ -161,8 +160,6 @@
         <item quantity="other">і ще %d</item>
     </plurals>
 
-    <string name="cag_api_dashboard">API sing-box / Панель керування</string>
-    <string name="dns_in_port">Порт DNS-сервера</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">Вибрана версія TLS не підтримується в цій системі.</string>
     <string name="subs_server_interval">Інтервал оновлення від сервера підписки: %1$d год</string>
@@ -228,11 +225,6 @@
     <string name="validation_item_echo">Елемент %1$s («%2$s»): %3$s</string>
     <string name="validation_value_ignored">%1$s Значення проігноровано.</string>
     <string name="validation_value_invalid">Недійсне значення.</string>
-    <string name="validation_json_list_type">Очікувався текст або список текстів, тому значення проігноровано.</string>
-    <string name="validation_json_list_items">Елементи списку, що не є текстом, проігноровано.</string>
-    <string name="validation_header_pipe">Не повинно містити «|», яким у посиланнях для обміну розділяються заголовки.</string>
-    <string name="validation_header_pairs">Записуйте пари Name=value через пробіл, беручи в лапки значення з пробілами, наприклад User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Введіть лише доменне ім’я, без порту.</string>
     <string name="validation_route_domain_scheme">Запишіть лише домен, без схеми на кшталт https://; у такому вигляді це ніколи не збігається.</string>
     <string name="validation_route_domain_spaces">У домені немає пробілів, тому це ніколи не збігається.</string>
     <string name="validation_route_domain_path">Запишіть лише домен, без шляху; у такому вигляді це ніколи не збігається.</string>
@@ -247,12 +239,5 @@
     <string name="validation_route_process_name_path">Запишіть лише ім’я файлу програми, наприклад chrome.exe; ім’я зі шляхом ніколи не збігається. Натомість зіставляйте повний шлях умовою шляху процесу.</string>
     <string name="validation_route_process_path_absolute">Запишіть повний шлях, наприклад C:\\Program Files\\App\\app.exe або /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Невідомий набір правил (rule-set). Використовуйте вбудовану назву на кшталт geosite-google або URL http(s) двійкового файлу .srs.</string>
-    <string name="validation_header_value">Має бути коротше за 1000 символів, в один рядок.</string>
-    <string name="validation_hwid_param">Невідомий або некоректний параметр «%1$s». Використовуйте hwid=…, os=…, osVersion=…, model=…, розділені комами.</string>
-    <string name="validation_millis">Введіть ціле число мілісекунд, наприклад %1$s (без одиниці).</string>
-    <string name="validation_millis_or_default">Введіть ціле число мілісекунд, наприклад %1$s (без одиниці), або 0 для значення за замовчуванням.</string>
-    <string name="validation_group_update_interval">Має бути не менше 30 хвилин або порожнім, щоб залишити значення за замовчуванням.</string>
-    <string name="validation_port_used">Порт %1$s уже використовується: %2$s. Виберіть інший порт.</string>
-    <string name="validation_private_range_all">Це охоплює всі адреси, через що TUN перестав би маршрутизувати будь-що.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>
