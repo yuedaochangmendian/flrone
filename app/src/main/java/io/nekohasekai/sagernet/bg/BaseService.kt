@@ -485,7 +485,7 @@ class BaseService {
         /**
          * Dart pushes the kernel's status snapshot over `state.stats` once a second. This is the only
          * source of the notification's speed line and the widget now: the service owns no
-         * TrafficUpdater (that needed a ProxyInstance) since the kernel moved into the engine.
+         * traffic-meter producer since the kernel moved into the engine.
          */
         fun publishKernelStats(stats: io.nekohasekai.sagernet.aidl.SpeedDisplayData) {
             val context = this as Context
