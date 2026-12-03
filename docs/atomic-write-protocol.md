@@ -9,6 +9,7 @@
 3. **失败清理**：rename 失败后删除残留 temp；进程在 temp 与 rename 之间被杀留下的 `*.tmp` 由启动清理回收（Go `Setup → cleanupDocumentTemps`；Kotlin/Dart 的 temp 命名带 nanoTime/microseconds，由下次写覆盖复用）。
 4. **观察写 + `$path.lock`**：同一文档存在两个进程内写者时（目前仅 `profile_selection.json`），读-比较-写全程持 `$path.lock`（原子独占创建），比较在**锁内**重读磁盘。
 5. **单写者登记**：见 ADR 0008 数据所有权表；`profile_selection.json` 的 headless 首次启动写是唯一登记例外，且必须走第 4 条协议。
+6. **不参与锁的第二写者用 compare-and-publish**：`global_route_rules.json` 的日常写者是 Go 内核，它不在任何 Dart 锁里；备份恢复作为特权整表替换写者不做 `$path.lock`（阻止不了内核），而是先 stage 载荷、再在发布前重读目标 revision，base 变了就按新 base 重 stage（§5.2）。
 
 ## 2. 各语言实现与保证
 
@@ -31,7 +32,7 @@
 | `settings.json` / `markers.json` / `host_facts.json` | Kotlin `SettingsJsonStore` / `HostFactsStore` / `BootGate.mirror` | DocumentAtomicWrite（fsync 纪律） |
 | `profiles.json` | Dart `ConfigurationStore`（owner） | temp+flush+rename，`_synchronized` 串行 |
 | `profile_selection.json` | Dart `ProfileSelectionDocument.writeObserved`；无 UI 时 `NativeConfigBuild.writeSelection`（登记例外） | `$path.lock` + 锁内比较 + 观察写 |
-| `global_route_rules.json` | Go `writeDocument` | fsync 纪律 + Setup 清理 temp |
+| `global_route_rules.json` | Go `writeDocument`（日常）；Dart `RouteDocuments.restore`（备份恢复的特权整表替换） | Go：fsync 纪律 + Setup 清理 temp；Dart：temp+flush+rename + 发布前重读 revision（§5.2） |
 
 ## 4. 验证
 
@@ -50,3 +51,10 @@
 - 收敛路径（两者必居其一）：下一次 `startTun` 覆盖内核缓存；或该 VpnService 实例自己的 `releaseTun()`（`killProcesses` / `onDestroy`，T18-2 每实例 token）关闭 fd 并消费 gate。
 - 影响：窗口极窄，不构成用户可见回归——被取消的 start 不会发布 core，内核也不会在 `startTun` 之前消费这个 fd。
 - 可选收紧（本次未实施，仅登记）：被取消 start 在收尾路径上记录并清理自己 publish 的 `bridgeFd`/gate 项。
+
+### 5.2 route 文档 restore 的 revision 比较窗口（D-10，low）
+
+- 位置：`flutter/lib/services/route_documents.dart`（`writeTable` 的发布前重读）与 `buildScript/core-patch/core/mobile/route_store.go`（`writeDocument`、`routeStoreMu`）。
+- 场景：`global_route_rules.json` 的日常写者是 Go 内核，`routeStoreMu` 只串行本进程的 Go goroutine；备份恢复是唯一的特权整表替换写者，二者没有共享锁。旧实现按"读 base → 写 base+1"执行，若内核在读取与 rename 之间保存了一次（写入 base+1），恢复会**复用**同一 revision：编辑器若在该窗口加载到 base+1，其 patch 会被接受并落到恢复后的行上。
+- 收敛路径（已落地）：载荷先 stage 并 flush 落盘，**发布前**在同一临界区重读目标 revision——base 未变才 rename；变了就按新 base 重新 stage，最多 3 次，之后以最新可见 base+1 落盘，保证 revision 始终单调前进。
+- 残余窗口：内核在"最后一次重读"与"rename"之间再写一次时，那次写入的行仍会被整表替换丢弃（restore 的既定语义），且 revision 与内核那次相同——窗口是一次 rename 的时长，且需要编辑器恰在此窗口加载文档；不构成用户可见回归。

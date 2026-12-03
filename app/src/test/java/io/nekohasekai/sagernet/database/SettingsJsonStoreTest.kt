@@ -3,6 +3,9 @@ package io.nekohasekai.sagernet.database
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.OverlappingFileLockException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -239,5 +242,81 @@ class SettingsJsonStoreTest {
         SettingsJsonStore.directory = null
         assertNull(SettingsJsonStore.get("theme"))
         assertNull(SettingsJsonStore.get("missing"))
+    }
+
+    // -- WS-P2-09 / D-07: read-transform-write under the write lock -----------
+
+    @Test
+    fun `rewriteSettings transforms the rows it read under the lock`() {
+        SettingsJsonStore.putAll(mapOf("appTheme" to "light", "deviceId" to "phone"))
+
+        SettingsJsonStore.rewriteSettings { current ->
+            // The transform is the restore's merge: it has to see what this
+            // process already wrote, not a stale or empty document.
+            assertEquals("light", current["appTheme"])
+            val next = LinkedHashMap(current)
+            next["appTheme"] = "dark"
+            next["remote_dns"] = "from-container"
+            next
+        }
+
+        assertEquals("dark", SettingsJsonStore.get("appTheme"))
+        assertEquals("from-container", SettingsJsonStore.get("remote_dns"))
+        assertEquals("phone", SettingsJsonStore.get("deviceId"))
+    }
+
+    @Test
+    fun `a settings write that races the merge is never reverted`() {
+        // D-07 on the old shape: the restore read the live rows outside the lock
+        // and then replaced the whole set inside it, so a write landing during the
+        // merge (a toggle, a service status) was reverted by the replace. Here the
+        // put has to either land before the merge (and be seen) or after it (and
+        // survive) — never inside it.
+        SettingsJsonStore.putAll(mapOf("appTheme" to "light"))
+        val merging = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val putDone = CountDownLatch(1)
+        val finished = CountDownLatch(2)
+
+        val merge = thread(name = "settings-merge") {
+            try {
+                SettingsJsonStore.rewriteSettings { current ->
+                    merging.countDown()
+                    assertTrue(
+                        "the test never released the merge",
+                        release.await(10, TimeUnit.SECONDS),
+                    )
+                    LinkedHashMap(current).apply { put("remote_dns", "from-container") }
+                }
+            } finally {
+                finished.countDown()
+            }
+        }
+        assertTrue("the merge never entered its transform", merging.await(10, TimeUnit.SECONDS))
+
+        val put = thread(name = "settings-put") {
+            try {
+                SettingsJsonStore.put("appTheme", "dark")
+            } finally {
+                putDone.countDown()
+                finished.countDown()
+            }
+        }
+        // An implementation that reads outside the lock lets this put complete
+        // here, and the merge's whole-set write then reverts it. The fixed one
+        // keeps the put blocked until the merge commits.
+        putDone.await(2, TimeUnit.SECONDS)
+
+        release.countDown()
+        merge.join()
+        put.join()
+        assertTrue("a settings write hung", finished.await(10, TimeUnit.SECONDS))
+
+        assertEquals(
+            "the whole-set replace reverted a write that landed during the merge",
+            "dark",
+            SettingsJsonStore.get("appTheme"),
+        )
+        assertEquals("from-container", SettingsJsonStore.get("remote_dns"))
     }
 }

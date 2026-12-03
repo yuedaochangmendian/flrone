@@ -344,7 +344,25 @@ object SettingsRegistry {
     @JvmField val NTP_INTERVAL = string("ntp_interval", "", SettingValidators::isDurationOrEmpty)
     @JvmField val NTP_OUTBOUND = oneOf("ntp_outbound", "direct", NTP_OUTBOUNDS)
 
-    /** The Android-only keys of the same table (camelCase, never read by the desktop). */
+    /**
+     * `runningRoute`: the route profile in use before ADR 0002 made routes one global table. Nothing
+     * registers it any more, but an old install's document and an old container still name it, so the
+     * backup filters below keep treating it as device-local (never exported, never restored). Declared
+     * before [ANDROID_KEYS] because a property initializer may only read properties declared above it.
+     */
+    @JvmField
+    val LEGACY_RUNNING_ROUTE: String = "runningRoute"
+
+    /**
+     * The Android-only keys of the same table (camelCase, never read by the desktop).
+     *
+     * This is the authority for the three-way list that
+     * `tools/diagnostics/settings_key_lists_contract.py` checks: this set, the restore merge in
+     * `io.flrone.bridge.FlroneRoomSnapshot.ANDROID_ONLY_SETTINGS` and Dart's `backupAndroidKeys`
+     * (`flutter/lib/services/backup_write.dart`) must be equal. [LEGACY_RUNNING_ROUTE] is the one
+     * legacy row: the pre-ADR-0002 route selection no longer has a registry entry, but an old
+     * install's `settings.json` and containers still carry it, so the backup filters keep it out.
+     */
     @JvmField
     val ANDROID_KEYS: Set<String> = setOf(
         Key.SERVICE_MODE, Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL, Key.APPEND_HTTP_PROXY, Key.HTTP_PROXY_BYPASS,
@@ -356,7 +374,7 @@ object SettingsRegistry {
         Key.GROUP_LAYOUT_MODE, Key.COMPACT_PROFILE_ROWS, Key.COMPACT_GROUP_CARDS,
         Key.HIDE_FROM_RECENT_APPS, Key.LOG_BUF_SIZE, Key.LOG_FONT_SIZE, Key.APP_TLS_VERSION,
         Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
-        Key.PROFILE_CURRENT, Key.RUNNING_PROFILES, Key.PROFILE_ID, Key.PREVIEW_HINT_DISMISSED_VERSION,
+        Key.PROFILE_CURRENT, Key.RUNNING_PROFILES, LEGACY_RUNNING_ROUTE, Key.PROFILE_ID, Key.PREVIEW_HINT_DISMISSED_VERSION,
         Key.UPDATE_CHECK_AUTO, Key.UPDATE_SKIPPED_VERSION_CODE, Key.RESUME_AFTER_UPDATE, Key.BATTERY_PROMPT_SHOWN,
         Key.LOG_EXPORT_REDACT, Key.HWID_FALLBACK, Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR,
         Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO, Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS,
@@ -365,13 +383,17 @@ object SettingsRegistry {
     /**
      * Keys a backup never exports and a restore never overwrites (R10 §8.3). core_box_api_port is one: the desktop
      * keeps it off by default and Android on, so neither side's backup should flip the other's dashboard.
+     *
+     * The three-way contract is `tools/diagnostics/settings_key_lists_contract.py`: this set,
+     * `FlroneRoomSnapshot.DEVICE_LOCAL_SETTINGS` (equal) and Dart's `backupDeviceLocalKeys`
+     * (equal plus the four preference-document keys that are not settings rows at all).
      */
     @JvmField
     val DEVICE_LOCAL_KEYS: Set<String> = setOf(
         Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
         Key.BATTERY_PROMPT_SHOWN, Key.HWID_FALLBACK, Key.RESUME_AFTER_UPDATE, Key.UPDATE_SKIPPED_VERSION_CODE,
         Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR, Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO,
-        Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS, Key.RUNNING_PROFILES,
+        Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS, Key.RUNNING_PROFILES, LEGACY_RUNNING_ROUTE,
         CORE_BOX_API_PORT.key,
     )
 

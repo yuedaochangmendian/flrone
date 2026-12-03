@@ -290,6 +290,35 @@ object SettingsJsonStore {
         withWriteLock { writeRows(SETTINGS, LinkedHashMap(values)) }
     }
 
+    /**
+     * Read-transform-write as one critical section (WS-P2-09 / D-07).
+     *
+     * A backup restore has to read the live rows, decide what to keep and write
+     * the result back. [replaceAll] cannot do that safely: its caller reads
+     * through [all] outside the write lock, so a settings write that lands while
+     * the merge runs (the user toggling a switch, a service status going up) is
+     * reverted by the whole-set replace. Here [transform] receives the rows read
+     * under the same monitor and `$path.lock` the write takes, so such a write
+     * either lands before the merge — and [transform] sees it — or after it, and
+     * survives.
+     *
+     * [transform] gets a mutable copy of the current rows and returns the rows to
+     * store; whatever it wants to report is its own business (the restore fills a
+     * captured list of warnings). An unmounted store runs the transform over an
+     * empty document and writes nothing, the same view [all] gives it.
+     */
+    fun rewriteSettings(transform: (Map<String, String>) -> Map<String, String>) {
+        withWriteLock {
+            if (!mounted) {
+                transform(LinkedHashMap())
+                return@withWriteLock
+            }
+            ensureLocked()
+            val current = LinkedHashMap(readRows(SETTINGS) ?: emptyMap())
+            writeRows(SETTINGS, LinkedHashMap(transform(current)))
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ markers
 
     fun markers(): Map<String, Long> {

@@ -48,6 +48,7 @@ python tools/diagnostics/action_contract.py
 python tools/diagnostics/channel_audit.py
 python tools/diagnostics/platform_duty_audit.py
 python tools/diagnostics/settings_contract.py
+python tools/diagnostics/settings_key_lists_contract.py
 python tools/diagnostics/symbol_audit.py
 python tools/diagnostics/ffi_regression_test.py
 python tools/diagnostics/github_governance.py

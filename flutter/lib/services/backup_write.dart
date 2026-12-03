@@ -80,6 +80,15 @@ restoreRouteDocumentsOverride;
 /// The same set also filters the UI preferences document ([backupUiDocument],
 /// [BackupEnvironment.uiPayload]): a key that describes *this* install's state
 /// is not user data, so it belongs in neither direction of a backup.
+///
+/// Three siblings have to agree here, and
+/// `tools/diagnostics/settings_key_lists_contract.py` is the gate: this set, the
+/// Kotlin authority `SettingsRegistry.DEVICE_LOCAL_KEYS` and the restore merge's
+/// `FlroneRoomSnapshot.DEVICE_LOCAL_SETTINGS`. This copy is the authority set
+/// plus the four keys below that are preference-document values rather than
+/// settings rows — the gate pins exactly that difference instead of trusting
+/// comments (D-06: the retired `room_snapshot_audit.py` used to, and the three
+/// lists had already drifted).
 const Set<String> backupDeviceLocalKeys = <String>{
   'webdavServer', 'webdavUsername', 'webdavPassword', 'webdavPath',
   'deviceId', 'deviceName', 'batteryPromptShown', 'hwidFallback',
@@ -120,7 +129,9 @@ const Set<String> backupSensitiveSettingKeys = <String>{
 /// desktop backup keeps this device's values for these; an Android backup
 /// replaces them. The restore's merge runs on the host
 /// (`FlroneRoomSnapshot.restoreSettings`, stage C2c2a); this copy is the Dart half
-/// of the three-way contract `room_snapshot_audit.py` checks.
+/// of the three-way contract `tools/diagnostics/settings_key_lists_contract.py`
+/// checks (D-06: its predecessor `room_snapshot_audit.py` was retired with Room,
+/// and the lists had already drifted).
 const Set<String> backupAndroidKeys = <String>{
   'serviceMode',
   'proxyApps',
