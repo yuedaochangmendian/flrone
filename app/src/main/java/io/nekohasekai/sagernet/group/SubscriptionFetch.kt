@@ -77,12 +77,16 @@ object SubscriptionFetch {
     }
 
     private fun request(url: String, identity: RequestIdentity): Result {
-        // S-01: never put Basic auth / device-identifying credentials on a
-        // cleartext request. The fixed error carries no URL, userinfo or header.
-        val headers = SubscriptionTransportPolicy.sanitizedHeaders(url, identity.headers())
-        if (!SubscriptionTransportPolicy.mayFetch(url, identity.headers())) {
-            return Result("", SubUserInfo(), SubscriptionTransportPolicy.CLEARTEXT_CREDENTIALS)
+        // S-01/SEC-1: never put Basic auth / device-identifying credentials on a
+        // cleartext request, and never open a cleartext connection to a remote
+        // host at all (the gate is this app's rule; network_security_config is
+        // only the OS-level backstop). The fixed reason carries no URL, userinfo
+        // or header value.
+        val offered = identity.headers()
+        SubscriptionTransportPolicy.cleartextRejection(url, offered)?.let {
+            return Result("", SubUserInfo(), it)
         }
+        val headers = SubscriptionTransportPolicy.sanitizedHeaders(url, offered)
         val response = httpGet(
             url,
             HttpGetOptions(

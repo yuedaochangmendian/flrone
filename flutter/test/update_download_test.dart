@@ -299,6 +299,43 @@ void main() {
       },
     );
 
+    test('a manifest name that is not already plain is refused, not renamed', () async {
+      // SEC-2: `_safeName` used to rewrite '/'/'\\'/'..' to a space and trim,
+      // which downloaded the APK under a name the host's
+      // `UpdateManager.safeAssetName` (Kotlin) never accepted. It refuses them
+      // now, so both halves reject the same names and no request is made.
+      final payload = [0x00];
+      final server = _AssetServer(payload);
+      await server.start();
+      for (final name in <String>[
+        'sub/x.apk', // '/'
+        r'sub\x.apk', // '\'
+        'a..b.apk', // embedded ".."
+        ' a.apk', // leading whitespace (trim would change it)
+        'a.apk ', // trailing whitespace
+        '.', // stays '.', not a file name to write
+        '..', // trims to nothing
+        '', // empty
+        'x\u0000.apk', // NUL: File would throw on it
+      ]) {
+        await expectLater(
+          UpdateDownloader().download(
+            url: server.url,
+            sha256: _shaHex(payload),
+            size: payload.length,
+            fileName: name,
+            updateDir: updateDir,
+          ),
+          throwsA(isA<UpdateMissingAssetException>()),
+          reason: 'accepted a name the host half refuses: $name',
+        );
+      }
+      // Nothing was requested and nothing was written.
+      expect(server.requests, 0);
+      expect(fileNamesIn(updateDir), isEmpty);
+      await server.stop();
+    });
+
     test('an HTTP error surfaces the host, not the URL or path', () async {
       final payload = [0x00];
       final server = _AssetServer(payload);

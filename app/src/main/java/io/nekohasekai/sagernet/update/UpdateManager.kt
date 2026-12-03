@@ -87,14 +87,38 @@ object UpdateManager {
     }
 
     /**
-     * S-08: `expected.name` comes from a remote update manifest. It must be a
-     * single file name before it is joined to the update directory: Dart's
-     * downloader has the same `_safeName` rule, the native fetch path did not.
+     * S-08/SEC-2: `expected.name` comes from a remote update manifest. It must be
+     * a single, plain file name before it is joined to the update directory.
+     *
+     * SEC-2: the reject set is defined against Dart's `UpdateDownloader._safeName`
+     * (`flutter/lib/services/update_download.dart`) and compared item by item — a
+     * name is accepted here only when that function would use the very same name,
+     * so the host half and the Dart half cannot disagree about the file on disk:
+     *
+     * | `_safeName` rule           | rejected here                          |
+     * |----------------------------|----------------------------------------|
+     * | `replaceAll('/', ' ')`     | contains `/`                           |
+     * | `replaceAll('\\', ' ')`    | contains `\`                           |
+     * | `replaceAll('..', ' ')`    | contains an embedded `..`              |
+     * | `.trim()` is not a no-op   | leading/trailing whitespace, blank     |
+     * | `.trim()` leaves nothing   | `""`, `"."`, `".."`                    |
+     *
+     * `_safeName` used to rewrite those names instead of refusing them, which is
+     * what made the halves disagree: a manifest name `a..b.apk` was downloaded as
+     * `a b.apk` while this gate refused the offer outright. It now refuses them
+     * too, so both ends reject the same names. Two conditions have no Dart
+     * counterpart and stay as defence in depth: `'\u0000'` (Dart's `File` would
+     * throw on it) and `File(name).name != name` (a platform-specific separator
+     * or drive prefix the string tests can miss — the JVM test host reads
+     * `C:x.apk` differently than Android does).
      */
     fun safeAssetName(name: String): String? {
-        if (name.isBlank() || name == "." || name == "..") return null
+        if (name.isBlank()) return null
+        if (name != name.trim()) return null
+        if (name == "." || name == "..") return null
         if (name.any { it == '/' || it == '\\' || it == '\u0000' }) return null
-        if (".." in name || File(name).name != name) return null
+        if (".." in name) return null
+        if (File(name).name != name) return null
         return name
     }
 
