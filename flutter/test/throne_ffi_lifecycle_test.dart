@@ -23,23 +23,25 @@ void _free(Pointer<Utf8> p) => malloc.free(p);
 void _release(int handle) => _released.add(handle);
 int _updateRuleSets(int handle) => _resultHandle;
 
-ThroneFFI _fakeFfi() =>
-    ThroneFFI.fromLookup(<T extends NativeType>(String name) {
-      Object pointer = switch (name) {
-        'throne_status_snapshot' =>
-          Pointer.fromFunction<Pointer<Utf8> Function(Int64)>(_status),
-        'throne_last_error' =>
-          Pointer.fromFunction<Pointer<Utf8> Function()>(_lastErrorC),
-        'throne_free' =>
-          Pointer.fromFunction<Void Function(Pointer<Utf8>)>(_free),
-        'throne_handle_release' =>
-          Pointer.fromFunction<Void Function(Int64)>(_release),
-        'throne_Instance_updateRuleSets' =>
-          Pointer.fromFunction<Int64 Function(Int64)>(_updateRuleSets, 0),
-        _ => throw StateError('unexpected FFI symbol: $name'),
-      };
-      return pointer as Pointer<T>;
-    });
+ThroneFFI _fakeFfi() => ThroneFFI.fromLookup(<T extends NativeType>(
+  String name,
+) {
+  Object pointer = switch (name) {
+    'throne_status_snapshot' =>
+      Pointer.fromFunction<Pointer<Utf8> Function(Int64)>(_status),
+    'throne_last_error' => Pointer.fromFunction<Pointer<Utf8> Function()>(
+      _lastErrorC,
+    ),
+    'throne_free' => Pointer.fromFunction<Void Function(Pointer<Utf8>)>(_free),
+    'throne_handle_release' => Pointer.fromFunction<Void Function(Int64)>(
+      _release,
+    ),
+    'throne_Instance_updateRuleSets' =>
+      Pointer.fromFunction<Int64 Function(Int64)>(_updateRuleSets, 0),
+    _ => throw StateError('unexpected FFI symbol: $name'),
+  };
+  return pointer as Pointer<T>;
+});
 
 void main() {
   setUp(() {
@@ -53,10 +55,16 @@ void main() {
     test('a degraded marker is parseable but not a readable beat', () {
       _statusJson = '{"alive":1,"degraded":1}';
       final snapshot = throneStatusSnapshot(_fakeFfi(), 7);
-      expect(snapshot, isNotNull,
-          reason: 'the degraded answer must stay parseable for diagnostics');
-      expect(statusSnapshotCountersAvailable(snapshot!), isFalse,
-          reason: 'the heartbeat must not count a panicked read as a beat');
+      expect(
+        snapshot,
+        isNotNull,
+        reason: 'the degraded answer must stay parseable for diagnostics',
+      );
+      expect(
+        statusSnapshotCountersAvailable(snapshot!),
+        isFalse,
+        reason: 'the heartbeat must not count a panicked read as a beat',
+      );
     });
 
     test('a healthy snapshot is readable and carries no marker', () {
@@ -80,8 +88,11 @@ void main() {
       _lastError = 'stale failure from an unchecked crossing';
       final instance = ThroneInstance(_fakeFfi(), 7);
       expect(() => instance.updateRuleSets(), throwsA(isA<StateError>()));
-      expect(_released, contains(33),
-          reason: 'the caller never receives the wrapper, so it must not leak');
+      expect(
+        _released,
+        contains(33),
+        reason: 'the caller never receives the wrapper, so it must not leak',
+      );
     });
 
     test('a clean crossing returns the wrapper the caller releases', () {
