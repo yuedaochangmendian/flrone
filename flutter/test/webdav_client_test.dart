@@ -277,4 +277,27 @@ void main() {
       ),
     );
   });
+
+  test('defaultWebDavCheck honours the account cleartext opt-in', () async {
+    // S-01: the form stores the opt-in with the account; the probe the page
+    // runs must read it, or a saved loopback http account would be unreachable
+    // even though the form accepted it.
+    await dav!.start((request) async {
+      request.response.statusCode = HttpStatus.multiStatus;
+      await request.response.close();
+    });
+    final account = <String, dynamic>{
+      'uri': dav!.url,
+      'user': 'u',
+      'password': 'p',
+      'fileName': 'f.json',
+    };
+    // No flag: the loopback http host is refused before a socket opens.
+    expect(await defaultWebDavCheck(account), isFalse);
+    // With the flag on the account the probe reaches the server.
+    expect(
+      await defaultWebDavCheck({...account, webdavAllowCleartextKey: true}),
+      isTrue,
+    );
+  });
 }

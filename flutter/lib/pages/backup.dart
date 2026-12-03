@@ -7,6 +7,13 @@ import 'package:flutter/services.dart';
 import '../widgets.dart';
 import '../components/form.dart';
 import '../data/configuration_document_status.dart';
+import '../services/backup_store.dart' show thrnDecode;
+import '../services/backup_write.dart'
+    show RestoreResult, backupDeviceLocalKeys, backupSensitiveSettingKeys;
+import '../services/room_snapshot_host.dart' show tolerantBase64Decode;
+import '../services/webdav_client.dart' show webdavAllowCleartextKey;
+import '../services/transport_security.dart'
+    show cleartextHostRejected, cleartextOptInRequired, cleartextPolicyError;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -589,20 +596,36 @@ Future<void> restorePayload(
   }
   final strategy =
       box.preferences['restoreStrategy'] as String? ?? 'Compatible';
+  // S-02/D-05: a restore never takes the device-local UI keys or the
+  // security-sensitive settings from a container. Naming them in the
+  // confirmation is the difference between "everything is replaced" and the
+  // truth, and it is the same list the restore reports afterwards.
+  final kept = restoreKeptKeys(payload);
   final approved = await showAppDialog<bool>(
     context,
-    child: _RestoreConfirm(count: count, scope: scope, strategy: strategy),
+    child: _RestoreConfirm(
+      count: count,
+      scope: scope,
+      strategy: strategy,
+      kept: kept,
+    ),
   );
   if (approved != true || !context.mounted) return;
   onLoading?.call(true);
+  final Object? restored;
   try {
     // A failed restore throws (nothing is half-applied: the profiles document
     // is written first, atomically), so the page's caller reports it.
-    await box.backupRestore(payload, scope, strategy);
+    restored = await box.backupRestore(payload, scope, strategy);
   } finally {
     onLoading?.call(false);
   }
   if (!context.mounted) return;
+  // S-02/D-05: the restore reports the keys it refused to take (and any
+  // rollback note) as warnings; a bare "Restore complete" hid them, so the
+  // user could not tell that the WebDAV account or a sensitive setting kept
+  // this device's value.
+  final warnings = restoreWarningsOf(restored);
   await showAppDialog<void>(
     context,
     child: Builder(
@@ -614,11 +637,74 @@ Future<void> restorePayload(
             child: Text(dialogContext.tr('Close')),
           ),
         ],
-        child: Text(dialogContext.tr('Restore complete')),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Text(dialogContext.tr('Restore complete')),
+            for (final warning in warnings) Text(warning),
+          ],
+        ),
       ),
     ),
   );
 }
+
+/// The keys a restore will not take from a backup (S-02/D-05).
+///
+/// The security-sensitive settings keep this device's values by policy; the
+/// device-local UI keys (the WebDAV account, runtime records, launch
+/// bookkeeping) are never restored either. The confirmation names both so the
+/// destructive dialog is honest about what it is about to do.
+class RestoreKeptKeys {
+  const RestoreKeptKeys({required this.deviceLocal, required this.settings});
+
+  /// Device-local UI preferences this container actually carries.
+  final List<String> deviceLocal;
+
+  /// Security-sensitive settings the restore always keeps.
+  final List<String> settings;
+
+  bool get any => deviceLocal.isNotEmpty || settings.isNotEmpty;
+}
+
+/// Reads [payload]'s container just far enough to name what the restore will
+/// refuse to take. A container this build cannot decode is the restore's error
+/// to report (the dialog must not become a second decoder); the static half of
+/// the policy is still shown.
+RestoreKeptKeys restoreKeptKeys(Json payload) {
+  final settings = backupSensitiveSettingKeys.toList()..sort();
+  final encoded = payload['thr'];
+  if (encoded is! String || encoded.isEmpty) {
+    return RestoreKeptKeys(deviceLocal: const [], settings: settings);
+  }
+  try {
+    final ui = thrnDecode(tolerantBase64Decode(encoded)).flroneUi;
+    final preferences = ui['preferences'];
+    final carried = preferences is Map
+        ? {for (final key in preferences.keys) '$key'}
+        : const <String>{};
+    return RestoreKeptKeys(
+      deviceLocal: [
+        for (final key in backupDeviceLocalKeys)
+          if (carried.contains(key)) key,
+      ]..sort(),
+      settings: settings,
+    );
+  } on Object {
+    return RestoreKeptKeys(deviceLocal: const [], settings: settings);
+  }
+}
+
+/// The restore's warnings, whichever path answered: the production path returns
+/// the [RestoreResult], the injected one (widget tests, headless hosts) its
+/// warning list.
+List<String> restoreWarningsOf(Object? result) => switch (result) {
+  RestoreResult(:final warnings) => warnings,
+  List<String>() => result,
+  _ => const <String>[],
+};
 
 /// A .thrbackup opened from outside: the host read it before it got here, so only the scope is left
 /// to ask. A refusal asks nothing further and restores nothing.
@@ -643,10 +729,12 @@ class _RestoreConfirm extends StatelessWidget {
     required this.count,
     required this.scope,
     required this.strategy,
+    required this.kept,
   });
   final int count;
   final String scope;
   final String strategy;
+  final RestoreKeptKeys kept;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -682,6 +770,21 @@ class _RestoreConfirm extends StatelessWidget {
             context.tr(
               'Application settings and remote servers will also be restored.',
             ),
+          ),
+        // S-02/D-05: the settings and device-local keys a restore refuses.
+        if (scope == 'all' && kept.settings.isNotEmpty)
+          Text(
+            context
+                .tr(
+                  'These security-sensitive settings keep this device\'s values: {keys}.',
+                )
+                .replaceAll('{keys}', kept.settings.join(', ')),
+          ),
+        if (scope == 'all' && kept.deviceLocal.isNotEmpty)
+          Text(
+            context
+                .tr('Device-local data in this backup is not restored: {keys}.')
+                .replaceAll('{keys}', kept.deviceLocal.join(', ')),
           ),
         Text(
           context.tr(
@@ -735,11 +838,17 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
   late final _user = TextEditingController(text: _field('user') ?? '');
   late final _password = TextEditingController(text: _field('password') ?? '');
   bool _attempted = false, _saving = false;
+
+  /// S-01: plain http to a server on this network needs an explicit opt-in.
+  /// Stored with the account and off by default, exactly like the transport
+  /// policy the client and the Kotlin side already enforce.
+  late bool _allowCleartext = widget.initial?[webdavAllowCleartextKey] == true;
   String? _error;
   bool get _dirty =>
       _uri.text != (_field('uri') ?? '') ||
       _user.text != (_field('user') ?? '') ||
-      _password.text != (_field('password') ?? '');
+      _password.text != (_field('password') ?? '') ||
+      _allowCleartext != (widget.initial?[webdavAllowCleartextKey] == true);
 
   @override
   void dispose() {
@@ -768,6 +877,14 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
       if (uri.hasPort && (uri.port <= 0 || uri.port > 65535)) {
         return 'Enter a WebDAV HTTP or HTTPS directory address';
       }
+      // S-01: the form and the transport share one cleartext policy, so an
+      // http account the client would refuse cannot be saved either. The
+      // messages are the transport's own, so the two never drift.
+      final cleartext = cleartextPolicyError(
+        uri,
+        allowLocalNetwork: _allowCleartext,
+      );
+      if (cleartext != null) return cleartext;
     } catch (_) {
       return 'Enter a WebDAV HTTP or HTTPS directory address';
     }
@@ -795,6 +912,7 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
         'user': _user.text,
         'password': _password.text,
         'fileName': widget.initial?['fileName'] ?? defaultBackupFileName,
+        webdavAllowCleartextKey: _allowCleartext,
       });
       if (mounted) context.safeNestedPop(json(result));
     } catch (error) {
@@ -827,6 +945,12 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
   @override
   Widget build(BuildContext context) {
     final issue = _attempted ? _issue() : null;
+    // The cleartext policy rejects the address itself, so the address row is the
+    // one that turns red for it.
+    final addressInvalid =
+        issue == 'Enter a WebDAV HTTP or HTTPS directory address' ||
+        issue == cleartextOptInRequired ||
+        issue == cleartextHostRejected;
     return BoxEditGuard(
       dirty: _dirty,
       busy: _saving,
@@ -843,14 +967,19 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
         absorbing: _saving,
         children: [
           generateSection(
-            footer: context.tr(
-              'Enter the WebDAV directory URL. Backups are stored in a folder on that server.',
-            ),
+            // S-01: the warning replaces the hint while the opt-in is on — an
+            // http account sends the password and every backup in the clear.
+            footer: _allowCleartext
+                ? context.tr(
+                    'Cleartext HTTP is only for a WebDAV server on this device or local network. The account password and every backup travel unencrypted; anyone on the network can read them.',
+                  )
+                : context.tr(
+                    'Enter the WebDAV directory URL. Backups are stored in a folder on that server.',
+                  ),
             items: [
               FormRow(
                 title: context.tr('Address'),
-                invalid:
-                    issue == 'Enter a WebDAV HTTP or HTTPS directory address',
+                invalid: addressInvalid,
                 trailing: FormRowTextField(
                   controller: _uri,
                   hintText: context.tr('Required'),
@@ -870,6 +999,22 @@ class _WebDAVFormState extends ConsumerState<WebDAVForm> {
                   autocorrect: false,
                   inputFormatters: [LengthLimitingTextInputFormatter(4096)],
                   onChanged: _changed,
+                ),
+              ),
+              FormRow(
+                // S-01: an explicit, off-by-default opt-in. The URL stays the
+                // authority — this only lifts the loopback/private-host rule.
+                title: context.tr('Allow cleartext HTTP'),
+                onPressed: () => setState(() {
+                  _allowCleartext = !_allowCleartext;
+                  _error = null;
+                }),
+                trailing: Switch(
+                  value: _allowCleartext,
+                  onChanged: (value) => setState(() {
+                    _allowCleartext = value;
+                    _error = null;
+                  }),
                 ),
               ),
               FormRow(

@@ -21,7 +21,7 @@
 
 import 'package:flutter/services.dart';
 
-import 'webdav_client.dart' show WebDavAccount;
+import 'webdav_client.dart' show WebDavAccount, webdavAllowCleartextKey;
 
 /// The key under which the account lives in the `preferences` document. Grouped
 /// as one value so a partial write cannot leave three fields of one account and
@@ -119,6 +119,11 @@ WebDavAccount? parseWebDavAccount(Object? raw) {
   );
   return <String, dynamic>{
     for (final key in webdavAccountFields) key: _field(map, key),
+    // S-01: only an opted-in account carries the flag, so the map shape of
+    // every other account (including a legacy one) is exactly the four fields
+    // the form and "webdav.*" always answered. A hand-edited document cannot
+    // opt itself in by accident: absent (or anything but "true") is off.
+    if (map[webdavAllowCleartextKey] == true) webdavAllowCleartextKey: true,
   };
 }
 
@@ -192,6 +197,9 @@ class WebDavAccountStore {
     }
     final stored = <String, dynamic>{
       for (final key in webdavAccountFields) key: _field(value, key),
+      // S-01: an account that is not opted in carries no flag at all, so
+      // turning the opt-in off removes it (a null value deletes the key).
+      if (value[webdavAllowCleartextKey] == true) webdavAllowCleartextKey: true,
     };
     final password = stored['password']!;
     var answer = password;

@@ -24,6 +24,11 @@ import 'transport_security.dart' show cleartextPolicyError;
 /// need no changes (ADR 0005 phase 1).
 typedef WebDavAccount = Map<String, dynamic>;
 
+/// S-01: the account field that carries the explicit cleartext opt-in. A bool,
+/// so it is not one of the string fields the form edits; an account written
+/// before this field existed reads as `false` (the transport's default).
+const webdavAllowCleartextKey = 'allowCleartext';
+
 /// The seam the controller uses for the connectivity check, so widget tests can
 /// supply a fake without standing up an HTTP server (same pattern as
 /// `RouteProfilesAttach` in `data/route_profiles_source.dart`).
@@ -394,6 +399,11 @@ Future<bool> defaultWebDavCheck(WebDavAccount? account) async {
       directory: account['fileName'] is String
           ? account['fileName'] as String
           : '',
+      // S-01: the account's own opt-in decides whether a loopback/private
+      // cleartext server is reachable. A public http host is still refused by
+      // `cleartextPolicyError`, so the stored flag can only widen the exception
+      // the form already showed the user.
+      allowCleartext: account[webdavAllowCleartextKey] == true,
     );
     return await client.check();
   } on WebDavException {

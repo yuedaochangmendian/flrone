@@ -17,7 +17,12 @@ import 'dart:convert';
 import '../services/backup_store.dart'
     show thrnSha256Hex, thrnDecode, ThrnFormatException;
 import 'webdav_client.dart'
-    show WebDavClient, WebDavException, WebDavResponse, requireWebDavOk;
+    show
+        WebDavClient,
+        WebDavException,
+        WebDavResponse,
+        requireWebDavOk,
+        webdavAllowCleartextKey;
 
 const String backupExtension = '.thrbackup';
 const String backupIndexFile = 'throne_backups.json';
@@ -143,6 +148,9 @@ class WebDavBackupService implements WebDavBackupTransport {
         directory: account?['fileName'] is String
             ? account!['fileName'] as String
             : '',
+        // S-01: the account's explicit cleartext opt-in travels with it; a
+        // public http host is still refused by the transport.
+        allowCleartext: account?[webdavAllowCleartextKey] == true,
       ),
       deviceId: deviceId,
       deviceName: deviceName,
