@@ -110,8 +110,9 @@ class IntranetPanel extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
-          InkWell(
+          PressRegion(
             onTap: () => openForm(context, const IntranetDetails()),
+            shape: AppShape.all(AppCorner.none),
             child: SizedBox(
               // F-UI-13: the address row is a tap target; 48dp is the
               // Material minimum, and the IP keeps its own size inside it.
@@ -146,7 +147,7 @@ class IntranetPanel extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
           if (remote)
-            Material(
+            Surface(
               color: SurfaceLevel.block.colorOf(context.colorScheme),
               shape: AppShape.lg,
               child: ListItem(
@@ -202,73 +203,71 @@ class LANProxyRow extends StatelessWidget {
             measurement.width <=
             constraints.maxWidth - 22 - 38 - 24 - Switch.trackWidth;
         measurement.dispose();
-        return Material(
-          color: SurfaceLevel.block.colorOf(scheme),
+        return PressSurface(
+          fill: SurfaceLevel.block.colorOf(scheme),
           shape: AppShape.lg,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onChanged == null ? null : () => onChanged!(!value),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(showIcon ? 10 : 14, 10, 12, 10),
-              child: Row(
-                spacing: 12,
-                children: [
-                  if (showIcon)
-                    AnimatedSwitcher(
-                      duration: context.motionDuration(commonDuration),
-                      child: ShapeBadge(
-                        key: ValueKey(value),
-                        shape: value
-                            ? MaterialShapes.cookie6Sided
-                            : MaterialShapes.circle,
+          clipsChild: true,
+          onPressed: onChanged == null ? null : () => onChanged!(!value),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(showIcon ? 10 : 14, 10, 12, 10),
+            child: Row(
+              spacing: 12,
+              children: [
+                if (showIcon)
+                  AnimatedSwitcher(
+                    duration: context.motionDuration(commonDuration),
+                    child: ShapeBadge(
+                      key: ValueKey(value),
+                      shape: value
+                          ? MaterialShapes.cookie6Sided
+                          : MaterialShapes.circle,
+                      color: value
+                          ? scheme.primary
+                          : SurfaceLevel.card.colorOf(scheme),
+                      size: 38,
+                      child: GlyphIcon(
+                        AppGlyphs.wifi,
+                        size: 19,
                         color: value
-                            ? scheme.primary
-                            : SurfaceLevel.card.colorOf(scheme),
-                        size: 38,
-                        child: GlyphIcon(
-                          AppGlyphs.wifi,
-                          size: 19,
-                          color: value
-                              ? scheme.onPrimary
-                              : scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style,
-                        ),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.listCaptionStyle,
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: Switch.trackWidth,
-                    height: Switch.trackHeight,
-                    child: OverflowBox(
-                      maxWidth: double.infinity,
-                      maxHeight: double.infinity,
-                      child: Switch(
-                        value: value,
-                        onChanged: onChanged,
-                        semanticLabel: title,
+                            ? scheme.onPrimary
+                            : scheme.onSurfaceVariant,
                       ),
                     ),
                   ),
-                ],
-              ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style,
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.listCaptionStyle,
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: Switch.trackWidth,
+                  height: Switch.trackHeight,
+                  child: OverflowBox(
+                    maxWidth: double.infinity,
+                    maxHeight: double.infinity,
+                    child: Switch(
+                      value: value,
+                      onChanged: onChanged,
+                      semanticLabel: title,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );

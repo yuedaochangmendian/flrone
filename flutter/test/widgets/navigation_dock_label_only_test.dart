@@ -1,6 +1,5 @@
 import 'package:flrone/ui/icons/icons.dart';
 import 'package:flrone/ui/prism_ui.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/test_app.dart';

@@ -1,19 +1,16 @@
-// Prism is the only UI authority: the names below stay Material's until the
-// Material dependency leaves the app (stage 7 of the prism-native refactor).
+// Prism is the only UI authority: these prism-owned names were previously
+// hidden to let the Material barrel shadow them. Batch C restores the ones
+// application components consume; the remaining Material aliases go in the
+// dedicated dependency batch.
 export 'prism_ui.dart'
-  hide
-    AppBar,
-    Colors,
-    Easing,
-    InputCounterWidgetBuilder,
-    InputDecorationTheme,
-    InputDecorationThemeData,
-    InputDecorator,
-    Tooltip,
-    VisualDensity,
-    kMinInteractiveDimension,
-    kThemeAnimationDuration,
-    kTabScrollDuration;
+    hide
+        AppBar,
+        Easing,
+        InputCounterWidgetBuilder,
+        InputDecorator,
+        VisualDensity,
+        kMinInteractiveDimension,
+        kThemeAnimationDuration;
 
 export 'fonts.dart';
 
