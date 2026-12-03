@@ -35,10 +35,6 @@ import javax.net.ssl.X509TrustManager
 
 const val LOCALHOST = "127.0.0.1"
 
-class HttpFetchResult(val body: String, private val headers: Headers) {
-    fun header(name: String): String = headers[name] ?: ""
-}
-
 /** user_agent2, or the app's own user agent while it is empty (SettingsRepo::GetUserAgent). */
 fun appUserAgent(): String = DataStore.userAgent2.ifBlank { USER_AGENT }
 
@@ -85,20 +81,6 @@ fun newHttpClient(
         builder.hostnameVerifier { _, _ -> true }
     }
     return builder.build()
-}
-
-fun fetchText(
-    url: String,
-    userAgent: String = appUserAgent(),
-    viaProxy: Boolean = appRequestsViaProxy(),
-    allowInsecure: Boolean = DataStore.netInsecure,
-    restrictTls13: Boolean = false,
-): HttpFetchResult {
-    val request = Request.Builder().url(url).header("User-Agent", userAgent).build()
-    newHttpClient(viaProxy, allowInsecure, restrictTls13).newCall(request).execute().use { response ->
-        if (!response.isSuccessful) error("HTTP ${response.code}")
-        return HttpFetchResult(response.body?.string().orEmpty(), response.headers)
-    }
 }
 
 /** HttpGetOptions (HTTPRequestHelper.hpp): [maxBytes] 0 = no cap; [headers] are sent raw after the user agent. */
@@ -274,12 +256,6 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
         return HttpGetResponse(ByteArray(0), null, e.readableMessage)
     }
 }
-
-/**
- * A core runs connected. The :bg process asks its own service; the main process keeps the state the service
- * connection reported.
- */
-fun serviceConnected(): Boolean = DataStore.baseService?.data?.state?.connected ?: DataStore.serviceState.connected
 
 /**
  * A client for app requests that stream their body: [httpGet]'s setup (net_insecure, app_tls_version, the mixed inbound

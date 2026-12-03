@@ -38,10 +38,6 @@ object VpnPermission {
 
     private val gate = VpnConsentGate()
 
-    /** True while a consent request this process started has not answered yet. */
-    val requestInFlight: Boolean
-        get() = gate.inFlight
-
     /**
      * Returns when the VPN consent exists, otherwise throws [Denied]. Safe to call from any
      * thread and any number of times: an already-granted permission costs one `prepare()`,

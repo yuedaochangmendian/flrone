@@ -15,12 +15,4 @@ object OutboundIds {
         WARP_BYPASS -> "warp-bypass"
         else -> "unknown"
     }
-
-    fun fromName(name: String): Long? = when (name) {
-        "proxy" -> PROXY
-        "direct" -> DIRECT
-        "block" -> BLOCK
-        "warp-bypass" -> WARP_BYPASS
-        else -> null
-    }
 }

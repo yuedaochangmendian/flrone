@@ -123,7 +123,6 @@ class BaseService {
 
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
-                Intent.ACTION_SHUTDOWN -> service.persistStats()
                 Action.RELOAD -> service.reload()
                 Action.CLOSE -> service.stopRunner()
                 Action.SWITCH_NEXT -> service.switchRelative(1)
@@ -479,10 +478,6 @@ class BaseService {
             stopRunner(false, message)
         }
 
-        fun persistStats() {
-            // TODO NEW save app stats?
-        }
-
         suspend fun lateInit() {
             data.notification?.postConnected()
         }
@@ -501,8 +496,13 @@ class BaseService {
             // feed is a 1 Hz channel message, so the hop used to put that read on the main thread.
             runOnIoDispatcher {
                 data.notification?.apply {
+                    // Screen state owns this line (ServiceNotification's screen-on/off receiver):
+                    // a sleeping screen does not re-render the notification.
                     if (listenPostSpeed) postNotificationSpeedUpdate(stats)
                 }
+                // The widget applies its own cadence gate on top of the 1 Hz feed
+                // (BackgroundCadence: 1 s interactive, 5 s screen-off, slower on a low-RAM
+                // device), so a sleeping device stops paying a widget render per second.
                 Widgets.pushSpeed(context, stats.txRateProxy, stats.rxRateProxy)
             }
         }
@@ -894,7 +894,6 @@ class BaseService {
             if (!data.closeReceiverRegistered) {
                 val filter = IntentFilter().apply {
                     addAction(Action.RELOAD)
-                    addAction(Intent.ACTION_SHUTDOWN)
                     addAction(Action.CLOSE)
                     addAction(Action.RESET_UPSTREAM_CONNECTIONS)
                     addAction(Action.SWITCH_NEXT)

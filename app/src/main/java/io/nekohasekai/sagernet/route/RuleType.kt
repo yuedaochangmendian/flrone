@@ -33,7 +33,5 @@ enum class RuleType(val id: Int, val token: String) {
 
     companion object {
         fun ofId(id: Int): RuleType = values().firstOrNull { it.id == id } ?: CUSTOM
-
-        fun ofToken(t: String?): RuleType = values().firstOrNull { it.token == t } ?: CUSTOM
     }
 }

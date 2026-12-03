@@ -104,14 +104,6 @@ object UrlSafety {
         }
     }
 
-    /** [requirePublicHttp] and [requirePublicResolution] in one step, for a fetch that follows at once. */
-    fun requirePublicFetch(url: String): String {
-        val checked = requirePublicHttp(url)
-        val host = URI(checked).host ?: throw IllegalArgumentException("the URL has no host")
-        requirePublicResolution(host)
-        return checked
-    }
-
     // --- the address classes ----------------------------------------------------
 
     /** The host-name half of the check: literals are validated by class, names by shape. */

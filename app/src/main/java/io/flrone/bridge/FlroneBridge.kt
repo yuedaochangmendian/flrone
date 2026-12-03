@@ -19,7 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -70,7 +71,6 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                 BaseService.State.Connecting, BaseService.State.Stopping -> FlroneEgress.invalidate()
                 BaseService.State.Stopped, BaseService.State.Idle -> {
                     connectedAt = null
-                    meter.reset()
                     FlroneEgress.invalidate()
                 }
                 else -> Unit
@@ -99,8 +99,6 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
 
     private val _state = MutableStateFlow(FlroneUiState())
     val state: StateFlow<FlroneUiState> = _state.asStateFlow()
-
-    val meter = FlroneTrafficMeter()
 
     /** The catalog as last read; the Flutter host needs the selected group, which the UI state does not carry. */
     @Volatile
@@ -164,6 +162,24 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
     private var ticker: Job? = null
     private val refreshDebouncer = RefreshDebouncer(scope = scope, onRefresh = { refreshNow() })
 
+    /**
+     * Wakes the runtime loop out of its cadence wait. Only a hidden→visible resume sends here:
+     * the resumed UI must draw one fresh frame before the next heartbeat, not a snapshot from
+     * before the app was backgrounded.
+     */
+    private val tickerWake = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * Visibility and cadence of the runtime publisher. The process starts headless (a tile,
+     * boot or always-on start has no window); `SagerNet`'s activity callbacks report the first
+     * resume. See [BackgroundCadence] for the intervals.
+     */
+    private val cadence = RuntimeCadence(initialVisible = false)
+
+    /** `ActivityManager.isLowRamDevice`, read once at install; steps the cadence down one notch. */
+    @Volatile
+    private var lowRam = false
+
     /** When the running service reached [BaseService.State.Connected], for the dashboard's run time. */
     private var connectedAt: Long? = null
 
@@ -173,6 +189,7 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
     fun install(context: Context) {
         if (installed) return
         installed = true
+        lowRam = LowRamDevice.of(context)
         // ADR 0005 final stage: the first catalog refresh below reads the
         // Dart-owned profiles document, and this is the earliest point in the
         // process where that directory is knowable. Waiting for Dart's
@@ -200,10 +217,30 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                 } catch (e: Throwable) {
                     Logs.w(e)
                 }
-                delay(1000)
+                // Hidden windows and low-RAM devices get a slower heartbeat (see BackgroundCadence);
+                // a hidden -> visible resume wakes this wait so the first visible frame is immediate.
+                val wait = cadence.intervalMs(lowRam)
+                if (wait > 0L) {
+                    withTimeoutOrNull(wait) { tickerWake.receive() }
+                }
             }
         }
         scheduleRefresh(immediate = true)
+    }
+
+    /**
+     * Reports whether a window is drawing, from `SagerNet`'s process-wide activity lifecycle
+     * callbacks (the same fact the headless memory cleanup uses). The runtime publisher samples
+     * at [BackgroundCadence.RUNTIME_VISIBLE_MS] while true and at the hidden heartbeat
+     * otherwise; a hidden -> visible transition wakes the loop for an immediate frame.
+     *
+     * State and connection changes do not come through here: they publish through
+     * [onServiceState] / [scheduleRefresh] and are immediate in either visibility.
+     */
+    fun setUiVisible(visible: Boolean) {
+        val resumed = cadence.onVisibilityChanged(visible)
+        // Before install there is no loop to wake; install publishes its first frame anyway.
+        if (resumed && installed) tickerWake.trySend(Unit)
     }
 
     fun shutdown() {
@@ -271,14 +308,19 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
         publishRuntime()
     }
 
-    /** Recomputes the cheap parts every second: status, speed, run time and memory. */
+    /**
+     * Recomputes the cheap parts of the heartbeat: status, run time and memory.
+     *
+     * Traffic is deliberately carried over: the FFI driver's status feed (`state.stats`) is the
+     * only live traffic source and feeds the notification and widget directly; the host-side
+     * meter that used to mirror it here had no producer in FFI mode, so republishing its zeroes
+     * would only overwrite what the driver owns.
+     */
     private fun publishRuntime() {
         val state = DataStore.serviceState
-        val traffic = meter.traffic.value
         val runtime = Runtime.getRuntime()
         val used = runtime.totalMemory() - runtime.freeMemory()
         val startedAt = connectedAt
-        catalog = catalog
         _state.update { current ->
             current.copy(
                 dashboard = current.dashboard.copy(
@@ -294,7 +336,6 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                         startedAt = startedAt,
                         remote = false,
                     ),
-                    traffic = traffic,
                     memory = MemoryInfo(inUse = used, total = runtime.maxMemory()),
                 ),
             )

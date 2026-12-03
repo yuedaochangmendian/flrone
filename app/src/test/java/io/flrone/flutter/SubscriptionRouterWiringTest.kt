@@ -158,8 +158,8 @@ class SubscriptionRouterWiringTest {
     fun `the router cannot silently drop a command with no engine at all`() {
         // No UI channel (the only engine in the single-engine app): fail the caller.
         assertTrue(router.contains("needs the UI engine, which is not attached"))
-        // A detach between the channel read and the invoke still fails.
-        assertTrue(router.contains("the UI engine detached"))
+        // A detach between the channel read and the invoke still fails the suspend call.
+        assertTrue(router.contains("owner changed"))
         assertTrue(router.contains("cont.resumeWithException"))
     }
 }

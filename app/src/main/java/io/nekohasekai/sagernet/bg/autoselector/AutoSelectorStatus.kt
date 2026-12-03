@@ -70,10 +70,6 @@ data class AutoSelectorStatus(
         val cooldownUntilMs: Long = 0,
         val lastError: String = "",
     ) {
-        val isDead: Boolean get() = state == STATE_DEAD
-        val isUsable: Boolean get() = state == STATE_OK || state == STATE_DEGRADED
-        val hasProblem: Boolean get() = state == STATE_DEAD || state == STATE_COOLDOWN || state == STATE_DEGRADED
-
         internal fun toJson(): JsonObject = jsonObjectOf(
             "id" to id,
             "tag" to tag,

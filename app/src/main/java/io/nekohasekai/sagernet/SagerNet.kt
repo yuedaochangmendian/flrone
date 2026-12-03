@@ -32,6 +32,7 @@ import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.utils.*
 import io.flrone.bridge.DozeModule
 import io.flrone.bridge.EngineStartArgs
+import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneMemory
 import io.flrone.bridge.FlroneRuntime
 import io.flutter.FlutterInjector
@@ -117,10 +118,15 @@ class SagerNet : Application(),
                 registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
                     override fun onActivityResumed(activity: Activity) {
                         io.flrone.bridge.HeadlessMemoryRuntime.setUiVisible(true)
+                        // The runtime publisher's cadence: 1 Hz while a window draws, the
+                        // hidden heartbeat otherwise (BackgroundCadence). A resume wakes it
+                        // for an immediate frame.
+                        FlroneBridge.setUiVisible(true)
                     }
 
                     override fun onActivityPaused(activity: Activity) {
                         io.flrone.bridge.HeadlessMemoryRuntime.setUiVisible(false)
+                        FlroneBridge.setUiVisible(false)
                     }
 
                     // The other lifecycle arms carry no visibility fact.
@@ -277,11 +283,6 @@ class SagerNet : Application(),
         val uiMode by lazy { application.getSystemService<UiModeManager>()!! }
         val power by lazy { application.getSystemService<PowerManager>()!! }
 
-        fun getClipboardText(): String {
-            return clipboard.primaryClip?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)?.text?.toString() ?: ""
-        }
-
         /** The clip travels as UTF-16 in one binder transaction, whose buffer (about 1 MB) the process shares. */
         const val MAX_CLIP_CHARS = 400_000
 
@@ -336,8 +337,6 @@ class SagerNet : Application(),
          */
         @Volatile
         private var pendingEngineArgs: List<String> = emptyList()
-
-        fun setPendingEngineArgs(args: List<String>) { pendingEngineArgs = args }
 
         fun takePendingEngineArgs(): List<String> {
             val args = pendingEngineArgs

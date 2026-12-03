@@ -34,11 +34,6 @@ object ProfileManager {
         suspend fun onRemoved(groupId: Long, profileId: Long)
     }
 
-    /** Told about the bytes [addTraffic] credits, in the process that credits them. */
-    fun interface CreditListener {
-        suspend fun onCredited(profileId: Long, rx: Long, tx: Long)
-    }
-
     /**
      * The result of [batchDeleteProfiles]: [kept] holds the requested ids that were not deleted, [stopped] the running
      * profile this delete stopped (allow_stopping_active_profile).
@@ -51,7 +46,6 @@ object ProfileManager {
     )
 
     private val listeners = ArrayList<Listener>()
-    private val creditListeners = CopyOnWriteArrayList<CreditListener>()
 
     suspend fun iterator(what: suspend Listener.() -> Unit) {
         synchronized(listeners) {
@@ -71,14 +65,6 @@ object ProfileManager {
         synchronized(listeners) {
             listeners.remove(listener)
         }
-    }
-
-    fun addCreditListener(listener: CreditListener) {
-        creditListeners.add(listener)
-    }
-
-    fun removeCreditListener(listener: CreditListener) {
-        creditListeners.remove(listener)
     }
 
     // ------------------------------------------------------------------------------------------------ reads
@@ -179,29 +165,13 @@ object ProfileManager {
         }
     }
 
-    suspend fun updateTraffic(profileId: Long, rx: Long, tx: Long) {
-        val patch = mapOf<String, Any?>("traffic_dl" to rx, "traffic_up" to tx)
-        DartProfileWriter.patchProfiles(mapOf(profileId to patch))
-    }
-
     /**
-     * Bytes moved around the running box's tracker (speed tests, TestRunner::creditTraffic): stored, and handed to the
-     * [CreditListener]s so the traffic looper's live totals, which the rows show, include them.
+     * Bytes moved around the running box's tracker (speed tests, TestRunner::creditTraffic): stored as a delta
+     * in the Dart-owned document; the Dart queue applies it inside its serialized edit, so concurrent credits
+     * cannot lose updates.
      */
     suspend fun addTraffic(profileId: Long, rx: Long, tx: Long) {
-        // Dart applies the delta inside its serialized edit so concurrent
-        // credits cannot lose updates.
         DartProfileWriter.addTraffic(mapOf(profileId to Pair(rx, tx)))
-        for (listener in creditListeners) listener.onCredited(profileId, rx, tx)
-    }
-
-    suspend fun resetTraffic(profileIds: LongArray) {
-        if (profileIds.isEmpty()) return
-        // A single patch per id; Dart applies them in one atomic edit.
-        DartProfileWriter.patchProfiles(profileIds.associate { id ->
-            id to mapOf<String, Any?>("traffic_dl" to 0L, "traffic_up" to 0L)
-        })
-        GroupSort.repositionLater(profileIds.toList(), SortInput.TRAFFIC)
     }
 
     // ------------------------------------------------------------------------------------------------ delete
@@ -260,53 +230,6 @@ object ProfileManager {
         for (gid in groups) GroupRepo.postReload(gid)
         val deletedSet = deleted.toHashSet()
         return DeleteOutcome(ok, deleted, requested.filter { it !in deletedSet }, stopping?.takeIf { ok && it.id in deletedSet })
-    }
-
-    // ------------------------------------------------------------------------------------------------ order
-
-    /**
-     * The group's list becomes [ids] (Group::profiles = ids): positions 0..n-1 in that order; members missing from
-     * [ids] follow in their current order, ids of other groups are ignored.
-     */
-    suspend fun setOrder(groupId: Long, ids: List<Long>) {
-        DartProfileWriter.reorderGroup(groupId, ids)
-        GroupRepo.postReload(groupId)
-    }
-
-    /**
-     * Group::EmplaceProfile (the desktop's drag and drop): the row at [from] is inserted after the row at [to], so
-     * it lands at [to] when moving down and at [to] + 1 when moving up. False when an index is out of range.
-     * A hand-placed row is a manual order, which a kept sort would undo: the group stops sorting.
-     */
-    suspend fun emplace(groupId: Long, from: Int, to: Int): Boolean {
-        GroupSort.setSort(groupId, GroupSortAction())
-        val ids = memberIds(groupId).toMutableList()
-        if (from !in ids.indices || to !in ids.indices) return false
-        ids.add(to + 1, ids[from])
-        if (from < to) ids.removeAt(from) else ids.removeAt(from + 1)
-        DartProfileWriter.reorderGroup(groupId, ids)
-        GroupRepo.postReload(groupId)
-        return true
-    }
-
-    /** Android extra: moves [profileIds] to the end of group [groupId] in the given order. */
-    suspend fun moveToGroup(profileIds: List<Long>, groupId: Long) {
-        if (GroupRepo.get(groupId) == null) return
-        val sources = HashSet<Long>()
-        val moved = ArrayList<Long>()
-        var order = memberIds(groupId).size.toLong()
-        val patches = HashMap<Long, Map<String, Any?>>()
-        for (id in profileIds.distinct()) {
-            val profile = DartProfileStore.profile(id) ?: continue
-            if (profile.groupId == groupId) continue
-            sources.add(profile.groupId)
-            patches[id] = mapOf("gid" to groupId, "user_order" to order++)
-            moved.add(id)
-        }
-        DartProfileWriter.patchProfiles(patches)
-        for (gid in sources) GroupRepo.postReload(gid)
-        GroupRepo.postReload(groupId)
-        GroupSort.repositionLater(mapOf(groupId to moved), SortInput.MEMBERSHIP)
     }
 
     // ------------------------------------------------------------------------------------------------ test results

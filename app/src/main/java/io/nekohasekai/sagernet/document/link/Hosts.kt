@@ -117,10 +117,6 @@ object Hosts {
 
     /** Adds the brackets an IPv6 host needs inside a URL. */
     @JvmStatic
-    fun formatForUrl(hostFullyEncoded: String): String =
-        if (hostFullyEncoded.contains(':')) "[$hostFullyEncoded]" else hostFullyEncoded
-
-    @JvmStatic
     fun isIpv6Address(text: String): Boolean {
         val t = text.removePrefix("[").removeSuffix("]")
         val pct = t.indexOf('%')

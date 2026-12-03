@@ -6,11 +6,14 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import android.os.SystemClock
 import android.text.format.Formatter
 import android.view.View
 import android.widget.RemoteViews
 import androidx.preference.PreferenceDataStore
+import io.flrone.bridge.BackgroundCadence
+import io.flrone.bridge.LowRamDevice
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.QuickToggleShortcut
 import io.nekohasekai.sagernet.R
@@ -35,7 +38,6 @@ object Widgets {
     const val ACTION_NEXT = "io.nekohasekai.sagernet.appwidget.NEXT"
     const val ACTION_PREVIOUS = "io.nekohasekai.sagernet.appwidget.PREVIOUS"
 
-    private const val SPEED_INTERVAL_MS = 3000L
     private const val SMALL_WIDTH_DP = 100
 
     private val lock = Mutex()
@@ -45,6 +47,8 @@ object Widgets {
 
     @Volatile
     private var statusIds: IntArray? = null
+
+    @Volatile
     private var lastSpeedPush = 0L
     private var lastGroupName: String? = null
 
@@ -107,12 +111,23 @@ object Widgets {
         statusIds = null
     }
 
-    /** At most every few seconds and only onto existing status widgets; the looper calls it with the screen on only. */
+    /**
+     * At most one speed line per cadence step and only onto existing status widgets: once a
+     * second while the screen is interactive, every five seconds on a sleeping screen, and one
+     * notch slower on a low-RAM device ([BackgroundCadence]). The kernel's status feed is 1 Hz,
+     * so the screen-off gate is what stops a sleeping device from re-rendering the widget every
+     * second for a frame nobody reads.
+     */
     suspend fun pushSpeed(context: Context, txRate: Long, rxRate: Long) {
         val ids = statusIds ?: return
         if (ids.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastSpeedPush < SPEED_INTERVAL_MS) return
+        val interactive = runCatching {
+            (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+        }.getOrDefault(true)
+        if (!BackgroundCadence.shouldPushWidgetSpeed(now, lastSpeedPush, interactive, LowRamDevice.of(context))) {
+            return
+        }
         lastSpeedPush = now
         lock.withLock {
             if (DataStore.serviceState != BaseService.State.Connected) return
