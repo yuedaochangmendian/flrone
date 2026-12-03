@@ -568,8 +568,8 @@ class SubscriptionRefreshService {
   /// `SubscriptionQueue.error`.
   final void Function(int gid, String message)? onError;
 
-  /// `GroupRepo.postUpdate` / `SubscriptionQueue.groupChanged` hook: ids whose
-  /// stored JSON or membership changed, for a later auto-selector slice.
+  /// The update hook: ids whose stored JSON or membership changed, so the auto
+  /// selector can re-plan.
   final void Function(int gid, List<int> disturbed)? onGroupChanged;
 
   /// Hook for a later slice to implement the Kotlin-only extras instead of

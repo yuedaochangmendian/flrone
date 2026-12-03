@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../box.dart';
+import '../common/refresh_gate.dart';
 import '../data/configuration_store_source.dart';
 import 'site_icon_cache.dart';
 
@@ -326,11 +327,18 @@ class TrafficStatsStore extends ChangeNotifier {
 
   final TrafficLedger ledger = TrafficLedger();
   BoxController? _box;
+  RefreshGate? _gate;
   StreamSubscription<Json>? _deltas;
   int? _lastUp, _lastDown;
   DateTime? _lastFlush;
   bool _loaded = false;
   String _persisted = '';
+
+  /// Whether the UI is on screen. The ledger keeps recording while the app is
+  /// hidden — its continuity is the point — but a notification would rebuild a
+  /// page nobody sees, so the page and the settings switch only hear about the
+  /// data once it is visible again.
+  bool _gateVisible = true;
 
   /// Off by default (the page's own switch turns recording on).
   bool enabled = false;
@@ -342,7 +350,13 @@ class TrafficStatsStore extends ChangeNotifier {
     if (_box == box) return;
     _deltas?.cancel();
     _box?.removeListener(_sample);
+    _gate?.removeListener(_onVisibilityChanged);
     _box = box;
+    _gate = box.refreshGate;
+    _gateVisible = _gate!.shouldRebuild;
+    // A hidden app rebuilds nothing, so the store's own notifications are
+    // gated; this listener is the one catch-up frame on resume.
+    _gate!.addListener(_onVisibilityChanged);
     SiteIconCache.instance.attach(() async {
       final path = databaseLocationPath(await box.dataPath());
       if (path == null) return null;
@@ -351,6 +365,17 @@ class TrafficStatsStore extends ChangeNotifier {
     box.addListener(_sample);
     _deltas = box.trafficDeltas.listen(_onDeltas);
     _sample();
+  }
+
+  /// The app became visible again: record whatever the hidden interval left in
+  /// the cumulative counters, then rebuild once with the current totals.
+  void _onVisibilityChanged() {
+    final visible = _gate?.shouldRebuild ?? true;
+    if (visible == _gateVisible) return;
+    _gateVisible = visible;
+    if (!visible) return;
+    _sample(notify: false);
+    notifyListeners();
   }
 
   void _load(BoxController box) {
@@ -402,7 +427,7 @@ class TrafficStatsStore extends ChangeNotifier {
     );
   }
 
-  void _sample() {
+  void _sample({bool notify = true}) {
     final box = _box;
     if (box == null || !box.ready) return;
     if (!_loaded) _load(box);
@@ -428,14 +453,16 @@ class TrafficStatsStore extends ChangeNotifier {
       profileId: profileId > 0 ? '$profileId' : null,
       profileName: box.dashboard['selectedProfileName']?.toString(),
     );
-    notifyListeners();
+    if (notify && _gateVisible) notifyListeners();
     _maybeFlush();
   }
 
   void _onDeltas(Json payload) {
     if (!enabled) return;
+    // The attribution feed is data work (see [_armHost]): it keeps the hourly
+    // split accurate while the app is hidden. Only the rebuild is gated.
     ledger.mergeAttribution(payload);
-    notifyListeners();
+    if (_gateVisible) notifyListeners();
   }
 
   Future<void> setEnabled(bool value) async {

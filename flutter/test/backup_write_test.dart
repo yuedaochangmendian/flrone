@@ -2623,6 +2623,3 @@ class _RecordingSink extends BackupSink {
     return super.restoreSettings(request);
   }
 }
-
-// TEMPORARY scratch (remove before commit).
-void scratchMain() {}

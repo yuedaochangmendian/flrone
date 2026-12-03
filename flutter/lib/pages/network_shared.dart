@@ -247,9 +247,19 @@ class _Totals {
     }
   }
 
+  /// Sorted ranking rows, memoised per source map. The page used to re-sort
+  /// three maps on every 1 Hz store notification even though the memoised
+  /// [_Totals] had not moved; one sort per map per totals snapshot is enough.
+  final Map<Map<String, TrafficSlice>, List<MapEntry<String, TrafficSlice>>>
+  _sorted = {};
+
   List<MapEntry<String, TrafficSlice>> sorted(Map<String, TrafficSlice> map) =>
-      map.entries.toList()
-        ..sort((a, b) => b.value.total.compareTo(a.value.total));
+      _sorted.putIfAbsent(
+        map,
+        () =>
+            map.entries.toList()
+              ..sort((a, b) => b.value.total.compareTo(a.value.total)),
+      );
 }
 
 /// Recording is off: there is nothing to chart yet, and the switch that turns it on (with the

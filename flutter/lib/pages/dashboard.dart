@@ -595,9 +595,52 @@ class _SpeedPanel extends ConsumerWidget {
 
 /// Keeps one shape at every width, growing only when the text needs more. The
 /// chart fills the tile under the title row, behind the figure and the total.
-class _SpeedTile extends ConsumerWidget {
+///
+/// The tile reads the traffic snapshot only while its Dashboard tab is on
+/// screen. FlClash's dashboard stops polling when it is not the visible page;
+/// here the controller keeps applying the data (the traffic ledger samples the
+/// same cumulative counters), but a tile on a covered tab used to rebuild once
+/// a second for a frame nobody saw. The last snapshot is kept so the tab-switch
+/// animation still paints a tile instead of a hole, and the inherited
+/// `PageActivityScope` change rebuilds the tile once with current totals when
+/// the tab comes back.
+class _SpeedTile extends ConsumerStatefulWidget {
   const _SpeedTile({required this.upload});
   final bool upload;
+
+  @override
+  ConsumerState<_SpeedTile> createState() => _SpeedTileState();
+}
+
+class _SpeedTileState extends ConsumerState<_SpeedTile> {
+  TrafficSnapshot? _last;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = PageActivityScope.isActiveOf(context);
+    final traffic = active ? ref.watch(trafficProvider) : _last;
+    if (traffic == null) return const SizedBox.shrink();
+    _last = traffic;
+    return _SpeedTileBody(
+      upload: widget.upload,
+      traffic: traffic,
+      box: ref.watch(boxControllerProvider),
+    );
+  }
+}
+
+/// The tile's rendering, split out of [_SpeedTileState] so the pause is only
+/// about when the data is read, not about what the tile paints.
+class _SpeedTileBody extends StatelessWidget {
+  const _SpeedTileBody({
+    required this.upload,
+    required this.traffic,
+    required this.box,
+  });
+
+  final bool upload;
+  final TrafficSnapshot traffic;
+  final BoxController box;
 
   static const _aspectRatio = 1.45;
   static const _padding = EdgeInsets.fromLTRB(16, 14, 16, 12);
@@ -605,10 +648,8 @@ class _SpeedTile extends ConsumerWidget {
   static const _bleed = 2.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final box = ref.watch(boxControllerProvider);
-    final traffic = ref.watch(trafficProvider);
     // Download is the first chart series (primary); upload is the second,
     // primary at 45% over the card surface, not an unrelated tertiary hue.
     final color = upload ? secondSeriesColor(context) : colors.primary;

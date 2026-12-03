@@ -495,6 +495,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   BoxCapabilities capabilities = BoxCapabilities.empty;
 
+  /// `ActivityManager.isLowRamDevice`, as the host reports it in `ready`.
+  ///
+  /// Android's own memory class, not a build flag: it tightens the
+  /// decoded-image budget and widens the sparkline sample gap on devices that
+  /// cannot afford the full-rate window. Defaults to false, so a host that
+  /// does not answer keeps the full-quality path.
+  bool lowRam = false;
+
   /// Latest pushed VPN endpoint statuses (empty before the first watch/push).
   /// Kept so a sheet opened after a challenge arrived can render at once; it
   /// never holds submitted answers or credentials.
@@ -654,12 +662,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   String? get applyRequired => autoApply.applyRequired;
   set applyRequired(String? value) => autoApply.applyRequired = value;
-
-  /// How long a content-only refresh waits before the running config is re-applied
-  /// (FlClash's `applyProfileDebounce`, `providers/actions/profiles.dart:180-183`).
-  /// A refresh reports once per group and a route update once per changed profile,
-  /// so the window turns that burst into the single reload at its end.
-  static const autoApplyDebounce = AutoApplyController.defaultDebounce;
 
   /// Launcher icons by package name, as raw PNG bytes.
   ///
@@ -1118,8 +1120,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
     if (result['lan'] is Map) lan = json(result['lan']);
     final intent = result['intent'] as String?;
     if (intent != null) pendingIntents.add(intent);
-    // A low-RAM device gets a smaller decoded-image budget than the desktop-sized default.
-    imageCache.maximumSizeBytes = (result['lowRam'] == true ? 24 : 50) << 20;
+    // A low-RAM device gets a smaller decoded-image budget than the desktop-sized default,
+    // and the speed card's sparkline samples half as often (the day/hour totals come from
+    // the cumulative dashboard counters, so the slower window loses no traffic count).
+    lowRam = result['lowRam'] == true;
+    traffic.setLowRam(lowRam);
+    imageCache.maximumSizeBytes = (lowRam ? 24 : 50) << 20;
     // An AppRestart-level write or reset from before this attach; a reload does not clear it.
     applyRequired = result['applyRequired'] as String?;
     ready = true;
@@ -1706,7 +1712,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // channel's copy is the service meter's, which has no TrafficUpdater in FFI mode and
         // would alternate with the real rates once a second.
         if (channelIsStale) return;
-        traffic.sample(json(value));
+        // A hidden app has no frame for the chart, so no point is appended: the FFI status
+        // feed keeps ticking while backgrounded, and appending to a window nobody draws was
+        // pure per-second list/allocation work. The rate itself stays current and the first
+        // tick after resume appends again, so the first frame back is neither stale nor
+        // empty. The traffic ledger samples the cumulative dashboard totals independently,
+        // so no traffic count is lost. `inactive` windows (shade, split screen, a dialog)
+        // are still visible and keep sampling.
+        traffic.sample(json(value), append: refreshGate.shouldRebuild);
         aspects = const [BoxAspect.traffic];
       case 'error':
         eventBus.emit(BoxMessageEvent(value.toString()));

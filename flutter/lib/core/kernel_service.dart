@@ -435,24 +435,6 @@ class KernelService implements KernelControl, ActionInvoker {
     return kernel.invoke<T>(method, data: data, timeout: timeout);
   }
 
-  /// Runs an already-encoded Action JSON string (the UI engine's IPC wire)
-  /// through the attached kernel's FFI bridge.
-  ///
-  /// [timeout] is the UI caller's budget, carried over the IPC envelope: the
-  /// service engine must not cut a long action short at its own default.
-  Future<dynamic> invokeActionWire(
-    String wire, {
-    Duration timeout = actionTimeout,
-  }) {
-    final kernel = _kernel;
-    if (kernel == null) {
-      throw StateError(
-        'the kernel action bus is not attached; start the VPN first',
-      );
-    }
-    return kernel.invokeWire(wire, timeout: timeout);
-  }
-
   // --- lifecycle ----------------------------------------------------------
 
   /// Test-only: reaches the state [initialize] would leave after a successful
@@ -1398,22 +1380,6 @@ class KernelService implements KernelControl, ActionInvoker {
       data: {'full': full},
     );
     return reply is bool ? reply : true;
-  }
-
-  /// The lifecycle hook's light trim (`forceGc` action, `idleOnly: true`):
-  /// one runtime.GC followed by the platform's native purge, refused by the
-  /// Go side while a kernel instance runs. With no bus attached there is
-  /// nothing to collect — the reply says so instead of throwing.
-  Future<IdleGcResult> forceGcIdleOnly() async {
-    final kernel = _kernel;
-    if (kernel == null) {
-      return const IdleGcResult(collected: false, idle: false);
-    }
-    final reply = await kernel.invoke<Object?>(
-      ActionMethod.forceGc,
-      data: {'idleOnly': true},
-    );
-    return IdleGcResult.fromJson(reply);
   }
 
   /// Raw runtime metrics (`memoryMetrics` action) — the background hook's

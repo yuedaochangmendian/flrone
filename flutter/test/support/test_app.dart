@@ -104,10 +104,6 @@ class TestApp extends StatelessWidget {
   );
 }
 
-/// The scopes PrismApp provides, for a test with its own host.
-Widget wrapAppScopes(BuildContext context, Widget child) =>
-    MeasureScope(measure: Measure.of(context, 1), child: child);
-
 /// An app with only what a widget test asks of it, on the real PrismApp.
 class HostApp extends StatelessWidget {
   const HostApp({
@@ -239,19 +235,3 @@ class HostPageRoute<T> extends PageRoute<T> {
     Widget child,
   ) => FadeTransition(opacity: animation, child: child);
 }
-
-/// A plain modal with a dim, for a test about what lies under one.
-Future<T?> showDialog<T>({
-  required BuildContext context,
-  required WidgetBuilder builder,
-  bool barrierDismissible = true,
-}) => showGeneralDialog<T>(
-  context: context,
-  barrierDismissible: barrierDismissible,
-  barrierLabel: 'dismiss',
-  barrierColor: const Color(0x8A000000),
-  transitionDuration: const Duration(milliseconds: 150),
-  pageBuilder: (context, _, _) => builder(context),
-  transitionBuilder: (_, animation, _, child) =>
-      FadeTransition(opacity: animation, child: child),
-);

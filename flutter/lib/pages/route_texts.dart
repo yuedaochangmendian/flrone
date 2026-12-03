@@ -511,39 +511,3 @@ String ruleConditions(BuildContext context, Json rule) {
   if (rule['invert'] == true) parts.add(context.tr('Inverted'));
   return parts.join(' · ');
 }
-
-/// The rule row's two lines, Throne's layout_route_rule_item: the action on
-/// top in its colour, the conditions under it in the secondary tone. One Text
-/// with the subtitle style the list rows already use, so the row reads like
-/// any other while the action line carries the route palette.
-Widget ruleRowSubtitle(BuildContext context, Json rule) {
-  final action = rule['action']?.toString() ?? 'route';
-  final actionColor = routeActionColor(
-    context,
-    action,
-    (rule['outbound_id'] as num?)?.toInt() ?? 0,
-  );
-  final base = context.listSubtitleStyle;
-  final colorScheme = Theme.of(context).colorScheme;
-  final state = context.tr(rule['disabled'] == true ? 'Disabled' : 'Enabled');
-  return Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(
-          text: '$state · ',
-          style: base.copyWith(
-            color: rule['disabled'] == true ? colorScheme.error : null,
-          ),
-        ),
-        TextSpan(
-          text: ruleActionText(rule),
-          style: base.copyWith(color: actionColor, fontWeight: FontWeight.w500),
-        ),
-        TextSpan(
-          text: '\n${ruleConditions(context, rule)}',
-          style: base.copyWith(fontWeight: FontWeight.normal),
-        ),
-      ],
-    ),
-  );
-}

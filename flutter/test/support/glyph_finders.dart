@@ -6,7 +6,4 @@ extension GlyphFinders on CommonFinders {
     (widget) => widget is GlyphIcon && widget.glyph == glyph,
     description: 'GlyphIcon($glyph)',
   );
-
-  Finder widgetWithGlyph(Type widgetType, Glyph glyph) =>
-      ancestor(of: byGlyph(glyph), matching: byType(widgetType));
 }

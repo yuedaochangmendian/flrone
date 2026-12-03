@@ -326,11 +326,3 @@ abstract class KernelControl {
 
   void dispose();
 }
-
-/// The per-engine name used to resolve a native port sent in `hello`.
-///
-/// A native port number cannot be turned back into a [SendPort] through Dart's
-/// public API; both sides of a transport share the process-wide
-/// IsolateNameServer and register/receive under a name derived from that
-/// number. Kept for transports that need this wire shape.
-String uiPortName(int nativePort) => 'flrone.ui.$nativePort';
