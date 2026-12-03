@@ -977,6 +977,130 @@ def _guard_exports(text: str) -> str:
     return "\n".join(out)
 
 
+# Hand-written runtime support added by the PH-B action-bus work (slot cap,
+# encoded-result fallback, per-action deadline, probe panic fence). They are
+# emitted verbatim by emit_go_runtime(); keeping them as plain strings avoids
+# escaping every Go literal brace twice inside the f-string template below and
+# keeps the generated text byte-identical to the checked-in file.
+_ACTION_SLOT_SUPPORT = """// actionSlots bounds concurrent message-port actions. A slot is acquired
+// before the goroutine is created so a burst of builds cannot grow the
+// goroutine count without limit while everyone waits on the same lock.
+const maxActionConcurrency = 8
+
+var actionSlots = make(chan struct{}, maxActionConcurrency)
+
+func acquireActionSlot() bool {
+\tselect {
+\tcase actionSlots <- struct{}{}:
+\t\treturn true
+\tdefault:
+\t\treturn false
+\t}
+}
+
+func releaseActionSlot() {
+\t<-actionSlots
+}
+"""
+
+_ENCODE_ACTION_RESULT = """// encodeActionResult marshals one ActionResult. An unencodable handler value
+// must still produce an error frame; otherwise the Dart Completer waits for
+// the full 30s timeout on what is already a completed Go action.
+func encodeActionResult(result ActionResult) []byte {
+\tmsg, err := result.JSON()
+\tif err == nil {
+\t\treturn msg
+\t}
+\tfallback := ActionResult{
+\t\tId: result.Id, Method: result.Method, Port: result.Port,
+\t\tCode: actionCodeError, Data: "encode action result: " + err.Error(),
+\t}
+\tmsg, err = fallback.JSON()
+\tif err == nil {
+\t\treturn msg
+\t}
+\treturn []byte(`{"code":-1,"data":"encode action result failed"}`)
+}
+
+// postActionResult marshals one ActionResult and posts it to its reply port.
+func postActionResult(result ActionResult, port int64) {
+\tpostRaw(port, string(encodeActionResult(result)))
+}
+"""
+
+_DISPATCH_ACTION = """// dispatchAction bounds one handler by its action deadline. The handler runs
+// in a child goroutine so a timeout can answer immediately; context-aware
+// handlers also observe the cancellation and stop their own work.
+func dispatchAction(action Action, result ActionResult) {
+\tdispatchActionWithContext(context.Background(), action, result)
+}
+
+func dispatchActionWithContext(parent context.Context, action Action, result ActionResult) {
+\tpostActionResult(executeActionWithContext(parent, action, result), result.Port)
+}
+
+// executeActionWithContext is dispatchAction's testable core: it returns the
+// result instead of posting to a Dart port. The handler runs in a child
+// goroutine so an expired deadline can answer immediately.
+func executeActionWithContext(parent context.Context, action Action, result ActionResult) ActionResult {
+\tif parent == nil {
+\t\tparent = context.Background()
+\t}
+\tctx, cancel := context.WithTimeout(parent, actionDeadline(action))
+\tdefer cancel()
+\tdone := make(chan ActionResult, 1)
+\tgo func() {
+\t\thandlerResult := result
+\t\tdefer func() {
+\t\t\tif r := recover(); r != nil {
+\t\t\t\thandlerResult.Code = actionCodeError
+\t\t\t\thandlerResult.Data = fmt.Sprintf("panic: %v", r)
+\t\t\t}
+\t\t\tdone <- handlerResult
+\t\t}()
+\t\thandler, ok := actionHandlers[action.Method]
+\t\tif !ok {
+\t\t\thandlerResult.Code = actionCodeError
+\t\t\thandlerResult.Data = "unknown action method: " + string(action.Method)
+\t\t\treturn
+\t\t}
+\t\tvar data any
+\t\tvar err error
+\t\tif contextHandler, contextual := contextActionHandlers[action.Method]; contextual {
+\t\t\tdata, err = contextHandler(ctx, action.Data)
+\t\t} else {
+\t\t\tdata, err = handler(action.Data)
+\t\t}
+\t\tif err != nil {
+\t\t\thandlerResult.Code = actionCodeError
+\t\t\thandlerResult.Data = actionErrorData(err)
+\t\t} else {
+\t\t\thandlerResult.Code = actionCodeSuccess
+\t\t\thandlerResult.Data = data
+\t\t}
+\t}()
+\tselect {
+\tcase handlerResult := <-done:
+\t\treturn handlerResult
+\tcase <-ctx.Done():
+\t\treturn ActionResult{
+\t\t\tId: action.Id, Method: action.Method, Port: result.Port,
+\t\t\tCode: actionCodeError, Data: "action deadline exceeded: " + ctx.Err().Error(),
+\t\t}
+\t}
+}
+
+// guardProbeAsync is the panic fence for goroutines spawned by probe/test
+// handlers. dispatchAction's recover only covers the handler's own stack, so
+// without this a panic in a probe worker would take down the whole process.
+func guardProbeAsync(name string) {
+\tif r := recover(); r != nil {
+\t\tstdlog.Printf("[test] recovered panic in %s: %v", name, r)
+\t}
+}
+"""
+
+
 def emit_go_runtime() -> str:
     """Static support file: callbacks, port events, bridgePlatform, tun plumbing.
 
@@ -1037,11 +1161,13 @@ static void bridge_set_callbacks(const throne_callbacks_t *t) {{
 import "C"
 
 import (
+\t"context"
 \t"encoding/base64"
 \t"encoding/binary"
 \t"encoding/json"
 \t"errors"
 \t"fmt"
+\tstdlog "log"
 \t"strconv"
 \t"sync"
 \t"time"
@@ -1059,6 +1185,7 @@ var (
 \tmessagePort int64 = -1
 )
 
+{_ACTION_SLOT_SUPPORT}
 var (
 \terrNoTunFd  = errors.New("bridge: no tun fd fed (call throne_start_tun first)")
 \terrCallback = errors.New("bridge: platform callback failed")
@@ -1138,18 +1265,20 @@ func throne_invoke_action(actionJson *C.char, replyPort C.int64_t) {{
 \t\treturn
 \t}}
 \tresult := ActionResult{{Id: action.Id, Method: action.Method, Port: port}}
-\tgo dispatchAction(action, result)
-}}
-
-// postActionResult marshals one ActionResult and posts it to its reply port.
-func postActionResult(result ActionResult, port int64) {{
-\tmsg, err := result.JSON()
-\tif err != nil {{
+\tif !acquireActionSlot() {{
+\t\tpostActionResult(ActionResult{{
+\t\t\tId: action.Id, Method: action.Method, Port: port,
+\t\t\tCode: actionCodeError, Data: "action bus busy: too many concurrent actions",
+\t\t}}, port)
 \t\treturn
 \t}}
-\tpostRaw(port, string(msg))
+\tgo func() {{
+\t\tdefer releaseActionSlot()
+\t\tdispatchAction(action, result)
+\t}}()
 }}
 
+{_ENCODE_ACTION_RESULT}
 // postRaw sends an already-marshalled result without re-encoding it. The
 // message-port event envelope is {{"method","data"}}; action results are their
 // own shape, so they bypass sendEvent's fixed method field.
@@ -1160,35 +1289,7 @@ func postRaw(port int64, msg string) {{
 \tsendToPort(port, msg)
 }}
 
-// dispatchAction runs one Action with the same panic fence that every other Go
-// handler uses: a panic on a goroutine must become a result, never a dead
-// Completer on the Dart side.
-func dispatchAction(action Action, result ActionResult) {{
-\tdefer func() {{
-\t\tif r := recover(); r != nil {{
-\t\t\tresult.Code = actionCodeError
-\t\t\tresult.Data = fmt.Sprintf("panic: %v", r)
-\t\t\tpostActionResult(result, result.Port)
-\t\t}}
-\t}}()
-\thandler, ok := actionHandlers[action.Method]
-\tif !ok {{
-\t\tresult.Code = actionCodeError
-\t\tresult.Data = "unknown action method: " + string(action.Method)
-\t\tpostActionResult(result, result.Port)
-\t\treturn
-\t}}
-\tdata, err := handler(action.Data)
-\tif err != nil {{
-\t\tresult.Code = actionCodeError
-\t\tresult.Data = actionErrorData(err)
-\t}} else {{
-\t\tresult.Code = actionCodeSuccess
-\t\tresult.Data = data
-\t}}
-\tpostActionResult(result, result.Port)
-}}
-
+{_DISPATCH_ACTION}
 // sendEvent posts one JSON event to the attached message port (logs, ...).
 func sendEvent(method string, data interface{{}}) {{
 \tbridgeMu.Lock()
@@ -1197,7 +1298,11 @@ func sendEvent(method string, data interface{{}}) {{
 \tif port < 0 {{
 \t\treturn
 \t}}
-\tmsg, _ := json.Marshal(map[string]interface{{}}{{"method": method, "data": data}})
+\tmsg, err := json.Marshal(map[string]interface{{}}{{"method": method, "data": data}})
+\tif err != nil {{
+\t\tstdlog.Printf("[event] encode %s: %v", method, err)
+\t\treturn
+\t}}
 \tsendToPort(port, string(msg))
 }}
 
@@ -1896,6 +2001,13 @@ def emit_dart(surface: dict) -> str:
     L.append("  final Pointer<T> Function<T extends NativeType>(String) _lookup;")
     L.append("  ThroneFFI(DynamicLibrary lib) : _lookup = lib.lookup;")
     L.append("")
+    # Hand-written test seam: copied verbatim to match the checked-in lookup
+    # layer; the constructor is part of the generated prefix prune keeps.
+    L.append("  /// Test/injection seam: a lookup function without a real DynamicLibrary.")
+    L.append("  /// Production uses [ThroneFFI]; tests can map symbol names to fake")
+    L.append("  /// functions and never load libthrone.so.")
+    L.append("  ThroneFFI.fromLookup(this._lookup);")
+    L.append("")
 
     def raw_sig(name, ret, params):
         def c_map(t):
@@ -2041,12 +2153,35 @@ def emit_dart(surface: dict) -> str:
         L.append(f"class Throne{cls} {{")
         L.append("  final ThroneFFI _ffi;")
         L.append("  final int handle;")
-        L.append(f"  Throne{cls}(this._ffi, this.handle) {{")
+        # ThroneInstance carries PR-1's adopted-handle ownership members. They are
+        # hand-written (prune_exports.MANUAL_MEMBER_KEEP pins the same lines), so
+        # the wrapper template emits them here to keep regeneration byte-stable.
+        instance = cls == "Instance"
+        if instance:
+            L.append("  final bool _adopted;")
+            L.append("  ThroneInstance(this._ffi, this.handle) : _adopted = false {")
+        else:
+            L.append(f"  Throne{cls}(this._ffi, this.handle) {{")
         L.append("    _handleFinalizer.attach(this, _HandleRef(_ffi, handle), detach: this);")
         L.append("  }")
         L.append("")
-        L.append("  /// Release this handle now; the finalizer is only a fallback.")
-        L.append("  void release() => detachHandle(this, _ffi, handle);")
+        if instance:
+            L.append("  /// Wraps a handle owned elsewhere (the Kotlin process singleton). No finalizer")
+            L.append("  /// is attached: collecting this Dart wrapper must never release a handle the")
+            L.append("  /// UI does not own, and `release()` is a no-op for the same reason.")
+            L.append("  ThroneInstance.adopted(this._ffi, this.handle) : _adopted = true;")
+            L.append("")
+            L.append("  /// Release this handle now; the finalizer is only a fallback. Adopted handles")
+            L.append("  /// are owned by Kotlin, so releasing one here would be a double close.")
+            L.append("  void release() => _releaseOwned();")
+            L.append("")
+            L.append("  void _releaseOwned() {")
+            L.append("    if (_adopted) return;")
+            L.append("    detachHandle(this, _ffi, handle);")
+            L.append("  }")
+        else:
+            L.append("  /// Release this handle now; the finalizer is only a fallback.")
+            L.append("  void release() => detachHandle(this, _ffi, handle);")
         L.append("")
         # constructors as factories
         for m in methods:
