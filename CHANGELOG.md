@@ -5,6 +5,20 @@ diagnostics that used to need adb into a one-tap export.
 
 **Changes**
 
+**Hardening (preview 18)**
+
+* **Streaming backup and restore.** WebDAV and local SAF/share imports stream
+  the THRN container through a capped private file instead of holding base64
+  copies; restore takes a `thrPath` and releases the staged file on success or
+  failure, cutting the peak from hundreds of MiB to a few MiB.
+* **Route document lock.** The kernel now takes the same
+  `documents/global_route_rules.json.lock` as Dart around each read-merge-write,
+  closing the last-writer window recorded in §5.2.
+* **Cleanup and i18n.** Removed the last dead host-call arms and stale
+  Kotlin/Go comments, deleted 17 unused resources per locale, translated the
+  VPN consent notice into all 19 locales, and enabled `unawaited_futures` for
+  the Flutter tests.
+
 **Hardening (preview 17)**
 
 * **Core lifecycle and action bus.** Generation tokens now fence stale core/TUN

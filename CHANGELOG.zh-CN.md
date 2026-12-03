@@ -4,6 +4,18 @@
 
 **变更**
 
+**加固（preview 18）**
+
+* **备份恢复流式化。** WebDAV 与本地 SAF/分享导入改为经有上限的私有文件流式
+  处理，不再持有 base64 副本；恢复接收 `thrPath` 并在成功/失败后删除暂存文件，
+  峰值从数百 MiB 降到数 MiB。
+* **路由文档锁。** 内核与 Dart 使用同一把
+  `documents/global_route_rules.json.lock` 包住每次读-合并-写，关闭 §5.2 的
+  最后一个写者窗口。
+* **清理与 i18n。** 删除最后的 host_call 死分支与过期 Kotlin/Go 注释，移除每个
+  locale 的 17 条未用资源，VPN consent 通知补齐 19 种语言，Flutter 测试启用
+  `unawaited_futures`。
+
 **加固（preview 17）**
 
 * **内核生命周期与 action bus。** 代际 token 拦住过期的 core/TUN 收尾，JNI
