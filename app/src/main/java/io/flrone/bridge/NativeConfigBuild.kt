@@ -36,7 +36,13 @@ internal object NativeConfigBuild {
     private const val SELECTION_VERSION = 1
     private const val SELECTION_FILE = "profile_selection.json"
 
-    /** A stamp this far ahead is a clock jump, not a real newer UI selection. */
+    /**
+     * How far ahead of this build's prepare start a document stamp may sit and
+     * still count as a newer UI selection. The same 60 s bound as Dart's
+     * `PreparedSelectionProjector.stampDriftTolerance` (FD-09); a larger gap is
+     * a wall-clock jump and must not pin the document's stale selection
+     * forever.
+     */
     private const val STAMP_DRIFT_TOLERANCE_MS = 60_000L
 
     /**
@@ -51,6 +57,11 @@ internal object NativeConfigBuild {
             Logs.w("nativeConfig: libthrone is unavailable")
             return@withContext null
         }
+        // The freshness boundary of this whole build: a selection document
+        // stamped at or after this instant was published while (or after)
+        // prepare resolved the inputs, so it is newer intent than the answer
+        // below — the same reference point Dart's projector uses (ATOM-1).
+        val prepareStartedAt = System.currentTimeMillis()
         val prepared = runCatching { ConfigPrepare.prepare() }.getOrElse { error ->
             Logs.w("nativeConfig: config.prepare failed: ${error.javaClass.simpleName}")
             return@withContext null
@@ -71,7 +82,7 @@ internal object NativeConfigBuild {
             Logs.w("nativeConfig: a UI document owner is attached; refusing the headless selection write")
             return@withContext null
         }
-        if (!writeSelection(directory, selected, group)) {
+        if (!writeSelection(directory, selected, group, prepareStartedAt)) {
             Logs.w("nativeConfig: could not persist the prepared selection")
             return@withContext null
         }
@@ -133,18 +144,34 @@ internal object NativeConfigBuild {
      * the SAME `$path.lock` + observe-compare-write protocol as Dart's
      * `writeObserved` (D-04). [isOwnerAttached] is injectable so a JVM test can
      * flip the "UI attached" answer without a real engine; production passes
-     * `DartProfileWriter.attached()`.
+     * `DartProfileWriter.attached()`. [prepareStartedAt] defaults to now; the
+     * production caller passes the instant it started `ConfigPrepare.prepare`.
      *
      * The check is repeated INSIDE the lock: `ConfigPrepare.prepare()` can take
      * long enough for a UI engine to attach between the outer check in [build]
-     * and this write. A current document whose stamp is at or after this
-     * prepare's stamp (within clock-drift tolerance) is a newer UI intent and
-     * is left untouched — the build proceeds on what is on disk.
+     * and this write. The comparison follows Dart's
+     * `PreparedSelectionProjector.project` rule for rule (ATOM-1), including the
+     * direction of the stamp test:
+     *
+     *  1. The document already holds this exact selection: no write. The stamp
+     *     (and the applied-config fingerprint derived from it) survives an
+     *     automatic boot re-prepare.
+     *  2. A stamp in `[0, STAMP_DRIFT_TOLERANCE_MS)` ahead of [prepareStartedAt]:
+     *     a UI selection landed while (or after) prepare ran — newer intent than
+     *     this whole build, so it is left in place and Go builds what the
+     *     document says.
+     *  3. Anything else — a stamp older than this build, or one further ahead
+     *     than the tolerance (a wall-clock jump, not a real newer selection) —
+     *     is stale input for this build and is projected over. The old code
+     *     treated every stamp at or after `now - tolerance` as "newer", which
+     *     both skipped legitimate updates for 60 s and let a future stamp pin
+     *     the document indefinitely.
      */
     internal fun writeSelection(
         directory: String,
         selected: Long,
         group: Long,
+        prepareStartedAt: Long = System.currentTimeMillis(),
         isOwnerAttached: () -> Boolean = { DartProfileWriter.attached() },
     ): Boolean {
         val file = File(directory, SELECTION_FILE)
@@ -162,9 +189,18 @@ internal object NativeConfigBuild {
             }
             val current = readSelection(file)
             if (current != null) {
-                if (current.updatedAt >= updatedAt - STAMP_DRIFT_TOLERANCE_MS) {
-                    // Either this same selection or a newer UI selection: the
-                    // document already describes the build's input.
+                if (current.selected == selected && current.group == group) {
+                    // Same selection already published: the document is not
+                    // older than this build, and rewriting it would only churn
+                    // the stamp/fingerprint.
+                    return@withLock true
+                }
+                val ahead = current.updatedAt - prepareStartedAt
+                if (ahead in 0 until STAMP_DRIFT_TOLERANCE_MS) {
+                    // A UI selection landed while config.prepare was running:
+                    // newer intent than this whole build. Leave it; the build
+                    // that consumes the document reads what the user chose.
+                    Logs.i("nativeConfig: the document holds a newer UI selection; leaving it in place")
                     return@withLock true
                 }
             }
