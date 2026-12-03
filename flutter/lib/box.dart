@@ -1733,6 +1733,19 @@ class BoxController extends ChangeNotifier implements KernelHost {
           kernel.reloadService(reason: 'widget/tile/notification reload'),
         );
         return;
+      case 'serviceStartWanted':
+        // t13/T7-06: an automatic start (tile, boot, always-on VPN) could not build its own
+        // config because this engine owns the selection document, so the service handed the
+        // start over (FlroneKernel.onStartWanted). Running our own start is the only path that
+        // can build that config: `startService` builds it and starts the native core, and its
+        // `state.markRunning` report is what ends the service's bounded wait — the service fails
+        // the start (and stops) if no report arrives, so this must not be swallowed.
+        unawaited(
+          kernel.startService().catchError((Object error) {
+            report(error);
+          }),
+        );
+        return;
       case 'serviceStop':
         // A widget/tile/notification stop in ffiMode: the service is already
         // stopping, so the driver only closes the core it owns.

@@ -42,10 +42,12 @@ object FlroneKernel {
         wifi: () -> Unit,
         reload: () -> Unit,
         stop: (Long) -> Unit,
+        start: () -> Unit = {},
     ) {
         if (onWifiChanged === wifi) onWifiChanged = null
         if (onReloadWanted === reload) onReloadWanted = null
         if (onStopWanted === stop) onStopWanted = null
+        if (onStartWanted === start) onStartWanted = null
         synchronized(ffiLock) {
             if (ffiModeOwner === owner) {
                 ffiModeOwner = null
@@ -61,6 +63,21 @@ object FlroneKernel {
      */
     @Volatile
     var onReloadWanted: (() -> Unit)? = null
+
+    /**
+     * t13/T7-06: how an *automatic* start that cannot build its own config reaches the UI engine.
+     *
+     * The case is a tile/boot/always-on start that arrives while a UI engine is attached: that
+     * engine owns the selection document, so `NativeConfigBuild` refuses to write it and the only
+     * owner that can produce this config is Dart. [onReloadWanted] is not enough — `reloadService`
+     * stands down when no core is running, which is exactly the state a hand-off starts from.
+     *
+     * The bridge plugs this emitter in (`kernel.bindUiKernel`), so the service can ask the UI to
+     * run its own start (`KernelService.startService`: build the config, start the native core,
+     * report `state.markRunning`). Null means no UI engine has bound it: nothing to wait for.
+     */
+    @Volatile
+    var onStartWanted: (() -> Unit)? = null
 
     /**
      * How an SSID/BSSID change reaches Dart in ffiMode. The monitor has to live on the Android

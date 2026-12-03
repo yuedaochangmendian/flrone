@@ -19,6 +19,7 @@ class FlroneKernelHooksTest {
         FlroneKernel.onWifiChanged = null
         FlroneKernel.onReloadWanted = null
         FlroneKernel.onStopWanted = null
+        FlroneKernel.onStartWanted = null
         FlroneKernel.setFfiMode(false, null)
     }
 
@@ -28,6 +29,7 @@ class FlroneKernelHooksTest {
         val wifi: () -> Unit = { tag.hashCode() }
         val reload: () -> Unit = { tag.hashCode() }
         val stop: (Long) -> Unit = { tag.hashCode() }
+        val start: () -> Unit = { tag.hashCode() }
     }
 
     @Test
@@ -40,19 +42,22 @@ class FlroneKernelHooksTest {
         FlroneKernel.onWifiChanged = old.wifi
         FlroneKernel.onReloadWanted = old.reload
         FlroneKernel.onStopWanted = old.stop
+        FlroneKernel.onStartWanted = old.start
         FlroneKernel.setFfiMode(true, oldOwner)
 
         // A re-attach overwrites every hook before the old bridge's close lands.
         FlroneKernel.onWifiChanged = new.wifi
         FlroneKernel.onReloadWanted = new.reload
         FlroneKernel.onStopWanted = new.stop
+        FlroneKernel.onStartWanted = new.start
         FlroneKernel.setFfiMode(true, newOwner)
 
-        FlroneKernel.releaseEngineHooks(oldOwner, old.wifi, old.reload, old.stop)
+        FlroneKernel.releaseEngineHooks(oldOwner, old.wifi, old.reload, old.stop, old.start)
 
         assertSame("the new Wi-Fi hook was cleared by the old engine", new.wifi, FlroneKernel.onWifiChanged)
         assertSame(new.reload, FlroneKernel.onReloadWanted)
         assertSame(new.stop, FlroneKernel.onStopWanted)
+        assertSame("the new start hook was cleared by the old engine", new.start, FlroneKernel.onStartWanted)
         assertTrue("the old engine reset a newer FFI claim", FlroneKernel.ffiMode)
         assertSame(newOwner, FlroneKernel.ffiModeOwner)
     }
@@ -64,13 +69,15 @@ class FlroneKernelHooksTest {
         FlroneKernel.onWifiChanged = hooks.wifi
         FlroneKernel.onReloadWanted = hooks.reload
         FlroneKernel.onStopWanted = hooks.stop
+        FlroneKernel.onStartWanted = hooks.start
         FlroneKernel.setFfiMode(true, owner)
 
-        FlroneKernel.releaseEngineHooks(owner, hooks.wifi, hooks.reload, hooks.stop)
+        FlroneKernel.releaseEngineHooks(owner, hooks.wifi, hooks.reload, hooks.stop, hooks.start)
 
         assertNull(FlroneKernel.onWifiChanged)
         assertNull(FlroneKernel.onReloadWanted)
         assertNull(FlroneKernel.onStopWanted)
+        assertNull(FlroneKernel.onStartWanted)
         assertFalse(FlroneKernel.ffiMode)
         assertNull(FlroneKernel.ffiModeOwner)
     }

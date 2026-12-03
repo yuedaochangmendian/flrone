@@ -120,6 +120,38 @@ class KernelStartWatchdogTest {
         assertFalse(KernelStartWatchdog.handsOffToUi(uiOwnerAttached = false))
     }
 
+    // t13: which Kotlin→Dart hook the hand-off asks. The dedicated start channel wins because it is
+    // the only one that can answer "there is no core yet"; the older reload hook is the fallback for
+    // a UI build that predates it, and no hook at all means there is nothing to wait for.
+
+    @Test
+    fun `the start channel is preferred when the UI bound it`() {
+        assertEquals(
+            KernelStartWatchdog.HandoffChannel.START,
+            KernelStartWatchdog.handoffChannel(hasStartChannel = true, hasReloadChannel = true),
+        )
+        assertEquals(
+            KernelStartWatchdog.HandoffChannel.START,
+            KernelStartWatchdog.handoffChannel(hasStartChannel = true, hasReloadChannel = false),
+        )
+    }
+
+    @Test
+    fun `a UI build without the start channel falls back to the reload hook`() {
+        assertEquals(
+            KernelStartWatchdog.HandoffChannel.RELOAD,
+            KernelStartWatchdog.handoffChannel(hasStartChannel = false, hasReloadChannel = true),
+        )
+    }
+
+    @Test
+    fun `no bound channel is not worth a wait`() {
+        assertEquals(
+            KernelStartWatchdog.HandoffChannel.NONE,
+            KernelStartWatchdog.handoffChannel(hasStartChannel = false, hasReloadChannel = false),
+        )
+    }
+
     @Test
     fun `the hand-off window covers a full UI start and the no-UI window does not`() {
         // The UI builds the config and starts the core itself (its host ops are bounded at 30 s);

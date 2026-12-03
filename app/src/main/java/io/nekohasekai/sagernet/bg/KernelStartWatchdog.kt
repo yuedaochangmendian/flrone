@@ -16,7 +16,9 @@ import kotlinx.coroutines.delay
  *  * a **UI hand-off** (T7-06): an automatic start (tile/boot/always-on) that found a UI engine
  *    attached cannot build a config natively — that engine owns the selection document — so the
  *    core can only come from the UI's own start. Failing closed there used to tear the service
- *    down under a start that was already in flight.
+ *    down under a start that was already in flight. The request itself travels over the dedicated
+ *    start channel ([HandoffChannel.START]); [HandoffChannel.RELOAD] is the older UI build's only
+ *    hook and cannot start a stopped core, so that wait normally expires.
  *
  * [await] is the one bounded wait both paths use: it answers as soon as the kernel reports
  * running, as soon as the service stops, as soon as another owner takes the wait over, or when
@@ -64,6 +66,33 @@ internal object KernelStartWatchdog {
      * nothing to hand it to, and the honest answer stays "fail closed".
      */
     fun handsOffToUi(uiOwnerAttached: Boolean): Boolean = uiOwnerAttached
+
+    /** Which Kotlin→Dart hook a hand-off asks (t13). */
+    enum class HandoffChannel {
+        /** The dedicated "please start the core" channel: the UI runs its own start. */
+        START,
+
+        /**
+         * Only the older reload hook is bound (a UI build before t13): it cannot start a stopped
+         * core, so the wait simply expires — exactly the pre-t13 behaviour.
+         */
+        RELOAD,
+
+        /** Nothing is bound: the UI is gone, so waiting has no point. */
+        NONE,
+    }
+
+    /**
+     * The channel a hand-off uses. The start hook wins because it is the one that can answer the
+     * situation: a reload needs a running core, and the hand-off exists precisely because there is
+     * none. A `NONE` answer must not wait out the window.
+     */
+    fun handoffChannel(hasStartChannel: Boolean, hasReloadChannel: Boolean): HandoffChannel =
+        when {
+            hasStartChannel -> HandoffChannel.START
+            hasReloadChannel -> HandoffChannel.RELOAD
+            else -> HandoffChannel.NONE
+        }
 
     /**
      * Waits until one of the facts in [Outcome] holds or [windowMs] passes.
