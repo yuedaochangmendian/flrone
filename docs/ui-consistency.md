@@ -121,6 +121,41 @@ code, localization keys or public form/page signatures as part of this work.
 If a shared primitive lacks a necessary capability, report it to the
 coordinator instead of creating a page-local alternative.
 
+### Dependency exceptions (strict Prism alignment, 2026-12-04)
+
+Aligned against FlClash upstream v0.9.5, whose `pubspec.yaml` carries only
+`dynamic_color` and `flutter_svg` beside the SDK. Flrone keeps three extra UI
+packages; each is registered here rather than silently dropped.
+
+- **`material_color_utilities` — direct dependency removed.** The HCT colour
+  math now comes from the vendored Prism layer (`package:flrone/ui/hct/hct.dart`,
+  the same source `ui/color.dart`, `navigation_dock.dart` and `tool_icon.dart`
+  already use). `components/palette.dart` and `components/speed_gauge.dart` were
+  the last two direct consumers and now import the vendored `Hct`. The package
+  still appears in `pubspec.lock` as a **transitive** dependency because
+  `material_ui` 1.5.0 itself pins `material_color_utilities: ^0.13.0`; it leaves
+  the lock entirely only when `material_ui` is removed (stage 7 of the
+  prism-native refactor). No product colour behaviour changed — the vendored
+  `Hct.from`/`Hct.fromInt`/`toInt` match the package API exactly.
+- **`material_new_shapes` — kept, registered as dependency debt (artwork).**
+  `lib/ui/shapes/` is a complete, self-contained vendored implementation (MIT,
+  `shapes.dart` + parts) exposing every symbol the six consumer components use:
+  `MaterialShapes` (`circle`, `cookie6Sided`, `cookie9Sided`, `cookie12Sided`,
+  `clover4Leaf`), `Morph`, `RoundedPolygon`, `CornerRounding`, `Cubic`, and the
+  `MorphToPathExtension`/`RoundedPolygonToPathExtension` path helpers. The
+  package is therefore replaceable: each consumer only needs its
+  `import 'package:material_new_shapes/material_new_shapes.dart'` pointed at
+  `package:flrone/ui/shapes/shapes.dart`. That redirect touches the same
+  component files as the Material-control batch, so it is deliberately left to
+  that batch instead of being forced here. Until then the package stays in
+  `pubspec.yaml` and is treated as an artwork-shape exception.
+- **`super_sliver_list` — kept as a performance exception.** It powers the
+  virtualised list engine (`ui/prism_list.dart`, `ui/sliver_list/*`) and the
+  logs page (`pages/logs.dart`), which renders unbounded log output. Replacing
+  it with the default `SliverList` would regress scroll/latency performance on
+  large logs, so it is retained on purpose and is not part of the Material
+  de-scoping.
+
 ## Verification
 
 Run `flutter analyze --fatal-infos` and all Flutter tests with coverage. Use
