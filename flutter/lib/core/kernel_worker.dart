@@ -6,20 +6,28 @@
 // leaked a StatusMessage handle each time.
 //
 // The FFI then moved into a dedicated worker isolate driven by command messages
-// over ports. That isolation bought little once the service engine became the
-// sole kernel owner: the engine already owns the process lifetime, the Go
-// message port and the Android platform channel (Bettbox keeps its kernel in the
-// service isolate too). The worker is now a plain local object living in that
-// engine's main isolate — no second isolate, no port hops, no command enum.
-// The FFI is opened exactly once here, the Instance wrapper is
-// retained (so its finalizer cannot collect it out from under the caller) and
-// temporary wrappers are released explicitly. The heartbeat calls one aggregate
-// status snapshot; the Go side pushes the same snapshot to the UI message port.
-// "Core lost" detections travel back on the events stream, as before.
+// over ports. That isolation bought little once the engine became the sole
+// kernel owner: it already owns the process lifetime and the Go message port.
+// The worker is now a plain local object living in the engine's main isolate —
+// no command enum — and the FFI is opened exactly once here. The Instance
+// wrapper is retained (so its finalizer cannot collect it out from under the
+// caller) and temporary wrappers are released explicitly.
+//
+// What still cannot run there is the two crossings that may block for longer
+// than a frame: the heartbeat's status snapshot and a rule-set fetch. They are
+// handed to `kernel_ffi_reads.dart`, which performs them in isolates that do not
+// paint (CORE-04). The heartbeat clock and the "core lost" decision stay here,
+// in the pure KernelHeartbeatPolicy: the Go side pushes the status snapshot to
+// the UI message port from inside the call, so moving the call does not move the
+// feed. "Core lost" detections travel back on the events stream, as before.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ffi';
 
+import 'package:ffi/ffi.dart';
+
+import 'kernel_ffi_reads.dart';
 import 'kernel_heartbeat.dart';
 import 'platform_value.dart';
 import 'throne_ffi.dart';
@@ -39,16 +47,27 @@ const heartbeatGiveUpAfter = Duration(seconds: 8);
 /// the FFI wrappers directly, so tests can substitute a fake without loading
 /// `libthrone.so`.
 abstract class KernelWorker {
-  /// Returns the worker that owns the FFI in the *calling* (service engine)
-  /// isolate. The Future-returning shape is kept so call sites don't change.
+  /// Returns the worker that owns the FFI in the *calling* (engine) isolate.
+  /// The Future-returning shape is kept so call sites don't change.
   ///
   /// [ffiFactory] exists for tests and for an adopted native core: pass a fake
   /// FFI to avoid loading `libthrone.so`, or a pre-opened view when another
   /// layer owns the library. Production callers omit it.
-  static Future<KernelWorker> spawn({ThroneFFI Function()? ffiFactory}) async =>
-      _LocalKernelWorker(
-        ffiFactory ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')),
-      );
+  ///
+  /// [reads] replaces the off-isolate reader (tests, an embedding). Omitted, a
+  /// worker built around a real library reads through [OffIsolateKernelReads];
+  /// one built around an injected [ffiFactory] reads in its own isolate, because
+  /// an injected FFI cannot cross into a second isolate.
+  static Future<KernelWorker> spawn({
+    ThroneFFI Function()? ffiFactory,
+    KernelFfiReads Function()? reads,
+  }) async {
+    final injected = ffiFactory;
+    return _LocalKernelWorker(
+      injected ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')),
+      reads: reads ?? (injected == null ? () => OffIsolateKernelReads() : null),
+    );
+  }
 
   /// Wraps an existing kernel handle owned by the Kotlin process singleton.
   ///
@@ -61,14 +80,17 @@ abstract class KernelWorker {
     int handle, {
     required bool ownsHandle,
     ThroneFFI Function()? ffiFactory,
+    KernelFfiReads Function()? reads,
   }) async {
     if (handle <= 0) {
       throw ArgumentError.value(handle, 'handle', 'must be positive');
     }
+    final injected = ffiFactory;
     return _LocalKernelWorker(
-      ffiFactory ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')),
+      injected ?? () => ThroneFFI(DynamicLibrary.open('libthrone.so')),
       adoptedHandle: handle,
       ownsHandle: ownsHandle,
+      reads: reads ?? (injected == null ? () => OffIsolateKernelReads() : null),
     );
   }
 
@@ -112,23 +134,34 @@ abstract class KernelWorker {
 
   /// Fetches the remote rule-sets that a deferred start left empty. Returns the
   /// core's count and error text; null when there is no instance.
+  ///
+  /// The fetch is a network call, so it runs in an isolate of its own rather than
+  /// on the caller's frame budget.
   Future<Map<String, dynamic>?> updateRuleSets();
 
+  /// Stops the heartbeat, releases an owned instance and hands the process-wide
+  /// Go log sink back to the host. Idempotent.
   Future<void> dispose();
 }
 
-/// Same-isolate implementation of [KernelWorker]. There is no second isolate:
-/// the object is constructed and used inside the service engine, and the FFI
-/// library is opened once here. Every method still returns a Future so the
-/// driver code is unchanged from the port-driven version.
+/// The engine-isolate implementation of [KernelWorker]. The lifecycle crossings
+/// (create, start, stop, adopt, Wi-Fi) and the heartbeat policy live here; the
+/// two crossings that can block for longer than a frame (a status read, a
+/// rule-set fetch) go to [KernelFfiReads]. Every method still returns a Future so
+/// the driver code is unchanged from the port-driven version.
 class _LocalKernelWorker implements KernelWorker {
   _LocalKernelWorker(
     this._ffiFactory, {
     int? adoptedHandle,
     this.ownsHandle = true,
+    KernelFfiReads Function()? reads,
   }) : _instanceOwned = adoptedHandle == null {
     ffi = _ffiFactory();
+    // The Go log sink is one process-wide setting: installing the port sink here
+    // routes every kernel line to this engine's Dart port and stops the host's
+    // own sink from seeing any. [dispose] hands it back (CORE-05).
     ffi.throne_Mobile_setLogSink();
+    _reads = reads?.call();
     if (adoptedHandle != null) {
       // Adoption does not start or create an instance. Wrap the existing handle
       // so the status/action wrappers work; the finalizer is the only code that
@@ -147,6 +180,14 @@ class _LocalKernelWorker implements KernelWorker {
   final ThroneFFI Function() _ffiFactory;
   late final ThroneFFI ffi;
   final _events = StreamController<WorkerEvent>.broadcast();
+
+  /// The off-isolate reader, or null while the reads happen in this isolate.
+  ///
+  /// Null for a worker built around an injected FFI (tests, an adopted host
+  /// view: such a view cannot cross into another isolate) and null again for good
+  /// once [OffIsolateKernelReads] reports that it cannot run here — see
+  /// [_readBeat].
+  KernelFfiReads? _reads;
 
   @override
   Stream<WorkerEvent> get events => _events.stream;
@@ -167,41 +208,82 @@ class _LocalKernelWorker implements KernelWorker {
   final heartbeatPolicy = KernelHeartbeatPolicy();
   late final Timer heartbeat;
   bool _disposed = false;
+  bool _beatInFlight = false;
 
   void _onHeartbeat(Timer _) {
     if (_disposed) return;
     final current = _instance;
     if (!heartbeatPolicy.enabled || current == null) return;
+    unawaited(_beat(current));
+  }
+
+  /// One heartbeat: read the observation (off this isolate when [_reads] is
+  /// set), then apply the policy, which stays pure and here.
+  Future<void> _beat(ThroneInstance current) async {
+    if (_beatInFlight) return;
+    _beatInFlight = true;
     try {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final snapshot = throneStatusSnapshot(ffi, current.handle);
+      final KernelBeat beat;
+      try {
+        beat = await _readBeat(current);
+      } catch (error) {
+        // A failing FFI read is a warning, not a lost core: the next beat
+        // retries. The event type keeps the worker's error channel alive for any
+        // listener; the driver only reacts to 'lost'.
+        _reportError(error);
+        return;
+      }
+      // A reload between the read and its answer re-armed the clock for another
+      // instance: this observation describes the one that is gone.
+      if (_disposed || !identical(_instance, current)) return;
       // The numbers were unreadable this second. That is not the same as a dead
       // core: reading the traffic counters races a busy box, and a panic there
       // used to end the snapshot and, with it, a tunnel that was carrying traffic
       // all along. Ask the cheap question — is the box still started — before
       // counting a miss, and only a box that really stopped counts as lost.
       final lost = heartbeatPolicy.observe(
-        nowMs: now,
-        snapshotReadable: snapshot != null,
-        instanceAlive: ffi.throne_Instance_alive(current.handle) != 0,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+        snapshotReadable: beat.readable,
+        instanceAlive: beat.alive,
         grace: heartbeatGrace,
         giveUpAfter: heartbeatGiveUpAfter,
       );
-      if (lost) {
-        _events.add(<String, dynamic>{
-          'type': 'lost',
-          'error': throneLastError(ffi),
-        });
+      if (!lost || _events.isClosed) return;
+      var reason = '';
+      try {
+        reason = throneLastError(ffi);
+      } catch (_) {
+        // The reason is a courtesy; a failed read must not lose the event.
       }
-    } catch (error) {
-      // A failing FFI read is a warning, not a lost core: the next beat retries.
-      // The event type keeps the worker's error channel alive for any listener;
-      // the driver only reacts to 'lost'.
-      _events.add(<String, dynamic>{
-        'type': 'error',
-        'error': error.toString(),
-      });
+      _events.add(<String, dynamic>{'type': 'lost', 'error': reason});
+    } finally {
+      _beatInFlight = false;
     }
+  }
+
+  /// The one blocking read of a beat, off this isolate whenever it can be.
+  Future<KernelBeat> _readBeat(ThroneInstance current) async {
+    final reads = _reads;
+    if (reads != null) {
+      try {
+        return await reads.beat(current.handle);
+      } on KernelReadsUnavailable catch (error) {
+        // The reader cannot run here (its isolate died, or the library cannot be
+        // opened twice). Read in this isolate from now on: losing the frame
+        // budget is a regression, losing the lost-core detection is a defect.
+        _reads = null;
+        _reportError(error);
+      }
+    }
+    return KernelBeat(
+      readable: throneStatusSnapshot(ffi, current.handle) != null,
+      alive: ffi.throne_Instance_alive(current.handle) != 0,
+    );
+  }
+
+  void _reportError(Object error) {
+    if (_events.isClosed) return;
+    _events.add(<String, dynamic>{'type': 'error', 'error': error.toString()});
   }
 
   /// Closes and releases the current instance, if any. The only release path,
@@ -313,7 +395,27 @@ class _LocalKernelWorker implements KernelWorker {
 
   @override
   Future<Map<String, dynamic>?> updateRuleSets() async {
-    final result = _instance?.updateRuleSets();
+    final current = _instance;
+    if (current == null) return null;
+    final reads = _reads;
+    if (reads != null) {
+      try {
+        return await reads.updateRuleSets(current.handle);
+      } on KernelReadsUnavailable catch (error) {
+        // The fetch itself is one call, not a stream: running it here beats
+        // refusing an update the user (or the deferred-start retry) asked for.
+        // The next beat re-tests the reader, so this does not silently become
+        // the norm.
+        _reportError(error);
+      }
+    }
+    return _updateRuleSetsHere(current);
+  }
+
+  /// The same-isolate rule-set fetch: the pre-offload path, kept for a worker
+  /// built around an injected FFI and as the reader's fallback.
+  Map<String, dynamic>? _updateRuleSetsHere(ThroneInstance current) {
+    final result = current.updateRuleSets();
     if (result == null) return null;
     try {
       return <String, dynamic>{
@@ -331,10 +433,58 @@ class _LocalKernelWorker implements KernelWorker {
     _disposed = true;
     heartbeatPolicy.stop();
     heartbeat.cancel();
+    // CORE-05: hand the process-wide Go log sink back to the host. Synchronous
+    // on purpose — the engine teardown that starts this dispose can kill the
+    // isolate at the next await, and the restore is one cheap host call.
+    _restoreHostLogSink();
     // Release any still-running instance so the native handle is not orphaned.
     // An adopted, process-owned handle is deliberately left open.
     _releaseInstance();
+    final reads = _reads;
+    _reads = null;
+    if (reads != null) {
+      try {
+        await reads.dispose();
+      } catch (_) {
+        // The reader's isolate goes away with the engine regardless.
+      }
+    }
     await _events.close();
+  }
+
+  /// Restores the log sink the Kotlin host installs at startup (CORE-05).
+  ///
+  /// `throne_Mobile_setLogSink` is process-global and has no "unset": once this
+  /// worker installs the port sink, every line goes to a Dart port that dies with
+  /// the engine while the host's own log table stays silent. The host bridge's
+  /// `set_log_sink` call is the way back — it re-installs the sink that forwards
+  /// lines over `platform_request("log")`, the one the Kotlin side installed
+  /// before this engine existed. The C ABI's typed exports offer no equivalent,
+  /// so this is deliberately the JSON host call rather than a new symbol.
+  void _restoreHostLogSink() {
+    try {
+      final request = jsonEncode(const <String, Object?>{
+        'method': 'set_log_sink',
+      });
+      final raw = request.toNativeUtf8();
+      try {
+        final answer = ffi.throne_host_call(raw);
+        if (answer == nullptr) return;
+        try {
+          final decoded = jsonDecode(answer.toDartString());
+          if (decoded is Map && decoded['ok'] == false) {
+            _reportError(StateError('log sink: ${decoded['error']}'));
+          }
+        } finally {
+          ffi.throne_free(answer);
+        }
+      } finally {
+        malloc.free(raw);
+      }
+    } catch (_) {
+      // No host bridge (an injected fake FFI, a host-less dev build) or the core
+      // is already gone. The engine is tearing down; nothing here is actionable.
+    }
   }
 }
 
