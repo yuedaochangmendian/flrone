@@ -225,7 +225,8 @@ void main() {
         path: '/doc/profiles.json',
         fs: MemoryConfigurationStoreFs(),
       );
-      await store.replaceAll(        ProfilesDocument(
+      await store.replaceAll(
+        ProfilesDocument(
           groups: [ConfigurationRow(id: 1, name: 'Sub', url: 'https://x')],
           profiles: [],
         ),

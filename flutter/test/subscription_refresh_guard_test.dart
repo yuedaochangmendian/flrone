@@ -86,7 +86,8 @@ void main() {
           throw StateError('revision read failed');
         },
         isCurrentIntent: (gid, ticket) async => true,
-        fetcher: (url, {headers = const <String, String>{}}) async => _fetched(),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            _fetched(),
         parser: (body) async => _parsed(),
         onError: (gid, message) => errors.add(message),
       );
@@ -120,7 +121,8 @@ void main() {
           return 7;
         },
         isCurrentIntent: (gid, ticket) async => ticket == 7,
-        fetcher: (url, {headers = const <String, String>{}}) async => _fetched(),
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            _fetched(),
         parser: (body) async => _parsed(),
       );
 

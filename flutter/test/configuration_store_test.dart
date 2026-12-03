@@ -390,112 +390,113 @@ void main() {
   });
 
   group('invalidate vs an in-flight read (FD-03)', () {
-    test(
-      'an invalidate racing the disk read cannot pin old bytes under a new stamp',
-      () async {
-        final memory = MemoryConfigurationStoreFs();
-        final fs = _GatedMemoryFs(memory);
-        final store = ConfigurationStore(path: _path, fs: fs);
-        await store.replaceAll(
-          ProfilesDocument(groups: [_group(1, name: 'old')]),
-        );
+    test('an invalidate racing the disk read cannot pin old bytes under a new stamp', () async {
+      final memory = MemoryConfigurationStoreFs();
+      final fs = _GatedMemoryFs(memory);
+      final store = ConfigurationStore(path: _path, fs: fs);
+      await store.replaceAll(
+        ProfilesDocument(groups: [_group(1, name: 'old')]),
+      );
 
-        // Drop the replaceAll cache so the next read is a cache-miss load.
-        store.invalidate();
-        // The first cache-miss read starts and suspends inside the fs — the
-        // bytes it already captured are the pre-write ones.
-        fs.gateRead = Completer<void>();
-        final reading = store.document;
-        final deadline = DateTime.now().add(const Duration(seconds: 5));
-        while (fs.readsStarted < 1) {
-          if (DateTime.now().isAfter(deadline)) {
-            fail('the store never started the first read');
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 1));
+      // Drop the replaceAll cache so the next read is a cache-miss load.
+      store.invalidate();
+      // The first cache-miss read starts and suspends inside the fs — the
+      // bytes it already captured are the pre-write ones.
+      fs.gateRead = Completer<void>();
+      final reading = store.document;
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (fs.readsStarted < 1) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail('the store never started the first read');
         }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
 
-        // The owner writes new bytes and the event path invalidates while the
-        // read is still suspended (the race the `profiles` event hits).
-        memory.externalWrite(_path, _documentJson('new'));
-        store.invalidate();
+      // The owner writes new bytes and the event path invalidates while the
+      // read is still suspended (the race the `profiles` event hits).
+      memory.externalWrite(_path, _documentJson('new'));
+      store.invalidate();
 
-        fs.gateRead!.complete();
-        await reading;
+      fs.gateRead!.complete();
+      await reading;
 
-        // The generation guard retried: the cached document is the NEW bytes
-        // (the unfixed store cached the OLD document under the NEW stamp, and
-        // every later read served it).
-        final doc = await store.document;
-        expect(doc.groups.single.name, 'new');
-        expect(fs.readsStarted, 2, reason: 'one gated read plus one retry');
-      },
-    );
+      // The generation guard retried: the cached document is the NEW bytes
+      // (the unfixed store cached the OLD document under the NEW stamp, and
+      // every later read served it).
+      final doc = await store.document;
+      expect(doc.groups.single.name, 'new');
+      expect(fs.readsStarted, 2, reason: 'one gated read plus one retry');
+    });
   });
 
   group('applyCombined terminal check (FD-04)', () {
-    test('a missing or re-pointed group refuses the edit without persisting',
-        () async {
-      final fs = MemoryConfigurationStoreFs();
-      final store = ConfigurationStore(path: _path, fs: fs);
-      await store.replaceAll(
-        ProfilesDocument(groups: [_group(1, name: 'sub')]),
-      );
-      fs.writes = 0;
+    test(
+      'a missing or re-pointed group refuses the edit without persisting',
+      () async {
+        final fs = MemoryConfigurationStoreFs();
+        final store = ConfigurationStore(path: _path, fs: fs);
+        await store.replaceAll(
+          ProfilesDocument(groups: [_group(1, name: 'sub')]),
+        );
+        fs.writes = 0;
 
-      // The group the caller planned against no longer exists.
-      await expectLater(
-        store.applyCombined(
-          replaceAll: false,
-          profiles: [_profile(1, gid: 1)],
-          allocateIds: true,
-          expectedGroupUrls: {1: 'https://x'},
-        ),
-        throwsA(isA<ConfigurationStaleGroupException>()),
-      );
-
-      // The group still exists but its URL moved: the old body's rows and
-      // metadata must not land on it.
-      await expectLater(
-        store.applyCombined(
-          replaceAll: false,
-          profiles: [_profile(1, gid: 1)],
-          allocateIds: true,
-          expectedGroupUrls: {1: 'https://changed'},
-        ),
-        throwsA(
-          isA<ConfigurationStaleGroupException>().having(
-            (error) => error.gid,
-            'gid',
-            1,
+        // The group the caller planned against no longer exists.
+        await expectLater(
+          store.applyCombined(
+            replaceAll: false,
+            profiles: [_profile(1, gid: 1)],
+            allocateIds: true,
+            expectedGroupUrls: {1: 'https://x'},
           ),
-        ),
-      );
+          throwsA(isA<ConfigurationStaleGroupException>()),
+        );
 
-      // Both refusals happened inside the edit lock: nothing was written.
-      expect(fs.writes, 0);
-      expect((await store.document).groups.single.id, 1);
-      expect(await store.profile(1), isNull);
-    });
+        // The group still exists but its URL moved: the old body's rows and
+        // metadata must not land on it.
+        await expectLater(
+          store.applyCombined(
+            replaceAll: false,
+            profiles: [_profile(1, gid: 1)],
+            allocateIds: true,
+            expectedGroupUrls: {1: 'https://changed'},
+          ),
+          throwsA(
+            isA<ConfigurationStaleGroupException>().having(
+              (error) => error.gid,
+              'gid',
+              1,
+            ),
+          ),
+        );
 
-    test('the healthy path applies when the expected URL still matches',
-        () async {
-      final fs = MemoryConfigurationStoreFs();
-      final store = ConfigurationStore(path: _path, fs: fs);
-      await store.replaceAll(
-        ProfilesDocument(groups: [_group(1, name: 'sub')]),
-      );
-      fs.writes = 0;
+        // Both refusals happened inside the edit lock: nothing was written.
+        expect(fs.writes, 0);
+        expect((await store.document).groups.single.id, 1);
+        expect(await store.profile(1), isNull);
+      },
+    );
 
-      await store.applyCombined(
-        replaceAll: false,
-        profiles: [_profile(1, gid: 1)],
-        allocateIds: true,
-        expectedGroupUrls: {1: ''},
-      );
+    test(
+      'the healthy path applies when the expected URL still matches',
+      () async {
+        final fs = MemoryConfigurationStoreFs();
+        final store = ConfigurationStore(path: _path, fs: fs);
+        await store.replaceAll(
+          ProfilesDocument(groups: [_group(1, name: 'sub')]),
+        );
+        fs.writes = 0;
 
-      expect(fs.writes, 1);
-      expect((await store.profile(1))!.gid, 1);
-    });
+        await store.applyCombined(
+          replaceAll: false,
+          profiles: [_profile(1, gid: 1)],
+          allocateIds: true,
+          expectedGroupUrls: {1: ''},
+        );
+
+        expect(fs.writes, 1);
+        expect((await store.profile(1))!.gid, 1);
+      },
+    );
   });
   group('IoConfigurationStoreFs lock: a stale reclaim is a take, not a delete', () {
     const fs = IoConfigurationStoreFs();

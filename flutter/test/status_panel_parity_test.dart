@@ -332,7 +332,11 @@ void main() {
         );
         expect(find.byTooltip('出站 IP详情'), findsOneWidget);
       }
-      final actual = await _capture(tester, boundary, '${scenario.name}-flrone');
+      final actual = await _capture(
+        tester,
+        boundary,
+        '${scenario.name}-flrone',
+      );
       expect(actual.width, scenario.width.toInt());
       expect(
         actual.height,

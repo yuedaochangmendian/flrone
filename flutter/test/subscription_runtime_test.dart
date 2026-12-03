@@ -25,11 +25,9 @@ import 'package:flrone/services/subscription_transport.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 class _Harness {
-  _Harness({
-    this.hangFetch = false,
-    Duration? deadline,
-  }) : fetchDeadline =
-           deadline ?? SubscriptionRefreshService.defaultFetchDeadline {
+  _Harness({this.hangFetch = false, Duration? deadline})
+    : fetchDeadline =
+          deadline ?? SubscriptionRefreshService.defaultFetchDeadline {
     fs.externalWrite(path, jsonEncode(_seededDocument()));
     store = ConfigurationStore(path: path, fs: fs);
     runtime = SubscriptionRuntime(
@@ -275,33 +273,33 @@ void main() {
       expect(await h.runtime.refresh(1), isFalse);
     });
 
-    test(
-      'a hung host fetch is bounded by the fetch deadline',
-      () async {
-        h = _Harness(hangFetch: true, deadline: const Duration(milliseconds: 50));
-        final watch = Stopwatch()..start();
-        await expectLater(
-          h.runtime.hostSubscriptionFetch(
-            'content://test/sub',
-            subOptionsJson: '{}',
+    test('a hung host fetch is bounded by the fetch deadline', () async {
+      h = _Harness(hangFetch: true, deadline: const Duration(milliseconds: 50));
+      final watch = Stopwatch()..start();
+      await expectLater(
+        h.runtime.hostSubscriptionFetch(
+          'content://test/sub',
+          subOptionsJson: '{}',
+        ),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('timed out'),
           ),
-          throwsA(
-            isA<SubscriptionTransportException>().having(
-              (error) => error.message,
-              'message',
-              contains('timed out'),
-            ),
-          ),
-        );
-        watch.stop();
-        expect(watch.elapsedMilliseconds, lessThan(1000));
-      },
-    );
+        ),
+      );
+      watch.stop();
+      expect(watch.elapsedMilliseconds, lessThan(1000));
+    });
 
     test(
       'a hung host fetch settles the queue, and dispose stays fast',
       () async {
-        h = _Harness(hangFetch: true, deadline: const Duration(milliseconds: 50));
+        h = _Harness(
+          hangFetch: true,
+          deadline: const Duration(milliseconds: 50),
+        );
         final watch = Stopwatch()..start();
         expect(await h.runtime.refresh(1, foreground: false), isTrue);
         // Completes only because the fetch deadline settled the hung job; on
@@ -343,10 +341,7 @@ void main() {
       'FD-05: a disposed runtime refuses service creation (fail fast)',
       () async {
         await h.runtime.dispose();
-        await expectLater(
-          h.runtime.subscriptionService(),
-          throwsStateError,
-        );
+        await expectLater(h.runtime.subscriptionService(), throwsStateError);
       },
     );
 

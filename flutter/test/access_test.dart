@@ -127,10 +127,7 @@ void main() {
       final edits = <Json>[];
       final box = await openAccess(tester, (call) async {
         if (call.method == 'ready') {
-          return ready({
-            'perAppMode': 1,
-            'perAppList': <String>[],
-          }, 'Started');
+          return ready({'perAppMode': 1, 'perAppList': <String>[]}, 'Started');
         }
         if (call.method == 'apps.list') return [visibleApp];
         if (call.method == 'settings.patch') {

@@ -296,36 +296,42 @@ void main() {
     },
   );
 
-  test('FD-08: a document failure in the selection resolution is contained',
-      () async {
-    final harness = _documentBox(port: channel);
-    await harness.store.replaceAll(
-      ProfilesDocument(
-        groups: [ConfigurationRow(id: 1, url: 'https://x')],
-        profiles: [],
-      ),
-    );
-    // The document becomes unreadable (the exists() seam throws) and the
-    // cached copy is dropped, so the resolution must re-read: without the
-    // catch the error escapes configurationSelect as an unhandled async error
-    // straight into the page callback.
-    harness.fs.fail = true;
-    harness.store.invalidate();
-    final messages = <BoxMessageEvent>[];
-    final reported = Completer<void>();
-    final sub = harness.box.messageEvents.listen((event) {
-      messages.add(event);
-      if (!reported.isCompleted) reported.complete();
-    });
-    addTearDown(sub.cancel);
+  test(
+    'FD-08: a document failure in the selection resolution is contained',
+    () async {
+      final harness = _documentBox(port: channel);
+      await harness.store.replaceAll(
+        ProfilesDocument(
+          groups: [ConfigurationRow(id: 1, url: 'https://x')],
+          profiles: [],
+        ),
+      );
+      // The document becomes unreadable (the exists() seam throws) and the
+      // cached copy is dropped, so the resolution must re-read: without the
+      // catch the error escapes configurationSelect as an unhandled async error
+      // straight into the page callback.
+      harness.fs.fail = true;
+      harness.store.invalidate();
+      final messages = <BoxMessageEvent>[];
+      final reported = Completer<void>();
+      final sub = harness.box.messageEvents.listen((event) {
+        messages.add(event);
+        if (!reported.isCompleted) reported.complete();
+      });
+      addTearDown(sub.cancel);
 
-    expect(await harness.box.configurationSelect(1), isFalse);
-    await reported.future.timeout(
-      const Duration(seconds: 1),
-      onTimeout: () {},
-    );
-    expect(messages, isNotEmpty, reason: 'the failure is reported, not thrown');
-  });
+      expect(await harness.box.configurationSelect(1), isFalse);
+      await reported.future.timeout(
+        const Duration(seconds: 1),
+        onTimeout: () {},
+      );
+      expect(
+        messages,
+        isNotEmpty,
+        reason: 'the failure is reported, not thrown',
+      );
+    },
+  );
 
   test('a failed catalog push does not fail the committed write', () async {
     final harness = _documentBox(port: channel);

@@ -37,12 +37,16 @@ int _needWifi(int handle) => 0;
 Pointer<Utf8> _status(int handle) =>
     handle == _aliveHandle ? _statusJson.toNativeUtf8() : nullptr.cast<Utf8>();
 
-ThroneFFI _fakeFfi() => ThroneFFI.fromLookup(<T extends NativeType>(String name) {
+ThroneFFI _fakeFfi() =>
+    ThroneFFI.fromLookup(<T extends NativeType>(String name) {
       Object pointer = switch (name) {
-        'throne_Mobile_setLogSink' =>
-          Pointer.fromFunction<Void Function()>(_logSink),
-        'throne_Instance_alive' =>
-          Pointer.fromFunction<Int32 Function(Int64)>(_alive, 0),
+        'throne_Mobile_setLogSink' => Pointer.fromFunction<Void Function()>(
+          _logSink,
+        ),
+        'throne_Instance_alive' => Pointer.fromFunction<Int32 Function(Int64)>(
+          _alive,
+          0,
+        ),
         'throne_Instance_needWIFIState' =>
           Pointer.fromFunction<Int8 Function(Int64)>(_needWifi, 0),
         'throne_status_snapshot' =>
@@ -68,7 +72,8 @@ class FakeKernel implements ThroneKernel {
   ThroneFFI get ffi => throw UnimplementedError('no FFI in this test');
 
   @override
-  ReplyPort openReply() => throw UnimplementedError('no reply port in this test');
+  ReplyPort openReply() =>
+      throw UnimplementedError('no reply port in this test');
 
   @override
   Future<T> invoke<T>(
@@ -86,8 +91,10 @@ class FakeKernel implements ThroneKernel {
   }
 
   @override
-  Future<dynamic> invokeWire(String wire, {Duration timeout = const Duration(seconds: 30)}) =>
-      throw UnimplementedError('not driven here');
+  Future<dynamic> invokeWire(
+    String wire, {
+    Duration timeout = const Duration(seconds: 30),
+  }) => throw UnimplementedError('not driven here');
 
   @override
   Map<String, dynamic> get lastSpeedTestState => const {};
@@ -117,7 +124,10 @@ class Host {
       calls.add(call.method);
       switch (call.method) {
         case 'config.prepare':
-          return <String, dynamic>{'selectedProfileId': 1, 'deferRuleSets': false};
+          return <String, dynamic>{
+            'selectedProfileId': 1,
+            'deferRuleSets': false,
+          };
         case 'config.fingerprint':
           return fingerprint;
         case 'config.appliedGet':
@@ -141,9 +151,9 @@ class Host {
 }
 
 Map<String, dynamic> build(String coreConfig) => <String, dynamic>{
-      'coreConfig': coreConfig,
-      'involvedProfileIds': <int>[1],
-    };
+  'coreConfig': coreConfig,
+  'involvedProfileIds': <int>[1],
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -164,7 +174,11 @@ void main() {
           host.box,
           nativeStart: (config, identity) async {
             expect(config, '{"a":1}');
-            expect(identity, 'fp-1', reason: 'the A15 fingerprint is the identity');
+            expect(
+              identity,
+              'fp-1',
+              reason: 'the A15 fingerprint is the identity',
+            );
             outcomes.add(config);
             return const NativeStartOutcome(handle: 31, alreadyRunning: false);
           },
@@ -185,8 +199,7 @@ void main() {
       },
     );
 
-    test('AlreadyRunning adopts the existing handle without starting again',
-        () async {
+    test('AlreadyRunning adopts the existing handle without starting again', () async {
       _aliveHandle = 0; // the owner's core answers alive on the adopted handle
       final service = KernelService(
         host.box,
@@ -207,39 +220,46 @@ void main() {
       expect(service.debugLastAcceptedBuild, isNull);
     });
 
-    test('a typed seam failure reports, stops the service, dashboard Stopped',
-        () async {
-      final service = KernelService(
-        host.box,
-        nativeStart: (config, identity) async {
-          throw const NativeStartFailure('StartFailed', 'the kernel refused');
-        },
-      );
-      addTearDown(service.dispose);
-      final seen = <Map<String, dynamic>>[];
-      final sub = service.events.listen(seen.add);
-      addTearDown(sub.cancel);
-      service.debugAttach(
-        FakeKernel(() => build('{"a":1}')),
-        await KernelWorker.spawn(ffiFactory: _fakeFfi),
-      );
+    test(
+      'a typed seam failure reports, stops the service, dashboard Stopped',
+      () async {
+        final service = KernelService(
+          host.box,
+          nativeStart: (config, identity) async {
+            throw const NativeStartFailure('StartFailed', 'the kernel refused');
+          },
+        );
+        addTearDown(service.dispose);
+        final seen = <Map<String, dynamic>>[];
+        final sub = service.events.listen(seen.add);
+        addTearDown(sub.cancel);
+        service.debugAttach(
+          FakeKernel(() => build('{"a":1}')),
+          await KernelWorker.spawn(ffiFactory: _fakeFfi),
+        );
 
-      await service.startService(); // answers void; the world below is checked
-      expect(service.active, isFalse);
-      expect(host.calls, contains('service.stop'));
-      expect(host.calls, contains('state.clearRunning'));
-      await pumpEventQueue();
-      expect(
-        seen.where((event) => event['type'] == 'dashboard').last['value']['status'],
-        'Stopped',
-      );
-      expect(
-        seen.any((event) =>
-            event['type'] == 'error' &&
-            '${event['value']}'.contains('StartFailed')),
-        isTrue,
-      );
-    });
+        await service
+            .startService(); // answers void; the world below is checked
+        expect(service.active, isFalse);
+        expect(host.calls, contains('service.stop'));
+        expect(host.calls, contains('state.clearRunning'));
+        await pumpEventQueue();
+        expect(
+          seen
+              .where((event) => event['type'] == 'dashboard')
+              .last['value']['status'],
+          'Stopped',
+        );
+        expect(
+          seen.any(
+            (event) =>
+                event['type'] == 'error' &&
+                '${event['value']}'.contains('StartFailed'),
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('stop and dispose never close the adopted handle', () async {
       _aliveHandle = 55;
@@ -260,7 +280,11 @@ void main() {
       expect(service.active, isTrue);
 
       await service.stopService();
-      expect(nativeStops, 1, reason: 'an explicit stop releases the process core');
+      expect(
+        nativeStops,
+        1,
+        reason: 'an explicit stop releases the process core',
+      );
       service.dispose();
       expect(
         nativeStops,
@@ -274,33 +298,46 @@ void main() {
       );
     });
 
-    test('a reload with the seam rebuilds and re-enters the native path',
-        () async {
-      var startCalls = 0;
-      var nativeStops = 0;
-      final service = KernelService(
-        host.box,
-        nativeStart: (config, identity) async {
-          startCalls++;
-          return NativeStartOutcome(handle: 70 + startCalls, alreadyRunning: false);
-        },
-        nativeStop: () async {
-          nativeStops++;
-        },
-      );
-      addTearDown(service.dispose);
-      service.debugAttach(
-        FakeKernel(() => build(startCalls == 0 ? '{"a":1}' : '{"a":2}')),
-        await KernelWorker.spawn(ffiFactory: _fakeFfi),
-      );
-      await service.startService();
-      expect(startCalls, 1);
+    test(
+      'a reload with the seam rebuilds and re-enters the native path',
+      () async {
+        var startCalls = 0;
+        var nativeStops = 0;
+        final service = KernelService(
+          host.box,
+          nativeStart: (config, identity) async {
+            startCalls++;
+            return NativeStartOutcome(
+              handle: 70 + startCalls,
+              alreadyRunning: false,
+            );
+          },
+          nativeStop: () async {
+            nativeStops++;
+          },
+        );
+        addTearDown(service.dispose);
+        service.debugAttach(
+          FakeKernel(() => build(startCalls == 0 ? '{"a":1}' : '{"a":2}')),
+          await KernelWorker.spawn(ffiFactory: _fakeFfi),
+        );
+        await service.startService();
+        expect(startCalls, 1);
 
-      await service.reloadService(reason: 'test');
-      expect(startCalls, 2, reason: 'the reload asks the owner to start again');
-      expect(nativeStops, 1, reason: 'the previous native core is released first');
-      expect(service.active, isTrue);
-    });
+        await service.reloadService(reason: 'test');
+        expect(
+          startCalls,
+          2,
+          reason: 'the reload asks the owner to start again',
+        );
+        expect(
+          nativeStops,
+          1,
+          reason: 'the previous native core is released first',
+        );
+        expect(service.active, isTrue);
+      },
+    );
 
     test('an identical rebuild skips the native start', () async {
       var startCalls = 0;
@@ -308,7 +345,10 @@ void main() {
         host.box,
         nativeStart: (config, identity) async {
           startCalls++;
-          return NativeStartOutcome(handle: 80 + startCalls, alreadyRunning: false);
+          return NativeStartOutcome(
+            handle: 80 + startCalls,
+            alreadyRunning: false,
+          );
         },
       );
       addTearDown(service.dispose);
@@ -335,9 +375,9 @@ void main() {
       calls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return <String, dynamic>{'handle': 88, 'alreadyRunning': false};
-      });
+            calls.add(call);
+            return <String, dynamic>{'handle': 88, 'alreadyRunning': false};
+          });
     });
 
     tearDown(() {
@@ -350,10 +390,7 @@ void main() {
       final outcome = await start('{"a":1}', 'fp-1');
       expect(outcome.handle, 88);
       expect(outcome.alreadyRunning, isFalse);
-      expect(
-        (calls.single.arguments as Map)['identity'],
-        'fp-1',
-      );
+      expect((calls.single.arguments as Map)['identity'], 'fp-1');
     });
 
     test('an empty config or identity fails before the channel', () async {
@@ -362,33 +399,38 @@ void main() {
       await expectLater(
         start('{"a":1}', ''),
         throwsA(
-          isA<NativeStartFailure>()
-              .having((f) => f.reason, 'reason', 'InvalidArgument'),
+          isA<NativeStartFailure>().having(
+            (f) => f.reason,
+            'reason',
+            'InvalidArgument',
+          ),
         ),
       );
       expect(calls, isEmpty);
     });
 
-    test('a NativeCoreException becomes a NativeStartFailure with its reason',
-        () async {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-        throw PlatformException(
-          code: 'core_start_failed',
-          message: 'StartFailed',
-          details: 'the kernel refused',
+    test(
+      'a NativeCoreException becomes a NativeStartFailure with its reason',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              throw PlatformException(
+                code: 'core_start_failed',
+                message: 'StartFailed',
+                details: 'the kernel refused',
+              );
+            });
+        final start = nativeStartViaBridge(NativeCoreBridge());
+        await expectLater(
+          start('{"a":1}', 'fp-1'),
+          throwsA(
+            isA<NativeStartFailure>()
+                .having((f) => f.reason, 'reason', 'StartFailed')
+                .having((f) => f.detail, 'detail', 'the kernel refused'),
+          ),
         );
-      });
-      final start = nativeStartViaBridge(NativeCoreBridge());
-      await expectLater(
-        start('{"a":1}', 'fp-1'),
-        throwsA(
-          isA<NativeStartFailure>()
-              .having((f) => f.reason, 'reason', 'StartFailed')
-              .having((f) => f.detail, 'detail', 'the kernel refused'),
-        ),
-      );
-    });
+      },
+    );
   });
 
   group('NativeCoreBridge ownership', () {
@@ -399,16 +441,18 @@ void main() {
       calls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        switch (call.method) {
-          case 'core.ownerKind':
-            return 'native';
-          case 'core.uiMode':
-            return <String, dynamic>{'active': (call.arguments as Map)['active']};
-          default:
-            return null;
-        }
-      });
+            calls.add(call);
+            switch (call.method) {
+              case 'core.ownerKind':
+                return 'native';
+              case 'core.uiMode':
+                return <String, dynamic>{
+                  'active': (call.arguments as Map)['active'],
+                };
+              default:
+                return null;
+            }
+          });
     });
 
     tearDown(() {

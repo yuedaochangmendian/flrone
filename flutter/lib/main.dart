@@ -1,11 +1,7 @@
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart'
-    show
-        FlutterError,
-        LicenseRegistry,
-        LicenseEntryWithLineBreaks,
-        debugPrint;
+    show FlutterError, LicenseRegistry, LicenseEntryWithLineBreaks, debugPrint;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show WidgetsFlutterBinding, imageCache, runApp;

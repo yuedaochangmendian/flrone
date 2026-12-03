@@ -126,9 +126,7 @@ ProfileDocumentOwner installDocumentOwner(
       } catch (error) {
         // A saved URL edit must not turn into a failed save because the
         // enqueue raced engine teardown; the next poll retries anyway.
-        debugPrint(
-          'documentOwner: URL-edit refresh enqueue failed: $error',
-        );
+        debugPrint('documentOwner: URL-edit refresh enqueue failed: $error');
       }
     },
   );
@@ -145,7 +143,9 @@ ProfileDocumentOwner installDocumentOwner(
       } catch (error) {
         // A document.path failure is a breadcrumb, never an attach failure —
         // the next attach (or the next applyDocument) retries it.
-        debugPrint('documentOwner: post-attach legacy migration failed: $error');
+        debugPrint(
+          'documentOwner: post-attach legacy migration failed: $error',
+        );
       }
     }
 

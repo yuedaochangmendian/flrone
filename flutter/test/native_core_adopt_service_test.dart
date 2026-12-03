@@ -25,15 +25,15 @@ class _FakeKernel implements ThroneKernel {
   ThroneFFI get ffi => throw UnimplementedError('no FFI in this test');
 
   @override
-  ReplyPort openReply() => throw UnimplementedError('no reply port in this test');
+  ReplyPort openReply() =>
+      throw UnimplementedError('no reply port in this test');
 
   @override
   Future<T> invoke<T>(
     ActionMethod method, {
     Object? data,
     Duration timeout = actionTimeout,
-  }) async =>
-      throw UnimplementedError('no action in this test');
+  }) async => throw UnimplementedError('no action in this test');
 
   @override
   Future<dynamic> invokeWire(String wire, {Duration timeout = actionTimeout}) =>
@@ -79,7 +79,8 @@ class _FakeWorker implements KernelWorker {
       calls.add('adoptHandle:$handle');
 
   @override
-  Future<void> setHeartbeat(bool enabled) async => calls.add('setHeartbeat:$enabled');
+  Future<void> setHeartbeat(bool enabled) async =>
+      calls.add('setHeartbeat:$enabled');
 
   @override
   Future<bool> needWifiState() async => false;
@@ -131,29 +132,47 @@ void main() {
     expect(worker.calls, contains('dispose'));
     // A second adopt after dispose is refused; no stale handle is revived.
     expect(
-      await service.adopt(4242, ownsHandle: false, kernel: _FakeKernel(), worker: _FakeWorker(ownsHandle: false)),
+      await service.adopt(
+        4242,
+        ownsHandle: false,
+        kernel: _FakeKernel(),
+        worker: _FakeWorker(ownsHandle: false),
+      ),
       isFalse,
     );
   });
 
-  test('KernelService.adopt refuses a reused driver without touching the worker', () async {
-    const channel = MethodChannel('test.native-adopt-2');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    messenger.setMockMethodCallHandler(channel, (call) async => null);
-    final service = KernelService(BoxController(channel: channel));
-    final first = _FakeWorker(ownsHandle: false);
-    expect(
-      await service.adopt(1, ownsHandle: false, kernel: _FakeKernel(), worker: first),
-      isTrue,
-    );
-    final second = _FakeWorker(ownsHandle: false);
-    expect(
-      await service.adopt(2, ownsHandle: false, kernel: _FakeKernel(), worker: second),
-      isFalse,
-    );
-    expect(second.calls, isEmpty);
-    service.dispose();
-  });
+  test(
+    'KernelService.adopt refuses a reused driver without touching the worker',
+    () async {
+      const channel = MethodChannel('test.native-adopt-2');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      messenger.setMockMethodCallHandler(channel, (call) async => null);
+      final service = KernelService(BoxController(channel: channel));
+      final first = _FakeWorker(ownsHandle: false);
+      expect(
+        await service.adopt(
+          1,
+          ownsHandle: false,
+          kernel: _FakeKernel(),
+          worker: first,
+        ),
+        isTrue,
+      );
+      final second = _FakeWorker(ownsHandle: false);
+      expect(
+        await service.adopt(
+          2,
+          ownsHandle: false,
+          kernel: _FakeKernel(),
+          worker: second,
+        ),
+        isFalse,
+      );
+      expect(second.calls, isEmpty);
+      service.dispose();
+    },
+  );
 }

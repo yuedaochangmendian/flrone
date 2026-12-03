@@ -200,11 +200,13 @@ void main() {
 
     test('a failed resolution is evicted and the next call retries', () async {
       var calls = 0;
-      final source = ConfigurationStoreSource(resolvePath: () async {
-        calls++;
-        if (calls == 1) throw StateError('host not ready');
-        return <String, dynamic>{'path': _dbPath};
-      });
+      final source = ConfigurationStoreSource(
+        resolvePath: () async {
+          calls++;
+          if (calls == 1) throw StateError('host not ready');
+          return <String, dynamic>{'path': _dbPath};
+        },
+      );
 
       await expectLater(source.store(), throwsStateError);
       final store = await source.store();
