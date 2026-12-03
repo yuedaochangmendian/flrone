@@ -19,7 +19,7 @@ LOCAL_BUILD_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # --- toolchain locations -----------------------------------------------------
 : "${JAVA_HOME:=E:/hu/toolchain/jdk21}"
-: "${ANDROID_HOME:=/e/hu/toolchain/android-sdk}"
+: "${ANDROID_HOME:=E:/hu/toolchain/android-sdk}"
 : "${ANDROID_SDK_ROOT:=$ANDROID_HOME}"
 : "${ANDROID_NDK_HOME:=$ANDROID_HOME/ndk/28.2.13676358}"
 : "${GRADLE_USER_HOME:=E:/hu/toolchain/gradle-home}"
@@ -46,9 +46,9 @@ _win_slash_path() {
 # Java must see a Windows path: Flutter/Gradle hand JAVA_HOME to a native
 # launcher, which rejects MSYS `/e/...`. Bash tools accept `E:/...` too.
 JAVA_HOME="$(_win_slash_path "$JAVA_HOME")"
-ANDROID_HOME="$(_msys_path "$ANDROID_HOME")"
-ANDROID_SDK_ROOT="$(_msys_path "$ANDROID_SDK_ROOT")"
-ANDROID_NDK_HOME="$(_msys_path "$ANDROID_NDK_HOME")"
+ANDROID_HOME="$(_win_slash_path "$ANDROID_HOME")"
+ANDROID_SDK_ROOT="$(_win_slash_path "$ANDROID_SDK_ROOT")"
+ANDROID_NDK_HOME="$(_win_slash_path "$ANDROID_NDK_HOME")"
 GRADLE_USER_HOME="$(_win_slash_path "$GRADLE_USER_HOME")"
 LOCAL_BUILD_CACHE="$(_msys_path "$LOCAL_BUILD_CACHE")"
 # Paths consumed by Flutter/Go/Rust/SQLite accept a Windows path with slashes;
