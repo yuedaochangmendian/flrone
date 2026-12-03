@@ -58,3 +58,4 @@
 - 场景：`global_route_rules.json` 的日常写者是 Go 内核，`routeStoreMu` 只串行本进程的 Go goroutine；备份恢复是唯一的特权整表替换写者，二者没有共享锁。旧实现按"读 base → 写 base+1"执行，若内核在读取与 rename 之间保存了一次（写入 base+1），恢复会**复用**同一 revision：编辑器若在该窗口加载到 base+1，其 patch 会被接受并落到恢复后的行上。
 - 收敛路径（已落地）：载荷先 stage 并 flush 落盘，**发布前**在同一临界区重读目标 revision——base 未变才 rename；变了就按新 base 重新 stage，最多 3 次，之后以最新可见 base+1 落盘，保证 revision 始终单调前进。
 - 残余窗口：内核在"最后一次重读"与"rename"之间再写一次时，那次写入的行仍会被整表替换丢弃（restore 的既定语义），且 revision 与内核那次相同——窗口是一次 rename 的时长，且需要编辑器恰在此窗口加载文档；不构成用户可见回归。
+- 收紧方向（设计登记，4.18.1 数据安全批次 B3 处理；落地后随实现更新本条）：彻底消除残余窗口需要**内核参与同一把锁**——restore 发布前以与 `routeStoreMu` 共享的临界区（或内核侧的 publish/commit 接口）串行"内核最后一次写 ↔ rename"，属 ADR 0008 之上的跨语言协议变更（Go `route_store.go` 与 Dart `route_documents.dart` 同轮改），不是 Dart 单侧可完成的收紧；在此之前的兜底仍是本节的 compare-and-publish（单调 revision），窗口宽度不变。
