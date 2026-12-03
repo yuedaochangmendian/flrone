@@ -19,8 +19,7 @@
 | Dart | `data/configuration_store.dart`、`services/route_documents.dart` | `writeAsString(..., flush: true)` / `writeAsStringSync(..., flush: true)` | `rename(Sync)` | **无 dart:io API**，平台限制，不实现 | 暂无（fs seam 为 `ConfigurationStoreFs`；route_documents 直接用 dart:io） |
 
 - Dart `ConfigurationStoreFs.withExclusiveLock` 是 `$path.lock` 的参考实现：5 s 重试上限、10 ms 步长、10 s 陈旧锁回收（按 mtime）、锁不可用时降级为无锁执行。Kotlin `bridge/SelectionDocumentLock.kt` 使用相同参数。
-- 陈旧锁回收不是裸 `delete`（ATOM-2）：`mtime` 判定陈旧后先把锁文件 **rename 到只有本次调用知道的唯一名字**（rename 原子：要么搬走的正是刚 stat 的那个文件，要么路径已空、什么也不回收），再对搬走的文件复核一次 mtime；若它其实是新 owner 刚建的锁，就原样放回（不 `REPLACE_EXISTING`，不覆盖第三个写者的锁）。这样"检查-删除"竞态不会删掉**活** owner 的锁。
-  - **Dart 侧仍是裸 `delete`**（`IoConfigurationStoreFs.withExclusiveLock`），同一个竞态窗口还在：需要按上式同步收紧（PH-D ATOM-2 报告已登记为 Dart 待办），两侧参数与语义以本文为准。
+- 陈旧锁回收不是裸 `delete`（ATOM-2）：`mtime` 判定陈旧后先把锁文件 **rename 到只有本次调用知道的唯一名字**（rename 原子：要么搬走的正是刚 stat 的那个文件，要么路径已空、什么也不回收），再对搬走的文件复核一次 mtime；若它其实是新 owner 刚建的锁，就把锁名**放回**——用获取方同一个原子独占创建（Kotlin `File.createNewFile`、Dart `create(exclusive: true)`；API 1 / 无 NIO，绝不替换第三个写者的锁）——然后删除自己搬走的副本。这样"检查-删除"竞态不会删掉**活** owner 的锁。两侧同型（Kotlin `bridge/SelectionDocumentLock.kt`、Dart `IoConfigurationStoreFs`），锁定名语义不变：锁文件为空，**存在性 + mtime 就是它的全部状态**。
 - 掉电窗口：`sync(file)` 之后、`rename` 之前的崩溃 → 旧文档完好 + 残留 temp（启动清理）；`rename` 之后、`sync(dir)` 之前的崩溃 → 极端情况下 rename 可能不持久（目录 fsync 尽力降低概率）；**任何**窗口都不允许出现半写目标文件。
 - `SettingsJsonStore` 对"空且未标记"文档按损坏处理重写为空文档（D-01 的历史后果）：本协议保证 rename 前字节已落盘后，该窗口不再产生零长度文档。
 

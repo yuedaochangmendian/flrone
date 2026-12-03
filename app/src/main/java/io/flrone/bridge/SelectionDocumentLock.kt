@@ -2,7 +2,6 @@ package io.flrone.bridge
 
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import java.util.UUID
 
 /**
@@ -84,12 +83,14 @@ internal object SelectionDocumentLock {
      * is atomic, so it either moves the very file that was just stat'ed, or the
      * path was already gone and nothing is reaped. The taken file is re-checked
      * once more: a fresh mtime there means a holder re-created the lock in that
-     * window, so it is put back (never over a third writer's lock, hence no
-     * REPLACE_EXISTING) and nothing is removed.
+     * window, so the lock is put back with the same atomic exclusive create the
+     * acquirers use (`createNewFile`, API 1 — no NIO), never over a third
+     * writer's lock, and this attempt's own copy is dropped.
      *
-     * The Dart side (`IoConfigurationStoreFs.withExclusiveLock`) still reaps
-     * with a bare delete; see `docs/atomic-write-protocol.md` §2 note and the
-     * PH-D report: the same take-by-rename is owed there too.
+     * Dart's `IoConfigurationStoreFs.withExclusiveLock` implements the same
+     * take-and-put-back protocol (`create(exclusive: true)` there is this
+     * `createNewFile`); `docs/atomic-write-protocol.md` §2 carries the shared
+     * wording.
      */
     private fun reapIfStale(lock: File) {
         val modified = lock.lastModified()
@@ -99,11 +100,15 @@ internal object SelectionDocumentLock {
         if (!takeForReap(lock, taken)) return
         val takenModified = taken.lastModified()
         if (takenModified > 0L && System.currentTimeMillis() - takenModified <= staleAgeMs) {
-            // The file this call moved is a LIVE lock: put it back. If the name
-            // is occupied again (a third writer won between the take and the
-            // restore) the duplicate is dropped instead of clobbering it.
-            val restored = runCatching { Files.move(taken.toPath(), lock.toPath()) }.isSuccess
-            if (!restored) runCatching { taken.delete() }
+            // The file this call moved is a LIVE lock: put a lock back at the
+            // path. `createNewFile` is the acquirers' own atomic exclusive
+            // create (API 1): a third writer that won the path in the window
+            // keeps its lock — nothing is overwritten — and this attempt only
+            // drops its duplicate. A lock's identity is its existence on the
+            // path (both sides create it empty and nobody reads its bytes), so
+            // re-creating it is the same lock as moving the old inode back.
+            runCatching { lock.createNewFile() }
+            runCatching { taken.delete() }
             return
         }
         runCatching { taken.delete() }
