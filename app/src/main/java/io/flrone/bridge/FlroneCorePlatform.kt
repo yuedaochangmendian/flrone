@@ -37,6 +37,7 @@ import java.net.UnknownHostException
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
+import moe.matsuri.nb4a.utils.LogRedactor
 
 object FlroneCorePlatform : CorePlatform {
 
@@ -529,12 +530,48 @@ object FlroneCorePlatform : CorePlatform {
  * string that silently poisons state. Wrapping the whole dispatch here (including JSON
  * parsing, Base64, notification and tun calls) turns a throw into a plain error string, and
  * leaves every success shape byte-for-byte unchanged. Pure so a JVM test can pin the shape.
+ *
+ * S-11: the answer also leaves the app — Go logs it and a diagnostic bundle can carry it — so it
+ * must not quote the raw `Throwable.message`. A duty's exception names absolute filesystem paths
+ * (`/data/user/0/<pkg>/…`), the host/port it dialled, package names and UIDs; none of that belongs
+ * in a string the core keeps. The message is redacted through [LogRedactor] (the same rule set log
+ * export uses: URLs, credentials, UUIDs, public addresses, destinations) plus a path rule of its
+ * own, and the exception type is named explicitly so the answer stays diagnosable. A private LAN
+ * literal is left alone: [LogRedactor]'s policy — and the app's own connection screen — treats
+ * those as ordinary context, not as a secret. The unredacted text goes to the app log, which is
+ * redacted at export time.
  */
 internal object PlatformRequestGuard {
+
+    /** Absolute filesystem paths: the one leak class [LogRedactor] does not cover. */
+    private val ABSOLUTE_PATH = Regex(
+        """(?<![\w.])/(?:data|storage|sdcard|system|proc|sys|dev|mnt|vendor|product|apex|odm|oem|run)(?:/[^\s"'<>:;,)]*)+""",
+    )
+
+    private val redactor = LogRedactor(hideDestinations = true)
+
     fun guard(method: String, dispatch: () -> String): String = runCatching(dispatch)
         .getOrElse { error ->
-            "platform_request failed: $method: ${error.message ?: error.javaClass.name}"
+            // Local log only: the app log is redacted when it is exported, and this is where the
+            // full cause stays readable.
+            Logs.w("platform_request failed: $method", error)
+            "platform_request failed: $method: ${describe(error)}"
         }
+
+    /** The redacted detail plus the exception type; the type is appended after redaction. */
+    internal fun describe(error: Throwable): String {
+        val message = error.message?.takeIf { it.isNotBlank() }
+        return if (message == null) {
+            error.javaClass.simpleName
+        } else {
+            "${redact(message)} (${error.javaClass.simpleName})"
+        }
+    }
+
+    /** [LogRedactor]'s rules plus the absolute-path rule; never throws on a broken rule. */
+    internal fun redact(message: String): String =
+        runCatching { redactor.redact(ABSOLUTE_PATH.replace(message, "<path>")) }
+            .getOrDefault("<unavailable>")
 }
 
 /** The tun-scoped Android duties: protect keeps sockets out of the VPN. */
