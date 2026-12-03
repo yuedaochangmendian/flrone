@@ -27,6 +27,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
+ * A URL test's shortest timeout. The old 8 s floor made every failing node wait eight seconds; five seconds still
+ * covers a cold muxed handshake while cutting a full sweep's worst case. A larger user setting always wins.
+ */
+internal const val URL_TEST_TIMEOUT_FLOOR_MS = 5_000
+
+/** A configured timeout is honored when it is at least the floor. */
+internal fun effectiveUrlTestTimeoutMs(configuredTimeoutMs: Int): Int =
+    maxOf(configuredTimeoutMs, URL_TEST_TIMEOUT_FLOOR_MS)
+
+/**
+ * Catalog refreshes are merged per result batch: the first result batch boundary schedules one refresh, later
+ * changes inside that batch only mark the debouncer dirty. [running] is false at the session end, which always
+ * schedules the final refresh. A size of 0 disables batching for callers that want every result.
+ */
+internal const val TEST_RESULT_REFRESH_BATCH = 10
+
+internal fun shouldRefreshTestResults(
+    previousDone: Int,
+    currentDone: Int,
+    running: Boolean,
+    batchSize: Int = TEST_RESULT_REFRESH_BATCH,
+): Boolean {
+    if (!running) return true
+    if (batchSize <= 0 || currentDone <= 0) return false
+    return currentDone / batchSize != previousDone.coerceAtLeast(0) / batchSize
+}
+
+/**
  * The write half of the bridge: every gesture the ported UI can make, expressed in Throne's terms.
  *
  * The UI never touches `SagerNet`, the database or broadcasts itself; it calls these methods, which run the blocking
@@ -46,14 +74,14 @@ object FlroneCommands {
      * How long [testNodeAwait] waits for [spec] to finish.
      *
      * The 45 s floor is the old flat cap, which fitted a handful of nodes. A group run is
-     * `ceil(nodes / concurrency)` rounds of `timeoutMs`, so 100 nodes at the 8 s floor over 10
-     * concurrent probes need about 80 s: the flat cap cancelled the session mid-sweep, the UI
+     * `ceil(nodes / concurrency)` rounds of `timeoutMs`, so 100 nodes at the 5 s floor over 10
+     * concurrent probes need about 50 s: the flat cap cancelled the session mid-sweep, the UI
      * cleared its spinner with half the rows still untested, and nothing said why. The Dart side
      * already scaled its own wait; this is the host's copy of the same arithmetic.
      */
     private fun sessionBudgetMs(spec: TestSpec): Long {
         val nodes = spec.profileIds.size.coerceAtLeast(1)
-        val perNode = maxOf(spec.timeoutMs, FLCLASH_TEST_TIMEOUT_MS)
+        val perNode = effectiveUrlTestTimeoutMs(spec.timeoutMs)
         val concurrency = DataStore.testConcurrent.coerceAtLeast(1)
         val rounds = (nodes + concurrency - 1) / concurrency
         return maxOf(TEST_NODE_TIMEOUT_MS, rounds.toLong() * perNode + 20_000L)
@@ -62,7 +90,7 @@ object FlroneCommands {
     /** FlClash's defaults, also used as the floor for a proxy-page test. */
     private const val FLCLASH_TEST_URL = "https://www.gstatic.com/generate_204"
     private const val LEGACY_THRONE_TEST_URL = "https://cp.cloudflare.com"
-    private const val FLCLASH_TEST_TIMEOUT_MS = 8_000
+    private const val FLCLASH_TEST_TIMEOUT_MS = URL_TEST_TIMEOUT_FLOOR_MS
 
     /**
      * The proxy page tests the actual running exit whenever it targets that profile. A probe box remains only
@@ -91,7 +119,8 @@ object FlroneCommands {
     /**
      * A test writes its results from the service process ([TestSessionClient]), whose profile updates the catalog's
      * in-process listeners never hear — the cards would keep their old latency until the next cold start. The session
-     * reports back here, because this is the process that started it, so each landed result re-reads the catalog.
+     * reports back here, because this is the process that started it, so each result batch re-reads the catalog once;
+     * the debouncer coalesces any results that arrive while that refresh is in flight.
      */
     private fun watchTestSession() {
         if (testWatcher?.isActive == true) return
@@ -99,8 +128,9 @@ object FlroneCommands {
             var seen = -1
             TestSessionClient.state.collect { state ->
                 if (state.done != seen) {
+                    val refresh = shouldRefreshTestResults(seen, state.done, state.running)
                     seen = state.done
-                    if (seen > 0) FlroneBridge.scheduleRefresh()
+                    if (refresh) FlroneBridge.scheduleRefresh()
                 }
                 // Cancel when the session is no longer running and we have seen at least
                 // one state emission (seen >= 0 covers sessions that end with 0 results).
