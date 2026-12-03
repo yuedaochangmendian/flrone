@@ -3,16 +3,15 @@
 
 Fixtures live in ``app/src/test/resources/profile-corpus/<case>/`` with three
 files: ``input.txt`` (raw oracle input), ``case.json`` (descriptor) and
-``expected.json`` (frozen envelope + SHA-256, produced **only** by the Kotlin
-``ProfileCorpusTest`` oracle in update mode, never hand-written).
+``expected.json`` (frozen envelope + SHA-256). The Kotlin ``ProfileCorpusTest``
+oracle that produced them was deleted with the Kotlin config path, so the
+expectations are frozen and are never hand-edited or regenerated.
 
-This script is the Gradle-independent half of the gate. The JVM harness
-re-derives the payload from the oracle and compares bytes; the Go harness
+This script is the Gradle-independent half of the gate. The Go harness
 (``profile_corpus_test.go`` in the patched core tree) reads the same envelope
-and validates its SHA now, with the byte comparison left as a TODO until the
-Go profile codec lands. This checker validates the descriptor, the envelope,
+and validates its SHA. This checker validates the descriptor, the envelope,
 the SHA-256 and the generator stamp, so a hand-edited expected.json cannot pass
-any of the three harnesses. It never regenerates expectations (``--update`` and
+either harness. It never regenerates expectations (``--update`` and
 ``--run-jvm`` are rejected with an explanation).
 
 Usage (from the repository root)::
@@ -286,8 +285,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.update or args.run_jvm:
         print(
-            "::error::profile_corpus regeneration is owned by ProfileCorpusTest; "
-            "run ./gradlew app:testOssDebugUnitTest -PprofileCorpusUpdate=true",
+            "::error::profile_corpus expectations are frozen: the Kotlin ProfileCorpusTest "
+            "oracle was deleted, so there is no regeneration path",
         )
         return 1
     if args.self_test:
