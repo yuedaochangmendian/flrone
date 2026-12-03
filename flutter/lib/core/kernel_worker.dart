@@ -256,13 +256,11 @@ class _LocalKernelWorker implements KernelWorker {
       // used to end the snapshot and, with it, a tunnel that was carrying traffic
       // all along. Ask the cheap question — is the box still started — before
       // counting a miss, and only a box that really stopped counts as lost.
-      // The beat already excludes the degraded marker (see [_readBeat]); name it
-      // here so the policy call shows the exclusion and the CORE-14 static audit
-      // keeps its anchor on this line after the CORE-04 off-isolate refactor.
-      final readable = beat.readable;
+      // The beat already excludes the degraded marker (see [_readBeat]); the
+      // policy call takes the reader's answer as-is.
       final lost = heartbeatPolicy.observe(
         nowMs: DateTime.now().millisecondsSinceEpoch,
-        snapshotReadable: readable,
+        snapshotReadable: beat.readable,
         instanceAlive: beat.alive,
         grace: heartbeatGrace,
         giveUpAfter: heartbeatGiveUpAfter,

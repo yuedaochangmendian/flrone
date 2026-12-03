@@ -484,6 +484,7 @@ class P3LifecycleTests(unittest.TestCase):
         cls.calls = (PATCH / "bridge_calls.go").read_text(encoding="utf-8")
         cls.runtime = (PATCH / "bridge_runtime.go").read_text(encoding="utf-8")
         cls.worker = (CORE / "kernel_worker.dart").read_text(encoding="utf-8")
+        cls.reads = (CORE / "kernel_ffi_reads.dart").read_text(encoding="utf-8")
         cls.kernel = (CORE / "throne_kernel.dart").read_text(encoding="utf-8")
         cls.ffi = (CORE / "throne_ffi.dart").read_text(encoding="utf-8")
 
@@ -515,10 +516,15 @@ class P3LifecycleTests(unittest.TestCase):
         self.assertNotIn("setErr", body,
                          "the status panic must not poison the typed error channel")
         # Dart: the marker is parsed, then excluded from the heartbeat's beat test.
+        # CORE-04 moved the read off the engine isolate, so the policy now takes
+        # the beat object's answer; the exclusion lives in `_readBeat`'s inline
+        # path and in the off-isolate reader, which both use the helper above.
         self.assertIn("bool statusSnapshotCountersAvailable(Map<String, int> snapshot)", self.ffi)
         self.assertIn("snapshot['degraded']", self.ffi)
-        self.assertIn("snapshotReadable: readable", self.worker)
+        self.assertIn("snapshotReadable: beat.readable", self.worker)
         self.assertIn("statusSnapshotCountersAvailable(snapshot)", self.worker)
+        self.assertIn("statusSnapshotCountersAvailable(snapshot)", self.reads,
+                      "the off-isolate reader must exclude the degraded marker too")
 
     def test_update_rule_sets_owns_its_error_slot(self) -> None:
         """CORE-15: the crossing clears a stale error and never leaks its handle."""
