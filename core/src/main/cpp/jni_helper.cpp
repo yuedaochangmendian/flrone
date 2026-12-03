@@ -29,10 +29,6 @@ bool initialize_jni(JavaVM *vm, JNIEnv *env) {
     return true;
 }
 
-JavaVM *global_java_vm() {
-    return global_vm;
-}
-
 char *jni_get_string(JNIEnv *env, jstring str) {
     if (str == nullptr || m_get_bytes == nullptr) {
         return strdup("");
