@@ -1191,7 +1191,6 @@ var (
 
 {_ACTION_SLOT_SUPPORT}
 var (
-\terrNoTunFd  = errors.New("bridge: no tun fd fed (call throne_start_tun first)")
 \terrCallback = errors.New("bridge: platform callback failed")
 )
 

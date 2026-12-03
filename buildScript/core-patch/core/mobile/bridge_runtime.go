@@ -77,7 +77,6 @@ func releaseActionSlot() {
 }
 
 var (
-	errNoTunFd  = errors.New("bridge: no tun fd fed (call throne_start_tun first)")
 	errCallback = errors.New("bridge: platform callback failed")
 )
 
