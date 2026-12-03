@@ -5,9 +5,10 @@
 // the whole c-shared build: importing the mobile package pulls in its //export
 // functions and the callback/runtime glue; main itself does nothing.
 //
-// Used by buildScript/build-cshared.sh. The gomobile AAR stays the shipped path
-// until the Kotlin host has moved off io.throneproj.mobile.*; this is the
-// foundation for that migration, not a switch.
+// This is the shipped kernel path: buildScript/build-cshared.sh produces
+// deployment/android-cshared/<abi>/libthrone.so and core/build.gradle.kts links
+// it through the JNI shim in core/src/main/cpp, so the Kotlin host reaches the
+// bridge over the throne_* C ABI and no gomobile/gobind artifact is built.
 package main
 
 import _ "ThroneCore/mobile"

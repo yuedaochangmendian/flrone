@@ -1,7 +1,7 @@
 // Host-call dispatcher: the stateless half of the C ABI as one JSON entry.
 //
 // The gomobile AAR exposed a series of helpers (Mobile.version(), checkConfig(),
-// resolveDomains(), …) as Java methods with
+// …) as Java methods with
 // generated request/handle types. ADR 0004 replaces that surface with the plain
 // c-shared ABI: this file gives the Kotlin host one stable JSON call instead of a
 // JNI wrapper per helper, while every operation still runs through the same Go
@@ -15,7 +15,7 @@
 // The dispatcher is intentionally additive: no handler here changes the typed
 // exports, and the async action bus remains the path for Dart. Callers on the
 // Android main thread must move a host call to a worker; several handlers block
-// (resolveDomains up to 5 s per lookup).
+// (build_test_config, new_instance/instance_start, instance_update_rule_sets).
 package mobile
 
 import (
@@ -143,43 +143,6 @@ func dispatchHostCall(method string, params json.RawMessage) (any, error) {
 			}
 		}
 		return configTestResultPayload(buildTestCoreConfig(inputs, candidates)), nil
-	case "resolve_domains":
-		var request struct {
-			CoreConfig string   `json:"coreConfig"`
-			Domains    []string `json:"domains"`
-		}
-		if err := decodeHostParams(params, &request); err != nil {
-			return nil, err
-		}
-		resolveRequest := &ResolveRequest{CoreConfig: request.CoreConfig}
-		for _, domain := range request.Domains {
-			resolveRequest.AddDomain(domain)
-		}
-		iterator, err := ResolveDomains(nil, bridgePlatform, resolveRequest)
-		if err != nil {
-			return nil, err
-		}
-		results := make([]map[string]any, 0)
-		if iterator != nil {
-			for iterator.HasNext() {
-				resolved := iterator.Next()
-				if resolved == nil {
-					continue
-				}
-				addresses := make([]string, 0)
-				if values := resolved.Addresses(); values != nil {
-					for values.HasNext() {
-						addresses = append(addresses, values.Next())
-					}
-				}
-				results = append(results, map[string]any{
-					"domain":    resolved.Domain,
-					"error":     resolved.Error,
-					"addresses": addresses,
-				})
-			}
-		}
-		return map[string]any{"results": results}, nil
 	case "new_instance":
 		var request struct {
 			CoreConfig string `json:"coreConfig"`
