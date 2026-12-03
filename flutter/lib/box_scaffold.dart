@@ -2,45 +2,6 @@
 // ([BoxPage]), the panels and statuses a page is built from, and the small
 // dialog, navigation and format helpers they share. widgets.dart re-exports
 // this file, so app code keeps importing the widgets barrel as before.
-import 'package:material_ui/material_ui.dart'
-    hide
-        AlertDialog,
-        Banner,
-        ButtonLayerBuilder,
-        ButtonStyle,
-        ButtonTheme,
-        ButtonThemeData,
-        Card,
-        Checkbox,
-        Chip,
-        ColorScheme,
-        Divider,
-        ExpandIcon,
-        FilledButton,
-        IconButton,
-        InputBorder,
-        InputDecoration,
-        LinearProgressIndicator,
-        NavigationBar,
-        NavigationDestination,
-        OutlinedButton,
-        PopupMenuItem,
-        Scaffold,
-        ScaffoldState,
-        Scrollbar,
-        SelectableText,
-        SelectionArea,
-        Slider,
-        Switch,
-        TabBarView,
-        TabController,
-        TextButton,
-        TextField,
-        TextFormField,
-        Theme,
-        ThemeData,
-        ThemeMode;
-
 import 'box.dart';
 import 'l10n.dart';
 import 'ui/ui.dart';

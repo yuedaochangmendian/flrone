@@ -7,95 +7,9 @@
 // are the only barrel exports of them. The barrel test pins both halves of
 // that split.
 //
-// Prism's widgets take the names Material uses for the same ideas; ours are the
-// prism ones, so Material's are hidden here rather than shadowing them. The
-// import and the export below carry the same hide list on purpose — the barrel
-// test asserts the two never drift. The library body itself no longer
-// references Material names (its widgets moved to box_scaffold.dart), so the
-// import is kept only as the export's counterpart.
-// ignore: unused_import
-import 'package:material_ui/material_ui.dart'
-    hide
-        AlertDialog,
-        Banner,
-        ButtonLayerBuilder,
-        ButtonStyle,
-        ButtonTheme,
-        ButtonThemeData,
-        Card,
-        Checkbox,
-        Chip,
-        ColorScheme,
-        Divider,
-        ExpandIcon,
-        FilledButton,
-        IconButton,
-        InputBorder,
-        InputDecoration,
-        LinearProgressIndicator,
-        NavigationBar,
-        NavigationDestination,
-        OutlinedButton,
-        PopupMenuItem,
-        Scaffold,
-        ScaffoldState,
-        Scrollbar,
-        SelectableText,
-        SelectionArea,
-        Slider,
-        Switch,
-        TabBarView,
-        TabController,
-        TextButton,
-        TextField,
-        TextFormField,
-        Theme,
-        ThemeData,
-        ThemeMode;
-
-// The export is the barrel's whole contract: the same names Material uses are
-// hidden here so app code importing widgets.dart sees prism's widgets, the
-// app's shared chrome from box_scaffold.dart, and the component and
-// prism-UI libraries.
-export 'package:material_ui/material_ui.dart'
-    hide
-        AlertDialog,
-        Banner,
-        ButtonLayerBuilder,
-        ButtonStyle,
-        ButtonTheme,
-        ButtonThemeData,
-        Card,
-        Checkbox,
-        Chip,
-        ColorScheme,
-        Divider,
-        ExpandIcon,
-        FilledButton,
-        IconButton,
-        InputBorder,
-        InputDecoration,
-        LinearProgressIndicator,
-        NavigationBar,
-        NavigationDestination,
-        OutlinedButton,
-        PopupMenuItem,
-        Scaffold,
-        ScaffoldState,
-        Scrollbar,
-        SelectableText,
-        SelectionArea,
-        Slider,
-        Switch,
-        TabBarView,
-        TabController,
-        TextButton,
-        TextField,
-        TextFormField,
-        Theme,
-        ThemeData,
-        ThemeMode;
-
+// Prism is the UI authority: this barrel exports the app's shared chrome,
+// components and Prism UI. The framework comes from Prism's single
+// `package:flutter/widgets.dart` export in ui/prism_ui.dart.
 export 'box_scaffold.dart';
 export 'box.dart';
 export 'l10n.dart';

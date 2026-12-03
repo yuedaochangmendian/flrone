@@ -1,3 +1,7 @@
+// The single framework export surface for Prism. Material is never exported;
+// Prism owns the Material-shaped widgets and Flutter owns the base widgets.
+export 'package:flutter/widgets.dart';
+
 export 'activate_box.dart';
 export 'animated_entries.dart';
 export 'app.dart';
@@ -93,6 +97,7 @@ export 'tooltip.dart';
 export 'theme_cross_fade.dart';
 export 'typography.dart';
 export 'view_scope.dart';
+
 export 'package:flrone/ui/checkbox.dart';
 export 'package:flrone/ui/navigation_bar.dart';
 export 'package:flrone/ui/selectable_text.dart';
