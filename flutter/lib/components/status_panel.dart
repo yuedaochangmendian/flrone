@@ -952,7 +952,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                   child: FocusRing(
                                                     shape: AppShape.xs,
                                                     standsOff: true,
-                                                    child: InkWell(
+                                                    child: PressRegion(
                                                       onTap: () => openForm(
                                                         context,
                                                         EgressDetails(
@@ -963,13 +963,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                               _egress ?? info,
                                                         ),
                                                       ),
-                                                      customBorder: AppShape.xs,
-                                                      hoverColor:
-                                                          Colors.transparent,
-                                                      splashColor:
-                                                          Colors.transparent,
-                                                      highlightColor:
-                                                          Colors.transparent,
+                                                      shape: AppShape.xs,
                                                       child: _IpText(
                                                         ip: ip,
                                                         style: ipStyle,
@@ -1295,12 +1289,10 @@ class _CountryBadgeState extends State<_CountryBadge>
         button: true,
         label: context.tr('Retry'),
         enabled: enabled,
-        child: InkResponse(
+        child: PressRegion(
           onTap: widget.onRefresh,
           onHover: (value) => setState(() => _hovered = value),
           onFocusChange: (value) => setState(() => _focused = value),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          splashFactory: NoSplash.splashFactory,
           child: ElasticPress(
             enabled: enabled,
             child: AnimatedBuilder(

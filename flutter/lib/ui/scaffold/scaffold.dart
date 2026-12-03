@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart' as material;
+
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/icons/icons.dart';
 import 'package:flrone/ui/prism_ui.dart';
 
@@ -47,8 +47,9 @@ class ScaffoldKeyword {
   final bool startsSection;
 }
 
-typedef AppBarSearchStateBuilder =
-    AppBarSearchState? Function(AppBarSearchState? state);
+typedef AppBarSearchStateBuilder = AppBarSearchState? Function(
+  AppBarSearchState? state,
+);
 
 class Scaffold extends StatefulWidget {
   final Widget body;
@@ -257,9 +258,8 @@ class ScaffoldState extends State<Scaffold>
     if (event is! KeyDownEvent ||
         _appBarState.value == null ||
         _sorting ||
-        !controlSingleActivator(
-          LogicalKeyboardKey.keyF,
-        ).accepts(event, HardwareKeyboard.instance) ||
+        !controlSingleActivator(LogicalKeyboardKey.keyF)
+            .accepts(event, HardwareKeyboard.instance) ||
         !_isFrontmost) {
       return false;
     }
@@ -849,7 +849,8 @@ class ScaffoldState extends State<Scaffold>
                           : _actionsUnderSearch,
                     ),
                   ),
-                  gap: action is SizedBox ||
+                  gap:
+                      action is SizedBox ||
                       action is ActionEdgeGap ||
                       action.key == _confirmationActionKey,
                 ),
@@ -876,8 +877,10 @@ class ScaffoldState extends State<Scaffold>
     final docked = form.dockedSearch;
     return PrismScaffold(
       bar: _buildAppBar(backAction, form),
-      body: material.Material(type: material.MaterialType.transparency,
-        child: SortModeScope(sorting: _sorting, child: widget.body)),
+      body: material.Material(
+        type: material.MaterialType.transparency,
+        child: SortModeScope(sorting: _sorting, child: widget.body),
+      ),
       headerListenable: keywords,
       headerBuilder: keywords == null
           ? null

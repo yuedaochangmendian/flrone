@@ -26,8 +26,7 @@ Widget _toggle({
   required VoidCallback onTap,
   bool disableAnimations = false,
 }) {
-  Widget child = Material(
-    type: MaterialType.transparency,
+  Widget child = Surface.transparent(
     child: Center(
       child: StartToggle(
         size: 88,
