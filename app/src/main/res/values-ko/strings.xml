@@ -27,8 +27,6 @@
     <string name="open_settings">설정 열기</string>
     <string name="need_restart">변경 사항을 적용하려면 앱을 재시작하세요</string>
     <string name="reset_connections">연결 재설정</string>
-    <string name="test_concurrency">테스트 동시성</string>
-    <string name="connection_test_timeout">테스트 시간 초과 (ms)</string>
     <string name="update_dialog_title">새 버전 사용 가능</string>
     <string name="open_app_settings">시스템 설정 열기</string>
 
@@ -54,7 +52,6 @@
     <string name="notification_previous">이전</string>
     <string name="notification_switch">전환…</string>
     <string name="notification_switching">전환 중…</string>
-    <string name="subs_auto_update_running">자동 업데이트: %1$s 실행 중</string>
     <string name="subs_http_error">%1$s 전송 오류 - 서버 응답: %2$s</string>
     <string name="subs_insecure_redirect">안전하지 않은 리디렉트</string>
     <string name="subs_request_error">구독 %1$s 요청 오류: %2$s</string>
@@ -120,6 +117,8 @@
     <string name="update_up_to_date">Throne은 최신 버전입니다</string>
     <string name="update_verifying">업데이트 검증 중…</string>
     <string name="vpn_dialog_copy_command">명령 복사</string>
+    <string name="vpn_consent_required_title">VPN 권한이 필요합니다</string>
+    <string name="vpn_consent_required_text">탭하여 Flrone이 VPN을 만들도록 허용하세요. Android가 확인을 요청합니다.</string>
     <string name="vpn_dialog_missing_message">이 기기에 VPN 접근을 확인할 화면이 없어 Throne이 요청할 수 없습니다. adb로 한 번 부여하세요:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\n또는 서비스 모드를 프록시 전용으로 전환하세요.</string>
     <string name="vpn_dialog_missing_title">VPN 확인 사용 불가</string>
     <string name="vpn_dialog_use_proxy">프록시 모드 사용</string>
@@ -145,8 +144,6 @@
         <item quantity="other">외 %d개</item>
     </plurals>
 
-    <string name="cag_api_dashboard">sing-box API / 대시보드</string>
-    <string name="dns_in_port">DNS 서버 포트</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">선택한 TLS 버전은 이 시스템에서 지원되지 않습니다.</string>
     <string name="subs_server_interval">구독 서버 업데이트 간격: %1$d시간</string>
@@ -212,11 +209,6 @@
     <string name="validation_item_echo">항목 %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s 값은 무시되었습니다.</string>
     <string name="validation_value_invalid">올바른 값이 아닙니다.</string>
-    <string name="validation_json_list_type">텍스트 또는 텍스트 목록이 필요하므로 값을 무시했습니다.</string>
-    <string name="validation_json_list_items">텍스트가 아닌 목록 항목은 무시되었습니다.</string>
-    <string name="validation_header_pipe">공유 링크에서 헤더를 구분하는 \"|\"를 포함할 수 없습니다.</string>
-    <string name="validation_header_pairs">공백으로 구분한 Name=value 쌍으로 쓰고, 공백이 포함된 값은 따옴표로 감싸세요. 예: User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">포트 없이 도메인 이름만 입력하세요.</string>
     <string name="validation_route_domain_scheme">https:// 같은 스킴 없이 도메인만 쓰세요. 지금 형태로는 일치하지 않습니다.</string>
     <string name="validation_route_domain_spaces">도메인에는 공백이 없으므로 일치하지 않습니다.</string>
     <string name="validation_route_domain_path">경로 없이 도메인만 쓰세요. 지금 형태로는 일치하지 않습니다.</string>
@@ -231,12 +223,5 @@
     <string name="validation_route_process_name_path">chrome.exe 같은 프로그램의 파일 이름만 쓰세요. 경로가 있는 이름은 일치하지 않습니다. 전체 경로는 프로세스 경로 조건으로 일치시키세요.</string>
     <string name="validation_route_process_path_absolute">C:\\Program Files\\App\\app.exe 또는 /usr/bin/app 같은 전체 경로를 쓰세요.</string>
     <string name="validation_route_rule_set_unknown">알 수 없는 규칙 세트입니다. geosite-google 같은 기본 제공 이름이나 바이너리 .srs 파일의 http(s) URL을 사용하세요.</string>
-    <string name="validation_header_value">1000자 미만이며 한 줄이어야 합니다.</string>
-    <string name="validation_hwid_param">알 수 없거나 잘못된 매개변수 \"%1$s\"입니다. 쉼표로 구분한 hwid=…, os=…, osVersion=…, model=…을 사용하세요.</string>
-    <string name="validation_millis">밀리초 단위 정수를 입력하세요. 예: %1$s (단위 없이).</string>
-    <string name="validation_millis_or_default">밀리초 단위 정수를 입력하세요. 예: %1$s (단위 없이). 기본값은 0입니다.</string>
-    <string name="validation_group_update_interval">30분 이상이어야 하며, 비워 두면 기본값을 유지합니다.</string>
-    <string name="validation_port_used">포트 %1$s은(는) 이미 %2$s에서 사용 중입니다. 다른 포트를 선택하세요.</string>
-    <string name="validation_private_range_all">모든 주소를 포함하므로 Tun이 아무것도 라우팅하지 못하게 됩니다.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

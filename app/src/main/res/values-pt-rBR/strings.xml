@@ -27,8 +27,6 @@
     <string name="open_settings">Abrir configurações</string>
     <string name="need_restart">Reinicie o app para aplicar as alterações</string>
     <string name="reset_connections">Redefinir conexões</string>
-    <string name="test_concurrency">Concorrência de testes</string>
-    <string name="connection_test_timeout">Tempo limite do teste (ms)</string>
     <string name="update_dialog_title">Nova versão disponível</string>
     <string name="open_app_settings">Abrir configurações do sistema</string>
     <string name="cag_mixed_inbound">Entrada mista (SOCKS + HTTP)</string>
@@ -42,7 +40,6 @@
     <string name="subs_requesting">Solicitando assinatura: %1$s</string>
     <string name="subs_request_error">Erro ao solicitar a assinatura %1$s: %2$s</string>
     <string name="subs_request_finished">Solicitação da assinatura concluída: %1$s</string>
-    <string name="subs_auto_update_running">Atualização automática: executando %1$s</string>
     <plurals name="confirm_more_names">
         <item quantity="one">e mais %d</item>
         <item quantity="other">e mais %d</item>
@@ -134,6 +131,8 @@
     <string name="vpn_dialog_missing_message">Este dispositivo não tem uma tela para confirmar o acesso VPN, então o Throne não pode solicitá-lo. Conceda-o uma vez via adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nou mude o modo de serviço para \"Somente proxy\".</string>
     <string name="vpn_dialog_use_proxy">Usar modo proxy</string>
     <string name="vpn_dialog_copy_command">Copiar comando</string>
+    <string name="vpn_consent_required_title">Permissão de VPN necessária</string>
+    <string name="vpn_consent_required_text">Toque para permitir que o Flrone crie sua VPN. O Android solicitará confirmação.</string>
     <string name="widget_toggle_name">Interruptor</string>
     <string name="widget_toggle_description">Inicie ou pare a VPN com um toque</string>
     <string name="widget_status_name">Status</string>
@@ -145,8 +144,6 @@
     <string name="widget_next">Próximo servidor</string>
     <string name="widget_toggle">Iniciar ou parar</string>
 
-    <string name="cag_api_dashboard">API do sing-box / Painel</string>
-    <string name="dns_in_port">Porta do servidor DNS</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">A versão do TLS selecionada não é compatível com este sistema.</string>
     <string name="subs_server_interval">Intervalo de atualização do servidor da assinatura: %1$d hora(s)</string>
@@ -212,11 +209,6 @@
     <string name="validation_item_echo">Item %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s O valor foi ignorado.</string>
     <string name="validation_value_invalid">Valor inválido.</string>
-    <string name="validation_json_list_type">Esperava-se texto ou uma lista de textos, então o valor foi ignorado.</string>
-    <string name="validation_json_list_items">Itens da lista que não são texto foram ignorados.</string>
-    <string name="validation_header_pipe">Não pode conter \"|\", que separa os cabeçalhos nos links de compartilhamento.</string>
-    <string name="validation_header_pairs">Escreva pares Nome=valor separados por espaços, usando aspas nos valores que contêm espaços, por exemplo User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Informe apenas o nome de domínio, sem porta.</string>
     <string name="validation_route_domain_scheme">Escreva apenas o domínio, sem um esquema como https://; do jeito que está escrito, nunca corresponde.</string>
     <string name="validation_route_domain_spaces">Um domínio não tem espaços, então isto nunca corresponde.</string>
     <string name="validation_route_domain_path">Escreva apenas o domínio, sem caminho; do jeito que está escrito, nunca corresponde.</string>
@@ -231,12 +223,5 @@
     <string name="validation_route_process_name_path">Escreva apenas o nome do arquivo do programa, como chrome.exe; um nome com caminho nunca corresponde. Para corresponder a um caminho completo, use uma condição de caminho do processo.</string>
     <string name="validation_route_process_path_absolute">Escreva o caminho completo, como C:\\Program Files\\App\\app.exe ou /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Conjunto de regras desconhecido. Use um nome integrado como geosite-google ou a URL http(s) de um arquivo .srs binário.</string>
-    <string name="validation_header_value">Deve ter menos de 1000 caracteres, em uma única linha.</string>
-    <string name="validation_hwid_param">Parâmetro desconhecido ou malformado \"%1$s\". Use hwid=…, os=…, osVersion=…, model=… separados por vírgulas.</string>
-    <string name="validation_millis">Informe um número inteiro de milissegundos, por exemplo %1$s (sem unidade).</string>
-    <string name="validation_millis_or_default">Informe um número inteiro de milissegundos, por exemplo %1$s (sem unidade), ou 0 para o padrão.</string>
-    <string name="validation_group_update_interval">Deve ser no mínimo 30 minutos, ou vazio para manter o padrão.</string>
-    <string name="validation_port_used">A porta %1$s já está em uso por: %2$s. Escolha uma porta diferente.</string>
-    <string name="validation_private_range_all">Isto cobre todos os endereços, o que impediria o TUN de rotear qualquer coisa.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

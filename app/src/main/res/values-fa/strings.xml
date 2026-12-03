@@ -43,8 +43,6 @@
 
     <string name="need_restart">برای اجرای تغییرات، برنامه را دوباره راه‌اندازی کنید</string>
     <string name="reset_connections">بازنشانی اتصالات</string>
-    <string name="test_concurrency">آزمایش همزمان اتصال</string>
-    <string name="connection_test_timeout">مهلت آزمایش (ms)</string>
     <string name="update_dialog_title">نسخهٔ جدید در دسترس است</string>
     <string name="open_app_settings">باز کردن تنظیمات سیستم</string>
 
@@ -70,7 +68,6 @@
     <string name="notification_previous">قبلی</string>
     <string name="notification_switch">جابه‌جایی…</string>
     <string name="notification_switching">در حال جابه‌جایی…</string>
-    <string name="subs_auto_update_running">به‌روزرسانی خودکار: در حال اجرای %1$s</string>
     <string name="subs_http_error">خطای انتقال %1$s - پاسخ سرور: %2$s</string>
     <string name="subs_insecure_redirect">تغییر مسیر ناامن</string>
     <string name="subs_request_error">خطای درخواست اشتراک %1$s: %2$s</string>
@@ -136,6 +133,8 @@
     <string name="update_up_to_date">Throne به‌روز است</string>
     <string name="update_verifying">در حال تأیید به‌روزرسانی…</string>
     <string name="vpn_dialog_copy_command">کپی فرمان</string>
+    <string name="vpn_consent_required_title">نیاز به مجوز VPN</string>
+    <string name="vpn_consent_required_text">برای اجازه دادن به Flrone جهت ایجاد VPN خودش ضربه بزنید. اندروید تأیید را درخواست می کند.</string>
     <string name="vpn_dialog_missing_message">این دستگاه صفحه‌ای برای تأیید دسترسی VPN ندارد، بنابراین Throne نمی‌تواند آن را درخواست کند. یک‌بار از طریق adb اعطا کنید:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nیا حالت سرویس را به «فقط پراکسی» تغییر دهید.</string>
     <string name="vpn_dialog_missing_title">تأیید VPN در دسترس نیست</string>
     <string name="vpn_dialog_use_proxy">استفاده از حالت پراکسی</string>
@@ -163,8 +162,6 @@
         <item quantity="other">و %d مورد دیگر</item>
     </plurals>
 
-    <string name="cag_api_dashboard">داشبورد و API sing-box</string>
-    <string name="dns_in_port">پورت سرور DNS</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">نسخه TLS انتخاب‌شده در این سیستم پشتیبانی نمی‌شود.</string>
     <string name="subs_server_interval">بازه به‌روزرسانی سرور اشتراک: %1$d ساعت</string>
@@ -230,11 +227,6 @@
     <string name="validation_item_echo">مورد %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s مقدار نادیده گرفته شد.</string>
     <string name="validation_value_invalid">مقدار معتبر نیست.</string>
-    <string name="validation_json_list_type">متن یا فهرستی از متن انتظار می‌رفت، بنابراین مقدار نادیده گرفته شد.</string>
-    <string name="validation_json_list_items">موارد فهرست که متن نیستند نادیده گرفته شدند.</string>
-    <string name="validation_header_pipe">نباید شامل \"|\" باشد، که در پیوندهای اشتراک‌گذاری سرآیندها را از هم جدا می‌کند.</string>
-    <string name="validation_header_pairs">جفت‌های Name=value را با فاصله از هم جدا کنید و مقدارهایی که فاصله دارند را داخل نقل‌قول بگذارید، مثلاً User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">فقط نام دامنه را وارد کنید، بدون پورت.</string>
     <string name="validation_route_domain_scheme">فقط دامنه را بنویسید، بدون scheme مانند https://؛ به این شکل هرگز مطابقت نمی‌یابد.</string>
     <string name="validation_route_domain_spaces">دامنه فاصله ندارد، بنابراین هرگز مطابقت نمی‌یابد.</string>
     <string name="validation_route_domain_path">فقط دامنه را بنویسید، بدون مسیر؛ به این شکل هرگز مطابقت نمی‌یابد.</string>
@@ -249,12 +241,5 @@
     <string name="validation_route_process_name_path">فقط نام فایل برنامه را بنویسید، مانند chrome.exe؛ نامی که مسیر دارد هرگز مطابقت نمی‌یابد. برای تطبیق مسیر کامل از شرط مسیر فرآیند استفاده کنید.</string>
     <string name="validation_route_process_path_absolute">مسیر کامل را بنویسید، مانند C:\\Program Files\\App\\app.exe یا /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">مجموعه قوانین ناشناخته. از یک نام داخلی مانند geosite-google، یا یک URL از نوع http(s) برای یک فایل باینری .srs استفاده کنید.</string>
-    <string name="validation_header_value">باید کوتاه‌تر از 1000 کاراکتر و در یک خط باشد.</string>
-    <string name="validation_hwid_param">پارامتر ناشناخته یا نادرست \"%1$s\". از hwid=…، os=…، osVersion=…، model=… استفاده کنید که با ویرگول جدا شده‌اند.</string>
-    <string name="validation_millis">تعداد صحیحی میلی‌ثانیه وارد کنید، مثلاً %1$s (بدون واحد).</string>
-    <string name="validation_millis_or_default">تعداد صحیحی میلی‌ثانیه وارد کنید، مثلاً %1$s (بدون واحد)، یا 0 برای مقدار پیش‌فرض.</string>
-    <string name="validation_group_update_interval">باید حداقل 30 دقیقه باشد، یا برای حفظ مقدار پیش‌فرض خالی بماند.</string>
-    <string name="validation_port_used">پورت %1$s از قبل توسط این مورد استفاده می‌شود: %2$s. پورت دیگری انتخاب کنید.</string>
-    <string name="validation_private_range_all">این محدوده همه آدرس‌ها را پوشش می‌دهد، که باعث می‌شود Tun چیزی را مسیریابی نکند.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

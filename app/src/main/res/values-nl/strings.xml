@@ -27,8 +27,6 @@
     <string name="open_settings">Instellingen openen</string>
     <string name="need_restart">Start de app opnieuw om de wijzigingen toe te passen</string>
     <string name="reset_connections">Verbindingen resetten</string>
-    <string name="test_concurrency">Testgelijktijdigheid</string>
-    <string name="connection_test_timeout">Testtime-out (ms)</string>
     <string name="update_dialog_title">Nieuwe versie beschikbaar</string>
     <string name="open_app_settings">Systeeminstellingen openen</string>
     <string name="cag_mixed_inbound">Gemengde inbound (SOCKS + HTTP)</string>
@@ -42,7 +40,6 @@
     <string name="subs_requesting">Abonnement aanvragen: %1$s</string>
     <string name="subs_request_error">Fout bij aanvragen abonnement %1$s: %2$s</string>
     <string name="subs_request_finished">Abonnementsverzoek voltooid: %1$s</string>
-    <string name="subs_auto_update_running">Automatisch bijwerken: %1$s actief</string>
     <plurals name="confirm_more_names">
         <item quantity="one">en %d meer</item>
         <item quantity="other">en %d meer</item>
@@ -134,6 +131,8 @@
     <string name="vpn_dialog_missing_message">Dit apparaat heeft geen scherm om VPN-toegang te bevestigen, dus Throne erom kan vragen. Verleen het eenmaal via adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nof schakel de servicemodus naar \"Alleen proxy\".</string>
     <string name="vpn_dialog_use_proxy">Proxy-modus gebruiken</string>
     <string name="vpn_dialog_copy_command">Opdracht kopiëren</string>
+    <string name="vpn_consent_required_title">VPN-toestemming vereist</string>
+    <string name="vpn_consent_required_text">Tik om Flrone toe te staan zijn VPN te maken. Android vraagt om bevestiging.</string>
     <string name="widget_toggle_name">Schakelaar</string>
     <string name="widget_toggle_description">Start of stop de VPN met één tik</string>
     <string name="widget_status_name">Status</string>
@@ -145,8 +144,6 @@
     <string name="widget_next">Volgende server</string>
     <string name="widget_toggle">Starten of stoppen</string>
 
-    <string name="cag_api_dashboard">sing-box-API / dashboard</string>
-    <string name="dns_in_port">DNS-serverpoort</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">De gekozen TLS-versie wordt op dit systeem niet ondersteund.</string>
     <string name="subs_server_interval">Update-interval van de abonnementsserver: %1$d uur</string>
@@ -212,11 +209,6 @@
     <string name="validation_item_echo">Item %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s De waarde is genegeerd.</string>
     <string name="validation_value_invalid">Geen geldige waarde.</string>
-    <string name="validation_json_list_type">Tekst of een lijst met tekst verwacht, dus de waarde is genegeerd.</string>
-    <string name="validation_json_list_items">Lijstitems die geen tekst zijn, zijn genegeerd.</string>
-    <string name="validation_header_pipe">Mag geen \"|\" bevatten, dat headers in deellinks van elkaar scheidt.</string>
-    <string name="validation_header_pairs">Schrijf Naam=waarde-paren gescheiden door spaties en zet waarden met spaties tussen aanhalingstekens, bijvoorbeeld User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Voer alleen de domeinnaam in, zonder poort.</string>
     <string name="validation_route_domain_scheme">Schrijf alleen het domein, zonder schema zoals https://; zoals geschreven matcht dit nooit.</string>
     <string name="validation_route_domain_spaces">Een domein bevat geen spaties, dus dit matcht nooit.</string>
     <string name="validation_route_domain_path">Schrijf alleen het domein, zonder pad; zoals geschreven matcht dit nooit.</string>
@@ -231,12 +223,5 @@
     <string name="validation_route_process_name_path">Schrijf alleen de bestandsnaam van het programma, zoals chrome.exe; een naam met pad matcht nooit. Match een volledig pad met een procespadconditie.</string>
     <string name="validation_route_process_path_absolute">Schrijf het volledige pad, zoals C:\\Program Files\\App\\app.exe of /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Onbekende regelset. Gebruik een ingebouwde naam zoals geosite-google, of een http(s)-URL van een binair .srs-bestand.</string>
-    <string name="validation_header_value">Moet korter zijn dan 1000 tekens, op één regel.</string>
-    <string name="validation_hwid_param">Onbekende of onjuiste parameter \"%1$s\". Gebruik hwid=…, os=…, osVersion=…, model=…, gescheiden door komma\'s.</string>
-    <string name="validation_millis">Voer een geheel aantal milliseconden in, bijvoorbeeld %1$s (zonder eenheid).</string>
-    <string name="validation_millis_or_default">Voer een geheel aantal milliseconden in, bijvoorbeeld %1$s (zonder eenheid), of 0 voor de standaard.</string>
-    <string name="validation_group_update_interval">Moet minimaal 30 minuten zijn, of leeg om de standaard te behouden.</string>
-    <string name="validation_port_used">Poort %1$s wordt al gebruikt door: %2$s. Kies een andere poort.</string>
-    <string name="validation_private_range_all">Dit omvat elk adres, waardoor de TUN niets meer zou routeren.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

@@ -30,8 +30,6 @@
     <!-- batch 6 additions -->
     <string name="need_restart">Değişiklikleri uygulamak için uygulamayı yeniden başlatın</string>
     <string name="reset_connections">Bağlantıları sıfırla</string>
-    <string name="test_concurrency">Test eşzamanlılığı</string>
-    <string name="connection_test_timeout">Test zaman aşımı (ms)</string>
     <string name="update_dialog_title">Yeni sürüm mevcut</string>
     <string name="open_app_settings">Sistem ayarlarını aç</string>
     <string name="cag_mixed_inbound">Karışık gelen (SOCKS + HTTP)</string>
@@ -45,7 +43,6 @@
     <string name="subs_requesting">Abonelik isteniyor: %1$s</string>
     <string name="subs_request_error">%1$s aboneliği isteme hatası: %2$s</string>
     <string name="subs_request_finished">Abonelik isteği tamamlandı: %1$s</string>
-    <string name="subs_auto_update_running">Otomatik güncelleme: %1$s çalışıyor</string>
     <plurals name="confirm_more_names">
         <item quantity="one">ve %d tane daha</item>
         <item quantity="other">ve %d tane daha</item>
@@ -137,6 +134,8 @@
     <string name="vpn_dialog_missing_message">Bu cihazda VPN erişimini onaylayacak bir ekran yok, bu yüzden Throne bunu isteyemiyor. Bir kez adb üzerinden verin:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nveya servis modunu \"Yalnızca vekil sunucu\"ya geçirin.</string>
     <string name="vpn_dialog_use_proxy">Vekil sunucu modunu kullan</string>
     <string name="vpn_dialog_copy_command">Komutu kopyala</string>
+    <string name="vpn_consent_required_title">VPN izni gerekiyor</string>
+    <string name="vpn_consent_required_text">Flrone\'un VPN\'ini oluşturmasına izin vermek için dokunun. Android onay isteyecek.</string>
     <string name="widget_toggle_name">Aç/kapat</string>
     <string name="widget_toggle_description">Tek dokunuşla VPN\'i başlat veya durdur</string>
     <string name="widget_status_name">Durum</string>
@@ -148,8 +147,6 @@
     <string name="widget_next">Sonraki sunucu</string>
     <string name="widget_toggle">Başlat veya durdur</string>
 
-    <string name="cag_api_dashboard">sing-box API / Panel</string>
-    <string name="dns_in_port">DNS sunucusu portu</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">Seçilen TLS sürümü bu sistemde desteklenmiyor.</string>
     <string name="subs_server_interval">Abonelik sunucusu güncelleme aralığı: %1$d saat</string>
@@ -215,11 +212,6 @@
     <string name="validation_item_echo">Öğe %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s Değer yok sayıldı.</string>
     <string name="validation_value_invalid">Geçerli bir değer değil.</string>
-    <string name="validation_json_list_type">Metin veya metin listesi bekleniyordu, bu yüzden değer yok sayıldı.</string>
-    <string name="validation_json_list_items">Metin olmayan liste öğeleri yok sayıldı.</string>
-    <string name="validation_header_pipe">Paylaşım bağlantılarında başlıkları ayıran \"|\" karakterini içermemelidir.</string>
-    <string name="validation_header_pairs">Boşlukla ayrılmış Ad=değer çiftleri yazın; boşluk içeren değerleri tırnak içine alın, örneğin User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Yalnızca alan adını girin, port olmadan.</string>
     <string name="validation_route_domain_scheme">Yalnızca alan adını yazın, https:// gibi bir şema olmadan; olduğu gibi asla eşleşmez.</string>
     <string name="validation_route_domain_spaces">Bir alan adında boşluk olmaz, bu yüzden asla eşleşmez.</string>
     <string name="validation_route_domain_path">Yalnızca alan adını yazın, yol olmadan; olduğu gibi asla eşleşmez.</string>
@@ -234,12 +226,5 @@
     <string name="validation_route_process_name_path">Yalnızca programın dosya adını yazın, örneğin chrome.exe; yol içeren bir ad asla eşleşmez. Tam yolu eşleştirmek için bunun yerine bir işlem yolu koşulu kullanın.</string>
     <string name="validation_route_process_path_absolute">Tam yolu yazın, örneğin C:\\Program Files\\App\\app.exe veya /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Bilinmeyen kural seti. geosite-google gibi yerleşik bir ad veya ikili bir .srs dosyasının http(s) URL\'sini kullanın.</string>
-    <string name="validation_header_value">1000 karakterden kısa ve tek satırda olmalıdır.</string>
-    <string name="validation_hwid_param">Bilinmeyen veya hatalı biçimli parametre \"%1$s\". Virgülle ayrılmış hwid=…, os=…, osVersion=…, model=… kullanın.</string>
-    <string name="validation_millis">Milisaniye cinsinden tam sayı girin, örneğin %1$s (birimsiz).</string>
-    <string name="validation_millis_or_default">Milisaniye cinsinden tam sayı girin, örneğin %1$s (birimsiz) veya varsayılan için 0.</string>
-    <string name="validation_group_update_interval">En az 30 dakika olmalıdır veya varsayılanı korumak için boş bırakın.</string>
-    <string name="validation_port_used">%1$s portu zaten şu tarafından kullanılıyor: %2$s. Farklı bir port seçin.</string>
-    <string name="validation_private_range_all">Bu her adresi kapsar ve Tun\'un hiçbir şeyi yönlendirmemesine yol açar.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>

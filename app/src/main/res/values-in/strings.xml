@@ -30,8 +30,6 @@
     <string name="open_settings">Buka pengaturan</string>
     <string name="need_restart">Mulai ulang aplikasi untuk menerapkan perubahan</string>
     <string name="reset_connections">Setel ulang koneksi</string>
-    <string name="test_concurrency">Konkurensi tes</string>
-    <string name="connection_test_timeout">Waktu habis tes (ms)</string>
     <string name="update_dialog_title">Versi baru tersedia</string>
     <string name="open_app_settings">Buka pengaturan sistem</string>
     <string name="cag_mixed_inbound">Inbound campuran (SOCKS + HTTP)</string>
@@ -45,7 +43,6 @@
     <string name="subs_requesting">Meminta langganan: %1$s</string>
     <string name="subs_request_error">Galat meminta langganan %1$s: %2$s</string>
     <string name="subs_request_finished">Permintaan langganan selesai: %1$s</string>
-    <string name="subs_auto_update_running">Pembaruan otomatis: menjalankan %1$s</string>
     <plurals name="confirm_more_names">
         <item quantity="one">dan %d lainnya</item>
         <item quantity="other">dan %d lainnya</item>
@@ -137,6 +134,8 @@
     <string name="vpn_dialog_missing_message">Perangkat ini tidak memiliki layar untuk mengonfirmasi akses VPN, jadi Throne tidak dapat memintanya. Berikan sekali melalui adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\natau ganti mode layanan ke \"Hanya proxy\".</string>
     <string name="vpn_dialog_use_proxy">Gunakan mode proksi</string>
     <string name="vpn_dialog_copy_command">Salin perintah</string>
+    <string name="vpn_consent_required_title">Izin VPN diperlukan</string>
+    <string name="vpn_consent_required_text">Ketuk untuk mengizinkan Flrone membuat VPN-nya. Android akan meminta konfirmasi.</string>
     <string name="widget_toggle_name">Sakelar</string>
     <string name="widget_toggle_description">Mulai atau hentikan VPN dengan satu ketukan</string>
     <string name="widget_status_name">Status</string>
@@ -148,8 +147,6 @@
     <string name="widget_next">Server berikutnya</string>
     <string name="widget_toggle">Mulai atau hentikan</string>
 
-    <string name="cag_api_dashboard">API / Dasbor sing-box</string>
-    <string name="dns_in_port">Port server DNS</string>
     <!-- desktop sync 2026-10-16 -->
     <string name="subs_tls_unsupported">Versi TLS yang dipilih tidak didukung di sistem ini.</string>
     <string name="subs_server_interval">Interval pembaruan server langganan: %1$d jam</string>
@@ -215,11 +212,6 @@
     <string name="validation_item_echo">Item %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s Nilai diabaikan.</string>
     <string name="validation_value_invalid">Bukan nilai yang valid.</string>
-    <string name="validation_json_list_type">Diharapkan teks atau daftar teks, jadi nilai diabaikan.</string>
-    <string name="validation_json_list_items">Item daftar yang bukan teks diabaikan.</string>
-    <string name="validation_header_pipe">Tidak boleh mengandung \"|\", yang memisahkan header dalam tautan berbagi.</string>
-    <string name="validation_header_pairs">Tulis pasangan Nama=nilai dipisahkan spasi, dengan nilai yang mengandung spasi diberi tanda kutip, mis. User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
-    <string name="validation_sni_port">Masukkan hanya nama domain, tanpa port.</string>
     <string name="validation_route_domain_scheme">Tulis hanya domainnya, tanpa skema seperti https://; seperti yang ditulis, ini tidak pernah cocok.</string>
     <string name="validation_route_domain_spaces">Domain tidak mengandung spasi, jadi ini tidak pernah cocok.</string>
     <string name="validation_route_domain_path">Tulis hanya domainnya, tanpa path; seperti yang ditulis, ini tidak pernah cocok.</string>
@@ -234,12 +226,5 @@
     <string name="validation_route_process_name_path">Tulis hanya nama berkas program, seperti chrome.exe; nama dengan path tidak pernah cocok. Cocokkan path lengkap dengan kondisi path proses.</string>
     <string name="validation_route_process_path_absolute">Tulis path lengkap, seperti C:\\Program Files\\App\\app.exe atau /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Rule-set tidak dikenal. Gunakan nama bawaan seperti geosite-google, atau URL http(s) berkas .srs biner.</string>
-    <string name="validation_header_value">Harus kurang dari 1000 karakter, dalam satu baris.</string>
-    <string name="validation_hwid_param">Parameter \"%1$s\" tidak dikenal atau salah format. Gunakan hwid=…, os=…, osVersion=…, model=… dipisahkan koma.</string>
-    <string name="validation_millis">Masukkan bilangan bulat milidetik, mis. %1$s (tanpa satuan).</string>
-    <string name="validation_millis_or_default">Masukkan bilangan bulat milidetik, mis. %1$s (tanpa satuan), atau 0 untuk default.</string>
-    <string name="validation_group_update_interval">Minimal 30 menit, atau kosong untuk mempertahankan default.</string>
-    <string name="validation_port_used">Port %1$s sudah digunakan oleh: %2$s. Pilih port lain.</string>
-    <string name="validation_private_range_all">Ini mencakup setiap alamat, yang akan membuat tun tidak merutekan apa pun.</string>
     <!-- desktop sync 2026-10-19 -->
 </resources>
