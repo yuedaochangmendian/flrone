@@ -111,8 +111,7 @@ void main() {
       repositionTestResults: (groupId) =>
           h.duty('sort.reposition', {'id': groupId}),
       beginGroupEdit: (groupId) => h.duty('revision.edit', {'id': groupId}),
-      rescheduleSubscriptions: (groupId) =>
-          h.duty('subscription.schedule', {}),
+      rescheduleSubscriptions: (groupId) => h.duty('subscription.schedule', {}),
     );
     return built;
   }

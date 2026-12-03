@@ -445,46 +445,43 @@ void main() {
       },
     );
 
-    test(
-      'an empty store exports without a profiles part; the restore touches '
-      'no catalog (D-03)',
-      () async {
-        final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
-        addTearDown(source.dispose);
-        final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
-        addTearDown(target.dispose);
-        // No document, no route documents, no settings: a fresh install.
-        final envelope = await createBackup(
-          env: envFor(source.path, sink: BackupSink()),
-          scope: 'all',
-          sqlite: _openSqlite(),
-        );
-        expect(envelope['profiles'], isEmpty);
-        // D-03: an empty catalog must not be advertised as a profiles part —
-        // restoring it used to replace the target's catalog with a single
-        // Default group.
-        final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
-        expect(decoded.parts.profiles, isFalse);
+    test('an empty store exports without a profiles part; the restore touches '
+        'no catalog (D-03)', () async {
+      final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
+      addTearDown(source.dispose);
+      final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
+      addTearDown(target.dispose);
+      // No document, no route documents, no settings: a fresh install.
+      final envelope = await createBackup(
+        env: envFor(source.path, sink: BackupSink()),
+        scope: 'all',
+        sqlite: _openSqlite(),
+      );
+      expect(envelope['profiles'], isEmpty);
+      // D-03: an empty catalog must not be advertised as a profiles part —
+      // restoring it used to replace the target's catalog with a single
+      // Default group.
+      final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
+      expect(decoded.parts.profiles, isFalse);
 
-        final sink = BackupSink();
-        await restoreBackup(
-          env: envFor(target.path, sink: sink),
-          bytes: base64Decode(envelope['thr'] as String),
-          scope: 'all',
-          strategy: 'Override',
-          sqlite: _openSqlite(),
-        );
-        // The target stays a fresh install: no Default group is synthesised
-        // over it, and no profiles part was advertised.
-        expect(await documentStore(target.path).exists(), isFalse);
-        // No route part content in the container: the live global document is
-        // untouched (still absent).
-        expect(
-          routeDocuments(target.path).readTable('global_route_rules'),
-          isEmpty,
-        );
-      },
-    );
+      final sink = BackupSink();
+      await restoreBackup(
+        env: envFor(target.path, sink: sink),
+        bytes: base64Decode(envelope['thr'] as String),
+        scope: 'all',
+        strategy: 'Override',
+        sqlite: _openSqlite(),
+      );
+      // The target stays a fresh install: no Default group is synthesised
+      // over it, and no profiles part was advertised.
+      expect(await documentStore(target.path).exists(), isFalse);
+      // No route part content in the container: the live global document is
+      // untouched (still absent).
+      expect(
+        routeDocuments(target.path).readTable('global_route_rules'),
+        isEmpty,
+      );
+    });
 
     test('table repair: orphan profiles are moved and untabbed groups get an order', () async {
       final dir = await Directory.systemTemp.createTemp('thrn-repair-');
@@ -1937,44 +1934,41 @@ void main() {
       },
     );
 
-    test(
-      'a fresh-install profiles backup carries no profiles part and leaves '
-      'the target alone (D-03)',
-      () async {
-        final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
-        addTearDown(source.dispose);
-        final envelope = await createBackup(
-          env: envFor(source.path),
+    test('a fresh-install profiles backup carries no profiles part and leaves '
+        'the target alone (D-03)', () async {
+      final source = await RoomFixture.create(_openSqlite(), seed: (db) {});
+      addTearDown(source.dispose);
+      final envelope = await createBackup(
+        env: envFor(source.path),
+        scope: 'profiles',
+        sqlite: _openSqlite(),
+      );
+      final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
+      expect(decoded.parts.profiles, isFalse);
+      final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
+      addTearDown(target.dispose);
+      // A profiles-only container with no profiles part holds nothing to
+      // restore: the restore refuses before writing anything.
+      await expectLater(
+        restoreBackup(
+          env: envFor(target.path),
+          bytes: base64Decode(envelope['thr'] as String),
           scope: 'profiles',
+          strategy: 'Compatible',
           sqlite: _openSqlite(),
-        );
-        final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
-        expect(decoded.parts.profiles, isFalse);
-        final target = await RoomFixture.create(_openSqlite(), seed: (db) {});
-        addTearDown(target.dispose);
-        // A profiles-only container with no profiles part holds nothing to
-        // restore: the restore refuses before writing anything.
-        await expectLater(
-          restoreBackup(
-            env: envFor(target.path),
-            bytes: base64Decode(envelope['thr'] as String),
-            scope: 'profiles',
-            strategy: 'Compatible',
-            sqlite: _openSqlite(),
+        ),
+        throwsA(
+          isA<BackupWriteException>().having(
+            (error) => error.message,
+            'message',
+            contains('holds nothing'),
           ),
-          throwsA(
-            isA<BackupWriteException>().having(
-              (error) => error.message,
-              'message',
-              contains('holds nothing'),
-            ),
-          ),
-        );
-        // The old "seed a Default group from an empty container" behaviour is
-        // exactly the D-03 overwrite: the target stays a fresh install.
-        expect(await documentStore(target.path).exists(), isFalse);
-      },
-    );
+        ),
+      );
+      // The old "seed a Default group from an empty container" behaviour is
+      // exactly the D-03 overwrite: the target stays a fresh install.
+      expect(await documentStore(target.path).exists(), isFalse);
+    });
   });
 
   group('the UI documents a backup carries', () {
@@ -2031,165 +2025,179 @@ void main() {
   });
 
   group('PH-B WS-P2-10 backup restore consistency', () {
-    test(
-      'S-02/D-05: a hostile container cannot restore device-local UI keys '
-      'or sensitive settings',
-      () async {
-        final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
-        addTearDown(source.dispose);
-        final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
-        addTearDown(target.dispose);
+    test('S-02/D-05: a hostile container cannot restore device-local UI keys '
+        'or sensitive settings', () async {
+      final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(source.dispose);
+      final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(target.dispose);
 
-        final sourceSink = BackupSink(
-          settings: const <String, String>{
-            'remote_dns': 'https://dns.test/query',
-            'appTheme': 'dark',
-            'allowLan': 'true',
-            'inboundAuth': 'true',
-            'serviceMode': 'vpn',
-            'core_box_api_secret': 'planted',
-          },
-        );
-        seedDocument(source.path, sampleDocument());
-        final envelope = await createBackup(
-          env: envFor(source.path, sink: sourceSink),
-          scope: 'all',
-          sqlite: _openSqlite(),
-        );
+      final sourceSink = BackupSink(
+        settings: const <String, String>{
+          'remote_dns': 'https://dns.test/query',
+          'appTheme': 'dark',
+          'allowLan': 'true',
+          'inboundAuth': 'true',
+          'serviceMode': 'vpn',
+          'core_box_api_secret': 'planted',
+        },
+      );
+      seedDocument(source.path, sampleDocument());
+      final envelope = await createBackup(
+        env: envFor(source.path, sink: sourceSink),
+        scope: 'all',
+        sqlite: _openSqlite(),
+      );
 
-        // A hostile/old-build container whose flrone_ui carries the account
-        // and runtime records an export would have stripped.
-        final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
-        final meta = Map<String, Object?>.from(decoded.meta);
-        meta['flrone_ui'] = <String, Object?>{
-          'preferences': <String, Object?>{
-            'theme': 'dark',
-            'webdavAccount': 'enc:v1:hostile',
-            'kernel_applied_options': 'planted-core-config',
-          },
-          'settings': <String, Object?>{},
-          'quality': <String, Object?>{},
-        };
-        final hostileBytes = thrnEncode(meta, {'database': decoded.database!});
+      // A hostile/old-build container whose flrone_ui carries the account
+      // and runtime records an export would have stripped.
+      final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
+      final meta = Map<String, Object?>.from(decoded.meta);
+      meta['flrone_ui'] = <String, Object?>{
+        'preferences': <String, Object?>{
+          'theme': 'dark',
+          'webdavAccount': 'enc:v1:hostile',
+          'kernel_applied_options': 'planted-core-config',
+        },
+        'settings': <String, Object?>{},
+        'quality': <String, Object?>{},
+      };
+      final hostileBytes = thrnEncode(meta, {'database': decoded.database!});
 
-        final targetSink = _RecordingSink(settings: const <String, String>{
+      final targetSink = _RecordingSink(
+        settings: const <String, String>{
           'remote_dns': 'local-dns',
           'allowLan': 'false',
           'inboundAuth': 'false',
           'serviceMode': 'proxy',
           'core_box_api_secret': 'local-secret',
-        });
-        Map<String, Object?>? appliedUi;
-        final result = await restoreBackup(
-          env: envFor(target.path, sink: targetSink),
-          bytes: hostileBytes,
-          scope: 'all',
-          strategy: 'Override',
-          sqlite: _openSqlite(),
-          applyUi: (ui) async => appliedUi = ui,
-        );
-
-        // The account and runtime records never reach the UI writer; the
-        // legitimate user preference still does.
-        final preferences = appliedUi!['preferences'] as Map;
-        expect(preferences.containsKey('webdavAccount'), isFalse);
-        expect(preferences.containsKey('kernel_applied_options'), isFalse);
-        expect(preferences['theme'], 'dark');
-
-        // The security-sensitive settings are dropped and reported; this
-        // device keeps its own values.
-        final restored = targetSink.lastRestore!.settings!;
-        for (final key in const [
-          'allowLan',
-          'inboundAuth',
-          'serviceMode',
-          'core_box_api_secret',
-        ]) {
-          expect(restored.containsKey(key), isFalse, reason: key);
-        }
-        expect(targetSink.settings['allowLan'], 'false');
-        expect(targetSink.settings['core_box_api_secret'], 'local-secret');
-        expect(targetSink.settings['appTheme'], 'dark');
-        expect(
-          result.warnings.join(' '),
-          contains('security-sensitive settings'),
-        );
-        expect(result.warnings.join(' '), contains('allowLan'));
-      },
-    );
-
-    test('D-02: a no-bus null reply falls back to the direct route write',
-        () async {
-      final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
-      addTearDown(source.dispose);
-      final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
-      addTearDown(target.dispose);
-      seedRouteDocuments(source.path, global: const [
-        {'rule_id': 1, 'rule_order': 0, 'name': 'from-source', 'action': 'route'},
-      ]);
-      seedRouteDocuments(target.path, global: const [
-        {'rule_id': 1, 'rule_order': 0, 'name': 'stale-target', 'action': 'route'},
-      ]);
-      final envelope = await createBackup(
-        env: envFor(source.path),
-        scope: 'all',
-        sqlite: _openSqlite(),
+        },
       );
-
-      // The production closure answers null when the kernel bus is down. The
-      // old restore swallowed that null and reported "Restore complete" with
-      // the route document untouched.
+      Map<String, Object?>? appliedUi;
       final result = await restoreBackup(
-        env: envFor(target.path, restoreGlobalRules: (_) async => null),
-        bytes: base64Decode(envelope['thr'] as String),
+        env: envFor(target.path, sink: targetSink),
+        bytes: hostileBytes,
         scope: 'all',
         strategy: 'Override',
         sqlite: _openSqlite(),
+        applyUi: (ui) async => appliedUi = ui,
       );
 
+      // The account and runtime records never reach the UI writer; the
+      // legitimate user preference still does.
+      final preferences = appliedUi!['preferences'] as Map;
+      expect(preferences.containsKey('webdavAccount'), isFalse);
+      expect(preferences.containsKey('kernel_applied_options'), isFalse);
+      expect(preferences['theme'], 'dark');
+
+      // The security-sensitive settings are dropped and reported; this
+      // device keeps its own values.
+      final restored = targetSink.lastRestore!.settings!;
+      for (final key in const [
+        'allowLan',
+        'inboundAuth',
+        'serviceMode',
+        'core_box_api_secret',
+      ]) {
+        expect(restored.containsKey(key), isFalse, reason: key);
+      }
+      expect(targetSink.settings['allowLan'], 'false');
+      expect(targetSink.settings['core_box_api_secret'], 'local-secret');
+      expect(targetSink.settings['appTheme'], 'dark');
       expect(
         result.warnings.join(' '),
-        contains('kernel action bus was unavailable'),
+        contains('security-sensitive settings'),
       );
-      final rows = routeDocuments(target.path).readTable('global_route_rules');
-      expect(rows.single['name'], 'from-source');
+      expect(result.warnings.join(' '), contains('allowLan'));
     });
 
     test(
-      'D-03: a fresh-install export does not claim a profiles part and '
-      'cannot wipe the target',
+      'D-02: a no-bus null reply falls back to the direct route write',
       () async {
         final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
         addTearDown(source.dispose);
-        // No profiles.json on the source: profileDocument answers null.
+        final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+        addTearDown(target.dispose);
+        seedRouteDocuments(
+          source.path,
+          global: const [
+            {
+              'rule_id': 1,
+              'rule_order': 0,
+              'name': 'from-source',
+              'action': 'route',
+            },
+          ],
+        );
+        seedRouteDocuments(
+          target.path,
+          global: const [
+            {
+              'rule_id': 1,
+              'rule_order': 0,
+              'name': 'stale-target',
+              'action': 'route',
+            },
+          ],
+        );
         final envelope = await createBackup(
           env: envFor(source.path),
           scope: 'all',
           sqlite: _openSqlite(),
         );
-        final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
-        expect(decoded.parts.profiles, isFalse);
 
-        // Restoring it must leave a populated target catalog untouched.
-        final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
-        addTearDown(target.dispose);
-        seedDocument(target.path, sampleDocument());
-        await restoreBackup(
-          env: envFor(target.path),
+        // The production closure answers null when the kernel bus is down. The
+        // old restore swallowed that null and reported "Restore complete" with
+        // the route document untouched.
+        final result = await restoreBackup(
+          env: envFor(target.path, restoreGlobalRules: (_) async => null),
           bytes: base64Decode(envelope['thr'] as String),
           scope: 'all',
           strategy: 'Override',
           sqlite: _openSqlite(),
         );
-        final doc = await documentStore(target.path).readFresh();
+
         expect(
-          doc.groups.map((g) => g.name),
-          ['Default', 'Sub'],
-          reason: 'the fresh-install container carries no profiles part',
+          result.warnings.join(' '),
+          contains('kernel action bus was unavailable'),
         );
-        expect(doc.profiles, hasLength(3));
+        final rows = routeDocuments(target.path)
+            .readTable('global_route_rules');
+        expect(rows.single['name'], 'from-source');
       },
     );
+
+    test('D-03: a fresh-install export does not claim a profiles part and '
+        'cannot wipe the target', () async {
+      final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(source.dispose);
+      // No profiles.json on the source: profileDocument answers null.
+      final envelope = await createBackup(
+        env: envFor(source.path),
+        scope: 'all',
+        sqlite: _openSqlite(),
+      );
+      final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
+      expect(decoded.parts.profiles, isFalse);
+
+      // Restoring it must leave a populated target catalog untouched.
+      final target = await RoomFixture.create(_openSqlite(), seed: seedRoom);
+      addTearDown(target.dispose);
+      seedDocument(target.path, sampleDocument());
+      await restoreBackup(
+        env: envFor(target.path),
+        bytes: base64Decode(envelope['thr'] as String),
+        scope: 'all',
+        strategy: 'Override',
+        sqlite: _openSqlite(),
+      );
+      final doc = await documentStore(target.path).readFresh();
+      expect(doc.groups.map((g) => g.name), [
+        'Default',
+        'Sub',
+      ], reason: 'the fresh-install container carries no profiles part');
+      expect(doc.profiles, hasLength(3));
+    });
 
     test('D-03: an unreadable profiles document fails the export', () async {
       final source = await RoomFixture.create(_openSqlite(), seed: seedRoom);
@@ -2199,9 +2207,8 @@ void main() {
       // into an empty-catalog container with parts.profiles=true.
       final documents = Directory(documentsDirFromDatabasePath(source.path))
         ..createSync(recursive: true);
-      File(
-        '${documents.path}${Platform.pathSeparator}profiles.json',
-      ).writeAsStringSync('{ broken', flush: true);
+      File('${documents.path}${Platform.pathSeparator}profiles.json')
+          .writeAsStringSync('{ broken', flush: true);
 
       await expectLater(
         createBackup(

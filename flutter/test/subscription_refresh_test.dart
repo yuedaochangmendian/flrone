@@ -7,10 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flrone/data/configuration_store.dart'
-    show
-        ConfigurationRow,
-        ConfigurationStaleGroupException,
-        NodeRow;
+    show ConfigurationRow, ConfigurationStaleGroupException, NodeRow;
 import 'package:flrone/data/subscription_reconcile.dart'
     show subscriptionContentKey, subscriptionIdentityKey;
 import 'package:flrone/services/subscription_refresh.dart';
@@ -143,35 +140,32 @@ void main() {
       },
     );
 
-    test(
-      'a hanging fetch is bounded by the refresh deadline',
-      () async {
-        final gateway = MemorySubscriptionGateway(
-          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
-          rows: [oldRow(1, aJson)],
-        );
-        final errors = <String>[];
-        final service = SubscriptionRefreshService(
-          gateway: gateway,
-          fetchDeadline: const Duration(milliseconds: 50),
-          // Never settles: without the deadline the refresh never returns.
-          fetcher: (url, {headers = const <String, String>{}}) =>
-              Completer<SubscriptionFetchResult>().future,
-          parser: (body) async => throw StateError('parser must not run'),
-          onError: (gid, message) => errors.add(message),
-        );
-        final before = gateway.group;
-        final result = await service.refresh(7, notifyErrors: true);
-        expect(result.outcome, SubscriptionRefreshOutcome.fetchFailed);
-        expect(result.error, contains('timed out'));
-        expect(errors.single, contains('timed out'));
-        // The timed-out fetch is still redaction-safe and touches nothing.
-        expect(result.error, isNot(contains('http')));
-        expect(gateway.applyCalls, 0);
-        expect(gateway.group, same(before));
-        expect(gateway.rows.single.outboundJson, aJson);
-      },
-    );
+    test('a hanging fetch is bounded by the refresh deadline', () async {
+      final gateway = MemorySubscriptionGateway(
+        group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+        rows: [oldRow(1, aJson)],
+      );
+      final errors = <String>[];
+      final service = SubscriptionRefreshService(
+        gateway: gateway,
+        fetchDeadline: const Duration(milliseconds: 50),
+        // Never settles: without the deadline the refresh never returns.
+        fetcher: (url, {headers = const <String, String>{}}) =>
+            Completer<SubscriptionFetchResult>().future,
+        parser: (body) async => throw StateError('parser must not run'),
+        onError: (gid, message) => errors.add(message),
+      );
+      final before = gateway.group;
+      final result = await service.refresh(7, notifyErrors: true);
+      expect(result.outcome, SubscriptionRefreshOutcome.fetchFailed);
+      expect(result.error, contains('timed out'));
+      expect(errors.single, contains('timed out'));
+      // The timed-out fetch is still redaction-safe and touches nothing.
+      expect(result.error, isNot(contains('http')));
+      expect(gateway.applyCalls, 0);
+      expect(gateway.group, same(before));
+      expect(gateway.rows.single.outboundJson, aJson);
+    });
 
     test(
       'import refusal (supported:false) leaves the document untouched',
@@ -848,8 +842,7 @@ void main() {
               type: 'socks',
               gid: 7,
               userOrder: i - 1,
-              outboundJson:
-                  '{"server":"s${(i - 1) % 6}","server_port":1080}',
+              outboundJson: '{"server":"s${(i - 1) % 6}","server_port":1080}',
             ),
         ];
         final gateway = _CountingIdentityGateway(
@@ -910,31 +903,28 @@ void main() {
       },
     );
 
-    test(
-      'a re-pointed URL after the stale re-check is refused',
-      () async {
-        final gateway = _RacingGateway(
-          group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
-          mutate: (self) =>
-              self.group = self.group!.copyWith(url: 'https://other'),
-        );
-        final service = SubscriptionRefreshService(
-          gateway: gateway,
-          fetcher: (url, {headers = const <String, String>{}}) async =>
-              fetched(aJson),
-          parser: (body) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
-        );
+    test('a re-pointed URL after the stale re-check is refused', () async {
+      final gateway = _RacingGateway(
+        group: const ConfigurationRow(id: 7, url: 'https://x', name: 'G'),
+        mutate: (self) =>
+            self.group = self.group!.copyWith(url: 'https://other'),
+      );
+      final service = SubscriptionRefreshService(
+        gateway: gateway,
+        fetcher: (url, {headers = const <String, String>{}}) async =>
+            fetched(aJson),
+        parser: (body) async =>
+            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+      );
 
-        final result = await service.refresh(7);
+      final result = await service.refresh(7);
 
-        expect(result.outcome, SubscriptionRefreshOutcome.stale);
-        expect(gateway.applyCalls, 0);
-        // The new URL's row must not be stamped with the OLD body's metadata.
-        expect(gateway.group!.url, 'https://other');
-        expect(gateway.group!.subLastUpdate, 0);
-      },
-    );
+      expect(result.outcome, SubscriptionRefreshOutcome.stale);
+      expect(gateway.applyCalls, 0);
+      // The new URL's row must not be stamped with the OLD body's metadata.
+      expect(gateway.group!.url, 'https://other');
+      expect(gateway.group!.subLastUpdate, 0);
+    });
 
     test('the healthy path carries the expected URL and applies', () async {
       final gateway = MemorySubscriptionGateway(

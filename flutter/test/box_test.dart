@@ -941,32 +941,29 @@ void main() {
     expect(box.applyRequired, 'Restart');
   });
 
-  test(
-    'core and access settings keep their apply levels',
-    () async {
-      box.dashboard = {'status': 'Started'};
-      final patches = <Json>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        final args = json(call.arguments);
-        if (call.method == 'settings.patch') {
-          patches.add(args);
-          return args['value'];
-        }
-        expect(args.containsKey('restart'), false);
-        return {'oomKillerEnabled': true};
-      });
-      await box.setSetting('oomKillerEnabled', true);
-      expect(box.applyRequired, 'Restart');
-      box.clearApplyRequired();
-      await box.setSetting('disableDeprecatedWarnings', true, restart: false);
-      expect(box.applyRequired, null);
-      await box.setSettings({'perAppEnabled': true});
-      // A per-app patch rebuilds the tunnel in place; it must not ask for a
-      // full-app restart badge.
-      expect(patches.single['restart'], true);
-      expect(box.applyRequired, null);
-    },
-  );
+  test('core and access settings keep their apply levels', () async {
+    box.dashboard = {'status': 'Started'};
+    final patches = <Json>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final args = json(call.arguments);
+      if (call.method == 'settings.patch') {
+        patches.add(args);
+        return args['value'];
+      }
+      expect(args.containsKey('restart'), false);
+      return {'oomKillerEnabled': true};
+    });
+    await box.setSetting('oomKillerEnabled', true);
+    expect(box.applyRequired, 'Restart');
+    box.clearApplyRequired();
+    await box.setSetting('disableDeprecatedWarnings', true, restart: false);
+    expect(box.applyRequired, null);
+    await box.setSettings({'perAppEnabled': true});
+    // A per-app patch rebuilds the tunnel in place; it must not ask for a
+    // full-app restart badge.
+    expect(patches.single['restart'], true);
+    expect(box.applyRequired, null);
+  });
 
   test('imports received before the home route mounts stay queued', () async {
     messenger.setMockMethodCallHandler(
