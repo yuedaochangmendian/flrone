@@ -86,6 +86,17 @@ bool _probeTimedOut(Object error) {
   return text.contains('timeout') || text.contains('timed out');
 }
 
+/// The transport half of the egress key: everything that can move the exit
+/// without being named by the selected profile and group memberships.
+String egressTransportContext(BoxController box) => [
+  box.dashboard['startedAt'],
+  box.dashboard['status'],
+  box.dashboard['mode']?.toString().toLowerCase(),
+  box.running,
+  box.remote,
+  box.lan['stamp'],
+].join(':');
+
 /// Mobile layout from FlClash's current_outbound.dart, with sing-box data.
 class StatusPanel extends ConsumerStatefulWidget {
   const StatusPanel({super.key});
@@ -116,6 +127,11 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   Timer? _failureRetry;
   final _detailsRevision = ValueNotifier(0);
   int _generation = 0;
+  // The route's two halves are kept apart so a selection-only move (A→B→A) can be
+  // told from a transport move (restart, mode, network): only the former may reuse
+  // an answer measured under an older host route version.
+  String? _transportStamp, _selectionStamp;
+  bool _selectionMoved = false;
   // The tap intent: FlClash flips `isStart` on the tap frame and the morph is
   // the feedback. Rides over the box state until the two converge (or a failed
   // op drops it); a newer tap flips it again.
@@ -149,10 +165,21 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // Like FlClash, visibility alone does not invalidate a successful answer
     // or cancel work already sent. Route changes still cancel stale requests.
     if (_foreground) {
-      if (state == AppLifecycleState.resumed &&
-          !_checking &&
-          (_egress == null || _error != null)) {
-        _ipDue = true;
+      if (state == AppLifecycleState.resumed && !_checking) {
+        final box = ref.read(boxControllerProvider);
+        if (_egress == null || _error != null) {
+          _ipDue = true;
+        } else {
+          // A painted answer whose cache entry has since expired used to stay on
+          // screen until the next route event. Probe as soon as the card is back
+          // instead — but leave an in-flight attempt (throttle) or a fresh hit
+          // alone, so returning to the foreground cannot double a request.
+          if (box.egressCache.read(_egressKey(box)) is EgressMiss) {
+            _ipDue = true;
+            _cooldown?.cancel();
+            _cooldown = null;
+          }
+        }
       }
       _scheduleRefresh();
     }
@@ -182,27 +209,49 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     });
   }
 
+  /// The cache key for the route this card can see now. The outbound identity
+  /// already carries `selectedConfigurationId` and every group's selection, so a
+  /// profile switch never aliases another profile's answer.
+  EgressKey _egressKey(BoxController box) => EgressKey(
+    routeVersion: box.routeVersion,
+    outbound: egressOutboundIdentity(
+      groups: box.groups,
+      profileId: box.selectedConfigurationId,
+    ),
+    context: egressTransportContext(box),
+  );
+
   void _syncRoute() {
     // Paused applications do not render frames. Observe controller events so
     // route changes cancel stale requests without waiting for a widget rebuild.
     final box = _box!;
-    // The host's stamp is the egress cache's invalidation key: a move drops every answer
-    // measured on the old route even if this card never probes again.
-    box.egressCache.noteRoute(box.routeVersion);
     final selections =
         box.groups.map((g) => '${g['tag']}:${g['selected']}').toList()..sort();
     final addresses = box.lanAddresses..sort();
     final route = box.running
         ? '${box.dashboard['startedAt']}:${box.selectedConfigurationId}:${box.dashboard['mode']?.toString().toLowerCase()}:${selections.join(',')}'
         : '';
-    // S7: the host's route version is part of the route stamp. A selection the host has
-    // already moved (but whose dashboard fields have not reached this widget yet) invalidates
-    // an answer in flight the same way a mode change does.
+    // The card's own route stamp keeps its original field set: the host's version
+    // invalidates answers in flight the same way a mode change does. It is split
+    // here only to tell a selection round trip (reusable) from a transport move.
     final stamp =
         '${box.routeVersion}:${box.dashboard['status']}:${box.running}:${box.remote}:${box.dashboard['remote']}:$route:${box.lan['stamp']}:$addresses';
     if (_stamp == stamp) return;
     final changed = _stamp != null;
     _stamp = stamp;
+    final transport =
+        '${box.dashboard['startedAt']}:${box.dashboard['status']}:${box.running}:${box.remote}:${box.dashboard['remote']}:${box.dashboard['mode']?.toString().toLowerCase()}:${box.lan['stamp']}:$addresses';
+    final selection = '${box.selectedConfigurationId}:${selections.join(',')}';
+    // A version bump with both halves unchanged is a host reload (it can move the
+    // exit even though the snapshot looks identical): drop older answers. Only a
+    // bump that actually follows a selection keeps them for the round trip.
+    final selectionMoved =
+        changed && _transportStamp == transport && _selectionStamp != selection;
+    _transportStamp = transport;
+    _selectionStamp = selection;
+    // The host's stamp is the egress cache's invalidation key; a move drops every
+    // answer measured on the old route unless it was only a selection change.
+    box.egressCache.noteRoute(box.routeVersion, keepOlder: selectionMoved);
     _generation++;
     _probe?.cancel();
     _probe = null;
@@ -233,6 +282,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       _ipDue = true;
       _manual = false;
       _routeChanged = changed;
+      _selectionMoved = selectionMoved;
     });
     if (changed && _settle == null) {
       _settle = Timer(_moveSettleDuration, () {
@@ -333,23 +383,20 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final retryQualityFor = manual && _qualityError != null
         ? (_egress?['ip'])
         : null;
-    // A tap, or a route the card already knows changed, must not be answered from a cache.
-    final force = manual || _routeChanged;
+    // A tap, or a transport-level route move (restart, mode, network), must not be
+    // answered from a cache. A selection round trip (A→B→A) is the same exit with a
+    // new host version, so it may reuse the answer measured for that outbound.
+    final force = manual || (_routeChanged && !_selectionMoved);
     // FlClash's routed-probe cache: the answer belongs to the route, not to this State, so a
     // remount under the same stamp reuses it instead of asking the host again. A hit paints
     // immediately; a miss falls through to the existing probe with all of S7 intact.
     EgressKey? key;
     Json? remembered;
+    var reusedAcrossVersion = false;
     if (readIp) {
       final cache = box.egressCache;
       cache.noteRoute(box.routeVersion);
-      key = EgressKey(
-        routeVersion: box.routeVersion,
-        outbound: egressOutboundIdentity(
-          groups: box.groups,
-          profileId: box.selectedConfigurationId,
-        ),
-      );
+      key = _egressKey(box);
       if (force) {
         cache.invalidate(key);
       } else {
@@ -389,13 +436,21 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
             setState(() {});
             return;
           case EgressMiss():
-            break;
+            // Back on a recently measured selection: paint that answer instead of
+            // probing the same exit a third time. The host version is re-stamped
+            // under the identity/transport match so S7's gate accepts it.
+            final latest = cache.readLatest(key);
+            if (latest != null) {
+              remembered = latest..['routeVersion'] = box.routeVersion;
+              reusedAcrossVersion = true;
+            }
         }
       }
     }
     _ipDue = false;
     _manual = false;
     _routeChanged = false;
+    _selectionMoved = false;
     if (readIp && remembered == null) {
       _cooldown?.cancel();
       _cooldown = Timer(_throttleDuration, () {
@@ -454,9 +509,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       if (readIp && force) {
         result['checkedAt'] = DateTime.now().millisecondsSinceEpoch;
       }
-      if (readIp && key != null && remembered == null && result.isNotEmpty) {
+      if (readIp &&
+          key != null &&
+          result.isNotEmpty &&
+          (remembered == null || reusedAcrossVersion)) {
         // Remember only what this State accepted: the stale check above has already run, and
-        // the stored copy is taken before the quality merge mutates this one.
+        // the stored copy is taken before the quality merge mutates this one. A reused answer
+        // is re-stamped under the current version so the next mount is an exact hit.
         box.egressCache.store(key, result);
       }
       final previous = _egress;

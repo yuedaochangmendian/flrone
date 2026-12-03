@@ -2,15 +2,15 @@ package io.flrone.bridge
 
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,11 +29,38 @@ import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.Callable
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * The timeouts each stage of one egress probe may use.
+ *
+ * `internal` so the JVM test pins the trade: the rich source no longer holds the
+ * card for 1.2 s, the whole probe cannot outlive 4 s, and the identity grace keeps
+ * the old worst case (primary + grace = 1.2 s) instead of making a slow operator
+ * answer less likely than before the change.
+ */
+internal data class ProbeBudget(
+    val primaryMs: Long,
+    val totalMs: Long,
+    val locationMs: Long,
+    val identityGraceMs: Long,
+) {
+    /** Time left in the whole probe after [elapsedMs], never negative. */
+    fun remainingAfter(elapsedMs: Long): Long = (totalMs - elapsedMs).coerceAtLeast(0L)
+
+    /** The location overlay may use what is left of its own window or of the probe. */
+    fun locationAfter(elapsedMs: Long): Long = minOf(locationMs, remainingAfter(elapsedMs))
+
+    /** The identity grace is likewise bounded by the whole probe. */
+    fun identityAfter(elapsedMs: Long): Long = minOf(identityGraceMs, remainingAfter(elapsedMs))
+}
+
+/** Whether an answer carries operator/AS fields; the freeipapi fallback is location only. */
+internal fun FlroneEgress.Info.hasIdentityFields(): Boolean =
+    !isp.isNullOrBlank() || !organization.isNullOrBlank() || !asn.isNullOrBlank()
 
 /**
  * The outbound identity the status card shows.
@@ -136,24 +163,39 @@ object FlroneEgress {
     }
 
     /**
-     * The whole probe must answer within this budget, however many sources are slow.
+     * The whole probe must answer within this budget, however many sources are slow. The fallbacks
+     * start with the preferred source and normally answer in a few hundred milliseconds, so 4 s
+     * still leaves a slow link time to answer; the old 5 s only prolonged an empty card.
      */
-    private const val PROBE_BUDGET_MS = 5_000L
+    internal const val PROBE_BUDGET_MS = 4_000L
 
     /**
-     * How long the richest source may hold the answer before a fallback takes over. The fallbacks
-     * are asked at the same time and usually answer in a few hundred milliseconds, so this is the
-     * card's worst case when the preferred source is blocked — it used to be 3.5 s, which is what
-     * "the IP takes a while to show up" meant on a network where ipwho.is does not answer.
+     * How long the rich source holds the answer before the first fallback wins. The fallbacks are
+     * already in flight, so the card's common case is now this window rather than the old 1.2 s.
      */
-    private const val PRIMARY_BUDGET_MS = 1_200L
+    internal const val PRIMARY_BUDGET_MS = 700L
 
     /**
      * How long the location overlay may hold the answer after the identity source has replied. It runs in
      * parallel from the start, so in the common case it is already done; a miss falls back to the provider's
-     * own location fields.
+     * own location fields. Unchanged: the overlay is what keeps country/region correct for ASN-heavy
+     * providers.
      */
-    private const val LOCATION_BUDGET_MS = 1_200L
+    internal const val LOCATION_BUDGET_MS = 1_200L
+
+    /**
+     * Extra wait for the rich source when only a location-only fallback (freeipapi) landed. Primary
+     * plus grace equals the old 1.2 s wait, so a slow ip-api answer still supplies ISP/ASN just as
+     * often as before; only the fast path gets shorter.
+     */
+    internal const val IDENTITY_GRACE_MS = 500L
+
+    internal val probeBudget = ProbeBudget(
+        primaryMs = PRIMARY_BUDGET_MS,
+        totalMs = PROBE_BUDGET_MS,
+        locationMs = LOCATION_BUDGET_MS,
+        identityGraceMs = IDENTITY_GRACE_MS,
+    )
 
     private const val FREEIPAPI_URL = "https://freeipapi.com/api/json"
 
@@ -201,15 +243,22 @@ object FlroneEgress {
      */
     private const val TTL_MS = 300_000L
 
-    // One probe at a time. The card asks on every state change, and a state that
-    // flickers faster than the answer used to start a new five-source race per
-    // second — fifteen TLS connections and a fresh dispatcher each time, all of it
-    // on a phone already busy with the tunnel. Callers queue here instead, and the
-    // second one finds the cache the first just filled.
-    private val gate = Mutex()
+    // One network probe per route. The card asks on every state change and the
+    // prewarm fires on three more; calls for the same route now join the answer
+    // already in flight instead of cancelling it and paying the budget again.
+    private val probeGate = EgressProbeGate()
 
-    /** Calls of the probe currently holding [gate], so a route change can unblock the next one. */
-    private val activeCalls = CopyOnWriteArrayList<Call>()
+    // Prewarm is a cache fill, not a card request: IO scope, bounded, silent.
+    private val prewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prewarmer = EgressPrewarmer(prewarmScope, PROBE_BUDGET_MS) { direct ->
+        probe(force = false, direct = direct)
+    }
+
+    /** Called on Connected, on a route-version move and on a foreground resume. */
+    fun prewarm(direct: Boolean) = prewarmer.trigger(direct)
+
+    /** Host shutdown: stop an outstanding cache fill. */
+    fun cancelPrewarm() = prewarmer.cancel()
 
     // Clients are per route, not per probe: building one spawns a dispatcher and a
     // pool, and shutting it down immediately after throws both away.
@@ -259,30 +308,38 @@ object FlroneEgress {
      * rich source replies and still gets an answer when that source is blocked — the old sequential loop spent up to
      * 12 s per endpoint before giving up.
      *
-     * Probes are serialised by [gate]: a forced refresh issued while one is running waits for it, which is bounded by
-     * that probe's own budget (the calls are cancellable, see [runCall]), not by OkHttp's call timeout.
+     * A second request for the same route joins the probe already running; a tap with [force] upgrades that answer
+     * instead of cancelling it and restarting a five-source race. A route flip is the only case that cancels, because
+     * the answer in flight cannot describe the new exit.
      */
     suspend fun probe(force: Boolean = false, direct: Boolean = false, onError: (String) -> Unit = {}): Info {
-        // A route change makes the in-flight answer useless; cancel it instead of letting
-        // the new probe wait behind a source that may hold the gate for the full budget.
-        if (gate.isLocked) cancelActive()
-        return gate.withLock { probeLocked(force, direct, onError) }
+        // A cache hit must not open a gate entry: a later forced tap has to run a
+        // real check rather than join an answer that was already cached before it.
+        if (!force && isFresh(direct)) return cached(direct)
+        return probeGate.run(direct, force) { calls -> probeLocked(force, direct, onError, calls) }
     }
 
-    /** Cancels the calls of the probe currently holding [gate]; the probe returns on its own. */
-    fun cancelActive() {
-        activeCalls.forEach { runCatching { it.cancel() } }
-    }
-
-    /** The client a probe runs on, or null when the tunnel has no route to run it over. */
-    private suspend fun probeLocked(force: Boolean, direct: Boolean, onError: (String) -> Unit): Info {
+    /** Whether the cache may still answer without a network check. */
+    internal fun isFresh(direct: Boolean): Boolean {
         val now = System.currentTimeMillis()
-        val fresh = if (direct) {
+        return if (direct) {
             now - cachedDirectAt < TTL_MS && !cachedDirect.isEmpty
         } else {
             now - cachedAt < TTL_MS && !cached.isEmpty
         }
-        if (!force && fresh) return cached(direct)
+    }
+
+    /** Cancels the calls of the probe currently in flight; the probe returns on its own. */
+    fun cancelActive() = probeGate.cancelActive()
+
+    /** The client a probe runs on, or null when the tunnel has no route to run it over. */
+    private suspend fun probeLocked(
+        force: Boolean,
+        direct: Boolean,
+        onError: (String) -> Unit,
+        calls: MutableList<Call>,
+    ): Info {
+        if (!force && isFresh(direct)) return cached(direct)
         val http = clientFor(direct)
         if (http == null) {
             // Connected without a mixed inbound: nothing can carry the tunnel probe, and asking over the device
@@ -294,7 +351,7 @@ object FlroneEgress {
             return noTunnelRouteAnswer(direct)
         }
         val failure = AtomicReference<String?>(null)
-        val answer = race(http, failure)
+        val answer = race(http, failure, calls)
         if (answer != null && !answer.isEmpty) {
             if (direct) {
                 cachedDirect = answer
@@ -310,19 +367,27 @@ object FlroneEgress {
     }
 
     /**
-     * Asks every source at once. The preferred source gets [PRIMARY_BUDGET_MS] on its own; if it has not answered by
+     * Asks every source at once. The preferred source gets a short head start (700 ms); if it has not answered by
      * then, the first fallback that did wins. Nothing may outlive [PROBE_BUDGET_MS].
      *
+     * The one exception is a location-only fallback: it has no ISP/ASN, so the rich source gets a bounded grace to
+     * land before the answer is returned. Primary plus grace equals the old 1.2 s window, which keeps country and
+     * ISP accuracy while shortening only the fast path.
+     *
      * Some providers (ipwho, ipinfo, ipapi.co) answer the ASN holder's registered country for non-native or
-     * anycast blocks — the flag would then show the carrier's headquarters instead of the exit. When one of
-     * them is selected, ip-api runs in parallel as a location overlay: the chosen provider still supplies
+     * anycast blocks — the flag would then show the carrier's headquarters instead of the exit. When one of them is
+     * selected, ip-api runs in parallel as a location overlay: the chosen provider still supplies
      * ISP/ASN, but country/region/city come from the edge-location answer once it lands;
      * [Info.withLocationFrom] drops the identity city when the two countries disagree, so the card never
      * pairs a city with the wrong flag. `auto` and `ip-api` need no overlay — ip-api is already their source.
      */
-    private suspend fun race(http: OkHttpClient, failure: AtomicReference<String?>): Info? = coroutineScope {
-        activeCalls.clear()
+    private suspend fun race(
+        http: OkHttpClient,
+        failure: AtomicReference<String?>,
+        calls: MutableList<Call>,
+    ): Info? = coroutineScope {
         val startedAt = System.currentTimeMillis()
+        val budget = probeBudget
         var locationJob: Deferred<Info?>? = null
         try {
             val provider = DataStore.exitLookupProvider
@@ -337,29 +402,41 @@ object FlroneEgress {
             }
             if (locationEnabled) {
                 locationJob = async {
-                    fetch(http, locationEndpoint.first, locationEndpoint.second, activeCalls, failure)
+                    fetch(http, locationEndpoint.first, locationEndpoint.second, calls, failure)
                 }
             }
             val (primaryUrl, primaryParse) = sources.first()
-            val primary = async { fetch(http, primaryUrl, primaryParse, activeCalls, failure) }
+            val primary = async { fetch(http, primaryUrl, primaryParse, calls, failure) }
             val fallbacks = Channel<Info>(Channel.UNLIMITED)
             val rest: List<Job> = sources.drop(1).map { (url, parse) ->
-                launch { fetch(http, url, parse, activeCalls, failure)?.let { fallbacks.send(it) } }
+                launch { fetch(http, url, parse, calls, failure)?.let { fallbacks.send(it) } }
             }
-            val preferred = withTimeoutOrNull(PRIMARY_BUDGET_MS) { primary.await() }
-            val identity = if (preferred != null) {
-                preferred
-            } else {
-                val remaining = PROBE_BUDGET_MS - (System.currentTimeMillis() - startedAt)
-                withTimeoutOrNull(remaining.coerceAtLeast(0)) { fallbacks.receive() }
+            // The fallbacks are already in flight. Waiting only for the preferred
+            // source's short head start is what makes the card appear quickly.
+            var identity = withTimeoutOrNull(budget.primaryMs) { primary.await() }
+            var fromFallback = false
+            if (identity == null) {
+                val remaining = budget.remainingAfter(System.currentTimeMillis() - startedAt)
+                identity = withTimeoutOrNull(remaining) { fallbacks.receive() }
+                fromFallback = identity != null
             }
             rest.forEach { it.cancel() }
-            val remaining = PROBE_BUDGET_MS - (System.currentTimeMillis() - startedAt)
+            // freeipapi answers location only. Without this grace a slow but valid
+            // rich source would lose its ISP/ASN to that fallback more often than
+            // it did with the old 1.2 s primary window.
+            if (fromFallback && identity?.hasIdentityFields() == false && primaryUrl != FREEIPAPI_URL) {
+                val grace = budget.identityAfter(System.currentTimeMillis() - startedAt)
+                if (grace > 0) {
+                    withTimeoutOrNull(grace) { primary.await() }?.let { identity = it }
+                }
+            }
+            val remaining = budget.remainingAfter(System.currentTimeMillis() - startedAt)
             val location = locationJob?.let { job ->
                 if (remaining <= 0) {
                     null
                 } else {
-                    withTimeoutOrNull(minOf(LOCATION_BUDGET_MS, remaining)) { job.await() }
+                    val window = budget.locationAfter(System.currentTimeMillis() - startedAt)
+                    withTimeoutOrNull(window) { job.await() }
                         .also { if (it == null) job.cancel() }
                 }
             }
@@ -367,8 +444,8 @@ object FlroneEgress {
         } finally {
             // Whatever is still in flight is no longer wanted: cancelling the calls unblocks the
             // threads that a cancelled coroutine cannot interrupt on its own.
-            activeCalls.forEach { runCatching { it.cancel() } }
-            activeCalls.clear()
+            calls.forEach { runCatching { it.cancel() } }
+            calls.clear()
         }
     }
 
@@ -529,6 +606,9 @@ object FlroneEgress {
     }
 
     fun invalidate() {
+        // The route (or the connection) moved: an answer in flight describes the
+        // old exit. Cancel its calls so it releases the gate for the next probe.
+        probeGate.cancelActive()
         cached = Info()
         cachedAt = 0L
         cachedDirect = Info()
