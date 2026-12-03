@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import io.flrone.core.Core
+import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.ktx.Logs
 
 /**
@@ -52,11 +53,35 @@ internal class NativeCoreOwner private constructor(
         fun lastError(): String
 
         object Native : CoreAdapter {
-            override fun startInstance(coreConfig: String): Long = Core.startInstance(coreConfig)
-            override fun closeInstance(handle: Long) = Core.closeInstance(handle)
-            override fun instanceAlive(handle: Long): Boolean = Core.instanceAlive(handle)
-            override fun instanceStatus(handle: Long): String = Core.instanceStatus(handle)
-            override fun lastError(): String = Core.lastError()
+            // CORE-07/T7-12: the app's platform registration and Go setup run on
+            // CoreRuntime's cold-start worker. These crossings are already on
+            // background threads (the channel executor, a reload coroutine, the
+            // service stop path), so wait there — bounded — before touching the
+            // kernel instead of racing a half-initialised Go runtime.
+            override fun startInstance(coreConfig: String): Long {
+                CoreRuntime.awaitReady()
+                return Core.startInstance(coreConfig)
+            }
+
+            override fun closeInstance(handle: Long) {
+                CoreRuntime.awaitReady()
+                Core.closeInstance(handle)
+            }
+
+            override fun instanceAlive(handle: Long): Boolean {
+                CoreRuntime.awaitReady()
+                return Core.instanceAlive(handle)
+            }
+
+            override fun instanceStatus(handle: Long): String {
+                CoreRuntime.awaitReady()
+                return Core.instanceStatus(handle)
+            }
+
+            override fun lastError(): String {
+                CoreRuntime.awaitReady()
+                return Core.lastError()
+            }
         }
     }
 

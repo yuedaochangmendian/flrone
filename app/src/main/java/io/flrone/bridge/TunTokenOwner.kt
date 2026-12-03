@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import io.flrone.core.Core
+import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.ktx.Logs
 
 /**
@@ -17,6 +18,15 @@ import io.nekohasekai.sagernet.ktx.Logs
  */
 internal object TunTokenOwner {
 
+    /**
+     * How long the default stop waits for the CORE-07/T7-12 cold-start
+     * bootstrap. The legacy stop path can be reached on the platform thread
+     * (CORE-17), so this bound stays short: a bootstrap still running after it
+     * means no core (and therefore no cached tun) exists yet, and the crossing
+     * is skipped instead of paying the first dlopen on that thread.
+     */
+    private const val STARTUP_WAIT_MS = 1_000L
+
     /** The generation that published the tun currently cached by the kernel. */
     @Volatile
     private var generation: Long = 0L
@@ -29,7 +39,21 @@ internal object TunTokenOwner {
 
     /** The one JNI crossing this gate protects; injectable for JVM tests. */
     @Volatile
-    internal var stopTun: () -> Unit = { Core.stopTun() }
+    internal var stopTun: () -> Unit = ::stopTunAfterStartup
+
+    private fun stopTunAfterStartup() {
+        // CORE-07/T7-12: the legacy one-shot stop (nothing published) can run
+        // before any core start — VpnService.killProcesses releases the tun
+        // unconditionally — and that path can be on the platform thread
+        // (CORE-17). Never let it perform the first dlopen there: wait briefly
+        // for the app's off-main bootstrap and skip the crossing while it is
+        // still running. The kernel cannot hold a tun before its own start
+        // (Core.startTun runs only after a gated NativeCoreOwner.start), so the
+        // skip drops nothing.
+        if (CoreRuntime.awaitReady(STARTUP_WAIT_MS)) {
+            Core.stopTun()
+        }
+    }
 
     /** The generation of the tun the kernel currently caches, or 0 for none. */
     fun currentGeneration(): Long = synchronized(lock) { if (released) 0L else generation }
@@ -78,6 +102,6 @@ internal object TunTokenOwner {
             generation = 0L
             released = true
         }
-        stopTun = { Core.stopTun() }
+        stopTun = ::stopTunAfterStartup
     }
 }

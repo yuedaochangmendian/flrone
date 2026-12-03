@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import io.flrone.core.Core
+import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,6 +95,11 @@ internal object NativeConfigBuild {
             .put("method", "configBuild")
             .put("data", JSONObject().put("deferRuleSets", deferRuleSets))
             .toString()
+        // CORE-07/T7-12: configBuild reads the Go base/working/temp paths that
+        // CoreRuntime's off-main setup installs. A tile/boot start can race that
+        // setup; wait for it (bounded) so the build never runs against an unset
+        // working dir. The gate is already open for every later start.
+        CoreRuntime.awaitReady()
         val raw = runCatching { Core.runAction(action) }.getOrElse { error ->
             Logs.w("nativeConfig: configBuild crossing failed: ${error.javaClass.simpleName}")
             return@withContext null

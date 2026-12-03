@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import io.flrone.core.Core
+import io.nekohasekai.sagernet.bg.CoreRuntime
 import org.json.JSONObject
 
 /**
@@ -73,6 +74,10 @@ object KernelActions {
             return
         }
         Thread({
+            // CORE-07/T7-12: the platform registration and the Go setup arrive on
+            // CoreRuntime's cold-start worker; a doze/trim hint can fire before it
+            // finishes. Wait (bounded) before the first crossing.
+            CoreRuntime.awaitReady()
             // Load inside the worker: a main-thread callback (doze broadcast,
             // trim) must not pay the first dlopen.
             if (!coreLoaded) return@Thread

@@ -95,9 +95,14 @@ class SagerNet : Application(),
             // engine's: screen-off/idle broadcasts must be observed even before
             // the Flutter engine attaches. Idempotent across processes/re-entry.
             DozeModule.install(this)
-            // Pre-load the core library off the main thread: the first tap's
-            // System.loadLibrary would otherwise run on the main thread.
-            Thread { runCatching { System.loadLibrary("throne") } }.start()
+            // CORE-07/T7-12: register the platform duties and run the Go setup on a
+            // worker. That first native crossing dlopens libcore.so (and the Go
+            // runtime in libthrone.so) and then makes several blocking host calls —
+            // it used to sit below on the platform thread, inside the cold start.
+            // Native callers pass CoreRuntime.awaitReady(), so "platform
+            // registered, base paths known" still holds without the main-thread
+            // cost.
+            CoreRuntime.start(this)
 
 
             // The B-box bridge lives in the UI process: one service connection and one state snapshot for every screen.
@@ -132,13 +137,11 @@ class SagerNet : Application(),
                 updateNotificationChannels()
                 // Heal widgets left "Connected" by a killed service.
                 Widgets.push(this)
-                // The FFI path's platform duties (callbacks from the Go runtime). Register before
-                // setup() installs the log sink: early core lines arrive through platform_request.
-                runCatching {
-                    io.flrone.core.Core.setPlatform(io.flrone.bridge.FlroneCorePlatform)
-                }.onFailure { Logs.w("bridge: core shim unavailable: ${it.message}") }
-                // The core (and its JNI library) shares the process with the Flutter engine.
-                CoreRuntime.setup(this)
+                // CORE-07/T7-12: the platform registration (Core.setPlatform) and the
+                // Go setup (CoreRuntime.setup) moved to CoreRuntime.start() above; they
+                // run on its worker, before the log sink is installed, so early core
+                // lines still arrive through platform_request.
+                //
                 // The single global rule table has no profile-default repair: the build always starts
                 // from the built-in Default (`route.final = proxy`) and attaches the table. The old
                 // route-document repair belonged to the retired multi-profile model.

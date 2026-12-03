@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import io.flrone.core.Core
+import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.database.StoredProfile
 import io.nekohasekai.sagernet.document.json.JsonArray
 import io.nekohasekai.sagernet.document.json.JsonInput
@@ -34,11 +35,27 @@ import java.util.concurrent.atomic.AtomicLong
 internal object FlroneProfileActions {
 
     /**
+     * How long this transport waits for the CORE-07/T7-12 cold-start bootstrap.
+     * The public actions below are reachable from `profiles.platform`, which is
+     * answered on the platform thread: a still-running bootstrap may not park it
+     * for the full worker timeout. After this bound the crossing is refused (the
+     * action reports its usual `Unavailable`), so the platform thread never ends
+     * up performing the first dlopen itself.
+     */
+    private const val STARTUP_WAIT_MS = 1_000L
+
+    /**
      * One synchronous action transport. Injectable for JVM tests; production is
-     * the same `Core.runAction` the route-document writers use.
+     * the same `Core.runAction` the route-document writers use, gated on the
+     * app's off-main cold-start bootstrap (CORE-07/T7-12).
      */
     @Volatile
-    internal var transport: (String) -> String = { Core.runAction(it) }
+    internal var transport: (String) -> String = {
+        check(CoreRuntime.awaitReady(STARTUP_WAIT_MS)) {
+            "core is still starting"
+        }
+        Core.runAction(it)
+    }
 
     private val sequence = AtomicLong()
 
