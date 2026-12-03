@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:material_color_utilities/hct/hct.dart' as hct;
+import 'package:flrone/ui/hct/hct.dart' as hct;
 
 import '../widgets.dart';
 

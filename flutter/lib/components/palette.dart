@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart' as material;
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:material_color_utilities/hct/hct.dart';
+import 'package:flrone/ui/hct/hct.dart';
 
 import '../widgets.dart';
 
