@@ -5,6 +5,15 @@ diagnostics that used to need adb into a one-tap export.
 
 **Changes**
 
+**Fixes (preview 22)**
+
+* **The IP card shows the first reachable answer.** The egress probe now races
+  every source and shows whichever valid answer comes back first, instead of
+  waiting out a 700 ms window for the preferred one; an added HTTPS source
+  (`https://api.ip.sb/geoip`) keeps a blocked cleartext/ip-api host from
+  reporting "unreachable" when another route works. Location and quality
+  details still fill in afterwards.
+
 **Hardening (preview 18)**
 
 * **Streaming backup and restore.** WebDAV and local SAF/share imports stream
