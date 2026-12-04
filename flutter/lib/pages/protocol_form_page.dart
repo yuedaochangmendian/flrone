@@ -975,40 +975,130 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   // Advanced groups start folded so the first screen is short.
   final Set<String> _collapsed = {'TLS', 'Transport', 'QUIC', 'Multiplex', 'Advanced'};
 
+  /// Leading icon for a parameter row, keyed off the field's JSON path.
+  Widget _leadingIcon(_Field field) {
+    var g = AppGlyphs.settings;
+    final p = field.path;
+    if (p == 'name') {
+      g = AppGlyphs.profiles;
+    } else if (p == 'server') {
+      g = AppGlyphs.wifi;
+    } else if (p == 'server_port') {
+      g = AppGlyphs.dns;
+    } else if (p.contains('password') || p.contains('uuid') || p.contains('username') || p.contains('auth')) {
+      g = AppGlyphs.lock;
+    } else if (p.contains('public_key')) {
+      g = AppGlyphs.key;
+    } else if (p.contains('short_id') || p.contains('spider')) {
+      g = AppGlyphs.code;
+    } else if (p.contains('server_name') || p.contains('sni')) {
+      g = AppGlyphs.target;
+    } else if (p.contains('utls') || p.contains('fingerprint')) {
+      g = AppGlyphs.wifi;
+    } else if (p.contains('transport')) {
+      g = AppGlyphs.link;
+    } else if (p.contains('multiplex')) {
+      g = AppGlyphs.connections;
+    } else if (p.contains('security') || p.contains('encryption') || p.contains('reality') || p.contains('tls')) {
+      g = AppGlyphs.lock;
+    } else if (p.contains('flow')) {
+      g = AppGlyphs.sparkle;
+    }
+    return GlyphIcon(g, size: 24, color: context.colorScheme.onSurfaceVariant);
+  }
+
+  /// A reference-style parameter row: leading icon, the parameter name, and the
+  /// current value stacked underneath. Tapping the row edits it.
+  Widget _valueRow(_Field field) {
+    final secret = field.kind == 'password' || field.kind == 'secret';
+    final String value;
+    switch (field.kind) {
+      case 'name':
+        value = _name.text;
+      case 'int':
+        value = _int(field.path) > 0 ? '${_int(field.path)}' : '';
+      case 'bool':
+        value = context.tr(_bool(field.path) ? 'On' : 'Off');
+      default:
+        value = _text(field.path);
+    }
+    final shown = secret && value.isNotEmpty
+        ? '•' * (value.length > 24 ? 24 : value.length)
+        : value;
+    return ListItem(
+      leading: _leadingIcon(field),
+      title: Text(context.tr(field.label)),
+      subtitle: Text(
+        shown.isEmpty ? '—' : shown,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.listValueStyle,
+      ),
+      onTap: () => _editValue(field),
+    );
+  }
+
+  Future<void> _editValue(_Field field) async {
+    if (field.kind == 'bool') {
+      setState(() {
+        _set(field.path, !_bool(field.path));
+        _changed('');
+      });
+      return;
+    }
+    final secret = field.kind == 'password' || field.kind == 'secret';
+    final current = field.kind == 'name' ? _name.text : _text(field.path);
+    final controller = TextEditingController(text: current);
+    final result = await showAppDialog<String>(
+      context,
+      child: AlertDialog(
+        title: context.tr(field.label),
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: secret,
+          autocorrect: false,
+          enableSuggestions: !secret,
+          keyboardType: field.kind == 'int' ? TextInputType.number : TextInputType.text,
+          inputFormatters: field.kind == 'int'
+              ? [FilteringTextInputFormatter.digitsOnly]
+              : null,
+          decoration: InputDecoration(
+            hintText: field.hint == null ? null : context.tr(field.hint!),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.tr('Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: Text(context.tr('Save')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null) return;
+    setState(() {
+      if (field.kind == 'name') {
+        _name.text = result;
+      } else if (field.kind == 'int') {
+        _set(field.path, int.tryParse(result.trim()));
+      } else {
+        _set(field.path, result.trim().isEmpty ? null : result);
+      }
+      _changed(result);
+    });
+  }
   Widget _fieldRow(_Field field) {
     final invalid = _attempted && _issue?.path == field.path;
     switch (field.kind) {
       case 'name':
-        return FormRow(
-          title: context.tr(field.label),
-          invalid: invalid,
-          trailing: FormRowTextField(controller: _name, onChanged: _changed),
-        );
+        return _valueRow(field);
       case 'bool':
-        return FormRow(
-          title: context.tr(field.label),
-          onPressed: () {
-            _set(field.path, !_bool(field.path));
-            _changed('');
-          },
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              Text(
-                context.tr(_bool(field.path) ? 'On' : 'Off'),
-                style: context.listValueStyle,
-              ),
-              Switch(
-                value: _bool(field.path),
-                onChanged: (value) {
-                  _set(field.path, value);
-                  _changed('');
-                },
-              ),
-            ],
-          ),
-        );
+        return _valueRow(field);
       case 'choice':
         final choices = field.choices ?? const <(String, String)>[];
         final current = _text(field.path);
@@ -1027,6 +1117,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             )
             .$2;
         return ListItem(
+          leading: _leadingIcon(field),
           title: Text(context.tr(field.label)),
           // Cap the value so an unbreakable token (a long encryption string, a
           // URL) ellipsizes instead of measuring at the whole row and
@@ -1066,35 +1157,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           },
         );
       case 'int':
-        final controller = _controller(
-          field.path,
-          text: _int(field.path) > 0 ? '${_int(field.path)}' : '',
-        );
-        return FormRow(
-          title: context.tr(field.label),
-          invalid: invalid,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 4,
-            children: [
-              Flexible(
-                child: FormRowTextField(
-                  controller: controller,
-                  style: DefaultTextStyle.of(context).style.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (value) {
-                    _set(field.path, int.tryParse(value.trim()));
-                    _changed(value);
-                  },
-                ),
-              ),
-            ],
-          ),
-        );
+        return _valueRow(field);
       case 'lines':
         final controller = _controller(
           field.path,
@@ -1277,23 +1340,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           ),
         );
       default:
-        final isPassword = field.kind == 'password';
-        final controller = _controller(field.path, text: _text(field.path));
-        return FormRow(
-          title: context.tr(field.label),
-          invalid: invalid,
-          trailing: FormRowTextField(
-            controller: controller,
-            hintText: field.hint == null ? null : context.tr(field.hint!),
-            obscureText: isPassword,
-            autocorrect: false,
-            enableSuggestions: !isPassword,
-            onChanged: (value) {
-              _set(field.path, value.trim().isEmpty ? null : value);
-              _changed(value);
-            },
-          ),
-        );
+        return _valueRow(field);
     }
   }
 
@@ -1342,40 +1389,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   /// Server + port on one row (the common pair), so the top of every node form
   /// is two rows instead of three.
-  Widget _pairRow(_Field left, _Field right) {
-    Widget cell(_Field f, {bool numeric = false}) {
-      final controller = _controller(
-        f.path,
-        text: numeric ? (_int(f.path) > 0 ? '${_int(f.path)}' : '') : _text(f.path),
-      );
-      return Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(context.tr(f.label), style: context.listValueStyle),
-            FormRowTextField(
-              controller: controller,
-              keyboardType: numeric ? TextInputType.number : null,
-              inputFormatters: numeric ? [FilteringTextInputFormatter.digitsOnly] : null,
-              onChanged: (value) {
-                _set(
-                  f.path,
-                  numeric ? int.tryParse(value.trim()) : (value.trim().isEmpty ? null : value),
-                );
-                _changed(value);
-              },
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListItem(
-      title: Row(
-        children: [cell(left), const SizedBox(width: 16), cell(right, numeric: true)],
-      ),
-    );
-  }
 
   Widget _sectionWidget(int index, int total, _Section section, String? fallbackTitle) {
     bool isMux(_Field f) => f.path == 'multiplex' || f.path.startsWith('multiplex.');
@@ -1396,24 +1409,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   }
 
   Widget _sectionBody(String? title, List<_Field> fields, bool atTop) {
-    List<Widget> rows;
-    if (title == 'General') {
-      final byPath = {for (final f in fields) f.path: f};
-      rows = [
-        if (byPath['name'] != null) _fieldRow(byPath['name']!),
-        if (byPath['server'] != null && byPath['server_port'] != null)
-          _pairRow(byPath['server']!, byPath['server_port']!)
-        else ...[
-          if (byPath['server'] != null) _fieldRow(byPath['server']!),
-          if (byPath['server_port'] != null) _fieldRow(byPath['server_port']!),
-        ],
-        for (final f in fields)
-          if (f.path != 'name' && f.path != 'server' && f.path != 'server_port')
-            _fieldRow(f),
-      ];
-    } else {
-      rows = [for (final f in fields) _fieldRow(f)];
-    }
+    final rows = [for (final f in fields) _fieldRow(f)];
     if (title != null && _collapsibleTitles.contains(title)) {
       final open = !_collapsed.contains(title);
       return Column(
