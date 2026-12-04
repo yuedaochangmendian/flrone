@@ -5,6 +5,18 @@ diagnostics that used to need adb into a one-tap export.
 
 **Changes**
 
+**Release 4.18.0**
+
+* **Two editions.** 4.18.0 is the first stable release of this line and ships
+  two signed builds from the same app: **full** (every protocol family) and
+  **lite**, whose kernel is built without WireGuard, OpenVPN, OpenConnect and
+  naive — those outbound types are hidden in the UI — cutting the arm64 APK
+  from 38.6 to 31.5 MiB. Both are arm64-v8a.
+* **The IP card shows the first reachable answer.** The egress probe now races
+  every source and paints whichever valid answer returns first (with an added
+  HTTPS fallback) and gives a slow but reachable node more time, instead of
+  reporting it unreachable when a source misses a short window.
+
 **Fixes (preview 22)**
 
 * **The IP card shows the first reachable answer.** The egress probe now races
