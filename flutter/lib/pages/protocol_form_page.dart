@@ -860,7 +860,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   };
 
   List<_Section> _basic() => [
-    _Section(null, [
+    _Section('Basic', [
       _Field('name', 'Name', 'name'),
       _Field('server', 'Server', 'text', required: true),
       _Field('server_port', 'Server port', 'int', required: true),
@@ -1301,6 +1301,10 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     }
     final issue = _attempted ? _issue : null;
     final schemas = _schemas();
+    final visibleSections = [
+      for (final section in schemas)
+        if (section.fields.any(_visible)) section,
+    ];
     return BoxEditGuard(
       dirty: _dirty && !_saving,
       busy: _saving,
@@ -1316,18 +1320,18 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         loading: _saving,
         absorbing: _saving,
         children: [
-          for (final section in schemas) ...[
-            if (section.fields.any(_visible))
-              generateSection(
-                title: section.title == null
-                    ? null
-                    : context.tr(section.title!),
-                items: [
-                  for (final field in section.fields)
-                    if (_visible(field)) _fieldRow(field),
-                ],
-              ),
-          ],
+          for (var i = 0; i < visibleSections.length; i++)
+            generateSection(
+              title: visibleSections[i].title == null
+                  ? null
+                  : context.tr(visibleSections[i].title!),
+              atTop: i == 0,
+              last: i == visibleSections.length - 1,
+              items: [
+                for (final field in visibleSections[i].fields)
+                  if (_visible(field)) _fieldRow(field),
+              ],
+            ),
         ],
       ),
     );
