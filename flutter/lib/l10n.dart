@@ -450,7 +450,7 @@ const _zh = <String, String>{
   'Transport': '传输层',
   'Host': '主机',
   'Server': '服务器',
-  'Server port': '服务器端口',
+  'Server port': '服务器端口', 'Server settings': '服务器设置', 'Reality settings': 'Reality 设置',
   'Multiplex': '多路复用',
   'Advanced': '高级',
   'Authenticate': '认证',

@@ -1119,22 +1119,11 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         return ListItem(
           leading: _leadingIcon(field),
           title: Text(context.tr(field.label)),
-          // Cap the value so an unbreakable token (a long encryption string, a
-          // URL) ellipsizes instead of measuring at the whole row and
-          // squeezing the label into a vertical column.
-          trailing: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * .5,
-            ),
-            child: Tooltip(
-              message: label,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.listValueStyle,
-              ),
-            ),
+          subtitle: Text(
+            label.isEmpty ? '—' : label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.listValueStyle,
           ),
           onTap: () async {
             final picked = await showOptionSheet<String>(
@@ -1396,13 +1385,27 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       for (final field in section.fields)
         if (_visible(field)) field,
     ];
-    final bodyFields = [for (final f in visibleFields) if (!isMux(f)) f];
+    bool isReality(_Field f) => f.path.startsWith('tls.reality.');
+    final bodyFields = [
+      for (final f in visibleFields)
+        if (!isMux(f) && !isReality(f)) f,
+    ];
+    final realityFields = [
+      for (final f in visibleFields)
+        if (!isMux(f) && isReality(f)) f,
+    ];
     final muxFields = [for (final f in visibleFields) if (isMux(f)) f];
     final title = section.title ?? fallbackTitle;
     final parts = <Widget>[
       if (bodyFields.isNotEmpty) _sectionBody(title, bodyFields, index == 0),
+      if (realityFields.isNotEmpty)
+        _sectionBody('Reality settings', realityFields, bodyFields.isEmpty && index == 0),
       if (muxFields.isNotEmpty)
-        _sectionBody('Multiplex', muxFields, bodyFields.isEmpty && index == 0),
+        _sectionBody(
+          'Multiplex',
+          muxFields,
+          bodyFields.isEmpty && realityFields.isEmpty && index == 0,
+        ),
     ];
     if (parts.length == 1) return parts.first;
     return Column(children: parts);
@@ -1410,6 +1413,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   Widget _sectionBody(String? title, List<_Field> fields, bool atTop) {
     final rows = [for (final f in fields) _fieldRow(f)];
+    final display = title == 'General' ? 'Server settings' : title;
     if (title != null && _collapsibleTitles.contains(title)) {
       final open = !_collapsed.contains(title);
       return Column(
@@ -1424,7 +1428,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
               }
             }),
             child: ListHeader(
-              title: context.tr(title),
+              title: context.tr(display!),
               atTop: atTop,
               trailing: Text(open ? '⌄' : '›', style: context.listValueStyle),
             ),
@@ -1434,7 +1438,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       );
     }
     return generateSection(
-      title: title == null ? null : context.tr(title),
+      title: display == null ? null : context.tr(display),
       atTop: atTop,
       items: rows,
     );
