@@ -684,7 +684,10 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // rebuilds the whole grid when the groups list is unchanged.
     final box = ref.read(boxControllerProvider);
     final allGroups = ref.watch(groupsProvider);
-    final selectedId = ref.watch(selectedConfigurationIdProvider);
+    // The selected configuration comes from the single selection source rather
+    // than a page-local re-derivation. The ProxyCard's `selectedId == node id`
+    // check below is unchanged.
+    final selectedId = ref.watch(selectionProvider).configurationId;
     final remote = ref.watch(remoteProvider);
     // Select returns the same string on the 1 Hz traffic ticks, so this does
     // not rebuild the grid; it only moves when the remote profile changes.
