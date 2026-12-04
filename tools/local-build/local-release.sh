@@ -45,7 +45,8 @@ BUILD_OVERRIDE=""
 
 # Edition: full (default) or lite. lite builds the kernel without WireGuard/OpenVPN/
 # OpenConnect/naive and publishes under a -lite tag so the pre.N lines stay distinct.
-THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
+# Previews are lite-only: the lite kernel is the preview deliverable.
+THRONE_FLAVOR="${THRONE_FLAVOR:-lite}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
 FLAVOR_SUFFIX=""
 if [ "$THRONE_FLAVOR" = lite ]; then FLAVOR_SUFFIX="-lite"; fi
