@@ -16,7 +16,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 THRONE_DIR="${1:?usage: build-cshared.sh <throne-checkout> [dest]}"
-DEST="${2:-$ROOT/deployment/android-cshared}"
+# Edition: full (default, every protocol family) or lite (drops the optional
+# families that dominate the APK). THRONE_TAGS overrides the tag list directly;
+# THRONE_FLAVOR only selects the preset and the default destination directory.
+THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
+case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
+DEST="${2:-${DEST:-$ROOT/deployment/android-cshared$([ "$THRONE_FLAVOR" = lite ] && echo -lite)}}"
 
 test -d "$THRONE_DIR/core/mobile" || {
     echo "error: $THRONE_DIR does not look like a Throne checkout (no core/mobile)" >&2
@@ -43,7 +48,13 @@ command -v "$GO" >/dev/null 2>&1 || {
 
 # Mirrors script/build_android.sh, minus with_gvisor (this fork runs sing-tun's
 # own stacks only). The linkname flags are required by sing-box on Go 1.27.
-TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn,with_openconnect,with_naive_outbound,badlinkname,tfogo_checklinkname0"
+FULL_TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn,with_openconnect,with_naive_outbound,badlinkname,tfogo_checklinkname0"
+# lite keeps the core proxy protocols (vless/vmess/trojan/shadowsocks/socks/http +
+# selector/urltest), QUIC (hysteria/hysteria2/tuic), uTLS and the Clash API, and
+# drops the families the owner chose to remove: WireGuard, OpenVPN, OpenConnect and
+# naive. See docs/release-flavors.md.
+LITE_TAGS="with_quic,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0"
+if [ -n "${THRONE_TAGS:-}" ]; then TAGS="$THRONE_TAGS"; elif [ "$THRONE_FLAVOR" = lite ]; then TAGS="$LITE_TAGS"; else TAGS="$FULL_TAGS"; fi
 
 cd "$THRONE_DIR/core"
 VERSION_SINGBOX="$("$GO" list -m -f '{{.Version}}' github.com/sagernet/sing-box)"

@@ -72,6 +72,20 @@ fun Project.buildChannel(): String {
 }
 
 /**
+ * Build edition: `full` (default) or `lite`. `-Pthrone.flavor` / `THRONE_FLAVOR`.
+ *
+ * `lite` packages the kernel built without the optional protocol families
+ * (QUIC/hysteria/tuic, WireGuard, OpenVPN, OpenConnect, naive) from
+ * `deployment/android-cshared-lite`, so a fat full kernel is never shipped by
+ * accident. `full` uses the existing `deployment/android-cshared`.
+ */
+fun Project.throneFlavor(): String {
+    val flavor = buildOption("throne.flavor", "THRONE_FLAVOR") ?: "full"
+    if (flavor != "full" && flavor != "lite") throw GradleException("throne.flavor must be full or lite, got $flavor")
+    return flavor
+}
+
+/**
  * The last three digits of versionCode: 999 for a stable tag build, the commit count since the last stable tag for a
  * preview, 0 for a local build (`-Pthrone.build` / `THRONE_BUILD`).
  */
@@ -314,7 +328,8 @@ fun Project.setupApp() {
             val variant = this
             outputs.all {
                 this as BaseVariantOutputImpl
-                outputFileName = "Flrone-${variant.versionName}" + outputFileName.removePrefix(project.name)
+                val editionSuffix = if (project.throneFlavor() == "lite") "-lite" else ""
+                outputFileName = "Flrone-${variant.versionName}$editionSuffix" + outputFileName.removePrefix(project.name)
                     .replace("-release", "")
                     .replace("-oss", "")
             }

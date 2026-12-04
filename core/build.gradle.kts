@@ -13,9 +13,15 @@ val throneJniLibsDir = layout.buildDirectory.dir("generated/throneJniLibs")
 
 // CachedCopyTask (buildSrc Helpers.kt) is Copy with the build cache enabled: the
 // inputs are three content-addressed .so files, so a replay is always valid.
+// Edition selected with -Pthrone.flavor / THRONE_FLAVOR (default full). The lite
+// kernel is built separately into deployment/android-cshared-lite by
+// buildScript/build-cshared.sh with THRONE_FLAVOR=lite.
+val throneFlavor = project.throneFlavor()
+val throneKernelDir = if (throneFlavor == "lite") "deployment/android-cshared-lite" else "deployment/android-cshared"
+
 val copyNativeLibs by tasks.register<CachedCopyTask>("copyNativeLibs") {
-    description = "Stages deployment/android-cshared/<abi>/libthrone.so for packaging and the CMake link."
-    from(rootProject.file("deployment/android-cshared")) {
+    description = "Stages $throneKernelDir/<abi>/libthrone.so for packaging and the CMake link."
+    from(rootProject.file(throneKernelDir)) {
         include("*/libthrone.so")
     }
     into(throneJniLibsDir)

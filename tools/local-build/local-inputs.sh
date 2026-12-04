@@ -34,7 +34,11 @@ source tools/local-build/local-env.sh
 
 ROOT="$PWD"
 THRONE_DIR="$LOCAL_BUILD_CACHE/Throne-$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.properties | tr -d '\r[:space:]')"
-CORE_DEST="$ROOT/deployment/android-cshared"
+# Edition: full (default) or lite (-Pthrone.flavor / THRONE_FLAVOR). lite lands in a
+# separate kernel directory and stamp so the two kernels never overwrite each other.
+THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
+case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
+CORE_DEST="$ROOT/deployment/android-cshared"; [ "$THRONE_FLAVOR" = lite ] && CORE_DEST="$CORE_DEST-lite"
 CORE_STAMP="$CORE_DEST/.input-stamp"
 SCHEMA_OUT="$ROOT/app/src/main/assets/schema/sing-box.json"
 # The Flutter JSON editor bundles its own copy of the same generated schema
@@ -82,7 +86,7 @@ core_input_stamp() {
         hash_tracked buildScript/core-patch buildScript/cgoentry buildScript/build-cshared.sh buildScript/apply-core-patch.sh
         printf '%s\n' "core-ref=$ref" "go=$go_version" "ndk=$ANDROID_NDK_HOME" "ndk-rev=$ndk_version" \
             "singbox=${SINGBOX_EXT_VERSION:-default}" "sing=${SING_FORK_VERSION:-default}" \
-            "abis=${ABIS:-arm64-v8a,armeabi-v7a,x86_64}" "pgo=$pgo_key"
+            "abis=${ABIS:-arm64-v8a,armeabi-v7a,x86_64}" "pgo=$pgo_key" "flavor=$THRONE_FLAVOR"
     } | sha256sum | cut -d' ' -f1
 }
 
