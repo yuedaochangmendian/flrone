@@ -29,7 +29,7 @@ from pathlib import Path
 import requests
 
 API = "https://api.github.com"
-TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(-pre\.\d+)?$")
+TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(-pre\.\d+)?(-lite)?$")
 BRANCH_RE = re.compile(r"^(main|feat/.+|refactor/.+|fix/.+|docs/.+|build/.+|chore/.+|dependabot/.+)$")
 # Release ABI policy (default): arm64-v8a only. Stable releases must carry at
 # least this ABI; historical multi-ABI releases still satisfy it.
@@ -132,7 +132,7 @@ class Audit:
         release_tags = {r["tag_name"] for r in releases}
         for tag in sorted(tag_names):
             if not TAG_RE.match(tag):
-                findings.append(self.finding(f"tag:name:{tag}", f"tag {tag} does not match ^vX.Y.Z(-pre.N)?$"))
+                findings.append(self.finding(f"tag:name:{tag}", f"tag {tag} does not match ^vX.Y.Z(-pre.N)?(-lite)?$"))
             if tag not in release_tags:
                 findings.append(self.finding(f"tag:orphan:{tag}", f"tag {tag} has no release"))
         for tag in sorted(release_tags - tag_names):
