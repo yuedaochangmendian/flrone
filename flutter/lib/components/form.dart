@@ -95,6 +95,7 @@ class FormRowTextField extends StatelessWidget {
   final String? initialValue;
   final FocusNode? focusNode;
   final String? hintText;
+  final TextStyle? style;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final List<TextInputFormatter>? inputFormatters;
@@ -112,6 +113,7 @@ class FormRowTextField extends StatelessWidget {
     this.initialValue,
     this.focusNode,
     this.hintText,
+    this.style,
     this.keyboardType,
     this.textInputAction,
     this.inputFormatters,
@@ -142,6 +144,7 @@ class FormRowTextField extends StatelessWidget {
       controller: controller,
       initialValue: initialValue,
       focusNode: focusNode,
+      style: style,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
       inputFormatters: inputFormatters,

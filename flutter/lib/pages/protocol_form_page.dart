@@ -860,7 +860,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   };
 
   List<_Section> _basic() => [
-    _Section('Basic', [
+    _Section('General', [
       _Field('name', 'Name', 'name'),
       _Field('server', 'Server', 'text', required: true),
       _Field('server_port', 'Server port', 'int', required: true),
@@ -972,6 +972,9 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   // ------------------------------------------------------------------------------------------------ build
 
+  // Advanced groups start folded so the first screen is short.
+  final Set<String> _collapsed = {'TLS', 'Transport', 'QUIC', 'Multiplex', 'Advanced'};
+
   Widget _fieldRow(_Field field) {
     final invalid = _attempted && _issue?.path == field.path;
     switch (field.kind) {
@@ -988,12 +991,22 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             _set(field.path, !_bool(field.path));
             _changed('');
           },
-          trailing: Switch(
-            value: _bool(field.path),
-            onChanged: (value) {
-              _set(field.path, value);
-              _changed('');
-            },
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              Text(
+                context.tr(_bool(field.path) ? 'On' : 'Off'),
+                style: context.listValueStyle,
+              ),
+              Switch(
+                value: _bool(field.path),
+                onChanged: (value) {
+                  _set(field.path, value);
+                  _changed('');
+                },
+              ),
+            ],
           ),
         );
       case 'choice':
@@ -1022,11 +1035,14 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             constraints: BoxConstraints(
               maxWidth: MediaQuery.sizeOf(context).width * .5,
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.listValueStyle,
+            child: Tooltip(
+              message: label,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.listValueStyle,
+              ),
             ),
           ),
           onTap: () async {
@@ -1064,6 +1080,9 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
               Flexible(
                 child: FormRowTextField(
                   controller: controller,
+                  style: DefaultTextStyle.of(context).style.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -1278,6 +1297,140 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     }
   }
 
+  static const _collapsibleTitles = {'TLS', 'Transport', 'QUIC', 'Multiplex', 'Advanced'};
+
+  String get _typeLabel {
+    const labels = {
+      'vless': 'VLESS', 'vmess': 'VMess', 'trojan': 'Trojan',
+      'shadowsocks': 'Shadowsocks', 'hysteria': 'Hysteria', 'hysteria2': 'Hysteria2',
+      'tuic': 'TUIC', 'anytls': 'AnyTLS', 'mieru': 'Mieru', 'snell': 'Snell',
+      'naive': 'Naive', 'juicity': 'Juicity', 'trusttunnel': 'TrustTunnel',
+      'shadowtls': 'ShadowTLS', 'wireguard': 'WireGuard', 'masque': 'MASQUE',
+      'ssh': 'SSH', 'openvpn': 'OpenVPN', 'openconnect': 'OpenConnect',
+      'socks': 'SOCKS', 'http': 'HTTP', 'chain': 'Chain Proxy', 'direct': 'Direct',
+    };
+    return labels[_type] ?? _type;
+  }
+
+  /// A compact identity card: protocol type, its name or host:port, and the flags
+  /// that change how the exit is reached (TLS / transport / multiplex).
+  Widget _summaryHeader() {
+    final name = _name.text.trim();
+    final host = _text('server');
+    final port = _int('server_port');
+    final target = name.isNotEmpty
+        ? name
+        : (host.isNotEmpty ? (port > 0 ? '$host:$port' : host) : '');
+    final flags = <String>[
+      if (_bool('tls.enabled')) 'TLS',
+      if (_text('transport.type').isNotEmpty) context.tr('Transport'),
+      if (_bool('multiplex.enabled')) context.tr('Multiplex'),
+    ];
+    final subtitle = [target, if (flags.isNotEmpty) flags.join(' · ')]
+        .where((part) => part.isNotEmpty)
+        .join(' · ');
+    return generateSection(
+      atTop: true,
+      items: [
+        ListItem(
+          title: Text(_typeLabel),
+          subtitle: subtitle.isEmpty ? null : Text(subtitle),
+        ),
+      ],
+    );
+  }
+
+  /// Server + port on one row (the common pair), so the top of every node form
+  /// is two rows instead of three.
+  Widget _pairRow(_Field left, _Field right) {
+    Widget cell(_Field f, {bool numeric = false}) {
+      final controller = _controller(
+        f.path,
+        text: numeric ? (_int(f.path) > 0 ? '${_int(f.path)}' : '') : _text(f.path),
+      );
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(context.tr(f.label), style: context.listValueStyle),
+            FormRowTextField(
+              controller: controller,
+              keyboardType: numeric ? TextInputType.number : null,
+              inputFormatters: numeric ? [FilteringTextInputFormatter.digitsOnly] : null,
+              onChanged: (value) {
+                _set(
+                  f.path,
+                  numeric ? int.tryParse(value.trim()) : (value.trim().isEmpty ? null : value),
+                );
+                _changed(value);
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListItem(
+      title: Row(
+        children: [cell(left), const SizedBox(width: 16), cell(right, numeric: true)],
+      ),
+    );
+  }
+
+  Widget _sectionWidget(int index, int total, _Section section) {
+    final title = section.title;
+    final visibleFields = [
+      for (final field in section.fields)
+        if (_visible(field)) field,
+    ];
+    List<Widget> rows;
+    if (title == 'General') {
+      final byPath = {for (final f in visibleFields) f.path: f};
+      rows = [
+        if (byPath['name'] != null) _fieldRow(byPath['name']!),
+        if (byPath['server'] != null && byPath['server_port'] != null)
+          _pairRow(byPath['server']!, byPath['server_port']!)
+        else ...[
+          if (byPath['server'] != null) _fieldRow(byPath['server']!),
+          if (byPath['server_port'] != null) _fieldRow(byPath['server_port']!),
+        ],
+        for (final f in visibleFields)
+          if (f.path != 'name' && f.path != 'server' && f.path != 'server_port')
+            _fieldRow(f),
+      ];
+    } else {
+      rows = [for (final f in visibleFields) _fieldRow(f)];
+    }
+    if (title != null && _collapsibleTitles.contains(title)) {
+      final open = !_collapsed.contains(title);
+      return Column(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() {
+              if (open) {
+                _collapsed.add(title);
+              } else {
+                _collapsed.remove(title);
+              }
+            }),
+            child: ListHeader(
+              title: context.tr(title),
+              atTop: index == 0,
+              trailing: Text(open ? '⌄' : '›', style: context.listValueStyle),
+            ),
+          ),
+          if (open) generateGroup(rows),
+        ],
+      );
+    }
+    return generateSection(
+      title: title == null ? null : context.tr(title),
+      atTop: index == 0,
+      last: index == total - 1,
+      items: rows,
+    );
+  }
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -1320,18 +1473,9 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         loading: _saving,
         absorbing: _saving,
         children: [
+          _summaryHeader(),
           for (var i = 0; i < visibleSections.length; i++)
-            generateSection(
-              title: visibleSections[i].title == null
-                  ? null
-                  : context.tr(visibleSections[i].title!),
-              atTop: i == 0,
-              last: i == visibleSections.length - 1,
-              items: [
-                for (final field in visibleSections[i].fields)
-                  if (_visible(field)) _fieldRow(field),
-              ],
-            ),
+            _sectionWidget(i, visibleSections.length, visibleSections[i]),
         ],
       ),
     );
