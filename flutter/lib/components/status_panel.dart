@@ -803,7 +803,16 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // desktop-width windows; the old 24 dp xl surface read as a normal panel.
     final cardRadius = MediaQuery.sizeOf(context).width >= 600 ? 32.0 : 34.0;
     // FlClash's `_OutboundMetrics.cellGap`: 24 dp on phones, 28 dp on desktop.
-    final cellGap = MediaQuery.sizeOf(context).width >= 600 ? 28.0 : 24.0;
+    // Flrone also supports 1.4 text scaling; at large text a fixed 24 dp gap
+    // overflows the row on a narrow phone, so keep the original 16 dp there.
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final narrowCell =
+        MediaQuery.sizeOf(context).width < 360 || textScale > 1.2;
+    final cellGap = narrowCell
+        ? 16.0
+        : MediaQuery.sizeOf(context).width >= 600
+        ? 28.0
+        : 24.0;
     return Semantics(
       container: true,
       label: context.tr('Status'),
