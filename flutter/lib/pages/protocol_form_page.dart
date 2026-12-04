@@ -972,9 +972,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   // ------------------------------------------------------------------------------------------------ build
 
-  // Advanced groups start folded so the first screen is short.
-  final Set<String> _collapsed = {'TLS', 'Transport', 'QUIC', 'Multiplex', 'Advanced'};
-
   /// Leading icon for a parameter row, keyed off the field's JSON path.
   Widget _leadingIcon(_Field field) {
     var g = AppGlyphs.settings;
@@ -1315,52 +1312,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     }
   }
 
-  static const _collapsibleTitles = {'TLS', 'Transport', 'QUIC', 'Multiplex', 'Advanced'};
-
-  String get _typeLabel {
-    const labels = {
-      'vless': 'VLESS', 'vmess': 'VMess', 'trojan': 'Trojan',
-      'shadowsocks': 'Shadowsocks', 'hysteria': 'Hysteria', 'hysteria2': 'Hysteria2',
-      'tuic': 'TUIC', 'anytls': 'AnyTLS', 'mieru': 'Mieru', 'snell': 'Snell',
-      'naive': 'Naive', 'juicity': 'Juicity', 'trusttunnel': 'TrustTunnel',
-      'shadowtls': 'ShadowTLS', 'wireguard': 'WireGuard', 'masque': 'MASQUE',
-      'ssh': 'SSH', 'openvpn': 'OpenVPN', 'openconnect': 'OpenConnect',
-      'socks': 'SOCKS', 'http': 'HTTP', 'chain': 'Chain Proxy', 'direct': 'Direct',
-    };
-    return labels[_type] ?? _type;
-  }
-
-  /// A compact identity card: protocol type, its name or host:port, and the flags
-  /// that change how the exit is reached (TLS / transport / multiplex).
-  Widget _summaryHeader() {
-    final name = _name.text.trim();
-    final host = _text('server');
-    final port = _int('server_port');
-    final target = name.isNotEmpty
-        ? name
-        : (host.isNotEmpty ? (port > 0 ? '$host:$port' : host) : '');
-    final flags = <String>[
-      if (_bool('tls.enabled')) 'TLS',
-      if (_text('transport.type').isNotEmpty) context.tr('Transport'),
-      if (_bool('multiplex.enabled')) context.tr('Multiplex'),
-    ];
-    final subtitle = [target, if (flags.isNotEmpty) flags.join(' · ')]
-        .where((part) => part.isNotEmpty)
-        .join(' · ');
-    return generateSection(
-      atTop: true,
-      items: [
-        ListItem(
-          title: Text(_typeLabel),
-          subtitle: subtitle.isEmpty ? null : Text(subtitle),
-        ),
-      ],
-    );
-  }
-
-  /// Server + port on one row (the common pair), so the top of every node form
-  /// is two rows instead of three.
-
   Widget _sectionWidget(int index, int total, _Section section, String? fallbackTitle) {
     bool isMux(_Field f) => f.path == 'multiplex' || f.path.startsWith('multiplex.');
     final visibleFields = [
@@ -1396,29 +1347,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   Widget _sectionBody(String? title, List<_Field> fields, bool atTop) {
     final rows = [for (final f in fields) _fieldRow(f)];
     final display = title == 'General' ? 'Server settings' : title;
-    if (title != null && _collapsibleTitles.contains(title)) {
-      final open = !_collapsed.contains(title);
-      return Column(
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() {
-              if (open) {
-                _collapsed.add(title);
-              } else {
-                _collapsed.remove(title);
-              }
-            }),
-            child: ListHeader(
-              title: context.tr(display!),
-              atTop: atTop,
-              trailing: Text(open ? '⌄' : '›', style: context.listValueStyle),
-            ),
-          ),
-          if (open) generateGroup(rows),
-        ],
-      );
-    }
     return generateSection(
       title: display == null ? null : context.tr(display),
       atTop: atTop,
@@ -1468,7 +1396,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         loading: _saving,
         absorbing: _saving,
         children: [
-          _summaryHeader(),
           for (var i = 0; i < visibleSections.length; i++)
             _sectionWidget(
               i,
