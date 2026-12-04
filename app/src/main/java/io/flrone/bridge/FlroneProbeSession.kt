@@ -9,6 +9,14 @@ import java.util.concurrent.TimeUnit
 
 /** Owns the calls of one IP lookup so a closed session cannot start another request. */
 internal class FlroneProbeSession(private val client: OkHttpClient) {
+
+    /**
+     * The shared client this session runs on. Every session on one route receives the same
+     * instance from `FlroneEgress.probeClient()`, so its calls share one dispatcher and
+     * connection pool instead of each session building (and throwing away) its own.
+     */
+    internal val baseClient: OkHttpClient get() = client
+
     private var closed = false
     private val calls = mutableSetOf<Call>()
 
@@ -39,6 +47,13 @@ internal class FlroneProbeSession(private val client: OkHttpClient) {
         }
     }
 
+    /**
+     * Ends this session: cancels only the calls it started.
+     *
+     * The client is shared across sessions on the same route, so shutting its dispatcher or
+     * evicting its connection pool here would kill every other session on that client (and
+     * the egress probe's pooled sockets). Only the owner, `FlroneEgress`, closes a client.
+     */
     fun close() {
         synchronized(this) {
             if (closed) return
@@ -46,8 +61,5 @@ internal class FlroneProbeSession(private val client: OkHttpClient) {
             calls.forEach { it.cancel() }
             calls.clear()
         }
-        client.dispatcher.cancelAll()
-        client.connectionPool.evictAll()
-        client.dispatcher.executorService.shutdown()
     }
 }

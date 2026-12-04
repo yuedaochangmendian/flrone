@@ -267,7 +267,10 @@ class FlroneProbeSessionTest {
                 f.session.close()
                 f.session.close()
                 assertEquals(1, call.cancellations.get())
-                assertTrue(f.client.dispatcher.executorService.isShutdown)
+                assertFalse(
+                    "Closing a session must never shut the shared dispatcher",
+                    f.client.dispatcher.executorService.isShutdown,
+                )
             } finally {
                 finishExecute.countDown()
             }
