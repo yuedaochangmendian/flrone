@@ -27,9 +27,9 @@ live in [openspec/](../openspec/).
 - [naming.md](naming.md) — vocabulary and naming conventions
 
 ## Performance
-- [perf-baseline.md](perf-baseline.md) — measurement baseline
-- [perf-kernel.md](perf-kernel.md) — kernel throughput/CPU
-- [perf-bridge-audit.md](perf-bridge-audit.md) / [perf-host-audit.md](perf-host-audit.md) / [perf-ui-audit.md](perf-ui-audit.md)
+- [perf/perf-baseline.md](perf/perf-baseline.md) — measurement baseline
+- [perf/perf-kernel.md](perf/perf-kernel.md) — kernel throughput/CPU
+- [perf/perf-bridge-audit.md](perf/perf-bridge-audit.md) / [perf/perf-host-audit.md](perf/perf-host-audit.md) / [perf/perf-ui-audit.md](perf/perf-ui-audit.md)
 
 ## Process
 - [roadmap.md](roadmap.md) — where the project is heading

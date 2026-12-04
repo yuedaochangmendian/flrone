@@ -122,7 +122,7 @@ Deeplinks are also supported, read the [documentation](https://throneproj.github
   [docs/bbox-bridge.md](docs/bbox-bridge.md) (the bridge layer), [docs/bbox-flutter.md](docs/bbox-flutter.md)
   (the Flutter module), [docs/core-upgrade.md](docs/core-upgrade.md) (kernel pin upgrade runbook),
   [docs/local-build.md](docs/local-build.md) (full workstation build without CI),
-  [docs/perf-baseline.md](docs/perf-baseline.md) (performance measurement baseline),
+  [docs/perf/perf-baseline.md](docs/perf/perf-baseline.md) (performance measurement baseline),
   [docs/ui-consistency.md](docs/ui-consistency.md) (UI consistency contract for the Prism migration),
   [docs/device-checklist.md](docs/device-checklist.md) (the pre-release device gate),
   [docs/prism-upstream.md](docs/prism-upstream.md) (the vendored Prism UI baseline and drift policy).

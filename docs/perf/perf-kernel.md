@@ -101,7 +101,7 @@ state under test (it does not drive the app).
    Compare idle-delta vs stopped-delta: a rise here is core/rule-set or a
    keep-alive leak, not traffic buffering.
 3. **100 Mbps for 5 min** — with the tunnel carrying ~100 Mbps (iperf3 or a
-   large download as in [`scenarios.md`](../tools/perf/scenarios.md)), sample
+   large download as in [`scenarios.md`](../../tools/perf/scenarios.md)), sample
    at a shorter interval (`--samples 60 --interval 5`). Watch for PSS/RSS growth
    that does not plateau, rising thread count, and CPU at equal throughput.
    Take the `collect-device.sh` snapshot while the transfer is still live.

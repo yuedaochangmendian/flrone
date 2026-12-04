@@ -2,8 +2,8 @@
 
 Phase 0 measurement baseline for `com.throneflclash`. **This is a template**:
 fill one column per run. Keep the raw captures under `tools/perf/out/<UTC>/`.
-Procedures are in [`tools/perf/scenarios.md`](../tools/perf/scenarios.md) and
-[`tools/perf/README.md`](../tools/perf/README.md). For soak/leak runs that a
+Procedures are in [`tools/perf/scenarios.md`](../../tools/perf/scenarios.md) and
+[`tools/perf/README.md`](../../tools/perf/README.md). For soak/leak runs that a
 one-shot snapshot cannot show, [`docs/perf-kernel.md`](perf-kernel.md) documents
 the read-only `kernel-memory.sh` harness (stopped / connected idle 10 min /
 100 Mbps 5 min), which writes its own `summary.tsv` under
