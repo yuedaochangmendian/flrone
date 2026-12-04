@@ -789,8 +789,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final qualityReady = info?['type'] != null || info?['quality'] != null;
     final loading =
         (ipLoading && ip == null) || (_qualityChecking && !qualityReady);
-    // Bettbox's card reads "country · city": the country is what the flag and the route
-    // actually identify, and a provider that leaves the city out still has a location line.
     final country =
         ((info?['countryName'] as String?)?.trim().isNotEmpty == true
                 ? info!['countryName'] as String
@@ -801,20 +799,24 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       country,
       if (city.isNotEmpty && city != country) city,
     ].where((part) => part.isNotEmpty).join(' · ');
+    // FlClash's dashboard cards use a 34 dp corner on phones and 32 dp on
+    // desktop-width windows; the old 24 dp xl surface read as a normal panel.
+    final cardRadius = MediaQuery.sizeOf(context).width >= 600 ? 32.0 : 34.0;
+    // FlClash's `_OutboundMetrics.cellGap`: 24 dp on phones, 28 dp on desktop.
+    final cellGap = MediaQuery.sizeOf(context).width >= 600 ? 28.0 : 24.0;
     return Semantics(
       container: true,
       label: context.tr('Status'),
       child: BoxPanel(
         padding: EdgeInsets.zero,
+        radius: cardRadius,
         clipBehavior: Clip.none,
         child: Stack(
           children: [
             Positioned.fill(
               child: ClipPath(
                 clipper: ShapeBorderClipper(
-                  // Match the BoxPanel's full-width xl card radius; the alert
-                  // radius belongs to dialogs, not ordinary cards.
-                  shape: AppShape.all(AppCorner.xl),
+                  shape: AppShape.all(cardRadius),
                   textDirection: Directionality.of(context),
                 ),
                 child: Stack(
@@ -1103,14 +1105,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                         ),
                         const SizedBox(height: 16),
                         Row(
-                          // The reference layout keeps the clock in a narrow
-                          // column and lets the city take the rest, with the two
-                          // labels a readable distance apart. Run time gets a
-                          // floor wide enough for `HH:MM:SS` at the largest text
-                          // scale the app offers (it grows to 999:00:00 and used
-                          // to ellipsise at 56-62 dp), and the city takes
-                          // whatever is left.
-                          spacing: 16,
+                          // FlClash's `_Cells` row: the clock stays narrow and
+                          // the location takes the rest, with the metric gap.
+                          spacing: cellGap,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             ConstrainedBox(
