@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import '../widgets.dart';
 import '../components/profile_stats.dart';
 import '../components/configuration_card.dart';
+import '../components/config_restart_notice.dart';
+import '../data/config_apply.dart';
 import 'configuration_editor.dart';
 import 'profile_configuration.dart';
 import '../components/form.dart';
@@ -127,6 +129,16 @@ class _ConfigurationDetailsPageState
         'autoUpdate': _remote && _auto,
         'interval': interval >= 15 ? interval : 1440,
       });
+      // The core only reads this document at startup, so while the service runs
+      // the saved change is not live until a restart. Report success either way
+      // and add the restart hint so the user is not left believing it applied.
+      if (mounted && configChangeNeedsRestart(box.running)) {
+        showAppBanner(context, context.tr('Done'));
+        showAppBanner(
+          context,
+          context.tr('Restart the service to apply configuration changes'),
+        );
+      }
     } catch (error) {
       box.report(error);
       if (mounted) setState(() => _error = BoxController.describe(error));
@@ -192,6 +204,7 @@ class _ConfigurationDetailsPageState
           ),
       ],
       children: [
+        const ConfigRestartNotice(),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           child: Column(
