@@ -79,6 +79,7 @@ class _Harness {
     'ip': ip,
     'country': 'GB',
     'city': 'London',
+    'organization': 'Example Business',
     'direct': false,
     'ipSource': 'www.cloudflare.com',
     'checkedAt': DateTime.now().millisecondsSinceEpoch,
@@ -287,7 +288,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(find.text('GB · London'), findsOneWidget);
+    expect(find.text('Example Business'), findsNothing);
     expect(
       find.byType(SkeletonPill),
       findsWidgets,
@@ -300,7 +301,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(find.text('GB · London'), findsOneWidget);
+    expect(find.text('Example Business'), findsOneWidget);
     expect(find.byType(SkeletonPill), findsNothing);
     expect(tester.takeException(), isNull);
   });

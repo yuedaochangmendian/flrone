@@ -789,16 +789,15 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final qualityReady = info?['type'] != null || info?['quality'] != null;
     final loading =
         (ipLoading && ip == null) || (_qualityChecking && !qualityReady);
-    final country =
-        ((info?['countryName'] as String?)?.trim().isNotEmpty == true
-                ? info!['countryName'] as String
-                : (info?['country'] as String? ?? ''))
-            .trim();
-    final city = ((info?['city'] as String?) ?? '').trim();
-    final location = [
-      country,
-      if (city.isNotEmpty && city != country) city,
-    ].where((part) => part.isNotEmpty).join(' · ');
+    // FlClash's `_Cells` reads the organization from the quality answer; until
+    // that answer lands the cell is a skeleton/placeholder, never the egress
+    // ISP (which is a different datum).
+    final qualityKnown = info?['quality'] != null;
+    final organization = !qualityKnown
+        ? ''
+        : ((info?['organization'] as String?)?.trim().isNotEmpty ?? false)
+        ? info!['organization'] as String
+        : ((info?['asn'] as String?) ?? '').trim();
     // FlClash's dashboard cards use a 34 dp corner on phones and 32 dp on
     // desktop-width windows; the old 24 dp xl surface read as a normal panel.
     final cardRadius = MediaQuery.sizeOf(context).width >= 600 ? 32.0 : 34.0;
@@ -1139,17 +1138,17 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                             ),
                             Expanded(
                               child: _StatusCell(
-                                label: 'Location',
-                                child: location.isNotEmpty
+                                label: 'IP Organization',
+                                child: organization.isNotEmpty
                                     ? Text(
-                                        location,
+                                        organization,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: _statusCellStyle(context),
                                       )
                                     : loading
                                     ? SkeletonText(
-                                        width: 72,
+                                        width: 96,
                                         style: _statusCellStyle(context),
                                       )
                                     : Text(

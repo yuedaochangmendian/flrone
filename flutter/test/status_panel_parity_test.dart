@@ -210,7 +210,7 @@ void main() {
     _Scenario('stopped-pending', running: false, pendingIP: true),
     _Scenario('stopped-failed', running: false, failIP: true),
   ]) {
-    testWidgets('status card renders the location summary: ${scenario.name}', (
+    testWidgets('status card renders the org summary: ${scenario.name}', (
       tester,
     ) async {
       reportFlutterErrors();
@@ -305,10 +305,17 @@ void main() {
         expect(find.text('质量 优').hitTestable(), findsOneWidget);
         expect(find.text('商业').hitTestable(), findsOneWidget);
       }
-      if (!scenario.pendingIP && !scenario.failIP) {
-        expect(find.textContaining(scenario.city), findsOneWidget);
+      if (!scenario.pendingIP && !scenario.failIP && !scenario.pendingQuality && !scenario.failQuality) {
+        final organization = scenario.organization?.isNotEmpty == true
+            ? scenario.organization!
+            : scenario.asn == null
+            ? null
+            : 'AS${scenario.asn}';
+        if (organization != null) {
+          expect(find.text(organization), findsOneWidget);
+        }
+        expect(find.textContaining(scenario.city), findsNothing);
         expect(find.text('Example ISP'), findsNothing);
-        expect(find.text('Example Business'), findsNothing);
       }
       if (scenario.name == 'ipv6') {
         expect(
