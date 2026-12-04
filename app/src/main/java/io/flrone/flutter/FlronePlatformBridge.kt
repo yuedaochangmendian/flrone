@@ -81,11 +81,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import okhttp3.OkHttpClient
 import java.io.Closeable
 import java.net.NetworkInterface
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
  * The two halves of the dashboard push key (D2).
@@ -1125,11 +1123,14 @@ class FlronePlatformBridge(
 
                 // --- diagnostics and the status card's probes
                 "dashboard.egress" -> result.respond { egressWire(force = call.argument<Boolean>("force") == true) }
-                // Building the client spawns OkHttp's dispatcher/pool and reads
-                // DataStore: off the channel thread, like every other probe call.
+                // The shared probe client is reused per route (one dispatcher/pool), not
+                // rebuilt per session; building it reads DataStore, so it stays off the
+                // channel thread like every other probe call.
                 "dashboard.probe.open" -> result.respond {
                     probes.computeIfAbsent(call.argument<String>("id").orEmpty()) {
-                        FlroneProbeSession(probeClient())
+                        FlroneProbeSession(
+                            FlroneEgress.probeClient() ?: error(FlroneEgress.NO_TUNNEL_ROUTE),
+                        )
                     }
                     null
                 }
@@ -1646,23 +1647,6 @@ class FlronePlatformBridge(
     }
 
     // -------------------------------------------------------------------------------------------- probes and egress
-
-    private fun probeClient(): OkHttpClient {
-        val builder = OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(16, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false)
-        // Same route as the egress probe: the mixed inbound only while the core answers it. A connected session with
-        // no mixed inbound has no routed route at all, so the session refuses rather than grade the phone's own
-        // uplink as an exit; a stopped service keeps the device network, which is the answer the card knows is direct.
-        val route = if (DataStore.serviceState.connected) {
-            FlroneEgress.tunnelRoute() ?: error(FlroneEgress.NO_TUNNEL_ROUTE)
-        } else {
-            null
-        }
-        return FlroneEgress.applyRoute(builder, route).build()
-    }
 
     private suspend fun probeGet(call: MethodCall): Map<String, Any?> {
         // Capture the session before dispatching; a late request must never reopen a closed one.

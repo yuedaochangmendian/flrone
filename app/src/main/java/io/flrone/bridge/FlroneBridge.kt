@@ -265,6 +265,9 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
         ticker = null
         refreshDebouncer.cancel()
         FlroneEgress.cancelPrewarm()
+        // The shared probe client's dispatcher/pool is owned here, not by the probe sessions;
+        // releasing it on host shutdown is the only place it is torn down.
+        FlroneEgress.shutdown()
     }
 
     // ------------------------------------------------------------------------------------------------ repository callbacks

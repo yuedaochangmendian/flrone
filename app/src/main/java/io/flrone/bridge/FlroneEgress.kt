@@ -277,6 +277,14 @@ object FlroneEgress {
     @Volatile
     private var directClient: OkHttpClient? = null
 
+    /**
+     * Serializes the per-route client cache. `dashboard.probe.open` can arrive on a
+     * different thread than the card's egress probe, and two callers that both saw an
+     * empty cache would each build a client and leak one; the lock keeps exactly one
+     * shared client per route no matter which path asks first.
+     */
+    private val clientLock = Any()
+
     fun cached(direct: Boolean = false): Info = if (direct) cachedDirect else cached
 
     /**
@@ -493,6 +501,29 @@ object FlroneEgress {
         }
     }
 
+    /**
+     * The shared OkHttp client a quality/egress probe session should run on for the current
+     * route, or null when a connected service has no reachable mixed inbound.
+     *
+     * Quality probe sessions used to build a private `OkHttpClient` per `dashboard.probe.open`,
+     * so every session spawned a dispatcher and a connection pool and no connection, DNS or
+     * TLS handshake could be reused. This returns the same per-route client [clientFor] already
+     * caches. A session still narrows its own call timeout with `newBuilder().callTimeout(...)`,
+     * which shares this client's dispatcher and connection pool without owning them — so closing
+     * one session never shuts the pool down for another. The route choice matches the egress
+     * probe exactly: the mixed inbound while the core answers it, the device network otherwise;
+     * a connected session without a mixed inbound gets null so it refuses rather than grade the
+     * phone's own uplink as the tunnel exit.
+     */
+    internal fun probeClient(): OkHttpClient? {
+        val route = if (DataStore.serviceState.connected) {
+            tunnelRoute() ?: return null
+        } else {
+            null
+        }
+        return clientFor(route == null, route)
+    }
+
     /** The client for one route; a direct probe runs on the device network, a tunnel probe only over the mixed inbound. */
     private fun clientFor(direct: Boolean): OkHttpClient? =
         clientFor(direct, if (direct) null else tunnelRoute())
@@ -502,14 +533,14 @@ object FlroneEgress {
      * no-proxy client, whose answer is the phone's own address while the card would call it the tunnel's exit.
      * `internal` (with [TunnelRoute]) so `FlroneEgressRouteTest` pins that contract without DataStore.
      */
-    internal fun clientFor(direct: Boolean, route: TunnelRoute?): OkHttpClient? {
-        if (direct) return directClient ?: newClient(null).also { directClient = it }
-        if (route == null || route.port <= 0) return null
+    internal fun clientFor(direct: Boolean, route: TunnelRoute?): OkHttpClient? = synchronized(clientLock) {
+        if (direct) return@synchronized directClient ?: newClient(null).also { directClient = it }
+        if (route == null || route.port <= 0) return@synchronized null
         val cached = tunnelClient
         if (cached != null && tunnelClientPort == route.port && tunnelClientHost == route.host &&
             tunnelClientAuth == route.authKey
         ) {
-            return cached
+            return@synchronized cached
         }
         val client = newClient(route)
         cached?.let(::closeClient)
@@ -517,7 +548,7 @@ object FlroneEgress {
         tunnelClientPort = route.port
         tunnelClientHost = route.host
         tunnelClientAuth = route.authKey
-        return client
+        client
     }
 
     /** Where the mixed inbound answers, with its credentials when inbound auth is on; null while nothing serves it. */
@@ -614,10 +645,32 @@ object FlroneEgress {
         cachedDirect = Info()
         cachedDirectAt = 0L
         // The route changed, so the pooled sockets of the previous route are worthless.
-        for (client in listOfNotNull(tunnelClient, directClient)) {
-            runCatching { client.dispatcher.cancelAll() }
-            runCatching { client.connectionPool.evictAll() }
+        // Cancelling here (never shutting down) cancels a quality probe session whose answer
+        // describes the old exit while keeping the client reusable if the route returns; a
+        // session opened after the move runs on a different client and is never touched.
+        synchronized(clientLock) {
+            for (client in listOfNotNull(tunnelClient, directClient)) {
+                runCatching { client.dispatcher.cancelAll() }
+                runCatching { client.connectionPool.evictAll() }
+            }
         }
+    }
+
+    /**
+     * Host shutdown: release the dispatchers and pools of the shared probe clients this object
+     * owns. Probe sessions never close a client themselves; the owner disposes them here once.
+     */
+    fun shutdown() {
+        val owned = synchronized(clientLock) {
+            val clients = listOfNotNull(tunnelClient, directClient)
+            tunnelClient = null
+            directClient = null
+            tunnelClientPort = -1
+            tunnelClientHost = ""
+            tunnelClientAuth = ""
+            clients
+        }
+        owned.forEach(::closeClient)
     }
 
     private val taiwanAliases = setOf(
