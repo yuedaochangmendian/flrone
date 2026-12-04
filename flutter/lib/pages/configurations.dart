@@ -867,6 +867,11 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
   @override
   Widget build(BuildContext context) {
     final box = ref.watchBoxState();
+    // The selected configuration comes from the single selection source
+    // (`selectionProvider`), not re-derived from the controller here. The
+    // per-card `selected:` check below is the card's own id comparison and is
+    // left untouched.
+    final selection = ref.watch(selectionProvider);
     // The two modes: this grid is the profile list (subscriptions and local
     // configs); manually imported single nodes live in their own container and
     // have the node page. `single` marks that container so it never shows here.
@@ -905,7 +910,7 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
       ),
       child: _ConfigurationsGrid(
         profiles: profiles,
-        selectedId: box.selectedConfigurationId,
+        selectedId: selection.configurationId,
         picker: widget.picker,
         fabClearance: !showNodes && !box.remote && !widget.picker,
         itemBuilder: (context, profile) => ConfigurationCard(

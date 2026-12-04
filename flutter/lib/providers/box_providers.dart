@@ -436,6 +436,101 @@ final selectedConfigurationIdProvider = Provider<int>(
   (ref) => _readStateField(ref, (b) => b.selectedConfigurationId),
 );
 
+/// A single, read-only view of what is selected: the configuration (group) id,
+/// the member (node) id inside it, and the configuration's display name.
+///
+/// Three existing sources describe the same choice — the dashboard's
+/// `selectedProfileId` (a group id), the selected groups row's `selectedId` (a
+/// member id) and the configuration row's `name`. Folding them into one record
+/// lets pages read the pair from a single place instead of re-deriving it and
+/// disagreeing. It is a structural record, so Riverpod compares it by value.
+typedef SelectionView = ({
+  int configurationId,
+  int memberId,
+  String? configurationName,
+});
+
+/// Pure selection resolution, shared by [selectionProvider] and unit-testable
+/// without a `Ref` or a controller.
+///
+/// Semantics:
+/// * [configurationId] is passed through verbatim (the dashboard uses `-1`/`0`
+///   for "nothing selected", which callers still test with `<= 0`).
+/// * `memberId` is the matching group row's `selectedId`. When the catalog
+///   carries no ids at all (a "counts-only" payload), that row's positive
+///   `selectedId` marker is the only link back to the member, so it is the
+///   fallback. An empty selection, or ids present but none matching yet, gives
+///   `0`.
+/// * `configurationName` is the matching configuration row's `name`, or `null`.
+SelectionView resolveSelection({
+  required int configurationId,
+  required List<Json> groups,
+  required List<Json> configurations,
+}) {
+  return (
+    configurationId: configurationId,
+    memberId: _resolveSelectedMemberId(configurationId, groups),
+    configurationName: _resolveConfigurationName(
+      configurationId,
+      configurations,
+    ),
+  );
+}
+
+int _resolveSelectedMemberId(int configurationId, List<Json> groups) {
+  if (configurationId <= 0) return 0;
+  var catalogCarriesIds = false;
+  for (final group in groups) {
+    final id = (group['id'] as num?)?.toInt();
+    if (id == null) continue;
+    catalogCarriesIds = true;
+    if (id == configurationId) {
+      return (group['selectedId'] as num?)?.toInt() ?? 0;
+    }
+  }
+  if (!catalogCarriesIds) {
+    // Counts-only catalog (no ids): the selection marker is the only link.
+    for (final group in groups) {
+      final member = (group['selectedId'] as num?)?.toInt() ?? 0;
+      if (member > 0) return member;
+    }
+  }
+  return 0;
+}
+
+String? _resolveConfigurationName(
+  int configurationId,
+  List<Json> configurations,
+) {
+  if (configurationId <= 0) return null;
+  for (final configuration in configurations) {
+    if ((configuration['id'] as num?)?.toInt() == configurationId) {
+      return configuration['name']?.toString();
+    }
+  }
+  return null;
+}
+
+/// The unified selection, composed only from the existing read providers —
+/// [selectedConfigurationIdProvider], [groupsProvider] and
+/// [configurationsProvider]. It is never written to: the single writer stays on
+/// `context.box.configurationSelect` / `groupSelect` / the selection document.
+final selectionProvider = Provider<SelectionView>((ref) {
+  return resolveSelection(
+    configurationId: ref.watch(selectedConfigurationIdProvider),
+    groups: ref.watch(groupsProvider),
+    configurations: ref.watch(configurationsProvider),
+  );
+});
+
+/// The selected member (node) id inside the selected configuration.
+///
+/// Derived from [selectionProvider] so the group → member resolution lives in
+/// one pure place; `0` when nothing matches yet.
+final selectedMemberIdProvider = Provider<int>(
+  (ref) => ref.watch(selectionProvider).memberId,
+);
+
 /// The selected profile row, derived from the fresh profiles + dashboard.
 final selectedProfileProvider = Provider<Json?>(
   (ref) => _readStateField(ref, (b) => b.selectedConfiguration),
