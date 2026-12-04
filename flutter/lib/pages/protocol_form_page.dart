@@ -972,37 +972,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   // ------------------------------------------------------------------------------------------------ build
 
-  /// Leading icon for a parameter row, keyed off the field's JSON path.
-  Widget _leadingIcon(_Field field) {
-    var g = AppGlyphs.settings;
-    final p = field.path;
-    if (p == 'name') {
-      g = AppGlyphs.profiles;
-    } else if (p == 'server') {
-      g = AppGlyphs.wifi;
-    } else if (p == 'server_port') {
-      g = AppGlyphs.dns;
-    } else if (p.contains('password') || p.contains('uuid') || p.contains('username') || p.contains('auth')) {
-      g = AppGlyphs.lock;
-    } else if (p.contains('public_key')) {
-      g = AppGlyphs.key;
-    } else if (p.contains('short_id') || p.contains('spider')) {
-      g = AppGlyphs.code;
-    } else if (p.contains('server_name') || p.contains('sni')) {
-      g = AppGlyphs.target;
-    } else if (p.contains('utls') || p.contains('fingerprint')) {
-      g = AppGlyphs.wifi;
-    } else if (p.contains('transport')) {
-      g = AppGlyphs.link;
-    } else if (p.contains('multiplex')) {
-      g = AppGlyphs.connections;
-    } else if (p.contains('security') || p.contains('encryption') || p.contains('reality') || p.contains('tls')) {
-      g = AppGlyphs.lock;
-    } else if (p.contains('flow')) {
-      g = AppGlyphs.sparkle;
-    }
-    return GlyphIcon(g, size: 24, color: context.colorScheme.onSurfaceVariant);
-  }
 
   /// A reference-style parameter row: leading icon, the parameter name, and the
   /// current value stacked underneath. Tapping the row edits it.
@@ -1023,14 +992,14 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         ? '•' * (value.length > 24 ? 24 : value.length)
         : value;
     return ListItem(
-      leading: _leadingIcon(field),
       title: Text(context.tr(field.label)),
-      subtitle: Text(
+      trailing: Text(
         shown.isEmpty ? '—' : shown,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: context.listValueStyle,
       ),
+      minVerticalPadding: 4,
       onTap: () => _editValue(field),
     );
   }
@@ -1096,14 +1065,14 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             )
             .$2;
         return ListItem(
-          leading: _leadingIcon(field),
           title: Text(context.tr(field.label)),
-          subtitle: Text(
+          trailing: Text(
             label.isEmpty ? '—' : label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.listValueStyle,
           ),
+          minVerticalPadding: 4,
           onTap: () async {
             final picked = await showOptionSheet<String>(
               context: context,
