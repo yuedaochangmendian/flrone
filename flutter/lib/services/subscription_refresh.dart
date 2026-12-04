@@ -7,7 +7,7 @@
 //   * the document is reached through [SubscriptionDocumentGateway]; the
 //     bundled adapter [ConfigurationStoreSubscriptionGateway] routes every
 //     write to `ConfigurationStore.applyCombined` (the same single serialized
-//     edit `ProfileDocumentService` uses). No file is opened or written here;
+//     edit `ConfigurationDocumentService` uses). No file is opened or written here;
 //   * the download goes through [SubscriptionHttpTransport] (or an injected
 //     async fetcher for tests); the parse goes through an injected Go
 //     `profileImport` bridge;
@@ -32,7 +32,7 @@
 // the OkHttp/proxy path — instead of a direct Dart socket. Everything else
 // (plain HTTP(S), redirects, auth, caps, metadata) stays in Dart.
 //
-// Production wiring (the queue runner, `ProfileDocumentService`, host bridge)
+// Production wiring (the queue runner, `ConfigurationDocumentService`, host bridge)
 // is a separate slice; this file never imports or modifies it.
 
 import 'dart:convert';
@@ -73,8 +73,8 @@ import 'subscription_transport.dart'
 /// the service uses `type|identity`, matching Kotlin `distinctNodes`' intent
 /// (Kotlin keys on an export link with metadata stripped; the caller can supply
 /// that link explicitly here).
-class ProfileImportNode {
-  const ProfileImportNode({
+class SubscriptionImportNode {
+  const SubscriptionImportNode({
     required this.type,
     required this.name,
     required this.json,
@@ -97,15 +97,15 @@ class ProfileImportNode {
 /// build (advanced TLS/transport, unknown protocol); the service treats that
 /// as a parse rejection and leaves the document untouched rather than guessing.
 /// [text] is the importer's problem report, forwarded to the report callback.
-class ProfileImportResult {
-  const ProfileImportResult({
-    this.nodes = const <ProfileImportNode>[],
+class SubscriptionImportResult {
+  const SubscriptionImportResult({
+    this.nodes = const <SubscriptionImportNode>[],
     this.supported = true,
     this.text = '',
     this.skipped = 0,
   });
 
-  final List<ProfileImportNode> nodes;
+  final List<SubscriptionImportNode> nodes;
   final bool supported;
   final String text;
 
@@ -133,7 +133,7 @@ typedef SubscriptionHostFetcher = Future<SubscriptionFetchResult> Function(
 });
 
 /// Parse seam (Go `profileImport` action via the host bridge).
-typedef SubscriptionBodyParser = Future<ProfileImportResult> Function(
+typedef SubscriptionBodyParser = Future<SubscriptionImportResult> Function(
   String body,
 );
 
@@ -184,7 +184,7 @@ class SubscriptionGatewayApplyResult {
 /// The document gateway the refresh needs.
 ///
 /// Production implementation note: this is a thin adapter over
-/// `ProfileDocumentService`'s `ConfigurationStore` — [groupByGid] and
+/// `ConfigurationDocumentService`'s `ConfigurationStore` — [groupByGid] and
 /// [membersOfGroup] are document reads, [apply] is routed to
 /// `ConfigurationStore.applyCombined`, and [identityJsonOf] is answered by the
 /// Go `profileExport` action's `identity` output. It never writes a file
@@ -462,8 +462,8 @@ class _ValidatedSubscriptionBody {
   /// Success: the fetched body, its parse result and deduped arrivals.
   factory _ValidatedSubscriptionBody.accepted(
     SubscriptionFetchResult fetched,
-    ProfileImportResult parsed,
-    List<ProfileImportNode> arrivals,
+    SubscriptionImportResult parsed,
+    List<SubscriptionImportNode> arrivals,
   ) => _ValidatedSubscriptionBody._(
     fetched: fetched,
     parsed: parsed,
@@ -479,8 +479,8 @@ class _ValidatedSubscriptionBody {
   );
 
   final SubscriptionFetchResult? fetched;
-  final ProfileImportResult? parsed;
-  final List<ProfileImportNode>? arrivals;
+  final SubscriptionImportResult? parsed;
+  final List<SubscriptionImportNode>? arrivals;
   final ({SubscriptionRefreshOutcome outcome, String message})? refusal;
 
   bool get accepted => refusal == null;
@@ -627,7 +627,7 @@ class SubscriptionRefreshService {
     required int filterGid,
   }) async {
     final parser = _parser ?? _missingParser;
-    late final ProfileImportResult parsed;
+    late final SubscriptionImportResult parsed;
     try {
       parsed = await parser(fetched.body);
     } on Object catch (error) {
@@ -677,7 +677,7 @@ class SubscriptionRefreshService {
 
     // Kotlin's `distinctNodes`: first occurrence wins, unparseable nodes are
     // kept (the caller supplies an explicit dedupKey for those).
-    final arrivals = <ProfileImportNode>[];
+    final arrivals = <SubscriptionImportNode>[];
     final seen = <String>{};
     for (final node in named) {
       final key = node.dedupKey.isNotEmpty
@@ -696,7 +696,7 @@ class SubscriptionRefreshService {
     return _ValidatedSubscriptionBody.accepted(
       fetched,
       parsed,
-      List<ProfileImportNode>.unmodifiable(arrivals),
+      List<SubscriptionImportNode>.unmodifiable(arrivals),
     );
   }
 
@@ -1065,7 +1065,7 @@ class SubscriptionRefreshService {
   /// refresh and create paths so digest/claim pairing and dedup never diverge.
   Future<_PlannedSubscriptionApply> _planApply(
     int gid,
-    List<ProfileImportNode> arrivals, {
+    List<SubscriptionImportNode> arrivals, {
     bool preserveStale = false,
   }) async {
     final rows = await gateway.membersOfGroup(gid);
@@ -1278,7 +1278,7 @@ class SubscriptionRefreshService {
     return transport.fetch(url, headers: headers);
   }
 
-  Future<ProfileImportResult> _missingParser(String body) async {
+  Future<SubscriptionImportResult> _missingParser(String body) async {
     throw StateError('No profileImport parser was injected');
   }
 
@@ -1410,8 +1410,8 @@ bool looksLikeWebPage(String body) {
 /// subscription options, matched case-insensitively against the node display
 /// name (the tag, or `server:port` when unnamed). An invalid pattern is
 /// ignored, exactly like the Kotlin editor's "filter ignored" path.
-List<ProfileImportNode> filterSubscriptionNodeNames(
-  List<ProfileImportNode> nodes,
+List<SubscriptionImportNode> filterSubscriptionNodeNames(
+  List<SubscriptionImportNode> nodes,
   String subOptionsJson, {
   void Function(String pattern, String error)? onInvalidPattern,
 }) => filterSubscriptionNodeNamesDecoded(
@@ -1422,8 +1422,8 @@ List<ProfileImportNode> filterSubscriptionNodeNames(
 
 /// Same filter as [filterSubscriptionNodeNames] but takes the already-decoded
 /// options map, so the refresh/create paths can reuse their single decode.
-List<ProfileImportNode> filterSubscriptionNodeNamesDecoded(
-  List<ProfileImportNode> nodes,
+List<SubscriptionImportNode> filterSubscriptionNodeNamesDecoded(
+  List<SubscriptionImportNode> nodes,
   Map<String, dynamic>? options, {
   void Function(String pattern, String error)? onInvalidPattern,
 }) {
@@ -1436,7 +1436,7 @@ List<ProfileImportNode> filterSubscriptionNodeNamesDecoded(
       ? _compileNamePattern(excludeText, onInvalidPattern)
       : null;
   if (include == null && exclude == null) return nodes;
-  return <ProfileImportNode>[
+  return <SubscriptionImportNode>[
     for (final node in nodes)
       if ((include == null ||
               include.hasMatch(_subscriptionDisplayName(node))) &&
@@ -1459,7 +1459,7 @@ RegExp? _compileNamePattern(
   }
 }
 
-String _subscriptionDisplayName(ProfileImportNode node) {
+String _subscriptionDisplayName(SubscriptionImportNode node) {
   final name = node.name.trim();
   if (name.isNotEmpty) return name;
   final object = _decodeObject(node.json);

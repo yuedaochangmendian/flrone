@@ -56,18 +56,31 @@ class JsonRelaxations {
 /// "Edit as JSON" of a typed profile, as far as Dart goes: the stored form's formatting, the
 /// relaxation tables keyed by the configuration's type. The root refs and the relaxations of a
 /// concrete node arrive from the bridge (the endpoint flag is the typed object's knowledge).
-class ProfileJsonTables {
-  static const _tlsKeys = [ExtraKey('/tls', 'spoof_enabled'), ExtraKey('/tls/ech', 'resolver')];
+class ConfigurationJsonTables {
+  static const _tlsKeys = [
+    ExtraKey('/tls', 'spoof_enabled'),
+    ExtraKey('/tls/ech', 'resolver'),
+  ];
 
   /// Root keys of the stored forms (the types' exportToJson) that sing-box does not have.
   static const _throneKeys = <String, List<ExtraKey>>{
-    'hysteria': [ExtraKey('', 'recv_window_conn'), ExtraKey('', 'recv_window'), ExtraKey('', 'disable_mtu_discovery')],
+    'hysteria': [
+      ExtraKey('', 'recv_window_conn'),
+      ExtraKey('', 'recv_window'),
+      ExtraKey('', 'disable_mtu_discovery'),
+    ],
     'socks': [ExtraKey('', 'uot')],
     'openconnect': [
-      ExtraKey('', 'only_advertised_routes'), ExtraKey('', 'otp_profile_id'),
-      ExtraKey('', 'server_path'), ExtraKey('', 'tunnel_dns'),
+      ExtraKey('', 'only_advertised_routes'),
+      ExtraKey('', 'otp_profile_id'),
+      ExtraKey('', 'server_path'),
+      ExtraKey('', 'tunnel_dns'),
     ],
-    'openvpn': [ExtraKey('', 'only_advertised_routes'), ExtraKey('', 'otp_profile_id'), ExtraKey('', 'tunnel_dns')],
+    'openvpn': [
+      ExtraKey('', 'only_advertised_routes'),
+      ExtraKey('', 'otp_profile_id'),
+      ExtraKey('', 'tunnel_dns'),
+    ],
   };
 
   /// Pretty-prints the stored form (compact JSON in, formatted out); empty stays empty.

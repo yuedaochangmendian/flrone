@@ -2,7 +2,7 @@
 // app's engine.
 //
 // This isolate/engine owns the [ConfigurationStoreSource] and
-// [ProfileDocumentService]; Kotlin row writes and UI relay ops both arrive as
+// [ConfigurationDocumentService]; Kotlin row writes and UI relay ops both arrive as
 // one `applyDocument` envelope (or one of the named relay ops) and run inside
 // the store's serialized edit. No profile logic lives in Kotlin.
 //
@@ -37,7 +37,7 @@ import 'legacy_xray_migration.dart'
         LegacyXrayMigrationOutcome,
         LegacyXrayMigrationReply,
         LegacyXrayRowMigrator;
-import 'profile_document_service.dart' show ProfileDocumentService;
+import 'configuration_document_service.dart' show ConfigurationDocumentService;
 
 /// One host fact the owner needs from whatever engine hosts it: the document
 /// directory and the localized default group name. In the UI engine the
@@ -47,16 +47,16 @@ typedef DocumentPathLookup = Future<Map<String, dynamic>> Function();
 
 /// The action-bus face the legacy row migrator needs. Production passes the
 /// in-process [KernelService]; tests stub it.
-typedef ProfileMigrateInvoker = Future<dynamic> Function(
+typedef ConfigurationMigrateInvoker = Future<dynamic> Function(
   ActionMethod method,
   Map<String, dynamic> data,
 );
 
-/// Builds the [ProfileMigrateInvoker] for a live [KernelService]: the action
+/// Builds the [ConfigurationMigrateInvoker] for a live [KernelService]: the action
 /// bus is only reachable after its initialize(), so a lazy scan that arrives
 /// first fails fast (no marker) and can be retried via
-/// [ProfileDocumentOwner.ensureLegacyXrayMigration].
-ProfileMigrateInvoker kernelProfileMigrator(KernelService service) =>
+/// [ConfigurationDocumentOwner.ensureLegacyXrayMigration].
+ConfigurationMigrateInvoker kernelProfileMigrator(KernelService service) =>
     (method, data) async {
       if (!service.driverReady) {
         throw StateError('the kernel action bus is not attached yet');
@@ -67,20 +67,20 @@ ProfileMigrateInvoker kernelProfileMigrator(KernelService service) =>
 
 /// The document owner. One writer of `documents/profiles.json`, packaged so
 /// the app engine — or a test harness — can host it.
-class ProfileDocumentOwner {
-  ProfileDocumentOwner(
+class ConfigurationDocumentOwner {
+  ConfigurationDocumentOwner(
     this._documentPath, {
     this.migrateLegacyXrayRow,
     this.migrationLog,
     this.refreshCatalog,
     this.storeFs,
-    ProfileMigrateInvoker? migrateInvoker,
+    ConfigurationMigrateInvoker? migrateInvoker,
   }) : _migrateInvoker = migrateInvoker;
 
   final DocumentPathLookup _documentPath;
   final LegacyXrayRowMigrator? migrateLegacyXrayRow;
   final LegacyXrayMigrationLog? migrationLog;
-  final ProfileMigrateInvoker? _migrateInvoker;
+  final ConfigurationMigrateInvoker? _migrateInvoker;
 
   /// Injectable filesystem for the document store. Production uses the real
   /// IO one; tests inject [MemoryConfigurationStoreFs] so a harness needs no
@@ -92,13 +92,13 @@ class ProfileDocumentOwner {
   Future<void> Function()? refreshCatalog;
 
   ConfigurationStoreSource? _source;
-  ProfileDocumentService? _service;
+  ConfigurationDocumentService? _service;
 
   /// FD-06: the in-flight resolution as a shared future. Concurrent first
   /// calls await the SAME future, so a failed resolution hands every waiter
   /// the original error instead of a `_service!` null-check that masks it. A
   /// failed resolution is evicted so the next call retries.
-  Future<ProfileDocumentService>? _resolving;
+  Future<ConfigurationDocumentService>? _resolving;
   Future<LegacyXrayMigrationOutcome>? _migration;
 
   Future<void> Function(int groupId)? _repositionTestResults;
@@ -124,7 +124,7 @@ class ProfileDocumentOwner {
   /// Resolves the store from the document path once. Concurrent first writes
   /// share one resolution so the store is not created twice. Every consumer
   /// waits for the one-time legacy-row scan before it can read the document.
-  Future<ProfileDocumentService> get service async {
+  Future<ConfigurationDocumentService> get service async {
     final resolved = await _resolveService();
     final migration = _migration;
     if (migration != null) await migration;
@@ -132,7 +132,7 @@ class ProfileDocumentOwner {
   }
 
   /// The path resolution alone, without the migration gate.
-  Future<ProfileDocumentService> _resolveService() async {
+  Future<ConfigurationDocumentService> _resolveService() async {
     final existing = _service;
     if (existing != null) return existing;
     final pending = _resolving;
@@ -148,7 +148,7 @@ class ProfileDocumentOwner {
     return future;
   }
 
-  Future<ProfileDocumentService> _createService() async {
+  Future<ConfigurationDocumentService> _createService() async {
     final reply = normalizePlatformValue(await _documentPath());
     final map = reply is Map
         ? Map<String, dynamic>.from(reply)
@@ -172,7 +172,7 @@ class ProfileDocumentOwner {
       store: store,
     );
     _source = resolved;
-    final service = ProfileDocumentService(
+    final service = ConfigurationDocumentService(
       storeSource: resolved,
       refreshCatalog: () async {
         await dataRefresh();
@@ -294,7 +294,7 @@ class ProfileDocumentOwner {
 
   /// Runs one document op by name. [applyDocument] is the Kotlin row-map path;
   /// the rest are the relay ops. Every op that writes the document goes through
-  /// ProfileDocumentService, whose hooks invalidate Kotlin's read view.
+  /// ConfigurationDocumentService, whose hooks invalidate Kotlin's read view.
   Future<Object?> perform(String method, Object? raw) async {
     final svc = await service;
     final args = raw is Map

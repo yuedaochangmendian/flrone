@@ -5,8 +5,8 @@ import '../box_types.dart' show Json;
 /// The profile-card stats cache: one in-flight read per profile id, with a
 /// failure evicted rather than cached. Split out of [BoxController] as another
 /// state slice; the controller keeps the public `profileStats` surface.
-class ProfileStatsCache {
-  ProfileStatsCache({required this.read});
+class ConfigurationStatsCache {
+  ConfigurationStatsCache({required this.read});
 
   final Future<Json> Function(int id) read;
   final Map<int, Future<Json>> _pending = {};

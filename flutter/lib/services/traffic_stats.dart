@@ -40,8 +40,8 @@ class TrafficSlice {
   }
 }
 
-class ProfileTraffic {
-  ProfileTraffic();
+class ConfigurationTraffic {
+  ConfigurationTraffic();
   String name = '';
   int up = 0;
   int down = 0;
@@ -54,7 +54,7 @@ class ProfileTraffic {
 
   Json toJson() => {'n': name, 'up': up, 'down': down};
 
-  static ProfileTraffic fromJson(Json data) => ProfileTraffic()
+  static ConfigurationTraffic fromJson(Json data) => ConfigurationTraffic()
     ..name = data['n']?.toString() ?? ''
     ..up = _at(data['up'])
     ..down = _at(data['down']);
@@ -76,7 +76,7 @@ class DayTraffic {
   final Map<String, TrafficSlice> nodes = {};
   final Map<String, TrafficSlice> rules = {};
   final Map<String, TrafficSlice> processes = {};
-  final Map<String, ProfileTraffic> profiles = {};
+  final Map<String, ConfigurationTraffic> profiles = {};
 
   static const maxHosts = 200;
   static const maxNodes = 100;
@@ -99,7 +99,7 @@ class DayTraffic {
     hourUp[hour] += upDelta;
     hourDown[hour] += downDelta;
     if (profileId != null && upDelta + downDelta > 0) {
-      final profile = profiles.putIfAbsent(profileId, ProfileTraffic.new);
+      final profile = profiles.putIfAbsent(profileId, ConfigurationTraffic.new);
       profile.name = profileName ?? profile.name;
       profile.add(upDelta, downDelta);
       _trim(profiles, maxProfiles);
@@ -141,7 +141,7 @@ class DayTraffic {
     if (target.length <= cap) return;
     int totalOf(T value) => switch (value) {
       TrafficSlice slice => slice.total,
-      ProfileTraffic profile => profile.total,
+      ConfigurationTraffic profile => profile.total,
       _ => 0,
     };
     final keep = target.entries.toList()
@@ -198,7 +198,7 @@ class DayTraffic {
       for (final entry in profiles.entries) {
         final value = entry.value;
         if (value is Map) {
-          final profile = ProfileTraffic.fromJson(json(value));
+          final profile = ConfigurationTraffic.fromJson(json(value));
           if (profile.name.isEmpty && profile.total == 0) continue;
           day.profiles[entry.key.toString()] = profile;
         }

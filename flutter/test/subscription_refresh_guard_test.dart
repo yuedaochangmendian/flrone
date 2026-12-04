@@ -59,9 +59,9 @@ SubscriptionFetchResult _fetched() => SubscriptionFetchResult(
   finalUrl: 'https://example.com/sub',
 );
 
-ProfileImportResult _parsed() => ProfileImportResult(
+SubscriptionImportResult _parsed() => SubscriptionImportResult(
   nodes: [
-    ProfileImportNode(
+    SubscriptionImportNode(
       type: 'socks',
       name: 'A',
       json: '{"server":"1.1.1.1","server_port":1080}',

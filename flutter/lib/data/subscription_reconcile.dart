@@ -241,8 +241,8 @@ SubscriptionReconcilePlan reconcileSubscription(
 /// of the arrival at [arrivalIndex]. The canonical stored JSON, name and type
 /// stay with the caller's arrival payload, exactly as Kotlin's ImportSink keeps
 /// its `pending` Outbound list next to the entries.
-class SubscriptionProfilePatch {
-  const SubscriptionProfilePatch(this.oldId, this.arrivalIndex);
+class SubscriptionConfigPatch {
+  const SubscriptionConfigPatch(this.oldId, this.arrivalIndex);
 
   final int oldId;
   final int arrivalIndex;
@@ -266,12 +266,12 @@ class SubscriptionApplyPlan {
     SubscriptionReconcilePlan plan,
     List<SubscriptionNewEntry> incoming,
   ) {
-    final patches = <SubscriptionProfilePatch>[];
+    final patches = <SubscriptionConfigPatch>[];
     final insertArrivals = <int>[];
     for (var i = 0; i < incoming.length; i++) {
       final entry = incoming[i];
       if (entry.supersedes > 0) {
-        patches.add(SubscriptionProfilePatch(entry.supersedes, i));
+        patches.add(SubscriptionConfigPatch(entry.supersedes, i));
       } else if (entry.id > 0 && !entry.reused) {
         insertArrivals.add(i);
       }
@@ -285,7 +285,7 @@ class SubscriptionApplyPlan {
   }
 
   final List<int> order;
-  final List<SubscriptionProfilePatch> patches;
+  final List<SubscriptionConfigPatch> patches;
   final List<int> insertArrivals;
   final List<int> deleteIds;
 }

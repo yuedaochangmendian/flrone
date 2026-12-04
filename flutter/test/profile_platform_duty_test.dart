@@ -19,13 +19,13 @@ import 'package:flrone/core/action.dart';
 import 'package:flrone/data/auto_selector_document.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
-import 'package:flrone/data/profile_document_service.dart'
-    show ProfileDocumentService;
+import 'package:flrone/data/configuration_document_service.dart'
+    show ConfigurationDocumentService;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_route_kernel.dart';
-import 'support/profile_duty.dart';
+import 'support/configuration_duty.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -475,11 +475,11 @@ class _ToggleFs extends MemoryConfigurationStoreFs {
   late final BoxController box;
   // S6 loopback: the UI relays document writes to the owner instead of editing
   // the store itself. This seam stands in for the service engine's
-  // kernelWorker: it runs the same ProfileDocumentService ops against the local
+  // kernelWorker: it runs the same ConfigurationDocumentService ops against the local
   // store, and its host seams go back through the box channel so the existing
   // tests still observe data.refresh / revision.edit / sort.reposition /
   // subscription.schedule as bridge traffic.
-  final owner = ProfileDocumentService(
+  final owner = ConfigurationDocumentService(
     storeSource: source,
     refreshCatalog: () async {
       // The production refreshCatalog swallows a failed host push so a

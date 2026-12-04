@@ -6,13 +6,13 @@ import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/pages/profile_configuration.dart';
-import 'package:flrone/pages/profile_config_store.dart';
+import 'package:flrone/pages/configuration_node_store.dart';
 import 'package:flrone/pages/configuration_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/errors.dart';
-import 'support/profile_duty.dart';
+import 'support/configuration_duty.dart';
 
 /// The Dart-owned configuration document behind the facades: the editor's
 /// `config`/`write` and the export `read` are answered by the store now, so a
@@ -77,7 +77,7 @@ void main() {
         events: const Stream.empty(),
         configurationStoreSource: _source(store),
       );
-      final revision = ProfileConfigStore(box, {'id': 7});
+      final revision = ConfigurationNodeStore(box, {'id': 7});
       addTearDown(() {
         revision.dispose();
         box.dispose();
@@ -192,7 +192,7 @@ void main() {
       unawaited(
         openPage(
           tester.element(find.byType(HomePage)),
-          const ProfileConfigurationPage(profile: {'id': 7, 'name': 'Sub'}),
+          const ConfigurationNodesPage(profile: {'id': 7, 'name': 'Sub'}),
         ),
       );
       await tester.pumpAndSettle();

@@ -23,7 +23,7 @@ import '../components/connections_panel.dart';
 import '../components/memory_panel.dart';
 import '../components/speed_gauge.dart';
 import '../components/intranet_panel.dart';
-import 'profile_panel.dart';
+import 'configuration_panel.dart';
 import '../components/proxy_groups_panel.dart';
 import '../components/system_proxy_panel.dart';
 import 'connectivity/connectivity_panel.dart';
@@ -111,7 +111,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       if (prefs['connectivityCard'] != false)
         'Connectivity': const ConnectivityPanel(),
       if (modes.isNotEmpty) 'Outbound mode': const _ModePanel(),
-      'Current profile': const ProfilePanel(),
+      'Current profile': const ConfigurationPanel(),
       // Throne keeps groups in its own list, there is no Clash-mode selector to render here.
       if (caps.of('proxyGroups')) 'Proxy groups': const ProxyGroupsPanel(),
       if (caps.of('memory')) 'Memory': const MemoryPanel(),

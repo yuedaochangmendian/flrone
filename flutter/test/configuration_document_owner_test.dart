@@ -1,4 +1,4 @@
-// The extracted document owner (`ProfileDocumentOwner`) — the single writer of
+// The extracted document owner (`ConfigurationDocumentOwner`) — the single writer of
 // `documents/profiles.json`, now hosted in the UI engine.
 //
 // Plain Dart (no platform channel, no libsqlite3): the store's filesystem is
@@ -10,7 +10,7 @@ import 'dart:convert';
 import 'dart:io' as io show Platform;
 
 import 'package:flrone/data/configuration_store.dart';
-import 'package:flrone/data/profile_document_owner.dart';
+import 'package:flrone/data/configuration_document_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final String _path =
@@ -24,20 +24,20 @@ Map<String, dynamic> _documentPathAnswer(String directory) => <String, dynamic>{
 
 void main() {
   late MemoryConfigurationStoreFs fs;
-  late ProfileDocumentOwner owner;
+  late ConfigurationDocumentOwner owner;
   final refreshes = <int>[];
 
   setUp(() {
     fs = MemoryConfigurationStoreFs();
     refreshes.clear();
-    owner = ProfileDocumentOwner(
+    owner = ConfigurationDocumentOwner(
       () async => _documentPathAnswer('/app/files/documents'),
       refreshCatalog: () async => refreshes.add(refreshes.length),
       storeFs: fs,
     );
   });
 
-  group('ProfileDocumentOwner', () {
+  group('ConfigurationDocumentOwner', () {
     test('resolves the store once from the document path fact', () async {
       final svc = await owner.service;
       expect(svc, same(await owner.service));
@@ -155,7 +155,7 @@ void main() {
     });
 
     test('a missing directory fact fails closed', () async {
-      final broken = ProfileDocumentOwner(
+      final broken = ConfigurationDocumentOwner(
         () async => <String, dynamic>{},
         storeFs: fs,
       );

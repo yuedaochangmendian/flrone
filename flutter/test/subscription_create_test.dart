@@ -28,8 +28,8 @@ void main() {
   const aIdentity = '{"server":"1.1.1.1","server_port":1080}';
   const bIdentity = '{"server":"2.2.2.2","server_port":1080}';
 
-  ProfileImportNode arrival(String json, String identity, String tag) =>
-      ProfileImportNode(
+  SubscriptionImportNode arrival(String json, String identity, String tag) =>
+      SubscriptionImportNode(
         type: 'socks',
         name: tag,
         json: json,
@@ -53,7 +53,7 @@ void main() {
   SubscriptionRefreshService serviceFor(
     CreateRecordingGateway gateway, {
     required SubscriptionFetchResult Function(String url) fetch,
-    required ProfileImportResult Function(String body) parse,
+    required SubscriptionImportResult Function(String body) parse,
     int Function()? nowSeconds,
     List<String>? reports,
   }) => SubscriptionRefreshService(
@@ -81,7 +81,7 @@ void main() {
               total: 1000,
             ),
           ),
-          parse: (_) => ProfileImportResult(
+          parse: (_) => SubscriptionImportResult(
             nodes: [
               arrival(aJson, aIdentity, 'A'),
               arrival(bJson, bIdentity, 'B'),
@@ -127,7 +127,7 @@ void main() {
           return fetched(aJson);
         },
         parser: (_) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       await service.create(
         name: 'S',
@@ -155,7 +155,7 @@ void main() {
           finalUrl: finalUrl,
         ),
         parse: (_) =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.create(
         name: supplied,
@@ -214,7 +214,7 @@ void main() {
           gateway,
           fetch: (_) => fetched(aJson),
           parse: (_) =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         );
         await expectLater(
           service.create(
@@ -250,7 +250,7 @@ void main() {
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson),
           parser: (_) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
           onUnsupportedFeature: (gid, feature) => features.add('$gid|$feature'),
         );
         final result = await service.create(
@@ -267,7 +267,7 @@ void main() {
 
     Future<void> expectRefusal(
       SubscriptionFetchResult Function(String url) fetch,
-      ProfileImportResult Function(String body) parse, {
+      SubscriptionImportResult Function(String body) parse, {
       String url = 'https://provider.example/sub',
       String message = '',
     }) async {
@@ -295,7 +295,7 @@ void main() {
     test('parse refusal (unsupported)', () async {
       await expectRefusal(
         (_) => fetched(aJson),
-        (_) => const ProfileImportResult(
+        (_) => const SubscriptionImportResult(
           supported: false,
           text: 'unsupported TLS',
         ),
@@ -314,7 +314,7 @@ void main() {
     test('empty body', () async {
       await expectRefusal(
         (_) => fetched(''),
-        (_) => const ProfileImportResult(),
+        (_) => const SubscriptionImportResult(),
         message: 'Subscription is empty',
       );
     });
@@ -322,7 +322,7 @@ void main() {
     test('web page body', () async {
       await expectRefusal(
         (_) => fetched('<!DOCTYPE html><html>blocked</html>'),
-        (_) => const ProfileImportResult(),
+        (_) => const SubscriptionImportResult(),
         message: 'web page',
       );
     });
@@ -380,7 +380,7 @@ void main() {
     final service = serviceFor(
       gateway,
       fetch: (_) => fetched(aJson),
-      parse: (_) => ProfileImportResult(
+      parse: (_) => SubscriptionImportResult(
         nodes: [
           arrival(aJson, aIdentity, 'A'),
           arrival(aJson, aIdentity, 'A2'),
@@ -414,7 +414,7 @@ void main() {
         return fetched(aJson);
       },
       parser: (_) async =>
-          ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+          SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
     );
     final result = await service.create(
       name: 'Picked file',
@@ -452,7 +452,7 @@ void main() {
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched(aJson),
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.create(
         name: 'Real',

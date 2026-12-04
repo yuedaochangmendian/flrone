@@ -180,7 +180,7 @@ void main() {
           },
         ),
       );
-      today.profiles['7'] = ProfileTraffic()
+      today.profiles['7'] = ConfigurationTraffic()
         ..name = 'Main'
         ..up = 1 << 20
         ..down = 2 << 20;

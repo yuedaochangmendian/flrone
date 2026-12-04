@@ -5,12 +5,12 @@
 // The owner is driven through its document-path seam only: no store, no
 // channel, no migration wiring (the migrator seam defaults to no-op outcomes).
 
-import 'package:flrone/data/profile_document_owner.dart';
+import 'package:flrone/data/configuration_document_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('concurrent first resolutions share the original failure', () async {
-    final owner = ProfileDocumentOwner(
+    final owner = ConfigurationDocumentOwner(
       () async => throw StateError('document.path is broken'),
     );
     final first = owner.service;
@@ -38,7 +38,7 @@ void main() {
 
   test('a failed resolution is evicted and the next call retries', () async {
     var calls = 0;
-    final owner = ProfileDocumentOwner(() async {
+    final owner = ConfigurationDocumentOwner(() async {
       calls++;
       if (calls == 1) throw StateError('host not up yet');
       return <String, dynamic>{'directory': '/doc'};

@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import '../widgets.dart';
 
-class ProfileConfigStore extends ChangeNotifier {
-  ProfileConfigStore(this.box, this.profile);
+class ConfigurationNodeStore extends ChangeNotifier {
+  ConfigurationNodeStore(this.box, this.profile);
   final BoxController box;
   final Json profile;
   Json root = {};

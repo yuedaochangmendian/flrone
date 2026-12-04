@@ -40,8 +40,8 @@ void main() {
   final cIdentity = identityOf('3.3.3.3');
   final dIdentity = identityOf('4.4.4.4');
 
-  ProfileImportNode arrival(String json, String identity, String tag) =>
-      ProfileImportNode(
+  SubscriptionImportNode arrival(String json, String identity, String tag) =>
+      SubscriptionImportNode(
         type: 'socks',
         name: tag,
         json: json,
@@ -82,7 +82,7 @@ void main() {
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson),
           parser: (body) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         );
         final result = await service.refresh(7);
         expect(result.outcome, SubscriptionRefreshOutcome.noop);
@@ -102,7 +102,7 @@ void main() {
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched(aJson),
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       await service.refresh(7);
       expect(states, <int>[
@@ -178,7 +178,7 @@ void main() {
           gateway: gateway,
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson),
-          parser: (body) async => const ProfileImportResult(
+          parser: (body) async => const SubscriptionImportResult(
             nodes: [],
             supported: false,
             text: 'unsupported TLS fingerprint',
@@ -229,7 +229,7 @@ void main() {
           gateway: gateway,
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(body),
-          parser: (body) async => const ProfileImportResult(),
+          parser: (body) async => const SubscriptionImportResult(),
         );
         final result = await service.refresh(7);
         expect(result.outcome, outcome, reason: 'body=$body');
@@ -247,7 +247,7 @@ void main() {
           gateway: gateway,
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson),
-          parser: (body) async => ProfileImportResult(
+          parser: (body) async => SubscriptionImportResult(
             nodes: [
               arrival(aJson, aIdentity, 'A'),
               arrival(aJson, aIdentity, 'A2'), // same identity -> deduped
@@ -277,7 +277,7 @@ void main() {
           nowSeconds: () => now,
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched('$aJson\n$bJson'),
-          parser: (body) async => ProfileImportResult(
+          parser: (body) async => SubscriptionImportResult(
             nodes: [
               arrival(aJson, aIdentity, 'A'),
               arrival(bJson, bIdentity, 'B'),
@@ -327,7 +327,7 @@ void main() {
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson, metadata: metadata),
           parser: (body) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         );
         final result = await service.refresh(7);
         expect(result.applied, isTrue);
@@ -367,7 +367,7 @@ void main() {
         gateway: gateway,
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched('body'),
-        parser: (body) async => ProfileImportResult(
+        parser: (body) async => SubscriptionImportResult(
           nodes: [
             arrival(aJson, aIdentity, 'A'), // content reuse -> id 1
             arrival(
@@ -416,7 +416,7 @@ void main() {
         gateway: gateway,
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched('body'),
-        parser: (body) async => ProfileImportResult(
+        parser: (body) async => SubscriptionImportResult(
           nodes: [arrival(bChangedJson, bIdentity, 'B2')],
         ),
       );
@@ -445,7 +445,7 @@ void main() {
         gateway: gateway,
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched('body'),
-        parser: (body) async => ProfileImportResult(
+        parser: (body) async => SubscriptionImportResult(
           nodes: [
             arrival(aJson, aIdentity, 'copy-1'),
             arrival(aJson, identityOf('5.5.5.5'), 'copy-2'),
@@ -472,7 +472,7 @@ void main() {
           gateway: gateway,
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched('body'),
-          parser: (body) async => ProfileImportResult(
+          parser: (body) async => SubscriptionImportResult(
             nodes: [
               arrival(bChangedJson, aIdentity, 'new-1'),
               arrival(dJson, dIdentity, 'new-2'),
@@ -502,8 +502,9 @@ void main() {
         nowSeconds: () => 9_999,
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched('body'),
-        parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'same-1')]),
+        parser: (body) async => SubscriptionImportResult(
+          nodes: [arrival(aJson, aIdentity, 'same-1')],
+        ),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -531,7 +532,7 @@ void main() {
           return fetched(aJson);
         },
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.outcome, SubscriptionRefreshOutcome.stale);
@@ -549,7 +550,7 @@ void main() {
           return fetched(aJson);
         },
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.outcome, SubscriptionRefreshOutcome.stale);
@@ -571,7 +572,7 @@ void main() {
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched(aJson),
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         onUnsupportedFeature: (gid, feature) => flagged.add(feature),
       );
       final result = await service.refresh(7);
@@ -602,7 +603,7 @@ void main() {
         gateway: gateway,
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched('body'),
-        parser: (body) async => ProfileImportResult(
+        parser: (body) async => SubscriptionImportResult(
           nodes: [
             arrival(aJson, aIdentity, 'A'),
             arrival(bJson, bIdentity, 'B'),
@@ -629,7 +630,7 @@ void main() {
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched(aJson),
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -652,7 +653,7 @@ void main() {
           return fetched(aJson);
         },
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       await service.refresh(7);
       expect(seen, <String, String>{'user-agent': 'Flrone/1.0'});
@@ -678,7 +679,7 @@ void main() {
           return fetched(aJson);
         },
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -705,7 +706,7 @@ void main() {
           return fetched(aJson);
         },
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -731,7 +732,7 @@ void main() {
           return fetched(aJson);
         },
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.applied, isTrue);
@@ -751,7 +752,7 @@ void main() {
         gateway: gateway,
         transport: _RecordingTransport(<String>[], fetched(aJson)),
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
       final result = await service.refresh(7);
       expect(result.skippedFeatures, contains('frontLandingProxy'));
@@ -798,14 +799,14 @@ void main() {
           fetcher: (url, {headers = const <String, String>{}}) =>
               Completer<SubscriptionFetchResult>().future,
           parser: (body) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         );
         final okService = SubscriptionRefreshService(
           gateway: okGateway,
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson),
           parser: (body) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'B')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'B')]),
         );
 
         final queue = SubscriptionQueue();
@@ -854,7 +855,7 @@ void main() {
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson),
           parser: (body) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         );
 
         final result = await service.refresh(7);
@@ -890,7 +891,7 @@ void main() {
           fetcher: (url, {headers = const <String, String>{}}) async =>
               fetched(aJson),
           parser: (body) async =>
-              ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
         );
 
         final result = await service.refresh(7);
@@ -914,7 +915,7 @@ void main() {
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched(aJson),
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
 
       final result = await service.refresh(7);
@@ -935,7 +936,7 @@ void main() {
         fetcher: (url, {headers = const <String, String>{}}) async =>
             fetched(aJson),
         parser: (body) async =>
-            ProfileImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+            SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
       );
 
       final result = await service.refresh(7);

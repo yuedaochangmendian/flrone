@@ -269,7 +269,7 @@ void main() {
 
     test('Throne-only keys relax to warnings, unknown keys as warnings', () {
       final validator = outboundValidator(
-        ProfileJsonTables.relaxations('hysteria'),
+        ConfigurationJsonTables.relaxations('hysteria'),
       );
       final issues = validator.validate(
         parseValue('''

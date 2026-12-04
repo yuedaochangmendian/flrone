@@ -43,9 +43,9 @@ void main() {
             statusCode: 200,
             finalUrl: 'https://x',
           ),
-      parser: (body) async => ProfileImportResult(
+      parser: (body) async => SubscriptionImportResult(
         nodes: [
-          const ProfileImportNode(
+          const SubscriptionImportNode(
             type: 'socks',
             name: 'A',
             json: '{"server":"1.1.1.1","server_port":1080,"tag":"A","type":"socks"}',

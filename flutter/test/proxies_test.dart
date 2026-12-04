@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/errors.dart';
 import 'support/fake_session_kernel.dart';
-import 'support/profile_duty.dart';
+import 'support/configuration_duty.dart';
 import 'support/selection.dart';
 
 void main() {

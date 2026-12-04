@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import '../widgets.dart';
-import '../components/profile_stats.dart';
+import '../components/configuration_stats.dart';
 import '../components/configuration_card.dart';
 import '../components/config_restart_notice.dart';
 import 'configuration_editor.dart';
@@ -26,7 +26,7 @@ class ConfigurationDetailsPage extends ConsumerStatefulWidget {
 
   final Json? profile;
 
-  /// Forwarded to [ProfileConfigurationPage]; see its doc comment. The
+  /// Forwarded to [ConfigurationNodesPage]; see its doc comment. The
   /// configurations page supplies it so the profile-less branch can still open
   /// the picker without this file importing that page.
   final void Function(BuildContext context)? openProfilesPicker;
@@ -211,7 +211,7 @@ class _ConfigurationDetailsPageState
                     : _name.text.trim(),
                 style: AppTextStyle.title2.of(context, emphasized: true),
               ),
-              ProfileStats(profile: p),
+              ConfigurationStats(profile: p),
             ],
           ),
         ),
@@ -330,7 +330,7 @@ class _ConfigurationDetailsPageState
             ListItem.open(
               leading: const GlyphIcon(AppGlyphs.customize),
               title: Text(context.tr('Advanced configuration')),
-              widget: ProfileConfigurationPage(
+              widget: ConfigurationNodesPage(
                 profile: p,
                 openProfilesPicker: widget.openProfilesPicker,
               ),

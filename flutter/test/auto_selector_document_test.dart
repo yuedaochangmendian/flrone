@@ -11,8 +11,8 @@ import 'dart:convert';
 import 'package:flrone/data/auto_selector_document.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
-import 'package:flrone/data/profile_document_service.dart'
-    show ProfileDocumentFailure, ProfileDocumentService;
+import 'package:flrone/data/configuration_document_service.dart'
+    show ConfigurationDocumentFailure, ConfigurationDocumentService;
 import 'package:flutter_test/flutter_test.dart';
 
 const _profilesPath = '/app/files/documents/profiles.json';
@@ -49,7 +49,7 @@ class _Harness {
   _Harness({String defaultName = 'Default'}) {
     fs = MemoryConfigurationStoreFs();
     store = ConfigurationStore(path: _profilesPath, fs: fs);
-    service = ProfileDocumentService(
+    service = ConfigurationDocumentService(
       storeSource: ConfigurationStoreSource(
         resolvePath: () async => {'path': '/app/databases/sager_net.db'},
         store: store,
@@ -64,7 +64,7 @@ class _Harness {
 
   late final MemoryConfigurationStoreFs fs;
   late final ConfigurationStore store;
-  late final ProfileDocumentService service;
+  late final ConfigurationDocumentService service;
   int refreshes = 0;
 
   Future<void> seed(ProfilesDocument document) async {
@@ -146,7 +146,7 @@ void main() {
     });
   });
 
-  group('ProfileDocumentService auto-selector', () {
+  group('ConfigurationDocumentService auto-selector', () {
     test('info is the editor seed with groups in tab order', () async {
       final harness = _Harness();
       await harness.seed(
@@ -220,11 +220,11 @@ void main() {
 
       await expectLater(
         harness.service.autoSelectorInfo(9),
-        throwsA(isA<ProfileDocumentFailure>()),
+        throwsA(isA<ConfigurationDocumentFailure>()),
       );
       await expectLater(
         harness.service.autoSelectorInfo(7),
-        throwsA(isA<ProfileDocumentFailure>()),
+        throwsA(isA<ConfigurationDocumentFailure>()),
       );
     });
 
@@ -310,7 +310,7 @@ void main() {
 
       await expectLater(
         harness.service.autoSelectorSave(8, <String, dynamic>{'name': 'x'}),
-        throwsA(isA<ProfileDocumentFailure>()),
+        throwsA(isA<ConfigurationDocumentFailure>()),
       );
     });
 

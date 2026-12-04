@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/errors.dart';
-import 'support/profile_duty.dart';
+import 'support/configuration_duty.dart';
 import 'support/test_app.dart';
 
 void main() {

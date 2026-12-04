@@ -11,7 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flrone/data/legacy_xray_migration.dart';
-import 'package:flrone/data/profile_document_owner.dart';
+import 'package:flrone/data/configuration_document_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeHost {
@@ -96,13 +96,13 @@ LegacyXrayMigrationReply _migrated() => const LegacyXrayMigrationReply(
 void main() {
   late Directory directory;
   late _FakeHost host;
-  late ProfileDocumentOwner owner;
+  late ConfigurationDocumentOwner owner;
 
-  ProfileDocumentOwner buildOwner(
+  ConfigurationDocumentOwner buildOwner(
     _FakeHost h, {
     LegacyXrayRowMigrator? migrateLegacyXrayRow,
   }) {
-    final built = ProfileDocumentOwner(
+    final built = ConfigurationDocumentOwner(
       h.pathFact,
       refreshCatalog: h.refresh,
       migrateLegacyXrayRow: migrateLegacyXrayRow,

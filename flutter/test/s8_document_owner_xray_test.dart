@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flrone/data/legacy_xray_migration.dart';
-import 'package:flrone/data/profile_document_owner.dart';
+import 'package:flrone/data/configuration_document_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _uuid = 'b831381d-6324-4d53-ad4f-8cda48b30811';
@@ -87,7 +87,7 @@ void main() {
         _document(<Map<String, dynamic>>[_row(1, 'xrayvless', _legacyJson)]),
       );
       final host = _FakeHost(directory);
-      final owner = ProfileDocumentOwner(
+      final owner = ConfigurationDocumentOwner(
         host.pathFact,
         refreshCatalog: host.refresh,
         migrateLegacyXrayRow: (type, json) async {
@@ -117,7 +117,7 @@ void main() {
     );
     final host = _FakeHost(directory);
     var attached = false;
-    final owner = ProfileDocumentOwner(
+    final owner = ConfigurationDocumentOwner(
       host.pathFact,
       refreshCatalog: host.refresh,
       migrateLegacyXrayRow: (type, json) async {

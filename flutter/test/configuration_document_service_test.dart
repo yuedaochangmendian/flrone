@@ -11,12 +11,12 @@ import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
-import 'package:flrone/data/profile_document_service.dart'
+import 'package:flrone/data/configuration_document_service.dart'
     show
         ProfileSelectionDocument,
-        ProfileSelectionState,
-        ProfileDocumentFailure,
-        ProfileDocumentService,
+        ConfigurationSelectionState,
+        ConfigurationDocumentFailure,
+        ConfigurationDocumentService,
         SelectionDocumentPublisher,
         StaleSelectionWriteException;
 import 'package:flutter_test/flutter_test.dart';
@@ -72,7 +72,7 @@ class _Harness {
     List<Map<String, Object?>>? rules,
     String defaultName = 'Default',
   }) {
-    service = ProfileDocumentService(
+    service = ConfigurationDocumentService(
       storeSource: ConfigurationStoreSource(
         resolvePath: () async => {'path': _dbPath},
         store: store,
@@ -92,7 +92,7 @@ class _Harness {
 
   final ConfigurationStore store;
   final MemoryConfigurationStoreFs fs;
-  late final ProfileDocumentService service;
+  late final ConfigurationDocumentService service;
   int refreshes = 0;
   final repositioned = <int>[];
   final rescheduled = <String>[];
@@ -692,7 +692,7 @@ void main() {
       await expectLater(
         harness.service.config(9),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             'No configuration with id 9',
@@ -755,7 +755,7 @@ void main() {
       await expectLater(
         harness.service.read(9),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             'No configuration with id 9',
@@ -883,7 +883,7 @@ void main() {
       await expectLater(
         harness.service.write(1, '8', '{"name": "X"}'),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             'The configuration was updated since it was opened; reload it and try again',
@@ -917,7 +917,7 @@ void main() {
       await expectLater(
         harness.service.write(1, '5', '{"dns": {"servers": []}, "name": "X"}'),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             '"dns" is not part of the configuration; DNS, routing rules and log settings are app settings',
@@ -947,7 +947,7 @@ void main() {
           '{"nodes": [{"tag": "node-a", "type": "VMess", "delay": 0}]}',
         ),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             'Node membership is edited on the Proxies screen, not here',
@@ -977,7 +977,7 @@ void main() {
             '{"nodes": [{"tag": "node-a", "type": "VMess", "delay": 0}]}',
           ),
           throwsA(
-            isA<ProfileDocumentFailure>().having(
+            isA<ConfigurationDocumentFailure>().having(
               (error) => error.message,
               'message',
               'Node fields are edited on the Proxies screen, not here',
@@ -1041,7 +1041,7 @@ void main() {
       await expectLater(
         harness.service.write(1, '5', 'not-json'),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             'Not valid JSON',
@@ -1051,7 +1051,7 @@ void main() {
       await expectLater(
         harness.service.write(1, '5', '[]'),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             'The configuration must be a JSON object',
@@ -1069,7 +1069,7 @@ void main() {
       await expectLater(
         harness.service.write(9, '5', '{"name": "X"}'),
         throwsA(
-          isA<ProfileDocumentFailure>().having(
+          isA<ConfigurationDocumentFailure>().having(
             (error) => error.message,
             'message',
             'No configuration with id 9',
@@ -1255,7 +1255,7 @@ void main() {
         final fs = MemoryConfigurationStoreFs();
         final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
         const when = 1_000;
-        final uiState = ProfileSelectionState(
+        final uiState = ConfigurationSelectionState(
           selectedProfileId: 9,
           currentGroupId: 7,
           updatedAt: when,
@@ -1290,7 +1290,7 @@ void main() {
         // refused the same way.
         await expectLater(
           doc.writeObserved(
-            observed: const ProfileSelectionState(
+            observed: const ConfigurationSelectionState(
               selectedProfileId: 1,
               currentGroupId: 1,
               updatedAt: when,
@@ -1314,7 +1314,7 @@ void main() {
         final fs = MemoryConfigurationStoreFs();
         final doc = ProfileSelectionDocument('/app/files/documents', fs: fs);
         final projectedAt = DateTime.fromMillisecondsSinceEpoch(2_000);
-        final projected = ProfileSelectionState(
+        final projected = ConfigurationSelectionState(
           selectedProfileId: 3,
           currentGroupId: 7,
           updatedAt: 2_000,
@@ -1327,7 +1327,7 @@ void main() {
 
         await expectLater(
           doc.writeObserved(
-            observed: const ProfileSelectionState(
+            observed: const ConfigurationSelectionState(
               selectedProfileId: 1,
               currentGroupId: 7,
               updatedAt: 100,

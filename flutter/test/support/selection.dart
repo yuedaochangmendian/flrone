@@ -7,7 +7,7 @@ import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flutter/services.dart';
 
-import 'profile_duty.dart';
+import 'configuration_duty.dart';
 
 /// The channel calls a selection produced, in order.
 Iterable<MethodCall> selectionCalls(List<MethodCall> calls) =>

@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import 'package:flrone/data/profile_stats_cache.dart';
+import 'package:flrone/data/configuration_stats_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('one in-flight read per id, shared by every caller', () async {
     var reads = 0;
     final gate = Completer<Map<String, dynamic>>();
-    final cache = ProfileStatsCache(
+    final cache = ConfigurationStatsCache(
       read: (id) {
         reads++;
         return gate.future;
@@ -28,7 +28,7 @@ void main() {
 
   test('different ids read independently', () async {
     final reads = <int>[];
-    final cache = ProfileStatsCache(
+    final cache = ConfigurationStatsCache(
       read: (id) async {
         reads.add(id);
         return {'id': id};
@@ -41,7 +41,7 @@ void main() {
 
   test('a failed read is evicted and the next caller retries', () async {
     var reads = 0;
-    final cache = ProfileStatsCache(
+    final cache = ConfigurationStatsCache(
       read: (id) async {
         reads++;
         if (reads == 1) throw StateError('transient');
@@ -57,7 +57,7 @@ void main() {
 
   test('clear drops a completed read so the next one reparses', () async {
     var reads = 0;
-    final cache = ProfileStatsCache(
+    final cache = ConfigurationStatsCache(
       read: (id) async {
         reads++;
         return {'id': id, 'read': reads};

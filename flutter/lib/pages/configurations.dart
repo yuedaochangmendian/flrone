@@ -340,7 +340,7 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
     try {
       final result = await openForm<Json?>(
         context,
-        ProfileMergePage(profiles: profiles),
+        ConfigurationMergePage(profiles: profiles),
       );
       if (result == null || !mounted) return;
       final warnings = [
@@ -1183,10 +1183,11 @@ class AddConfigurationMenu extends ConsumerStatefulWidget {
   final VoidCallback? onNodeImported;
 
   @override
-  ConsumerState<AddConfigurationMenu> createState() => _AddProfileMenuState();
+  ConsumerState<AddConfigurationMenu> createState() =>
+      _AddConfigurationMenuState();
 }
 
-class _AddProfileMenuState extends ConsumerState<AddConfigurationMenu> {
+class _AddConfigurationMenuState extends ConsumerState<AddConfigurationMenu> {
   bool _busy = false;
   Future<void> _import(String source) async {
     if (_busy) return;
@@ -1354,10 +1355,11 @@ class _AddNodeMenuState extends ConsumerState<AddNodeMenu> {
 class AddConfigurationPage extends ConsumerStatefulWidget {
   const AddConfigurationPage({super.key});
   @override
-  ConsumerState<AddConfigurationPage> createState() => _AddProfilePageState();
+  ConsumerState<AddConfigurationPage> createState() =>
+      _AddConfigurationPageState();
 }
 
-class _AddProfilePageState extends ConsumerState<AddConfigurationPage> {
+class _AddConfigurationPageState extends ConsumerState<AddConfigurationPage> {
   bool _loading = false;
   Future<void> _import(String source) async {
     if (_loading) return;
@@ -1902,16 +1904,18 @@ class _ScanPageState extends ConsumerState<ScanPage> {
 /// The merge itself runs in the kernel (`profileMerge`) and the merged row is
 /// created through the document owner, so this page only collects the input
 /// and hands the reply back — the caller surfaces the warnings.
-class ProfileMergePage extends ConsumerStatefulWidget {
-  const ProfileMergePage({super.key, required this.profiles});
+class ConfigurationMergePage extends ConsumerStatefulWidget {
+  const ConfigurationMergePage({super.key, required this.profiles});
 
   final List<Json> profiles;
 
   @override
-  ConsumerState<ProfileMergePage> createState() => _ProfileMergePageState();
+  ConsumerState<ConfigurationMergePage> createState() =>
+      _ConfigurationMergePageState();
 }
 
-class _ProfileMergePageState extends ConsumerState<ProfileMergePage> {
+class _ConfigurationMergePageState
+    extends ConsumerState<ConfigurationMergePage> {
   final _selected = <int>{};
   String _name = '';
   bool _saving = false;

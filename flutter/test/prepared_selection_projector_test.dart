@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flrone/core/prepared_selection_projector.dart';
 import 'package:flrone/data/configuration_store.dart'
     show IoConfigurationStoreFs;
-import 'package:flrone/data/profile_document_service.dart'
+import 'package:flrone/data/configuration_document_service.dart'
     show ProfileSelectionDocument;
 import 'package:flutter_test/flutter_test.dart';
 

@@ -57,7 +57,7 @@ extension ConfigurationsApi on BoxController {
   // `profiles.applyDocument` into `ConfigurationStore`. Eight document-only ops
   // (`stats`, `reorder`, `clearTestResults`, `nodeList`, `nodeReorder`, and the
   // configuration editor's `config`/`read`/`write`) are Dart-owned too now —
-  // see [ProfileDocumentService]; they no longer cross this boundary. S7 moved
+  // see [ConfigurationDocumentService]; they no longer cross this boundary. S7 moved
   // the auto-selector editor's document ops (`info`/`save`/`pin`/`create`) to
   // the same service as well. What still crosses needs the stored profile codec
   // (the Go importer/normalizer/validator/exporter actions), the subscription
@@ -367,7 +367,7 @@ extension ConfigurationsApi on BoxController {
 
   /// The configuration editor's manifest: the group row as its JSON document,
   /// the optimistic-lock revision, the pretty text the details page parses and
-  /// the card's stats. Dart-owned now ([ProfileDocumentService.config]) — no
+  /// the card's stats. Dart-owned now ([ConfigurationDocumentService.config]) — no
   /// host round trip, so no cache invalidation either.
   Future<Json> configurationConfig(dynamic id) async =>
       json(await profileDocuments.config(_idOf(id)));
@@ -411,7 +411,7 @@ extension ConfigurationsApi on BoxController {
   /// writes `selectedProxy`/`currentProfile`/`current_group` and refreshes the
   /// rows, but never broadcasts or reloads. Returns false when the row vanished
   /// between resolution and the write.
-  Future<bool> _mirrorSelection(ProfileSelectionTarget target) async {
+  Future<bool> _mirrorSelection(ConfigurationSelectionTarget target) async {
     try {
       final reply = await configurationPlatform('selection.mirror', {
         'profileId': target.profileId,
@@ -433,7 +433,7 @@ extension ConfigurationsApi on BoxController {
   /// other API failure — it must not escape into the page callback (or the
   /// restore path's `unawaited` closure) as an unhandled async error.
   Future<bool> configurationSwitchRelative(int step) async {
-    final ProfileSelectionTarget? target;
+    final ConfigurationSelectionTarget? target;
     try {
       final current = await currentSelectionMemberId();
       target = await profileDocuments.selectionNeighbour(current, step);
@@ -446,7 +446,7 @@ extension ConfigurationsApi on BoxController {
   }
 
   Future<bool> configurationSelect(dynamic id) async {
-    final ProfileSelectionTarget? target;
+    final ConfigurationSelectionTarget? target;
     try {
       target = await profileDocuments.selectionTargetForGroup(
         _idOf(id),
@@ -464,7 +464,7 @@ extension ConfigurationsApi on BoxController {
   /// member ids; a profile card passes group ids (`configurationSelect`), so the
   /// two id spaces need explicit entry points.
   Future<bool> configurationSelectProfile(dynamic id) async {
-    final ProfileSelectionTarget? target;
+    final ConfigurationSelectionTarget? target;
     try {
       target = await profileDocuments.selectionTargetForProfile(_idOf(id));
     } catch (error) {
@@ -481,7 +481,9 @@ extension ConfigurationsApi on BoxController {
   /// the two still leaves the newer choice for `config.prepare` to resolve;
   /// the document is the build's only selection source and is repaired inside
   /// `_buildConfig` even if this write is missed.
-  Future<bool> _applySelectionTarget(ProfileSelectionTarget target) async {
+  Future<bool> _applySelectionTarget(
+    ConfigurationSelectionTarget target,
+  ) async {
     if (!await _mirrorSelection(target)) return false;
     await recordSelection(profileId: target.profileId, groupId: target.groupId);
     if (kernel.ffiMode) {

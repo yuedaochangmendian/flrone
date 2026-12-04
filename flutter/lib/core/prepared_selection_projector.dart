@@ -3,7 +3,7 @@
 // owns this projection: platform-only selections reach it as settings and are
 // written immediately before Go reads the document.
 
-import '../data/profile_document_service.dart'
+import '../data/configuration_document_service.dart'
     show ProfileSelectionDocument, StaleSelectionWriteException;
 
 /// Projects the selection resolved by `config.prepare` into Dart's selection

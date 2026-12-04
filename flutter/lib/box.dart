@@ -33,7 +33,7 @@ import 'data/box_catalog_state.dart' show BoxCatalogState;
 import 'data/auto_apply_controller.dart' show AutoApplyController;
 import 'data/lan_state.dart' show LanState;
 import 'data/selection_restore.dart' show SelectionRestore;
-import 'data/profile_stats_cache.dart' show ProfileStatsCache;
+import 'data/configuration_stats_cache.dart' show ConfigurationStatsCache;
 import 'data/subscription_run_state.dart' show SubscriptionRunState;
 import 'data/traffic_history.dart' show TrafficHistory;
 import 'data/visibility_owners.dart' show VisibilityOwners;
@@ -45,11 +45,11 @@ import 'data/loopback_document_relay.dart' show buildLoopbackDocumentRelay;
 import 'data/configuration_document_status.dart'
     show ConfigurationDocumentStatus;
 import 'data/connections_feed.dart' show ConnectionsFeed;
-import 'data/profile_document_service.dart'
+import 'data/configuration_document_service.dart'
     show
-        ProfileDocumentService,
+        ConfigurationDocumentService,
         ProfileSelectionDocument,
-        ProfileSelectionTarget,
+        ConfigurationSelectionTarget,
         SelectionDocumentPublisher;
 import 'services/boot_guard.dart' show BootGuard, BootRecord, BootStage;
 import 'services/missed_subscription_check.dart' show dueGidsFromReply;
@@ -73,7 +73,7 @@ import 'services/backup_webdav.dart'
         partSettings;
 import 'services/backup_store.dart' show thrnDecodeFromFile;
 import 'services/backup_write.dart' show RestoreResult;
-import 'services/backup_profile_names.dart'
+import 'services/backup_configuration_names.dart'
     show previewProfileNamesFromDatabase;
 import 'services/backup_write.dart'
     show
@@ -253,7 +253,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     );
     traffic = TrafficHistory();
     subscriptionRun = SubscriptionRunState();
-    profileStatsCache = ProfileStatsCache(
+    profileStatsCache = ConfigurationStatsCache(
       read: (id) => profileDocuments.stats(id),
     );
     bulkDecoder = BulkDecoder(
@@ -700,7 +700,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// platform thread's queue at eight; a cached path never reaches it.
   static const maxConcurrentProcessLookups = 8;
   final _processGate = AsyncGate(limit: maxConcurrentProcessLookups);
-  late final ProfileStatsCache profileStatsCache;
+  late final ConfigurationStatsCache profileStatsCache;
 
   /// The encoded bulk-feed decode queue; the apply switch and failure sink are
   /// supplied by this controller.
@@ -728,7 +728,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// (the newest-intent bump before a save), `subscription.schedule` (the
   /// URL-edit hook, a no-op now that there is no poller) and the `data.refresh`
   /// catalog push.
-  late final ProfileDocumentService profileDocuments = ProfileDocumentService(
+  late final ConfigurationDocumentService
+  profileDocuments = ConfigurationDocumentService(
     storeSource: configurationStore,
     refreshCatalog: () async {
       // The Dart write already landed. A host that cannot answer the cache
@@ -775,7 +776,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     final name = reply['defaultGroupName'];
     return name is String && name.isNotEmpty
         ? name
-        : ProfileDocumentService.defaultGroupNameFallback;
+        : ConfigurationDocumentService.defaultGroupNameFallback;
   }
 
   /// ADR 0008 S4: Dart is the only writer of `profile_selection.json`. It lives

@@ -6,8 +6,8 @@ import '../widgets.dart';
 /// The group/outbound/rule counts for one configuration. Pure presentation:
 /// it lives outside the profile panel so the panel and the configuration
 /// details page can both use it without importing each other.
-class ProfileStats extends ConsumerWidget {
-  const ProfileStats({super.key, this.profile});
+class ConfigurationStats extends ConsumerWidget {
+  const ConfigurationStats({super.key, this.profile});
   final Json? profile;
   @override
   Widget build(BuildContext context, WidgetRef ref) => FutureBuilder<Json>(

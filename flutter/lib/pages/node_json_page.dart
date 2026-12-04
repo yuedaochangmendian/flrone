@@ -95,8 +95,8 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
       List<JsonIssue> issues = const [];
       if (document != null) {
         final type = _documentType(content);
-        final relaxations = ProfileJsonTables.relaxations(type);
-        final roots = ProfileJsonTables.schemaRoots(
+        final relaxations = ConfigurationJsonTables.relaxations(type);
+        final roots = ConfigurationJsonTables.schemaRoots(
           endpoint: data['endpoint'] == true,
         );
         final validator = SchemaStore.validator(document, roots);
@@ -167,7 +167,7 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
       return;
     }
     final type = _documentType(_session.text.text);
-    ProfileJsonTables.relaxations(type).applyTo(validator);
+    ConfigurationJsonTables.relaxations(type).applyTo(validator);
     setState(() => _session.text.issues = validator.validate(parsed.root!));
   }
 

@@ -1,7 +1,7 @@
 // The document-owner installation for the single UI engine.
 //
 // This engine hosts the single writer of `documents/profiles.json`
-// ([ProfileDocumentOwner]) and, in the same engine, the native kernel driver
+// ([ConfigurationDocumentOwner]) and, in the same engine, the native kernel driver
 // (`KernelService` + `NativeCoreOwner`). There is no second Flutter engine in the
 // runtime: this process owns the only kernel handle and adopts it when a
 // tile/boot/previous UI already started one.
@@ -35,7 +35,7 @@ import 'core/kernel_service.dart' show KernelService;
 import 'core/platform_value.dart';
 import 'data/configuration_store.dart' show ConfigurationStoreFs;
 import 'data/legacy_xray_migration.dart' show LegacyXrayMigrationReply;
-import 'data/profile_document_owner.dart';
+import 'data/configuration_document_owner.dart';
 import 'services/subscription_runtime.dart';
 
 /// The channel Kotlin's [DartProfileWriter] writes through. The name must stay
@@ -59,11 +59,11 @@ const uiSubscriptionsChannel = MethodChannel('io.flrone/ui_subscriptions');
 ///
 /// Returns the document owner so tests (and later phases) can drive or
 /// detach it explicitly.
-ProfileDocumentOwner installDocumentOwner(
+ConfigurationDocumentOwner installDocumentOwner(
   BoxController controller, {
   ConfigurationStoreFs? storeFs,
 }) {
-  final owner = ProfileDocumentOwner(
+  final owner = ConfigurationDocumentOwner(
     // The host fact the store path comes from, served by the platform bridge's
     // `document.path` arm.
     () async {

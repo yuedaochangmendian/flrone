@@ -3,7 +3,7 @@
 //
 // Kept out of box.dart so the controller stays wiring-only: this file holds the
 // one piece of test-seam behaviour that runs real document ops, and it is the
-// only place that maps the relay envelope onto [ProfileDocumentService].
+// only place that maps the relay envelope onto [ConfigurationDocumentService].
 //
 // Host seams route back through the controller so a test still observes
 // data.refresh / revision.edit / sort.reposition / subscription.schedule as
@@ -12,7 +12,7 @@ import 'configuration_store.dart'
     show ConfigurationRow, NodeRow, ProfilesDocument;
 import 'configuration_store_source.dart'
     show AppliedProfilesDocument, ConfigurationStoreSource;
-import 'profile_document_service.dart' show ProfileDocumentService;
+import 'configuration_document_service.dart' show ConfigurationDocumentService;
 import '../box_types.dart' show Json;
 
 /// The host callback the loopback needs. In box.dart this is the controller's
@@ -31,7 +31,7 @@ buildLoopbackDocumentRelay(
 }) {
   Future<dynamic> platform(String op, [Json payload = const {}]) =>
       call('profiles.platform', {'op': op, 'payload': payload});
-  final owner = ProfileDocumentService(
+  final owner = ConfigurationDocumentService(
     storeSource: source,
     refreshCatalog: () async {
       try {

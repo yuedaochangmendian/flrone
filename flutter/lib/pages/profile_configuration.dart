@@ -1,6 +1,6 @@
 import '../widgets.dart';
 import 'configuration_editor.dart';
-import 'profile_config_store.dart';
+import 'configuration_node_store.dart';
 import 'routing_page.dart';
 import 'settings_pages.dart';
 
@@ -11,8 +11,8 @@ import '../providers/box_providers.dart';
 /// The group's configuration is its node list and nothing else. DNS, routing rules and log
 /// settings are app settings — the same split Throne keeps — so the page shows the nodes and
 /// points at the app pages that own everything else.
-class ProfileConfigurationPage extends ConsumerStatefulWidget {
-  const ProfileConfigurationPage({
+class ConfigurationNodesPage extends ConsumerStatefulWidget {
+  const ConfigurationNodesPage({
     super.key,
     this.profile,
     this.openProfilesPicker,
@@ -28,13 +28,13 @@ class ProfileConfigurationPage extends ConsumerStatefulWidget {
   final void Function(BuildContext context)? openProfilesPicker;
 
   @override
-  ConsumerState<ProfileConfigurationPage> createState() =>
-      _ProfileConfigurationPageState();
+  ConsumerState<ConfigurationNodesPage> createState() =>
+      _ConfigurationNodesPageState();
 }
 
-class _ProfileConfigurationPageState
-    extends ConsumerState<ProfileConfigurationPage> {
-  ProfileConfigStore? _store;
+class _ConfigurationNodesPageState
+    extends ConsumerState<ConfigurationNodesPage> {
+  ConfigurationNodeStore? _store;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -43,7 +43,7 @@ class _ProfileConfigurationPageState
     if (_store == null &&
         profile != null &&
         !ref.read(boxControllerProvider).remote) {
-      _store = ProfileConfigStore(ref.read(boxControllerProvider), profile);
+      _store = ConfigurationNodeStore(ref.read(boxControllerProvider), profile);
       _store!.load();
     }
   }

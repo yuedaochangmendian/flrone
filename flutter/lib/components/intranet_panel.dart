@@ -383,7 +383,7 @@ class IntranetDetails extends ConsumerWidget {
                 ListItem.open(
                   leading: const GlyphIcon(AppGlyphs.code),
                   title: Text(context.tr('Open configuration')),
-                  widget: ProfileConfigurationPage(
+                  widget: ConfigurationNodesPage(
                     profile: selectedConfiguration,
                   ),
                 ),

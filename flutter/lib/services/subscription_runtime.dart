@@ -1,6 +1,6 @@
 // The subscription queue runtime (ADR 0008 S6 production wiring). The queue
 // lives in the engine that owns `documents/profiles.json` — the app's single
-// engine, via [ProfileDocumentOwner] — so its writes share the owner's
+// engine, via [ConfigurationDocumentOwner] — so its writes share the owner's
 // serialized edit path.
 //
 //   * one [SubscriptionEngine] (the pure queue + per-gid dedupe client);
@@ -33,8 +33,8 @@ import 'subscription_engine.dart';
 import 'subscription_refresh.dart'
     show
         ConfigurationStoreSubscriptionGateway,
-        ProfileImportResult,
-        ProfileImportNode,
+        SubscriptionImportResult,
+        SubscriptionImportNode,
         SubscriptionDocumentGateway,
         SubscriptionGatewayApply,
         SubscriptionGatewayApplyResult,
@@ -210,7 +210,7 @@ class SubscriptionRuntime implements SubscriptionControl {
   /// keeps a channel-only test harness off the wait by rethrowing immediately).
   /// Production engines supply the real probe.
 
-  Future<ProfileImportResult> parseSubscriptionBody(String body) async {
+  Future<SubscriptionImportResult> parseSubscriptionBody(String body) async {
     final reply = await invokeSubscriptionAction(
       ActionMethod.profileImport,
       // Partial keeps the supported entries of a body with one unparseable
@@ -219,12 +219,12 @@ class SubscriptionRuntime implements SubscriptionControl {
     );
     final map = normalizePlatformValue(reply);
     if (map is! Map) throw StateError('profileImport reply is not a map');
-    final nodes = <ProfileImportNode>[];
+    final nodes = <SubscriptionImportNode>[];
     for (final raw in (map['nodes'] as List? ?? const <Object?>[])) {
       final node = normalizePlatformValue(raw);
       if (node is! Map) continue;
       nodes.add(
-        ProfileImportNode(
+        SubscriptionImportNode(
           type: '${node['type'] ?? ''}',
           name: '${node['name'] ?? ''}',
           json: '${node['json'] ?? ''}',
@@ -233,7 +233,7 @@ class SubscriptionRuntime implements SubscriptionControl {
         ),
       );
     }
-    return ProfileImportResult(
+    return SubscriptionImportResult(
       nodes: nodes,
       supported: map['supported'] != false,
       text: '${map['reason'] ?? ''}',

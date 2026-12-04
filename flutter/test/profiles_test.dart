@@ -15,7 +15,7 @@ import 'package:flrone/pages/protocol_form.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/profile_duty.dart';
+import 'support/configuration_duty.dart';
 
 const _remote = {
   'id': 1,

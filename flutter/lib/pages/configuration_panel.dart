@@ -5,15 +5,15 @@ import '../widgets.dart';
 import 'configurations.dart';
 import 'configuration_details.dart';
 import '../components/configuration_card.dart';
-import '../components/profile_stats.dart';
+import '../components/configuration_stats.dart';
 
-class ProfilePanel extends ConsumerStatefulWidget {
-  const ProfilePanel({super.key});
+class ConfigurationPanel extends ConsumerStatefulWidget {
+  const ConfigurationPanel({super.key});
   @override
-  ConsumerState<ProfilePanel> createState() => _ProfilePanelState();
+  ConsumerState<ConfigurationPanel> createState() => _ConfigurationPanelState();
 }
 
-class _ProfilePanelState extends ConsumerState<ProfilePanel> {
+class _ConfigurationPanelState extends ConsumerState<ConfigurationPanel> {
   bool _updating = false;
   @override
   Widget build(BuildContext context) {
@@ -128,7 +128,7 @@ class _ProfilePanelState extends ConsumerState<ProfilePanel> {
               ],
             ),
             const SizedBox(height: 14),
-            ProfileStats(profile: profile),
+            ConfigurationStats(profile: profile),
           ],
         ],
       ),

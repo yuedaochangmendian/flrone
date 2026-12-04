@@ -12,7 +12,7 @@
 import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart' show ConfigurationStore;
-import 'package:flrone/data/profile_document_owner.dart';
+import 'package:flrone/data/configuration_document_owner.dart';
 import 'package:flrone/services/subscription_engine.dart'
     show SubscriptionCreateInput, SubscriptionEngine, SubscriptionGroupRef;
 import 'package:flrone/services/subscription_refresh.dart'
@@ -36,13 +36,13 @@ class _FakeHost {
 
 void main() {
   late Directory directory;
-  late ProfileDocumentOwner owner;
+  late ConfigurationDocumentOwner owner;
   late _FakeHost host;
 
   setUp(() {
     directory = Directory.systemTemp.createTempSync('flrone-owner-gate-');
     host = _FakeHost(directory);
-    owner = ProfileDocumentOwner(host.pathFact);
+    owner = ConfigurationDocumentOwner(host.pathFact);
   });
 
   tearDown(() {

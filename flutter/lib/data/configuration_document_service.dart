@@ -47,15 +47,15 @@ import 'configuration_store_source.dart';
 
 /// The host-side `data.refresh` (Kotlin invalidates its document cache and
 /// schedules the catalog push).
-typedef ProfileDocumentRefresh = Future<void> Function();
+typedef ConfigurationDocumentRefresh = Future<void> Function();
 
 /// The one narrow Kotlin duty left from `clearTestResults`: GroupSort's
 /// test-result reposition (`profiles.platform` op `sort.reposition`).
-typedef ProfileTestResultReposition = Future<void> Function(int groupId);
+typedef ConfigurationTestResultReposition = Future<void> Function(int groupId);
 
 /// The user-save intent bump (`profiles.platform` op `revision.edit`,
 /// `GroupRevisions.edit`): an answer already downloading is stale from then on.
-typedef ProfileGroupEditBegin = Future<void> Function(int groupId);
+typedef ConfigurationGroupEditBegin = Future<void> Function(int groupId);
 
 /// The URL-edit hook (`profiles.platform` op `subscription.schedule`). The
 /// host arm is a no-op now: the UI engine's 24 h foreground timer reads the
@@ -63,22 +63,23 @@ typedef ProfileGroupEditBegin = Future<void> Function(int groupId);
 /// FD-10: the URL-edit hook. Carries the edited group id so the UI engine can
 /// enqueue the one refresh a URL edit needs (Kotlin's form save dispatches the
 /// same `subscription.refresh` with `showDiff: false`).
-typedef ProfileSubscriptionReschedule = Future<void> Function(int groupId);
+typedef ConfigurationSubscriptionReschedule = Future<void> Function(
+  int groupId,
+);
 
 /// Reads `global_route_rules.json`'s rows, or null when the document is
 /// missing/unreadable. Injected by tests; the default reads the file.
-typedef ProfileRouteRulesReader = Future<List<Map<String, Object?>>?> Function(
-  String documentsDir,
-);
+typedef ConfigurationRouteRulesReader =
+    Future<List<Map<String, Object?>>?> Function(String documentsDir);
 
 /// The localized default group name (`data.path`'s `defaultGroupName`).
-typedef ProfileDefaultGroupNameReader = Future<String> Function();
+typedef ConfigurationDefaultGroupNameReader = Future<String> Function();
 
 /// A refused document operation, carrying the user-facing text the Kotlin duty
 /// answered through `PlatformException.message`. [toString] is the message alone
 /// so the pages' error banners render it unchanged.
-class ProfileDocumentFailure implements Exception {
-  const ProfileDocumentFailure(this.message);
+class ConfigurationDocumentFailure implements Exception {
+  const ConfigurationDocumentFailure(this.message);
 
   final String message;
 
@@ -107,8 +108,8 @@ const int profileSelectionDocumentVersion = 1;
 const String profileSelectionFileName = 'profile_selection.json';
 
 /// The parsed, validated selection a [ProfileSelectionDocument.read] returned.
-class ProfileSelectionState {
-  const ProfileSelectionState({
+class ConfigurationSelectionState {
+  const ConfigurationSelectionState({
     required this.selectedProfileId,
     required this.currentGroupId,
     required this.updatedAt,
@@ -126,7 +127,7 @@ class ProfileSelectionState {
 class StaleSelectionWriteException implements Exception {
   const StaleSelectionWriteException(this.current);
 
-  final ProfileSelectionState? current;
+  final ConfigurationSelectionState? current;
 
   @override
   String toString() =>
@@ -156,7 +157,7 @@ class ProfileSelectionDocument {
   /// malformed. Dart hydrates its publish cache from this so a fresh UI process
   /// does not rewrite the file (and invalidate the applied-config fingerprint)
   /// when the selection has not changed.
-  Future<ProfileSelectionState?> read() async {
+  Future<ConfigurationSelectionState?> read() async {
     if (!await _fs.exists(path)) return null;
     try {
       final decoded = jsonDecode(await _fs.read(path));
@@ -171,7 +172,7 @@ class ProfileSelectionDocument {
           updatedAt <= 0) {
         return null;
       }
-      return ProfileSelectionState(
+      return ConfigurationSelectionState(
         selectedProfileId: selected,
         currentGroupId: group,
         updatedAt: updatedAt,
@@ -206,7 +207,7 @@ class ProfileSelectionDocument {
 
   /// The two engine isolates share this document from one process. A write
   /// whose decision was made before another engine wrote must not land over
-  /// that newer selection: the caller passes the [ProfileSelectionState] it
+  /// that newer selection: the caller passes the [ConfigurationSelectionState] it
   /// read (or null when it read an absent document) and the write is refused
   /// with a [StaleSelectionWriteException] — carrying the current on-disk
   /// state — the moment the file no longer matches that observation.
@@ -227,7 +228,7 @@ class ProfileSelectionDocument {
   /// The caller passes a clock so tests can pin [updatedAt]; production
   /// passes [DateTime.now].
   Future<void> writeObserved({
-    required ProfileSelectionState? observed,
+    required ConfigurationSelectionState? observed,
     required int selectedProfileId,
     required int currentGroupId,
     DateTime? now,
@@ -356,8 +357,8 @@ class SelectionDocumentPublisher {
 /// holds it. ADR 0008 S4 resolves both from the Dart-owned profiles document;
 /// the host only mirrors the answer into settings and the selection document
 /// (Dart's projection) is written before the next build.
-class ProfileSelectionTarget {
-  const ProfileSelectionTarget({
+class ConfigurationSelectionTarget {
+  const ConfigurationSelectionTarget({
     required this.profileId,
     required this.groupId,
   });
@@ -367,26 +368,26 @@ class ProfileSelectionTarget {
 }
 
 /// The Dart-owned half of the old `profiles.platform` document ops.
-class ProfileDocumentService {
-  ProfileDocumentService({
+class ConfigurationDocumentService {
+  ConfigurationDocumentService({
     required this.storeSource,
     required this.refreshCatalog,
     required this.repositionTestResults,
     required this.beginGroupEdit,
     required this.rescheduleSubscriptions,
-    ProfileRouteRulesReader? readRouteRules,
-    ProfileDefaultGroupNameReader? readDefaultGroupName,
+    ConfigurationRouteRulesReader? readRouteRules,
+    ConfigurationDefaultGroupNameReader? readDefaultGroupName,
   }) : _readRouteRules = readRouteRules ?? _readRouteRulesFromDisk,
        _readDefaultGroupName =
            readDefaultGroupName ?? _defaultGroupNameFallback;
 
   final ConfigurationStoreSource storeSource;
-  final ProfileDocumentRefresh refreshCatalog;
-  final ProfileTestResultReposition repositionTestResults;
-  final ProfileGroupEditBegin beginGroupEdit;
-  final ProfileSubscriptionReschedule rescheduleSubscriptions;
-  final ProfileRouteRulesReader _readRouteRules;
-  final ProfileDefaultGroupNameReader _readDefaultGroupName;
+  final ConfigurationDocumentRefresh refreshCatalog;
+  final ConfigurationTestResultReposition repositionTestResults;
+  final ConfigurationGroupEditBegin beginGroupEdit;
+  final ConfigurationSubscriptionReschedule rescheduleSubscriptions;
+  final ConfigurationRouteRulesReader _readRouteRules;
+  final ConfigurationDefaultGroupNameReader _readDefaultGroupName;
 
   /// Kotlin's `R.string.group_default_name` when the host cannot answer.
   static const String defaultGroupNameFallback = 'Default';
@@ -560,7 +561,7 @@ class ProfileDocumentService {
         outboundJson: selector.encode(),
       );
     });
-    if (updated == null) throw ProfileDocumentFailure(_noSelector(id));
+    if (updated == null) throw ConfigurationDocumentFailure(_noSelector(id));
     await refreshCatalog();
     return autoSelectorInfo(id);
   }
@@ -579,7 +580,7 @@ class ProfileDocumentService {
         outboundJson: selector.encode(),
       );
     });
-    if (updated == null) throw ProfileDocumentFailure(_noSelector(id));
+    if (updated == null) throw ConfigurationDocumentFailure(_noSelector(id));
     await refreshCatalog();
     return autoSelectorInfo(id);
   }
@@ -639,7 +640,7 @@ class ProfileDocumentService {
       ]);
     }
     if (ids.length < 2) {
-      throw const ProfileDocumentFailure(
+      throw const ConfigurationDocumentFailure(
         'The picked profiles have no nodes to merge',
       );
     }
@@ -691,7 +692,7 @@ class ProfileDocumentService {
     for (final profile in document.profiles) {
       if (profile.id == id && profile.type == autoSelectorType) return profile;
     }
-    throw ProfileDocumentFailure(_noSelector(id));
+    throw ConfigurationDocumentFailure(_noSelector(id));
   }
 
   /// The stored `outbound_json` as a selector document. Kotlin's read goes
@@ -699,17 +700,17 @@ class ProfileDocumentService {
   /// same "no auto selector" answer there.
   static AutoSelectorDocument _decodeSelector(NodeRow row, int id) {
     final text = row.outboundJson.trim();
-    if (text.isEmpty) throw ProfileDocumentFailure(_noSelector(id));
+    if (text.isEmpty) throw ConfigurationDocumentFailure(_noSelector(id));
     final Object? decoded;
     try {
       decoded = jsonDecode(text);
     } on FormatException {
-      throw ProfileDocumentFailure(_noSelector(id));
+      throw ConfigurationDocumentFailure(_noSelector(id));
     }
-    if (decoded is! Map) throw ProfileDocumentFailure(_noSelector(id));
+    if (decoded is! Map) throw ConfigurationDocumentFailure(_noSelector(id));
     final document = Map<String, dynamic>.from(decoded);
     if (!AutoSelectorDocument.isSelectorJson(document)) {
-      throw ProfileDocumentFailure(_noSelector(id));
+      throw ConfigurationDocumentFailure(_noSelector(id));
     }
     return AutoSelectorDocument.fromJson(document);
   }
@@ -720,7 +721,7 @@ class ProfileDocumentService {
   /// when it belongs to [groupId], else the first member in list order. This
   /// is `FlroneCommands.selectProfileAwait`'s member choice, resolved on the
   /// Dart document instead of Kotlin.
-  Future<ProfileSelectionTarget?> selectionTargetForGroup(
+  Future<ConfigurationSelectionTarget?> selectionTargetForGroup(
     int groupId, {
     int preferredProfileId = 0,
   }) async {
@@ -738,7 +739,7 @@ class ProfileDocumentService {
         }
       }
     }
-    return ProfileSelectionTarget(profileId: chosen.id, groupId: groupId);
+    return ConfigurationSelectionTarget(profileId: chosen.id, groupId: groupId);
   }
 
   /// The member row with [profileId], or null when the document no longer has
@@ -757,7 +758,7 @@ class ProfileDocumentService {
   /// The member a profile-id selection names (the speed panel's ranking rows pass
   /// member ids, while a profile card passes a group id). Resolves the member's
   /// own group; null when the row vanished.
-  Future<ProfileSelectionTarget?> selectionTargetForProfile(
+  Future<ConfigurationSelectionTarget?> selectionTargetForProfile(
     int profileId,
   ) async {
     if (profileId <= 0) return null;
@@ -765,7 +766,7 @@ class ProfileDocumentService {
     final document = await store.document;
     for (final profile in document.profiles) {
       if (profile.id == profileId) {
-        return ProfileSelectionTarget(
+        return ConfigurationSelectionTarget(
           profileId: profile.id,
           groupId: profile.gid,
         );
@@ -778,7 +779,7 @@ class ProfileDocumentService {
   /// the display name, inside the group of the same display name. Null means
   /// the names no longer address a row (a deleted group or node). This is
   /// `FlroneCommands.selectionProfileId`, moved to the Dart document.
-  Future<ProfileSelectionTarget?> selectionTargetForMember({
+  Future<ConfigurationSelectionTarget?> selectionTargetForMember({
     required String groupTag,
     required String nodeTag,
     int? nodeId,
@@ -814,13 +815,16 @@ class ProfileDocumentService {
       }
     }
     if (chosen == null) return null;
-    return ProfileSelectionTarget(profileId: chosen.id, groupId: group.id);
+    return ConfigurationSelectionTarget(
+      profileId: chosen.id,
+      groupId: group.id,
+    );
   }
 
   /// The member [step] places away from [profileId] inside its group, wrapping
   /// around; null below two profiles. This is `ProfileOrder.neighbour`, moved
   /// to the Dart document (order: `user_order`, then id).
-  Future<ProfileSelectionTarget?> selectionNeighbour(
+  Future<ConfigurationSelectionTarget?> selectionNeighbour(
     int profileId,
     int step,
   ) async {
@@ -840,7 +844,10 @@ class ProfileDocumentService {
     final index = members.indexWhere((member) => member.id == profileId);
     if (index < 0) return null;
     final next = members[(index + step) % members.length];
-    return ProfileSelectionTarget(profileId: next.id, groupId: current.gid);
+    return ConfigurationSelectionTarget(
+      profileId: next.id,
+      groupId: current.gid,
+    );
   }
 
   // --- the configuration editor (FlroneProfiles.config/read/write) ----------
@@ -918,13 +925,13 @@ class ProfileDocumentService {
       if (revision != null &&
           revision.isNotEmpty &&
           revision != '${group.subLastUpdate}') {
-        throw const ProfileDocumentFailure(
+        throw const ConfigurationDocumentFailure(
           'The configuration was updated since it was opened; reload it and try again',
         );
       }
       for (final key in parsed.keys) {
         if (!_configKeys.contains(key)) {
-          throw ProfileDocumentFailure(
+          throw ConfigurationDocumentFailure(
             '"$key" is not part of the configuration; DNS, routing rules and log settings are app settings',
           );
         }
@@ -934,12 +941,12 @@ class ProfileDocumentService {
       // membership claim, so the Kotlin op only checked a real array.
       if (nodes is List) {
         if (nodes.length != members.length) {
-          throw const ProfileDocumentFailure(
+          throw const ConfigurationDocumentFailure(
             'Node membership is edited on the Proxies screen, not here',
           );
         }
         if (_canonicalJson(nodes) != _canonicalJson(_expectedNodes(members))) {
-          throw const ProfileDocumentFailure(
+          throw const ConfigurationDocumentFailure(
             'Node fields are edited on the Proxies screen, not here',
           );
         }
@@ -981,7 +988,7 @@ class ProfileDocumentService {
       return next;
     });
     if (updated == null) {
-      throw ProfileDocumentFailure('No configuration with id $groupId');
+      throw ConfigurationDocumentFailure('No configuration with id $groupId');
     }
     // The host's catalog reads its cached view of the document. Push the new
     // bytes before the URL-edit hook: a same-length, same-ms edit is exactly
@@ -1001,7 +1008,7 @@ class ProfileDocumentService {
     for (final group in document.groups) {
       if (group.id == id) return group;
     }
-    throw ProfileDocumentFailure('No configuration with id $id');
+    throw ConfigurationDocumentFailure('No configuration with id $id');
   }
 
   /// `FlroneProfiles.document(group)`: the group manifest the editor opens, in
@@ -1054,10 +1061,10 @@ class ProfileDocumentService {
     try {
       decoded = jsonDecode(content);
     } on FormatException {
-      throw const ProfileDocumentFailure('Not valid JSON');
+      throw const ConfigurationDocumentFailure('Not valid JSON');
     }
     if (decoded is! Map) {
-      throw const ProfileDocumentFailure(
+      throw const ConfigurationDocumentFailure(
         'The configuration must be a JSON object',
       );
     }
