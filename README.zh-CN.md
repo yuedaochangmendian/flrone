@@ -1,8 +1,8 @@
 # Flrone · 简体中文
 
-[![CI](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml/badge.svg)](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/yuedaochangmendian/flrone)](https://github.com/yuedaochangmendian/flrone/releases) [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](../LICENSE)
+[![CI](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml/badge.svg)](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/yuedaochangmendian/flrone)](https://github.com/yuedaochangmendian/flrone/releases) [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-> 完整英文版见 [README.md](../README.md)。
+> 完整英文版见 [README.md](README.md)。
 
 Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https://github.com/yuedaochangmendian/sing-box-ext)（Throneproj 引擎 + 基于 FlClash prism UI 层重建的 Flutter 界面）。支持 Android 7.0（API 24）及以上，含 Android TV。
 
@@ -83,13 +83,13 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 - **CI**（`ci.yml`，用于 PR 与正式版发布门禁）：Kotlin 单测 + debug 构建（c-shared `libthrone.so` 由 `buildScript/build-cshared.sh` 从固定上游 ref 构建，不走 gomobile/AAR）、Flutter 模块的 `analyze --fatal-infos` + 组件测试、[channel 契约审计](https://github.com/yuedaochangmendian/flrone/blob/main/tools/diagnostics/channel_audit.py)（桥接方法/事件失联即失败）、以及一项扫描，证明新构建的 Flutter AAR 只调用所固定 kotlin-stdlib/coroutines 提供的 API。合并到 `main` 不会触发 CI 或构建。
 - **发布**：预览版在本地构建并上传（`tools/local-build/local-release.sh`，默认构建并上传；`--build-only` 仅保留本地产物）：tag `vX.Y.Z-pre.N`，说明取自 `CHANGELOG.md` 对应段落，无 `throne-update.json`，永不指向 `releases/latest`；`N` 自动递增，`VERSION_NAME` 仅在开辟新版本线时提升。正式版是维护者显式发起的晋升：官方路径为 `stable-release.yml`（GitHub 上唯一的发布路径，先以 `ci.yml` 对目标提交做门禁，再以 `channel=stable` 重建、打 `vX.Y.Z`、以 `prerelease=false` 与 `--latest` 发布并附带 `throne-update.json`，versionCode `*1000+999`）；维护者也可运行 `tools/local-build/local-stable.sh` 一次构建 full 与 lite 两个版本（arm64）并发布一个 `vX.Y.Z`（full 为更新清单目标，lite 为附加手动资产）。
 - **规范**：`openspec/specs/` 存放治理规范，变更走 `openspec/changes/`。
-- **设计文档**：[docs/roadmap.md](../docs/roadmap.md)（路线）、[docs/bbox-bridge.md](../docs/bbox-bridge.md)（桥接层）、[docs/bbox-flutter.md](../docs/bbox-flutter.md)（Flutter 模块）、[docs/core-upgrade.md](../docs/core-upgrade.md)（内核 pin 升级 runbook）、[docs/local-build.md](../docs/local-build.md)（无 CI 的本地全量构建）、[docs/perf-baseline.md](../docs/perf-baseline.md)（性能基线）、[docs/ui-consistency.md](../docs/ui-consistency.md)（Prism 迁移的 UI 一致性契约）、[docs/device-checklist.md](../docs/device-checklist.md)（发版前真机门禁）、[docs/prism-upstream.md](../docs/prism-upstream.md)（vendored Prism UI 基线与漂移策略）。
+- **设计文档**：[docs/roadmap.md](docs/roadmap.md)（路线）、[docs/bbox-bridge.md](docs/bbox-bridge.md)（桥接层）、[docs/bbox-flutter.md](docs/bbox-flutter.md)（Flutter 模块）、[docs/core-upgrade.md](docs/core-upgrade.md)（内核 pin 升级 runbook）、[docs/local-build.md](docs/local-build.md)（无 CI 的本地全量构建）、[docs/perf-baseline.md](docs/perf-baseline.md)（性能基线）、[docs/ui-consistency.md](docs/ui-consistency.md)（Prism 迁移的 UI 一致性契约）、[docs/device-checklist.md](docs/device-checklist.md)（发版前真机门禁）、[docs/prism-upstream.md](docs/prism-upstream.md)（vendored Prism UI 基线与漂移策略）。
 - `Capabilities.kt` 是「哪些 B-box 专有特性存在」的唯一事实来源；桥接层为它服务的每个方法与事件都留有文档。
-- **贡献**：开发环境、本地验证命令与分支/PR 流程见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
+- **贡献**：开发环境、本地验证命令与分支/PR 流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 反馈
 
-请通过 [GitHub Issues](https://github.com/yuedaochangmendian/flrone/issues) 报告 bug、请求特性或提问；issue 模板会要求导出日志与复现步骤。涉及不宜公开的安全漏洞，请按 [SECURITY.md](../SECURITY.md) 私下报告。
+请通过 [GitHub Issues](https://github.com/yuedaochangmendian/flrone/issues) 报告 bug、请求特性或提问；issue 模板会要求导出日志与复现步骤。涉及不宜公开的安全漏洞，请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ## 致谢
 

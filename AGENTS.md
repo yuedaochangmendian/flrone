@@ -101,4 +101,4 @@ python tools/diagnostics/import_cycle_audit.py --self-test
 
 ## 文档索引
 
-`docs/architecture.md`、`docs/atomic-write-protocol.md`、`docs/backup-restore.md`、`docs/roadmap.md`、`docs/release-runbook.md`、`docs/github-workflow.md`、`docs/local-build.md`、`docs/device-checklist.md`、`docs/transport-invariants.md`、`docs/prism-upstream.md`、`docs/core-upgrade.md`、`docs/perf-baseline.md`、`docs/naming.md`、`docs/adr/`（0001–0008，0003 空号）、`README.md` / `readme/README_zh.md`、`CHANGELOG.md` / `CHANGELOG.zh-CN.md`。
+`docs/architecture.md`、`docs/atomic-write-protocol.md`、`docs/backup-restore.md`、`docs/roadmap.md`、`docs/release-runbook.md`、`docs/github-workflow.md`、`docs/local-build.md`、`docs/device-checklist.md`、`docs/transport-invariants.md`、`docs/prism-upstream.md`、`docs/core-upgrade.md`、`docs/perf-baseline.md`、`docs/naming.md`、`docs/adr/`（0001–0008，0003 空号）、`README.md` / `README.zh-CN.md`、`CHANGELOG.md` / `CHANGELOG.zh-CN.md`。
