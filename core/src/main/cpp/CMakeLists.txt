@@ -10,6 +10,13 @@ cmake_minimum_required(VERSION 3.22.1)
 
 project("core")
 
+# libcore.so is C++ (operator new/delete) and must not borrow _ZdlPv/_Znwm from
+# libthrone.so: a kernel built without C++ deps (the lite edition drops OpenVPN/
+# OpenConnect/naive) exports no libc++ symbols, and dlopen of libcore then fails
+# with "cannot locate symbol _ZdlPv". Link the C++ runtime statically into the
+# shim so it is self-contained for every flavor.
+add_link_options(-static-libstdc++)
+
 if (NOT "${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
     add_compile_options(-O3)
     add_compile_options(-flto)
