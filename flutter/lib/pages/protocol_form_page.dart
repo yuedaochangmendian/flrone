@@ -1048,38 +1048,20 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     }
     final secret = field.kind == 'password' || field.kind == 'secret';
     final current = field.kind == 'name' ? _name.text : _text(field.path);
-    final controller = TextEditingController(text: current);
+    // Prism's own text-input dialog (ui/input.dart); no Material widgets here.
     final result = await showAppDialog<String>(
       context,
-      child: AlertDialog(
+      child: InputDialog(
         title: context.tr(field.label),
-        child: TextField(
-          controller: controller,
-          autofocus: true,
-          obscureText: secret,
-          autocorrect: false,
-          enableSuggestions: !secret,
-          keyboardType: field.kind == 'int' ? TextInputType.number : TextInputType.text,
-          inputFormatters: field.kind == 'int'
-              ? [FilteringTextInputFormatter.digitsOnly]
-              : null,
-          decoration: InputDecoration(
-            hintText: field.hint == null ? null : context.tr(field.hint!),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.tr('Cancel')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: Text(context.tr('Save')),
-          ),
-        ],
+        value: current,
+        obscureText: secret,
+        keyboardType: field.kind == 'int' ? TextInputType.number : null,
+        inputFormatters: field.kind == 'int'
+            ? [FilteringTextInputFormatter.digitsOnly]
+            : null,
+        hintText: field.hint == null ? null : context.tr(field.hint!),
       ),
     );
-    controller.dispose();
     if (result == null) return;
     setState(() {
       if (field.kind == 'name') {
