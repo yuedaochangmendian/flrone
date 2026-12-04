@@ -664,5 +664,5 @@ class SubscriptionPage extends ConsumerWidget {
   }
 }
 
-// Update settings moved to the About page (pages/about.dart), beside the
+// Update settings moved to the About page (pages/about_page.dart), beside the
 // version badge; there is no longer a separate Updates settings page.

@@ -1,5 +1,5 @@
 import 'package:flrone/box.dart';
-import 'package:flrone/pages/logs.dart';
+import 'package:flrone/pages/logs_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The two tails are append-only rings stamped with a shared arrival `seq`.

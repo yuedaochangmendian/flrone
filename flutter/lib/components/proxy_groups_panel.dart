@@ -3,7 +3,7 @@ import 'package:material_new_shapes/material_new_shapes.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
-import '../pages/proxies.dart';
+import '../pages/proxies_page.dart';
 import 'shape_badge.dart';
 import 'dashboard_chip.dart';
 

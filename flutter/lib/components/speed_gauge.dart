@@ -5,7 +5,7 @@ import 'package:flrone/ui/hct/hct.dart' as hct;
 
 import '../widgets.dart';
 
-// The speed test's parts, shared by the screen (speed_test.dart) and the test
+// The speed test's parts, shared by the screen (speed_test_page.dart) and the test
 // panel (test_panel_page.dart), so the two render one animation instead of two
 // lookalikes. Shapes and timing follow Bettbox's speed-test screen:
 //

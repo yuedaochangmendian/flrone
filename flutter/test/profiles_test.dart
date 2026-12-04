@@ -7,11 +7,11 @@ import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/configuration_card.dart';
-import 'package:flrone/pages/auto_selector.dart';
+import 'package:flrone/pages/auto_selector_page.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flrone/pages/node_json_page.dart';
-import 'package:flrone/pages/nodes.dart';
-import 'package:flrone/pages/protocol_form.dart';
+import 'package:flrone/pages/nodes_page.dart';
+import 'package:flrone/pages/protocol_form_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

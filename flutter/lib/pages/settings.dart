@@ -5,16 +5,16 @@ import '../providers/box_providers.dart';
 import '../components/tool_icon.dart';
 import '../common/log_level.dart';
 import '../widgets.dart';
-import 'access.dart';
+import 'access_page.dart';
 import 'appearance.dart';
-import 'backup.dart';
+import 'backup_page.dart';
 import 'routing_page.dart';
 import 'settings_pages.dart';
 
 export 'appearance.dart';
-export 'access.dart';
-export 'about.dart';
-export 'backup.dart';
+export 'access_page.dart';
+export 'about_page.dart';
+export 'backup_page.dart';
 
 /// The settings entries in Throne's `global_preferences.xml` order. The Tools page lists them
 /// directly, so every setting is one tap from the drawer and there is no Settings page in between.

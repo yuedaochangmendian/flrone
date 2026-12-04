@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:flrone/box.dart' show Json;
-import 'package:flrone/pages/logs.dart';
+import 'package:flrone/pages/logs_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Timing comparison for [LogRowMerger]'s tail adoption. Non-gated: it asserts

@@ -4,6 +4,20 @@ One vocabulary for the app's own code. The UI's Chinese terms are the source:
 **配置 / 节点 / 订阅 / 代理**. Code that means one of them uses the matching
 English word; a concept does not keep a second name in another layer.
 
+## Prefixes: the layer is in the name
+
+| Prefix | Layer | Meaning | Rule |
+| --- | --- | --- | --- |
+| `Flrone*` | Android host / bridge (Kotlin) | Product-side host responsibilities: `FlroneBridge`, `FlroneCatalog`, `FlroneProfiles`, `FlroneUiPush`, `FlroneActivity`. | New host/bridge code belongs here; Flutter code does not use this prefix. |
+| `Dart*` | Kotlin-side readers of Dart-owned documents | `DartProfileStore`, `DartProfileWriter`: markers that these are *not* Kotlin-authoritative data. | Only for the Dart-owned JSON document boundary. |
+| `Box*` | Flutter app control plane | B-box/Bettbox lineage, not a product brand: `BoxApp`, `BoxController`, `BoxPage`, `BoxPanel`, `BoxAspect`. | Only for the controller/page skeleton; do not invent new `Box*` domain names. |
+| `Prism*` | Vendored UI kit | `PrismApp`, `flutter/lib/ui`: the single UI/style authority (`ui/ui.dart`, `ui/widgets.dart`). | App code consumes it; do not build a second UI vocabulary. |
+| `Throne*` | FFI / kernel legacy | `ThroneFFI`, `ThroneKernel`, `ThroneInstance`, `throne_*` C ABI. | Kernel/C-ABI boundary only; never for new app components. |
+
+Domain words (`Configuration*`, `Node*`, `Subscription*`, `Proxy*`, `Route*`,
+`Test*`, `Kernel*`) carry meaning on their own; they are not layer prefixes.
+`RouteProfile` is a routing document, not a `Configuration`.
+
 ## Canonical terms
 
 | Term | Meaning | UI word | Retired names |
@@ -20,16 +34,24 @@ English word; a concept does not keep a second name in another layer.
 These are contracts, not app vocabulary. Renaming them is a wire/format break,
 so they stay:
 
-- **Document format**: `profiles.json`, its `profiles` / `groups` arrays, `nextProfileId`, `nextGroupId`, `gid`.
+- **Document format**: `profiles.json`, its `profiles` / `groups` arrays, `nextProfileId`, `nextGroupId`, `gid`; the format classes `ProfilesDocument` and `AppliedProfilesDocument` (the Kotlin `applyDocument` payload).
+- **Selection document**: `profile_selection.json` and `ProfileSelectionDocument`; its `selectedProfileId` field names the selected **member/node** inside `currentGroupId`, while the dashboard wire key `selectedProfileId` names a **configuration/group** id. Both uses keep the spelling: they denote different things, and `BoxController` separates them as `selectedConfigurationId` / `selectedMemberId`.
 - **Bridge protocol**: the `profiles.platform` op name and every payload key (`id`, `groupId`, `profileId`, `nodeId`, `selectedProfileId`, `single`, `remote`, …); event type `profiles`.
 - **Settings keys**: `profileId`, `profileCurrent`, `profilesMode`, `proxySelected`, `lastProfileId` and the rest of the persisted keys.
-- **FFI / Go**: `throne_*` exports, generated bindings, `live_exports.txt`, the kernel's `profiles_doc.go` JSON.
+- **Kotlin document readers**: `DartProfileStore`, `DartProfileWriter`, `FlroneProfiles` / `FlroneProfileWire` keep the document/wire vocabulary.
+- **FFI / Go**: `throne_*` exports, generated bindings, `live_exports.txt`, the kernel's `profiles_doc.go` JSON and `profile*` action names.
 - **Upstream Room columns**: `groups`, `profiles`, `user_order`, `display_order` (the legacy reader only).
+- **Legacy Kotlin packages**: `io.nekohasekai.sagernet` / `moe.matsuri.nb4a` stay for Manifest, service and native-callback compatibility; they are not a landing place for new code (see `docs/architecture.md`).
 - **l10n keys**: the English source strings are UI labels, not identifiers.
-- **Route profiles**: every `RouteProfile*` / `routeProfiles` name stays; it is a different concept.
+- **Route profiles**: every `RouteProfile*` / `routeProfiles` name stays; it is a different concept. `TurnProfiler` is a performance profiler, not a configuration.
+- **File suffixes**: page widgets live in `*_page.dart`; multi-page legacy libraries (`configurations.dart`, `settings.dart`, `settings_pages.dart`, `appearance.dart`, `network_shared.dart`) are deliberately left untouched until they can be split without moving business logic.
 
 At a boundary, map explicitly in one place (a bridge wire function or a JSON
-codec) instead of naming the app type after the wire key.
+codec) instead of naming the app type after the wire key. Run
+`python3 tools/diagnostics/naming_audit.py --strict` to see the remaining
+`Profile*`/`Configuration*` split, legacy package references, `selectedProfileId`
+sites and page-suffix anomalies; the audit is read-only and reports known
+boundaries rather than asking for mechanical renames.
 
 ## Migration
 
@@ -38,6 +60,7 @@ The rename is staged so each step compiles and has its own tests:
 1. Dart UI: `ProfileCard` → `ConfigurationCard`, `ProfileForm` → `ConfigurationForm`, `ProfilesPage` → `ConfigurationsPage`, `ProfileDetailsPage` → `ConfigurationDetailsPage`, `ProfileEditor` → `ConfigurationEditor`, `ProfileOrderPage` → `ConfigurationOrderPage`, `ProfileQuota*` → `SubscriptionQuota*`; files and imports follow.
 2. Dart data/bridge:
    - done: `ProfileRow` → `NodeRow`, `GroupRow` → `ConfigurationRow`, `ProfileStore*` → `ConfigurationStore*`, `ProfileDocument*` → `ConfigurationDocument*`, `ProfilesMigrationResult`/`migrateProfilesFromRoom` → `ConfigurationMigrationResult`/`migrateConfigurationsFromRoom`, and the store's node operations (`createProfile` → `createNode`, …). `ProfilesDocument`, `nextProfileId`/`nextGroupId`, the `profiles`/`groups` arrays and `AppliedProfilesDocument` (the Kotlin `applyDocument` payload) stay: they are the document/bridge format.
-   - pending: `BoxController.profiles`/`selectedProfileId` → `configurations`/`selectedConfigurationId`, `profilesProvider`/`selectedProfileIdProvider` follow, `profileXxx` bridge helpers → `configurationXxx` (wire keys untouched).
+   - done: `BoxController.profiles`/`selectedProfileId` → `configurations`/`selectedConfigurationId`, `profilesProvider`/`selectedProfileIdProvider` → `configurationsProvider`/`selectedProfileProvider`, `profileXxx` bridge helpers → `configurationXxx` (wire keys untouched). The selection document's `selectedProfileId` field stays: it is a member id, not the controller's configuration id.
 3. Kotlin domain: `ProxyGroup` → `Configuration`, `ProxyEntity` → `Node`, `ProfileManager` → `NodeManager`, `GroupRepo` → `ConfigurationRepo`, `DataStore.selectedProxy`/`currentProfile` → `selectedNodeId`/`currentNodeId`.
-4. Kotlin bridge/tests/docs: `FlroneProfiles`/`FlroneProfileDuty` and the test names follow; audits and this document are updated together.
+4. Kotlin bridge/tests/docs: `FlroneProfiles`/`FlroneProfileDuty` and the test names follow; audits and this document are updated together. Not started: legacy package names stay (see boundaries above).
+5. Dart page files: single-page widgets move to `*_page.dart` with imports/tests following; the remaining multi-page libraries are recorded as known anomalies by the audit instead of being split.

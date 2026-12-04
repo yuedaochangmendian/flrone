@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/data/configuration_document_status.dart';
-import 'package:flrone/pages/backup.dart';
+import 'package:flrone/pages/backup_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flrone/services/backup_webdav.dart';

@@ -457,7 +457,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage>
     }
     // Tokenised once per derivation. `_search` joins the query with every keyword and was
     // called inside the filter closure, so every connection re-joined and re-split the same
-    // search string (~2 string builds + a regex split per row). logs.dart hoists it too.
+    // search string (~2 string builds + a regex split per row). logs_page.dart hoists it too.
     final words = _search
         .toLowerCase()
         .split(RegExp(r'\s+'))

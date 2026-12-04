@@ -5,7 +5,7 @@ import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
-import 'package:flrone/pages/profile_configuration.dart';
+import 'package:flrone/pages/configuration_nodes_page.dart';
 import 'package:flrone/pages/configuration_node_store.dart';
 import 'package:flrone/pages/configuration_editor.dart';
 import 'package:flutter/services.dart';

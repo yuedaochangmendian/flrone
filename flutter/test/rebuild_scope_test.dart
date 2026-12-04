@@ -79,7 +79,7 @@ void main() {
     expect(find.text('3'), findsOneWidget);
 
     // The snapshot identity the reader caches moves exactly once per batch, so a derived
-    // row cache (`pages/logs.dart`) re-runs once too.
+    // row cache (`pages/logs_page.dart`) re-runs once too.
     final snapshot = box.logs;
     await tester.pump(
       BoxController.batchWindow + const Duration(milliseconds: 50),

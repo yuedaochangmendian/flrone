@@ -10,14 +10,14 @@ import '../widgets.dart';
 import '../providers/box_providers.dart';
 import '../components/dashboard_editor.dart';
 
-import 'about.dart' show showUpdateDialog;
+import 'about_page.dart' show showUpdateDialog;
 import 'vpn_auth.dart'
     show
         VpnAuthHost,
         VpnChallenge,
         vpnAuthHostProvider,
         vpnChallengeActionLabel;
-import 'speed_test.dart';
+import 'speed_test_page.dart';
 import '../components/status_panel.dart';
 import '../components/connections_panel.dart';
 import '../components/memory_panel.dart';

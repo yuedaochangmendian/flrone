@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flrone/app.dart';
 import 'package:flrone/components/proxy_card.dart';
 import 'package:flrone/data/configuration_store_source.dart';
-import 'package:flrone/pages/proxies.dart';
+import 'package:flrone/pages/proxies_page.dart';
 import 'package:flrone/providers/box_providers.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';

@@ -15,7 +15,7 @@ import 'dart:async';
 // speed snapshot, and the page's spinner never stopped.
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/speed_test.dart';
+import 'package:flrone/pages/speed_test_page.dart';
 import 'package:flrone/services/speed_test_history.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';

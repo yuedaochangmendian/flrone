@@ -17,7 +17,7 @@ import '../services/traffic_stats.dart';
 import '../widgets.dart';
 import 'connectivity/connectivity_page.dart';
 import 'settings_pages.dart';
-import 'speed_test.dart';
+import 'speed_test_page.dart';
 
 enum _Period { day, week, month }
 

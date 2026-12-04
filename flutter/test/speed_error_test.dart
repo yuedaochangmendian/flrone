@@ -17,7 +17,7 @@ import 'dart:async';
 // generic sentence.
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/speed_test.dart';
+import 'package:flrone/pages/speed_test_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

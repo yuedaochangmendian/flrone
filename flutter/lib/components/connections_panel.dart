@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../pages/connections.dart';
+import '../pages/connections_page.dart';
 import '../providers/box_providers.dart';
 import '../widgets.dart';
 import 'speed_gauge.dart';

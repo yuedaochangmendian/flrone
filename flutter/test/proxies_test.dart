@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/proxies.dart';
-import 'package:flrone/pages/speed_test.dart';
+import 'package:flrone/pages/proxies_page.dart';
+import 'package:flrone/pages/speed_test_page.dart';
 import 'package:flrone/pages/test_panel_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/proxy_card.dart';

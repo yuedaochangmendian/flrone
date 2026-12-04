@@ -22,9 +22,9 @@ const _pageLibraries = {
   'pages/route_profile_editor_page.dart',
   'pages/route_rule_editor_page.dart',
   'pages/route_texts.dart',
-  'pages/auto_selector.dart',
-  'pages/speed_test.dart',
-  'pages/node_tuning.dart',
+  'pages/auto_selector_page.dart',
+  'pages/speed_test_page.dart',
+  'pages/node_tuning_page.dart',
 };
 
 final _materialUi = RegExp(r"package:material_ui/material_ui\.dart");

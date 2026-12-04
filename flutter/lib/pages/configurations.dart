@@ -6,10 +6,10 @@ import '../widgets.dart';
 import '../components/form.dart';
 import '../components/configuration_card.dart';
 import 'configuration_editor.dart';
-import 'configuration_details.dart';
-import 'protocol_form.dart';
-import 'nodes.dart';
-import 'auto_selector.dart';
+import 'configuration_details_page.dart';
+import 'protocol_form_page.dart';
+import 'nodes_page.dart';
+import 'auto_selector_page.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

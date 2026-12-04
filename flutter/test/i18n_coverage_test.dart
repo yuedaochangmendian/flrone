@@ -93,7 +93,7 @@ void main() {
       final used = trLiterals(source);
 
       // The form labels and section titles the schema pages pass dynamically.
-      if (file.path.endsWith('protocol_form.dart')) {
+      if (file.path.endsWith('protocol_form_page.dart')) {
         used.addAll(
           RegExp(r"_Field\('[^']+', '([^']+)'")
               .allMatches(source)

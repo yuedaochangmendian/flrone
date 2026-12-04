@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flrone/components/tool_icon.dart';
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/tools.dart';
+import 'package:flrone/pages/tools_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

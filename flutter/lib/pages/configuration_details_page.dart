@@ -7,7 +7,7 @@ import '../components/configuration_stats.dart';
 import '../components/configuration_card.dart';
 import '../components/config_restart_notice.dart';
 import 'configuration_editor.dart';
-import 'profile_configuration.dart';
+import 'configuration_nodes_page.dart';
 import '../components/form.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';

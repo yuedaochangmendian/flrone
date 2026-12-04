@@ -4,7 +4,7 @@ import 'package:flrone/pages/connectivity/connectivity_page.dart';
 import 'package:flrone/services/connectivity_store.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/settings.dart';
-import 'package:flrone/pages/connections.dart';
+import 'package:flrone/pages/connections_page.dart';
 import 'package:flrone/providers/box_providers.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';

@@ -1,5 +1,5 @@
 import 'package:flrone/box.dart' show Json;
-import 'package:flrone/pages/logs.dart';
+import 'package:flrone/pages/logs_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Characterisation tests for [LogRowMerger]'s tail adoption: what the merger

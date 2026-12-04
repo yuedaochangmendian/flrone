@@ -5,7 +5,7 @@ import 'package:material_new_shapes/material_new_shapes.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
-import '../pages/profile_configuration.dart';
+import '../pages/configuration_nodes_page.dart';
 import 'shape_badge.dart';
 
 Future<void> _copy(BuildContext context, String text) async {

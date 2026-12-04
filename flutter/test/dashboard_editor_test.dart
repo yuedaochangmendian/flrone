@@ -4,7 +4,7 @@ import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/dashboard_editor.dart';
 import 'package:flrone/components/status_panel.dart';
-import 'package:flrone/pages/tools.dart';
+import 'package:flrone/pages/tools_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

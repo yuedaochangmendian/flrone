@@ -6,7 +6,7 @@
 // is the decision the screen makes about a wire, and that decision is exported
 // (`speedTestRowReason`) so the tests exercise the code the page runs.
 
-import 'package:flrone/pages/speed_test.dart';
+import 'package:flrone/pages/speed_test_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// One row in the shape `FlroneTestSessions.wire` emits.

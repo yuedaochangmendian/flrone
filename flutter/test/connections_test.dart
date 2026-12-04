@@ -4,7 +4,7 @@ import 'package:flrone/components/record.dart';
 import 'package:flrone/core/action.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
-import 'package:flrone/pages/connections.dart';
+import 'package:flrone/pages/connections_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

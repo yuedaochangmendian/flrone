@@ -5,7 +5,7 @@ import 'package:flrone/components/config_restart_notice.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/data/config_apply.dart';
-import 'package:flrone/pages/configuration_details.dart';
+import 'package:flrone/pages/configuration_details_page.dart';
 import 'package:flrone/pages/configuration_editor.dart';
 import 'package:flrone/providers/box_providers.dart';
 import 'package:flrone/widgets.dart';

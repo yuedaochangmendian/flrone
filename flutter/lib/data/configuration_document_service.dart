@@ -522,7 +522,7 @@ class ConfigurationDocumentService {
   // --- the auto-selector editor (S7: moved off `profiles.platform`) ----------
 
   /// `FlroneProfiles.autoSelectorInfo`: the editor's seed — the selector's own
-  /// fields in the camelCase shape `auto_selector.dart` reads, plus every group
+  /// fields in the camelCase shape `auto_selector_page.dart` reads, plus every group
   /// the picker can tick.
   Future<Map<String, dynamic>> autoSelectorInfo(int id) async {
     final store = await storeSource.store();

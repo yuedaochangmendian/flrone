@@ -16,7 +16,7 @@
 ///  * Reads are a snapshot with stable identity. [list] builds one unmodifiable
 ///    view and keeps returning the *same object* until the next mutation, so a
 ///    page can cache rows derived from it behind an `identical(previous, list)`
-///    check (`pages/logs.dart`) and a provider watching the previous snapshot
+///    check (`pages/logs_page.dart`) and a provider watching the previous snapshot
 ///    does not rebuild when an event turns out to be a no-op.
 ///
 /// There is deliberately no internal `ChangeNotifier`: the controller that owns

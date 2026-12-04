@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../widgets.dart';
 import '../providers/box_providers.dart';
 import '../components/tool_icon.dart';
-import 'connections.dart';
-import 'logs.dart';
+import 'connections_page.dart';
+import 'logs_page.dart';
 import 'network_toolbox.dart';
 import 'settings.dart';
 

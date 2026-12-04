@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/access.dart';
+import 'package:flrone/pages/access_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

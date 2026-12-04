@@ -250,7 +250,7 @@ class AutoSelectorDocument {
   }
 
   /// The editor's seed (`FlroneProfiles.autoSelectorInfo`): the camelCase keys
-  /// `auto_selector.dart` reads. `id`, `gids` (already ints) and `pinnedId` are
+  /// `auto_selector_page.dart` reads. `id`, `gids` (already ints) and `pinnedId` are
   /// the historical shapes; Kotlin widened the ids to Long for Room and narrowed
   /// them back here.
   Map<String, dynamic> toEditor() => <String, dynamic>{
