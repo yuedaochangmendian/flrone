@@ -1,3 +1,18 @@
+#### 4.19.0
+
+This line reworks the node editor and consolidates the release lineup.
+
+**Changes**
+
+* **Node editor, reference layout.** Every parameter is now a row with a leading
+  icon, the parameter name, and the current value stacked underneath; tapping a row
+  edits it (a text/number/password dialog, the choice sheet, or a boolean toggle)
+  instead of the old right-aligned inline inputs. Server and port are separate rows
+  again, Multiplex has its own collapsible group, and the first group is titled
+  "Protocol".
+* **arm64-v8a releases, full and lite.** Releases default to the 64-bit ARM build;
+  each stable release ships a full and a lite edition (lite drops WireGuard,
+  OpenVPN, OpenConnect and naive). The IP card now shows the first reachable answer.
 #### 4.18.0
 
 This line adds profile merging, closes the in-app update loop, and turns the
