@@ -59,6 +59,7 @@ import io.flrone.bridge.FlroneProfileDuty
 import io.flrone.bridge.FlroneProfiles
 import io.flrone.bridge.FlroneRoomSnapshot
 import io.flrone.bridge.FlroneTestSessions
+import io.flrone.bridge.FlroneUiPush
 import io.flrone.bridge.DartProfileStore
 import io.nekohasekai.sagernet.bg.CoreForeground
 import io.nekohasekai.sagernet.bg.KernelRunningState
@@ -199,6 +200,17 @@ class FlronePlatformBridge(
     @Volatile private var lastRates: Map<String, Any?>? = null
     @Volatile private var lastProfiles: List<Map<String, Any?>>? = null
     @Volatile private var lastGroups: List<Map<String, Any?>>? = null
+
+    /**
+     * The [FlroneUiPush.dashboardStateKey] the last built dashboard wire was made from (P1-1).
+     *
+     * `pushState` rebuilds the dashboard only when this fingerprint moved, so the 1 s `rates` tick
+     * — which changes no state — sends the rates alone instead of rebuilding the whole dashboard
+     * (a settings point-query snapshot + a structural compare) every second. Any real state move
+     * (status, profile, mode, memory, catalog, totals) changes the key and rebuilds. Written by
+     * `ready` on IO and by pushState on the bounded UI worker, hence @Volatile.
+     */
+    @Volatile private var lastDashboardState: String? = null
 
     /** True once `ready` has answered, so pushState does not repeat that snapshot as an event. */
     @Volatile
@@ -458,7 +470,7 @@ class FlronePlatformBridge(
             while (isActive) {
                 delay(1_000)
                 if (!FlroneKernel.ffiMode && uiVisible && DataStore.serviceState.connected) {
-                    withContext(io.flrone.bridge.BridgeThreads.uiWire) { pushState(sampleRate = true) }
+                    withContext(io.flrone.bridge.BridgeThreads.uiWire) { pushState(sampleRate = true, stateChanged = false) }
                 }
             }
         }
@@ -525,25 +537,35 @@ class FlronePlatformBridge(
      * separate events. [sampleRate] forces the rates through even when the numbers are identical,
      * because the sparkline needs one point per second rather than one per change.
      *
+     * The dashboard half is rebuilt only when [FlroneUiPush.dashboardStateKey] moved since the last
+     * build, so the 1 s rates tick sends the rates alone instead of rebuilding the whole dashboard
+     * (a settings point-query snapshot plus a structural compare) every second.
+     *
      * The catalog half is rebuilt only when `FlroneBridge.catalogRevision` moved — a repository change
      * or the Proxies screen toggling node delivery — because a rates sample used to rebuild every
      * node row and structurally compare it once a second for nothing.
      */
-    private fun pushState(sampleRate: Boolean = false) {
+    private fun pushState(sampleRate: Boolean = false, stateChanged: Boolean = true) {
         // `ready` answers with this same snapshot; emitting it here too made the first frame build
         // and decode the whole catalog a second time.
         if (!readyServed) return
         val state = FlroneBridge.state.value
-        val dashboard = dashboardWire(state)
-        if (dashboard != lastDashboard) {
-            lastDashboard = dashboard
-            emit("dashboard", dashboard)
+        // P1-1: the 1 s rates tick forces the rates through but must not rebuild (and structurally
+        // compare) the whole dashboard — a settings point-query snapshot — while nothing changed.
+        // State collector/visibility/settings call sites pass stateChanged=true, so every real
+        // state move still rebuilds regardless of what the cheap fingerprint happens to cover.
+        val dashboardState = FlroneUiPush.dashboardStateKey(state, FlroneBridge.catalogRevision)
+        if (FlroneUiPush.shouldBuildDashboard(lastDashboardState, dashboardState, stateChanged)) {
+            lastDashboardState = dashboardState
+            val dashboard = dashboardWire(state)
+            if (dashboard != lastDashboard) {
+                lastDashboard = dashboard
+                emit("dashboard", dashboard)
+            }
         }
-        val rates = mapOf(
-            "upload" to state.dashboard.traffic.uploadRate,
-            "download" to state.dashboard.traffic.downloadRate,
-            "memoryBytes" to (state.dashboard.memory?.inUse ?: 0L),
-        )
+        // `memoryBytes` is not a rate: memory rides the dashboard wire (state/dashboard event) and
+        // the memory panel's own 2 s `memory` event, so the per-second rates map stays two counters.
+        val rates = FlroneUiPush.rates(state)
         if (sampleRate || rates != lastRates) {
             lastRates = rates
             emit("rates", rates)
@@ -589,18 +611,10 @@ class FlronePlatformBridge(
      * the next sample replaces.
      */
     private fun FlroneUiState.wireKey(): UiWireKey = UiWireKey(
-        state = buildString {
-            append(dashboard.status.running).append(dashboard.status.transitioning)
-            append(dashboard.status.startedAt).append(dashboard.profile?.id)
-            append(dashboard.memory?.inUse).append(dashboard.mode)
-            // The catalog revision stands in for `groups.hashCode()` + `profiles.hashCode()`: those two
-            // walked every node once a second to answer a question the revision already answers.
-            append(FlroneBridge.catalogRevision)
-        },
-        traffic = buildString {
-            append(dashboard.traffic.uploadTotal).append(dashboard.traffic.downloadTotal)
-            append(dashboard.traffic.uploadRate).append(dashboard.traffic.downloadRate)
-        },
+        // The same fields as [FlroneUiPush.dashboardStateKey]'s state half; both delegate to
+        // [FlroneUiPush] so the visibility gate and the dashboard-rebuild gate cannot drift.
+        state = FlroneUiPush.stateKey(this, FlroneBridge.catalogRevision),
+        traffic = FlroneUiPush.trafficKey(this),
     )
 
     // ------------------------------------------------------------------------------------------------ calls
@@ -2090,16 +2104,21 @@ class FlronePlatformBridge(
      */
     @Suppress("UNCHECKED_CAST")
     private fun serveReady(): Map<String, Any?> {
-        val payload = readyPayload()
+        val state = FlroneBridge.state.value
+        val revision = FlroneBridge.catalogRevision
+        val payload = readyPayload(state)
         lastDashboard = payload["dashboard"] as? Map<String, Any?>
         lastProfiles = payload["profiles"] as? List<Map<String, Any?>>
         lastGroups = payload["groups"] as? List<Map<String, Any?>>
-        sentCatalog = FlroneBridge.catalogRevision to groupsVisible
+        sentCatalog = revision to groupsVisible
+        // Seed the dashboard-rebuild fingerprint as well, so the first pushState after this answer
+        // does not rebuild (and rebuild the settings snapshot for) the dashboard just sent.
+        lastDashboardState = FlroneUiPush.dashboardStateKey(state, revision)
         readyServed = true
         return payload
     }
 
-    private fun readyPayload(): Map<String, Any?> = mapOf(
+    private fun readyPayload(state: FlroneUiState): Map<String, Any?> = mapOf(
         "version" to BuildConfig.VERSION_NAME,
         // The version CI injects into the core (`-ldflags -X constant.Version`). It used to be a
         // literal placeholder here, so the settings page could not tell which core an APK carried.
@@ -2111,11 +2130,11 @@ class FlronePlatformBridge(
         // The upstream commit the AAR was built from; short enough for a subtitle.
         "coreRef" to BuildConfig.THRONE_CORE_REF.orEmpty(),
         "systemAccentColor" to 0xFF6750A4.toInt(),
-        "dashboard" to dashboardWire(FlroneBridge.state.value),
-        "profiles" to profilesWire(FlroneBridge.state.value),
+        "dashboard" to dashboardWire(state),
+        "profiles" to profilesWire(state),
         // Counts only: the node rows are the largest thing the bridge carries, and the first
         // screen does not render them. `groups.visible` sends them when the Proxies screen opens.
-        "groups" to groupsWire(FlroneBridge.state.value, withItems = groupsVisible),
+        "groups" to groupsWire(state, withItems = groupsVisible),
         "settings" to settingsWire(),
         "capabilities" to Capabilities.map(),
         // The WebDAV account is one Dart-owned `webdavAccount` value here; the
@@ -2178,7 +2197,7 @@ class FlronePlatformBridge(
                 // service-side box to count and must not overwrite the driver's value.
                 "connections" to 0,
                 "routeVersion" to routeVersion,
-                "memory" to (dashboard.memory?.inUse ?: 0L),
+                "memory" to FlroneUiPush.dashboardMemory(state),
                 "goroutines" to 0,
                 // Only the VPN service can hand its mixed inbound to apps as the system HTTP proxy.
                 "systemProxyAvailable" to systemProxyAvailable(),
