@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
@@ -815,7 +816,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     return Semantics(
       container: true,
       label: context.tr('Status'),
-      child: BoxPanel(
+      child: CustomPaint(
+        painter: _StatusCardShadowPainter(
+          shape: AppShape.all(cardRadius),
+          shadows: _statusCardShadows(context),
+          textDirection: Directionality.of(context),
+        ),
+        child: BoxPanel(
         padding: EdgeInsets.zero,
         radius: cardRadius,
         clipBehavior: Clip.none,
@@ -1200,9 +1207,65 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
             ),
           ],
         ),
+        ),
       ),
     );
   }
+}
+
+/// FlClash's `DashboardShadows.e1` for the status card. CSS blur is twice its
+/// sigma; Flutter turns blur radius r into sigma 0.577r+0.5, so convert it.
+List<BoxShadow> _statusCardShadows(BuildContext context) {
+  double blur(double cssBlur) =>
+      cssBlur <= 1 ? 0 : (cssBlur / 2 - .5) / .57735;
+  BoxShadow shadow(int alpha, double y, double cssBlur, [double spread = 0]) =>
+      BoxShadow(
+        color: Color.fromARGB(alpha, 0, 0, 0),
+        offset: Offset(0, y),
+        blurRadius: blur(cssBlur),
+        spreadRadius: spread,
+      );
+  return context.colorScheme.brightness == Brightness.dark
+      ? [shadow(0x80, 1, 2), shadow(0x8C, 10, 28, -6)]
+      : [
+          shadow(0x0D, .5, 1),
+          shadow(0x0A, 2, 6),
+          shadow(0x17, 12, 32, -6),
+        ];
+}
+
+/// `ShapeDecoration`'s shadows double-darken beneath an opaque superellipse;
+/// FlClash paints each shadow through the border's interior and lets the card
+/// fill cover the centre, so the rim stays clean under Impeller.
+class _StatusCardShadowPainter extends CustomPainter {
+  const _StatusCardShadowPainter({
+    required this.shape,
+    required this.shadows,
+    required this.textDirection,
+  });
+
+  final RoundedSuperellipseBorder shape;
+  final List<BoxShadow> shadows;
+  final TextDirection textDirection;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    for (final shadow in shadows) {
+      shape.paintInterior(
+        canvas,
+        rect.shift(shadow.offset).inflate(shadow.spreadRadius),
+        shadow.toPaint(),
+        textDirection: textDirection,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StatusCardShadowPainter oldDelegate) =>
+      oldDelegate.shape != shape ||
+      !listEquals(oldDelegate.shadows, shadows) ||
+      oldDelegate.textDirection != textDirection;
 }
 
 /// FlClash stops shrinking at 75% so a long IPv6 address remains readable.
