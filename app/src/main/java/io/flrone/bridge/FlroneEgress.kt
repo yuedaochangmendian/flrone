@@ -138,6 +138,7 @@ object FlroneEgress {
         get() = listOf(
             ipApiEndpoint(),
             FREEIPAPI_URL to ::parseFreeIpApi,
+            IP_SB_URL to ::parseIpSb,
         )
 
     /**
@@ -198,6 +199,9 @@ object FlroneEgress {
     )
 
     private const val FREEIPAPI_URL = "https://freeipapi.com/api/json"
+
+    /** HTTPS JSON fallback for networks where ip-api's cleartext endpoint is blocked. */
+    internal const val IP_SB_URL = "https://api.ip.sb/geoip"
 
     /**
      * Providers that answer the ASN holder's registered country for non-native or anycast blocks. Selecting
@@ -413,31 +417,16 @@ object FlroneEgress {
                     fetch(http, locationEndpoint.first, locationEndpoint.second, calls, failure)
                 }
             }
-            val (primaryUrl, primaryParse) = sources.first()
-            val primary = async { fetch(http, primaryUrl, primaryParse, calls, failure) }
-            val fallbacks = Channel<Info>(Channel.UNLIMITED)
-            val rest: List<Job> = sources.drop(1).map { (url, parse) ->
-                launch { fetch(http, url, parse, calls, failure)?.let { fallbacks.send(it) } }
+            // First successful answer wins: every source is in flight, and the card
+            // should paint the first address that actually answered instead of
+            // waiting for the preferred source's 700 ms head start.
+            val answers = Channel<Info>(Channel.UNLIMITED)
+            val jobs: List<Job> = sources.map { (url, parse) ->
+                launch { fetch(http, url, parse, calls, failure)?.let { answers.send(it) } }
             }
-            // The fallbacks are already in flight. Waiting only for the preferred
-            // source's short head start is what makes the card appear quickly.
-            var identity = withTimeoutOrNull(budget.primaryMs) { primary.await() }
-            var fromFallback = false
-            if (identity == null) {
-                val remaining = budget.remainingAfter(System.currentTimeMillis() - startedAt)
-                identity = withTimeoutOrNull(remaining) { fallbacks.receive() }
-                fromFallback = identity != null
-            }
-            rest.forEach { it.cancel() }
-            // freeipapi answers location only. Without this grace a slow but valid
-            // rich source would lose its ISP/ASN to that fallback more often than
-            // it did with the old 1.2 s primary window.
-            if (fromFallback && identity?.hasIdentityFields() == false && primaryUrl != FREEIPAPI_URL) {
-                val grace = budget.identityAfter(System.currentTimeMillis() - startedAt)
-                if (grace > 0) {
-                    withTimeoutOrNull(grace) { primary.await() }?.let { identity = it }
-                }
-            }
+            val firstWindow = budget.remainingAfter(System.currentTimeMillis() - startedAt)
+            val identity = withTimeoutOrNull(firstWindow) { answers.receive() }
+            jobs.forEach { it.cancel() }
             val remaining = budget.remainingAfter(System.currentTimeMillis() - startedAt)
             val location = locationJob?.let { job ->
                 if (remaining <= 0) {
@@ -807,6 +796,20 @@ object FlroneEgress {
         region = json.optString("regionName").takeIf { it.isNotBlank() },
         city = json.optString("cityName").takeIf { it.isNotBlank() },
         type = if (json.optInt("ipVersion") == 6) "IPv6" else "IPv4",
+    )
+
+    /** ip.sb answers a compact location document over HTTPS; it has no operator fields. */
+    internal fun parseIpSb(json: JSONObject): Info = Info(
+        ip = json.optString("ip").takeIf { it.isNotBlank() },
+        country = json.optString("country_code").takeIf { it.isNotBlank() }
+            ?: json.optString("country").takeIf { it.isNotBlank() },
+        countryName = json.optString("country").takeIf { it.isNotBlank() },
+        region = json.optString("region").takeIf { it.isNotBlank() },
+        city = json.optString("city").takeIf { it.isNotBlank() },
+        isp = json.optString("isp").takeIf { it.isNotBlank() },
+        organization = json.optString("org").takeIf { it.isNotBlank() },
+        asn = json.optString("asn").takeIf { it.startsWith("AS") },
+        type = if (json.optString("ip").contains(':')) "IPv6" else "IPv4",
     )
 
     private fun parseIpWhoIs(json: JSONObject): Info {

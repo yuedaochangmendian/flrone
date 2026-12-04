@@ -109,8 +109,8 @@ class FlroneEgressParseTest {
         val sources = FlroneEgress.endpointsFor("ipinfo")
 
         assertEquals("https://ipinfo.io/json", sources.first().first)
-        // one chosen + the two location defaults, without a duplicate of the chosen URL
-        assertEquals(3, sources.size)
+        // one chosen + the location defaults, without a duplicate of the chosen URL
+        assertEquals(4, sources.size)
         assertEquals(1, sources.count { it.first == "https://ipinfo.io/json" })
         assertTrue(sources.drop(1).any { it.first == "https://freeipapi.com/api/json" })
     }
@@ -120,7 +120,7 @@ class FlroneEgressParseTest {
         val sources = FlroneEgress.endpointsFor("ipwho")
 
         assertEquals("https://ipwho.is/", sources.first().first)
-        assertEquals(3, sources.size)
+        assertEquals(4, sources.size)
     }
 
     @Test
@@ -128,7 +128,7 @@ class FlroneEgressParseTest {
         val sources = FlroneEgress.endpointsFor("ip2location")
 
         assertTrue(sources.first().first.startsWith("http://ip-api.com/json"))
-        assertEquals(2, sources.size)
+        assertEquals(3, sources.size)
     }
 
     @Test
@@ -137,7 +137,8 @@ class FlroneEgressParseTest {
 
         assertFalse(urls.any { it.contains("ipwho.is") })
         assertFalse(urls.any { it.contains("geojs.io") })
-        assertFalse(urls.any { it.contains("api.ip.sb") })
+        assertTrue("ip.sb is a location fallback, not an organization-heavy provider",
+            urls.any { it.contains("api.ip.sb") })
         assertFalse(urls.any { it.contains("ipinfo.io") })
     }
 
@@ -154,7 +155,7 @@ class FlroneEgressParseTest {
             "the UI labels this provider as cleartext; keep the assertion if it is ever upgraded to HTTPS",
             sources.first().first.startsWith("http://"),
         )
-        assertEquals(2, sources.size)
+        assertEquals(3, sources.size)
     }
 
     @Test
