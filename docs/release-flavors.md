@@ -1,64 +1,62 @@
 # Release flavors: `full` and `lite`
 
-The APK is dominated by `libthrone.so` (the sing-box/Go kernel): 24.8 MiB of the
-38.6 MiB arm64 preview APK (85% of the download). A **lite** edition builds the
-kernel without four optional protocol families, so a smaller APK ships without any
-Dart/Java change.
+The APK is dominated by `libthrone.so` (the sing-box/Go kernel). A **lite** edition
+builds the kernel without four optional protocol families and hides them in the UI,
+so a smaller APK ships without touching the core proxy feature set.
 
-## What changes
+## Kernel tags (`buildScript/build-cshared.sh`)
 
-Only the Go kernel build tags change (`buildScript/build-cshared.sh`):
-
-| Edition | sing-box tags |
+| Edition | tags |
 |---|---|
 | `full` (default) | `with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn,with_openconnect,with_naive_outbound,badlinkname,tfogo_checklinkname0` |
 | `lite` | `with_quic,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0` |
 
-`lite` **keeps** all core proxy protocols (vless/vmess/trojan/shadowsocks/socks/http
-+ selector/urltest), **QUIC** (hysteria/hysteria2/tuic), uTLS and the Clash API.
-It **drops**:
-
-* **WireGuard** (`with_wireguard`, `wireguard-go`)
-* **OpenVPN** (`with_openvpn`, `sing-openvpn`)
-* **OpenConnect** (`with_openconnect`, `sing-openconnect`)
-* **naive** outbound (`with_naive_outbound`)
+`lite` keeps the core proxy protocols (vless/vmess/trojan/shadowsocks/socks/http +
+selector/urltest), QUIC (hysteria/hysteria2/tuic), uTLS and the Clash API. It drops:
+**WireGuard, OpenVPN, OpenConnect, naive**.
 
 ## Measured (arm64, Go 1.27.4, `-s -w`, same checkout)
 
-| | `libthrone.so` (disk) | deflate (APK contribution) | funcs |
+| | `libthrone.so` | deflate | APK (arm64 preview) |
 |---|---:|---:|---:|
-| full | 69,350,672 B (66.1 MiB) | 24,778,947 B (23.6 MiB) | 62,713 |
-| lite | 51,413,032 B (49.0 MiB) | ~17,316,000 B (16.5 MiB) | 56,490 |
-| **delta** | **-17.9 MB** | **-7.1 MiB (-18%)** | -6,223 |
+| full (pre.22) | 69,350,672 B | 24,778,947 B | 40,479,167 B (38.6 MiB) |
+| lite (pre.23-lite) | 51,413,032 B | 17,316,073 B | **33,016,711 B (31.5 MiB)** |
+| delta | -17.9 MB | -7.5 MB | **-7.1 MiB (-18.4%)** |
 
-→ the arm64 preview APK goes from ~**38.6 MiB to ~31.5 MiB**. QUIC removal was tried
-too and only added ~0.6 MiB, so keeping hysteria/hysteria2/tuic costs little.
+## What selects the edition
+
+* `-Pthrone.flavor=full|lite` / `THRONE_FLAVOR` (`Project.throneFlavor()`, default full).
+* `:core` stages `deployment/android-cshared` (full) or `deployment/android-cshared-lite` (lite).
+* APK filename carries `-lite`; the host exposes `BuildConfig.THRONE_FLAVOR` to Dart in the
+  `ready` payload as `flavor`.
+* The Flutter "New node" type picker (`manualProtocols` -> `visibleManualProtocols`, via
+  `common/build_flavor.dart`) hides WireGuard/OpenVPN/OpenConnect/naive when `flavor == lite`,
+  so the UI never offers an outbound the lite kernel cannot run.
 
 ## Building
 
 ```bash
 source tools/local-build/local-env.sh
-# kernel per edition (default dest is flavor-aware):
-bash buildScript/build-cshared.sh "$THRONE_DIR"                 # full -> deployment/android-cshared
-THRONE_FLAVOR=lite bash buildScript/build-cshared.sh "$THRONE_DIR"  # lite -> deployment/android-cshared-lite
-# or through the normal input pipeline:
-THRONE_FLAVOR=lite bash tools/local-build/local-inputs.sh --only=core
-
-# APK:
-./gradlew :app:assembleOssRelease -Pthrone.flavor=full   # default
-./gradlew :app:assembleOssRelease -Pthrone.flavor=lite   # Flrone-<ver>-lite-<abi>.apk
+# kernel
+bash buildScript/build-cshared.sh "$THRONE_DIR"                       # full
+THRONE_FLAVOR=lite bash buildScript/build-cshared.sh "$THRONE_DIR"    # lite
+# APK
+./gradlew :app:assembleOssRelease -Pthrone.flavor=full
+./gradlew :app:assembleOssRelease -Pthrone.flavor=lite
+# full flow (build + package; add publish when ready):
+THRONE_FLAVOR=lite bash tools/local-build/local-release.sh --allow-dirty --build 23
 ```
 
-`-Pthrone.flavor` / `THRONE_FLAVOR` selects which kernel directory `:core` stages
-(and the local-inputs core stamp), and adds `-lite` to the APK filename. Default is
-`full`, so existing builds are unchanged.
+`local-inputs.sh` scopes the kernel directory + core stamp by flavor; `local-release.sh`
+passes `THRONE_FLAVOR` through, appends `-lite` to the tag, and names the APK
+`Flrone-<version>-lite-<abi>.apk`.
 
-## Known follow-ups before a public lite release
+## Notes
 
-* **Schema / UI**: `app/src/main/assets/schema/sing-box.json` is still the full
-  tag set. A lite build should generate a lite schema, and the config UI should hide
-  the four removed outbound types, so a user cannot pick an outbound the kernel
-  rejects. This is a Dart/asset change, not done yet.
-* **Release pipeline**: `local-release.sh` is not flavor-aware yet; it still builds
-  and uploads the full kernel. Wire `THRONE_FLAVOR` through and decide whether lite
-  is a separate release/update channel or an alternative artifact under the same tag.
+* **Schema is tag-independent**: `cmd/schemagen` produces a byte-identical
+  `sing-box.json` for the full and lite tag sets (verified). There is no separate lite
+  schema to ship; the UI gate above is what hides the removed types.
+* **Publishing**: `--build-only` was verified end to end. Before publishing a lite
+  prerelease, decide the channel: `publish_release.sh`'s preview prune keys on the
+  `vX.Y.Z-pre.` prefix, so a lite prerelease would prune the full previews of the same
+  line. Either give lite its own prune scope or a separate `-lite` update line.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../common/build_flavor.dart';
 import '../widgets.dart';
 import '../components/form.dart';
 import '../components/configuration_card.dart';
@@ -48,6 +49,13 @@ const manualProtocols = <(String, String)>[
   ('openvpn', 'OpenVPN'),
   ('direct', 'Direct'),
 ];
+
+/// [manualProtocols] minus the protocols the lite kernel is built without.
+List<(String, String)> get visibleManualProtocols => isLiteBuild
+    ? manualProtocols
+          .where((p) => !liteHiddenProtocols.contains(p.$1))
+          .toList()
+    : manualProtocols;
 
 class ConfigurationsPage extends ConsumerStatefulWidget {
   const ConfigurationsPage({
@@ -1269,7 +1277,7 @@ class _AddConfigurationMenuState extends ConsumerState<AddConfigurationMenu> {
             glyph: AppGlyphs.add,
             label: context.tr('New node'),
             subItems: [
-              for (final (type, label) in manualProtocols)
+              for (final (type, label) in visibleManualProtocols)
                 PopupMenuItem(label: label, onPressed: () => _createNode(type)),
             ],
           ),
@@ -1339,7 +1347,7 @@ class _AddNodeMenuState extends ConsumerState<AddNodeMenu> {
             glyph: AppGlyphs.add,
             label: context.tr('New node'),
             subItems: [
-              for (final (type, label) in manualProtocols)
+              for (final (type, label) in visibleManualProtocols)
                 PopupMenuItem(
                   label: label,
                   onPressed: () => _run(() => widget.onCreate(type)),
@@ -1414,7 +1422,7 @@ class _AddConfigurationPageState extends ConsumerState<AddConfigurationPage> {
     final type = await showOptionSheet<String>(
       context: context,
       title: context.tr('New node'),
-      options: [for (final (type, label) in manualProtocols) (type, label)],
+      options: [for (final (type, label) in visibleManualProtocols) (type, label)],
     );
     if (type == null || !mounted) return;
     await _createNode(type);

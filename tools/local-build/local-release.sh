@@ -43,6 +43,13 @@ ALLOW_DIRTY=false
 ALLOW_TARGET_MISMATCH=false
 BUILD_OVERRIDE=""
 
+# Edition: full (default) or lite. lite builds the kernel without WireGuard/OpenVPN/
+# OpenConnect/naive and publishes under a -lite tag so the pre.N lines stay distinct.
+THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
+case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
+FLAVOR_SUFFIX=""; [ "$THRONE_FLAVOR" = lite ] && FLAVOR_SUFFIX="-lite"
+export THRONE_FLAVOR
+
 say() { echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -118,11 +125,11 @@ else
         --jq '.[].ref')" \
         || die "could not list preview tags; refusing to guess N (retry when the API is reachable)"
     LAST="$(printf '%s\n' "$TAGS" |
-        sed -n "s#.*/v$DECLARED-pre\.\([0-9]\{1,\}\)\$#\1#p" | sort -n | tail -1)"
+        sed -n "s#.*/v$DECLARED-pre\.\([0-9]\{1,\}\)$FLAVOR_SUFFIX\$#\1#p" | sort -n | tail -1)"
     N=$(( ${LAST:-0} + 1 ))
 fi
 [ "$N" -ge 1 ] && [ "$N" -le 998 ] || die "preview number $N is out of range 1..998"
-TAG="v$DECLARED-pre.$N"
+TAG="v$DECLARED-pre.$N$FLAVOR_SUFFIX"
 
 # --- signing -----------------------------------------------------------------
 
@@ -160,7 +167,7 @@ say "signing certificate SHA-256 $UPDATE_SIGNER_SHA256"
 # Signed builds use the configuration cache like every other build: the release
 # keystore is written by the writeReleaseKeystore task (buildSrc Helpers.kt), not
 # as a configuration side effect, so a CC replay cannot skip it.
-THRONE_CHANNEL=preview THRONE_BUILD="$N" ./gradlew --stacktrace app:assembleOssRelease
+THRONE_CHANNEL=preview THRONE_BUILD="$N" ./gradlew --stacktrace -Pthrone.flavor="$THRONE_FLAVOR" app:assembleOssRelease
 
 rm -rf "$PWD/dist"
 mkdir -p "$PWD/dist"

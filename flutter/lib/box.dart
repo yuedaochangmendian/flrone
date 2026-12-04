@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 
 import 'capabilities.dart';
 import 'common/async_gate.dart';
+import 'common/build_flavor.dart';
 import 'common/byte_text.dart';
 import 'common/egress_cache.dart';
 import 'common/ip_quality_cache.dart';
@@ -1138,6 +1139,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
     version = result['version'] as String? ?? '';
     coreVersion = result['coreVersion'] as String? ?? '';
     coreRef = result['coreRef'] as String? ?? '';
+    buildFlavor = result['flavor'] as String? ?? 'full';
     systemAccentColor =
         (result['systemAccentColor'] as num?)?.toInt() ?? 0xff007aff;
     dashboard = json(result['dashboard']);

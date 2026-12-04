@@ -99,6 +99,10 @@ android {
         viewBinding = true
         aidl = true
     }
+    // The build edition, so the Flutter UI can hide protocols a lite kernel lacks.
+    defaultConfig {
+        buildConfigField("String", "THRONE_FLAVOR", "\"${project.throneFlavor()}\"")
+    }
     namespace = "io.nekohasekai.sagernet"
     packaging {
         jniLibs {

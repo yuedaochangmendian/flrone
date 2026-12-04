@@ -2129,6 +2129,8 @@ class FlronePlatformBridge(
         "coreVersion" to runCatching { CoreHost.version() }.getOrNull()?.trim().orEmpty(),
         // The upstream commit the AAR was built from; short enough for a subtitle.
         "coreRef" to BuildConfig.THRONE_CORE_REF.orEmpty(),
+        // The build edition (full/lite); the UI hides protocols a lite kernel lacks.
+        "flavor" to BuildConfig.THRONE_FLAVOR.orEmpty(),
         "systemAccentColor" to 0xFF6750A4.toInt(),
         "dashboard" to dashboardWire(state),
         "profiles" to profilesWire(state),
