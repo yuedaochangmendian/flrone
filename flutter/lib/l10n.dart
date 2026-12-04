@@ -298,6 +298,9 @@ const _zh = <String, String>{
   'Battery optimization': '电池优化',
   'Unrestricted': '无限制', 'Allow background operation': '允许后台运行',
   'Restart required': '需要重启服务',
+  'Restart the service to apply configuration changes': '重启服务后配置更改才会生效',
+  'The running service still uses the old configuration. Restart or reselect the service to apply changes.':
+      '运行中的服务仍在使用旧配置，重启或重新选择服务后才会生效。',
   'Apply': '应用', 'Core': '内核', 'Core version': '内核版本',
   'Remote control': '远程控制',
   'Address': '地址',
