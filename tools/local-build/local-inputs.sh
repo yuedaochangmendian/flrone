@@ -86,7 +86,7 @@ core_input_stamp() {
         hash_tracked buildScript/core-patch buildScript/cgoentry buildScript/build-cshared.sh buildScript/apply-core-patch.sh
         printf '%s\n' "core-ref=$ref" "go=$go_version" "ndk=$ANDROID_NDK_HOME" "ndk-rev=$ndk_version" \
             "singbox=${SINGBOX_EXT_VERSION:-default}" "sing=${SING_FORK_VERSION:-default}" \
-            "abis=${ABIS:-arm64-v8a,armeabi-v7a,x86_64}" "pgo=$pgo_key" "flavor=$THRONE_FLAVOR"
+            "abis=${ABIS:-arm64-v8a}" "pgo=$pgo_key" "flavor=$THRONE_FLAVOR"
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -112,7 +112,9 @@ flutter_input_stamp() {
 }
 
 core_libs_present() {
-    for abi in arm64-v8a armeabi-v7a x86_64; do
+    local _abis abi
+    IFS=',' read -r -a _abis <<< "${ABIS:-arm64-v8a}"
+    for abi in "${_abis[@]}"; do
         [ -s "$CORE_DEST/$abi/libthrone.so" ] || return 1
     done
 }
@@ -301,7 +303,7 @@ check_all() {
         check_stamp "$CORE_STAMP" "$(core_input_stamp)" "core kernel" "--only=core"
     else
         check_dir "$CORE_DEST"
-        for abi in arm64-v8a armeabi-v7a x86_64; do check_file "$CORE_DEST/$abi/libthrone.so"; done
+        IFS=',' read -r -a _abis <<< "${ABIS:-arm64-v8a}"; for abi in "${_abis[@]}"; do check_file "$CORE_DEST/$abi/libthrone.so"; done
     fi
     check_file "$SCHEMA_OUT"
     if [ -s "$SCHEMA_OUT" ]; then

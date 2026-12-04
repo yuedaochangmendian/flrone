@@ -31,7 +31,9 @@ import requests
 API = "https://api.github.com"
 TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(-pre\.\d+)?$")
 BRANCH_RE = re.compile(r"^(main|feat/.+|refactor/.+|fix/.+|docs/.+|build/.+|chore/.+|dependabot/.+)$")
-ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
+# Release ABI policy (default): arm64-v8a only. Stable releases must carry at
+# least this ABI; historical multi-ABI releases still satisfy it.
+ABIS = ("arm64-v8a",)
 OWN_REPO = "yuedaochangmendian/flrone"
 BASELINE_REVIEWED = "2026-12-03"
 

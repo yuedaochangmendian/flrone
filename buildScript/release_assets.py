@@ -104,9 +104,9 @@ def sha256(path):
 
 def expected_abis(channel):
     override = os.environ.get("THRONE_ABIS", "").strip()
-    abis = [item.strip() for item in override.split(",") if item.strip()] if override else (
-        PREVIEW_ABIS if channel == "preview" else STABLE_ABIS
-    )
+    # Default is arm64-v8a for both channels ("之后默认仅发布 armv8"); an explicit
+    # THRONE_ABIS may still select a subset of STABLE_ABIS.
+    abis = [item.strip() for item in override.split(",") if item.strip()] if override else list(PREVIEW_ABIS)
     if not abis or any(abi not in STABLE_ABIS for abi in abis):
         fail(f"unsupported ABI list {abis}; choose from {STABLE_ABIS}")
     return abis

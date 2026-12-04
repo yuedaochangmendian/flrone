@@ -108,7 +108,7 @@ build_abi() {
         -o "$out/libthrone.so" ./cgoentry
 }
 
-ABIS="${ABIS:-arm64-v8a,armeabi-v7a,x86_64}"
+ABIS="${ABIS:-arm64-v8a}"
 CORE_JOBS="${CORE_JOBS:-1}"
 case "$CORE_JOBS" in
     ''|*[!0-9]*) echo "error: CORE_JOBS must be a positive integer" >&2; exit 2 ;;

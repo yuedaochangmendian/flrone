@@ -300,7 +300,7 @@ fun Project.setupApp() {
             ?: if (preview) {
                 listOf("arm64-v8a")
             } else {
-                listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+                listOf("arm64-v8a")
             }
         val supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "x86_64")
         if (splitAbis.isEmpty() || !supportedAbis.containsAll(splitAbis)) {
