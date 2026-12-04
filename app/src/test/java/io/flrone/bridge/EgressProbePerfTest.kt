@@ -34,14 +34,14 @@ class EgressProbePerfTest {
     // ------------------------------------------------------------------------------------------------ budgets
 
     @Test
-    fun `preferred budget is under 800ms while the probe keeps a four second cap`() {
+    fun `preferred budget is under 800ms while the probe keeps an eight second cap`() {
         val budget = FlroneEgress.probeBudget
         assertTrue("Preferred source must not hold the card for the old 1.2 s", budget.primaryMs in 600L..800L)
         assertEquals(700L, budget.primaryMs)
-        assertEquals(4_000L, budget.totalMs)
+        assertEquals(8_000L, budget.totalMs)
         assertTrue(
-            "A slow network still needs a fallback window",
-            budget.remainingAfter(budget.primaryMs) >= 3_000L,
+            "A slow but reachable node still needs a generous fallback window",
+            budget.remainingAfter(budget.primaryMs) >= 7_000L,
         )
         assertEquals(0L, budget.remainingAfter(budget.totalMs))
         assertEquals(0L, budget.remainingAfter(budget.totalMs + 1_000L))
@@ -63,10 +63,10 @@ class EgressProbePerfTest {
     fun `overlay and grace windows never exceed the remaining probe budget`() {
         val budget = FlroneEgress.probeBudget
         assertEquals(1_200L, budget.locationAfter(0L))
-        assertEquals(500L, budget.locationAfter(3_500L))
-        assertEquals(0L, budget.locationAfter(4_000L))
-        assertTrue(budget.locationAfter(3_999L) <= budget.remainingAfter(3_999L))
-        assertTrue(budget.identityAfter(3_999L) <= budget.remainingAfter(3_999L))
+        assertEquals(500L, budget.locationAfter(budget.totalMs - 500L))
+        assertEquals(0L, budget.locationAfter(budget.totalMs))
+        assertTrue(budget.locationAfter(budget.totalMs - 1L) <= budget.remainingAfter(budget.totalMs - 1L))
+        assertTrue(budget.identityAfter(budget.totalMs - 1L) <= budget.remainingAfter(budget.totalMs - 1L))
     }
 
     @Test

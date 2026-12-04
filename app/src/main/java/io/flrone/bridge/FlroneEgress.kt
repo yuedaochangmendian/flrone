@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference
  * The timeouts each stage of one egress probe may use.
  *
  * `internal` so the JVM test pins the trade: the rich source no longer holds the
- * card for 1.2 s, the whole probe cannot outlive 4 s, and the identity grace keeps
+ * card for 1.2 s, the whole probe cannot outlive 8 s, and the identity grace keeps
  * the old worst case (primary + grace = 1.2 s) instead of making a slow operator
  * answer less likely than before the change.
  */
@@ -164,11 +164,14 @@ object FlroneEgress {
     }
 
     /**
-     * The whole probe must answer within this budget, however many sources are slow. The fallbacks
-     * start with the preferred source and normally answer in a few hundred milliseconds, so 4 s
-     * still leaves a slow link time to answer; the old 5 s only prolonged an empty card.
+     * The whole probe must answer within this budget, however many sources are slow. The race is
+     * first-success, so a healthy link still answers in a few hundred milliseconds and only a slow
+     * or half-open route waits this long; the budget was raised from 4 s to 8 s because a reachable
+     * but high-latency node (TLS + proxy CONNECT + a rate-limited free source) could otherwise
+     * exhaust the old window and be painted "Check failed" even though it connects. This ceiling
+     * only lengthens the worst case, never the fast path.
      */
-    internal const val PROBE_BUDGET_MS = 4_000L
+    internal const val PROBE_BUDGET_MS = 8_000L
 
     /**
      * How long the rich source holds the answer before the first fallback wins. The fallbacks are
@@ -593,9 +596,11 @@ object FlroneEgress {
     private fun newClient(route: TunnelRoute?): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .dns(timedDns)
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .callTimeout(12, TimeUnit.SECONDS)
+            // Keep every per-call timeout above PROBE_BUDGET_MS so the probe budget, not a
+            // client timeout, decides when a slow-but-reachable source gives up.
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
         return applyRoute(builder, route).build()
     }
