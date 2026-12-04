@@ -145,7 +145,7 @@ METHOD_NAME_RE = re.compile(r"^[a-z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+$|^ready$")
 DYNAMIC_SITES: dict[str, set[str]] = {
     "flutter/lib/box.dart": {"dashboard.memory.visible", "logs.logcat.visible", "groups.testSession.visible", "logs.visible"},
     "flutter/lib/components/status_panel.dart": {"service.start", "service.stop"},
-    "flutter/lib/pages/logs.dart": {"logs.clear", "logs.logcat.clear"},
+    "flutter/lib/pages/logs_page.dart": {"logs.clear", "logs.logcat.clear"},
     # No voucher for kernel_control.dart: its host calls are literal
     # `host.call('…')` dispatch sites and are counted by CALL_RE directly. The
     # old blanket file voucher hid the kernel host boundary — deleting a
@@ -611,7 +611,7 @@ SUBSCRIPTION_DART = Path("flutter/lib/services/subscription_runtime.dart")
 SUBSCRIPTION_HOST_KT = Path("app/src/main/java/io/flrone/flutter/SubscriptionHostFetch.kt")
 UI_ENGINE_DART = Path("flutter/lib/ui_engine.dart")
 SUBSCRIPTION_ROUTER_KT = Path("app/src/main/java/io/flrone/flutter/SubscriptionRouter.kt")
-DOCUMENT_DART = Path("flutter/lib/data/profile_document_owner.dart")
+DOCUMENT_DART = Path("flutter/lib/data/configuration_document_owner.dart")
 DOCUMENT_WRITER_KT = Path("app/src/main/java/io/flrone/bridge/DartProfileWriter.kt")
 CASE_RE = re.compile(r"case\s+'([^']+)'\s*:")
 ROUTER_CALL_RE = re.compile(

@@ -133,12 +133,12 @@
       "sourceSHA256": "7e1a759eae758576c4005fe250c7441bb606b4256a09e327f502e30d0851c8ab",
       "changes": "Flutter presentation preserved; application state and actions use B-box callbacks."
     },
-    "lib/pages/dashboard.dart": {
+    "lib/pages/dashboard_page.dart": {
       "source": "lib/views/dashboard/widgets/traffic.dart",
       "sourceSHA256": "e218e48571bb9ab33b840d2a52eb037b59fba2ee8831bec7971d8c63f339a619",
       "changes": "NetworkSpeedCard and SpeedTile layout adapted to sing-box traffic samples; traffic tiles subscribe independently from other dashboard cards. Other cards use B-box capability state. The capability-gated SystemProxyPanel uses the shared editable card order and visibility preferences."
     },
-    "lib/pages/proxies.dart": {
+    "lib/pages/proxies_page.dart": {
       "source": "lib/views/proxies/card.dart",
       "sourceSHA256": "c82793561e6769d1532c8c2a62100fbe65d3551923d3f2b7f862b6b69a0f2500",
       "changes": "Proxy card metrics, text, selection and delay presentation adapted to libbox groups. Only selector groups expose selection; Mihomo pinning and local-provider actions are omitted."
@@ -224,12 +224,12 @@
       "sourceSHA256": "1a29b9c8e41a2f3dec32e496019dd3299234947c2dbad8c037094a8c0a67cd92",
       "changes": "Shared log/connection/request record surfaces, header, timestamp, labels, typography and copyable detail rows retained; semantic color roles copied from the reference RecordTone enum. Detail rows constrain long labels and support stacked HTTP URLs, headers and cookies while retaining tap-to-copy feedback."
     },
-    "lib/pages/tools.dart": {
+    "lib/pages/tools_page.dart": {
       "source": "lib/views/tools.dart",
       "sourceSHA256": "d493b7cfa19c3eb9d69e5c753603a26eb6b37cbca832a2021376765bcb6d0a9e",
       "changes": "Android section order and glyphs adapted to Flutter pages for supported sing-box configuration and B-box tools."
     },
-    "lib/pages/about.dart": {
+    "lib/pages/about_page.dart": {
       "source": "lib/views/about.dart",
       "sourceSHA256": "0031e1fe57fae5e8f1b92b3db31acc167e7ec1a1e039e1535652b7fca18bf9e1",
       "changes": "Hero geometry, version and license pills, update control and link badges retained with B-box branding and B-box release metadata."
@@ -259,7 +259,7 @@
       "sourceSHA256": "bf982ce6351cc38784dff9493b01ac929516d20601c1ca45ec0e2c07c7361f03",
       "changes": "Grouped rows and end-aligned text/secret fields retained. Uses the inherited B-box measurement scope and local error handling."
     },
-    "lib/pages/backup.dart": {
+    "lib/pages/backup_page.dart": {
       "source": "lib/views/backup_and_restore.dart",
       "sourceSHA256": "616b6c7c23c7e3011da256db3e5f2d4b3cabb636c229c2b9d1b2788454bb8ce6",
       "changes": "Remote/local sections, WebDAV form, connectivity indicator, restore scopes and strategy adapted to bounded flrone-1 backups. Waits for native writes and preserves edits on error."
@@ -398,13 +398,13 @@
     "lib/main.dart": {
       "changes": "App entry, navigation shell and the tab tree."
     },
-    "lib/pages/access.dart": {
+    "lib/pages/access_page.dart": {
       "changes": "Per-app proxy rules (PROXY_APPS / BYPASS_MODE / INDIVIDUAL)."
     },
     "lib/pages/authentication.dart": {
       "changes": "Inbound authentication settings."
     },
-    "lib/pages/auto_selector.dart": {
+    "lib/pages/auto_selector_page.dart": {
       "changes": "Auto-selector nodes and their status."
     },
     "lib/pages/capture_domains.dart": {
@@ -413,7 +413,7 @@
     "lib/pages/configuration.dart": {
       "changes": "The group's manifest page: nodes and the app-settings links."
     },
-    "lib/pages/connections.dart": {
+    "lib/pages/connections_page.dart": {
       "changes": "Live connections over the core's clash API."
     },
     "lib/pages/diagnostics.dart": {
@@ -422,10 +422,10 @@
     "lib/pages/endpoints.dart": {
       "changes": "Endpoints page (capability-gated; unsupported in Throne)."
     },
-    "lib/pages/logs.dart": {
+    "lib/pages/logs_page.dart": {
       "changes": "Logs over CoreLog's buffer, with redacted export."
     },
-    "lib/pages/node_tuning.dart": {
+    "lib/pages/node_tuning_page.dart": {
       "changes": "Per-node tuning (mux/fragment presets application)."
     },
     "lib/pages/profile_editor.dart": {

@@ -37,7 +37,8 @@ import kotlinx.coroutines.withContext
  * The document-only ops that used to live here — `stats`, `reorder`,
  * `clearTestResults`, `nodeList`, `nodeReorder`, and the configuration
  * editor's `config`/`read`/`write` — are Dart-owned now
- * (`ProfileDocumentService`, `flutter/lib/data/profile_document_service.dart`).
+ * (`ConfigurationDocumentService`,
+ * `flutter/lib/data/configuration_document_service.dart`).
  * S7 moved the auto-selector editor's document ops there as well
  * (`autoSelectorInfo`/`Save`/`Pin`/`Create`); only the runtime shadow
  * (`autoSelectorStatus`, `autoSelectorRuntimePin`, `autoSelectorRecheck`) stays
