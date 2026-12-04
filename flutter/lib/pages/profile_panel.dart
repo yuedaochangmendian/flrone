@@ -22,7 +22,12 @@ class _ProfilePanelState extends ConsumerState<ProfilePanel> {
     final box = ref.read(boxControllerProvider);
     final remote = ref.watch(remoteProvider);
     final profile = remote ? null : ref.watch(selectedProfileProvider);
-    final name = remote ? context.tr('Remote configuration') : profile?['name'];
+    // The selected configuration's display name comes from the single selection
+    // source; the full row is still read for fields the panel also renders.
+    final configurationName = ref.watch(selectionProvider).configurationName;
+    final name = remote
+        ? context.tr('Remote configuration')
+        : configurationName;
     final profiles = ref.watch(configurationsProvider);
     final transitioning = ref.watch(transitioningProvider);
     final label = AppTextStyle.caption1

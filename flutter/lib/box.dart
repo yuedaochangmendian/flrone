@@ -1025,6 +1025,26 @@ class BoxController extends ChangeNotifier implements KernelHost {
     return 0;
   }
 
+  /// Named alias for [selectedConfigurationId]: the selected *configuration*
+  /// (= subscription / profile) id.
+  ///
+  /// One id carries three names across the stack — "configuration" in the UI,
+  /// `selectedProfileId` on the dashboard and `id` on the groups wire — because
+  /// a configuration is also the container ("group") of its proxy members.
+  /// This alias exposes the user-facing name so new code can use
+  /// `configurationId` instead of the older [selectedConfigurationId]; it only
+  /// delegates, it is not a second source of truth. The old name is kept for
+  /// existing call sites.
+  int get configurationId => selectedConfigurationId;
+
+  /// Named alias for [selectedMemberId]: the selected *member* (node / proxy)
+  /// id inside the selected group/configuration.
+  ///
+  /// Where [configurationId] names the group, this names the row inside it.
+  /// `0` means the wire has no matching row yet. Delegates to
+  /// [selectedMemberId]; new code should prefer this name.
+  int get memberId => selectedMemberId;
+
   /// [selectedMemberId] with the last persisted selection document as the
   /// fallback (a stopped process may not have the groups wire filled yet).
   /// Used by previous/next, which needs the member it is stepping away from.
