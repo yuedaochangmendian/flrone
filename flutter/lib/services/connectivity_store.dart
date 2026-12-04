@@ -384,13 +384,33 @@ class ConnectivityStore extends ChangeNotifier {
   static final ConnectivityStore instance = ConnectivityStore();
   static const _concurrency = 8;
 
+  /// Default freshness window for [ensureFresh]: a service whose last result is
+  /// older than this is refreshed when a visible page asks for it. Five to ten
+  /// minutes keeps the dashboard warm without re-probing on every open.
+  static const Duration defaultMaxAge = Duration(minutes: 10);
+
   /// Injectable for tests; the real page uses the default network checker.
-  ConnectivityStore({ConnectivityChecker? checker})
+  ConnectivityStore({ConnectivityChecker? checker, this.autoProbe = true})
     : _checker = checker ?? ConnectivityChecker();
 
   final ConnectivityChecker _checker;
   final Map<String, ConnectivityResult> _results = {};
   final Set<String> _testing = {};
+
+  /// When each service's current result was produced. The TTL clock [ensureFresh]
+  /// reads; unknown ids have no entry and are always considered stale.
+  final Map<String, DateTime> _testedAt = {};
+
+  /// Per-service notifier the dashboard cells subscribe to. A result update
+  /// notifies only its own cell, so a 4-cell panel no longer rebuilds wholesale
+  /// every time one probe lands.
+  final Map<String, ValueNotifier<ConnectivityResult>> _cellNotifiers = {};
+
+  /// When false, [ensureFresh] never starts a probe (manual [runAll]/[runOne]
+  /// still work). Widget tests mount the shared singleton and turn this off so
+  /// they stay off the network; production leaves it true.
+  bool autoProbe;
+
   int _requestId = 0;
 
   /// Serialises every run (sweep or single retry) so a runOne can never write
@@ -417,6 +437,26 @@ class ConnectivityStore extends ChangeNotifier {
   Set<String> get testing => Set.unmodifiable(_testing);
   bool isTesting(String id) => _testing.contains(id);
 
+  /// A listenable for one service's result. Cells subscribe to this instead of
+  /// the whole store, so an update to another service never rebuilds them.
+  ValueListenable<ConnectivityResult> resultListenable(String id) =>
+      _cellNotifiers.putIfAbsent(
+        id,
+        () => ValueNotifier<ConnectivityResult>(const ConnectivityResult()),
+      );
+
+  /// When [id]'s current result was produced, or null if it was never tested.
+  DateTime? resultTestedAt(String id) => _testedAt[id];
+
+  /// Whether [id]'s current result is known and within [maxAge].
+  bool isFresh(String id, {Duration maxAge = defaultMaxAge}) {
+    final result = _results[id];
+    final at = _testedAt[id];
+    if (result == null || at == null) return false;
+    if (result.status == ConnectivityStatus.unknown) return false;
+    return DateTime.now().difference(at) < maxAge;
+  }
+
   void setCategories(Set<ConnectivityCategory> value) {
     categories = value;
     notifyListeners();
@@ -432,6 +472,50 @@ class ConnectivityStore extends ChangeNotifier {
     // Keep the queue alive even if one operation throws.
     _queue = op.catchError((_) {});
     return op;
+  }
+
+  /// Auto-fill for a visible page: probes only the services in [ids] whose
+  /// result is unknown or older than [maxAge], never the fresh ones, and does
+  /// nothing while [autoProbe] is off. [force] re-probes every requested id
+  /// regardless of age (the manual refresh does not use this path).
+  ///
+  /// The staleness check runs *inside* the store's serial queue, so two
+  /// overlapping calls (dashboard card + page) cannot both schedule the same
+  /// id: the second runs after the first has written its results and finds them
+  /// fresh. That is what keeps a visible page from starting a request storm.
+  Future<void> ensureFresh({
+    Iterable<String>? ids,
+    Duration maxAge = defaultMaxAge,
+    bool force = false,
+  }) {
+    if (!autoProbe && !force) return Future<void>.value();
+    final op = _queue.then(
+      (_) => _runEnsureFreshNow(ids: ids, maxAge: maxAge, force: force),
+    );
+    // Automatic probing must never surface as an error: a failed probe is a
+    // normal answer (`failed`), and a thrown one is swallowed here so a page
+    // opening can't crash on a transient network fault.
+    final safe = op.catchError((Object _) {});
+    _queue = safe;
+    return safe;
+  }
+
+  Future<void> _runEnsureFreshNow({
+    Iterable<String>? ids,
+    required Duration maxAge,
+    required bool force,
+  }) async {
+    final stale = <String>[];
+    final seen = <String>{};
+    for (final id in ids ?? connectivityServices.map((service) => service.id)) {
+      if (!seen.add(id)) continue;
+      final service = connectivityService(id);
+      if (service == null || !categories.contains(service.category)) continue;
+      if (_testing.contains(id)) continue;
+      if (force || !isFresh(id, maxAge: maxAge)) stale.add(id);
+    }
+    if (stale.isEmpty) return;
+    await _runAllNow(ids: stale, force: force);
   }
 
   Future<void> _runAllNow({Iterable<String>? ids, bool force = true}) async {
@@ -460,7 +544,7 @@ class ConnectivityStore extends ChangeNotifier {
         _flushTimer = null;
         flushScheduled = false;
         if (requestId != _requestId || buffer.isEmpty) return;
-        _results.addAll(buffer);
+        _publishResults(buffer);
         _testing.removeAll(buffer.keys.toList());
         buffer.clear();
         notifyListeners();
@@ -487,7 +571,7 @@ class ConnectivityStore extends ChangeNotifier {
     if (requestId == _requestId) {
       _flushTimer?.cancel();
       _flushTimer = null;
-      _results.addAll(buffer);
+      _publishResults(buffer);
       _testing.clear();
       testedAt = DateTime.now();
       running = false;
@@ -514,11 +598,28 @@ class ConnectivityStore extends ChangeNotifier {
     // We are last in the queue, so no other operation can have bumped the
     // generation; the guard keeps the class's single-writer invariant explicit.
     if (requestId != _requestId) return;
-    _results[id] = result;
+    _publishResult(id, result);
     _testing.remove(id);
     running = _testing.isNotEmpty;
     testedAt = DateTime.now();
     notifyListeners();
+  }
+
+  /// Writes one result and fans it out to its own cell notifier, stamping the
+  /// TTL clock. The store-level [notifyListeners] still fires from the caller
+  /// (coalesced during a sweep) for whole-store listeners like the page.
+  void _publishResult(String id, ConnectivityResult result) {
+    _results[id] = result;
+    _testedAt[id] = DateTime.now();
+    final notifier = _cellNotifiers.putIfAbsent(
+      id,
+      () => ValueNotifier<ConnectivityResult>(const ConnectivityResult()),
+    );
+    notifier.value = result;
+  }
+
+  void _publishResults(Map<String, ConnectivityResult> batch) {
+    batch.forEach(_publishResult);
   }
 
   Future<ConnectivityResult> _runOne(String id) async {
@@ -538,5 +639,17 @@ class ConnectivityStore extends ChangeNotifier {
       ip: result.ip ?? '',
       isWarp: result.isWarp,
     );
+  }
+
+  @override
+  void dispose() {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    for (final notifier in _cellNotifiers.values) {
+      notifier.dispose();
+    }
+    _cellNotifiers.clear();
+    _checker.dispose();
+    super.dispose();
   }
 }

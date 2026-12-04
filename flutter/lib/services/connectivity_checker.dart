@@ -164,22 +164,36 @@ String? normalizeRegion(String? raw) {
 /// One HTTP probe, shared by every check. `followRedirects` defaults to true,
 /// matching the reference calls; `head` marks HEAD requests (`dio.head`).
 class _Probe {
-  _Probe({required this.url, this.head = false, this.followRedirects = true});
+  _Probe({
+    required this.url,
+    this.head = false,
+    this.followRedirects = true,
+    this.client,
+  });
 
   final String url;
   final bool head;
   final bool followRedirects;
 
+  /// The shared [HttpClient] supplied by [ConnectivityChecker]. When omitted the
+  /// probe owns a throwaway client (kept for standalone use in tests), which is
+  /// closed in `send`'s `finally`.
+  final HttpClient? client;
+
   Future<_ProbeResponse> send({
     Duration timeout = const Duration(seconds: 8),
     int bodyLimit = 150 * 1024,
   }) async {
-    final client = HttpClient()
-      ..connectionTimeout = timeout
-      ..idleTimeout = timeout;
+    final sharedClient = client;
+    final owned = sharedClient == null;
+    final httpClient =
+        sharedClient ??
+        (HttpClient()
+          ..connectionTimeout = timeout
+          ..idleTimeout = timeout);
     try {
       final watch = Stopwatch()..start();
-      final request = await client
+      final request = await httpClient
           .openUrl(head ? 'HEAD' : 'GET', Uri.parse(url))
           .timeout(timeout);
       request.followRedirects = followRedirects;
@@ -197,7 +211,9 @@ class _Probe {
         latencyMs: watch.elapsedMilliseconds,
       );
     } finally {
-      client.close(force: true);
+      // Only close a client this probe created; the checker owns the shared one
+      // and closes it on dispose so its connection pool survives across runs.
+      if (owned) httpClient.close(force: true);
     }
   }
 
@@ -457,9 +473,53 @@ const probeSpecs = <String, ProbeSpec>{
 /// page uses. Ids match Bettbox's `MediaPlatform.name` so the bundled SVGs are
 /// the same assets.
 class ConnectivityChecker {
-  ConnectivityChecker({this.timeout = const Duration(seconds: 8)});
+  ConnectivityChecker({
+    this.timeout = const Duration(seconds: 8),
+    HttpClient? client,
+  }) : _injectedClient = client;
 
   final Duration timeout;
+
+  /// Optional client supplied by the caller (tests, or a future shared pool).
+  /// When null, the checker lazily creates and owns one on first probe.
+  final HttpClient? _injectedClient;
+
+  /// One client for the checker's whole lifetime: every probe reuses it, so a
+  /// 30+ service sweep shares a single connection pool instead of doing a fresh
+  /// TCP/TLS handshake per request. Created lazily so constructing a checker
+  /// (e.g. a subclass faking `check` in tests) never touches the network stack.
+  HttpClient? _client;
+
+  HttpClient get client => _client ??= _createClient();
+
+  HttpClient _createClient() {
+    final client = _injectedClient ?? HttpClient();
+    client.connectionTimeout = timeout;
+    client.idleTimeout = timeout;
+    return client;
+  }
+
+  /// Closes the shared client and its pooled connections. The owning
+  /// [ConnectivityStore] calls this from its `dispose`; tests that inject a
+  /// client can call it explicitly. Safe to call more than once and before any
+  /// probe has run (the client is created lazily).
+  void dispose() {
+    final client = _client;
+    _client = null;
+    client?.close(force: true);
+  }
+
+  /// Runs one probe against [url] through the shared client. Test-only: lets a
+  /// test point the probe at a loopback server and prove the client is reused
+  /// (and not closed) across sends without touching the real services.
+  @visibleForTesting
+  Future<int> probeStatusForTest(String url) async {
+    final response = await _Probe(
+      client: client,
+      url: url,
+    ).send(timeout: timeout);
+    return response.statusCode;
+  }
 
   /// Read-only view of the homogeneous probe table, for tests that lock the
   /// per-service probe parameters (domains, mirrors, unsupported sets, probe
@@ -536,8 +596,10 @@ class ConnectivityChecker {
 
     for (final candidate in [domain, ...fallbackDomains]) {
       try {
-        final res = await (_Probe(url: 'https://$candidate/cdn-cgi/trace'))
-            .send(timeout: timeout);
+        final res = await (_Probe(
+          client: client,
+          url: 'https://$candidate/cdn-cgi/trace',
+        )).send(timeout: timeout);
         gotResponse = true;
         String? ip, loc, colo;
         var warp = false;
@@ -584,7 +646,10 @@ class ConnectivityChecker {
       status = detected;
     } else if (fallbackUrl != null) {
       try {
-        final res = await (_Probe(url: fallbackUrl)).send(timeout: timeout);
+        final res = await (_Probe(
+          client: client,
+          url: fallbackUrl,
+        )).send(timeout: timeout);
         gotResponse = true;
         final colo = _extractColo(res.header('cf-ray'));
         if (_isCloudflareChallenge(res)) {
@@ -628,6 +693,7 @@ class ConnectivityChecker {
   Future<int> _measureLatency(String domain, int fallback) async {
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://$domain/',
         head: true,
       )).send(timeout: const Duration(seconds: 3));
@@ -664,6 +730,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final first = await (_Probe(
+        client: client,
         url: 'https://www.netflix.com/title/70143836',
         followRedirects: false,
       )).send(timeout: const Duration(seconds: 4));
@@ -677,6 +744,7 @@ class ConnectivityChecker {
         status = MediaUnlockStatus.unlocked;
       } else {
         final second = await (_Probe(
+          client: client,
           url: 'https://www.netflix.com/title/81280792',
           followRedirects: false,
         )).send(timeout: const Duration(seconds: 4));
@@ -712,6 +780,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://www.disneyplus.com/',
         head: true,
       )).send(timeout: const Duration(seconds: 4));
@@ -745,8 +814,10 @@ class ConnectivityChecker {
         ? 'https://www.youtube.com/premium'
         : 'https://music.youtube.com/';
     try {
-      final res = await (_Probe(url: url))
-          .send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(
+        client: client,
+        url: url,
+      )).send(timeout: const Duration(seconds: 4));
       if (res.finalUrl.contains('sorry.google.com')) {
         return MediaUnlockResult(
           MediaUnlockStatus.blocked,
@@ -805,8 +876,10 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _spotify() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://www.spotify.com/signup'))
-          .send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(
+        client: client,
+        url: 'https://www.spotify.com/signup',
+      )).send(timeout: const Duration(seconds: 4));
       final pathMatch = RegExp(r'spotify\.com/([a-z]{2})(?:-[a-z]{2})?/')
           .firstMatch(res.finalUrl);
       String? rawRegion = pathMatch?.group(1)?.toUpperCase();
@@ -849,6 +922,7 @@ class ConnectivityChecker {
       for (final host in ['perfops1.byteperf.com', 'perfops2.byteperf.com']) {
         try {
           final candidate = await (_Probe(
+            client: client,
             url: 'https://$host/500b-bench.jpg',
             head: true,
           )).send(timeout: timeout);
@@ -898,6 +972,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://r.inews.qq.com/api/ip2city?otype=jsonp',
       )).send(timeout: timeout);
       final start = res.body.indexOf('{');
@@ -941,6 +1016,7 @@ class ConnectivityChecker {
       final ts = DateTime.now().millisecondsSinceEpoch;
       final rand = List.generate(16, (_) => (ts % 16).toRadixString(16)).join();
       final res = await (_Probe(
+        client: client,
         url:
             'https://$ts-$rand.dns-detect.alicdn.com/api/detect/DescribeDNSLookup?cb=cb',
       )).send(timeout: timeout);
@@ -988,6 +1064,7 @@ class ConnectivityChecker {
     try {
       final res =
           await (_Probe(
+            client: client,
             url: url,
             head: spec.head,
             followRedirects: spec.followRedirects,
@@ -1044,6 +1121,7 @@ class ConnectivityChecker {
       String? region;
       var status = MediaUnlockStatus.blocked;
       final zone = await (_Probe(
+        client: client,
         url: 'https://api.bilibili.com/x/web-interface/zone',
       )).send(timeout: timeout);
       final zoneData = _decodeJson(zone.body);
@@ -1068,6 +1146,7 @@ class ConnectivityChecker {
         }
       }
       final play = await (_Probe(
+        client: client,
         url:
             'https://api.bilibili.com/pgc/player/web/playurl?avid=82846771&qn=0'
             '&type=&otype=json&ep_id=307247&fourk=1&fnver=0&fnval=16&module=bangumi',
@@ -1077,6 +1156,7 @@ class ConnectivityChecker {
         region ??= 'CN';
       } else {
         final tw = await (_Probe(
+          client: client,
           url:
               'https://api.bilibili.com/pgc/player/web/playurl?avid=18281381&cid=29892777'
               '&qn=0&type=&otype=json&ep_id=183799&fourk=1&fnver=0&fnval=16&module=bangumi',
@@ -1106,6 +1186,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://www.iq.com/',
         head: true,
       )).send(timeout: const Duration(seconds: 4));
@@ -1135,6 +1216,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://www.reddit.com/',
         head: true,
       )).send(timeout: const Duration(seconds: 4));
@@ -1166,6 +1248,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://github.com/',
         head: true,
       )).send(timeout: const Duration(seconds: 4));
@@ -1192,8 +1275,10 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _wikipedia() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://www.wikipedia.org/'))
-          .send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
+      final res = await (_Probe(
+        client: client,
+        url: 'https://www.wikipedia.org/',
+      )).send(timeout: const Duration(seconds: 4), bodyLimit: 64 * 1024);
       final geo = RegExp(r'GeoIP=([A-Z]{2}):')
           .firstMatch(res.headerList('set-cookie'));
       return MediaUnlockResult(
@@ -1215,8 +1300,10 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _steam() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://store.steampowered.com/'))
-          .send(timeout: const Duration(seconds: 4), bodyLimit: 96 * 1024);
+      final res = await (_Probe(
+        client: client,
+        url: 'https://store.steampowered.com/',
+      )).send(timeout: const Duration(seconds: 4), bodyLimit: 96 * 1024);
       final match = RegExp(
         r'(?:COUNTRY|country_code|countrycode)(?:&quot;|"):\s*(?:&quot;|")([A-Z]{2})',
       ).firstMatch(res.body);
@@ -1239,8 +1326,10 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _gemini() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://gemini.google.com/'))
-          .send(timeout: const Duration(seconds: 4));
+      final res = await (_Probe(
+        client: client,
+        url: 'https://gemini.google.com/',
+      )).send(timeout: const Duration(seconds: 4));
       if (res.finalUrl.contains('sorry.google.com')) {
         return MediaUnlockResult(
           MediaUnlockStatus.blocked,
@@ -1283,8 +1372,10 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _apple() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'https://gspe1-ssl.ls.apple.com/pep/gcc'))
-          .send(timeout: const Duration(seconds: 4), bodyLimit: 16);
+      final res = await (_Probe(
+        client: client,
+        url: 'https://gspe1-ssl.ls.apple.com/pep/gcc',
+      )).send(timeout: const Duration(seconds: 4), bodyLimit: 16);
       final region = res.body.trim().toUpperCase();
       return MediaUnlockResult(
         res.statusCode == 200 && region.length == 2
@@ -1306,6 +1397,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url:
             'https://geolocation.onetrust.com/cookieconsentpub/v1/geo/location',
       )).send(timeout: const Duration(seconds: 4), bodyLimit: 32 * 1024);
@@ -1331,6 +1423,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://www.paypal.com/',
         head: true,
         followRedirects: false,
@@ -1368,8 +1461,10 @@ class ConnectivityChecker {
   Future<MediaUnlockResult> _telegram() async {
     final watch = Stopwatch()..start();
     try {
-      final res = await (_Probe(url: 'http://91.108.56.100/'))
-          .send(timeout: const Duration(seconds: 4), bodyLimit: 1);
+      final res = await (_Probe(
+        client: client,
+        url: 'http://91.108.56.100/',
+      )).send(timeout: const Duration(seconds: 4), bodyLimit: 1);
       if (res.statusCode > 0) {
         return const MediaUnlockResult(
           MediaUnlockStatus.unlocked,
@@ -1408,6 +1503,7 @@ class ConnectivityChecker {
     final watch = Stopwatch()..start();
     try {
       final res = await (_Probe(
+        client: client,
         url: 'https://www.mytvsuper.com/api/auth/getSession/self/',
       )).send(timeout: const Duration(seconds: 4), bodyLimit: 32 * 1024);
       final data = _decodeJson(res.body);

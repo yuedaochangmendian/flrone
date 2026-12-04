@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flrone/services/connectivity_checker.dart';
 import 'package:flrone/services/connectivity_store.dart';
@@ -166,4 +167,150 @@ void main() {
       expect(store.results.keys, containsAll(['openai', 'claude']));
     },
   );
+
+  group('TTL and ensureFresh', () {
+    test('a fresh result is not re-probed; an expired one is', () async {
+      final checker = _CountingChecker();
+      final store = ConnectivityStore(checker: checker, autoProbe: true);
+      addTearDown(store.dispose);
+
+      await store.ensureFresh(ids: ['openai']);
+      expect(checker.calls['openai'], 1);
+      expect(store.isFresh('openai'), isTrue);
+
+      // Within the TTL the row is served from cache: no second probe.
+      await store.ensureFresh(ids: ['openai']);
+      expect(checker.calls['openai'], 1);
+
+      // A zero maxAge marks it stale immediately, so the next call refreshes it.
+      await store.ensureFresh(ids: ['openai'], maxAge: Duration.zero);
+      expect(checker.calls['openai'], 2);
+    });
+
+    test('concurrent ensureFresh calls probe each id once (no storm)', () async {
+      final checker = _CountingChecker();
+      final store = ConnectivityStore(checker: checker, autoProbe: true);
+      addTearDown(store.dispose);
+
+      // Fire several overlapping warmups before any finishes; the serial queue
+      // must let only the first probe, and the rest see fresh results.
+      await Future.wait([
+        store.ensureFresh(ids: ['openai', 'claude']),
+        store.ensureFresh(ids: ['openai', 'claude']),
+        store.ensureFresh(ids: ['openai', 'claude']),
+      ]);
+      expect(checker.calls['openai'], 1);
+      expect(checker.calls['claude'], 1);
+    });
+
+    test('force re-probes even a fresh row', () async {
+      final checker = _CountingChecker();
+      final store = ConnectivityStore(checker: checker, autoProbe: true);
+      addTearDown(store.dispose);
+
+      await store.ensureFresh(ids: ['openai']);
+      expect(checker.calls['openai'], 1);
+      await store.ensureFresh(ids: ['openai'], force: true);
+      expect(checker.calls['openai'], 2);
+    });
+
+    test(
+      'autoProbe=false leaves ensureFresh inert, manual runAll still works',
+      () async {
+        final checker = _CountingChecker();
+        final store = ConnectivityStore(checker: checker, autoProbe: false);
+        addTearDown(store.dispose);
+
+        await store.ensureFresh(ids: ['openai']);
+        expect(checker.calls['openai'], isNull);
+
+        await store.runAll(ids: ['openai']);
+        expect(checker.calls['openai'], 1);
+      },
+    );
+
+    test('a thrown probe is swallowed by ensureFresh', () async {
+      final store = ConnectivityStore(
+        checker: _ThrowingChecker(),
+        autoProbe: true,
+      );
+      addTearDown(store.dispose);
+      await expectLater(store.ensureFresh(ids: ['openai']), completes);
+    });
+
+    test(
+      'per-service notifiers update only when their own result lands',
+      () async {
+        final checker = _CountingChecker();
+        final store = ConnectivityStore(checker: checker, autoProbe: true);
+        addTearDown(store.dispose);
+
+        var openaiNotifies = 0;
+        var claudeNotifies = 0;
+        store.resultListenable('openai').addListener(() => openaiNotifies++);
+        store.resultListenable('claude').addListener(() => claudeNotifies++);
+
+        await store.runAll(ids: ['openai']);
+        expect(openaiNotifies, 1);
+        expect(claudeNotifies, 0);
+      },
+    );
+  });
+
+  group('shared HttpClient', () {
+    test(
+      'one checker exposes a single reused client and dispose renews it',
+      () {
+        final checker = ConnectivityChecker();
+        final first = checker.client;
+        expect(identical(first, checker.client), isTrue);
+        checker.dispose();
+        final second = checker.client;
+        expect(identical(first, second), isFalse);
+        checker.dispose();
+      },
+    );
+
+    test(
+      'an injected client is reused across sends, not closed per request',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        server.listen((request) {
+          request.response.statusCode = 200;
+          request.response.write('ok');
+          unawaited(request.response.close());
+        });
+        final injected = HttpClient();
+        final checker = ConnectivityChecker(client: injected);
+        addTearDown(checker.dispose);
+        expect(identical(checker.client, injected), isTrue);
+
+        final url = 'http://127.0.0.1:${server.port}/';
+        expect(await checker.probeStatusForTest(url), 200);
+        expect(await checker.probeStatusForTest(url), 200);
+        // Both sends used the same client; `send` never closed it (a closed
+        // client would make the second probe throw and the identity change).
+        expect(identical(checker.client, injected), isTrue);
+      },
+    );
+  });
+}
+
+/// Immediate checker that records how many times each id was probed.
+class _CountingChecker extends ConnectivityChecker {
+  final Map<String, int> calls = {};
+
+  @override
+  Future<MediaUnlockResult> check(String id) async {
+    calls.update(id, (count) => count + 1, ifAbsent: () => 1);
+    return const MediaUnlockResult(MediaUnlockStatus.unlocked, latencyMs: 8);
+  }
+}
+
+class _ThrowingChecker extends ConnectivityChecker {
+  @override
+  Future<MediaUnlockResult> check(String id) async {
+    throw Exception('boom');
+  }
 }

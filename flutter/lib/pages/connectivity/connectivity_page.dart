@@ -43,6 +43,23 @@ class _ConnectivityPageState extends ConsumerState<ConnectivityPage> {
           if (saved.contains(category.name)) category,
       });
     }
+    // Opening the page tops up only the services whose result is missing or
+    // past the TTL; fresh rows are left alone so re-entering the page does not
+    // re-probe everything. `ensureFresh` respects the category filter itself.
+    final isChinese = Localizations.localeOf(context).languageCode == 'zh';
+    store.ensureFresh(
+      ids: connectivityServices
+          .where(
+            (service) =>
+                store.includeMoreStreaming ||
+                !connectivityMoreStreaming.contains(service.id),
+          )
+          .where(
+            (service) =>
+                isChinese || service.category != ConnectivityCategory.china,
+          )
+          .map((service) => service.id),
+    );
   }
 
   @override
