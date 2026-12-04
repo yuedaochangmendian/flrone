@@ -51,7 +51,7 @@ FLAVOR_SUFFIX=""
 if [ "$THRONE_FLAVOR" = lite ]; then FLAVOR_SUFFIX="-lite"; fi
 export THRONE_FLAVOR
 # Scope the preview prune to the lite tags so full previews are never deleted.
-if [ "$THRONE_FLAVOR" = lite ]; then export PRUNE_SUFFIX="-lite"; fi
+if [ "$THRONE_FLAVOR" = lite ]; then export PRUNE_SUFFIX="-lite"; else export PRUNE_EXCLUDE_SUFFIX="-lite"; fi
 # Default ABI is arm64-v8a (THRONE_ABIS still overrides); keep the core build in step.
 export ABIS="${ABIS:-${THRONE_ABIS:-arm64-v8a}}"
 

@@ -131,10 +131,13 @@ if [ "${PRERELEASE:-false}" = "true" ]; then
     # A flavour suffix (e.g. "-lite") scopes the prune so a lite preview never deletes
     # the full previews of the same version line.
     PRUNE_SUFFIX="${PRUNE_SUFFIX:-}"
+    PRUNE_EXCLUDE_SUFFIX="${PRUNE_EXCLUDE_SUFFIX:-}"
     if [ "${PRUNE_ALL_PREVIEWS:-false}" = "true" ]; then
         PRUNE_EXPR="[.[] | select(.isPrerelease and .tagName != \"$TAG\")] | .[].tagName"
     elif [ -n "$PRUNE_SUFFIX" ]; then
         PRUNE_EXPR="[.[] | select(.isPrerelease and (.tagName | startswith(\"$PRUNE_PREFIX\")) and (.tagName | endswith(\"$PRUNE_SUFFIX\")) and .tagName != \"$TAG\")] | .[].tagName"
+    elif [ -n "$PRUNE_EXCLUDE_SUFFIX" ]; then
+        PRUNE_EXPR="[.[] | select(.isPrerelease and (.tagName | startswith(\"$PRUNE_PREFIX\")) and ((.tagName | endswith(\"$PRUNE_EXCLUDE_SUFFIX\")) | not) and .tagName != \"$TAG\")] | .[].tagName"
     else
         PRUNE_EXPR="[.[] | select(.isPrerelease and (.tagName | startswith(\"$PRUNE_PREFIX\")) and .tagName != \"$TAG\")] | .[].tagName"
     fi

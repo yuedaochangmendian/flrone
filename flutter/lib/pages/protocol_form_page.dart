@@ -1377,15 +1377,28 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     );
   }
 
-  Widget _sectionWidget(int index, int total, _Section section) {
-    final title = section.title;
+  Widget _sectionWidget(int index, int total, _Section section, String? fallbackTitle) {
+    bool isMux(_Field f) => f.path == 'multiplex' || f.path.startsWith('multiplex.');
     final visibleFields = [
       for (final field in section.fields)
         if (_visible(field)) field,
     ];
+    final bodyFields = [for (final f in visibleFields) if (!isMux(f)) f];
+    final muxFields = [for (final f in visibleFields) if (isMux(f)) f];
+    final title = section.title ?? fallbackTitle;
+    final parts = <Widget>[
+      if (bodyFields.isNotEmpty) _sectionBody(title, bodyFields, index == 0),
+      if (muxFields.isNotEmpty)
+        _sectionBody('Multiplex', muxFields, bodyFields.isEmpty && index == 0),
+    ];
+    if (parts.length == 1) return parts.first;
+    return Column(children: parts);
+  }
+
+  Widget _sectionBody(String? title, List<_Field> fields, bool atTop) {
     List<Widget> rows;
     if (title == 'General') {
-      final byPath = {for (final f in visibleFields) f.path: f};
+      final byPath = {for (final f in fields) f.path: f};
       rows = [
         if (byPath['name'] != null) _fieldRow(byPath['name']!),
         if (byPath['server'] != null && byPath['server_port'] != null)
@@ -1394,12 +1407,12 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           if (byPath['server'] != null) _fieldRow(byPath['server']!),
           if (byPath['server_port'] != null) _fieldRow(byPath['server_port']!),
         ],
-        for (final f in visibleFields)
+        for (final f in fields)
           if (f.path != 'name' && f.path != 'server' && f.path != 'server_port')
             _fieldRow(f),
       ];
     } else {
-      rows = [for (final f in visibleFields) _fieldRow(f)];
+      rows = [for (final f in fields) _fieldRow(f)];
     }
     if (title != null && _collapsibleTitles.contains(title)) {
       final open = !_collapsed.contains(title);
@@ -1416,7 +1429,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             }),
             child: ListHeader(
               title: context.tr(title),
-              atTop: index == 0,
+              atTop: atTop,
               trailing: Text(open ? '⌄' : '›', style: context.listValueStyle),
             ),
           ),
@@ -1426,8 +1439,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     }
     return generateSection(
       title: title == null ? null : context.tr(title),
-      atTop: index == 0,
-      last: index == total - 1,
+      atTop: atTop,
       items: rows,
     );
   }
@@ -1458,6 +1470,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       for (final section in schemas)
         if (section.fields.any(_visible)) section,
     ];
+    final firstUntitled = visibleSections.indexWhere((s) => s.title == null);
     return BoxEditGuard(
       dirty: _dirty && !_saving,
       busy: _saving,
@@ -1475,7 +1488,12 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         children: [
           _summaryHeader(),
           for (var i = 0; i < visibleSections.length; i++)
-            _sectionWidget(i, visibleSections.length, visibleSections[i]),
+            _sectionWidget(
+              i,
+              visibleSections.length,
+              visibleSections[i],
+              i == firstUntitled ? 'Protocol' : null,
+            ),
         ],
       ),
     );
