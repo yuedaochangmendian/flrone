@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml/badge.svg)](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/yuedaochangmendian/flrone)](https://github.com/yuedaochangmendian/flrone/releases) [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-Other languages: [简体中文](readme/README_zh.md) · [English (short)](readme/README_en.md)
+Other languages: [简体中文](readme/README_zh.md)
 
 An Android GUI proxy utility on the [sing-box](https://github.com/yuedaochangmendian/sing-box-ext) core: Throne's engine with a
 fully rebuilt Flutter interface on the prism UI layer FlClash's dev branch uses. Supports Android 7.0 (API 24) and newer, including
@@ -149,6 +149,7 @@ Android GUI:
 - [SagerNet/SagerNet](https://github.com/SagerNet/SagerNet)
 - [shadowsocks/shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)
 - [giturass/B-box](https://github.com/giturass/B-box), the interface this UI was adapted from
+- [chen08209/FlClash](https://github.com/chen08209/FlClash), whose Prism UI layer (`prism_ui`) this interface is built on
 - [appshubcc/Bettbox](https://github.com/appshubcc/Bettbox), the architecture and data-plane reference this port follows
 
 ## FAQ
