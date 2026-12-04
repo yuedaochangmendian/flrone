@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Full LOCAL stable release (owner chose to skip the CI gate): build the full and
+# lite editions for arm64-v8a and publish ONE vX.Y.Z release. full is the
+# releases/latest + in-app updater target; lite is an extra manual artifact.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source tools/local-build/local-env.sh
+
+REPO="${LOCAL_RELEASE_REPO:-yuedaochangmendian/flrone}"
+DECLARED="$(sed -n 's/^VERSION_NAME=//p' nb4a.properties | tr -d '\r[:space:]')"
+VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' nb4a.properties | tr -d '\r[:space:]')"
+THRONE_ABIS="${THRONE_ABIS:-arm64-v8a}"
+export THRONE_ABIS
+export ABIS="$THRONE_ABIS"
+TAG="v$DECLARED"
+BUILD_NUMBER=999
+
+say(){ echo "==> $*"; }
+die(){ echo "error: $*" >&2; exit 1; }
+
+command -v gh >/dev/null || die "gh required"
+gh auth status >/dev/null 2>&1 || die "gh not authenticated"
+if [ -n "$(git status --porcelain)" ]; then die "working tree has uncommitted changes; commit first"; fi
+[ -n "$DECLARED" ] || die "VERSION_NAME missing"
+[ -n "$VERSION_CODE" ] || die "VERSION_CODE missing"
+if gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then die "tag $TAG already exists"; fi
+top="$(sed -n 's/^####[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p' CHANGELOG.md | head -1)"
+if [ "$top" != "$DECLARED" ]; then die "CHANGELOG top is $top, expected $DECLARED"; fi
+bash buildScript/release_notes.sh "$DECLARED" >/dev/null || die "no release notes for $DECLARED"
+
+# --- signing (same key as previews) ---
+KEYSTORE="${LOCAL_SIGNING_KEYSTORE:-/e/tmp/2026-11-01-18-33-32/throne-release.keystore}"
+PASS_FILE="${LOCAL_SIGNING_PASS_FILE:-/e/tmp/2026-11-01-18-33-32/dist/throne-release-signing-backup-2026-11-02.txt}"
+ALIAS="${LOCAL_SIGNING_KEY_ALIAS:-throne-release}"
+[ -f "$KEYSTORE" ] || die "keystore not found: $KEYSTORE"
+if [ -n "${LOCAL_SIGNING_STORE_PASS:-}" ]; then STORE_PASS="$LOCAL_SIGNING_STORE_PASS"; elif [ -f "$PASS_FILE" ]; then STORE_PASS="$(sed -n 's/^STORE_PASS=//p' "$PASS_FILE" | head -1)"; else die "no store password"; fi
+[ -n "$STORE_PASS" ] || die "empty store password"
+SIGNING_KEYSTORE_B64="$(base64 -w 0 "$KEYSTORE")"
+SIGNING_STORE_PASSWORD="$STORE_PASS"
+SIGNING_KEY_ALIAS="$ALIAS"
+SIGNING_KEY_PASSWORD="${LOCAL_SIGNING_KEY_PASS:-$STORE_PASS}"
+UPDATE_SIGNER_SHA256="$("$JAVA_HOME/bin/keytool" -exportcert -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$ALIAS" | sha256sum | cut -d' ' -f1)"
+export SIGNING_KEYSTORE_B64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD UPDATE_SIGNER_SHA256
+SHA="$(git rev-parse HEAD)"
+say "stable $TAG  versionCode $(( VERSION_CODE * 1000 + BUILD_NUMBER ))  ABIs $THRONE_ABIS  commit ${SHA:0:12}"
+
+# --- inputs for the full kernel + AAR + schema ---
+export THRONE_FLAVOR=full
+bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
+bash tools/local-build/local-inputs.sh --only=core >/dev/null
+bash tools/local-build/local-inputs.sh --only=schema >/dev/null
+bash tools/local-build/local-inputs.sh --check >/dev/null || die "build inputs missing"
+
+# --- build full stable + package the updater asset set ---
+THRONE_CHANNEL=stable THRONE_BUILD="$BUILD_NUMBER" ./gradlew --stacktrace -Pthrone.flavor=full -Pthrone.abis="$THRONE_ABIS" app:assembleOssRelease
+rm -rf "$PWD/dist"; mkdir -p "$PWD/dist"
+"$PYTHON" buildScript/release_assets.py app/build/outputs/apk/oss/release "$PWD/dist" stable || die "release_assets failed"
+
+# --- build lite stable (arm64) and add it as an extra asset ---
+export THRONE_FLAVOR=lite
+bash tools/local-build/local-inputs.sh --only=core >/dev/null
+THRONE_CHANNEL=stable THRONE_BUILD="$BUILD_NUMBER" ./gradlew --stacktrace -Pthrone.flavor=lite -Pthrone.abis="$THRONE_ABIS" app:assembleOssRelease
+lite="$(ls app/build/outputs/apk/oss/release/*-lite-*.apk | head -1)"
+[ -n "$lite" ] || die "no lite apk"
+cp "$lite" "$PWD/dist/"
+( cd "$PWD/dist" && sha256sum "$(basename "$lite")" > SHA256SUMS-lite )
+say "packaged:"; ls -1 "$PWD/dist"
+
+# --- publish one stable release (full = latest/updater, lite = extra) ---
+GH_TOKEN="${GH_TOKEN:-$(gh auth token)}" GH_REPO="$REPO" VERSION_NAME="$DECLARED" NOTES_VERSION="$DECLARED" TAG="$TAG" PRERELEASE=false TARGET_SHA="$SHA" GITHUB_SHA="$SHA" bash buildScript/publish_release.sh
+gh release edit "$TAG" -R "$REPO" --latest
+say "done: $TAG (stable; lite arm64 extra assets)"
