@@ -791,8 +791,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final loading =
         (ipLoading && ip == null) || (_qualityChecking && !qualityReady);
     // The card shows the exit region (country + city) instead of the ISP/org.
-    final countryText =
-        ((info?['countryName'] ?? info?['country']) as String?)?.trim() ?? '';
+    // Abbreviate the country to its code (US/JP/…) so the cell never ellipsizes
+    // a long name like "United States"; fall back to the full name only if the
+    // code is missing.
+    var countryText = (info?['country'] as String?)?.trim().toUpperCase() ?? '';
+    if (countryText.isEmpty) {
+      countryText = (info?['countryName'] as String?)?.trim() ?? '';
+    }
     final cityText = (info?['city'] as String?)?.trim() ?? '';
     final region = [
       countryText,
@@ -1065,16 +1070,10 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                               spacing: 6,
                                               runSpacing: 28,
                                               children: [
-                                                if (loading) ...[
-                                                  const SkeletonPill(
-                                                    width: 48,
-                                                    height: 28,
-                                                  ),
-                                                  const SkeletonPill(
-                                                    width: 72,
-                                                    height: 28,
-                                                  ),
-                                                ] else ...[
+                                                // Each chip paints as soon as
+                                                // its own datum arrives, not
+                                                // when the whole probe settles.
+                                                if (info?['type'] != null)
                                                   Tooltip(
                                                     message:
                                                         _qualityError == null
@@ -1084,30 +1083,39 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                           ),
                                                     child: DashboardChip(
                                                       label: context.tr(
-                                                        info?['type']
-                                                                as String? ??
-                                                            'Unknown type',
+                                                        info!['type'] as String,
                                                       ),
                                                       large: true,
                                                     ),
-                                                  ),
-                                                  if (info?['quality'] != null)
-                                                    DashboardChip(
-                                                      label:
-                                                          '${context.tr('Quality')} ${context.tr(info!['quality'] as String)}',
-                                                      large: true,
-                                                      tone:
-                                                          info['quality'] ==
-                                                              'Good'
-                                                          ? DashboardChipTone.ok
-                                                          : info['quality'] ==
-                                                                'Risky'
-                                                          ? DashboardChipTone
-                                                                .warn
-                                                          : DashboardChipTone
-                                                                .idle,
+                                                  )
+                                                else if (loading || _qualityChecking)
+                                                  const SkeletonPill(
+                                                    width: 48,
+                                                    height: 28,
+                                                  )
+                                                else
+                                                  DashboardChip(
+                                                    label: context.tr(
+                                                      'Unknown type',
                                                     ),
-                                                ],
+                                                    large: true,
+                                                  ),
+                                                if (info?['quality'] != null)
+                                                  DashboardChip(
+                                                    label:
+                                                        '${context.tr('Quality')} ${context.tr(info!['quality'] as String)}',
+                                                    large: true,
+                                                    tone: info['quality'] == 'Good'
+                                                        ? DashboardChipTone.ok
+                                                        : info['quality'] == 'Risky'
+                                                        ? DashboardChipTone.warn
+                                                        : DashboardChipTone.idle,
+                                                  )
+                                                else if (loading || _qualityChecking)
+                                                  const SkeletonPill(
+                                                    width: 72,
+                                                    height: 28,
+                                                  ),
                                               ],
                                             ),
                                     ),
@@ -1146,11 +1154,14 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                               child: _StatusCell(
                                 label: context.tr('Location'),
                                 child: region.isNotEmpty
-                                    ? Text(
-                                        region,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: _statusCellStyle(context),
+                                    ? Tooltip(
+                                        message: region,
+                                        child: Text(
+                                          region,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: _statusCellStyle(context),
+                                        ),
                                       )
                                     : loading
                                     ? SkeletonText(
