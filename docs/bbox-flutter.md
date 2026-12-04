@@ -3,12 +3,14 @@
 > Status 2026-11-03: current. `Capabilities.kt` is the source of truth for what exists; `tools/diagnostics/channel_audit.py` (wired into CI) enforces the Dart/Kotlin contract in CI (pull requests and the stable-release gate).
 
 The app runs **B-box's own Flutter interface** over Throne's backend. `flutter/` starts as a copy of
-`giturass/B-box`'s `flutter/` module (FlClash 0.9.2 presentation, M3 Expressive) — 97 files vendored
-unchanged and 34 adapted, all recorded with hashes in `flclash-manifest.json`. On top of that the
-port carries its own Dart code (the manifest's `ownFiles` partition: the channel client, the pages
-Throne adds — routes, settings, logs — and the capability-gated shells), plus the Android host that
-answers the channels the screens call. Claims of "nothing on the Dart side was rewritten" describe
-the vendored subset only.
+`giturass/B-box`'s `flutter/` module (FlClash 0.9.2 presentation, M3 Expressive), recorded with
+hashes in `flclash-manifest.json`. The manifest's local keys follow the current
+Profile→Configuration/page-suffix names; files that were absent at the original port baseline are
+listed under `historicalMissing` instead of being silently treated as current vendored files. On
+top of that the port carries its own Dart code (the `ownFiles` partition: the channel client, the
+pages Throne adds — routes, settings, logs — and the capability-gated shells), plus the Android
+host that answers the channels the screens call. Claims of "nothing on the Dart side was rewritten"
+describe the vendored subset only.
 
 > **Build status.** The release AAR builds and links; only `io.flrone.ui:flutter_release` is consumed (every app
 > variant links it, never the debug AAR). `tools/local-build/local-inputs.sh` runs

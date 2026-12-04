@@ -133,7 +133,7 @@ row count exact (no silent cap below 1000 unless documented as a product limit).
 **Enable the debug level in-app:** Tools -> Logcat page -> filter/recording-level
 button -> select `debug`. This writes `logLevel=debug` to the core setting and
 `logcatLevel=debug` to preferences, restarting the service so the kernel emits
-debug lines (see `flutter/lib/pages/logs.dart` `_chooseLevel`). Verify with:
+debug lines (see `flutter/lib/pages/logs_page.dart` `_chooseLevel`). Verify with:
 
 ```bash
 adb shell "ps -A | grep logcat"        # tail filter should be *:D or looser

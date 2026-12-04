@@ -2,7 +2,7 @@
   "repository": "https://github.com/chen08209/FlClash",
   "version": "v0.9.2",
   "commit": "7fd417fb9a9a277c6a9339a8ac87f907df7c25f7",
-  "changes": "Dart package imports renamed from fl_clash to b_box_ui. No Clash core included. ownFiles covers lib/ only — the port's own tests live under test/ and are not vendored material. A size pass: Twemoji.Mozilla.ttf removed (the emojiFont hook is never wired, so the family was never applied — 1.4 MB of dead weight), JetBrainsMono subset, launcher/banner artwork converted to WebP.",
+  "changes": "Dart package imports renamed from fl_clash to b_box_ui. No Clash core included. ownFiles covers lib/ only — the port's own tests live under test/ and are not vendored material. A size pass: Twemoji.Mozilla.ttf removed (the emojiFont hook is never wired, so the family was never applied — 1.4 MB of dead weight), JetBrainsMono subset, launcher/banner artwork converted to WebP. Naming migration 2026-12-04: local keys follow the Profile→Configuration/page-suffix renames; entries absent at the port baseline are recorded under historicalMissing.",
   "files": {
     "shaders/liquid_glass.frag": "da3463ea6cfe55c1d89ae87f76b78108cc4b5f7b5a4dd70503534f174dee8a8a",
     "lib/ui/activate_box.dart": "13225d7bf66095baa1c15f555da0cf8de88557eb64d7b86e7e1fdd3f20d95a76",
@@ -69,7 +69,6 @@
     "lib/ui/search_field.dart": "718ad8c0be45a47b765052b69faf9484f8be345c16acd27be526a89a4e616b0b",
     "lib/ui/segmented_control.dart": "e19fc83568a6139ce72cb3df8317fcb8d1899342b170fdbd268322a5ae39d78c",
     "lib/ui/selection_mark.dart": "c07d07172ed74a00f779dbdb8941bd77e2525cbf2f844d72ff91a5a7c10a5e84",
-    "lib/ui/setting.dart": "8e875ca0b254cd3600981493e8b62cb376cc9d5e0ba4e609bdb456d9342dab06",
     "lib/ui/shape.dart": "159399fcc91eec782c5d8cc03dd7b7decdfed7864ddbae8298f2645b415fbdd3",
     "lib/ui/sheet.dart": "31d4d1930e624163debeba6b4cc16039e4ecca8382d57ce5b32fd368a946a496",
     "lib/ui/sheet_header.dart": "7ffc70ba1d5b9ab68e0b2316d6c33826bd9d849e4cb9f202f1e4deecc1c88328",
@@ -79,7 +78,6 @@
     "lib/ui/skeleton.dart": "4fbc985ca9922c00325bd12b076c0544d46325a2cd959e879ead78274c41e1cb",
     "lib/ui/snap_sheet.dart": "a2bca814cb542f68ee0bc2e1528090e05b261018d7c54f4415226212907d29cf",
     "lib/ui/sortable.dart": "775d50c0d7ba151379509298a07efea27d27f107bf97fa47c670a0919d5b4ec8",
-    "lib/ui/super_reorderable_list.dart": "42038f1b3f755604877def2c3cdefaf73ca66ad96e6b3072cfd9998a1fb43b7f",
     "lib/ui/surface.dart": "9f02cf0e9761fb4732005931ebc8c9753e3b86860bead335278882499cee8eb2",
     "lib/ui/switch.dart": "3d56199424a961f688eeda36f88ebe3a2c9324c7e0a362657f9d9556cc8ebaa3",
     "lib/ui/table_layout.dart": "251e5af131ed3521212dbab6059f181dc4724ce6f3ce6ff1416be1cb87a97cba",
@@ -91,8 +89,6 @@
     "lib/ui/typography.dart": "ae35d7baffc010546f4617cd4d63e9b68bb1be81dcf1a0a36a735ad6b5d407f4",
     "lib/ui/ui.dart": "c61efb93fe69c68315252e82bd7ea045e1b516deb105d61ae33aaa6d1b2f2183",
     "lib/ui/view_scope.dart": "080b644c5730bd441587344e0a03fc26aa42ab9ccccc1966526906d878febc19",
-    "lib/common/input_limits.dart": "02d4eda17530bc036e9ec7505a1632f26ebe8d9f2b43a1bc0a1c598d570d0cef",
-    "lib/common/iterable.dart": "8a2732858de2e65357acf77df155ba2234efec71b1495dcdc9f11c9beb29c24d",
     "lib/ui/generated/models.freezed.dart": "9f075a6c6c39e95eb06e972538edab30c88ee9e40ea00d132984d4dc76d52053",
     "lib/ui/icons/animated_glyph.dart": "ad070614709757b5d784db380a4678d570ce44afb4dd70ef247fb85d9bad5669",
     "lib/ui/icons/app_glyphs.dart": "8b53bad9b41455985973d548474ea34231ee5fd41157c8a6a52938fffa87cb17",
@@ -103,12 +99,12 @@
     "lib/ui/icons/icons.dart": "c2f5d927854f69f9ef871a86b14eda72bbd0a88585398351f28fba62cc85186e"
   },
   "adaptedFiles": {
-    "lib/components/profile_panel.dart": {
+    "lib/pages/configuration_panel.dart": {
       "source": "lib/views/dashboard/widgets/profiles.dart",
       "sourceSHA256": "f04f71f02f4a1c6dc5af00e005248371e370a0150dd68a021914939c0f48864d",
       "changes": "Mobile profile summary, update and profile-switch controls. Shows compact Room update times with full-date tooltips for local and remote profiles, retaining an unknown placeholder when absent. Remote sessions omit local profile metadata. Counts describe the actual sing-box configuration, with unavailable remote counts left unknown. Disable the profile-switch control during native service start/stop transitions."
     },
-    "lib/pages/profile_details.dart": {
+    "lib/pages/configuration_details_page.dart": {
       "source": "lib/views/dashboard/widgets/profile_detail.dart",
       "sourceSHA256": "37b7ae1ba8c16f6861c7b50b60267c6e0ae3bc207995035b51d3ae51c10f27e6",
       "changes": "Profile summary and configuration editing page labeled Edit, with count presentation adapted to live Room metadata and unknown update times explicitly labeled. Metadata editing and advanced/raw sing-box configuration entries are retained. Clash subscription counters are not invented."
@@ -128,11 +124,6 @@
       "sourceSHA256": "7e1a759eae758576c4005fe250c7441bb606b4256a09e327f502e30d0851c8ab",
       "changes": "Flutter presentation preserved; application state and actions use B-box callbacks."
     },
-    "lib/components/connected_buttons.dart": {
-      "source": "lib/views/dashboard/widgets/card.dart",
-      "sourceSHA256": "7e1a759eae758576c4005fe250c7441bb606b4256a09e327f502e30d0851c8ab",
-      "changes": "Flutter presentation preserved; application state and actions use B-box callbacks."
-    },
     "lib/pages/dashboard_page.dart": {
       "source": "lib/views/dashboard/widgets/traffic.dart",
       "sourceSHA256": "e218e48571bb9ab33b840d2a52eb037b59fba2ee8831bec7971d8c63f339a619",
@@ -143,7 +134,7 @@
       "sourceSHA256": "c82793561e6769d1532c8c2a62100fbe65d3551923d3f2b7f862b6b69a0f2500",
       "changes": "Proxy card metrics, text, selection and delay presentation adapted to libbox groups. Only selector groups expose selection; Mihomo pinning and local-provider actions are omitted."
     },
-    "lib/pages/profiles.dart": {
+    "lib/pages/configurations.dart": {
       "source": "lib/views/profiles/profiles.dart",
       "sourceSHA256": "4a2cf3c73ca7dcff9f02883c1d684a80afedb76f80bc955ee6b1b3b81421407d",
       "changes": "Anchored add menu with a New profile entry, grouped metadata form, selected-item reveal, adaptive grid, flat profile actions and decorated reorder sheet. Edit opens the configuration editing page with raw content access; copy link, QR code, share and export are direct menu actions. Imports and edits retain sing-box JSON, binary/QRS metadata and Room operations; preserve local/remote type conversion, clipboard import, a 15-minute Android update minimum and serialized native updates. No Mihomo custom generator, providers, overrides, age key or runtime-preview claim. Disable configuration selection in both the page and picker during native service start/stop transitions, and recheck current state when a press callback runs.",
@@ -214,11 +205,6 @@
       "sourceSHA256": "7e1a759eae758576c4005fe250c7441bb606b4256a09e327f502e30d0851c8ab",
       "changes": "Shared status and quality chips, using the same surface and semantic color roles."
     },
-    "lib/components/group_tabs.dart": {
-      "source": "lib/views/proxies/group_tabs.dart",
-      "sourceSHA256": "e8346fa81cedc40e7ff22227b2c78cc76a84d25b052b784038b31fe69c0ccf6b",
-      "changes": "Group chip strip, lazy variable-width layout, overflow menu, edge fade and selected-group reveal retained; names come from sing-box groups."
-    },
     "lib/components/record.dart": {
       "source": "lib/widgets/record.dart",
       "sourceSHA256": "1a29b9c8e41a2f3dec32e496019dd3299234947c2dbad8c037094a8c0a67cd92",
@@ -234,20 +220,10 @@
       "sourceSHA256": "0031e1fe57fae5e8f1b92b3db31acc167e7ec1a1e039e1535652b7fca18bf9e1",
       "changes": "Hero geometry, version and license pills, update control and link badges retained with B-box branding and B-box release metadata."
     },
-    "lib/components/proxy_list.dart": {
-      "source": "lib/views/proxies/list.dart",
-      "sourceSHA256": "898dc1d01e800f46b03754dc2e574643670157f9d9bcbae3c1f87a94ad0ae9a6",
-      "changes": "Pinned rounded group headers, fixed-extent lazy rows, folding motion and group controls adapted to real sing-box groups. Fold state persists per profile; no external group icon URLs are invented."
-    },
     "lib/components/proxy_card.dart": {
       "source": "lib/views/proxies/card.dart",
       "sourceSHA256": "c82793561e6769d1532c8c2a62100fbe65d3551923d3f2b7f862b6b69a0f2500",
       "changes": "Shared card metrics and node interactions for tabs and list rows. Selection is available only for selectable sing-box groups."
-    },
-    "lib/components/group_monogram.dart": {
-      "source": "lib/widgets/icon.dart",
-      "sourceSHA256": "2d5a8e8f1c36085316da66988ed251f33df288dc0eb9028c0307c08a907d5161",
-      "changes": "Group-name monogram and typography retained; empty names use the existing proxy glyph."
     },
     "lib/components/dashboard_editor.dart": {
       "source": "lib/views/dashboard/edit.dart",
@@ -315,7 +291,7 @@
       ],
       "changes": "Frozen pixel comparison oracle. Extracted rendering declarations retain the reference layout, shapes, styles and labels. Provider reads, models, runtime and actions use fixtures; imports use the vendored shared UI. Does not import adapted B-box dashboard components."
     },
-    "lib/components/profile_card.dart": {
+    "lib/components/configuration_card.dart": {
       "source": "lib/views/profiles/profiles.dart",
       "sourceSHA256": "4a2cf3c73ca7dcff9f02883c1d684a80afedb76f80bc955ee6b1b3b81421407d",
       "supportingSources": [
@@ -340,27 +316,7 @@
       "changes": "Subset to Latin, combining marks, punctuation and box-drawing glyphs (267 KB to 71 KB): the code, reports and terminal surfaces it drives are Latin, and anything else falls back per glyph to the system families in appFontFamilyFallback."
     }
   },
-  "adaptedNativeFiles": {
-    "libbox/ui_egress.go": {
-      "sources": [
-        {
-          "source": "core/outbound_ip.go",
-          "sourceSHA256": "3fe24d2501c91dd4e6a9a3e5c734b92fa1e0fd9e6e54d7d27266659de256c1a0",
-          "changes": "IP race concurrency, stagger, response limit, browser user agent and public-IP validation preserved; routed HTTP transport uses sing-box. A source wins only after its source-specific parser validates the public IP and country field; malformed or incomplete responses advance the race."
-        },
-        {
-          "source": "lib/common/service_probe.dart",
-          "sourceSHA256": "fd64b97ee725b5c471dfd361aae3290609eefd9688cb657d547b23eda879b3db",
-          "changes": "Eight IP query URLs and source order preserved."
-        },
-        {
-          "source": "lib/models/common.dart",
-          "sourceSHA256": "af8884a550912ee1bbd7ced944ca81b894fa5c90090bbf4268c2fc4d490b84ea",
-          "changes": "IpInfo response fields adapted to Go JSON/trace parsers."
-        }
-      ]
-    }
-  },
+  "adaptedNativeFiles": {},
   "ownFiles": {
     "lib/box.dart": {
       "changes": "The channel client: BoxController state store, method calls and the event pump."
@@ -373,12 +329,6 @@
     },
     "lib/common/routed_ip_probe.dart": {
       "changes": "The routed IP probe over the bridge's dashboard.probe channels."
-    },
-    "lib/components/capture_poll.dart": {
-      "changes": "Request-capture polling for the requests page."
-    },
-    "lib/components/captured_body.dart": {
-      "changes": "Captured request/response body viewer."
     },
     "lib/components/code_editor.dart": {
       "changes": "The manifest/JSON editor surface used by the profile editors."
@@ -401,26 +351,14 @@
     "lib/pages/access_page.dart": {
       "changes": "Per-app proxy rules (PROXY_APPS / BYPASS_MODE / INDIVIDUAL)."
     },
-    "lib/pages/authentication.dart": {
-      "changes": "Inbound authentication settings."
-    },
     "lib/pages/auto_selector_page.dart": {
       "changes": "Auto-selector nodes and their status."
     },
-    "lib/pages/capture_domains.dart": {
-      "changes": "Domain capture settings."
-    },
-    "lib/pages/configuration.dart": {
+    "lib/pages/configuration_details_page.dart": {
       "changes": "The group's manifest page: nodes and the app-settings links."
     },
     "lib/pages/connections_page.dart": {
       "changes": "Live connections over the core's clash API."
-    },
-    "lib/pages/diagnostics.dart": {
-      "changes": "Diagnostics tools page."
-    },
-    "lib/pages/endpoints.dart": {
-      "changes": "Endpoints page (capability-gated; unsupported in Throne)."
     },
     "lib/pages/logs_page.dart": {
       "changes": "Logs over CoreLog's buffer, with redacted export."
@@ -428,41 +366,112 @@
     "lib/pages/node_tuning_page.dart": {
       "changes": "Per-node tuning (mux/fragment presets application)."
     },
-    "lib/pages/profile_editor.dart": {
+    "lib/pages/configuration_editor.dart": {
       "changes": "Profile form and raw editor with the edit guard."
     },
-    "lib/pages/reports.dart": {
-      "changes": "Reports page (capability-gated; unsupported in Throne)."
-    },
-    "lib/pages/request_settings.dart": {
-      "changes": "Request-debugging settings."
-    },
-    "lib/pages/requests.dart": {
-      "changes": "Requests page (capability-gated; unsupported in Throne)."
-    },
-    "lib/pages/routes.dart": {
+    "lib/pages/routing_page.dart": {
       "changes": "Route profiles, rules and the rule-set picker."
     },
     "lib/pages/settings.dart": {
       "changes": "App settings home."
-    },
-    "lib/pages/taildrop.dart": {
-      "changes": "Taildrop page (capability-gated; unsupported in Throne)."
-    },
-    "lib/pages/terminal.dart": {
-      "changes": "Terminal page (capability-gated; unsupported in Throne)."
-    },
-    "lib/pages/terminal_settings.dart": {
-      "changes": "Terminal settings."
-    },
-    "lib/pages/throne.dart": {
-      "changes": "Throne's settings pages (inbound/TUN/DNS/routing/WARP/core/testing/presets/subscriptions/updates)."
     },
     "lib/theme_settings.dart": {
       "changes": "Appearance and theme settings model."
     },
     "lib/widgets.dart": {
       "changes": "The shared barrel: exports the ui/, box and page surfaces used everywhere."
+    }
+  },
+  "historicalMissing": {
+    "files": {
+      "lib/ui/setting.dart": "8e875ca0b254cd3600981493e8b62cb376cc9d5e0ba4e609bdb456d9342dab06",
+      "lib/ui/super_reorderable_list.dart": "42038f1b3f755604877def2c3cdefaf73ca66ad96e6b3072cfd9998a1fb43b7f",
+      "lib/common/input_limits.dart": "02d4eda17530bc036e9ec7505a1632f26ebe8d9f2b43a1bc0a1c598d570d0cef",
+      "lib/common/iterable.dart": "8a2732858de2e65357acf77df155ba2234efec71b1495dcdc9f11c9beb29c24d"
+    },
+    "adaptedFiles": {
+      "lib/components/connected_buttons.dart": {
+        "source": "lib/views/dashboard/widgets/card.dart",
+        "sourceSHA256": "7e1a759eae758576c4005fe250c7441bb606b4256a09e327f502e30d0851c8ab",
+        "changes": "Flutter presentation preserved; application state and actions use B-box callbacks."
+      },
+      "lib/components/group_tabs.dart": {
+        "source": "lib/views/proxies/group_tabs.dart",
+        "sourceSHA256": "e8346fa81cedc40e7ff22227b2c78cc76a84d25b052b784038b31fe69c0ccf6b",
+        "changes": "Group chip strip, lazy variable-width layout, overflow menu, edge fade and selected-group reveal retained; names come from sing-box groups."
+      },
+      "lib/components/proxy_list.dart": {
+        "source": "lib/views/proxies/list.dart",
+        "sourceSHA256": "898dc1d01e800f46b03754dc2e574643670157f9d9bcbae3c1f87a94ad0ae9a6",
+        "changes": "Pinned rounded group headers, fixed-extent lazy rows, folding motion and group controls adapted to real sing-box groups. Fold state persists per profile; no external group icon URLs are invented."
+      },
+      "lib/components/group_monogram.dart": {
+        "source": "lib/widgets/icon.dart",
+        "sourceSHA256": "2d5a8e8f1c36085316da66988ed251f33df288dc0eb9028c0307c08a907d5161",
+        "changes": "Group-name monogram and typography retained; empty names use the existing proxy glyph."
+      }
+    },
+    "adaptedNativeFiles": {
+      "libbox/ui_egress.go": {
+        "sources": [
+          {
+            "source": "core/outbound_ip.go",
+            "sourceSHA256": "3fe24d2501c91dd4e6a9a3e5c734b92fa1e0fd9e6e54d7d27266659de256c1a0",
+            "changes": "IP race concurrency, stagger, response limit, browser user agent and public-IP validation preserved; routed HTTP transport uses sing-box. A source wins only after its source-specific parser validates the public IP and country field; malformed or incomplete responses advance the race."
+          },
+          {
+            "source": "lib/common/service_probe.dart",
+            "sourceSHA256": "fd64b97ee725b5c471dfd361aae3290609eefd9688cb657d547b23eda879b3db",
+            "changes": "Eight IP query URLs and source order preserved."
+          },
+          {
+            "source": "lib/models/common.dart",
+            "sourceSHA256": "af8884a550912ee1bbd7ced944ca81b894fa5c90090bbf4268c2fc4d490b84ea",
+            "changes": "IpInfo response fields adapted to Go JSON/trace parsers."
+          }
+        ]
+      }
+    },
+    "ownFiles": {
+      "lib/components/capture_poll.dart": {
+        "changes": "Request-capture polling for the requests page."
+      },
+      "lib/components/captured_body.dart": {
+        "changes": "Captured request/response body viewer."
+      },
+      "lib/pages/authentication.dart": {
+        "changes": "Inbound authentication settings."
+      },
+      "lib/pages/capture_domains.dart": {
+        "changes": "Domain capture settings."
+      },
+      "lib/pages/diagnostics.dart": {
+        "changes": "Diagnostics tools page."
+      },
+      "lib/pages/endpoints.dart": {
+        "changes": "Endpoints page (capability-gated; unsupported in Throne)."
+      },
+      "lib/pages/reports.dart": {
+        "changes": "Reports page (capability-gated; unsupported in Throne)."
+      },
+      "lib/pages/request_settings.dart": {
+        "changes": "Request-debugging settings."
+      },
+      "lib/pages/requests.dart": {
+        "changes": "Requests page (capability-gated; unsupported in Throne)."
+      },
+      "lib/pages/taildrop.dart": {
+        "changes": "Taildrop page (capability-gated; unsupported in Throne)."
+      },
+      "lib/pages/terminal.dart": {
+        "changes": "Terminal page (capability-gated; unsupported in Throne)."
+      },
+      "lib/pages/terminal_settings.dart": {
+        "changes": "Terminal settings."
+      },
+      "lib/pages/throne.dart": {
+        "changes": "Throne's settings pages (inbound/TUN/DNS/routing/WARP/core/testing/presets/subscriptions/updates)."
+      }
     }
   }
 }

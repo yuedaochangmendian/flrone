@@ -10,7 +10,7 @@ import java.io.File
  *
  * `stats`, `reorder`, `clearTestResults`, `nodeList`, `nodeReorder` and the
  * configuration editor's `config`/`read`/`write` are Dart-owned now
- * (`flutter/lib/data/profile_document_service.dart`): they read and write the
+ * (`flutter/lib/data/configuration_document_service.dart`): they read and write the
  * same `profiles.json` document the ConfigurationStore already owns, so a Kotlin
  * handler would be a second reader/writer. What stays are the side effects a
  * document write cannot perform itself: `sort.reposition` (GroupSort's
