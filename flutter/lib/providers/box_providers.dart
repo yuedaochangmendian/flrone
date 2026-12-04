@@ -234,6 +234,38 @@ final dashboardStatusProvider = Provider<DashboardStatus>((ref) {
   );
 });
 
+/// The exact dashboard + connection slice the status card paints, as one record.
+///
+/// The card used to watch [dashboardStatusProvider] (which it shares with the
+/// network-takeover row) plus each connection flag separately. That carried
+/// `systemProxy`, a field the card never renders, so a proxy-mode toggle
+/// rebuilt it for nothing. It also read the whole dashboard map beneath the
+/// provider, which a traffic tick replaces ~1 Hz. This record keeps only the
+/// scalars the card reads — the status chip (`status`), the run-clock fallback
+/// (`startedAt`), the run target (`running`, `transitioning`), the remote
+/// session flag (`remote`) and the transport `mode` — so a counter-only push or
+/// an unrelated field change is a no-op while a real field change still
+/// rebuilds the card. Riverpod compares the record structurally.
+typedef StatusCardView = ({
+  String status,
+  int? startedAt,
+  String mode,
+  bool running,
+  bool transitioning,
+  bool remote,
+});
+final statusCardProvider = Provider<StatusCardView>((ref) {
+  final dashboard = ref.watch(dashboardProvider);
+  return (
+    status: dashboard['status']?.toString() ?? '',
+    startedAt: (dashboard['startedAt'] as num?)?.toInt(),
+    mode: dashboard['mode']?.toString().toLowerCase() ?? '',
+    running: ref.watch(runningProvider),
+    transitioning: ref.watch(transitioningProvider),
+    remote: ref.watch(remoteProvider),
+  );
+});
+
 /// The two dashboard scalars the Connections summary card renders, as a record.
 ///
 /// `dashboard` is replaced on every traffic tick (~1 Hz), so watching the whole

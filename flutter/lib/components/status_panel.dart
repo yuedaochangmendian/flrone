@@ -148,6 +148,12 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   TurnProfiler? _turnProfile;
   bool _foreground = true, _refreshScheduled = false;
   bool _ipDue = true, _manual = false, _routeChanged = false;
+  // Whether the card's page is actually showable: the selected tab (not one
+  // covered by the PageSwitcher) with its tickers enabled. `_foreground` only
+  // knows the app lifecycle; this also drops to false when the Dashboard tab is
+  // switched away, so a dashboard push there no longer starts a probe. Coming
+  // back raises it and issues exactly one catch-up through `_scheduleRefresh`.
+  bool _pageActive = true;
   static bool _visible(AppLifecycleState? state) =>
       state == null ||
       state == AppLifecycleState.resumed ||
@@ -188,6 +194,16 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final pageActive =
+        PageActivityScope.isActiveOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    if (pageActive != _pageActive) {
+      _pageActive = pageActive;
+      // Back on the visible tab: catch up on whatever fell due while hidden.
+      // `_flushRefresh` still coalesces through the existing settle/cooldown, so
+      // returning to the tab can only start one probe, never a burst.
+      if (pageActive) _scheduleRefresh();
+    }
     final box = ref.read(boxControllerProvider);
     if (!identical(_box, box)) {
       _box?.stateChanges.removeListener(_scheduleRouteSync);
@@ -353,7 +369,11 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // burst before the probe starts, but the 450 ms morph no longer holds the probe back:
     // it can run underneath the turn, while the flag spin stays paused (`_turnRunning`),
     // so a fast answer is ready when the turn ends instead of starting after it.
+    // A hidden page (backgrounded app, covered tab) must not start a new probe.
+    // An in-flight request is left alone and the cache/failure state is kept, so
+    // returning to the tab resumes where it left off instead of re-probing.
     if (!_foreground ||
+        !_pageActive ||
         _checking ||
         _qualityChecking ||
         box.transitioning ||
@@ -731,18 +751,24 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // The old `context.box` subscribed to every state aspect. Watch the exact
     // fields this card renders so unrelated state changes don't rebuild it.
     final color = context.colorScheme;
-    final dashboard = ref.watch(dashboardStatusProvider);
-    final running = ref.watch(runningProvider);
-    final transitioning = ref.watch(transitioningProvider);
-    final remote = ref.watch(remoteProvider);
+    // One narrow record, not the whole dashboard map: a traffic tick replaces
+    // `dashboard` ~1 Hz with counters this card never shows, and the shared
+    // `dashboardStatusProvider` also carries `systemProxy` (the network-takeover
+    // row's field). `statusCardProvider` compares structurally, so the card
+    // rebuilds only when a field it actually paints — or the transport route it
+    // probes under — changes.
+    final view = ref.watch(statusCardProvider);
+    final running = view.running;
+    final transitioning = view.transitioning;
+    final remote = view.remote;
     final selectedConfiguration = ref.watch(selectedProfileProvider);
     // FlClash flips `isStart` on the tap frame; the tap intent rides over the
     // box state until the two converge (a failed op drops it in _toggle).
-    final boxRun = running || (transitioning && dashboard.status == 'Starting');
+    final boxRun = running || (transitioning && view.status == 'Starting');
     if (_tapIntent == boxRun) _tapIntent = null;
     final runTarget = _tapIntent ?? boxRun;
     final status = transitioning
-        ? dashboard.status
+        ? view.status
         : running
         ? 'Running'
         : 'Not running';
@@ -1101,9 +1127,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                             .kernel
                                             .uptime
                                       : null,
-                                  startedAt: running
-                                      ? dashboard.startedAt
-                                      : null,
+                                  startedAt: running ? view.startedAt : null,
                                 ),
                               ),
                             ),
