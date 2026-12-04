@@ -12,14 +12,14 @@ This repository is a downstream distribution of [throneproj/ThroneForAndroid](ht
 
 ## Download
 
-Get the APKs from [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases). Each release ships three ABI splits (arm64-v8a, armeabi-v7a, x86_64) with `SHA256SUMS`; the in-app update check verifies size and SHA-256 before offering the installer. Releases from v2.0.0 on use a signing key that conflicts with 1.x installations: uninstall the old release first and import subscriptions again.
+Get the APKs from [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases). Releases ship the **arm64-v8a** APK by default (`THRONE_ABIS` selects another ABI) with `SHA256SUMS`; each stable release has **two editions** — **full** (every protocol) and **lite** (no WireGuard/AmneziaWG, OpenVPN/OpenConnect or NaïveProxy; those outbound types are hidden, ~7 MiB smaller). `throne-update.json` targets full, so in-app updates land on full; lite is a manual download. The in-app update check verifies size and SHA-256 before offering the installer. Releases from v2.0.0 on use a signing key that conflicts with 1.x installations: uninstall the old release first and import subscriptions again.
 
 ## Key features
 
 1. **Throne-desktop-compatible data model** — groups and subscriptions (per-group filters, URL test after an update, scheduled updates), shared route profiles, and `.thrbackup` backups restorable on either side, including WebDAV sync.
 2. **One Flutter interface** — built-in sing-box dashboard (live traffic, connections, logs), a bulk-test panel, a sing-box-aware JSON editor, home-screen widgets, a quick settings tile and D-pad navigation for Android TV.
 3. **Single nodes, subscriptions and toolbox** — hand-imported single nodes on their own page with a selection that survives restarts; optional subscription names (server title, then URL host) with remaining quota and expiry (`Permanent` when undated); a Bettbox-style network toolbox.
-4. **Verifiable distribution and self-update** — three ABI splits, `SHA256SUMS` and a `throne-update.json` manifest carrying the signer certificate's `signerSha256`; the manifest is emitted only by the stable release (previews carry none).
+4. **Verifiable distribution and self-update** — arm64-v8a by default, full and lite editions, `SHA256SUMS` and a `throne-update.json` manifest carrying the signer certificate's `signerSha256`; the manifest is emitted only by the stable release (previews carry none).
 
 ## Feedback
 

@@ -26,10 +26,14 @@ line — is owned here.
 
 ### Install and update
 
-- Stable releases ship three ABI splits (arm64-v8a, armeabi-v7a, x86_64) with SHA256SUMS from
-  [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases); preview releases
-  default to the arm64-v8a APK only (`THRONE_ABIS` overrides). The in-app update check
-  verifies size and SHA-256 before offering the installer.
+- Releases ship the **arm64-v8a** APK (64-bit ARM on Android 7.0+); set `THRONE_ABIS` to build
+  another ABI. Get them from [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases);
+  every release carries `SHA256SUMS` and the in-app update check verifies size and SHA-256
+  before offering the installer.
+- **Two editions** in each stable release: **full** (every protocol family) and **lite**, whose
+  kernel is built without WireGuard/AmneziaWG, OpenVPN/OpenConnect and NaïveProxy (those
+  outbound types are hidden in the UI) for a ~7 MiB smaller APK. `throne-update.json` targets
+  the full build, so in-app updates always land on full; lite is a manual download.
 - Releases from v2.0.0 on are signed with a key that Android refuses to install over a 1.x release (signature
   conflict): uninstall the old release first and import subscriptions again.
 - **Preview builds (`-pre.N`) are the default delivery channel.** They are built and signed on the maintainer's
@@ -88,6 +92,8 @@ line — is owned here.
 - Custom Config
 - Chaining outbounds
 
+On the **lite** edition the kernel omits WireGuard/AmneziaWG, OpenVPN/OpenConnect and NaïveProxy; every other protocol above is available.
+
 ## Subscription Formats
 
 Various formats are supported, including share links, various JSON representation of Sing-box configs, and v2rayN link format as well as limited support for Shadowsocks and Clash formats. Only the outbounds (servers) of a subscription are imported; its routing rules are ignored.
@@ -108,7 +114,9 @@ Deeplinks are also supported, read the [documentation](https://throneproj.github
   bumped only to start a new version line. A stable release is an explicit maintainer promotion via
   `stable-release.yml`, the only release path on GitHub: it calls `ci.yml` as a gate on the target commit, then
   rebuilds with `channel=stable`, tags `vX.Y.Z`, publishes with `prerelease=false` and `--latest`, and adds
-  `throne-update.json` (versionCode `*1000+999`).
+  `throne-update.json` (versionCode `*1000+999`). Stable builds are **arm64-v8a**; the maintainer can also run
+  `tools/local-build/local-stable.sh` to build both the full and lite editions for arm64 and publish one `vX.Y.Z`
+  (full is the update-manifest target, lite is an extra manual asset).
 - **Specs**: `openspec/specs/` holds the governing specifications; changes go through `openspec/changes/`.
 - **Design documents**: [docs/roadmap.md](docs/roadmap.md) (where the project is heading),
   [docs/bbox-bridge.md](docs/bbox-bridge.md) (the bridge layer), [docs/bbox-flutter.md](docs/bbox-flutter.md)
