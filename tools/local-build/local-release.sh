@@ -49,6 +49,8 @@ THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
 FLAVOR_SUFFIX=""; [ "$THRONE_FLAVOR" = lite ] && FLAVOR_SUFFIX="-lite"
 export THRONE_FLAVOR
+# Scope the preview prune to the lite tags so full previews are never deleted.
+[ "$THRONE_FLAVOR" = lite ] && export PRUNE_SUFFIX="-lite"
 
 say() { echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }

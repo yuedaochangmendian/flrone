@@ -127,9 +127,14 @@ echo "published $TAG"
 # construction. Cross-line cleanup is opt-in via PRUNE_ALL_PREVIEWS=true.
 if [ "${PRERELEASE:-false}" = "true" ]; then
     BASE_VERSION="${VERSION_NAME%%-pre.*}"
-    PRUNE_PREFIX="v${BASE_VERSION}-pre."
+    PRUNE_PREFIX="${PRUNE_PREFIX_OVERRIDE:-v${BASE_VERSION}-pre.}"
+    # A flavour suffix (e.g. "-lite") scopes the prune so a lite preview never deletes
+    # the full previews of the same version line.
+    PRUNE_SUFFIX="${PRUNE_SUFFIX:-}"
     if [ "${PRUNE_ALL_PREVIEWS:-false}" = "true" ]; then
         PRUNE_EXPR="[.[] | select(.isPrerelease and .tagName != \"$TAG\")] | .[].tagName"
+    elif [ -n "$PRUNE_SUFFIX" ]; then
+        PRUNE_EXPR="[.[] | select(.isPrerelease and (.tagName | startswith(\"$PRUNE_PREFIX\")) and (.tagName | endswith(\"$PRUNE_SUFFIX\")) and .tagName != \"$TAG\")] | .[].tagName"
     else
         PRUNE_EXPR="[.[] | select(.isPrerelease and (.tagName | startswith(\"$PRUNE_PREFIX\")) and .tagName != \"$TAG\")] | .[].tagName"
     fi
