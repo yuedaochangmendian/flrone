@@ -38,7 +38,8 @@ THRONE_DIR="$LOCAL_BUILD_CACHE/Throne-$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.pro
 # separate kernel directory and stamp so the two kernels never overwrite each other.
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
-CORE_DEST="$ROOT/deployment/android-cshared"; [ "$THRONE_FLAVOR" = lite ] && CORE_DEST="$CORE_DEST-lite"
+CORE_DEST="$ROOT/deployment/android-cshared"
+if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
 CORE_STAMP="$CORE_DEST/.input-stamp"
 SCHEMA_OUT="$ROOT/app/src/main/assets/schema/sing-box.json"
 # The Flutter JSON editor bundles its own copy of the same generated schema

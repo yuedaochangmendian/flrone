@@ -47,10 +47,11 @@ BUILD_OVERRIDE=""
 # OpenConnect/naive and publishes under a -lite tag so the pre.N lines stay distinct.
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
-FLAVOR_SUFFIX=""; [ "$THRONE_FLAVOR" = lite ] && FLAVOR_SUFFIX="-lite"
+FLAVOR_SUFFIX=""
+if [ "$THRONE_FLAVOR" = lite ]; then FLAVOR_SUFFIX="-lite"; fi
 export THRONE_FLAVOR
 # Scope the preview prune to the lite tags so full previews are never deleted.
-[ "$THRONE_FLAVOR" = lite ] && export PRUNE_SUFFIX="-lite"
+if [ "$THRONE_FLAVOR" = lite ]; then export PRUNE_SUFFIX="-lite"; fi
 # Default ABI is arm64-v8a (THRONE_ABIS still overrides); keep the core build in step.
 export ABIS="${ABIS:-${THRONE_ABIS:-arm64-v8a}}"
 
