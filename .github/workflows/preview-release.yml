@@ -71,7 +71,7 @@ jobs:
             --jq "[.[]|select(.isPrerelease and (.tagName|startswith(\"$prefix\")) and ((.tagName|endswith(\"-lite\"))|not) and .tagName != \"${{ github.ref_name }}\")]|.[].tagName" 2>/dev/null || true)"
           for t in $old; do echo "prune $t"; gh release delete "$t" --yes --cleanup-tag || true; done
       - name: Publish prerelease
-        uses: softprops/action-gh-release@v3.0.0
+        uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
