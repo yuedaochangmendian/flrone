@@ -78,3 +78,6 @@ gh release view "$TAG" --json tagName,isDraft,targetCommitish,assets
 ### 可选的清理
 
 若补发时已有同名草稿（如本地创建过但没上传资产），优先复用它（`gh release upload <tag> dist/* --clobber` + `gh release edit <tag> --draft=false`），或先 `gh release delete <tag> --yes` 再走上面的流程。
+## 预览：tag 触发（Bettbox 式，可选）
+
+推送 `vX.Y.Z-pre.N` 标签会自动触发 `.github/workflows/preview-release.yml`：在 GitHub Actions 上构建（full、arm64、签名），用 `.github/release_template_pre.md` 生成发布正文，发布 prerelease，并清理同线更旧的非 `-lite` 预览。lite 预览仍走本地 `tools/local-build/local-release.sh`（CI 的核心步骤只产 full 内核）；本地脚本也保留用于离线构建/排障。

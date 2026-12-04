@@ -1,0 +1,81 @@
+name: Preview release
+# Bettbox-style: pushing a preview tag builds and publishes the prerelease here.
+# Stable stays stable-release.yml; lite previews are still built locally (the CI
+# kernel step builds the full edition only), so -lite tags are skipped below.
+on:
+  push:
+    tags:
+      - 'v*-pre.*'
+permissions:
+  contents: write
+concurrency:
+  group: preview-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  preview:
+    # lite previews keep the local tools/local-build/local-release.sh path.
+    if: ${{ !endsWith(github.ref_name, '-lite') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Resolve version from the tag
+        id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" == *"-pre."* ]] || { echo "::error::not a vX.Y.Z-pre.N tag: $GITHUB_REF_NAME"; exit 1; }
+          base="${version%%-pre.*}"
+          raw="${version##*-pre.}"; n="${raw%%-*}"
+          [[ "$n" =~ ^[0-9]+$ ]] || { echo "::error::preview number missing in $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "number=$n" >> "$GITHUB_OUTPUT"
+      - name: Build (preview, signed)
+        uses: ./.github/actions/android-build
+        with:
+          tasks: app:assembleOssRelease
+          channel: preview
+          build-number: ${{ steps.v.outputs.number }}
+          sign: 'true'
+      - name: Collect release assets
+        run: python3 buildScript/release_assets.py app/build/outputs/apk/oss/release dist preview
+      - name: Compose release body (template + changelog)
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sed -e "s|BASE_VERSION|${{ steps.v.outputs.base }}|g" -e "s|VERSION|${{ steps.v.outputs.version }}|g" .github/release_template_pre.md
+            echo
+            echo '---'
+            echo
+            bash buildScript/release_notes.sh "${{ steps.v.outputs.base }}" || true
+          } > release_body.md
+      - name: Prune older full previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="v${{ steps.v.outputs.base }}-pre."
+          old="$(gh release list --limit 100 --json tagName,isPrerelease \
+            --jq "[.[]|select(.isPrerelease and (.tagName|startswith(\"$prefix\")) and ((.tagName|endswith(\"-lite\"))|not) and .tagName != \"${{ github.ref_name }}\")]|.[].tagName" 2>/dev/null || true)"
+          for t in $old; do echo "prune $t"; gh release delete "$t" --yes --cleanup-tag || true; done
+      - name: Publish prerelease
+        uses: softprops/action-gh-release@v3.0.0
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          prerelease: true
+          body_path: ./release_body.md
+          files: ./dist/*
+          fail_on_unmatched_files: true
