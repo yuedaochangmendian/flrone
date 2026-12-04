@@ -2,11 +2,29 @@
 
 [![CI](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml/badge.svg)](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/yuedaochangmendian/flrone)](https://github.com/yuedaochangmendian/flrone/releases) [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-Other languages: [简体中文](README.zh-CN.md)
+<p align="center">
+  <a href="https://github.com/yuedaochangmendian/flrone/releases"><b>⬇️ Download</b></a> ·
+  <a href="https://github.com/yuedaochangmendian/flrone/issues">Issues</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
 An Android GUI proxy utility on the [sing-box](https://github.com/yuedaochangmendian/sing-box-ext) core: Throne's engine with a
 fully rebuilt Flutter interface on the prism UI layer FlClash's dev branch uses. Supports Android 7.0 (API 24) and newer, including
 Android TV.
+
+## Contents
+
+- [What this repository is](#what-this-repository-is)
+- [Install and editions](#install-and-update)
+- [Features](#features)
+- [Supported protocols](#supported-protocols)
+- [Subscription formats](#subscription-formats)
+- [Development](#development)
+- [Community / Feedback](#community--feedback)
+- [Credits](#credits)
+- [FAQ](#faq)
+- [Documentation index](docs/README.md)
 
 ## What this repository is
 
@@ -30,10 +48,12 @@ line — is owned here.
   another ABI. Get them from [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases);
   every release carries `SHA256SUMS` and the in-app update check verifies size and SHA-256
   before offering the installer.
-- **Two editions** in each stable release: **full** (every protocol family) and **lite**, whose
-  kernel is built without WireGuard/AmneziaWG, OpenVPN/OpenConnect and NaïveProxy (those
-  outbound types are hidden in the UI) for a ~7 MiB smaller APK. `throne-update.json` targets
-  the full build, so in-app updates always land on full; lite is a manual download.
+- **Two editions** in each stable release:
+
+  | Edition | Protocols | APK (arm64) | In-app update |
+  |---|---|---:|---|
+  | **full** | every protocol family | ≈38.6 MiB | ✅ the update target (`throne-update.json`) |
+  | **lite** | without WireGuard/AmneziaWG, OpenVPN/OpenConnect, NaïveProxy (hidden in the UI) | ≈31.5 MiB | ❌ manual download |
 - Releases from v2.0.0 on are signed with a key that Android refuses to install over a 1.x release (signature
   conflict): uninstall the old release first and import subscriptions again.
 - **Preview builds (`-pre.N`) are the default delivery channel.** They are built and signed on the maintainer's
@@ -67,32 +87,14 @@ line — is owned here.
 
 ## Supported protocols
 
-- SOCKS
-- HTTP(S)
-- Shadowsocks
-- Trojan
-- VMess
-- VLESS
-- TUIC
-- Hysteria
-- Hysteria2
-- AnyTLS
-- Mieru
-- Snell
-- NaïveProxy
-- Juicity
-- TrustTunnel
-- ShadowTLS
-- Wireguard
-- AmneziaWG
-- MASQUE
-- SSH
-- OpenVPN/OpenConnect
-- Custom Outbound
-- Custom Config
-- Chaining outbounds
+| Category | Protocols |
+|---|---|
+| Core proxies | SOCKS · HTTP(S) · Shadowsocks · VMess · VLESS · Trojan · AnyTLS · ShadowTLS · Snell · SSH |
+| QUIC | Hysteria · Hysteria2 · TUIC · Juicity |
+| VPN / tunnel | WireGuard · AmneziaWG · OpenVPN / OpenConnect · MASQUE · NaïveProxy · Mieru · TrustTunnel |
+| Custom | Custom Outbound · Custom Config · Chaining outbounds |
 
-On the **lite** edition the kernel omits WireGuard/AmneziaWG, OpenVPN/OpenConnect and NaïveProxy; every other protocol above is available.
+> **lite** omits WireGuard/AmneziaWG, OpenVPN/OpenConnect and NaïveProxy; every other protocol above is available.
 
 ## Subscription Formats
 

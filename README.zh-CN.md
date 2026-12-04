@@ -2,9 +2,27 @@
 
 [![CI](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml/badge.svg)](https://github.com/yuedaochangmendian/flrone/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/yuedaochangmendian/flrone)](https://github.com/yuedaochangmendian/flrone/releases) [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-> 完整英文版见 [README.md](README.md)。
+<p align="center">
+  <a href="https://github.com/yuedaochangmendian/flrone/releases"><b>⬇️ 下载最新版</b></a> ·
+  <a href="https://github.com/yuedaochangmendian/flrone/issues">问题反馈</a> ·
+  <a href="docs/README.md">文档</a> ·
+  <a href="README.md">English</a>
+</p>
 
 Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https://github.com/yuedaochangmendian/sing-box-ext)（Throneproj 引擎 + 基于 FlClash prism UI 层重建的 Flutter 界面）。支持 Android 7.0（API 24）及以上，含 Android TV。
+
+## 目录
+
+- [本仓库定位](#本仓库定位)
+- [安装与更新](#安装与更新)
+- [主要特性](#主要特性)
+- [支持的协议](#支持的协议)
+- [订阅格式](#订阅格式)
+- [开发](#开发)
+- [反馈](#反馈)
+- [致谢](#致谢)
+- [常见问题（FAQ）](#常见问题faq)
+- [文档索引](docs/README.md)
 
 ## 本仓库定位
 
@@ -18,7 +36,12 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 ### 安装与更新
 
 - 发行默认提供 **arm64-v8a** 单包（Android 7.0+ 的 64 位 ARM）；`THRONE_ABIS` 可指定其它 ABI。请到 [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases) 下载；每个发行都带 `SHA256SUMS`，应用内更新会先校验大小与 SHA-256 再提示安装。
-- **每个正式版含两个版本**：**full**（全协议）与 **lite**（内核不含 WireGuard/AmneziaWG、OpenVPN/OpenConnect、NaïveProxy，界面隐藏对应出站，APK 约小 7 MiB）。`throne-update.json` 指向 full，故应用内更新始终升级到 full；lite 为手动下载。
+- **每个正式版含两个版本**：
+
+  | 版本 | 协议 | APK（arm64） | 应用内更新 |
+  |---|---|---:|---|
+  | **full** | 全协议 | ≈38.6 MiB | ✅ 更新目标（`throne-update.json`） |
+  | **lite** | 不含 WireGuard/AmneziaWG、OpenVPN/OpenConnect、NaïveProxy（界面隐藏） | ≈31.5 MiB | ❌ 手动下载 |
 - 自 v2.0.0 起使用与 1.x 冲突的签名密钥：从 1.x 升级需先卸载旧版再安装，并重新导入订阅。
 - **预览版（`-pre.N`）是默认交付通道**：由维护者工作站用 `tools/local-build/local-release.sh` 构建并签名，作为 GitHub prerelease 上传；合并到 `main` 不会触发 CI 或构建。预览版 `versionCode` 低于同版本正式版（`X.Y.Z` 正式版为 `*999`，预览为 `*001..*998`），因此 Android 拒绝把预览装在正式版之上（`INSTALL_FAILED_VERSION_DOWNGRADE`）；从正式版回退到预览需先卸载。应用内更新只跟随 `releases/latest`，预览版不会触碰它——升级为正式版的路径见 `docs/release-runbook.md`。
 
@@ -45,32 +68,14 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 
 ## 支持的协议
 
-- SOCKS
-- HTTP(S)
-- Shadowsocks
-- Trojan
-- VMess
-- VLESS
-- TUIC
-- Hysteria
-- Hysteria2
-- AnyTLS
-- Mieru
-- Snell
-- NaïveProxy
-- Juicity
-- TrustTunnel
-- ShadowTLS
-- Wireguard
-- AmneziaWG
-- MASQUE
-- SSH
-- OpenVPN / OpenConnect
-- 自定义出站（Custom Outbound）
-- 自定义配置（Custom Config）
-- 出站链式代理（Chaining）
+| 类别 | 协议 |
+|---|---|
+| 主流代理 | SOCKS · HTTP(S) · Shadowsocks · VMess · VLESS · Trojan · AnyTLS · ShadowTLS · Snell · SSH |
+| QUIC | Hysteria · Hysteria2 · TUIC · Juicity |
+| VPN / 隧道 | WireGuard · AmneziaWG · OpenVPN / OpenConnect · MASQUE · NaïveProxy · Mieru · TrustTunnel |
+| 自定义 | 自定义出站 · 自定义配置 · 出站链式代理 |
 
-**lite** 版内核省略 WireGuard/AmneziaWG、OpenVPN/OpenConnect 与 NaïveProxy；其余协议均可用。
+> **lite** 版省略 WireGuard/AmneziaWG、OpenVPN/OpenConnect 与 NaïveProxy；其余协议均可用。
 
 ## 订阅格式
 
