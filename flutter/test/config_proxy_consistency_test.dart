@@ -70,6 +70,7 @@ List<Json> _catalog({
   required int groupASelectedId,
   int? groupBSelectedId,
   int? singleNodeSelectedId,
+  bool withSingleNode = false,
   List<Json> groupAItems = const [
     {'id': 11, 'tag': 'A1', 'type': 'direct'},
     {'id': 12, 'tag': 'A2', 'type': 'direct'},
@@ -95,7 +96,7 @@ List<Json> _catalog({
         {'id': 22, 'tag': 'B2', 'type': 'direct'},
       ],
     },
-  if (singleNodeSelectedId != null)
+  if (singleNodeSelectedId != null || withSingleNode)
     {
       'id': 3,
       'tag': 'Single nodes',
@@ -119,9 +120,12 @@ List<Json> _profiles({bool withSingleNode = false}) => [
   ],
 ];
 
+/// The app's Riverpod container, read through a mounted element's scope.
+/// Anchoring on `HomePage` (not a page under test) keeps this valid wherever
+/// the shell is mounted, on the same providers the pages watch.
 ProviderContainer _selectionContainer(WidgetTester tester) =>
     ProviderScope.containerOf(
-      tester.element(find.byType(ProxiesPage)),
+      tester.element(find.byType(HomePage)),
       listen: false,
     );
 
@@ -203,11 +207,6 @@ void _aToBToATests() {
         12,
         reason: 'the tap records A\'s node memory',
       );
-      expect(
-        (preferences['proxySelected'] as Map)['local:1']['id'],
-        12,
-        reason: 'the tap records A\'s node memory',
-      );
 
       // Switch to B and pick B2 there.
       events.add({
@@ -245,9 +244,15 @@ void _aToBToATests() {
 }
 
 void _singleNodeModeTests() {
+  // This group covers the *selection* half of the single-node mode: the
+  // container is a configuration like any other, so when it is the current one
+  // (the mode switch's `_enterNodeMode` makes it so) the unified selection
+  // names it and the proxies page draws its rows. Moving the selection is the
+  // host's own act, so the test injects the dashboard/groups events the switch
+  // produces rather than driving the screen's bar button.
   testWidgets(
-    'entering the node mode makes the container the current configuration and '
-    'the proxies page follows that group',
+    'the single-node container as the current configuration moves the '
+    'proxies page onto the container\'s rows',
     (tester) async {
       reportFlutterErrors();
       tester.view.physicalSize = const Size(360, 800);
@@ -257,11 +262,9 @@ void _singleNodeModeTests() {
       final events = StreamController<dynamic>.broadcast();
       addTearDown(events.close);
       const channel = MethodChannel('test.config-proxy-nodes');
-      final calls = <MethodCall>[];
       final preferences = <String, dynamic>{'locale': 'en'};
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-            calls.add(call);
             if (call.method == 'ready') {
               return {
                 'version': 'test',
@@ -273,15 +276,6 @@ void _singleNodeModeTests() {
             if (call.method == 'preferences.set') {
               preferences.addAll(json((call.arguments as Map)['value']));
               return preferences;
-            }
-            if (call.method == 'nodes.list') {
-              return {
-                'groupId': 3,
-                'groupName': 'Single nodes',
-                'nodes': [
-                  {'id': 31, 'tag': 'Node A', 'type': 'direct'},
-                ],
-              };
             }
             return null;
           });
@@ -308,37 +302,15 @@ void _singleNodeModeTests() {
       await tester.pumpAndSettle();
       events.add({
         'type': 'profiles',
-        'value': <Json>[
-          {'id': 1, 'name': 'Profile A'},
-          {'id': 3, 'name': 'Single nodes', 'single': true},
-        ],
+        'value': _profiles(withSingleNode: true),
       });
       events.add({
         'type': 'groups',
-        'value': <Json>[
-          {
-            'id': 1,
-            'tag': 'Profile A',
-            'selected': 'A1',
-            'selectedId': 11,
-            'selectable': true,
-            'items': [
-              {'id': 11, 'tag': 'A1', 'type': 'direct'},
-              {'id': 12, 'tag': 'A2', 'type': 'direct'},
-            ],
-          },
-          {
-            'id': 3,
-            'tag': 'Single nodes',
-            'selected': 'Node A',
-            'selectedId': 31,
-            'selectable': true,
-            'single': true,
-            'items': [
-              {'id': 31, 'tag': 'Node A', 'type': 'direct'},
-            ],
-          },
-        ],
+        'value': _catalog(
+          groupASelectedId: 11,
+          singleNodeSelectedId: 31,
+          withSingleNode: true,
+        ),
       });
       await tester.pumpAndSettle();
       await tester.tap(find.text('Proxies').last);
@@ -349,7 +321,7 @@ void _singleNodeModeTests() {
         1,
       );
 
-      // The node page left the container as the current configuration: the
+      // The node mode left the container as the current configuration: the
       // proxies page follows `selectedGroupId` (the dashboard's
       // `selectedProfileId`), so the container's rows show here.
       events.add({
@@ -374,6 +346,7 @@ void _singleNodeModeTests() {
         _selectionContainer(tester).read(selectionProvider).configurationId,
         1,
       );
+      expect(_selectionContainer(tester).read(selectedMemberIdProvider), 11);
       expect(find.byType(ProxyNodeCard), findsWidgets);
       expect(find.text('Node A'), findsNothing);
       expect(tester.takeException(), isNull);

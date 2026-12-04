@@ -6,7 +6,6 @@ import '../widgets.dart';
 import '../components/profile_stats.dart';
 import '../components/configuration_card.dart';
 import '../components/config_restart_notice.dart';
-import '../data/config_apply.dart';
 import 'configuration_editor.dart';
 import 'profile_configuration.dart';
 import '../components/form.dart';
@@ -130,15 +129,10 @@ class _ConfigurationDetailsPageState
         'interval': interval >= 15 ? interval : 1440,
       });
       // The core only reads this document at startup, so while the service runs
-      // the saved change is not live until a restart. Report success either way
-      // and add the restart hint so the user is not left believing it applied.
-      if (mounted && configChangeNeedsRestart(box.running)) {
-        showAppBanner(context, context.tr('Done'));
-        showAppBanner(
-          context,
-          context.tr('Restart the service to apply configuration changes'),
-        );
-      }
+      // the saved change is not live until a restart. This page autosaves on
+      // every edit and already shows the persistent ConfigRestartNotice, so it
+      // stays silent here — a Done/restart banner per debounce save would just
+      // repeat that notice. (The editor's explicit save keeps its banner.)
     } catch (error) {
       box.report(error);
       if (mounted) setState(() => _error = BoxController.describe(error));

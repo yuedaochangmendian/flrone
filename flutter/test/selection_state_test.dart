@@ -26,9 +26,10 @@ void main() {
       },
     );
 
-    test('counts-only groups fall back to the positive selectedId marker', () {
-      // A counts-only payload carries no group ids, so the row's selectedId is
-      // the only link back to the member; it is the member-id fallback.
+    test('a counts-only payload carries no id, so nothing matches it', () {
+      // The host always sends a group `id` (FlroneGroupsWire.groups), so a row
+      // without one never matches: the member resolves to 0 rather than reusing
+      // the row's selectedId marker, which is not a member id.
       final view = resolveSelection(
         configurationId: 7,
         groups: <Json>[
@@ -36,6 +37,26 @@ void main() {
         ],
         configurations: <Json>[
           {'id': 7, 'name': 'Work profile'},
+        ],
+      );
+
+      expect(view.configurationId, 7);
+      expect(view.memberId, 0);
+      expect(view.configurationName, 'Work profile');
+    });
+
+    test('the id-carrying wire shape resolves the member and the name', () {
+      // The shape the host actually sends: every group carries an id, so the
+      // selected configuration's row names the member directly.
+      final view = resolveSelection(
+        configurationId: 7,
+        groups: <Json>[
+          {'id': 7, 'tag': 'Work', 'selected': 'Docs', 'selectedId': 42},
+          {'id': 8, 'tag': 'Other', 'selectedId': 1},
+        ],
+        configurations: <Json>[
+          {'id': 7, 'name': 'Work profile'},
+          {'id': 8, 'name': 'Other profile'},
         ],
       );
 
