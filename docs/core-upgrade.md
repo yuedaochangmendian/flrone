@@ -109,6 +109,44 @@ the build will silently use the wrong kernel:
    pinned tag is the one you intend.
 4. Update the README / changelog line that names the fork tag.
 
+### Kernel selection: ext (default) or michongs
+
+`buildScript/apply-core-patch.sh` reads `THRONE_KERNEL` from the environment,
+then from `nb4a.properties`, and falls back to `ext`, so the default build is
+unchanged. `THRONE_KERNEL=michongs` pins `sing-box` to the **flrone fork**
+(`github.com/yuedaochangmendian/sbextend`: a writable throneproj `75157d58`
+alpha.16 base that keeps `common/systemdns` + `protocol/warpmasque` and adds
+MiChongs REALITY / XHTTP / VLESS-encryption), instead of the MiChongs fork
+directly. Its dependency set matches that fork (f1): only `utls` is a MiChongs
+fork; everything else stays on the alpha.16 throneproj / sagernet modules.
+
+| Module | Fork | Version |
+|---|---|---|
+| `github.com/sagernet/sing-box` | `github.com/yuedaochangmendian/sbextend` | `v1.15.0-alpha.16-michongs.2` (commit `b6cdd07`; adds juicity + v2raykcp) |
+| `github.com/metacubex/utls` | `github.com/MiChongs/utls` | `v1.8.8-0.20261117064637-a00a5b08e546` |
+| `github.com/sagernet/sing` | `github.com/throneproj/sing` | `v0.9.4-0.20261201175423-6d72dec7be91` |
+
+`quic-go`, `sing-quic`, `sing-tun`, `sing-anytls` and `sing-snell` keep the
+alpha.16 sagernet/throneproj versions (a replace in a dependency's `go.mod` is
+ignored, so they resolve from the fork's require graph; the base Throne
+`core/go.mod` already carries the alpha.16 pins).
+
+The pin is parameterised, never a hard-coded path: `SINGBOX_FORK_REPO` (default
+`github.com/yuedaochangmendian/sbextend`), `SINGBOX_FORK_VERSION` (default
+`v1.15.0-alpha.16-michongs.2`) and `SINGBOX_FORK_UTLS_VERSION` (default
+`v1.8.8-0.20261117064637-a00a5b08e546`). For local validation against an
+unpublished tree, point `SINGBOX_FORK_REPO` at the on-disk fork path — a path
+replace carries no version and the script drops it. The fork tag and the utls
+fork are not in sum.golang.org, so `go mod tidy` runs with
+`GONOSUMDB`/`GOPRIVATE` covering
+`github.com/yuedaochangmendian/sbextend,github.com/MiChongs/*`.
+
+The `ext` branch is untouched byte-for-byte: it still pins
+`yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}` + `throneproj/sing`.
+Use a **fresh Throne checkout** for each kernel: the replace block is edited in
+place, and the cached-tree stamp does not yet include `THRONE_KERNEL` (pass
+`--force-core` locally, and treat a CI cache-key change as part of the switch).
+
 ## 4. Gates — all required before merge
 
 A core bump invalidates both `throne-core` caches (pin and overlay hash), so a

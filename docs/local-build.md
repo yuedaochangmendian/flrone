@@ -154,11 +154,43 @@ for the same artifact but starts in parallel with the build job, so it normally
 misses and falls back to its own build/restore; the attempt pays off on a rerun of
 that job alone.
 
-`buildScript/apply-core-patch.sh` skips `go mod tidy` when both `replace` lines
-already name the pinned forks and `core/go.sum` exists (the normal case for a
-re-apply over the cached tree); `FORCE_GO_MOD_TIDY=1` forces it.
+`buildScript/apply-core-patch.sh` skips `go mod tidy` when every selected
+kernel's `replace` lines already name the pinned forks and `core/go.sum` exists
+(the normal case for a re-apply over the cached tree); `FORCE_GO_MOD_TIDY=1`
+forces it.
 `buildScript/release_assets.py` runs `apksigner`/`aapt2`/SHA-256 for the three APKs
 concurrently and keeps the cross-APK validation sequential.
+
+## Switching the kernel
+
+`THRONE_KERNEL` selects the kernel: `ext` (the default) or `michongs`, which
+switches sing-box to the flrone fork (`github.com/yuedaochangmendian/sbextend`,
+a throneproj alpha.16 base + MiChongs reality/xhttp/encryption) pinned by
+`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`, with `utls` from `MiChongs/utls`.
+The script reads the
+environment first, then `nb4a.properties`. The patch edits `core/go.mod` in
+place, so use a fresh `LOCAL_BUILD_CACHE/Throne-<ref>` checkout per kernel, and
+force a rebuild because the local content stamp does not include the variable:
+
+```bash
+source tools/local-build/local-env.sh
+THRONE_KERNEL=michongs bash tools/local-build/local-inputs.sh --force-core
+
+# local validation of an unpublished fork tree (path replace, no version):
+SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
+  THRONE_KERNEL=michongs bash tools/local-build/local-inputs.sh --force-core
+```
+
+The michongs branch pins `sing-box` to the flrone fork
+`github.com/yuedaochangmendian/sbextend` (alpha.16 base + MiChongs
+reality/xhttp/encryption), parameterised by `SINGBOX_FORK_REPO` /
+`SINGBOX_FORK_VERSION` / `SINGBOX_FORK_UTLS_VERSION`. For CI the fork must be
+pushed to that remote and tagged; neither it nor `MiChongs/utls` is in
+sum.golang.org, so tidy runs with `GONOSUMDB`/`GOPRIVATE` covering
+`github.com/yuedaochangmendian/sbextend,github.com/MiChongs/*`. See
+[`core-upgrade.md`](core-upgrade.md) for the pinned fork table. CI cache
+keys need `THRONE_KERNEL` added before a kernel switch can safely reuse a
+cached tree.
 
 ## Verification
 

@@ -82,6 +82,25 @@ rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
 # Deletions last: the overlay above must not be able to put the sidecar back.
 "$PYTHON" "$HERE/core-patch/remove-xray.py" "$THONE_DIR"
 
+# Kernel selection. ext (the default) keeps the maintained sing-box-ext fork;
+# michongs switches to the flrone fork (github.com/yuedaochangmendian/sbextend,
+# a throneproj alpha.16 base + MiChongs reality/xhttp/encryption) and repeats
+# every fork that fork's go.mod replaces -- a replace in a dependency's go.mod
+# is ignored, so it has to be repeated here. The environment wins, then
+# nb4a.properties, then ext.
+THRONE_KERNEL="${THRONE_KERNEL:-}"
+if [ -z "$THRONE_KERNEL" ] && [ -f "$HERE/../nb4a.properties" ]; then
+    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' "$HERE/../nb4a.properties" | tr -d '\r[:space:]')"
+fi
+THRONE_KERNEL="${THRONE_KERNEL:-ext}"
+case "$THRONE_KERNEL" in
+    ext|michongs) ;;
+    *)
+        echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2
+        exit 2
+        ;;
+esac
+
 # The kernel itself: ThroneCore's pinned sing-box lacks VLESS encryption, XHTTP
 # and mKCP; the public fork carries the same Throneproj base (so the TUN/router
 # additions stay) plus those transports and REALITY authentication, built from the
@@ -99,43 +118,117 @@ SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.12}"
 # matchers and sing-tun's PacketOffload, and the kernel does not compile against it.
 # Keep this version equal to the replace line in sing-box-ext's own go.mod.
 SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
+# Kernel fork pin (THRONE_KERNEL=michongs). f1 built a writable fork of
+# throneproj/sing-box 75157d58 (alpha.16, keeps systemdns/warpmasque) with
+# MiChongs REALITY / XHTTP / VLESS-encryption ported (michongs.2 adds juicity +
+# v2raykcp), published as
+# github.com/yuedaochangmendian/sbextend (tag v1.15.0-alpha.16-michongs.2,
+# commit b6cdd07). The michongs branch points sing-box at that fork instead of
+# MiChongs/sing-box directly. The dependency set matches f1: only utls comes
+# from MiChongs/utls; sing stays on throneproj/sing (alpha.16), and quic-go /
+# sing-quic / sing-tun / sing-anytls / sing-snell keep the alpha.16
+# sagernet/throneproj versions (a replace in a dependency cannot express them).
+#
+# These are parameters so the pin is reproducible from CI, never a hard-coded
+# absolute path:
+#   SINGBOX_FORK_REPO          git module path of the fork (default: public repo)
+#   SINGBOX_FORK_VERSION       published tag/commit of the fork
+#   SINGBOX_FORK_UTLS_VERSION  MiChongs/utls version the fork builds against
+# For LOCAL validation of an unpublished tree, override SINGBOX_FORK_REPO with a
+# filesystem path (a path replace takes no version; the script drops it):
+#   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
+#   THRONE_KERNEL=michongs bash buildScript/apply-core-patch.sh <throne-checkout>
+SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.2}"
+SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v1.8.8-0.20261117064637-a00a5b08e546}"
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
 CORE_GO_SUM="$THONE_DIR/core/go.sum"
 test -f "$CORE_GO_MOD" || {
     echo "error: $THONE_DIR/core/go.mod is missing" >&2
     exit 2
 }
+# Rewrite one replace directive in core/go.mod, or append it when the module has
+# no line yet. An already-exact line is left untouched, so a re-apply keeps the
+# file byte-identical.
+make_replace_line() {
+    # A go.mod replace to a filesystem path carries no version; a module
+    # replace carries the pinned version.
+    if [ -n "$3" ]; then
+        printf 'replace %s => %s %s' "$1" "$2" "$3"
+    else
+        printf 'replace %s => %s' "$1" "$2"
+    fi
+}
+
+set_replace() {
+    local module="$1" target="$2" version="$3"
+    local line
+    line="$(make_replace_line "$module" "$target" "$version")"
+    if grep -qxF "$line" "$CORE_GO_MOD"; then
+        return 0
+    fi
+    if grep -q "^replace ${module} =>" "$CORE_GO_MOD"; then
+        sed -i "s#^replace ${module} =>.*#${line}#" "$CORE_GO_MOD"
+    else
+        printf '\n%s\n' "$line" >>"$CORE_GO_MOD"
+    fi
+}
+
+# The kernel's replace set. A replace in a dependency's go.mod is ignored, so
+# every fork the selected kernel declares for itself has to be repeated here.
+if [ "$THRONE_KERNEL" = ext ]; then
+    REPLACES=(
+        "github.com/sagernet/sing-box github.com/yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}"
+        "github.com/sagernet/sing github.com/throneproj/sing ${SING_FORK_VERSION}"
+    )
+    FORK_NOSUMDB='github.com/yuedaochangmendian/*'
+else
+    # A filesystem path (local validation) takes no version in a go.mod replace;
+    # a published git module needs the pinned tag.
+    case "$SINGBOX_FORK_REPO" in
+        /*|[A-Za-z]:*) FORK_ENTRY_VERSION="" ;;
+        *) FORK_ENTRY_VERSION="${SINGBOX_FORK_VERSION}" ;;
+    esac
+    REPLACES=(
+        "github.com/sagernet/sing-box ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION}"
+        "github.com/metacubex/utls github.com/MiChongs/utls ${SINGBOX_FORK_UTLS_VERSION}"
+        "github.com/sagernet/sing github.com/throneproj/sing ${SING_FORK_VERSION}"
+    )
+    case "$SINGBOX_FORK_REPO" in
+        /*|[A-Za-z]:*) FORK_NOSUMDB='github.com/MiChongs/*' ;;
+        *) FORK_NOSUMDB="${SINGBOX_FORK_REPO},github.com/MiChongs/*" ;;
+    esac
+fi
+
 # A re-apply over an already-patched checkout (the cached local tree, or a
-# second invocation in one CI step) normally changes nothing: both replace lines
-# already name the pinned forks. `go mod tidy` there only re-resolves a graph
-# that go.sum already completes, at the cost of a module-proxy round trip, so it
-# is skipped -- but only when both lines match exactly AND go.sum exists. Any
-# doubt (a fresh Throne checkout, a dropped go.sum, a changed pin) runs it, and
-# FORCE_GO_MOD_TIDY=1 always runs it.
-REPLACES_UP_TO_DATE=false
-if grep -qxF "replace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}" "$CORE_GO_MOD" &&
-   grep -qxF "replace github.com/sagernet/sing => github.com/throneproj/sing ${SING_FORK_VERSION}" "$CORE_GO_MOD"; then
-    REPLACES_UP_TO_DATE=true
-fi
-if grep -q '^replace github.com/sagernet/sing-box =>' "$CORE_GO_MOD"; then
-    sed -i "s#^replace github.com/sagernet/sing-box =>.*#replace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}#" "$CORE_GO_MOD"
-else
-    printf '\nreplace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sing-box-ext %s\n' "$SINGBOX_EXT_VERSION" >>"$CORE_GO_MOD"
-fi
-if grep -q '^replace github.com/sagernet/sing =>' "$CORE_GO_MOD"; then
-    sed -i "s#^replace github.com/sagernet/sing =>.*#replace github.com/sagernet/sing => github.com/throneproj/sing ${SING_FORK_VERSION}#" "$CORE_GO_MOD"
-else
-    printf '\nreplace github.com/sagernet/sing => github.com/throneproj/sing %s\n' "$SING_FORK_VERSION" >>"$CORE_GO_MOD"
-fi
+# second invocation in one CI step) normally changes nothing: every selected
+# replace line already names the pinned fork. `go mod tidy` there only
+# re-resolves a graph that go.sum already completes, at the cost of a
+# module-proxy round trip, so it is skipped -- but only when every line matches
+# exactly AND go.sum exists. Any doubt (a fresh Throne checkout, a dropped
+# go.sum, a changed pin or kernel) runs it, and FORCE_GO_MOD_TIDY=1 always runs it.
+REPLACES_UP_TO_DATE=true
+for entry in "${REPLACES[@]}"; do
+    read -r module target version <<<"$entry"
+    if ! grep -qxF "$(make_replace_line "$module" "$target" "$version")" "$CORE_GO_MOD"; then
+        REPLACES_UP_TO_DATE=false
+        break
+    fi
+done
+for entry in "${REPLACES[@]}"; do
+    read -r module target version <<<"$entry"
+    set_replace "$module" "$target" "$version"
+done
 if [ "$REPLACES_UP_TO_DATE" = true ] && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_MOD_TIDY:-0}" != 1 ]; then
-    echo "go.mod already carries both replace lines and go.sum exists: skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
+    echo "go.mod already carries every ${THRONE_KERNEL} replace line and go.sum exists: skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
 else
     (
         cd "$THONE_DIR/core"
-        # Keep sumdb verification for upstream modules; only the self-owned fork tag is
-        # not in sum.golang.org. The proxy can be briefly unavailable after a new tag.
+        # Keep sumdb verification for upstream modules; only the self-owned forks
+        # are not in sum.golang.org. The proxy can be briefly unavailable after a
+        # new tag.
         for attempt in 1 2 3; do
-            if GONOSUMDB='github.com/yuedaochangmendian/*' GOFLAGS=-mod=mod go mod tidy; then
+            if GONOSUMDB="$FORK_NOSUMDB" GOFLAGS=-mod=mod go mod tidy; then
                 break
             fi
             if [ "$attempt" = "3" ]; then
@@ -146,8 +239,13 @@ else
         done
     )
 fi
-echo "patched $THONE_DIR/core/go.mod: sing-box => yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION};"
-echo "        sing => throneproj/sing ${SING_FORK_VERSION} (the replace the fork declares for itself)"
+if [ "$THRONE_KERNEL" = ext ]; then
+    echo "patched $THONE_DIR/core/go.mod: sing-box => yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION};"
+    echo "        sing => throneproj/sing ${SING_FORK_VERSION} (the replace the fork declares for itself)"
+else
+    echo "patched $THONE_DIR/core/go.mod: sing-box => ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION} (flrone f1 fork: MiChongs reality/xhttp/encryption);"
+    echo "        utls => MiChongs/utls ${SINGBOX_FORK_UTLS_VERSION}; sing => throneproj/sing ${SING_FORK_VERSION}"
+fi
 
 echo "patched $THONE_DIR/core/mobile: overlaid action.go, bridge_calls.go, test.go,"
 echo "        instance.go, log.go, context.go, mobile.go, host_call.go, host_test_hub.go,"

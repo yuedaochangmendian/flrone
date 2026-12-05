@@ -1,0 +1,19 @@
+{
+  "base": "E:\\hu\\Temp\\michongs_schema_regen.json",
+  "outputs": [
+    "E:\\hu\\work\\flrone\\flutter\\assets\\schema\\sing-box.michongs.json",
+    "E:\\hu\\work\\flrone\\app\\src\\main\\assets\\schema\\sing-box.michongs.json"
+  ],
+  "defs_count": 144,
+  "xhttp_top_level_fields": 32,
+  "xhttp_xmux_fields": 6,
+  "xhttp_changes": [
+    "$defs/XHTTPRange (new)",
+    "$defs/V2RayXHTTPXmuxOptions (new)",
+    "$defs/V2RayXHTTPOptions (new)",
+    "$defs/V2RayXHTTPDownloadOptions (new)",
+    "$defs/V2RayTransport.oneOf += {type: xhttp}"
+  ],
+  "fallback_patches": [],
+  "verified": true
+}
