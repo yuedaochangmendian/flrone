@@ -343,3 +343,28 @@ func TestProfileBodyActionContract(t *testing.T) {
 		t.Fatalf("refusal = %+v", rejected)
 	}
 }
+
+// A whole sing-box config keeps its proxies in outbounds[]; unrelated dns/route/
+// inbounds blocks (including non-standard fields) must not refuse it, and a
+// non-proxy outbound (direct with an unported field) is skipped.
+func TestProfileBodyFullConfigOutbounds(t *testing.T) {
+	body := `{"dns":{"servers":[{"tag":"d","type":"udp","server":"8.8.8.8"}]},"route":{"rule_set":[{"tag":["x"],"type":"remote"}],"rules":[{"network":"icmp","action":"reject"}]},"outbounds":[{"tag":"proxy","type":"vless","server":"74.222.12.186","server_port":30089,"uuid":"3c199388-5de6-4924-a205-cb2a49d443dc","packet_encoding":"xudp","tls":{"enabled":true,"server_name":"download-porter.hoyoverse.com","insecure":false,"reality":{"enabled":true,"public_key":"4KfjJ9YNRydx-7MimTo4VdwsWMYJ6D_obZhkYbkpOCg","short_id":"5f213a46fb59937b"},"utls":{"enabled":true,"fingerprint":"firefox"}}},{"tag":"direct","type":"direct","domain_resolver":"udp_dns"}],"inbounds":[{"tag":"tun-in","type":"tun","address":["172.19.0.1/30"]}],"log":{"level":"warn"},"experimental":{"cache_file":{"enabled":true}}}`
+	nodes := importBody(t, body)
+	if len(nodes) != 1 || nodes[0].Type != "vless" || nodes[0].Name != "proxy" {
+		t.Fatalf("nodes = %+v", nodes)
+	}
+}
+
+// A future/unknown field on an otherwise usable proxy is ignored, not refused.
+func TestProfileBodyFullConfigUnknownOutboundFieldIgnored(t *testing.T) {
+	body := `{"outbounds":[{"tag":"h","type":"http","server":"a.example.com","server_port":8080,"future_field":true,"tls":{"enabled":true,"unknown_tls":1}}]}`
+	nodes := importBody(t, body)
+	if len(nodes) != 1 || nodes[0].Type != "http" || nodes[0].Name != "h" {
+		t.Fatalf("nodes = %+v", nodes)
+	}
+}
+
+// A config whose outbounds are all non-proxy is refused (no usable node).
+func TestProfileBodyFullConfigOnlyNonProxyRefused(t *testing.T) {
+	_ = refuseBody(t, `{"outbounds":[{"tag":"direct","type":"direct"},{"type":"block"}]}`)
+}

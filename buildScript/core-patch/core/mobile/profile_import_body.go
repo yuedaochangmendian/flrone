@@ -18,9 +18,12 @@
 //     alphabets are tried. The decoded bytes must themselves be a body (usually
 //     multi-line text), are capped at 64 MiB and are never accepted on a
 //     partial decode.
-//  4. JSON: a single sing-box outbound object, an array of outbounds, or a
-//     SIP008 `{"servers":[...]}` document. Entries are converted to the same
-//     stored form the link converters emit.
+//  4. JSON: a single sing-box outbound object, an array of outbounds, a SIP008
+//     `{"servers":[...]}` document, or a full sing-box config object with a
+//     top-level `outbounds` array. Config extraction is lenient (see
+//     profileImportConfigOutbounds): other top-level blocks are ignored and an
+//     unsupported/non-proxy entry is skipped, keeping the usable proxies. A
+//     plain subscription array/object stays all-or-nothing.
 //
 // Clash YAML bodies are converted by `profileImportClashBody` (the S5d Clash
 // importer); one hook below calls it with the same all-or-nothing contract as
@@ -382,7 +385,16 @@ func profileImportJSONBody(text string) ([]profileImportedNode, error) {
 		}
 		return profileImportSIP008(array)
 	}
-	return nil, profileUnsupported("JSON subscription body has neither type nor servers")
+	// A full sing-box config keeps its proxies in a top-level `outbounds` array;
+	// dns/route/inbounds/log and the other blocks are irrelevant here and ignored.
+	if outbounds, present := object["outbounds"]; present {
+		array, ok := outbounds.([]any)
+		if !ok {
+			return nil, profileUnsupported("config outbounds is not an array")
+		}
+		return profileImportConfigOutbounds(array)
+	}
+	return nil, profileUnsupported("JSON subscription body has neither type, servers nor outbounds")
 }
 
 func profileImportJSONArrayBody(text string) ([]profileImportedNode, error) {
@@ -428,6 +440,98 @@ func profileImportStoredOutbounds(values []any) ([]profileImportedNode, error) {
 		return nil, profileUnsupported("JSON subscription body has no outbounds")
 	}
 	return profileBodyDedup(nodes), nil
+}
+
+// profileImportConfigOutbounds extracts proxy nodes from a full sing-box config's
+// `outbounds` array. Unlike a subscription body this is lenient: the dns/route/
+// inbounds/log blocks are ignored, non-proxy outbounds (direct/block/dns) are
+// skipped, and an outbound that cannot be modelled is skipped instead of failing
+// the whole document, so one unported entry never hides the usable proxies.
+func profileImportConfigOutbounds(values []any) ([]profileImportedNode, error) {
+	nodes := make([]profileImportedNode, 0, len(values))
+	for _, value := range values {
+		object, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
+		rawType := strings.ToLower(strings.TrimSpace(configJSONString(object, "type")))
+		switch rawType {
+		case "", "direct", "block", "dns":
+			continue
+		}
+		node, err := profileImportConfigOutbound(object, rawType)
+		if err != nil {
+			continue
+		}
+		nodes = append(nodes, *node)
+	}
+	if len(nodes) == 0 {
+		return nil, profileUnsupported("config outbounds contain no supported proxy node")
+	}
+	return profileBodyDedup(nodes), nil
+}
+
+// profileImportConfigOutbound parses one config outbound. A field the stored codec
+// does not model is dropped and the parse retried once (unknown fields are ignored);
+// any other failure returns so the caller can skip just this entry.
+func profileImportConfigOutbound(object map[string]any, rawType string) (*profileImportedNode, error) {
+	node, err := profileImportStoredOutbound(object)
+	if err == nil {
+		return node, nil
+	}
+	if !strings.Contains(err.Error(), "field not ported yet") {
+		return nil, err
+	}
+	return profileImportStoredOutbound(profileStripUnknownOutboundFields(object, rawType))
+}
+
+// profileStripUnknownOutboundFields returns a shallow copy with unknown top-level
+// fields (and unknown tls/transport keys) removed, so a future sing-box field does
+// not refuse an otherwise usable proxy outbound.
+func profileStripUnknownOutboundFields(object map[string]any, rawType string) map[string]any {
+	allowed := map[string]bool{
+		"type": true, "tag": true, "server": true, "server_port": true,
+		"tls": true, "transport": true, "multiplex": true, "quic": true,
+	}
+	switch rawType {
+	case "direct", "http", "socks", "shadowsocks":
+		for key := range profileStoredSimpleAllowedFields(rawType) {
+			allowed[key] = true
+		}
+	default:
+		keys := profileAdvancedFieldKeys(rawType)
+		if keys == nil {
+			return object
+		}
+		for key := range keys {
+			allowed[key] = true
+		}
+	}
+	out := make(map[string]any, len(object))
+	for key, value := range object {
+		if allowed[key] {
+			out[key] = value
+		}
+	}
+	if block, ok := out["tls"].(map[string]any); ok {
+		tls := make(map[string]any, len(block))
+		for key, value := range block {
+			if profileStoredTLSKeys[key] {
+				tls[key] = value
+			}
+		}
+		out["tls"] = tls
+	}
+	if block, ok := out["transport"].(map[string]any); ok {
+		transport := make(map[string]any, len(block))
+		for key, value := range block {
+			if profileStoredTransportKeys[key] {
+				transport[key] = value
+			}
+		}
+		out["transport"] = transport
+	}
+	return out
 }
 
 // profileImportSIP008 converts a SIP008 `servers` array. SIP008's minimal
@@ -544,7 +648,7 @@ func profileImportStoredOutbound(object map[string]any) (*profileImportedNode, e
 // stored-simple codec does not consume. profileStoredSimpleFromObject is
 // deliberately forgiving (it is the profileExport path); subscription import
 // is not -- an unknown field must fail the whole body.
-func profileStoredSimpleCheckFields(object map[string]any, rawType string) error {
+func profileStoredSimpleAllowedFields(rawType string) map[string]bool {
 	allowed := map[string]bool{
 		"type": true, "tag": true, "server": true, "server_port": true,
 		"reuse_addr": true, "connect_timeout": true, "tcp_fast_open": true,
@@ -572,6 +676,11 @@ func profileStoredSimpleCheckFields(object map[string]any, rawType string) error
 		allowed["uot"] = true
 		allowed["udp_over_tcp"] = true
 	}
+	return allowed
+}
+
+func profileStoredSimpleCheckFields(object map[string]any, rawType string) error {
+	allowed := profileStoredSimpleAllowedFields(rawType)
 	for key := range object {
 		if !allowed[key] {
 			return profileUnsupported("stored " + rawType + " field not ported yet: " + key)
