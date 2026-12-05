@@ -15,7 +15,8 @@
   `v1.15.0-alpha.16-michongs.4`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
   REALITY / XHTTP / VLESS-encryption，并保留 juicity + v2raykcp。pin 位于
   `buildScript/apply-core-patch.sh`（`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`），
-  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。`michongs.4` 已在 fork 的默认/make 标签（`release/DEFAULT_BUILD_TAGS*`、`build_libbox`）中启用 `with_xhttp`；Flrone 打包脚本 `buildScript/build-cshared.sh` 的预设默认未含，需 `THRONE_TAGS` 带上 `with_xhttp` 才编入 APK 内核。
+  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。`michongs.4` 已在 fork 的默认/make 标签（`release/DEFAULT_BUILD_TAGS*`、`build_libbox`）中启用 `with_xhttp`，且 `buildScript/build-cshared.sh` 对 `michongs` 预设自动追加 `with_xhttp`，常规构建即含 XHTTP；显式 `THRONE_TAGS` 仍可覆盖。
+* **更健壮的配置导入。** 整份 sing-box 配置按 `outbounds` 导入（忽略 dns/route/inbounds）；未知字段与未知出站类型保留而非整份丢弃；识别 SIP008 `id`/`remarks` 与 `{nodes:[...]}`/clash `proxies` 形状；编辑 schema 接受内核已知但 schema 未建模的字段。
 #### 4.18.0
 
 这一线加入配置合并、应用内更新安装闭环，并把过去要靠 adb 取的诊断信息做成一键导出。

@@ -21,7 +21,8 @@ This line reworks the node editor and consolidates the release lineup.
   MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity + v2raykcp. The pin
   lives in `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` /
   `SINGBOX_FORK_VERSION`), with `utls` from `MiChongs/utls`; `ext` remains the default.
-  `michongs.4` adds `with_xhttp` to the fork's default/make tags (`release/DEFAULT_BUILD_TAGS*`, `build_libbox`); the Flrone packaging presets in `buildScript/build-cshared.sh` do not, so the APK needs `THRONE_TAGS` to include `with_xhttp`.
+  `michongs.4` adds `with_xhttp` to the fork's default/make tags (`release/DEFAULT_BUILD_TAGS*`, `build_libbox`), and `buildScript/build-cshared.sh` appends `with_xhttp` for the `michongs` preset, so normal builds include XHTTP; an explicit `THRONE_TAGS` still overrides.
+* **Robust config import.** A whole sing-box config file imports by its `outbounds` (dns/route/inbounds ignored); unknown fields and unknown outbound types are preserved instead of dropping the file; SIP008 `id`/`remarks` and `{nodes:[...]}` / clash `proxies` shapes are recognized; the editor schema accepts fields the kernel knows but the schema does not model.
 #### 4.18.0
 
 This line adds profile merging, closes the in-app update loop, and turns the
