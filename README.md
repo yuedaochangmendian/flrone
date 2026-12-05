@@ -39,6 +39,14 @@ line — is owned here.
   settings, the geo data files and the XDRIVE transport are gone. VLESS — including XHTTP, mKCP and VLESS
   Encryption — runs on sing-box.
 - **Kernel is the maintained fork**: sing-box comes from [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext) — the official `v1.15.0-alpha.16` base plus Throneproj's mobile features, VLESS Encryption, XHTTP, mKCP and REALITY — pinned by `v1.15.0-ext.12` in `buildScript/apply-core-patch.sh` and built from source by CI. The Throne mobile bridge is still pinned per release by `THRONE_CORE_REF`; upstream core releases underpin the fork.
+- **Two kernel flavors via `THRONE_KERNEL`**: the default `ext` uses
+  `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12` (above); `THRONE_KERNEL=michongs`
+  switches sing-box to the writable fork
+  [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
+  `v1.15.0-alpha.16-michongs.3` — a throneproj `75157d58` alpha.16 base that adds
+  MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity + v2raykcp. The pin
+  lives in `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` /
+  `SINGBOX_FORK_VERSION`), with `utls` from `MiChongs/utls`; `ext` stays the default.
 - Upstream's own releases, docs ([throneproj.github.io](https://throneproj.github.io)) and donation options live in
   the [upstream repository](https://github.com/throneproj/ThroneForAndroid).
 
@@ -62,7 +70,8 @@ line — is owned here.
   (`X.Y.Z` stable is `*999`, previews are `*001..*998`), so Android refuses to install one over that stable release
   (`INSTALL_FAILED_VERSION_DOWNGRADE`); going from stable back to a preview requires uninstalling first. The in-app
   updater only follows `releases/latest`, which a preview never touches — see `docs/release-runbook.md` for the
-  promotion path.
+  promotion path. The lite edition and every preview are built locally; GitHub
+  Actions publishes no preview and no lite release.
 
 ## Features
 
@@ -142,6 +151,8 @@ that must not be disclosed in public, follow [SECURITY.md](SECURITY.md) instead.
 ## Credits
 
 - [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext), this app's kernel: Throneproj's sing-box base plus VLESS encryption, XHTTP, mKCP and REALITY
+- [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend), the writable `michongs` kernel fork: throneproj alpha.16 base + MiChongs REALITY / XHTTP / VLESS-encryption + juicity + v2raykcp
+- [MiChongs/sing-box](https://github.com/MiChongs/sing-box), source of the ported REALITY / XHTTP / VLESS-encryption features
 - [throneproj/sing-box](https://github.com/throneproj/sing-box), a fork of [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
 - [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid), the engine and data model this project follows
 

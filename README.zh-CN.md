@@ -31,6 +31,13 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 - **单一界面**：自 3.0.0 起 Flutter UI 是应用唯一界面，旧 Fragment 界面全部退役（VPN 通知、分享/打开意图、快捷设置磁贴都落到其中）。
 - **不再支持 Xray**：Xray 内核、Xray 形态的 VLESS 配置类型、Xray 多路复用设置、geo 数据与 XDRIVE 传输均已移除；VLESS（含 XHTTP、mKCP、VLESS Encryption）全部走 sing-box。
 - **内核是维护中的分支**：sing-box 来自 [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext) —— 官方 `v1.15.0-alpha.16` 基座 + Throneproj 移动端特性 + VLESS Encryption/XHTTP/mKCP/REALITY，由 `buildScript/apply-core-patch.sh` 的 `v1.15.0-ext.12` 固定并从源码构建。移动端桥接仍按每版 `THRONE_CORE_REF` 固定；上游内核发行支撑该分支。
+- **两种内核 flavor（`THRONE_KERNEL`）**：默认 `ext` 为
+  `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12`（见上）；设 `THRONE_KERNEL=michongs`
+  则把 sing-box 切到可写分支 [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
+  `v1.15.0-alpha.16-michongs.3`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
+  REALITY / XHTTP / VLESS-encryption，并保留 juicity + v2raykcp。pin 位于
+  `buildScript/apply-core-patch.sh`（`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`），
+  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。
 - 上游自身的发行版、文档（[throneproj.github.io](https://throneproj.github.io)）与捐赠渠道仍在上游仓库。
 
 ### 安装与更新
@@ -43,7 +50,7 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
   | **full** | 全协议 | ≈38.6 MiB | ✅ 更新目标（`throne-update.json`） |
   | **lite** | 不含 WireGuard/AmneziaWG、OpenVPN/OpenConnect、NaïveProxy（界面隐藏） | ≈31.5 MiB | ❌ 手动下载 |
 - 自 v2.0.0 起使用与 1.x 冲突的签名密钥：从 1.x 升级需先卸载旧版再安装，并重新导入订阅。
-- **预览版（`-pre.N`）是默认交付通道**：由维护者工作站用 `tools/local-build/local-release.sh` 构建并签名，作为 GitHub prerelease 上传；合并到 `main` 不会触发 CI 或构建。预览版 `versionCode` 低于同版本正式版（`X.Y.Z` 正式版为 `*999`，预览为 `*001..*998`），因此 Android 拒绝把预览装在正式版之上（`INSTALL_FAILED_VERSION_DOWNGRADE`）；从正式版回退到预览需先卸载。应用内更新只跟随 `releases/latest`，预览版不会触碰它——升级为正式版的路径见 `docs/release-runbook.md`。
+- **预览版（`-pre.N`）是默认交付通道**：由维护者工作站用 `tools/local-build/local-release.sh` 构建并签名，作为 GitHub prerelease 上传；合并到 `main` 不会触发 CI 或构建。预览版 `versionCode` 低于同版本正式版（`X.Y.Z` 正式版为 `*999`，预览为 `*001..*998`），因此 Android 拒绝把预览装在正式版之上（`INSTALL_FAILED_VERSION_DOWNGRADE`）；从正式版回退到预览需先卸载。应用内更新只跟随 `releases/latest`，预览版不会触碰它——升级为正式版的路径见 `docs/release-runbook.md`。lite 版与所有预览均只在本地构建，GitHub Actions 不发布预览或 lite 版。
 
 ## 主要特性
 
@@ -99,6 +106,8 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 ## 致谢
 
 - [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext)：本应用的内核——Throneproj 的 sing-box 基座 + VLESS encryption、XHTTP、mKCP 与 REALITY
+- [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)：可写的 `michongs` 内核分支——throneproj alpha.16 基座 + MiChongs REALITY / XHTTP / VLESS-encryption + juicity + v2raykcp
+- [MiChongs/sing-box](https://github.com/MiChongs/sing-box)：移植的 REALITY / XHTTP / VLESS-encryption 特性来源
 - [throneproj/sing-box](https://github.com/throneproj/sing-box)：[SagerNet/sing-box](https://github.com/SagerNet/sing-box) 的分支
 - [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid)：本项目沿用的引擎与数据模型
 

@@ -9,6 +9,13 @@
   服务器与端口恢复为两行，多路复用独立可折叠分组，首个分组标题为「Protocol」。
 * **arm64-v8a、full 与 lite。** 发布默认 64 位 ARM；每个正式版含 full 与 lite（lite 去掉
   WireGuard/OpenVPN/OpenConnect/naive）；状态卡显示最先可达的出口结果。
+* **内核 flavor（`THRONE_KERNEL`）。** 默认 `ext` 内核仍为
+  `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12`；设 `THRONE_KERNEL=michongs` 则把
+  sing-box 切到可写分支 [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
+  `v1.15.0-alpha.16-michongs.3`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
+  REALITY / XHTTP / VLESS-encryption，并保留 juicity + v2raykcp。pin 位于
+  `buildScript/apply-core-patch.sh`（`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`），
+  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。
 #### 4.18.0
 
 这一线加入配置合并、应用内更新安装闭环，并把过去要靠 adb 取的诊断信息做成一键导出。

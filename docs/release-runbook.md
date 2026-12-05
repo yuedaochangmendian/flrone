@@ -6,6 +6,10 @@
 
 **预览在本地，正式版在 CI（2026-11-25 起）**。自动发版工作流 `release.yml` 已删除：合并 `main` 不触发 CI 或构建，预览由 `tools/local-build/local-release.sh` 构建、签名并上传；只有正式版才运行 GitHub Actions（`Stable release` → `ci.yml` 门禁 → stable 构建）。
 
+### 内核 flavor 与 fork 行
+
+`THRONE_KERNEL` 选择内核：默认 `ext` 为 `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12`；`THRONE_KERNEL=michongs` 切到可写分支 `yuedaochangmendian/sbextend` `v1.15.0-alpha.16-michongs.3`（throneproj `75157d58` alpha.16 + MiChongs REALITY/XHTTP/VLESS-encryption + juicity/v2raykcp），由 `buildScript/apply-core-patch.sh` 的 `SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION` 固定，`utls` 取自 `MiChongs/utls`。发布前若内核或 fork pin 变化，必须同步更新 `README.md` / `README.zh-CN.md` 的 fork 行与 `CHANGELOG.md` / `CHANGELOG.zh-CN.md`（`core-upgrade.md` §3 第 4 步要求）。预览（full 与 lite）只在本地构建，GitHub Actions 不发布预览或 lite 版。
+
 ### 预览（默认通道）
 
 1. （开新版本线时）在 `nb4a.properties` 递增 `VERSION_NAME` / `VERSION_CODE`，在 `CHANGELOG.md` 顶部补对应版本段落（`buildScript/release_notes.sh` 会从这里取正文，缺失会在发布前失败）。同一版本线内连续发预览由脚本自动递增 `N`，无需 bump。
