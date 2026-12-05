@@ -206,6 +206,15 @@ internal object FlroneProfileActions {
                     if (storedType.isBlank()) refusableImport(text) else EditorParse.Refused(normalized.reason)
                 is StoredNormalize.Unavailable -> EditorParse.Unavailable(normalized.message)
             }
+        } else if (stored != null && storedType.isNotBlank()) {
+            // A type the stored model does not know is kept verbatim as a raw node
+            // instead of being refused: the document is not lost, and the row can
+            // still be exported/edited as JSON while the kernel gains support.
+            EditorParse.Nodes(listOf(ImportedNode(
+                type = storedType,
+                name = storedName(stored, storedType),
+                json = stored.toCompact(),
+            )))
         } else {
             refusableImport(text)
         }

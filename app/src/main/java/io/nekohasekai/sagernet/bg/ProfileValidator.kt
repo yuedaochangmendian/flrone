@@ -38,6 +38,9 @@ object ProfileValidator {
             val VALID = Verdict(true, false, "")
 
             fun invalid(message: String) = Verdict(false, false, message)
+
+            /** Kept (valid) but flagged: a raw/unknown row that this build cannot model. */
+            fun warning(message: String) = Verdict(true, false, message)
         }
     }
 
@@ -108,8 +111,12 @@ object ProfileValidator {
         val canonical = StoredProfile.canonicalType(profile.type)
         // Auto selectors are planned by the generator; desktop-only types cannot be judged by this core: both are kept.
         if (canonical == "autoselector") return Verdict.VALID
+        // A type this build cannot model is kept as a raw node (never deleted, matching
+        // the import path) but surfaced as a warning rather than a silent VALID.
+        if (!StoredProfile.isKnownType(profile.type)) {
+            return Verdict.warning("Unverified profile type kept as raw: ${profile.type}")
+        }
         if (StoredProfile.isInvalidDocument(profile.type, profile.outboundJson)) {
-            if (!StoredProfile.isKnownType(profile.type)) return Verdict.VALID
             return invalid("Corrupted data in isValid: ${profile.displayName()}")
         }
 

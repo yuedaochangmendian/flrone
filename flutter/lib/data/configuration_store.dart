@@ -53,6 +53,7 @@ class NodeRow {
     this.rx = 0,
     this.tx = 0,
     this.testError,
+    this.extra = const {},
   });
 
   final int id;
@@ -70,6 +71,9 @@ class NodeRow {
   final int rx;
   final int tx;
   final String? testError;
+
+  /// Unknown/forward-compatible row keys kept verbatim for a lossless round-trip.
+  final Map<String, dynamic> extra;
 
   static const columns = <String>[
     'id',
@@ -105,9 +109,14 @@ class NodeRow {
     rx: _int(json['traffic_dl']),
     tx: _int(json['traffic_up']),
     testError: _nullableString(json['test_error']),
+    extra: <String, dynamic>{
+      for (final entry in json.entries)
+        if (!columns.contains(entry.key)) entry.key: entry.value,
+    },
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+    ...extra,
     'id': id,
     'type': type,
     'name': name,
@@ -147,6 +156,7 @@ class NodeRow {
     int? tx,
     String? testError,
     bool clearTestError = false,
+    Map<String, dynamic>? extra,
   }) => NodeRow(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -163,6 +173,7 @@ class NodeRow {
     rx: rx ?? this.rx,
     tx: tx ?? this.tx,
     testError: clearTestError ? null : (testError ?? this.testError),
+    extra: extra ?? this.extra,
   );
 
   /// Applies a Room-column-keyed **partial** update, leaving every column the
@@ -469,6 +480,17 @@ class ConfigurationRow {
 /// them into growable lists: a caller's `const`/`List.unmodifiable` rows would
 /// otherwise turn every later edit into an "unmodifiable list" throw.
 class ProfilesDocument {
+  /// The document envelope's known keys; anything else is preserved in [extra].
+  static const _documentKeys = <String>{
+    'version',
+    'name',
+    'nextProfileId',
+    'nextGroupId',
+    'migrations',
+    profilesTable,
+    groupsTable,
+  };
+
   ProfilesDocument({
     this.version = profilesDocumentVersion,
     this.name = 'profiles',
@@ -477,7 +499,9 @@ class ProfilesDocument {
     this.legacyXrayMigration = 0,
     List<NodeRow>? profiles,
     List<ConfigurationRow>? groups,
-  }) : profiles = profiles == null ? <NodeRow>[] : List<NodeRow>.of(profiles),
+    Map<String, dynamic>? extra,
+  }) : extra = extra == null ? <String, dynamic>{} : Map<String, dynamic>.of(extra),
+       profiles = profiles == null ? <NodeRow>[] : List<NodeRow>.of(profiles),
        groups = groups == null
            ? <ConfigurationRow>[]
            : List<ConfigurationRow>.of(groups);
@@ -499,6 +523,9 @@ class ProfilesDocument {
 
   final List<NodeRow> profiles;
   final List<ConfigurationRow> groups;
+
+  /// Unknown/forward-compatible envelope keys kept verbatim for a lossless round-trip.
+  final Map<String, dynamic> extra;
 
   factory ProfilesDocument.fromJson(Map<String, dynamic> json) {
     final version = _int(json['version'], fallback: -1);
@@ -532,10 +559,15 @@ class ProfilesDocument {
           .whereType<Map>()
           .map((r) => ConfigurationRow.fromJson(Map<String, dynamic>.from(r)))
           .toList(),
+      extra: <String, dynamic>{
+        for (final entry in json.entries)
+          if (!_documentKeys.contains(entry.key)) entry.key: entry.value,
+      },
     );
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+    ...extra,
     'version': version,
     'name': name,
     'nextProfileId': nextProfileId,
