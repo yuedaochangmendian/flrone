@@ -78,6 +78,8 @@ gh release view "$TAG" --json tagName,isDraft,targetCommitish,assets
 ### 可选的清理
 
 若补发时已有同名草稿（如本地创建过但没上传资产），优先复用它（`gh release upload <tag> dist/* --clobber` + `gh release edit <tag> --draft=false`），或先 `gh release delete <tag> --yes` 再走上面的流程。
-## 预览：tag 触发（Bettbox 式，可选）
+## 预览：仅本地构建（不再有 tag 触发的 CI 发布）
 
-推送 `vX.Y.Z-pre.N` 标签会自动触发 `.github/workflows/preview-release.yml`：在 GitHub Actions 上构建（full、arm64、签名），用 `.github/release_template_pre.md` 生成发布正文，发布 prerelease，并清理同线更旧的非 `-lite` 预览。lite 预览仍走本地 `tools/local-build/local-release.sh`（CI 的核心步骤只产 full 内核）；本地脚本也保留用于离线构建/排障。
+原 Bettbox 式的 tag 触发预览工作流（`.github/workflows/preview-release.yml`）已删除：推送 `vX.Y.Z-pre.N` 标签不再触发任何 GitHub Actions，也不会发布 full 预发布。所有预览（full 与 lite）都只在本地用 `tools/local-build/local-release.sh` 构建、签名并上传；`--build-only` 只构建不上传。GitHub Actions 仅保留正式版路径（`stable-release.yml` → `ci.yml` 门禁 → stable 构建）。
+
+发布资产必须随包附带仓库根的 `LICENSE` 与 `NOTICE`（内核 GPLv3 + 上游附加条款），详见 NOTICE 的 Redistribution 一节。

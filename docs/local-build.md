@@ -169,8 +169,10 @@ a throneproj alpha.16 base + MiChongs reality/xhttp/encryption) pinned by
 `SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`, with `utls` from `MiChongs/utls`.
 The script reads the
 environment first, then `nb4a.properties`. The patch edits `core/go.mod` in
-place, so use a fresh `LOCAL_BUILD_CACHE/Throne-<ref>` checkout per kernel, and
-force a rebuild because the local content stamp does not include the variable:
+place, so use a fresh `LOCAL_BUILD_CACHE/Throne-<ref>` checkout per kernel. The
+core content stamp includes `THRONE_KERNEL` and the fork pin (and hashes a local
+fork path's tree), so switching kernels rebuilds automatically; add
+`--force-core` only to force a rebuild:
 
 ```bash
 source tools/local-build/local-env.sh
@@ -188,9 +190,9 @@ reality/xhttp/encryption), parameterised by `SINGBOX_FORK_REPO` /
 pushed to that remote and tagged; neither it nor `MiChongs/utls` is in
 sum.golang.org, so tidy runs with `GONOSUMDB`/`GOPRIVATE` covering
 `github.com/yuedaochangmendian/sbextend,github.com/MiChongs/*`. See
-[`core-upgrade.md`](core-upgrade.md) for the pinned fork table. CI cache
-keys need `THRONE_KERNEL` added before a kernel switch can safely reuse a
-cached tree.
+[`core-upgrade.md`](core-upgrade.md) for the pinned fork table. The CI cache
+key (`buildScript/ci/build-inputs-key.sh`) still omits `THRONE_KERNEL`, so add it
+there before a kernel switch may safely reuse a cached tree.
 
 Schema follows the flavor: `ext` regenerates the schema from the kernel;
 `michongs` installs the committed `flutter/assets/schema/sing-box.michongs.json`

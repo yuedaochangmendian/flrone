@@ -1,0 +1,69 @@
+Flrone — NOTICE
+
+This repository and the application it builds (Flrone) are an independent fork
+and derivative work. They are distributed under the GNU General Public License,
+version 3 (see the LICENSE file in the repository root).
+
+THIS PROJECT IS NOT AFFILIATED WITH, AUTHORISED BY, SPONSORED BY, OR ENDORSED BY
+ANY UPSTREAM PROJECT OR AUTHOR NAMED BELOW. No upstream author has reviewed or
+approved this distribution, and no upstream trademark or project name may be used
+in a way that implies such association or endorsement.
+
+## Third-party components and provenance
+
+### sing-box kernel (embedded as libthrone.so)
+
+* sagernet/sing-box — https://github.com/SagerNet/sing-box — GPL-3.0 —
+  Copyright (C) 2022 nekohasekai <contact-sagernet@sekai.icu> and contributors.
+* throneproj/Throne (and throneproj/sing-box) — https://github.com/throneproj/Throne —
+  GPL-3.0 plus the additional term reproduced below. Base commit 75157d58
+  (sing-box v1.15.0-alpha.16), including Throne's own common/systemdns and
+  protocol/warpmasque components.
+* yuedaochangmendian/sing-box-ext — https://github.com/yuedaochangmendian/sing-box-ext —
+  GPL-3.0 plus the additional term below — v1.15.0-ext.12 (the default `ext` kernel).
+* yuedaochangmendian/sbextend — https://github.com/yuedaochangmendian/sbextend —
+  GPL-3.0 plus the additional term below — v1.15.0-alpha.16-michongs.2 (commit
+  b6cdd07); the `michongs` kernel: a writable throneproj alpha.16 base that adds
+  MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity and v2raykcp.
+* MiChongs/sing-box — https://github.com/MiChongs/sing-box — GPL-3.0 — source of the
+  ported REALITY / XHTTP / VLESS-encryption features.
+* MiChongs/utls — https://github.com/MiChongs/utls — BSD-3-Clause (uTLS) — fork of
+  refraction-networking/utls; used only by the michongs kernel (RealityConfig).
+* throneproj/sing (https://github.com/throneproj/sing) and the remaining Go module
+  dependencies (quic-go, sing-quic, sing-tun, sing-anytls, sing-snell, cloudflare/circl
+  and others) are used unmodified at their pinned versions and remain under each
+  project's own upstream licence.
+
+### Flutter UI
+
+* chen08209/prism_ui — https://github.com/chen08209/prism_ui — GPL-3.0 — vendored
+  under flutter/lib/ui (see docs/prism-upstream.md).
+
+## Additional licence term carried by the kernel fork
+
+The sing-box-family fork used as the kernel carries the following additional term
+on top of the GPLv3 (it is reproduced verbatim from the fork's LICENSE):
+
+  In addition, no derivative work may use the name or imply association
+  with this application without prior consent.
+
+This is a GPLv3 section 7 additional restriction. It travels with the kernel
+source and with every binary distribution (libthrone.so and any APK embedding it).
+It grants no trademark rights.
+
+## Redistribution obligations
+
+If you redistribute Flrone, or any binary that embeds the kernel, you must:
+
+1. ship the full GPLv3 text (LICENSE) and this NOTICE together with the binary,
+   next to the release artifacts (the APK and/or libthrone.so);
+2. keep the copyright notices above and preserve this additional term;
+3. not use the upstream project names in a way that implies association or
+   endorsement.
+
+## Kernel licence attachment for distribution
+
+The kernel fork's own LICENSE (GPLv3 plus the additional term above, as carried by
+yuedaochangmendian/sbextend) must be included wherever libthrone.so is distributed.
+This NOTICE reproduces that additional term so a binary-only distribution can
+satisfy it; the authoritative sources are the fork repositories listed above.

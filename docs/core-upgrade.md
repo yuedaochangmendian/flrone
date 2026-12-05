@@ -144,8 +144,11 @@ fork are not in sum.golang.org, so `go mod tidy` runs with
 The `ext` branch is untouched byte-for-byte: it still pins
 `yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}` + `throneproj/sing`.
 Use a **fresh Throne checkout** for each kernel: the replace block is edited in
-place, and the cached-tree stamp does not yet include `THRONE_KERNEL` (pass
-`--force-core` locally, and treat a CI cache-key change as part of the switch).
+place. The local cached-tree stamp now includes `THRONE_KERNEL` and the fork pin
+(and hashes a local fork path's tree), so a kernel switch rebuilds automatically
+(`--force-core` only forces one). The CI cache key
+(`buildScript/ci/build-inputs-key.sh`) still omits `THRONE_KERNEL`, so add it
+there before a kernel switch may reuse a cached tree.
 
 ### Flavor → schema mapping
 

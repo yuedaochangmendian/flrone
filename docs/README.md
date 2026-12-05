@@ -35,3 +35,10 @@ live in [openspec/](../openspec/).
 - [roadmap.md](roadmap.md) — where the project is heading
 - [device-checklist.md](device-checklist.md) — pre-release device gate
 - [archive/](archive/) — superseded docs
+
+## Licensing
+
+Third-party components and their licences — including the embedded sing-box
+kernel fork (GPL-3.0 plus a name/association additional term), the Throne base
+and the vendored Prism UI — are listed in the repository-root
+[NOTICE](../NOTICE). The full licence text is [LICENSE](../LICENSE).
