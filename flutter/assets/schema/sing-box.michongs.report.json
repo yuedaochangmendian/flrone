@@ -1,18 +1,34 @@
 {
-  "base": "E:\\hu\\Temp\\michongs_schema_regen.json",
+  "base": "E:\\hu\\Temp\\kernel-port\\sbextend-schema.json",
   "outputs": [
     "E:\\hu\\work\\flrone\\flutter\\assets\\schema\\sing-box.michongs.json",
     "E:\\hu\\work\\flrone\\app\\src\\main\\assets\\schema\\sing-box.michongs.json"
   ],
-  "defs_count": 144,
+  "defs_count": 116,
+  "transport_variants": [
+    "http",
+    "ws",
+    "quic",
+    "grpc",
+    "httpupgrade",
+    "xhttp",
+    "mkcp",
+    "kcp"
+  ],
   "xhttp_top_level_fields": 32,
   "xhttp_xmux_fields": 6,
+  "kcp_fields": 9,
   "xhttp_changes": [
     "$defs/XHTTPRange (new)",
     "$defs/V2RayXHTTPXmuxOptions (new)",
     "$defs/V2RayXHTTPOptions (new)",
     "$defs/V2RayXHTTPDownloadOptions (new)",
     "$defs/V2RayTransport.oneOf += {type: xhttp}"
+  ],
+  "kcp_changes": [
+    "$defs/V2RayKCPOptions (new)",
+    "$defs/V2RayTransport.oneOf += {type: mkcp}",
+    "$defs/V2RayTransport.oneOf += {type: kcp}"
   ],
   "fallback_patches": [],
   "verified": true

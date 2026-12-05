@@ -1,45 +1,52 @@
 #!/usr/bin/env python3
 """
-Generate the MiChongs-specific sing-box configuration schema.
+Generate the MiChongs/sbextend kernel configuration schema asset.
 
 Why this exists
 ---------------
-The Flrone Flutter app ships one JSON schema asset for its config editor
+The Flrone Flutter editor loads one JSON schema asset
 (flutter/lib/ui/json/engine/schema_store.dart -> assets/schema/sing-box.json).
-That asset is the *ext* (throneproj/Throne) kernel schema. The MiChongs kernel
-fork adds reality / xhttp / vless-encryption and extra protocols that the ext
-schema cannot express. We must NOT touch the default ext asset, so the
-michongs build carries a separate asset: sing-box.michongs.json.
+That asset is the *ext* kernel (throneproj/Throne) schema. The michongs kernel
+fork (github.com/yuedaochangmendian/sbextend, throneproj alpha.16 base + ported
+reality/xhttp/vless-encryption + juicity + kcp, keeping systemdns/warpmasque)
+needs its own schema. We must NOT touch the default ext asset, so the michongs
+side carries a separate asset: sing-box.michongs.json.
 
 How the michongs schema is produced
 -----------------------------------
-1. Base: the schema emitted by the MiChongs branch's own generator
-   (`make schema` = `go run --tags <DEFAULT_BUILD_TAGS_OTHERS> ./cmd/sing-box schema`).
-   That generator already emits the reality key_share/mldsa65_verify/version and
-   mldsa65_seed/fallback options, VLESS encryption/decryption/proxy_protocol,
-   TLS phantom / server_names / reject_unknown_sni / certificate_pin_sha256 /
-   certificate_server_name and the new dialer fields (tcp_keep_alive_count,
-   udp_gso, resolve_on_detour, tcp_concurrent).
-2. The one thing the generator cannot emit is the *plugin* transport `xhttp`
-   (option.V2RayXHTTPOptions): V2RayTransport.DescribeSchema hard-codes the 5
-   built-in transports and never consults option.V2RayTransportPluginTypes().
-   This script injects it from the authoritative Go struct option/v2rayxhttp.go
-   (32 top-level XHTTP fields + xmux + download_settings).
-3. Every field the fork promises is asserted to exist in the base. If a future
-   base drifts, the script repairs the missing property from the authoritative
-   Go type captured below (FALLBACK_* tables); anything it cannot repair is a
-   hard error so CI never ships an incomplete schema.
+1. Base: the schema the sbextend fork's own generator emits
+   (`make schema` == `go run --tags <DEFAULT_BUILD_TAGS_OTHERS> ./cmd/sing-box schema`).
+   That base already contains everything the fork implements that the generator
+   CAN express, including juicity (in+out, JuicityUser), reality
+   (Inbound/OutboundRealityOptions with key_share/mldsa65/version/fallback) and
+   vless encryption (out) / decryption (in).
+2. Two transport families are missing from EVERY generated schema because
+   option.V2RayTransportOptions.DescribeSchema hard-codes only the 5 classic
+   variants (http/ws/quic/grpc/httpupgrade) and never consults the KCP options
+   or the plugin transport registry. The fork nevertheless implements both, so
+   we inject them here from the authoritative Go structs:
+     * xhttp  (option/v2rayxhttp.go): 32 top-level fields + xmux(6) + download_settings.
+     * kcp/mkcp (option/v2ray_transport.go V2RayKCPOptions): 9 fields; the fork
+       accepts both the canonical type "mkcp" and the alias "kcp", so both
+       union variants are added.
+3. The generator asserts that every field the fork promises is present, and
+   asserts the fork-unimplemented protocols (anyx/quicx/nowhere/smart*/easytier)
+   stay ABSENT so the asset can never over-claim. Missing required reality/vless
+   fields are repaired from the Go types (FALLBACK_*); anything unrepairable fails
+   loudly so CI never ships a mismatched schema.
 
 Usage
 -----
     python tools/gen_michongs_schema.py \
-        --base E:/hu/Temp/michongs-sb/docs/schema.json \
+        --base E:/hu/Temp/kernel-port/sbextend-schema.json \
         --out  flutter/assets/schema/sing-box.michongs.json \
         --mirror app/src/main/assets/schema/sing-box.michongs.json \
         --report flutter/assets/schema/sing-box.michongs.report.json
 
-The default ext asset (flutter/assets/schema/sing-box.json) is never read or
-written here.
+NOTE: app/src/main/assets/schema/ is gitignored (.gitignore), so the --mirror
+output is a local build artifact, not version-controlled. The committed asset is
+the flutter one. The default ext asset (flutter/assets/schema/sing-box.json) is
+never read or written here.
 """
 
 import argparse
@@ -48,19 +55,15 @@ import json
 import os
 import sys
 
+UINT32 = {"type": "integer", "minimum": 0, "maximum": 4294967295}
 
-# ---------------------------------------------------------------------------
-# Authoritative XHTTP definitions, transcribed from option/v2rayxhttp.go.
-# XHTTPRange accepts an integer (1000) or a "from-to" string ("100-1000").
-# ---------------------------------------------------------------------------
+# ---- XHTTP (option/v2rayxhttp.go) ---------------------------------------
 XHTTP_RANGE_SCHEMA = {
     "anyOf": [
         {"type": "integer"},
         {"type": "string", "pattern": "^-?[0-9]+(-[0-9]+)?$"},
     ]
 }
-
-# Ordered top-level fields of option.V2RayXHTTPOptions (32 fields).
 XHTTP_PROPERTIES = [
     ("host", {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}),
     ("path", {"type": "string"}),
@@ -95,7 +98,6 @@ XHTTP_PROPERTIES = [
     ("quic_congestion", {"type": "string"}),
     ("quic_up", {"type": "integer", "minimum": 0}),
 ]
-
 XMUX_PROPERTIES = [
     ("max_concurrency", {"$ref": "#/$defs/XHTTPRange"}),
     ("max_connections", {"$ref": "#/$defs/XHTTPRange"}),
@@ -105,51 +107,21 @@ XMUX_PROPERTIES = [
     ("h_keep_alive_period", {"type": "integer"}),
 ]
 
+# ---- KCP (option/v2ray_transport.go V2RayKCPOptions) --------------------
+KCP_PROPERTIES = [
+    ("mtu", copy.deepcopy(UINT32)),
+    ("tti", copy.deepcopy(UINT32)),
+    ("uplink_capacity", copy.deepcopy(UINT32)),
+    ("downlink_capacity", copy.deepcopy(UINT32)),
+    ("congestion", {"type": "boolean"}),
+    ("read_buffer_size", copy.deepcopy(UINT32)),
+    ("write_buffer_size", copy.deepcopy(UINT32)),
+    ("header_type", {"type": "string"}),
+    ("seed", {"type": "string"}),
+]
+KCP_TRANSPORT_TYPES = ["mkcp", "kcp"]
 
-# ---------------------------------------------------------------------------
-# Fallback patches: exact schemas from the Go source, used only if a future
-# base loses a promised field. Keys mirror generated $defs names.
-# ---------------------------------------------------------------------------
-FALLBACK_DEF_PROPERTIES = {
-    "OutboundRealityOptions": {
-        "key_share": {"type": "string", "enum": ["hybrid", "classical"]},
-        "mldsa65_verify": {"type": "string"},
-        "version": {"type": "string"},
-    },
-    "InboundRealityOptions": {
-        "mldsa65_seed": {"type": "string"},
-        "key_share": {"type": "string", "enum": ["hybrid", "classical"]},
-        "fallback": {"$ref": "#/$defs/InboundRealityFallbackOptions"},
-    },
-    "OutboundTLSOptions": {
-        "certificate_pin_sha256": {"type": "string"},
-        "certificate_server_name": {"type": "string"},
-        "phantom": {"$ref": "#/$defs/OutboundPTLSOptions"},
-    },
-    "InboundTLSOptions": {
-        "server_names": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
-        "reject_unknown_sni": {"type": "boolean"},
-        "phantom": {"$ref": "#/$defs/InboundPTLSOptions"},
-    },
-    "DialerOptions": {
-        "tcp_keep_alive_count": {"type": "integer"},
-        "udp_gso": {"type": "boolean"},
-        "resolve_on_detour": {"type": "boolean"},
-        "tcp_concurrent": {"type": "boolean"},
-    },
-}
-
-# Fields promised on a specific oneOf variant (by `type` const).
-FALLBACK_VARIANT_PROPERTIES = {
-    "Outbound": {"vless": {"encryption": {"type": "string"}}},
-    "Inbound": {"vless": {
-        "decryption": {"type": "string"},
-        "proxy_protocol": {"type": "boolean"},
-        "proxy_protocol_accept_no_header": {"type": "boolean"},
-    }},
-}
-
-# Helper $defs that must exist for the fallbacks/xhttp references to resolve.
+# ---- Required fields the fork promises (repaired if a base drifts) -------
 FALLBACK_DEFS = {
     "InboundRealityFallbackOptions": {
         "type": "object",
@@ -163,25 +135,36 @@ FALLBACK_DEFS = {
         },
         "additionalProperties": False,
     },
-    "OutboundPTLSOptions": {
-        "type": "object",
-        "properties": {
-            "enabled": {"type": "boolean"},
-            "password": {"type": "string"},
-            "handshake_timeout": {"$ref": "#/$defs/Duration"},
-        },
-        "additionalProperties": False,
+}
+REQUIRED_DEF_PROPERTIES = {
+    "OutboundRealityOptions": {
+        "key_share": {"type": "string", "enum": ["hybrid", "classical"]},
+        "mldsa65_verify": {"type": "string"},
+        "version": {"type": "string"},
     },
-    "InboundPTLSOptions": {
-        "type": "object",
-        "properties": {
-            "enabled": {"type": "boolean"},
-            "handshake_timeout": {"$ref": "#/$defs/Duration"},
-            "reject_unknown_sni": {"type": "boolean"},
-        },
-        "additionalProperties": False,
+    "InboundRealityOptions": {
+        "mldsa65_seed": {"type": "string"},
+        "key_share": {"type": "string", "enum": ["hybrid", "classical"]},
+        "fallback": {"$ref": "#/$defs/InboundRealityFallbackOptions"},
+    },
+    "InboundRealityFallbackOptions": {
+        "enabled": {"type": "boolean"},
+        "server": {"type": "string"},
+        "server_port": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "timeout": {"$ref": "#/$defs/Duration"},
+        "qos": {"type": "string"},
+        "max_conn": {"type": "string"},
     },
 }
+REQUIRED_VARIANT_PROPERTIES = {
+    "Outbound": {"vless": {"encryption": {"type": "string"}}},
+    "Inbound": {"vless": {"decryption": {"type": "string"}}},
+}
+REQUIRED_VARIANTS = [("Outbound", "juicity"), ("Inbound", "juicity")]
+REQUIRED_DEFS = ["JuicityUser"]
+# Protocols the fork does NOT implement; they must never appear (no over-claim).
+UNIMPLEMENTED = ["anyx", "quicx", "nowhere", "easytier", "smart", "smart-loadbalance", "smart-region"]
+CONTAINERS = ["Outbound", "Inbound", "Endpoint"]
 
 
 def load_json(path):
@@ -199,10 +182,21 @@ def save_json(path, data):
 
 
 def find_variant(container, const):
+    if not isinstance(container, dict):
+        return None
     for branch in container.get("oneOf", []) or container.get("anyOf", []):
         if branch.get("properties", {}).get("type", {}).get("const") == const:
             return branch
     return None
+
+
+def type_consts(container):
+    result = []
+    for branch in (container or {}).get("oneOf", []) or (container or {}).get("anyOf", []):
+        const = branch.get("properties", {}).get("type", {}).get("const")
+        if const:
+            result.append(const)
+    return result
 
 
 def ensure_def(defs, name, schema):
@@ -223,10 +217,7 @@ def ensure_def_properties(defs, name, properties, patched):
 
 
 def ensure_variant_properties(defs, def_name, const, properties, patched):
-    container = defs.get(def_name)
-    if container is None:
-        raise SystemExit("base schema is missing $defs/%s" % def_name)
-    variant = find_variant(container, const)
+    variant = find_variant(defs.get(def_name), const)
     if variant is None:
         raise SystemExit("base schema is missing %s variant type=%s" % (def_name, const))
     target = variant.setdefault("properties", {})
@@ -237,23 +228,16 @@ def ensure_variant_properties(defs, def_name, const, properties, patched):
 
 
 def build_xhttp_defs(defs):
-    """Return (new_defs, xhttp_properties) built from the Go struct."""
     xhttp_props = {name: copy.deepcopy(schema) for name, schema in XHTTP_PROPERTIES}
     xmux = {
         "type": "object",
         "properties": {name: copy.deepcopy(schema) for name, schema in XMUX_PROPERTIES},
         "additionalProperties": False,
     }
-    download = {
-        "type": "object",
-        "properties": {},
-        "additionalProperties": False,
-    }
-    dl = download["properties"]
-    dl["enabled"] = {"type": "boolean"}
     server_options = defs.get("ServerOptions", {}).get("properties", {})
     if "server" not in server_options or "server_port" not in server_options:
         raise SystemExit("base schema lacks ServerOptions.server/server_port")
+    dl = {"enabled": {"type": "boolean"}}
     for key in ("server", "server_port"):
         dl[key] = copy.deepcopy(server_options[key])
     dl["tls"] = {"$ref": "#/$defs/OutboundTLSOptions"}
@@ -269,13 +253,16 @@ def build_xhttp_defs(defs):
             "properties": {name: copy.deepcopy(schema) for name, schema in xhttp_props.items()},
             "additionalProperties": False,
         },
-        "V2RayXHTTPDownloadOptions": download,
+        "V2RayXHTTPDownloadOptions": {
+            "type": "object",
+            "properties": dl,
+            "additionalProperties": False,
+        },
     }
     return new_defs, xhttp_props
 
 
 def inject_xhttp(defs):
-    """Add xhttp $defs and the V2RayTransport oneOf variant. Returns list of changes."""
     changes = []
     new_defs, xhttp_props = build_xhttp_defs(defs)
     for name, schema in new_defs.items():
@@ -299,99 +286,152 @@ def inject_xhttp(defs):
     return changes
 
 
+def inject_kcp(defs):
+    changes = []
+    kcp_props = {name: copy.deepcopy(schema) for name, schema in KCP_PROPERTIES}
+    if ensure_def(defs, "V2RayKCPOptions", {
+        "type": "object",
+        "properties": {name: copy.deepcopy(schema) for name, schema in kcp_props.items()},
+        "additionalProperties": False,
+    }):
+        changes.append("$defs/V2RayKCPOptions (new)")
+    transport = defs.get("V2RayTransport")
+    if transport is None:
+        raise SystemExit("base schema has no $defs/V2RayTransport")
+    for transport_type in KCP_TRANSPORT_TYPES:
+        if find_variant(transport, transport_type) is not None:
+            continue
+        variant_props = {"type": {"const": transport_type}}
+        for name, schema in kcp_props.items():
+            variant_props[name] = copy.deepcopy(schema)
+        transport.setdefault("oneOf", []).append({
+            "type": "object",
+            "properties": variant_props,
+            "required": ["type"],
+            "additionalProperties": False,
+        })
+        changes.append("$defs/V2RayTransport.oneOf += {type: %s}" % transport_type)
+    return changes
+
+
 def verify(schema):
-    """Assert the finished schema contains everything the fork promises."""
     problems = []
     defs = schema.get("$defs", {})
-    for name, props in FALLBACK_DEF_PROPERTIES.items():
-        node = defs.get(name)
-        if node is None:
-            problems.append("missing $defs/%s" % name)
-            continue
-        have = node.get("properties", {})
-        for prop in props:
-            if prop not in have:
-                problems.append("missing $defs/%s.%s" % (name, prop))
-    for name, variants in FALLBACK_VARIANT_PROPERTIES.items():
-        container = defs.get(name)
-        if container is None:
-            problems.append("missing $defs/%s" % name)
-            continue
-        for const, props in variants.items():
-            variant = find_variant(container, const)
-            if variant is None:
-                problems.append("missing %s variant type=%s" % (name, const))
-                continue
-            have = variant.get("properties", {})
-            for prop in props:
-                if prop not in have:
-                    problems.append("missing %s[type=%s].%s" % (name, const, prop))
+    # xhttp
+    if find_variant(defs.get("V2RayTransport"), "xhttp") is None:
+        problems.append("V2RayTransport has no xhttp variant")
     xhttp = defs.get("V2RayXHTTPOptions")
     if xhttp is None:
         problems.append("missing $defs/V2RayXHTTPOptions")
     else:
-        hp = xhttp.get("properties", {})
         for name, _ in XHTTP_PROPERTIES:
-            if name not in hp:
+            if name not in xhttp.get("properties", {}):
                 problems.append("missing $defs/V2RayXHTTPOptions.%s" % name)
-    if find_variant(defs.get("V2RayTransport", {}), "xhttp") is None:
-        problems.append("V2RayTransport has no xhttp variant")
     if "XHTTPRange" not in defs:
         problems.append("missing $defs/XHTTPRange")
+    xmux = defs.get("V2RayXHTTPXmuxOptions")
+    if xmux is None:
+        problems.append("missing $defs/V2RayXHTTPXmuxOptions")
+    else:
+        for name, _ in XMUX_PROPERTIES:
+            if name not in xmux.get("properties", {}):
+                problems.append("missing $defs/V2RayXHTTPXmuxOptions.%s" % name)
+    dl = defs.get("V2RayXHTTPDownloadOptions")
+    if dl is None:
+        problems.append("missing $defs/V2RayXHTTPDownloadOptions")
+    # kcp
+    kcp = defs.get("V2RayKCPOptions")
+    if kcp is None:
+        problems.append("missing $defs/V2RayKCPOptions")
+    else:
+        for name, _ in KCP_PROPERTIES:
+            if name not in kcp.get("properties", {}):
+                problems.append("missing $defs/V2RayKCPOptions.%s" % name)
+    for transport_type in KCP_TRANSPORT_TYPES:
+        if find_variant(defs.get("V2RayTransport"), transport_type) is None:
+            problems.append("V2RayTransport has no %s variant" % transport_type)
+    # juicity
+    for def_name, const in REQUIRED_VARIANTS:
+        if find_variant(defs.get(def_name), const) is None:
+            problems.append("missing %s variant type=%s" % (def_name, const))
+    for def_name in REQUIRED_DEFS:
+        if def_name not in defs:
+            problems.append("missing $defs/%s" % def_name)
+    # reality / vless
+    for name, props in REQUIRED_DEF_PROPERTIES.items():
+        node = defs.get(name)
+        if node is None:
+            problems.append("missing $defs/%s" % name)
+            continue
+        for prop in props:
+            if prop not in node.get("properties", {}):
+                problems.append("missing $defs/%s.%s" % (name, prop))
+    for name, variants in REQUIRED_VARIANT_PROPERTIES.items():
+        for const, props in variants.items():
+            variant = find_variant(defs.get(name), const)
+            if variant is None:
+                problems.append("missing %s variant type=%s" % (name, const))
+                continue
+            for prop in props:
+                if prop not in variant.get("properties", {}):
+                    problems.append("missing %s[type=%s].%s" % (name, const, prop))
+    # no over-claim
+    for container in CONTAINERS:
+        present = set(type_consts(defs.get(container)))
+        for name in UNIMPLEMENTED:
+            if name in present:
+                problems.append("unexpected protocol %s in %s (fork does not implement it)" % (name, container))
     return problems
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", required=True, help="MiChongs docs/schema.json")
+    parser = argparse.ArgumentParser(description="Generate the michongs schema asset")
+    parser.add_argument("--base", required=True, help="sbextend fork docs/schema.json")
     parser.add_argument("--out", required=True, help="output michongs schema asset")
     parser.add_argument("--mirror", action="append", default=[], help="extra copy destination(s)")
     parser.add_argument("--report", default=None, help="write a JSON generation report here")
     args = parser.parse_args(argv)
-
     base = load_json(args.base)
     defs = base.get("$defs", {})
     if not defs:
         raise SystemExit("base schema has no $defs: " + args.base)
-
     patched = []
     for name, schema in FALLBACK_DEFS.items():
         if ensure_def(defs, name, schema):
             patched.append("$defs/%s (new)" % name)
-    for name, props in FALLBACK_DEF_PROPERTIES.items():
+    for name, props in REQUIRED_DEF_PROPERTIES.items():
         ensure_def_properties(defs, name, props, patched)
-    for name, variants in FALLBACK_VARIANT_PROPERTIES.items():
+    for name, variants in REQUIRED_VARIANT_PROPERTIES.items():
         for const, props in variants.items():
             ensure_variant_properties(defs, name, const, props, patched)
-
     xhttp_changes = inject_xhttp(defs)
-
+    kcp_changes = inject_kcp(defs)
     problems = verify(base)
     if problems:
         sys.stderr.write("SCHEMA VERIFICATION FAILED:\n")
         for problem in problems:
             sys.stderr.write("  - " + problem + "\n")
         return 1
-
     save_json(args.out, base)
     outs = [args.out]
     for mirror in args.mirror:
         save_json(mirror, base)
         outs.append(mirror)
-
     report = {
         "base": os.path.abspath(args.base),
         "outputs": [os.path.abspath(p) for p in outs],
         "defs_count": len(defs),
+        "transport_variants": type_consts(defs.get("V2RayTransport")),
         "xhttp_top_level_fields": len(XHTTP_PROPERTIES),
         "xhttp_xmux_fields": len(XMUX_PROPERTIES),
+        "kcp_fields": len(KCP_PROPERTIES),
         "xhttp_changes": xhttp_changes,
+        "kcp_changes": kcp_changes,
         "fallback_patches": patched,
         "verified": True,
     }
     if args.report:
         save_json(args.report, report)
-
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 
