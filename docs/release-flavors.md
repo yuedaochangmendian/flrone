@@ -23,6 +23,8 @@ selector/urltest), QUIC (hysteria/hysteria2/tuic), uTLS and the Clash API. It dr
 | lite (pre.23-lite) | 51,413,032 B | 17,316,073 B | **33,016,711 B (31.5 MiB)** |
 | delta | -17.9 MB | -7.5 MB | **-7.1 MiB (-18.4%)** |
 
+_Current local snapshot: `dist/Flrone-4.19.0-pre.7-lite-arm64-v8a.apk` = 33,109,652 B (31.58 MiB), built 2026-12-05 on the local Go 1.25.5 toolchain. Re-measure on the build host before quoting a release figure — the table above stays historical._
+
 ## What selects the edition
 
 * `-Pthrone.flavor=full|lite` / `THRONE_FLAVOR` (`Project.throneFlavor()`, default full).

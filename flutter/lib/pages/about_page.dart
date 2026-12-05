@@ -551,6 +551,43 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             ),
           ],
         ),
+        // Kernel third-party licence sources, kept in step with the repository-root
+        // NOTICE: the embedded libthrone.so is built from these upstreams.
+        generateSection(
+          title: context.tr('Kernel & third-party licenses'),
+          items: [
+            _link(
+              AppGlyphs.star,
+              'Kernel: sbextend fork',
+              'yuedaochangmendian/sbextend · GPL-3.0 + name/association term',
+              'https://github.com/yuedaochangmendian/sbextend',
+            ),
+            _link(
+              AppGlyphs.star,
+              'Ported from MiChongs/sing-box',
+              'MiChongs/sing-box · GPL-3.0 · REALITY / XHTTP / VLESS-encryption',
+              'https://github.com/MiChongs/sing-box',
+            ),
+            _link(
+              AppGlyphs.star,
+              'Throne base (alpha.16)',
+              'throneproj/Throne · throneproj/sing-box · GPL-3.0',
+              'https://github.com/throneproj/Throne',
+            ),
+            _link(
+              AppGlyphs.star,
+              'sing-box upstream',
+              'SagerNet/sing-box · GPL-3.0',
+              'https://github.com/SagerNet/sing-box',
+            ),
+            _link(
+              AppGlyphs.code,
+              'Full licence text & NOTICE',
+              'GPL-3.0 + kernel additional term',
+              'https://github.com/yuedaochangmendian/flrone/blob/main/NOTICE',
+            ),
+          ],
+        ),
       ],
     );
   }
