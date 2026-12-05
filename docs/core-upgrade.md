@@ -122,7 +122,7 @@ fork; everything else stays on the alpha.16 throneproj / sagernet modules.
 
 | Module | Fork | Version |
 |---|---|---|
-| `github.com/sagernet/sing-box` | `github.com/yuedaochangmendian/sbextend` | `v1.15.0-alpha.16-michongs.2` (commit `b6cdd07`; adds juicity + v2raykcp) |
+| `github.com/sagernet/sing-box` | `github.com/yuedaochangmendian/sbextend` | `v1.15.0-alpha.16-michongs.3` (commit `846f35b`; juicity + v2raykcp; NOTICE/source headers, ported tests, robustness) |
 | `github.com/metacubex/utls` | `github.com/MiChongs/utls` | `v0.0.0-20261204161730-77cc72a5b3e6` (from the fork's own `go.mod`) |
 | `github.com/sagernet/sing` | `github.com/throneproj/sing` | `v0.9.4-0.20261201175423-6d72dec7be91` |
 
@@ -133,7 +133,7 @@ ignored, so they resolve from the fork's require graph; the base Throne
 
 The pin is parameterised, never a hard-coded path: `SINGBOX_FORK_REPO` (default
 `github.com/yuedaochangmendian/sbextend`), `SINGBOX_FORK_VERSION` (default
-`v1.15.0-alpha.16-michongs.2`) and `SINGBOX_FORK_UTLS_VERSION` (default
+`v1.15.0-alpha.16-michongs.3`) and `SINGBOX_FORK_UTLS_VERSION` (default
 `v0.0.0-20261204161730-77cc72a5b3e6`, taken from the fork's own `go.mod`). For local validation against an
 unpublished tree, point `SINGBOX_FORK_REPO` at the on-disk fork path — a path
 replace carries no version and the script drops it. The fork tag and the utls

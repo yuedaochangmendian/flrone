@@ -120,10 +120,11 @@ SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.12}"
 SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 # Kernel fork pin (THRONE_KERNEL=michongs). f1 built a writable fork of
 # throneproj/sing-box 75157d58 (alpha.16, keeps systemdns/warpmasque) with
-# MiChongs REALITY / XHTTP / VLESS-encryption ported (michongs.2 adds juicity +
-# v2raykcp), published as
-# github.com/yuedaochangmendian/sbextend (tag v1.15.0-alpha.16-michongs.2,
-# commit b6cdd07). The michongs branch points sing-box at that fork instead of
+# MiChongs REALITY / XHTTP / VLESS-encryption ported (michongs.2 added juicity +
+# v2raykcp; michongs.3 added NOTICE/source headers, ported tests and robustness),
+# published as
+# github.com/yuedaochangmendian/sbextend (tag v1.15.0-alpha.16-michongs.3,
+# commit 846f35b). The michongs branch points sing-box at that fork instead of
 # MiChongs/sing-box directly. The dependency set matches f1: only utls comes
 # from MiChongs/utls; sing stays on throneproj/sing (alpha.16), and quic-go /
 # sing-quic / sing-tun / sing-anytls / sing-snell keep the alpha.16
@@ -139,7 +140,7 @@ SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 #   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
 #   THRONE_KERNEL=michongs bash buildScript/apply-core-patch.sh <throne-checkout>
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.2}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.3}"
 SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
 CORE_GO_SUM="$THONE_DIR/core/go.sum"
