@@ -382,11 +382,14 @@ func TestProfileValidateFormatSelector(t *testing.T) {
 }
 
 func TestProfileValidateKernelPathUnchanged(t *testing.T) {
-	// The default format is still the kernel decoder: unknown envelope fields
-	// are errors there, and the local semantic checks apply only to stored.
+	// The default format is still the kernel decoder, but an unknown field is a
+	// warning now (preserve-unknown policy) and the original document is kept.
 	result := validateProfileDocument(t, `{"type":"socks","server":"x","bogus":1}`)
-	if result.OK || len(result.Issues) != 1 || result.Issues[0].Field != "bogus" {
+	if !result.OK || len(result.Issues) != 1 || result.Issues[0].Field != "bogus" || result.Issues[0].Severity != "warning" {
 		t.Fatalf("kernel decoder shape changed: %+v", result)
+	}
+	if result.Normalized != `{"type":"socks","server":"x","bogus":1}` {
+		t.Fatalf("unknown field was not preserved: %s", result.Normalized)
 	}
 	if !strings.Contains(result.Issues[0].Message, `unknown field "bogus"`) {
 		t.Fatalf("kernel message changed: %s", result.Issues[0].Message)

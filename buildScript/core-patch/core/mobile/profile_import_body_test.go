@@ -266,15 +266,78 @@ func TestProfileBodyJSONSingBoxAdvanced(t *testing.T) {
 func TestProfileBodyJSONUnsupportedType(t *testing.T) {
 	for _, body := range []string{
 		`{"type":"juicity","server":"a.example.com","server_port":443}`,
-		`{"type":"vless","server":"a.example.com","server_port":443,"uuid":"u","unknown":1}`,
-		`{"type":"socks","server":"a.example.com","server_port":1080,"future_field":true}`,
-		`{"type":"vmess","server":"a.example.com","server_port":443,"uuid":"u","tls":{"enabled":true,"future_field":"x"}}`,
-		`{"servers":[{"server":"a.example.com","server_port":8388,"method":"aes-256-gcm","password":"p","weird":1}]}`,
 		`{"servers":{}}`,
 		`{"outbounds":[]}`,
+		`{"nodes":[]}`,
 		`[{"type":"http","server":"a.example.com","server_port":80},{"type":"juicity","server":"b.example.com","server_port":443}]`,
 	} {
 		_ = refuseBody(t, body)
+	}
+}
+
+// Unknown but kernel-legal fields (detour, domain_resolver, a future key) are
+// preserved in the emitted JSON instead of refusing the node.
+func TestProfileBodyUnknownFieldsPreserved(t *testing.T) {
+	nodes := importBody(t, `{"type":"socks","server":"a.example.com","server_port":1080,"detour":"direct","domain_resolver":"dns-local","future_field":true}`)
+	if len(nodes) != 1 {
+		t.Fatalf("nodes = %+v", nodes)
+	}
+	for _, want := range []string{`"detour":"direct"`, `"domain_resolver":"dns-local"`, `"future_field":true`} {
+		if !strings.Contains(nodes[0].JSON, want) {
+			t.Fatalf("json lost %s: %s", want, nodes[0].JSON)
+		}
+	}
+}
+
+// A config outbounds[] keeps each parseable proxy, including unknown fields, and
+// skips a non-proxy entry instead of failing the document.
+func TestProfileBodyConfigKeepsUnknownOutboundFields(t *testing.T) {
+	body := `{"outbounds":[{"type":"socks","server":"a.example.com","server_port":1080,"tag":"A","detour":"direct"},{"type":"vless","server":"b.example.com","server_port":443,"uuid":"u","tag":"B","domain_resolver":"dns-local"},{"type":"direct","tag":"D"}]}`
+	nodes := importBody(t, body)
+	if len(nodes) != 2 {
+		t.Fatalf("nodes = %+v", nodes)
+	}
+	if !strings.Contains(nodes[0].JSON, `"detour":"direct"`) || !strings.Contains(nodes[1].JSON, `"domain_resolver":"dns-local"`) {
+		t.Fatalf("unknown fields lost: %s | %s", nodes[0].JSON, nodes[1].JSON)
+	}
+}
+
+// Standard SIP008 metadata (id/remarks/version/bytes_used) is accepted; remarks
+// becomes the node name.
+func TestProfileBodySIP008StandardFields(t *testing.T) {
+	body := `{"version":1,"servers":[{"id":"s1","remarks":"HK-01","server":"hk.example.com","server_port":8388,"method":"aes-256-gcm","password":"pw","bytes_used":1}]}`
+	nodes := importBody(t, body)
+	if len(nodes) != 1 || nodes[0].Name != "HK-01" || nodes[0].Type != "shadowsocks" {
+		t.Fatalf("nodes = %+v", nodes)
+	}
+}
+
+// A provider/group document with a top-level nodes[] array is recognized by key.
+func TestProfileBodyNodesShape(t *testing.T) {
+	body := `{"name":"g","nodes":[{"type":"socks","server":"a.example.com","server_port":1080,"tag":"N"}]}`
+	nodes := importBody(t, body)
+	if len(nodes) != 1 || nodes[0].Type != "socks" || nodes[0].Name != "N" {
+		t.Fatalf("nodes = %+v", nodes)
+	}
+}
+
+// partial=true salvages JSON containers per entry (one bad node, rest kept).
+func TestProfileBodyPartialJSONContainer(t *testing.T) {
+	body := `{"outbounds":[{"type":"socks","server":"a.example.com","server_port":1080,"tag":"ok"},{"type":"future-proto","tag":"bad"}]}`
+	result, err := profileImportBodyPartial(body)
+	if err != nil {
+		t.Fatalf("profileImportBodyPartial: %v", err)
+	}
+	if len(result.Nodes) != 1 || result.Skipped != 1 || len(result.Messages) != 1 {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+// A newer protocol outbound (anytls) still imports through the stored type switch.
+func TestProfileBodyNewProtocolOutbound(t *testing.T) {
+	nodes := importBody(t, `{"type":"anytls","server":"a.example.com","server_port":443,"password":"pw","tag":"A"}`)
+	if len(nodes) != 1 || nodes[0].Type != "anytls" || nodes[0].Name != "A" {
+		t.Fatalf("nodes = %+v", nodes)
 	}
 }
 

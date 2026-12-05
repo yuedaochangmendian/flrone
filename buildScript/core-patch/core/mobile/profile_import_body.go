@@ -188,12 +188,20 @@ func profileImportBodyPartial(text string) (profileImportPartial, error) {
 }
 
 func profileImportBodyPartialDepth(text string, depth int) (profileImportPartial, error) {
+	trimmed := strings.TrimSpace(text)
+	// JSON containers are salvaged per entry so partial=true reports the skipped
+	// entries even though the non-partial lenient path would silently drop them.
+	if result, handled := profileImportJSONContainerPartial(trimmed); handled {
+		if len(result.Nodes) == 0 {
+			return profileImportPartial{}, profileUnsupported("JSON container has no supported proxy node")
+		}
+		return result, nil
+	}
 	nodes, err := profileImportBody(text)
 	if err == nil {
 		return profileImportPartial{Nodes: nodes}, nil
 	}
 	originalErr := err
-	trimmed := strings.TrimSpace(text)
 	if strings.ContainsAny(trimmed, "\r\n") {
 		lines := strings.Split(strings.ReplaceAll(trimmed, "\r\n", "\n"), "\n")
 		result := profileImportPartial{}
@@ -239,6 +247,66 @@ func profileImportBodyPartialDepth(text string, depth int) (profileImportPartial
 		return profileImportBodyPartialDepth(decoded, depth+1)
 	}
 	return profileImportPartial{}, originalErr
+}
+
+// profileImportJSONContainerPartial salvages a JSON array or a JSON object with an
+// outbounds/nodes/proxies array one entry at a time, mirroring the multi-line
+// path: parseable proxies are kept and each failure is recorded as skipped.
+func profileImportJSONContainerPartial(text string) (profileImportPartial, bool) {
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
+		return profileImportPartial{}, false
+	}
+	decoder := json.NewDecoder(strings.NewReader(trimmed))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return profileImportPartial{}, false
+	}
+	normalized, ok := configNormalizeJSONValue(value)
+	if !ok {
+		return profileImportPartial{}, false
+	}
+	var entries []any
+	switch container := normalized.(type) {
+	case []any:
+		entries = container
+	case map[string]any:
+		for _, key := range []string{"outbounds", "nodes", "proxies"} {
+			if array, present := container[key].([]any); present {
+				entries = array
+				break
+			}
+		}
+		if entries == nil {
+			return profileImportPartial{}, false
+		}
+	default:
+		return profileImportPartial{}, false
+	}
+	result := profileImportPartial{}
+	for _, entry := range entries {
+		object, isObject := entry.(map[string]any)
+		if !isObject {
+			result.Skipped++
+			result.Messages = append(result.Messages, "a JSON entry is not an object")
+			continue
+		}
+		rawType := strings.ToLower(strings.TrimSpace(configJSONString(object, "type")))
+		switch rawType {
+		case "", "direct", "block", "dns":
+			continue
+		}
+		node, err := profileImportConfigOutbound(object, rawType)
+		if err != nil {
+			result.Skipped++
+			result.Messages = append(result.Messages, err.Error())
+			continue
+		}
+		result.Nodes = append(result.Nodes, *node)
+	}
+	result.Nodes = profileBodyDedup(result.Nodes)
+	return result, true
 }
 
 // profileBodyIsRoutingLink matches `happ://routing/...` and any other
@@ -393,6 +461,17 @@ func profileImportJSONBody(text string) ([]profileImportedNode, error) {
 			return nil, profileUnsupported("config outbounds is not an array")
 		}
 		return profileImportConfigOutbounds(array)
+	}
+	// A provider/group document puts its nodes under `nodes`; a JSON Clash-like
+	// document puts them under `proxies`. Both are dispatched by top-level key.
+	for _, containerKey := range []string{"nodes", "proxies"} {
+		if container, present := object[containerKey]; present {
+			array, ok := container.([]any)
+			if !ok {
+				return nil, profileUnsupported("config " + containerKey + " is not an array")
+			}
+			return profileImportConfigOutbounds(array)
+		}
 	}
 	return nil, profileUnsupported("JSON subscription body has neither type, servers nor outbounds")
 }
@@ -569,13 +648,9 @@ func profileImportSIP008Server(object map[string]any) (*profileImportedNode, err
 	}
 	// The minimal SIP008 fields are the shadowsocks ones; anything else is
 	// refused instead of guessed.
-	for key := range object {
-		switch key {
-		case "server", "server_port", "method", "password", "plugin", "plugin_opts", "name", "tag", "udp_over_tcp":
-		default:
-			return nil, profileUnsupported("SIP008 field not ported yet: " + key)
-		}
-	}
+	// Lenient SIP008: id/remarks/version/bytes_used and any future metadata are
+	// ignored (remarks is mapped to the node name below) instead of refusing the
+	// whole servers array for one extra standard field.
 	outbound := &profileStoredSimple{
 		Type:       "shadowsocks",
 		Name:       sip008Name(object),
@@ -600,6 +675,9 @@ func sip008Name(object map[string]any) string {
 	if name := strings.TrimSpace(configJSONString(object, "name")); name != "" {
 		return name
 	}
+	if remarks := strings.TrimSpace(configJSONString(object, "remarks")); remarks != "" {
+		return remarks
+	}
 	return configJSONString(object, "tag")
 }
 
@@ -613,6 +691,87 @@ func sip008Name(object map[string]any) string {
 // Every field of the object must be one the converter ports; unknown fields
 // refuse the whole body.
 func profileImportStoredOutbound(object map[string]any) (*profileImportedNode, error) {
+	node, err := profileImportStoredOutboundRaw(object)
+	if err != nil {
+		return nil, err
+	}
+	rawType := strings.ToLower(strings.TrimSpace(configJSONString(object, "type")))
+	if !profilePreservesUnknownFields(rawType) {
+		// Types with their own import-time drop rules (VPN endpoints, the QUIC
+		// family, ...) keep those rules; only the plain stored types preserve
+		// unknown fields.
+		return node, nil
+	}
+	return profileMergeUnknownFields(node, object, rawType), nil
+}
+
+// profilePreservesUnknownFields lists the stored types whose converter maps a
+// known subset and should keep the remaining source keys in the emitted JSON.
+func profilePreservesUnknownFields(rawType string) bool {
+	switch rawType {
+	case "direct", "http", "socks", "shadowsocks", "vmess", "vless", "trojan", "hysteria", "hysteria2":
+		return true
+	}
+	return false
+}
+
+// profileOutboundKnownFields is the set of top-level keys the stored converter owns
+// for a type; everything else in the source object is preserved verbatim by
+// profileMergeUnknownFields instead of being refused.
+func profileOutboundKnownFields(rawType string) map[string]bool {
+	known := map[string]bool{
+		"type": true, "tag": true, "server": true, "server_port": true,
+		"tls": true, "transport": true, "multiplex": true, "quic": true,
+	}
+	switch rawType {
+	case "direct", "http", "socks", "shadowsocks":
+		for key := range profileStoredSimpleAllowedFields(rawType) {
+			known[key] = true
+		}
+	default:
+		for key := range profileAdvancedFieldKeys(rawType) {
+			known[key] = true
+		}
+	}
+	return known
+}
+
+// profileMergeUnknownFields keeps kernel-legal fields the stored model does not list
+// (detour, domain_resolver, routing_mark, a future field) in the emitted JSON. The
+// converter maps what it can; the remaining source keys are merged back so import
+// never silently loses them.
+func profileMergeUnknownFields(node *profileImportedNode, object map[string]any, rawType string) *profileImportedNode {
+	if node == nil {
+		return node
+	}
+	existing, ok := configDecodeJSONObject(node.JSON)
+	if !ok {
+		return node
+	}
+	known := profileOutboundKnownFields(rawType)
+	changed := false
+	for key, value := range object {
+		if known[key] {
+			continue
+		}
+		if _, present := existing[key]; present {
+			continue
+		}
+		existing[key] = value
+		changed = true
+	}
+	if !changed {
+		return node
+	}
+	encoded, err := MarshalCanonicalJSON(existing)
+	if err != nil {
+		return node
+	}
+	node.JSON = string(encoded)
+	return node
+}
+
+func profileImportStoredOutboundRaw(object map[string]any) (*profileImportedNode, error) {
 	rawType := strings.ToLower(strings.TrimSpace(configJSONString(object, "type")))
 	switch rawType {
 	case "direct", "http", "socks", "shadowsocks":
@@ -680,12 +839,11 @@ func profileStoredSimpleAllowedFields(rawType string) map[string]bool {
 }
 
 func profileStoredSimpleCheckFields(object map[string]any, rawType string) error {
-	allowed := profileStoredSimpleAllowedFields(rawType)
-	for key := range object {
-		if !allowed[key] {
-			return profileUnsupported("stored " + rawType + " field not ported yet: " + key)
-		}
-	}
+	// Lenient extraction: a field outside the stored model is not a refusal; the
+	// merge wrapper keeps it in the emitted JSON. Value/format errors still fail
+	// in profileStoredSimpleFromObject.
+	_ = object
+	_ = rawType
 	return nil
 }
 
@@ -758,7 +916,9 @@ func profileImportStoredAdvanced(object map[string]any, rawType string) (*profil
 			continue
 		}
 		if !fieldKeys[key] {
-			return nil, profileUnsupported("stored " + rawType + " field not ported yet: " + key)
+			// Lenient: a field outside the stored model is kept raw by the merge
+			// wrapper, not refused here.
+			continue
 		}
 		switch value := object[key].(type) {
 		case string:
@@ -1046,11 +1206,7 @@ func profileImportStoredAdvancedBlocks(object map[string]any, node *profileStore
 		if !ok {
 			return profileUnsupported("stored tls block is not an object")
 		}
-		for key := range block {
-			if !profileStoredTLSKeys[key] {
-				return profileUnsupported("stored tls field not ported yet: " + key)
-			}
-		}
+		// Unknown TLS keys stay in the block and are preserved as-is.
 		profileNormalizeStoredTLSBlock(block)
 		node.TLS, node.HasTLS = block, true
 	}
@@ -1059,11 +1215,7 @@ func profileImportStoredAdvancedBlocks(object map[string]any, node *profileStore
 		if !ok {
 			return profileUnsupported("stored transport block is not an object")
 		}
-		for key := range block {
-			if !profileStoredTransportKeys[key] {
-				return profileUnsupported("stored transport field not ported yet: " + key)
-			}
-		}
+		// Unknown transport keys stay in the block and are preserved as-is.
 		node.Transport, node.HasTr = block, true
 	}
 	if value, present := object["multiplex"]; present {

@@ -189,7 +189,18 @@ func handleProfileValidate(raw stdjson.RawMessage) (any, error) {
 	ctx := profileCodecContext()
 	outbound, err := decodeProfileOutbound(ctx, document)
 	if err != nil {
-		result.Issues = append(result.Issues, profileIssueFromDecodeError(err))
+		issue := profileIssueFromDecodeError(err)
+		if profileUnknownFieldError(err) {
+			// Preserve-unknown policy: a field the pinned option struct does not
+			// declare is a warning, and the original document is kept as the
+			// normalized answer, so a save does not fail or strip the field.
+			issue.Severity = "warning"
+			result.OK = true
+			result.Normalized = strings.TrimSpace(document)
+			result.Issues = append(result.Issues, issue)
+			return result, nil
+		}
+		result.Issues = append(result.Issues, issue)
 		return result, nil
 	}
 	normalized, err := encodeProfileOutbound(ctx, &outbound)
@@ -254,6 +265,11 @@ func handleProfileNormalize(raw stdjson.RawMessage) (any, error) {
 	ctx := profileCodecContext()
 	outbound, err := decodeProfileOutbound(ctx, *request.JSON)
 	if err != nil {
+		if profileUnknownFieldError(err) {
+			// Preserve unknown fields: answer the original document unchanged so the
+			// editor can save a document with a field this pin does not know yet.
+			return profileJSONResult{JSON: strings.TrimSpace(*request.JSON)}, nil
+		}
 		return nil, fmt.Errorf("profile.normalize: %w", err)
 	}
 	normalized, err := encodeProfileOutbound(ctx, &outbound)
@@ -357,6 +373,13 @@ func encodeProfileOutbound(ctx context.Context, outbound *option.Outbound) (stri
 // newProfileOutboundTemplate lives in profile_new_stored.go: a stored-form
 // template is a per-type literal derived from the Kotlin model's zero value, not
 // a kernel option object, so it carries no option.Outbound dependency.
+
+// profileUnknownFieldError reports whether a decode failure is the strict
+// decoder rejecting a field the pinned option struct does not declare. The
+// import/edit path treats that as a warning and preserves the field.
+func profileUnknownFieldError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "unknown field")
+}
 
 // profileIssueFromDecodeError turns one decoder error into a readable issue.
 //

@@ -110,12 +110,6 @@ func TestProfileValidateRejectsDocuments(t *testing.T) {
 		want     string
 	}{
 		{
-			name:     "unknown envelope field",
-			document: `{"type":"socks","server":"x","bogus":1}`,
-			field:    "bogus",
-			want:     `unknown field "bogus"`,
-		},
-		{
 			name:     "wrong field type",
 			document: `{"type":"socks","server":"x","server_port":"1080"}`,
 			field:    "server_port",
@@ -316,10 +310,10 @@ func TestProfileNormalizeCanonicalisesShape(t *testing.T) {
 }
 
 func TestProfileNormalizeRejectsInvalidDocument(t *testing.T) {
-	if _, err := normalizeProfileDocument(t, `{"type":"socks","bogus":1}`); err == nil {
-		t.Fatal("an invalid document was normalized")
-	} else if !strings.Contains(err.Error(), "bogus") {
-		t.Fatalf("error does not name the field: %v", err)
+	if normalized, err := normalizeProfileDocument(t, `{"type":"socks","bogus":1}`); err != nil {
+		t.Fatalf("unknown field should be preserved, got error: %v", err)
+	} else if normalized != `{"type":"socks","bogus":1}` {
+		t.Fatalf("normalized = %s", normalized)
 	}
 	if _, err := normalizeProfileDocument(t, `{"type":"nosuch"}`); err == nil {
 		t.Fatal("an unknown outbound type was normalized")
@@ -448,5 +442,34 @@ func TestProfileCodecActionsRegistered(t *testing.T) {
 		if actionHandlers[method] == nil {
 			t.Fatalf("%s has no registered handler", method)
 		}
+	}
+}
+
+// A kernel-format document carrying a field this pin does not declare validates
+// with a warning (ok stays true) and keeps the original document as normalized.
+func TestProfileValidatePreservesUnknownField(t *testing.T) {
+	document := `{"type":"socks","server":"a.example.com","server_port":1080,"future_field":true}`
+	result := validateProfileDocument(t, document)
+	if !result.OK {
+		t.Fatalf("ok = false, issues = %+v", result.Issues)
+	}
+	if len(result.Issues) != 1 || result.Issues[0].Severity != "warning" {
+		t.Fatalf("issues = %+v", result.Issues)
+	}
+	if result.Normalized != document {
+		t.Fatalf("normalized = %q, want the original document", result.Normalized)
+	}
+}
+
+// Normalising a kernel-format document with an unknown field answers the document
+// unchanged instead of failing or stripping the field.
+func TestProfileNormalizePreservesUnknownField(t *testing.T) {
+	document := `{"type":"socks","server":"a.example.com","server_port":1080,"future_field":true}`
+	normalized, err := normalizeProfileDocument(t, document)
+	if err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if normalized != document {
+		t.Fatalf("normalized = %q, want the original document", normalized)
 	}
 }
