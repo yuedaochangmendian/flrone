@@ -175,7 +175,8 @@ set_replace() {
         blockline="	${module} => ${target}"
     fi
     # Replace a matching directive whether it is a top-level `replace mod => ...`
-    # line or an entry inside a `replace ( ... )` block. Matched by a literal
+    # line or an entry inside a `replace ( ... )` block. Never touches
+    # require()/other blocks. Matched by a literal
     # module prefix (no regex), so paths with regex metacharacters are safe.
     if awk -v mod="$module" -v single="$line" -v block="$blockline" '
         function ismod(x,   c) {
@@ -186,12 +187,16 @@ set_replace() {
         {
             t = $0
             sub(/^[[:space:]]+/, "", t)
+            if (in_block) {
+                if (t ~ /^[)]/) { in_block = 0; print; next }
+                if (ismod(t)) { print block; done = 1; next }
+                print; next
+            }
+            if (t ~ /^replace[[:space:]]*[(]/) { in_block = 1; print; next }
             if (t ~ /^replace[[:space:]]/) {
                 u = t
                 sub(/^replace[[:space:]]+/, "", u)
                 if (ismod(u)) { print single; done = 1; next }
-            } else if (ismod(t)) {
-                print block; done = 1; next
             }
             print
         }
