@@ -11,9 +11,9 @@
 # CI (stable-release.yml), which calls ci.yml as its gate.
 #
 # Signing: the same key the released APKs were signed with, so a preview built
-# here installs over an earlier release. Point LOCAL_SIGNING_KEYSTORE at the
-# keystore (or set SIGNING_KEYSTORE_B64 yourself) and LOCAL_SIGNING_PASS_FILE at
-# the file holding `STORE_PASS=...`, or set LOCAL_SIGNING_STORE_PASS. A different
+# here installs over an earlier release. LOCAL_SIGNING_KEYSTORE (no default: the
+# script never guesses a path) points at the keystore, and LOCAL_SIGNING_PASS_FILE
+# at the file holding `STORE_PASS=...`, or set LOCAL_SIGNING_STORE_PASS. A different
 # key is a signature conflict on every installed device, so the script refuses
 # to guess one.
 #
@@ -173,8 +173,10 @@ TAG="v$DECLARED-pre.$N$FLAVOR_SUFFIX"
 
 # --- signing -----------------------------------------------------------------
 
-KEYSTORE="${LOCAL_SIGNING_KEYSTORE:-/e/tmp/2026-11-01-18-33-32/throne-release.keystore}"
-PASS_FILE="${LOCAL_SIGNING_PASS_FILE:-/e/tmp/2026-11-01-18-33-32/dist/throne-release-signing-backup-2026-11-02.txt}"
+# No default paths: the keystore and password file must come from the environment
+# (or a repo-external config) so a different machine never reuses a stale key.
+KEYSTORE="${LOCAL_SIGNING_KEYSTORE:-}"
+PASS_FILE="${LOCAL_SIGNING_PASS_FILE:-}"
 ALIAS="${LOCAL_SIGNING_KEY_ALIAS:-throne-release}"
 
 [ -f "$KEYSTORE" ] || die "release keystore not found: $KEYSTORE (set LOCAL_SIGNING_KEYSTORE)"
@@ -188,7 +190,8 @@ else
 fi
 [ -n "$STORE_PASS" ] || die "the store password file has no STORE_PASS= line"
 
-SIGNING_KEYSTORE_B64="$(base64 -w 0 "$KEYSTORE")"
+# Portable base64 (GNU -w vs BSD/macOS): strip the newlines ourselves.
+SIGNING_KEYSTORE_B64="$(base64 < "$KEYSTORE" | tr -d '\n')"
 SIGNING_STORE_PASSWORD="$STORE_PASS"
 SIGNING_KEY_ALIAS="$ALIAS"
 SIGNING_KEY_PASSWORD="${LOCAL_SIGNING_KEY_PASS:-$STORE_PASS}"

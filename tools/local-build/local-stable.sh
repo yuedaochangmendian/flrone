@@ -29,13 +29,16 @@ if [ "$top" != "$DECLARED" ]; then die "CHANGELOG top is $top, expected $DECLARE
 bash buildScript/release_notes.sh "$DECLARED" >/dev/null || die "no release notes for $DECLARED"
 
 # --- signing (same key as previews) ---
-KEYSTORE="${LOCAL_SIGNING_KEYSTORE:-/e/tmp/2026-11-01-18-33-32/throne-release.keystore}"
-PASS_FILE="${LOCAL_SIGNING_PASS_FILE:-/e/tmp/2026-11-01-18-33-32/dist/throne-release-signing-backup-2026-11-02.txt}"
+# No default paths: the keystore and password file must come from the environment
+# (or a repo-external config) so a different machine never reuses a stale key.
+KEYSTORE="${LOCAL_SIGNING_KEYSTORE:-}"
+PASS_FILE="${LOCAL_SIGNING_PASS_FILE:-}"
 ALIAS="${LOCAL_SIGNING_KEY_ALIAS:-throne-release}"
-[ -f "$KEYSTORE" ] || die "keystore not found: $KEYSTORE"
+[ -f "$KEYSTORE" ] || die "keystore not found: ${KEYSTORE:-<empty>} (set LOCAL_SIGNING_KEYSTORE)"
 if [ -n "${LOCAL_SIGNING_STORE_PASS:-}" ]; then STORE_PASS="$LOCAL_SIGNING_STORE_PASS"; elif [ -f "$PASS_FILE" ]; then STORE_PASS="$(sed -n 's/^STORE_PASS=//p' "$PASS_FILE" | head -1)"; else die "no store password"; fi
 [ -n "$STORE_PASS" ] || die "empty store password"
-SIGNING_KEYSTORE_B64="$(base64 -w 0 "$KEYSTORE")"
+# Portable base64 (GNU -w vs BSD/macOS): strip the newlines ourselves.
+SIGNING_KEYSTORE_B64="$(base64 < "$KEYSTORE" | tr -d '\n')"
 SIGNING_STORE_PASSWORD="$STORE_PASS"
 SIGNING_KEY_ALIAS="$ALIAS"
 SIGNING_KEY_PASSWORD="${LOCAL_SIGNING_KEY_PASS:-$STORE_PASS}"

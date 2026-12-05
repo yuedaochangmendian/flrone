@@ -81,8 +81,10 @@ say() { echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
 
 # Content hashes, not mtimes: a checkout or a touch must not decide whether the
-# shipped native kernel / Flutter AAR is current. Only tracked files are hashed
-# (a release builds a committed tag; untracked edits are not part of it).
+# shipped native kernel / Flutter AAR is current. Hashes the tracked files plus
+# untracked, non-ignored files under each path (git ls-files --cached --others
+# --exclude-standard), so edits to new non-ignored sources also force a rebuild;
+# gitignored build outputs are excluded.
 hash_tracked() { # hash_tracked <path>...
     ( cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- "$@" | xargs -0 -r sha256sum ) \
         | sha256sum | cut -d' ' -f1
