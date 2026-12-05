@@ -155,6 +155,7 @@ const _zh = <String, String>{
   'City': '城市',
   'Region': '地区',
   'Location': '位置',
+  'Kernel & third-party licenses': '内核与第三方许可',
   'ISP': 'ISP',
   'Last checked': '上次检测',
   'App': '应用', 'Process RSS': '进程常驻内存',
