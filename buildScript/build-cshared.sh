@@ -19,9 +19,27 @@ THRONE_DIR="${1:?usage: build-cshared.sh <throne-checkout> [dest]}"
 # Edition: full (default, every protocol family) or lite (drops the optional
 # families that dominate the APK). THRONE_TAGS overrides the tag list directly;
 # THRONE_FLAVOR only selects the preset and the default destination directory.
+# THRONE_KERNEL=michongs (env or nb4a.properties) appends with_xhttp to the preset
+# so the flrone fork ships XHTTP without an explicit THRONE_TAGS.
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
 DEST="${2:-${DEST:-$ROOT/deployment/android-cshared$([ "$THRONE_FLAVOR" = lite ] && echo -lite)}}"
+
+# Kernel selection resolves exactly like apply-core-patch.sh: environment first,
+# then nb4a.properties, default ext. Only the michongs fork adds the fork-only tag
+# (with_xhttp); ext keeps its presets byte-for-byte. A caller-supplied THRONE_TAGS
+# still wins outright.
+THRONE_KERNEL_RESOLVED="${THRONE_KERNEL:-}"
+if [ -z "$THRONE_KERNEL_RESOLVED" ] && [ -f "$ROOT/nb4a.properties" ]; then
+    THRONE_KERNEL_RESOLVED="$(sed -n 's/^THRONE_KERNEL=//p' "$ROOT/nb4a.properties" | tr -d '\r[:space:]')"
+fi
+THRONE_KERNEL_RESOLVED="${THRONE_KERNEL_RESOLVED:-ext}"
+case "$THRONE_KERNEL_RESOLVED" in
+    ext|michongs) ;;
+    *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL_RESOLVED')" >&2; exit 2 ;;
+esac
+# Tags only the flrone fork needs on top of a preset. ext has no such extra tag.
+MICHONGS_EXTRA_TAGS="with_xhttp"
 
 test -d "$THRONE_DIR/core/mobile" || {
     echo "error: $THRONE_DIR does not look like a Throne checkout (no core/mobile)" >&2
@@ -54,7 +72,16 @@ FULL_TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn,with_o
 # drops the families the owner chose to remove: WireGuard, OpenVPN, OpenConnect and
 # naive. See docs/release-flavors.md.
 LITE_TAGS="with_quic,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0"
-if [ -n "${THRONE_TAGS:-}" ]; then TAGS="$THRONE_TAGS"; elif [ "$THRONE_FLAVOR" = lite ]; then TAGS="$LITE_TAGS"; else TAGS="$FULL_TAGS"; fi
+if [ -n "${THRONE_TAGS:-}" ]; then
+    # Explicit caller override wins outright, including for michongs: no
+    # automatic with_xhttp is appended in this branch.
+    TAGS="$THRONE_TAGS"
+else
+    if [ "$THRONE_FLAVOR" = lite ]; then TAGS="$LITE_TAGS"; else TAGS="$FULL_TAGS"; fi
+    if [ "$THRONE_KERNEL_RESOLVED" = michongs ]; then
+        TAGS="$TAGS,$MICHONGS_EXTRA_TAGS"
+    fi
+fi
 
 cd "$THRONE_DIR/core"
 VERSION_SINGBOX="$("$GO" list -m -f '{{.Version}}' github.com/sagernet/sing-box)"

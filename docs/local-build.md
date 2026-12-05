@@ -170,7 +170,11 @@ switches sing-box to the flrone fork (`github.com/yuedaochangmendian/sbextend`,
 a throneproj alpha.16 base + MiChongs reality/xhttp/encryption) pinned by
 `SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`, with `utls` from `MiChongs/utls`.
 The script reads the
-environment first, then `nb4a.properties`. The patch edits `core/go.mod` in
+environment first, then `nb4a.properties`. The same selection also drives
+`buildScript/build-cshared.sh`: when it resolves to `michongs`, that script
+appends `with_xhttp` to the full/lite tag preset, so the c-shared kernel ships
+XHTTP without an explicit `THRONE_TAGS` (an explicit `THRONE_TAGS` still
+overrides). The patch edits `core/go.mod` in
 place, so use a fresh `LOCAL_BUILD_CACHE/Throne-<ref>` checkout per kernel. The
 core content stamp includes `THRONE_KERNEL` and the fork pin (and hashes a local
 fork path's tree), so switching kernels rebuilds automatically; add
