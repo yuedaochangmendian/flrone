@@ -192,7 +192,7 @@ reality/xhttp/encryption), parameterised by `SINGBOX_FORK_REPO` /
 pushed to that remote and tagged; neither it nor `MiChongs/utls` is in
 sum.golang.org, so tidy runs with `GONOSUMDB`/`GOPRIVATE` covering
 `github.com/yuedaochangmendian/sbextend,github.com/MiChongs/*`. The current
-default pin is `v1.15.0-alpha.16-michongs.3` (commit `846f35b`). See
+default pin is `v1.15.0-alpha.16-michongs.4` (commit `b615515`). See
 [`core-upgrade.md`](core-upgrade.md) for the pinned fork table. The CI cache
 key (`buildScript/ci/build-inputs-key.sh`) still omits `THRONE_KERNEL`, so add it
 there before a kernel switch may safely reuse a cached tree.
