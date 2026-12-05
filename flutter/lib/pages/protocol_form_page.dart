@@ -32,6 +32,8 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   bool _dirty = false;
   late final TextEditingController _name = TextEditingController();
   final _controllers = <String, TextEditingController>{};
+  // Row-level parse errors for the json / headers / intlist inputs (path -> message).
+  final _rowErrors = <String, String>{};
 
   @override
   void initState() {
@@ -73,6 +75,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         controller.dispose();
       }
       _controllers.clear();
+      _rowErrors.clear();
       final decoded = convert.jsonDecode(data['json']?.toString() ?? '{}');
       final document = json(decoded);
       // The blank hysteria template carries no protocol_version, which would
@@ -282,9 +285,8 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'text',
       showIf: ('transport.type', 'ws'),
     ),
-    // XHTTP (sing-box V2RayXHTTPOptions). The form leaves x_padding_bytes out so
-    // the core supplies its 100-1000 default (a zero range is refused); every
-    // other key is left out when empty for the core defaults.
+    // XHTTP (sing-box V2RayXHTTPOptions). Every key is omitted when left empty so
+    // the core defaults apply; x_padding_bytes accepts a range such as 100-1000.
     _Field(
       'transport.mode',
       'Mode',
@@ -317,23 +319,35 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'bool',
       showIf: ('transport.type', 'xhttp'),
     ),
+    // V2RayXHTTPOptions' congestion knob is `quic_congestion` (there is no
+    // `congestion_controller`; additionalProperties is false). The UI enumerates
+    // the core-accepted set; empty -> omitted -> core default.
     _Field(
-      'transport.congestion_controller',
+      'transport.quic_congestion',
       'Congestion controller',
       'choice',
       choices: const [
         ('', 'Default'),
         ('bbr', 'bbr'),
-        ('cubic', 'cubic'),
         ('reno', 'reno'),
+        ('force-brutal', 'force-brutal'),
       ],
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    // quic_up is the uplink bandwidth budget in Mbps (schema minimum 0); the
+    // field accepts digits only, and empty omits it for the core default.
+    _Field(
+      'transport.quic_up',
+      'QUIC up (Mbps)',
+      'int',
+      hint: 'Uplink bandwidth in Mbps, 0 or more',
       showIf: ('transport.type', 'xhttp'),
     ),
     _Field(
       'transport.xmux',
       'XHTTP extra JSON (xmux)',
       'json',
-      hint: '{"maxConnections":"4-8"}',
+      hint: '{"max_connections":"4-8"}',
       showIf: ('transport.type', 'xhttp'),
     ),
     // mKCP (sing-box V2RayKCPOptions); zero values are the core defaults, so leaving a field empty
@@ -677,7 +691,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         _Field('private_key', 'Private key', 'password', required: true),
         _Field('peer.public_key', 'Peer public key', 'text', required: true),
         _Field('peer.pre_shared_key', 'Pre-shared key', 'password'),
-        _Field('peer.reserved', 'Reserved', 'list'),
+        _Field('peer.reserved', 'Reserved', 'intlist'),
         _Field('peer.persistent_keepalive', 'Persistent keepalive', 'int'),
         _Field('mtu', 'MTU', 'int'),
         _Field('system', 'System interface', 'bool'),
@@ -894,7 +908,24 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   // ------------------------------------------------------------------------------------------------ validation
 
+  /// The first row-level parse error whose field is currently visible. Hidden rows
+  /// (e.g. an xmux left invalid after switching transport away) do not block save.
+  MapEntry<String, String>? get _activeRowError {
+    for (final entry in _rowErrors.entries) {
+      for (final section in _schemas()) {
+        for (final field in section.fields) {
+          if (field.path == entry.key && _visible(field)) return entry;
+        }
+      }
+    }
+    return null;
+  }
+
   ({String path, String message})? get _issue {
+    final rowError = _activeRowError;
+    if (rowError != null) {
+      return (path: rowError.key, message: rowError.value);
+    }
     for (final section in _schemas()) {
       for (final field in section.fields) {
         if (field.kind == 'name' || field.kind == 'chain') continue;
@@ -1053,7 +1084,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         hintText: field.hint == null ? null : context.tr(field.hint!),
       ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     setState(() {
       if (field.kind == 'name') {
         _name.text = result;
@@ -1066,7 +1097,9 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     });
   }
   Widget _fieldRow(_Field field) {
-    final invalid = _attempted && _issue?.path == field.path;
+    final invalid =
+        (_attempted && _issue?.path == field.path) ||
+        _rowErrors.containsKey(field.path);
     switch (field.kind) {
       case 'name':
         return _valueRow(field);
@@ -1167,6 +1200,45 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             },
           ),
         );
+      case 'intlist':
+        // A numeric array (wireguard peer.reserved): keep integer elements so a
+        // JSON round-trip cannot degrade []uint8 into a string array.
+        final controller = _controller(
+          field.path,
+          text: _lines(field.path).join(','),
+        );
+        return FormRow(
+          title: context.tr(field.label),
+          invalid: invalid,
+          trailing: FormRowTextField(
+            controller: controller,
+            onChanged: (value) {
+              final items = <int>[];
+              var valid = true;
+              for (final token in value.split(',')) {
+                final trimmed = token.trim();
+                if (trimmed.isEmpty) continue;
+                final parsed = int.tryParse(trimmed);
+                if (parsed == null) {
+                  valid = false;
+                  break;
+                }
+                items.add(parsed);
+              }
+              setState(() {
+                if (valid) {
+                  _rowErrors.remove(field.path);
+                } else {
+                  _rowErrors[field.path] = context.tr('Invalid number');
+                }
+              });
+              if (valid) {
+                _set(field.path, items.isEmpty ? null : items);
+              }
+              _changed(value);
+            },
+          ),
+        );
       case 'chain':
         return ListItem(
           title: Text(context.tr(field.label)),
@@ -1251,8 +1323,9 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           },
         );
       case 'json':
-        // A raw JSON object (the XHTTP xmux block): kept as the object the model parses, the text
-        // only updates it when it decodes to one.
+        // A raw JSON object (the XHTTP xmux block): the model keeps the last
+        // decoded object, and unparseable text is flagged invalid instead of
+        // silently succeeding.
         final controller = _controller(field.path, text: _jsonText(field.path));
         return FormRow(
           title: context.tr(field.label),
@@ -1262,16 +1335,28 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             hintText: field.hint == null ? null : context.tr(field.hint!),
             onChanged: (value) {
               final trimmed = value.trim();
+              var valid = true;
               if (trimmed.isEmpty) {
                 _set(field.path, null);
               } else {
                 try {
                   final decoded = convert.jsonDecode(trimmed);
-                  if (decoded is Json) _set(field.path, decoded);
+                  if (decoded is Json) {
+                    _set(field.path, decoded);
+                  } else {
+                    valid = false;
+                  }
                 } on FormatException {
-                  // Keep the last decoded object until the text parses.
+                  valid = false;
                 }
               }
+              setState(() {
+                if (valid) {
+                  _rowErrors.remove(field.path);
+                } else {
+                  _rowErrors[field.path] = context.tr('Not valid JSON');
+                }
+              });
               _changed(value);
             },
           ),
@@ -1289,14 +1374,31 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             controller: controller,
             onChanged: (value) {
               final headers = <String, dynamic>{};
+              var valid = true;
               for (final line in value.split('\n')) {
+                if (line.trim().isEmpty) continue;
                 final separator = line.indexOf(':');
-                if (separator <= 0) continue;
-                headers[line.substring(0, separator).trim()] = line
-                    .substring(separator + 1)
-                    .trim();
+                final key = separator > 0
+                    ? line.substring(0, separator).trim()
+                    : '';
+                if (key.isEmpty || headers.containsKey(key)) {
+                  // A line without a "Key: value" shape, or a duplicate key, used
+                  // to be dropped/merged silently; flag it instead of diverging.
+                  valid = false;
+                  break;
+                }
+                headers[key] = line.substring(separator + 1).trim();
               }
-              _set(field.path, headers.isEmpty ? null : headers);
+              setState(() {
+                if (valid) {
+                  _rowErrors.remove(field.path);
+                } else {
+                  _rowErrors[field.path] = context.tr('Invalid headers');
+                }
+              });
+              if (valid) {
+                _set(field.path, headers.isEmpty ? null : headers);
+              }
               _changed(value);
             },
           ),
@@ -1386,7 +1488,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           isLoading: _saving,
           onPressed: _saving ? null : _save,
         ),
-        error: _error ?? issue?.message,
+        error: _error ?? issue?.message ?? _activeRowError?.value,
         loading: _saving,
         absorbing: _saving,
         children: [
