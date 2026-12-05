@@ -70,7 +70,7 @@
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "certificate_providers": {
       "type": "array",
@@ -121,7 +121,7 @@
       "$ref": "#/$defs/ExperimentalOptions"
     }
   },
-  "additionalProperties": false,
+  "additionalProperties": true,
   "$defs": {
     "ACMEExternalAccountOptions": {
       "type": "object",
@@ -133,7 +133,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "ACMEProviderDNS01Challenge": {
       "oneOf": [
@@ -177,7 +177,7 @@
           "required": [
             "provider"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -213,7 +213,7 @@
           "required": [
             "provider"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -255,7 +255,7 @@
           "required": [
             "provider"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -338,7 +338,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "AmneziaWGRange": {
       "anyOf": [
@@ -362,7 +362,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "AutoSelectorPassiveOptions": {
       "type": "object",
@@ -374,7 +374,7 @@
           "$ref": "#/$defs/Duration"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "AutoSelectorWarmEntry": {
       "type": "object",
@@ -393,7 +393,7 @@
           "maximum": 4294967295
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "BrutalOptions": {
       "type": "object",
@@ -408,7 +408,7 @@
           "type": "integer"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "CCMUser": {
       "type": "object",
@@ -420,7 +420,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "CacheFileOptions": {
       "type": "object",
@@ -455,7 +455,7 @@
           "$ref": "#/$defs/Duration"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "CertificateProvider": {
       "oneOf": [
@@ -538,7 +538,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -600,7 +600,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -618,7 +618,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -706,7 +706,7 @@
               "required": [
                 "type"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             },
             {
               "type": "object",
@@ -765,7 +765,7 @@
               "required": [
                 "type"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             },
             {
               "type": "object",
@@ -780,7 +780,7 @@
               "required": [
                 "type"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             }
           ]
         }
@@ -825,7 +825,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DERPMeshOptions": {
       "type": "object",
@@ -950,7 +950,7 @@
           "$ref": "#/$defs/TLSFragmentOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DNS": {
       "type": "object",
@@ -1006,7 +1006,7 @@
                   "$ref": "#/$defs/Duration"
                 }
               },
-              "additionalProperties": false
+              "additionalProperties": true
             }
           ]
         },
@@ -1014,7 +1014,7 @@
           "$ref": "#/$defs/IPAddressOrPrefix"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DNSQueryType": {
       "anyOf": [
@@ -1155,7 +1155,7 @@
       "oneOf": [
         {
           "type": "object",
-          "unevaluatedProperties": false,
+          "unevaluatedProperties": true,
           "allOf": [
             {
               "type": "object",
@@ -1776,7 +1776,7 @@
         },
         {
           "type": "object",
-          "unevaluatedProperties": false,
+          "unevaluatedProperties": true,
           "allOf": [
             {
               "type": "object",
@@ -2169,7 +2169,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2196,7 +2196,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2336,7 +2336,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2380,7 +2380,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2520,7 +2520,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2656,7 +2656,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2805,7 +2805,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2829,7 +2829,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2853,7 +2853,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -2984,7 +2984,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -3005,7 +3005,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -3029,7 +3029,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -3157,7 +3157,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -3288,7 +3288,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -3416,7 +3416,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -3544,7 +3544,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -3579,7 +3579,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DNSTTSOCKSOptions": {
       "type": "object",
@@ -3611,12 +3611,12 @@
                   "maximum": 255
                 }
               },
-              "additionalProperties": false
+              "additionalProperties": true
             }
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DNSTTSSHOptions": {
       "type": "object",
@@ -3676,7 +3676,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DNSTTShadowsocksOptions": {
       "type": "object",
@@ -3708,12 +3708,12 @@
                   "maximum": 255
                 }
               },
-              "additionalProperties": false
+              "additionalProperties": true
             }
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DebugOptions": {
       "type": "object",
@@ -3751,7 +3751,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DialerOptions": {
       "type": "object",
@@ -3862,7 +3862,7 @@
           "$ref": "#/$defs/TLSFragmentOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "DomainResolver": {
       "anyOf": [
@@ -3901,7 +3901,7 @@
           "required": [
             "server"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -4154,7 +4154,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -4392,7 +4392,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -4587,7 +4587,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -4873,7 +4873,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -5293,7 +5293,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -5548,7 +5548,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -5754,7 +5754,7 @@
                       "type": "boolean"
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             },
@@ -5768,7 +5768,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -5961,7 +5961,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -5981,7 +5981,7 @@
           "$ref": "#/$defs/DebugOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "HTTPClient": {
       "type": "object",
@@ -6157,7 +6157,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "HTTPClientReference": {
       "anyOf": [
@@ -6336,7 +6336,7 @@
               "type": "boolean"
             }
           },
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -6397,7 +6397,7 @@
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "HeadlessRule": {
       "oneOf": [
@@ -6731,7 +6731,7 @@
               "type": "boolean"
             }
           },
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -6761,7 +6761,7 @@
             "mode",
             "rules"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -6801,7 +6801,7 @@
           "$ref": "#/$defs/DomainResolver"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "Hysteria2Realm": {
       "type": "object",
@@ -6836,7 +6836,7 @@
           "$ref": "#/$defs/HTTPClientReference"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "Hysteria2RealmPortMapping": {
       "type": "object",
@@ -6851,7 +6851,7 @@
           "$ref": "#/$defs/Duration"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "Hysteria2User": {
       "type": "object",
@@ -6863,7 +6863,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "HysteriaRealmUser": {
       "type": "object",
@@ -6878,7 +6878,7 @@
           "type": "integer"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "HysteriaUser": {
       "type": "object",
@@ -6905,7 +6905,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "IPAddress": {
       "type": "string",
@@ -7011,7 +7011,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7071,7 +7071,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7170,7 +7170,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7315,7 +7315,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7462,7 +7462,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7549,7 +7549,7 @@
                   "required": [
                     "type"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": true
                 },
                 {
                   "type": "object",
@@ -7570,7 +7570,7 @@
                   "required": [
                     "type"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             },
@@ -7643,7 +7643,7 @@
                       "required": [
                         "type"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": true
                     },
                     {
                       "type": "object",
@@ -7661,7 +7661,7 @@
                       "required": [
                         "type"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": true
                     },
                     {
                       "type": "object",
@@ -7682,7 +7682,7 @@
                       "required": [
                         "type"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": true
                     }
                   ]
                 }
@@ -7706,7 +7706,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7788,7 +7788,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7873,7 +7873,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -7958,7 +7958,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -8066,7 +8066,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -8136,7 +8136,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -8262,7 +8262,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -8370,7 +8370,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "oneOf": [
@@ -8463,7 +8463,7 @@
                 "type",
                 "version"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             },
             {
               "type": "object",
@@ -8554,7 +8554,7 @@
                 "type",
                 "version"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             }
           ]
         },
@@ -8635,7 +8635,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -8697,7 +8697,7 @@
                         "type": "string"
                       }
                     },
-                    "additionalProperties": false
+                    "additionalProperties": true
                   }
                 ]
               }
@@ -8814,7 +8814,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -8928,7 +8928,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -9022,7 +9022,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -9125,7 +9125,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -9258,7 +9258,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -9637,7 +9637,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -9725,7 +9725,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -9810,7 +9810,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -9837,7 +9837,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "InboundMultiplexOptions": {
       "type": "object",
@@ -9852,7 +9852,7 @@
           "$ref": "#/$defs/BrutalOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "InboundRealityFallbackOptions": {
       "type": "object",
@@ -9878,7 +9878,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "InboundRealityHandshakeOptions": {
       "type": "object",
@@ -9997,7 +9997,7 @@
           "$ref": "#/$defs/TLSFragmentOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "InboundRealityOptions": {
       "type": "object",
@@ -10041,7 +10041,7 @@
           "$ref": "#/$defs/InboundRealityFallbackOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "InboundTLSOptions": {
       "type": "object",
@@ -10292,7 +10292,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "InterfaceType": {
       "type": "string",
@@ -10316,7 +10316,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "LogOptions": {
       "type": "object",
@@ -10344,7 +10344,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "MasterDNSMTUOptions": {
       "type": "object",
@@ -10374,7 +10374,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "MieruUser": {
       "type": "object",
@@ -10386,7 +10386,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "NTPOptions": {
       "type": "object",
@@ -10514,7 +10514,7 @@
           "$ref": "#/$defs/TLSFragmentOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "NestedDNSRule": {
       "oneOf": [
@@ -11129,7 +11129,7 @@
               "type": "boolean"
             }
           },
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -11159,7 +11159,7 @@
             "mode",
             "rules"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -11707,7 +11707,7 @@
               "type": "boolean"
             }
           },
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -11737,7 +11737,7 @@
             "mode",
             "rules"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -11763,7 +11763,7 @@
           "required": [
             "tag"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -11782,7 +11782,7 @@
             "type",
             "tag"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -11796,7 +11796,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectCSDOptions": {
       "type": "object",
@@ -11805,7 +11805,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectFormEntryOptions": {
       "type": "object",
@@ -11826,7 +11826,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectFortinetHostCheckOptions": {
       "type": "object",
@@ -11838,7 +11838,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectHIPOptions": {
       "type": "object",
@@ -11847,7 +11847,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectMobileOptions": {
       "type": "object",
@@ -11862,7 +11862,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectTLSOptions": {
       "type": "object",
@@ -11976,7 +11976,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectTNCCCertificateOptions": {
       "type": "object",
@@ -11998,7 +11998,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectTNCCOptions": {
       "type": "object",
@@ -12022,7 +12022,7 @@
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenConnectTokenOptions": {
       "type": "object",
@@ -12056,7 +12056,7 @@
           "minimum": 0
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNControlWrapOptions": {
       "type": "object",
@@ -12093,7 +12093,7 @@
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNInboundControlWrapOptions": {
       "type": "object",
@@ -12133,7 +12133,7 @@
           "type": "boolean"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNInboundTLSOptions": {
       "type": "object",
@@ -12289,7 +12289,7 @@
           "$ref": "#/$defs/OpenVPNInboundControlWrapOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNOutboundTLSOptions": {
       "type": "object",
@@ -12437,7 +12437,7 @@
           "$ref": "#/$defs/OpenVPNControlWrapOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNPullFilterOptions": {
       "type": "object",
@@ -12454,7 +12454,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNPushDNSServerOptions": {
       "type": "object",
@@ -12494,7 +12494,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNPushOptions": {
       "type": "object",
@@ -12555,7 +12555,7 @@
           "$ref": "#/$defs/Duration"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OpenVPNRemoteOptions": {
       "type": "object",
@@ -12580,7 +12580,7 @@
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "Outbound": {
       "oneOf": [
@@ -12728,7 +12728,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -12847,7 +12847,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -12862,7 +12862,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -12889,7 +12889,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -13009,7 +13009,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -13200,7 +13200,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -13392,7 +13392,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -13639,7 +13639,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -13796,7 +13796,7 @@
                   "required": [
                     "type"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": true
                 },
                 {
                   "type": "object",
@@ -13817,7 +13817,7 @@
                   "required": [
                     "type"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             },
@@ -13906,7 +13906,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -14046,7 +14046,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -14256,7 +14256,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -14412,7 +14412,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -14580,7 +14580,7 @@
                       "maximum": 255
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             },
@@ -14614,7 +14614,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -14643,7 +14643,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -14841,7 +14841,7 @@
                       "maximum": 255
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             },
@@ -14852,7 +14852,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -14994,7 +14994,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "oneOf": [
@@ -15169,7 +15169,7 @@
                 "type",
                 "version"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             },
             {
               "type": "object",
@@ -15339,7 +15339,7 @@
                 "type",
                 "version"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             }
           ]
         },
@@ -15521,7 +15521,7 @@
                       "maximum": 255
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             },
@@ -15532,7 +15532,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -15746,7 +15746,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -15808,7 +15808,7 @@
                         "type": "string"
                       }
                     },
-                    "additionalProperties": false
+                    "additionalProperties": true
                   }
                 ]
               }
@@ -15925,7 +15925,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -16063,7 +16063,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -16224,7 +16224,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -16379,7 +16379,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -16598,7 +16598,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -16637,7 +16637,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -16807,7 +16807,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -16995,7 +16995,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -17025,7 +17025,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OutboundMultiplexOptions": {
       "type": "object",
@@ -17057,7 +17057,7 @@
           "$ref": "#/$defs/BrutalOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OutboundRealityOptions": {
       "type": "object",
@@ -17085,7 +17085,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OutboundTLSOptions": {
       "type": "object",
@@ -17336,7 +17336,7 @@
           "$ref": "#/$defs/TLSTricksOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "OutboundUTLSOptions": {
       "type": "object",
@@ -17365,7 +17365,7 @@
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "RouteOptions": {
       "type": "object",
@@ -17463,13 +17463,13 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "Rule": {
       "oneOf": [
         {
           "type": "object",
-          "unevaluatedProperties": false,
+          "unevaluatedProperties": true,
           "allOf": [
             {
               "type": "object",
@@ -18021,7 +18021,7 @@
         },
         {
           "type": "object",
-          "unevaluatedProperties": false,
+          "unevaluatedProperties": true,
           "allOf": [
             {
               "type": "object",
@@ -18409,7 +18409,7 @@
           "required": [
             "tag"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -18445,7 +18445,7 @@
             "type",
             "tag"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -18490,7 +18490,7 @@
             "type",
             "tag"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -18506,7 +18506,7 @@
           "maximum": 65535
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "Service": {
       "oneOf": [
@@ -18628,7 +18628,7 @@
                       "$ref": "#/$defs/Duration"
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             },
@@ -18639,7 +18639,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -18727,7 +18727,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -18996,7 +18996,7 @@
                           "type": "string"
                         }
                       },
-                      "additionalProperties": false
+                      "additionalProperties": true
                     }
                   ]
                 },
@@ -19184,7 +19184,7 @@
                             "type": "string"
                           }
                         },
-                        "additionalProperties": false
+                        "additionalProperties": true
                       }
                     ]
                   }
@@ -19308,7 +19308,7 @@
                       "x-tag-reference": "inbound"
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": true
                 }
               ]
             }
@@ -19316,7 +19316,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -19426,7 +19426,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -19514,7 +19514,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -19557,7 +19557,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -19627,7 +19627,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -19709,7 +19709,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -19843,7 +19843,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "oneOf": [
@@ -19928,7 +19928,7 @@
               "required": [
                 "type"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             },
             {
               "type": "object",
@@ -20002,7 +20002,7 @@
                 "type",
                 "provider"
               ],
-              "additionalProperties": false
+              "additionalProperties": true
             }
           ]
         }
@@ -20125,7 +20125,7 @@
           "$ref": "#/$defs/TLSFragmentOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "ShadowTLSUser": {
       "type": "object",
@@ -20137,7 +20137,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "ShadowsocksDestination": {
       "type": "object",
@@ -20157,7 +20157,7 @@
           "maximum": 65535
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "ShadowsocksUser": {
       "type": "object",
@@ -20169,7 +20169,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "SnellUser": {
       "type": "object",
@@ -20181,7 +20181,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "TLSFragmentOptions": {
       "type": "object",
@@ -20202,7 +20202,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "TLSTricksOptions": {
       "type": "object",
@@ -20220,7 +20220,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "TUICUser": {
       "type": "object",
@@ -20235,7 +20235,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "TailcatUser": {
       "type": "object",
@@ -20247,7 +20247,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "TrojanUser": {
       "type": "object",
@@ -20259,7 +20259,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "TunPlatformOptions": {
       "type": "object",
@@ -20268,7 +20268,7 @@
           "$ref": "#/$defs/HTTPProxyOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "UDPTimeout": {
       "anyOf": [
@@ -20303,7 +20303,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "User": {
       "type": "object",
@@ -20315,7 +20315,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "V2RayAPIOptions": {
       "type": "object",
@@ -20327,7 +20327,7 @@
           "$ref": "#/$defs/V2RayStatsServiceOptions"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "V2RayStatsServiceOptions": {
       "type": "object",
@@ -20354,7 +20354,7 @@
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "V2RayTransport": {
       "oneOf": [
@@ -20396,7 +20396,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -20422,7 +20422,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -20434,7 +20434,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -20458,7 +20458,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -20479,7 +20479,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -20604,7 +20604,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -20655,7 +20655,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -20706,7 +20706,7 @@
           "required": [
             "type"
           ],
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     },
@@ -20723,7 +20723,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "VMessUser": {
       "type": "object",
@@ -20738,7 +20738,7 @@
           "type": "integer"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "WireGuardPeer": {
       "type": "object",
@@ -20782,7 +20782,7 @@
           ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "XHTTPRange": {
       "anyOf": [
@@ -20817,7 +20817,7 @@
           "type": "integer"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "V2RayXHTTPOptions": {
       "type": "object",
@@ -20936,7 +20936,7 @@
           "minimum": 0
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "V2RayXHTTPDownloadOptions": {
       "type": "object",
@@ -21174,7 +21174,7 @@
           "minimum": 0
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "V2RayKCPOptions": {
       "type": "object",
@@ -21219,7 +21219,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     }
   }
 }

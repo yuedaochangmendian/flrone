@@ -314,6 +314,46 @@ def inject_kcp(defs):
     return changes
 
 
+def relax_additional_properties(node, policy, stats):
+    """Apply the unknown-field policy across the whole schema tree.
+
+    policy='allow' (default): every boolean ``additionalProperties: false`` and
+    ``unevaluatedProperties: false`` becomes ``true``, so configuration that carries
+    a field the schema does not model is *allowed* instead of rejected. The type,
+    enum, pattern, minimum/maximum and required checks for modeled fields stay intact;
+    only the closed-set 'no unknown keys' rule is dropped. This keeps the editor from
+    rejecting newer/upstream kernel fields the schema has not caught up with yet.
+    policy='strict': leave the generated closed sets untouched.
+    """
+    if policy != "allow":
+        return
+    if isinstance(node, dict):
+        if node.get("additionalProperties") is False:
+            node["additionalProperties"] = True
+            stats["additionalProperties"] = stats.get("additionalProperties", 0) + 1
+        if node.get("unevaluatedProperties") is False:
+            node["unevaluatedProperties"] = True
+            stats["unevaluatedProperties"] = stats.get("unevaluatedProperties", 0) + 1
+        for value in list(node.values()):
+            relax_additional_properties(value, policy, stats)
+    elif isinstance(node, list):
+        for value in node:
+            relax_additional_properties(value, policy, stats)
+
+
+def count_closed_objects(node, key):
+    total = 0
+    if isinstance(node, dict):
+        if node.get(key) is False:
+            total += 1
+        for value in list(node.values()):
+            total += count_closed_objects(value, key)
+    elif isinstance(node, list):
+        for value in node:
+            total += count_closed_objects(value, key)
+    return total
+
+
 def verify(schema):
     problems = []
     defs = schema.get("$defs", {})
@@ -390,6 +430,12 @@ def main(argv):
     parser.add_argument("--out", required=True, help="output michongs schema asset")
     parser.add_argument("--mirror", action="append", default=[], help="extra copy destination(s)")
     parser.add_argument("--report", default=None, help="write a JSON generation report here")
+    parser.add_argument(
+        "--additional-properties",
+        choices=["allow", "strict"],
+        default="allow",
+        help="unknown-field policy: allow (default) drops additionalProperties:false so unmodeled kernel fields are accepted; strict keeps closed sets",
+    )
     args = parser.parse_args(argv)
     base = load_json(args.base)
     defs = base.get("$defs", {})
@@ -406,6 +452,14 @@ def main(argv):
             ensure_variant_properties(defs, name, const, props, patched)
     xhttp_changes = inject_xhttp(defs)
     kcp_changes = inject_kcp(defs)
+    ap_stats = {}
+    relax_additional_properties(base, args.additional_properties, ap_stats)
+    # After an allow pass nothing may stay closed; strict is allowed to keep closed sets.
+    remaining_ap = count_closed_objects(base, "additionalProperties")
+    remaining_unev = count_closed_objects(base, "unevaluatedProperties")
+    if args.additional_properties == "allow" and (remaining_ap or remaining_unev):
+        sys.stderr.write("relax pass incomplete: %d additionalProperties:false / %d unevaluatedProperties:false remain\n" % (remaining_ap, remaining_unev))
+        return 1
     problems = verify(base)
     if problems:
         sys.stderr.write("SCHEMA VERIFICATION FAILED:\n")
@@ -427,6 +481,9 @@ def main(argv):
         "kcp_fields": len(KCP_PROPERTIES),
         "xhttp_changes": xhttp_changes,
         "kcp_changes": kcp_changes,
+        "additional_properties_policy": args.additional_properties,
+        "additional_properties_relaxed": ap_stats,
+        "closed_objects_remaining": {"additionalProperties": remaining_ap, "unevaluatedProperties": remaining_unev},
         "fallback_patches": patched,
         "verified": True,
     }

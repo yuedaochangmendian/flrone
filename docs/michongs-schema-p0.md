@@ -1,6 +1,6 @@
 # MiChongs / sbextend 专用 schema（P0）：字段清单对照
 
-- 资产（commit 主体）：`flutter/assets/schema/sing-box.michongs.json`（116 `$defs`，552,097 B，sha256 `741151db8b361dae…`）
+- 资产（commit 主体）：`flutter/assets/schema/sing-box.michongs.json`（116 `$defs`，551,870 B，sha256 `8e22e2c1…`；additionalProperties=allow，见第十节）
 - 生成器/补丁脚本：`tools/gen_michongs_schema.py`
 - 生成报告：`flutter/assets/schema/sing-box.michongs.report.json`
 - 基础 schema：sbextend fork 的 `make schema` 直出 `E:/hu/Temp/kernel-port/sbextend-schema.json`（111 `$defs`，536,034 B，sha256 `a896fbf5…`）
@@ -141,3 +141,13 @@ max_concurrency、max_connections、c_max_reuse_times、h_max_request_times、h_
 - 特征断言：juicity（in+out+JuicityUser）、kp（mkcp+kcp）、xhttp、reality（out/in/fallback）、vless encryption/decryption 全部存在；anyx/quicx/nowhere/easytier/smart* 全部缺失。
 - ext 未改动：`flutter/assets/schema/sing-box.json` sha256 前后一致 `e5a118dc…`。
 - fork 树：t23 只读（base 在 fork 目录外、源码只读），未写入 fork；fork 工作树若有移植中的改动属内核工作，与本次无关。
+
+## 十、additionalProperties 策略（允许未知字段，t45）
+
+针对 t42/import-class-audit M1：闭集 `additionalProperties:false` 会把内核可接受、但 schema 尚未建模的字段判为非法并限制补全。生成器现在支持未知字段策略，默认取 **allow**：
+
+- **默认 `--additional-properties=allow`**：把 schema 内所有布尔 `additionalProperties:false`（本次 223 处）与 `unevaluatedProperties:false`（4 处）改为 `true`，即**允许 schema 未建模的字段**；已知字段的 `type` / `enum` / `pattern` / `minimum` / `maximum` / `required` 仍严格校验，`$ref` 不变。
+- 目的：内核可接受、但 schema 未跟上（升级/上游特性）的字段不再被编辑器或下游 JSON Schema 校验拒绝；schema 只对“已知字段”做类型约束，不再把“未知字段”作为拒绝依据（宽进严出）。
+- 编辑器行为：`SchemaValidator` 在 `unknownKeysAsWarnings=true`（app `relaxations` 默认）下，若对象仍是闭集会把未建模字段显示为 **warning**；本资产改为放行后，未建模字段**不再产生任何 issue（更不会 error）**——即“允许未知字段”策略。若确需“告警而非放行”，用 `--additional-properties=strict` 重新生成（保留闭集，编辑器显示 warning 而非 error）。
+- 复现：`python tools/gen_michongs_schema.py --base E:/hu/Temp/kernel-port/sbextend-schema.json --out flutter/assets/schema/sing-box.michongs.json --mirror app/src/main/assets/schema/sing-box.michongs.json --report flutter/assets/schema/sing-box.michongs.report.json`（默认 allow）；`report.json` 记录 `additional_properties_policy` 与 `additional_properties_relaxed`。
+- 校验：JSON 合法；`$ref` 0 未解析；`additionalProperties:false` 0、`unevaluatedProperties:false` 0；含未建模字段（如 `kernel_legal_but_unmodeled`）的 outbound 节点校验 **0 error**（strict 模式下为 warning 非 error）。

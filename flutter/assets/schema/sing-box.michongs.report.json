@@ -30,6 +30,15 @@
     "$defs/V2RayTransport.oneOf += {type: mkcp}",
     "$defs/V2RayTransport.oneOf += {type: kcp}"
   ],
+  "additional_properties_policy": "allow",
+  "additional_properties_relaxed": {
+    "additionalProperties": 223,
+    "unevaluatedProperties": 4
+  },
+  "closed_objects_remaining": {
+    "additionalProperties": 0,
+    "unevaluatedProperties": 0
+  },
   "fallback_patches": [],
   "verified": true
 }
