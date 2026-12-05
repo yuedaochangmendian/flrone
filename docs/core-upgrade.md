@@ -161,7 +161,7 @@ kernel flavor:
   written, so an ext build leaves the tree clean.
 - **michongs** **does not regenerate**: it installs the committed
   `flutter/assets/schema/sing-box.michongs.json` (**116 `$defs`** = 111 sbextend-base
-  defs + 5 xhttp defs; 552,097 B, sha256 `741151db…`; see
+  defs + 5 xhttp/kcp defs; 551,870 B, sha256 `8e22e2c1…`; see
   `docs/michongs-schema-p0.md`) into both schema paths. `app/src/main/assets/schema/` is
   gitignored, so only the tracked `flutter/assets/schema/sing-box.json` becomes
   dirty during the build; there is no need to re-derive the same bytes.

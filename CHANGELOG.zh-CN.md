@@ -12,10 +12,10 @@
 * **内核 flavor（`THRONE_KERNEL`）。** 默认 `ext` 内核仍为
   `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12`；设 `THRONE_KERNEL=michongs` 则把
   sing-box 切到可写分支 [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-michongs.3`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
+  `v1.15.0-alpha.16-michongs.4`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
   REALITY / XHTTP / VLESS-encryption，并保留 juicity + v2raykcp。pin 位于
   `buildScript/apply-core-patch.sh`（`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`），
-  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。
+  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。`michongs.4` 已在 fork 的默认/make 标签（`release/DEFAULT_BUILD_TAGS*`、`build_libbox`）中启用 `with_xhttp`；Flrone 打包脚本 `buildScript/build-cshared.sh` 的预设默认未含，需 `THRONE_TAGS` 带上 `with_xhttp` 才编入 APK 内核。
 #### 4.18.0
 
 这一线加入配置合并、应用内更新安装闭环，并把过去要靠 adb 取的诊断信息做成一键导出。

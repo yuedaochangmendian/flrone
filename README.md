@@ -43,10 +43,11 @@ line — is owned here.
   `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12` (above); `THRONE_KERNEL=michongs`
   switches sing-box to the writable fork
   [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-michongs.3` — a throneproj `75157d58` alpha.16 base that adds
+  `v1.15.0-alpha.16-michongs.4` — a throneproj `75157d58` alpha.16 base that adds
   MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity + v2raykcp. The pin
   lives in `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` /
   `SINGBOX_FORK_VERSION`), with `utls` from `MiChongs/utls`; `ext` stays the default.
+  `michongs.4` ships `with_xhttp` in the fork's default/make tag sets (`release/DEFAULT_BUILD_TAGS*`, used by `build_libbox`); the Flrone packaging presets in `buildScript/build-cshared.sh` (`FULL_TAGS`/`LITE_TAGS`) do not add it, so an APK built through that path includes XHTTP only when `THRONE_TAGS` carries `with_xhttp`.
 - Upstream's own releases, docs ([throneproj.github.io](https://throneproj.github.io)) and donation options live in
   the [upstream repository](https://github.com/throneproj/ThroneForAndroid).
 

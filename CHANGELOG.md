@@ -17,10 +17,11 @@ This line reworks the node editor and consolidates the release lineup.
   `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12`; setting `THRONE_KERNEL=michongs`
   switches sing-box to the writable fork
   [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-michongs.3` — a throneproj `75157d58` alpha.16 base that adds
+  `v1.15.0-alpha.16-michongs.4` — a throneproj `75157d58` alpha.16 base that adds
   MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity + v2raykcp. The pin
   lives in `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` /
   `SINGBOX_FORK_VERSION`), with `utls` from `MiChongs/utls`; `ext` remains the default.
+  `michongs.4` adds `with_xhttp` to the fork's default/make tags (`release/DEFAULT_BUILD_TAGS*`, `build_libbox`); the Flrone packaging presets in `buildScript/build-cshared.sh` do not, so the APK needs `THRONE_TAGS` to include `with_xhttp`.
 #### 4.18.0
 
 This line adds profile merging, closes the in-app update loop, and turns the

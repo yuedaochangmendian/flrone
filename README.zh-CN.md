@@ -34,10 +34,10 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 - **两种内核 flavor（`THRONE_KERNEL`）**：默认 `ext` 为
   `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12`（见上）；设 `THRONE_KERNEL=michongs`
   则把 sing-box 切到可写分支 [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-michongs.3`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
+  `v1.15.0-alpha.16-michongs.4`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
   REALITY / XHTTP / VLESS-encryption，并保留 juicity + v2raykcp。pin 位于
   `buildScript/apply-core-patch.sh`（`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`），
-  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。
+  `utls` 取自 `MiChongs/utls`；默认仍为 `ext`。`michongs.4` 已在 fork 的默认/make 标签（`release/DEFAULT_BUILD_TAGS*`，`build_libbox` 使用）中启用 `with_xhttp`；但 Flrone 打包脚本 `buildScript/build-cshared.sh` 的 `FULL_TAGS`/`LITE_TAGS` 默认未含，需通过 `THRONE_TAGS` 显式带上 `with_xhttp` 才会编入 APK 内核。
 - 上游自身的发行版、文档（[throneproj.github.io](https://throneproj.github.io)）与捐赠渠道仍在上游仓库。
 
 ### 安装与更新
