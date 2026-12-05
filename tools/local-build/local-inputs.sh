@@ -38,6 +38,17 @@ THRONE_DIR="$LOCAL_BUILD_CACHE/Throne-$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.pro
 # separate kernel directory and stamp so the two kernels never overwrite each other.
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
+# Kernel flavor selects the schema source. ext (default) regenerates the schema
+# from the patched kernel; michongs installs the committed MiChongs schema
+# (flutter/assets/schema/sing-box.michongs.json) into both schema paths instead
+# of regenerating. Same precedence as apply-core-patch.sh: env, nb4a.properties, ext.
+THRONE_KERNEL="${THRONE_KERNEL:-}"
+if [ -z "$THRONE_KERNEL" ] && [ -f "$ROOT/nb4a.properties" ]; then
+    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' "$ROOT/nb4a.properties" | tr -d '\r[:space:]')"
+fi
+THRONE_KERNEL="${THRONE_KERNEL:-ext}"
+case "$THRONE_KERNEL" in ext|michongs) ;; *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2; exit 2 ;; esac
+MICHONGS_SCHEMA="$ROOT/flutter/assets/schema/sing-box.michongs.json"
 CORE_DEST="$ROOT/deployment/android-cshared"
 if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
 CORE_STAMP="$CORE_DEST/.input-stamp"
@@ -204,6 +215,16 @@ step_schema() {
     test -d "$THRONE_DIR/core" || die "run the core step first (no checkout at $THRONE_DIR)"
     local stamp tags
     stamp="$(schema_input_stamp)"
+    if [ "$THRONE_KERNEL" = michongs ]; then
+        [ -s "$MICHONGS_SCHEMA" ] || die "missing committed michongs schema: $MICHONGS_SCHEMA"
+        say "michongs flavor: installing committed MiChongs schema (no kernel regeneration)"
+        mkdir -p "$(dirname "$SCHEMA_OUT")" "$(dirname "$FLUTTER_SCHEMA")"
+        cp -f "$MICHONGS_SCHEMA" "$SCHEMA_OUT"
+        cp -f "$MICHONGS_SCHEMA" "$FLUTTER_SCHEMA"
+        mkdir -p "$STAMP_DIR"
+        printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
+        return
+    fi
     if [ "${FORCE_SCHEMA:-false}" != true ] && [ -s "$SCHEMA_OUT" ] && [ -f "$SCHEMA_STAMP" ] \
         && [ "$(cat "$SCHEMA_STAMP")" = "$stamp" ]; then
         say "schema inputs unchanged ($stamp); reusing $SCHEMA_OUT"
@@ -309,7 +330,9 @@ check_all() {
     check_file "$SCHEMA_OUT"
     if [ -s "$SCHEMA_OUT" ]; then
         check_stamp "$SCHEMA_STAMP" "$(schema_input_stamp)" "schema" "--only=schema"
-        if [ ! -f "$FLUTTER_SCHEMA" ] || ! cmp -s "$SCHEMA_OUT" "$FLUTTER_SCHEMA"; then
+        # For michongs the tracked flutter copy is intentionally restored to the
+        # ext default after a build, so only require the ext copy to match.
+        if [ "$THRONE_KERNEL" != michongs ] && { [ ! -f "$FLUTTER_SCHEMA" ] || ! cmp -s "$SCHEMA_OUT" "$FLUTTER_SCHEMA"; }; then
             echo "stale: flutter schema copy (run: bash tools/local-build/local-inputs.sh --only=schema)"
             missing=1
         fi

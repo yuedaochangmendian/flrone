@@ -56,6 +56,27 @@ if [ "$THRONE_FLAVOR" = lite ]; then export PRUNE_SUFFIX="-lite"; else export PR
 # Default ABI is arm64-v8a (THRONE_ABIS still overrides); keep the core build in step.
 export ABIS="${ABIS:-${THRONE_ABIS:-arm64-v8a}}"
 
+# Kernel flavor selects the schema source (see tools/local-build/local-inputs.sh).
+# A michongs build swaps the tracked flutter schema for the committed MiChongs
+# one; drop that dirt before the dirty-tree gate and restore it on exit, so a
+# flavor build neither blocks on it nor leaves the repo dirty.
+THRONE_KERNEL="${THRONE_KERNEL:-}"
+if [ -z "$THRONE_KERNEL" ] && [ -f "$PWD/nb4a.properties" ]; then
+    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
+fi
+THRONE_KERNEL="${THRONE_KERNEL:-ext}"
+case "$THRONE_KERNEL" in ext|michongs) ;; *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2; exit 2 ;; esac
+FLUTTER_SCHEMA="$PWD/flutter/assets/schema/sing-box.json"
+restore_flavor_schema() {
+    if [ "$THRONE_KERNEL" != ext ]; then
+        git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
+    fi
+}
+if [ "$THRONE_KERNEL" != ext ]; then
+    restore_flavor_schema            # drop schema dirt a previous michongs run left
+    trap restore_flavor_schema EXIT  # always leave the tracked schema at the ext default
+fi
+
 say() { echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -103,12 +124,14 @@ fi
 # The kernel, the Flutter AAR and the sing-box schema are content-keyed: these
 # steps are instant no-ops when the tracked inputs (overlay, Dart sources, pins,
 # toolchains) have not changed, and rebuild exactly the stale artifact when they
-# have. The schema depends on the patched core tree, so a Go overlay change makes
-# it stale; regenerating it here keeps the preflight from failing after the AAR
-# and kernel were already rebuilt (seen on the pre.8 run).
-bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
+# have. Order matters: core -> schema -> AAR. The schema depends on the patched
+# core tree, and the Flutter AAR's input stamp hashes flutter/assets (which ships
+# the schema), so the schema must be regenerated BEFORE the AAR is built. A
+# kernel-flavor schema swap after the AAR would leave it stale and the --check
+# below would fail (the t11 'stale: flutter AAR' regression).
 bash tools/local-build/local-inputs.sh --only=core >/dev/null
 bash tools/local-build/local-inputs.sh --only=schema >/dev/null
+bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
 # routeprofiles (generated catalog + profiles) and dashboard are refreshed by
 # their own steps; this check proves they are current before signing.
 bash tools/local-build/local-inputs.sh --check >/dev/null \
@@ -181,6 +204,10 @@ mkdir -p "$PWD/dist"
 
 say "packaged:"
 ls -1 "$PWD/dist"
+# The APK already carries the flavor schema (app/src/main/assets is gitignored);
+# restore the tracked flutter copy now so publishing sees a clean tree and the
+# checkout matches the committed ext default.
+restore_flavor_schema
 
 # --- publish -----------------------------------------------------------------
 

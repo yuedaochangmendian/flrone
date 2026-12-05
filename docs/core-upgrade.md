@@ -123,7 +123,7 @@ fork; everything else stays on the alpha.16 throneproj / sagernet modules.
 | Module | Fork | Version |
 |---|---|---|
 | `github.com/sagernet/sing-box` | `github.com/yuedaochangmendian/sbextend` | `v1.15.0-alpha.16-michongs.2` (commit `b6cdd07`; adds juicity + v2raykcp) |
-| `github.com/metacubex/utls` | `github.com/MiChongs/utls` | `v1.8.8-0.20261117064637-a00a5b08e546` |
+| `github.com/metacubex/utls` | `github.com/MiChongs/utls` | `v0.0.0-20261204161730-77cc72a5b3e6` (from the fork's own `go.mod`) |
 | `github.com/sagernet/sing` | `github.com/throneproj/sing` | `v0.9.4-0.20261201175423-6d72dec7be91` |
 
 `quic-go`, `sing-quic`, `sing-tun`, `sing-anytls` and `sing-snell` keep the
@@ -134,7 +134,7 @@ ignored, so they resolve from the fork's require graph; the base Throne
 The pin is parameterised, never a hard-coded path: `SINGBOX_FORK_REPO` (default
 `github.com/yuedaochangmendian/sbextend`), `SINGBOX_FORK_VERSION` (default
 `v1.15.0-alpha.16-michongs.2`) and `SINGBOX_FORK_UTLS_VERSION` (default
-`v1.8.8-0.20261117064637-a00a5b08e546`). For local validation against an
+`v0.0.0-20261204161730-77cc72a5b3e6`, taken from the fork's own `go.mod`). For local validation against an
 unpublished tree, point `SINGBOX_FORK_REPO` at the on-disk fork path — a path
 replace carries no version and the script drops it. The fork tag and the utls
 fork are not in sum.golang.org, so `go mod tidy` runs with
@@ -146,6 +146,29 @@ The `ext` branch is untouched byte-for-byte: it still pins
 Use a **fresh Throne checkout** for each kernel: the replace block is edited in
 place, and the cached-tree stamp does not yet include `THRONE_KERNEL` (pass
 `--force-core` locally, and treat a CI cache-key change as part of the switch).
+
+### Flavor → schema mapping
+
+`tools/local-build/local-inputs.sh` keeps the generated schema in step with the
+kernel flavor:
+
+- **ext (default)** regenerates `app/src/main/assets/schema/sing-box.json` from
+  the patched kernel and copies it to the tracked
+  `flutter/assets/schema/sing-box.json` (sha256 `e5a118dc…`). Nothing extra is
+  written, so an ext build leaves the tree clean.
+- **michongs** **does not regenerate**: it installs the committed
+  `flutter/assets/schema/sing-box.michongs.json` (the f4 product: 144 `$defs`,
+  includes `xhttp`) into both schema paths. `app/src/main/assets/schema/` is
+  gitignored, so only the tracked `flutter/assets/schema/sing-box.json` becomes
+  dirty during the build; there is no need to re-derive the same bytes.
+
+`tools/local-build/local-release.sh` understands this: for `THRONE_KERNEL!=ext`
+it drops any schema dirt left by a previous michongs run **before** the
+dirty-tree gate, then restores `flutter/assets/schema/sing-box.json` from
+`git checkout` before publishing (and on `EXIT`, via a trap), so after either
+flavor a build leaves `git status` clean and the tracked schema back at the ext
+default. To re-prepare the michongs schema by hand:
+`THRONE_KERNEL=michongs bash tools/local-build/local-inputs.sh --only=schema`.
 
 ## 4. Gates — all required before merge
 

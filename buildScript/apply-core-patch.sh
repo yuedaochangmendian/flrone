@@ -133,14 +133,14 @@ SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 # absolute path:
 #   SINGBOX_FORK_REPO          git module path of the fork (default: public repo)
 #   SINGBOX_FORK_VERSION       published tag/commit of the fork
-#   SINGBOX_FORK_UTLS_VERSION  MiChongs/utls version the fork builds against
+#   SINGBOX_FORK_UTLS_VERSION  MiChongs/utls version the fork's own go.mod replaces (source of truth)
 # For LOCAL validation of an unpublished tree, override SINGBOX_FORK_REPO with a
 # filesystem path (a path replace takes no version; the script drops it):
 #   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
 #   THRONE_KERNEL=michongs bash buildScript/apply-core-patch.sh <throne-checkout>
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
 SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.2}"
-SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v1.8.8-0.20261117064637-a00a5b08e546}"
+SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
 CORE_GO_SUM="$THONE_DIR/core/go.sum"
 test -f "$CORE_GO_MOD" || {

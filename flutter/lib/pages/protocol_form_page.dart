@@ -100,6 +100,10 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   String get _type => _root?['type']?.toString() ?? '';
 
+  /// Inbound nodes carry the listen side instead of the outbound server side; the shared
+  /// vless form then edits `decryption` where an outbound edits `encryption`.
+  bool get _inbound => _get('listen') != null || _get('listen_port') != null;
+
   /// The form reads a dotted path; missing segments read as null (and as '' in text fields).
   Object? _get(String path) {
     Object? current = _root;
@@ -180,6 +184,23 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     _Field(
       'tls.reality.mldsa65_verify',
       'Reality ML-DSA-65 verify',
+      'text',
+      showIf: ('tls.reality.enabled', 'true'),
+    ),
+    _Field(
+      'tls.reality.key_share',
+      'Reality key share',
+      'choice',
+      choices: const [
+        ('', 'Default'),
+        ('hybrid', 'hybrid'),
+        ('classical', 'classical'),
+      ],
+      showIf: ('tls.reality.enabled', 'true'),
+    ),
+    _Field(
+      'tls.reality.version',
+      'Reality version',
       'text',
       showIf: ('tls.reality.enabled', 'true'),
     ),
@@ -526,6 +547,10 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             ('xtls-rprx-vision', 'xtls-rprx-vision'),
           ],
         ),
+        if (_inbound)
+          _Field('decryption', 'Decryption', 'secret')
+        else
+          _Field('encryption', 'Encryption', 'secret'),
       ]),
       _Section('Transport', _transportBlock()),
       _Section('TLS', _tlsBlock(mustTls: false)),

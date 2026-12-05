@@ -192,6 +192,13 @@ sum.golang.org, so tidy runs with `GONOSUMDB`/`GOPRIVATE` covering
 keys need `THRONE_KERNEL` added before a kernel switch can safely reuse a
 cached tree.
 
+Schema follows the flavor: `ext` regenerates the schema from the kernel;
+`michongs` installs the committed `flutter/assets/schema/sing-box.michongs.json`
+into both schema paths instead of regenerating. `local-release.sh` restores the
+tracked `flutter/assets/schema/sing-box.json` to the ext default before
+publishing (and on exit), so either flavor ends with a clean tree. See
+[`core-upgrade.md`](core-upgrade.md#flavor--schema-mapping).
+
 ## Verification
 
 Match the floors CI enforces in `.github/workflows/ci.yml` (full/nightly runs):
