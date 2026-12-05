@@ -6,6 +6,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/context.dart';
+import 'package:flrone/l10n.dart';
 import 'package:flrone/ui/list.dart';
 import 'package:flrone/ui/list_item.dart';
 import 'package:flrone/ui/sheet.dart';
@@ -78,7 +79,7 @@ class _OptionSheet<T> extends StatelessWidget {
             for (final (value, label) in options)
               ListItem(
                 title: Text(
-                  label,
+                  context.tr(label),
                   style: value == selected
                       ? AppTextStyle.body.of(context, emphasized: true)
                       : null,

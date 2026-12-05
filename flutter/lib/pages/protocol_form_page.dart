@@ -188,6 +188,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'tls.reality.mldsa65_verify',
       'Reality ML-DSA-65 verify',
       'text',
+      hint: 'Base64-encoded ML-DSA-65 public key',
       showIf: ('tls.reality.enabled', 'true'),
     ),
     _Field(
@@ -205,6 +206,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'tls.reality.version',
       'Reality version',
       'text',
+      hint: 'Format X.Y.Z, e.g. 1.2.3',
       showIf: ('tls.reality.enabled', 'true'),
     ),
     _Field('tls.ech.enabled', 'ECH', 'bool'),
@@ -219,7 +221,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   List<_Field> _transportBlock() => [
     _Field(
       'transport.type',
-      'Transport',
+      'Transport type',
       'choice',
       choices: const [
         ('tcp', 'TCP'),
@@ -292,7 +294,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'Mode',
       'choice',
       choices: const [
-        ('', 'Default'),
+        ('', 'Default (auto)'),
         ('auto', 'auto'),
         ('packet-up', 'packet-up'),
         ('stream-up', 'stream-up'),
@@ -327,20 +329,21 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'Congestion controller',
       'choice',
       choices: const [
-        ('', 'Default'),
+        ('', 'Default (BBR)'),
         ('bbr', 'bbr'),
         ('reno', 'reno'),
         ('force-brutal', 'force-brutal'),
       ],
       showIf: ('transport.type', 'xhttp'),
     ),
-    // quic_up is the uplink bandwidth budget in Mbps (schema minimum 0); the
-    // field accepts digits only, and empty omits it for the core default.
+    // quic_up is the uplink bandwidth budget in BYTES per second (the kernel
+    // feeds it straight to BrutalSender). Empty omits it for the core default;
+    // force-brutal requires at least 65536 bytes/s.
     _Field(
       'transport.quic_up',
-      'QUIC up (Mbps)',
+      'QUIC up (bytes/s)',
       'int',
-      hint: 'Uplink bandwidth in Mbps, 0 or more',
+      hint: 'Uplink bandwidth in bytes per second (>= 65536 for force-brutal)',
       showIf: ('transport.type', 'xhttp'),
     ),
     _Field(
@@ -562,9 +565,9 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           ],
         ),
         if (_inbound)
-          _Field('decryption', 'Decryption', 'secret')
+          _Field('decryption', 'Decryption', 'text')
         else
-          _Field('encryption', 'Encryption', 'secret'),
+          _Field('encryption', 'Encryption', 'text'),
       ]),
       _Section('Transport', _transportBlock()),
       _Section('TLS', _tlsBlock(mustTls: false)),
@@ -950,7 +953,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           if (port < 1 || port > 65535) {
             return (
               path: field.path,
-              message: context.tr('Must be a port number'),
+              message: context.tr('Port must be between 1 and 65535'),
             );
           }
         }
@@ -1125,7 +1128,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         return ListItem(
           title: Text(context.tr(field.label)),
           trailing: Text(
-            label.isEmpty ? '—' : label,
+            label.isEmpty ? '—' : context.tr(label),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.listValueStyle,
@@ -1393,7 +1396,8 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
                 if (valid) {
                   _rowErrors.remove(field.path);
                 } else {
-                  _rowErrors[field.path] = context.tr('Invalid headers');
+                  _rowErrors[field.path] =
+                      context.tr('Invalid or duplicate header (one Key: value per line)');
                 }
               });
               if (valid) {
