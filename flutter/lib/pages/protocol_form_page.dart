@@ -107,6 +107,14 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   /// vless form then edits `decryption` where an outbound edits `encryption`.
   bool get _inbound => _get('listen') != null || _get('listen_port') != null;
 
+  /// A draft opened for review (an imported node) carries an existing server and
+  /// is titled "Review node"; a blank template is still a "New node".
+  String get _formTitle {
+    if (!_draft) return 'Edit settings';
+    final server = _root?['server']?.toString() ?? '';
+    return server.isEmpty ? 'New node' : 'Review node';
+  }
+
   /// The form reads a dotted path; missing segments read as null (and as '' in text fields).
   Object? _get(String path) {
     Object? current = _root;
@@ -200,6 +208,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         ('hybrid', 'hybrid'),
         ('classical', 'classical'),
       ],
+      hint: 'hybrid = X25519MLKEM768, classical = X25519',
       showIf: ('tls.reality.enabled', 'true'),
     ),
     _Field(
@@ -1485,7 +1494,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       dirty: _dirty && !_saving,
       busy: _saving,
       child: BoxPage(
-        title: _draft ? 'New node' : 'Edit settings',
+        title: _formTitle,
         confirmationAction: IconButtonData(
           glyph: AppGlyphs.check,
           tooltip: context.tr('Save'),
