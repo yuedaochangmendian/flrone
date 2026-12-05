@@ -80,10 +80,12 @@ bash tools/local-build/local-release.sh --build-only # build + package into dist
 `local-release.sh` mirrors what the removed release workflow did:
 
 1. requires a clean tree; `--allow-dirty` builds a dirty tree but implies `--build-only`: an uncommitted APK must never be published;
-2. refreshes only the stale build inputs: `local-inputs.sh --only=flutter` and
-   `--only=core` are no-ops when their content stamps match (the release cannot
-   ship a kernel built before the current overlay); the schema/rule-set/dashboard
-   snapshots still require the full `local-inputs.sh` when missing;
+2. refreshes only the stale build inputs, in dependency order `core -> schema ->
+   flutter`: each `local-inputs.sh --only=...` step is a no-op when its content
+   stamp matches (the release cannot ship a kernel or schema built before the
+   current overlay/pin). Schema runs before the Flutter AAR because the AAR input
+   stamp hashes `flutter/assets`, which ships the schema. `--help` and invalid
+   arguments exit before this block, so they have no side effects;
 3. reads `VERSION_NAME` / `VERSION_CODE` from `nb4a.properties` and takes
    `N = highest existing vX.Y.Z-pre.N tag + 1` from GitHub (`--build N` overrides;
    a failed lookup aborts rather than reusing a tag);
@@ -114,7 +116,7 @@ over an existing release. `dist/` is gitignored and rewritten on every run.
 | `flutter` | `flutter/build/host/outputs/repo/io/flrone/ui/flutter_release/1.0` | `android-build` → “Flutter AAR” |
 | `core` | `deployment/android-cshared/<abi>/libthrone.so` (arm64-v8a, armeabi-v7a, x86_64) | `throne-core` → c-shared build |
 | `core` (staging) | `core/build/generated/throneJniLibs/<abi>/libthrone.so` (`:core:copyNativeLibs`, cacheable) | Gradle-side staging of the row above |
-| `schema` | `app/src/main/assets/schema/sing-box.json` **and** `flutter/assets/schema/sing-box.json` (the JSON editor's bundled copy; `--only=schema` writes both and `--check` compares them) | `throne-core` → “Generate sing-box schema” |
+| `schema` | `app/src/main/assets/schema/sing-box.json` **and** `flutter/assets/schema/sing-box.json` (the JSON editor's bundled copy; `--only=schema` writes both; `--check` compares them, except `THRONE_KERNEL=michongs` checks `SCHEMA_SOURCE_STAMP` because the tracked copy is restored to ext) | `throne-core` → “Generate sing-box schema” |
 | `routeprofiles` | `app/src/main/assets/routeprofiles/srslist.h` (generated from bett-rules) + `profile/` | `routeprofiles` action |
 | `dashboard` | `app/src/main/assets/sb-dashboard/` | `sing-box-dashboard` action |
 

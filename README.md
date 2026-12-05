@@ -56,7 +56,9 @@ line — is owned here.
   another ABI. Get them from [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases);
   every release carries `SHA256SUMS` and the in-app update check verifies size and SHA-256
   before offering the installer.
-- **Two editions** in each stable release:
+- **Two editions** are produced by the maintainer stable build
+  (`tools/local-build/local-stable.sh`); the CI `stable-release.yml` path publishes
+  the **full** edition only (lite is a local extra asset):
 
   | Edition | Protocols | APK (arm64) | In-app update |
   |---|---|---:|---|
@@ -113,7 +115,7 @@ Deeplinks are also supported, read the [documentation](https://throneproj.github
 
 ## Development
 
-- **CI** (`ci.yml`, pull requests and the stable-release gate): Kotlin unit tests + debug build (with the c-shared `libthrone.so` built from the
+- **CI** (`ci.yml`: pull requests, the stable-release gate, and a nightly schedule at 03:17 UTC): Kotlin unit tests + debug build (with the c-shared `libthrone.so` built from the
   pinned upstream ref by `buildScript/build-cshared.sh`; no gomobile/AAR), the Flutter module's
   `analyze --fatal-infos` + widget tests, a
   [channel contract audit](tools/diagnostics/channel_audit.py) that fails when a bridge method or event loses an

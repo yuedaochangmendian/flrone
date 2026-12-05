@@ -23,7 +23,7 @@ live in [openspec/](../openspec/).
 - [release-flavors.md](release-flavors.md) — `full` / `lite` editions
 - [core-upgrade.md](core-upgrade.md) — kernel pin upgrade runbook
 - [toolchain-upgrade.md](toolchain-upgrade.md) — SDK/NDK/Go/Flutter bumps
-- [github-workflow.md](github-workflow.md) — branch model, single release path
+- [github-workflow.md](github-workflow.md) — branch model and release channels (local prerelease + CI stable)
 - [naming.md](naming.md) — vocabulary and naming conventions
 
 ## Performance

@@ -15,7 +15,7 @@ so a smaller APK ships without touching the core proxy feature set.
 selector/urltest), QUIC (hysteria/hysteria2/tuic), uTLS and the Clash API. It drops:
 **WireGuard, OpenVPN, OpenConnect, naive**.
 
-## Measured (arm64, Go 1.27.4, `-s -w`, same checkout)
+## Historical measurement (arm64, Go 1.27.4, `-s -w`, pre.22 / pre.23-lite; not current)
 
 | | `libthrone.so` | deflate | APK (arm64 preview) |
 |---|---:|---:|---:|
@@ -56,7 +56,7 @@ passes `THRONE_FLAVOR` through, appends `-lite` to the tag, and names the APK
 * **Schema is tag-independent**: `cmd/schemagen` produces a byte-identical
   `sing-box.json` for the full and lite tag sets (verified). There is no separate lite
   schema to ship; the UI gate above is what hides the removed types.
-* **Publishing**: `--build-only` was verified end to end. Before publishing a lite
-  prerelease, decide the channel: `publish_release.sh`'s preview prune keys on the
-  `vX.Y.Z-pre.` prefix, so a lite prerelease would prune the full previews of the same
-  line. Either give lite its own prune scope or a separate `-lite` update line.
+* **Publishing**: `--build-only` was verified end to end. `local-release.sh`
+  already scopes the preview prune with `PRUNE_SUFFIX=-lite` (and
+  `PRUNE_EXCLUDE_SUFFIX=-lite` for full), so a lite prerelease prunes only the
+  `-lite` line and leaves full previews intact.

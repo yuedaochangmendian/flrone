@@ -112,6 +112,25 @@ def expected_abis(channel):
     return abis
 
 
+def copy_legal(dist):
+    """Copy the repository LICENSE and NOTICE into dist and return their asset
+    records (name/size/sha256). Releases must ship both (see NOTICE and
+    docs/release-runbook.md); they are covered by SHA256SUMS."""
+    repo_root = Path(__file__).resolve().parent.parent
+    legal = {}
+    for legal_name in ("LICENSE", "NOTICE"):
+        legal_src = repo_root / legal_name
+        if not legal_src.exists():
+            fail(f"{legal_name} is missing at {legal_src}; releases must ship it")
+        shutil.copy2(legal_src, dist / legal_name)
+        legal[legal_name] = {
+            "name": legal_name,
+            "size": legal_src.stat().st_size,
+            "sha256": sha256(legal_src),
+        }
+    return legal
+
+
 def main():
     if len(sys.argv) != 4 or sys.argv[3] not in ("stable", "preview"):
         fail("usage: release_assets.py <apk-dir> <dist-dir> <stable|preview>")
@@ -129,6 +148,7 @@ def main():
         fail(f"expected APKs for {abis}, output-metadata.json lists {sorted(by_abi)}")
 
     dist.mkdir(parents=True, exist_ok=True)
+    legal = copy_legal(dist)
 
     apks = {}
     for abi in abis:
@@ -181,7 +201,8 @@ def main():
         shutil.copy2(apk, dist / apk.name)
         assets[abi] = {"name": apk.name, "size": size, "sha256": digest}
 
-    (dist / "SHA256SUMS").write_text("".join(f"{a['sha256']}  {a['name']}\n" for a in assets.values()), newline="\n")
+    sums = list(assets.values()) + list(legal.values())
+    (dist / "SHA256SUMS").write_text("".join(f"{a['sha256']}  {a['name']}\n" for a in sums), newline="\n")
     # throne-update.json is the in-app updater manifest; only the stable channel publishes the Releases the
     # updater reads, so preview artifacts carry the APKs and SHA256SUMS only.
     if channel != "stable":

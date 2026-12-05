@@ -86,4 +86,4 @@ gh release view "$TAG" --json tagName,isDraft,targetCommitish,assets
 
 原 Bettbox 式的 tag 触发预览工作流（`.github/workflows/preview-release.yml`）已删除：推送 `vX.Y.Z-pre.N` 标签不再触发任何 GitHub Actions，也不会发布 full 预发布。所有预览（full 与 lite）都只在本地用 `tools/local-build/local-release.sh` 构建、签名并上传；`--build-only` 只构建不上传。GitHub Actions 仅保留正式版路径（`stable-release.yml` → `ci.yml` 门禁 → stable 构建）。
 
-发布资产必须随包附带仓库根的 `LICENSE` 与 `NOTICE`（内核 GPLv3 + 上游附加条款），详见 NOTICE 的 Redistribution 一节。
+发布资产必须随包附带仓库根的 `LICENSE` 与 `NOTICE`（内核 GPLv3 + 上游附加条款），详见 NOTICE 的 Redistribution 一节。`release_assets.py` 在生成 `dist/` 时自动复制这两个文件并计入 `SHA256SUMS`，`--build-only` 即可在 `dist/` 内验证。

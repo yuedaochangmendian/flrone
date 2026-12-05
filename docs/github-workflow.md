@@ -30,7 +30,7 @@
 
 **两条通道，按构建地点区分（2026-11-25 起）**：
 
-- **prerelease：本地构建、本地签名、上传 GitHub。** 自动发版工作流 `release.yml` 已删除；合并 `main` 不再触发 CI 或构建。预览由 `tools/local-build/local-release.sh` 生成（默认构建后自动上传，`--build-only` 只构建），tag、`versionName`/`versionCode`、资产集合与旧 CI 预览完全一致。
+- **prerelease：本地构建、本地签名、上传 GitHub。** 自动发版工作流 `release.yml` 与 tag 触发的 `preview-release.yml` 均已删除（`v*-pre.*` 不再触发 GitHub Actions）；合并 `main` 不再触发 CI 或构建。预览由 `tools/local-build/local-release.sh` 生成（默认构建后自动上传，`--build-only` 只构建），tag、`versionName`/`versionCode`、资产集合与旧 CI 预览完全一致。
 - **stable：GitHub Actions 构建。** `Stable release` 的 `workflow_dispatch` 先通过 `workflow_call` 调用 `ci.yml` 跑完整门禁（单测、Flutter 测试、契约审计——等价于被删除的 main-push CI），再以 `channel=stable` / `build-number=999` 构建、签名并发布 `vX.Y.Z` + `--latest`。
 
 预览参数：
@@ -73,13 +73,13 @@
 
 | workflow | 触发 | 职责 | 对外产物 |
 |---|---|---|---|
-| `ci.yml` | PR to `main`；`workflow_call`（由 `Stable release` 调用） | 轻量变更检测后运行静态分析、单测、契约审计；文档-only PR 走全跳过成功路径；被 stable 调用时视为全量变更（`code=true`）并在指定提交上跑完整门禁。F-Droid 相关构建测试已按用户要求移除（`fdroid` flavor 与 prebuild 脚本保留，不再由 CI 验证） | `flutter-coverage`（失败时） |
-| `stable-release.yml` | `workflow_dispatch`（在 `main` 上） | 先 `uses: ci.yml` 在同一提交上跑完整门禁（`needs: ci`），再以 stable 通道构建、签名、发布 `vX.Y.Z`（`--latest`） | GitHub 正式 release（3 APK + `SHA256SUMS` + `throne-update.json`） |
+| `ci.yml` | PR to `main`；`schedule` nightly（03:17 UTC）；`workflow_call`（由 `Stable release` 调用） | 轻量变更检测后运行静态分析、单测、契约审计；文档-only PR 走全跳过成功路径；被 stable 调用时视为全量变更（`code=true`）并在指定提交上跑完整门禁。F-Droid 相关构建测试已按用户要求移除（`fdroid` flavor 与 prebuild 脚本保留，不再由 CI 验证） | `flutter-coverage`（失败时） |
+| `stable-release.yml` | `workflow_dispatch`（在 `main` 上） | 先 `uses: ci.yml` 在同一提交上跑完整门禁（`needs: ci`），再以 stable 通道构建、签名、发布 `vX.Y.Z`（`--latest`） | GitHub 正式 release（full edition 的 3 APK + `SHA256SUMS` + `throne-update.json` + `LICENSE`/`NOTICE`；lite 由本地 `local-stable.sh` 另发） |
 | `governance.yml` | 每周 / 手动 | 校验仓库状态是否符合本文 | Step Summary |
 
-仅涉及文档的 PR 会由 `Detect changed areas` 识别，两个必需 Job 的所有步骤被跳过、以成功结束，不启动 Android/Flutter 构建。合并 `main` 不再运行任何 workflow；预览发布完全在本地（`tools/local-build/local-release.sh`），正式版发布时才运行 `Stable release` → `ci.yml` 门禁 → stable 构建。
+仅涉及文档的 PR 会由 `Detect changed areas` 识别，两个必需 Job 的所有步骤被跳过、以成功结束，不启动 Android/Flutter 构建。合并 `main` 不再运行任何 workflow；预览发布完全在本地（`preview-release.yml` 已删除，full 与 lite 预览都由 `tools/local-build/local-release.sh` 生成），正式版发布时才运行 `Stable release` → `ci.yml` 门禁 → stable 构建。
 
-> **2026-11-25 调整**：删除 `release.yml`（`main` CI 成功即自动发预览），`ci.yml` 去掉 `push: main` 触发并增加 `workflow_call`，`stable-release.yml` 用该调用替代原先"查询该 SHA 是否已有成功 CI run"的外部校验。治理脚本、tag/release 规则、更新器契约不变。
+> **2026-11-25 调整**：删除 `release.yml`（`main` CI 成功即自动发预览），`ci.yml` 去掉 `push: main` 触发并增加 `workflow_call`，`stable-release.yml` 用该调用替代原先"查询该 SHA 是否已有成功 CI run"的外部校验。治理脚本、tag/release 规则、更新器契约不变。**2026-12-05 后续**：删除 `preview-release.yml`（tag 触发 full 预览的最后路径），预览全部本地化。
 
 ## 7. 降级路径（外部依赖故障）
 

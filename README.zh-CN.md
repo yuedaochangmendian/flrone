@@ -43,7 +43,7 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 ### 安装与更新
 
 - 发行默认提供 **arm64-v8a** 单包（Android 7.0+ 的 64 位 ARM）；`THRONE_ABIS` 可指定其它 ABI。请到 [GitHub Releases](https://github.com/yuedaochangmendian/flrone/releases) 下载；每个发行都带 `SHA256SUMS`，应用内更新会先校验大小与 SHA-256 再提示安装。
-- **每个正式版含两个版本**：
+- **两个版本由维护者本地正式构建（`tools/local-build/local-stable.sh`）产出**；CI 的 `stable-release.yml` 只发布 **full**（lite 为本地附加资产）：
 
   | 版本 | 协议 | APK（arm64） | 应用内更新 |
   |---|---|---:|---|
