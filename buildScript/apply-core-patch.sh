@@ -162,16 +162,45 @@ make_replace_line() {
 
 set_replace() {
     local module="$1" target="$2" version="$3"
-    local line
+    local line blockline
     line="$(make_replace_line "$module" "$target" "$version")"
+    # Exact top-level line present -> no change (keeps a re-apply byte-identical).
     if grep -qxF "$line" "$CORE_GO_MOD"; then
         return 0
     fi
-    if grep -q "^replace ${module} =>" "$CORE_GO_MOD"; then
-        sed -i "s#^replace ${module} =>.*#${line}#" "$CORE_GO_MOD"
+    if [ -n "$version" ]; then
+        blockline="	${module} => ${target} ${version}"
     else
-        printf '\n%s\n' "$line" >>"$CORE_GO_MOD"
+        blockline="	${module} => ${target}"
     fi
+    # Replace a matching directive whether it is a top-level `replace mod => ...`
+    # line or an entry inside a `replace ( ... )` block. Matched by a literal
+    # module prefix (no regex), so paths with regex metacharacters are safe.
+    if awk -v mod="$module" -v single="$line" -v block="$blockline" '
+        function ismod(x,   c) {
+            if (index(x, mod) != 1) return 0
+            c = substr(x, length(mod) + 1, 1)
+            return (c == "" || c == " " || c == "\t")
+        }
+        {
+            t = $0
+            sub(/^[[:space:]]+/, "", t)
+            if (t ~ /^replace[[:space:]]/) {
+                u = t
+                sub(/^replace[[:space:]]+/, "", u)
+                if (ismod(u)) { print single; done = 1; next }
+            } else if (ismod(t)) {
+                print block; done = 1; next
+            }
+            print
+        }
+        END { if (!done) exit 3 }
+    ' "$CORE_GO_MOD" > "$CORE_GO_MOD.tmp"; then
+        mv "$CORE_GO_MOD.tmp" "$CORE_GO_MOD"
+        return 0
+    fi
+    rm -f "$CORE_GO_MOD.tmp"
+    printf '\n%s\n' "$line" >>"$CORE_GO_MOD"
 }
 
 # The kernel's replace set. A replace in a dependency's go.mod is ignored, so
@@ -200,6 +229,16 @@ else
     esac
 fi
 
+# Make the sumdb bypass (and module mode) apply to every Go invocation in this
+# script (tidy and any nested build), not only `go mod tidy`. Preserve caller
+# values and only add -mod=mod when the caller did not pick a -mod flag.
+export GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}${FORK_NOSUMDB}"
+export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}${FORK_NOSUMDB}"
+case " ${GOFLAGS:-} " in
+    *" -mod="*) ;;
+    *) export GOFLAGS="${GOFLAGS:+$GOFLAGS }-mod=mod" ;;
+esac
+
 # A re-apply over an already-patched checkout (the cached local tree, or a
 # second invocation in one CI step) normally changes nothing: every selected
 # replace line already names the pinned fork. `go mod tidy` there only
@@ -219,8 +258,9 @@ for entry in "${REPLACES[@]}"; do
     read -r module target version <<<"$entry"
     set_replace "$module" "$target" "$version"
 done
-if [ "$REPLACES_UP_TO_DATE" = true ] && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_MOD_TIDY:-0}" != 1 ]; then
-    echo "go.mod already carries every ${THRONE_KERNEL} replace line and go.sum exists: skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
+if [ "$REPLACES_UP_TO_DATE" = true ] && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_MOD_TIDY:-0}" != 1 ] \
+    && ( cd "$THONE_DIR/core" && env GOFLAGS= go list -mod=readonly -m all >/dev/null 2>&1 ); then
+    echo "go.mod already carries every ${THRONE_KERNEL} replace line and a complete module graph was verified; skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
 else
     (
         cd "$THONE_DIR/core"
@@ -228,7 +268,7 @@ else
         # are not in sum.golang.org. The proxy can be briefly unavailable after a
         # new tag.
         for attempt in 1 2 3; do
-            if GONOSUMDB="$FORK_NOSUMDB" GOFLAGS=-mod=mod go mod tidy; then
+            if go mod tidy; then
                 break
             fi
             if [ "$attempt" = "3" ]; then

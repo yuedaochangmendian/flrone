@@ -56,26 +56,6 @@ if [ "$THRONE_FLAVOR" = lite ]; then export PRUNE_SUFFIX="-lite"; else export PR
 # Default ABI is arm64-v8a (THRONE_ABIS still overrides); keep the core build in step.
 export ABIS="${ABIS:-${THRONE_ABIS:-arm64-v8a}}"
 
-# Kernel flavor selects the schema source (see tools/local-build/local-inputs.sh).
-# A michongs build swaps the tracked flutter schema for the committed MiChongs
-# one; drop that dirt before the dirty-tree gate and restore it on exit, so a
-# flavor build neither blocks on it nor leaves the repo dirty.
-THRONE_KERNEL="${THRONE_KERNEL:-}"
-if [ -z "$THRONE_KERNEL" ] && [ -f "$PWD/nb4a.properties" ]; then
-    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
-fi
-THRONE_KERNEL="${THRONE_KERNEL:-ext}"
-case "$THRONE_KERNEL" in ext|michongs) ;; *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2; exit 2 ;; esac
-FLUTTER_SCHEMA="$PWD/flutter/assets/schema/sing-box.json"
-restore_flavor_schema() {
-    if [ "$THRONE_KERNEL" != ext ]; then
-        git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
-    fi
-}
-if [ "$THRONE_KERNEL" != ext ]; then
-    restore_flavor_schema            # drop schema dirt a previous michongs run left
-    trap restore_flavor_schema EXIT  # always leave the tracked schema at the ext default
-fi
 
 say() { echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
@@ -101,6 +81,37 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+# --- kernel flavor & schema preservation (after argument validation) ---------
+# Only reached for a real build: --help and bad arguments exit above with no side
+# effects (no git checkout). THRONE_KERNEL selects the schema source (see
+# tools/local-build/local-inputs.sh).
+THRONE_KERNEL="${THRONE_KERNEL:-}"
+if [ -z "$THRONE_KERNEL" ] && [ -f "$PWD/nb4a.properties" ]; then
+    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
+fi
+THRONE_KERNEL="${THRONE_KERNEL:-ext}"
+case "$THRONE_KERNEL" in ext|michongs) ;; *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2; exit 2 ;; esac
+export THRONE_KERNEL
+FLUTTER_SCHEMA="$PWD/flutter/assets/schema/sing-box.json"
+SCHEMA_BACKUP=""
+restore_flavor_schema() {
+    # Restore the exact bytes this script found at entry (never a blind HEAD
+    # checkout), so a user's uncommitted schema edit is preserved and --help has
+    # no side effect.
+    if [ -n "$SCHEMA_BACKUP" ] && [ -f "$SCHEMA_BACKUP" ]; then
+        cp -f "$SCHEMA_BACKUP" "$FLUTTER_SCHEMA"
+        rm -f "$SCHEMA_BACKUP"
+        SCHEMA_BACKUP=""
+    fi
+}
+if [ "$THRONE_KERNEL" = michongs ]; then
+    # Snapshot the tracked schema, then clear leftover flavor dirt so the
+    # dirty-tree gate only sees real changes; restored to the snapshot on exit.
+    SCHEMA_BACKUP="$(mktemp)"
+    if [ -f "$FLUTTER_SCHEMA" ]; then cp -a "$FLUTTER_SCHEMA" "$SCHEMA_BACKUP"; fi
+    git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
+    trap restore_flavor_schema EXIT
+fi
 # gh does not read git's proxy configuration; reuse the build proxy.
 if [ -n "${LOCAL_BUILD_PROXY:-}" ]; then
     export HTTPS_PROXY="http://$LOCAL_BUILD_PROXY" HTTP_PROXY="http://$LOCAL_BUILD_PROXY"

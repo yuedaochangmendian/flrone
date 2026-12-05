@@ -49,6 +49,12 @@ fi
 THRONE_KERNEL="${THRONE_KERNEL:-ext}"
 case "$THRONE_KERNEL" in ext|michongs) ;; *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2; exit 2 ;; esac
 MICHONGS_SCHEMA="$ROOT/flutter/assets/schema/sing-box.michongs.json"
+# Kernel fork pin parameters (THRONE_KERNEL=michongs). Keep in sync with the
+# defaults in buildScript/apply-core-patch.sh; the core/schema stamps hash these
+# so a pin bump (or a local fork path content change) forces a rebuild.
+SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.2}"
+SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
 CORE_DEST="$ROOT/deployment/android-cshared"
 if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
 CORE_STAMP="$CORE_DEST/.input-stamp"
@@ -63,6 +69,7 @@ AAR_REPO="$ROOT/flutter/build/host/outputs/repo"
 AAR_STAMP="$AAR_REPO/io/flrone/ui/flutter_release/1.0/.input-stamp"
 STAMP_DIR="$ROOT/.local-build-stamps"
 SCHEMA_STAMP="$STAMP_DIR/schema"
+SCHEMA_SOURCE_STAMP="$STAMP_DIR/schema-source"
 ROUTE_STAMP="$STAMP_DIR/routeprofiles"
 DASH_STAMP="$STAMP_DIR/dashboard"
 
@@ -79,6 +86,26 @@ die() { echo "error: $*" >&2; exit 1; }
 hash_tracked() { # hash_tracked <path>...
     ( cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- "$@" | xargs -0 -r sha256sum ) \
         | sha256sum | cut -d' ' -f1
+}
+
+# Deterministic key for the michongs fork pin. A git module contributes repo@version;
+# a filesystem path (local validation) also hashes the tree so editing the fork
+# forces a rebuild. Excludes .git and large build artifacts.
+kernel_fork_stamp_key() {
+    case "$SINGBOX_FORK_REPO" in
+        /*|[A-Za-z]:*)
+            if [ -d "$SINGBOX_FORK_REPO" ]; then
+                printf 'path:%s:%s' "$SINGBOX_FORK_REPO" \
+                    "$( ( cd "$SINGBOX_FORK_REPO" && find . -type f \
+                        -not -path './.git/*' -not -path './build/*' \
+                        -not -name '*.so' -not -name '*.exe' -not -name '*.a' \
+                        -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum ) | sha256sum | cut -d' ' -f1)"
+            else
+                printf 'path-missing:%s' "$SINGBOX_FORK_REPO"
+            fi
+            ;;
+        *) printf 'module:%s@%s' "$SINGBOX_FORK_REPO" "$SINGBOX_FORK_VERSION" ;;
+    esac
 }
 
 core_input_stamp() {
@@ -98,7 +125,11 @@ core_input_stamp() {
         hash_tracked buildScript/core-patch buildScript/cgoentry buildScript/build-cshared.sh buildScript/apply-core-patch.sh
         printf '%s\n' "core-ref=$ref" "go=$go_version" "ndk=$ANDROID_NDK_HOME" "ndk-rev=$ndk_version" \
             "singbox=${SINGBOX_EXT_VERSION:-default}" "sing=${SING_FORK_VERSION:-default}" \
-            "abis=${ABIS:-arm64-v8a}" "pgo=$pgo_key" "flavor=$THRONE_FLAVOR"
+            "abis=${ABIS:-arm64-v8a}" "pgo=$pgo_key" "flavor=$THRONE_FLAVOR" \
+            "kernel=$THRONE_KERNEL"
+        if [ "$THRONE_KERNEL" = michongs ]; then
+            printf 'fork-utls=%s\nfork-key=%s\n' "$SINGBOX_FORK_UTLS_VERSION" "$(kernel_fork_stamp_key)"
+        fi
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -136,11 +167,17 @@ aar_present() {
 }
 
 schema_input_stamp() {
-    local tags
+    local tags schema_src
     tags="$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$THRONE_DIR/script/build_android.sh" 2>/dev/null)"
+    if [ "$THRONE_KERNEL" = michongs ]; then
+        schema_src="michongs:$(sha256sum "$MICHONGS_SCHEMA" 2>/dev/null | cut -d' ' -f1)"
+    else
+        schema_src="ext:generated"
+    fi
     {
         core_input_stamp
         printf 'tags=%s\n' "$tags"
+        printf 'kernel=%s\nschema-src=%s\n' "$THRONE_KERNEL" "$schema_src"
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -201,6 +238,21 @@ step_core() {
         say "Throne checkout reused: $THRONE_DIR"
     fi
 
+    # The self-owned fork tags are not in sum.golang.org; make the checksum bypass
+    # (and GOPRIVATE) apply to the whole kernel build (apply + build-cshared), not
+    # only `go mod tidy`.
+    local fork_private
+    if [ "$THRONE_KERNEL" = michongs ]; then
+        case "$SINGBOX_FORK_REPO" in
+            /*|[A-Za-z]:*) fork_private='github.com/MiChongs/*' ;;
+            *) fork_private="${SINGBOX_FORK_REPO},github.com/MiChongs/*" ;;
+        esac
+    else
+        fork_private='github.com/yuedaochangmendian/*'
+    fi
+    export GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}${fork_private}"
+    export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}${fork_private}"
+
     say "Applying the core bridge overlay"
     bash buildScript/apply-core-patch.sh "$THRONE_DIR"
 
@@ -223,6 +275,7 @@ step_schema() {
         cp -f "$MICHONGS_SCHEMA" "$FLUTTER_SCHEMA"
         mkdir -p "$STAMP_DIR"
         printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
+        printf '%s\n' "$THRONE_KERNEL" > "$SCHEMA_SOURCE_STAMP"
         return
     fi
     if [ "${FORCE_SCHEMA:-false}" != true ] && [ -s "$SCHEMA_OUT" ] && [ -f "$SCHEMA_STAMP" ] \
@@ -230,6 +283,7 @@ step_schema() {
         say "schema inputs unchanged ($stamp); reusing $SCHEMA_OUT"
         mkdir -p "$(dirname "$FLUTTER_SCHEMA")"
         cp -f "$SCHEMA_OUT" "$FLUTTER_SCHEMA"
+        printf '%s\n' "$THRONE_KERNEL" > "$SCHEMA_SOURCE_STAMP"
         return
     fi
     say "Generating the sing-box schema"
@@ -243,6 +297,7 @@ step_schema() {
     cp -f "$SCHEMA_OUT" "$FLUTTER_SCHEMA"
     mkdir -p "$STAMP_DIR"
     printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
+    printf '%s\n' "$THRONE_KERNEL" > "$SCHEMA_SOURCE_STAMP"
 }
 
 step_routeprofiles() {
@@ -330,6 +385,10 @@ check_all() {
     check_file "$SCHEMA_OUT"
     if [ -s "$SCHEMA_OUT" ]; then
         check_stamp "$SCHEMA_STAMP" "$(schema_input_stamp)" "schema" "--only=schema"
+        if [ ! -f "$SCHEMA_SOURCE_STAMP" ] || [ "$(cat "$SCHEMA_SOURCE_STAMP")" != "$THRONE_KERNEL" ]; then
+            echo "stale: schema source (want $THRONE_KERNEL; run: bash tools/local-build/local-inputs.sh --only=schema)"
+            missing=1
+        fi
         # For michongs the tracked flutter copy is intentionally restored to the
         # ext default after a build, so only require the ext copy to match.
         if [ "$THRONE_KERNEL" != michongs ] && { [ ! -f "$FLUTTER_SCHEMA" ] || ! cmp -s "$SCHEMA_OUT" "$FLUTTER_SCHEMA"; }; then
