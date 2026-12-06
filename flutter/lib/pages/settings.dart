@@ -102,6 +102,7 @@ class NotificationPage extends ConsumerWidget {
       children: [
         generateSection(
           items: [
+            const NotificationPermissionRow(),
             // Both are read by the host on its next update, so they need no core restart.
             const SettingToggle(
               'Show group name in the notification',
@@ -143,6 +144,59 @@ class NotificationPage extends ConsumerWidget {
   }
 }
 
+/// A permission-aware row: shows whether the OS allows notifications and opens the
+/// system notification settings when the user needs to re-enable them.
+class NotificationPermissionRow extends ConsumerStatefulWidget {
+  const NotificationPermissionRow({super.key});
+  @override
+  ConsumerState<NotificationPermissionRow> createState() =>
+      _NotificationPermissionRowState();
+}
+
+class _NotificationPermissionRowState
+    extends ConsumerState<NotificationPermissionRow> {
+  bool? _allowed;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final state = await ref.read(boxControllerProvider).notificationPermissionState();
+      if (!mounted) return;
+      setState(() => _allowed =
+          state['granted'] == true && state['enabled'] == true);
+    } catch (_) {
+      if (mounted) setState(() => _allowed = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allowed = _allowed;
+    final subtitle = allowed == null
+        ? context.tr('Unavailable')
+        : allowed
+        ? context.tr('Allowed')
+        : context.tr('Blocked — turn on in system settings');
+    return ListItem(
+      leading: const GlyphIcon(AppGlyphs.status),
+      title: Text(context.tr('Notification permission')),
+      subtitle: Text(subtitle),
+      trailing: IconButton(
+        icon: const GlyphIcon(AppGlyphs.openExternal),
+        tooltip: context.tr('Open system settings'),
+        onPressed: () async {
+          await ref.read(boxControllerProvider).openNotificationSettings();
+          await _load();
+        },
+      ),
+    );
+  }
+}
 /// Throne's General page: connection, behaviour, and the update entry upstream keeps here.
 ///
 /// Removed here, because Throne has no equivalent: auto redirect, dynamic notification, deprecation

@@ -16,8 +16,12 @@ import io.flutter.plugin.common.MethodChannel
 import io.flrone.core.CoreHost
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.SagerNet
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Debug
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
@@ -830,6 +834,8 @@ class FlronePlatformBridge(
                 // the picked text is decoded by the same importer behind
                 // `profiles.platform/decodeIntent`.
                 "files.pickProfile" -> result.respond { importFile() }
+                "notifications.state" -> result.respond { notificationPermissionState() }
+                "notifications.openSettings" -> result.respond { openNotificationSettings(); true }
                 // Preferences are one JSON document under one key: every write re-serialises the
                 // whole map and rewrites the file, so this is disk IO like ready.
                 "preferences.set" -> {
@@ -2041,6 +2047,24 @@ class FlronePlatformBridge(
                 )
             }.onFailure { Logs.w(it) }
         }
+    }
+
+    private fun notificationPermissionState(): Map<String, Any?> {
+        val granted = if (Build.VERSION.SDK_INT >= 33) {
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+        val enabled = NotificationManagerCompat.from(app).areNotificationsEnabled()
+        return mapOf("granted" to granted, "enabled" to enabled, "sdk" to Build.VERSION.SDK_INT)
+    }
+
+    private fun openNotificationSettings() {
+        runCatching {
+            activity.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure { Logs.w(it) }
     }
 
     /** The system HTTP proxy is written by the VPN service, so proxy-only mode cannot offer it. */

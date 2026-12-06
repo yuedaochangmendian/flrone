@@ -4,6 +4,17 @@ extension UrlApi on BoxController {
   Future<bool> openUrl(String url) => act('url.open', {'url': url});
 }
 
+extension NotificationPermissionApi on BoxController {
+  /// Host notification permission/enablement state: {granted, enabled}.
+  Future<Json> notificationPermissionState() async =>
+      (await call('notifications.state') ?? const <String, Object?>{}) as Json;
+
+  /// Opens the OS notification settings page for this app.
+  Future<void> openNotificationSettings() async {
+    await call('notifications.openSettings');
+  }
+}
+
 extension PermissionsApi on BoxController {
   /// Asks the host for the camera permission before the host's scanner opens.
   Future<bool> ensureCameraPermission() async =>

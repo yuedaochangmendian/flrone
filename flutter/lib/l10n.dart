@@ -200,6 +200,8 @@ const _zh = <String, String>{
   'Name': '名称', 'Save': '保存', 'Cancel': '取消', 'Back': '返回', 'Close': '关闭',
   'Delete': '删除', 'Edit': '编辑', 'Update': '更新', 'Update all': '全部更新',
   'Licenses': '许可证', 'Legal & support': '法律与支持',
+  'Notification permission': '通知权限', 'Allowed': '已允许',
+  'Blocked — turn on in system settings': '已阻止 — 请在系统设置中开启', 'Open system settings': '打开系统设置',
   'Share': '分享',
   'Copy': '复制',
   'Copied': '已复制',
