@@ -3,6 +3,7 @@ package mobile
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -23,13 +24,35 @@ type panicConnections struct{ adapter.ConnectionManager }
 
 func (panicConnections) Count() int { panic("status read raced a closing box") }
 
-// lastErrText reads the typed error channel without consuming it (the C ABI's
-// read-once throne_last_error is not callable from a plain Go test).
-func lastErrText() string {
-	errMu.Lock()
-	defer errMu.Unlock()
-	return lastError
+// pinErrorThread pins the crossing id the typed error channel is keyed on. The
+// production id is the calling OS thread (an //export body runs on its caller's
+// stack, so the same caller polls its own message), but a test goroutine may
+// migrate between threads, so a test pins it while it sets and reads one.
+func pinErrorThread(t *testing.T) {
+	t.Helper()
+	previous := errThreadToken
+	errThreadToken = func() int64 { return 1 }
+	clearErr()
+	t.Cleanup(func() {
+		clearErr()
+		errThreadToken = previous
+	})
 }
+
+// errTextFor reads one crossing's typed error channel without consuming it (the
+// C ABI's read-once throne_last_error is not callable from a plain Go test).
+func errTextFor(token int64) string {
+	v, ok := errSlots.Load(token)
+	if !ok {
+		return ""
+	}
+	slot := v.(*errSlot)
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	return slot.msg
+}
+
+func lastErrText() string { return errTextFor(errThreadToken()) }
 
 // resetMessagePort detaches and restores the process-wide port so a test cannot
 // leak its fake port into another test.
@@ -93,6 +116,7 @@ func TestDetachMessagePortMakesEventsStopPosting(t *testing.T) {
 
 func TestStatusSnapshotPanicAnswersDegraded(t *testing.T) {
 	resetMessagePort(t)
+	pinErrorThread(t)
 	clearErr()
 	t.Cleanup(clearErr)
 
@@ -139,6 +163,7 @@ func TestStatusSnapshotHealthyReadCarriesNoDegradedMarker(t *testing.T) {
 // --- CORE-15: updateRuleSets owns the error slot --------------------------
 
 func TestUpdateRuleSetsSuccessDropsAStaleError(t *testing.T) {
+	pinErrorThread(t)
 	previous := updateRuleSetsCrossing
 	updateRuleSetsCrossing = func(*Instance) (*RuleSetUpdateResult, error) {
 		return &RuleSetUpdateResult{Updated: 4}, nil
@@ -172,6 +197,7 @@ func TestUpdateRuleSetsSuccessDropsAStaleError(t *testing.T) {
 }
 
 func TestUpdateRuleSetsFailureReplacesTheErrorAndReturnsNoHandle(t *testing.T) {
+	pinErrorThread(t)
 	previous := updateRuleSetsCrossing
 	updateRuleSetsCrossing = func(*Instance) (*RuleSetUpdateResult, error) {
 		return nil, errors.New("update rulesets: network unreachable")
@@ -192,5 +218,74 @@ func TestUpdateRuleSetsFailureReplacesTheErrorAndReturnsNoHandle(t *testing.T) {
 	}
 	if msg := lastErrText(); msg != "update rulesets: network unreachable" {
 		t.Fatalf("the crossing must own its error, got %q", msg)
+	}
+}
+
+// --- F7: one typed-error slot per crossing (thread) -------------------------
+
+func TestErrorChannelKeepsEachCrossingsOwnMessage(t *testing.T) {
+	pinErrorThread(t) // token is 1, slot cleared
+	setErr(errors.New("the UI isolate's Instance.start failed"))
+
+	// A sibling caller — the status-heartbeat isolate, an Isolate.run rule-set
+	// fetch, Kotlin's JNI thread — polls while the first message is unread. It
+	// must neither read it nor consume it. That is the bug this pins: one global
+	// slot let the sibling throw the first caller's text as its own failure, and
+	// cleared it so the owner's _checkErr saw success.
+	owner := errThreadToken
+	errThreadToken = func() int64 { return 2 }
+	t.Cleanup(func() {
+		errSlots.Delete(2)
+		errThreadToken = owner
+	})
+
+	if msg := takeErr(); msg != "" {
+		t.Fatalf("a sibling crossing read another caller's failure: %q", msg)
+	}
+	if msg := errTextFor(1); msg != "the UI isolate's Instance.start failed" {
+		t.Fatalf("the sibling poll disturbed the owner's message: %q", msg)
+	}
+
+	// The owner still takes its own message, exactly once.
+	errThreadToken = owner
+	if msg := takeErr(); msg != "the UI isolate's Instance.start failed" {
+		t.Fatalf("the owner could not read its own failure: %q", msg)
+	}
+	if msg := lastErrText(); msg != "" {
+		t.Fatalf("a taken message stayed in the channel: %q", msg)
+	}
+}
+
+// --- F8: a stale handle is reported, never panicked -----------------------
+
+func TestUpdateRuleSetsOnHandleZeroNamesTheHandle(t *testing.T) {
+	pinErrorThread(t)
+
+	// handle 0 is what a released or never-created crossing looks like. The
+	// generated body used to write handleGet(0).(*Instance) and panic;
+	// guardExport then reported "interface conversion: interface {} is nil",
+	// which names a Go type instead of the handle (F8).
+	if got := updateRuleSetsFor(0); got != 0 {
+		t.Fatalf("handle 0 must answer no result, got handle %d", got)
+	}
+	if msg := lastErrText(); !strings.Contains(msg, "throne_Instance_updateRuleSets") ||
+		!strings.Contains(msg, "handle 0 is not a live Instance") {
+		t.Fatalf("the failure must name the crossing and the handle, got %q", msg)
+	}
+}
+
+func TestUpdateRuleSetsOnAForeignHandleNamesTheType(t *testing.T) {
+	pinErrorThread(t)
+
+	// A live handle of another type is a caller bug; it must report as one
+	// instead of panicking through the type assertion.
+	foreign := handleNew(&RuleSetUpdateResult{Updated: 1})
+	t.Cleanup(func() { handleRelease(foreign) })
+
+	if got := updateRuleSetsFor(foreign); got != 0 {
+		t.Fatalf("a foreign handle must answer no result, got handle %d", got)
+	}
+	if msg := lastErrText(); !strings.Contains(msg, "is not a live Instance") {
+		t.Fatalf("the failure must explain the expected type, got %q", msg)
 	}
 }

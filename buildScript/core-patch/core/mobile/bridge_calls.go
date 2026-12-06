@@ -7,13 +7,31 @@ package mobile
 
 /*
 #include "bridge_symbols.h"
+#include <stdint.h>
 #include <stdlib.h>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
+
+// bridge_thread_token is the crossing id the typed error channel is keyed by:
+// the OS thread the crossing runs on. An //export body runs on its caller's
+// thread, so a caller that polls throne_last_error right after the call reads
+// the message its own call left. static: an //export file's preamble is
+// compiled into two C translation units, so a definition must not be extern.
+#if defined(_WIN32)
+static int64_t bridge_thread_token(void) { return (int64_t)GetCurrentThreadId(); }
+#else
+static int64_t bridge_thread_token(void) { return (int64_t)(uintptr_t)pthread_self(); }
+#endif
 */
 import "C"
 
 import (
 	"encoding/json"
 	"fmt"
+	stdlog "log"
 	"reflect"
 	"sync"
 	"unsafe"
@@ -40,7 +58,9 @@ func handleNew(v interface{}) int64 {
 	handleCreated++
 	if !handleWarned && int64(len(handles)) > handleWarnThreshold {
 		handleWarned = true
-		fmt.Printf("bridge: %d live handles (created %d, released %d) — a caller is leaking handles\n",
+		// A handle leak is a bridge diagnostic, not a program result: stdlog
+		// keeps it on the log sink instead of stdout, which the host may swallow (F10).
+		stdlog.Printf("bridge: %d live handles (created %d, released %d) — a caller is leaking handles\n",
 			len(handles), handleCreated, handleReleased)
 	}
 	return h
@@ -81,27 +101,85 @@ func throne_free(p *C.char) {
 
 // --- error channel (the Java `throws` surface) ---
 
-var (
-	errMu     sync.Mutex
-	lastError string
-)
-
-func setErr(err error) {
-	errMu.Lock()
-	lastError = err.Error()
-	errMu.Unlock()
+// One slot per crossing thread, the way errno is, not one string for the
+// whole process. The app crosses this ABI from several threads at once — the
+// UI isolate, the status-heartbeat isolate, every Isolate.run rule-set fetch
+// and Kotlin's JNI caller — and a process-wide slot let one of them clear or
+// overwrite a message another had not read yet: a failed Instance.start was
+// swallowed by a sibling's poll, which then threw the sibling's own text as
+// its failure instead. The C ABI is unchanged (throne_last_error still takes
+// no argument) because a caller always polls on the thread that made the call,
+// so that thread is the crossing id.
+//
+// A slot is dropped as soon as it is empty, so the many short-lived
+// Isolate.run threads leave nothing behind.
+type errSlot struct {
+	mu  sync.Mutex
+	msg string
 }
 
-// clearErr drops the message of an earlier crossing. The Dart side polls
-// throne_last_error after every typed call and throws whatever it finds, so a
-// message left behind by a call that was never checked (a status poll, a log
-// sink) used to fail the *next* call as well — including Instance.start, whose
-// failure closes the box again. Every start therefore ended the way it began,
-// on a box that had just come up. The error now belongs to one crossing.
+// errThreadToken is the crossing id setErr and throne_last_error key on. A
+// variable so a plain-Go test can pin it: a test goroutine may migrate
+// between OS threads, an //export body cannot (it runs on its caller's stack).
+var errThreadToken = func() int64 { return int64(C.bridge_thread_token()) }
+
+// errSlots holds the live slots. Only the owning thread loads or stores its
+// own key, so the map is the only shared state; the per-slot mutex is what
+// keeps the race detector honest.
+var errSlots sync.Map
+
+func errSlotFor(token int64) *errSlot {
+	if v, ok := errSlots.Load(token); ok {
+		return v.(*errSlot)
+	}
+	slot := &errSlot{}
+	actual, _ := errSlots.LoadOrStore(token, slot)
+	return actual.(*errSlot)
+}
+
+func setErr(err error) {
+	slot := errSlotFor(errThreadToken())
+	slot.mu.Lock()
+	slot.msg = err.Error()
+	slot.mu.Unlock()
+}
+
+// clearErr drops the message of an earlier crossing on the calling thread.
+// The Dart side polls throne_last_error after every typed call and throws
+// whatever it finds, so a message left behind by a call that was never
+// checked (a status poll, a log sink) used to fail the *next* call as well —
+// including Instance.start, whose failure closes the box again. Every start
+// therefore ended the way it began, on a box that had just come up. The error
+// now belongs to one crossing on one thread.
 func clearErr() {
-	errMu.Lock()
-	lastError = ""
-	errMu.Unlock()
+	token := errThreadToken()
+	v, ok := errSlots.Load(token)
+	if !ok {
+		return
+	}
+	slot := v.(*errSlot)
+	slot.mu.Lock()
+	slot.msg = ""
+	slot.mu.Unlock()
+	// Only the owning thread uses this key, so dropping the empty slot cannot
+	// race another caller.
+	errSlots.Delete(token)
+}
+
+// takeErr hands this thread's message out once and clears it.
+func takeErr() string {
+	token := errThreadToken()
+	v, ok := errSlots.Load(token)
+	if !ok {
+		return ""
+	}
+	slot := v.(*errSlot)
+	slot.mu.Lock()
+	msg := slot.msg
+	slot.msg = ""
+	slot.mu.Unlock()
+	errSlots.Delete(token)
+	return msg
 }
 
 // guardExport keeps a panic inside one C ABI crossing. A Go panic is not
@@ -117,13 +195,10 @@ func guardExport(name string) {
 //export throne_last_error
 func throne_last_error() *C.char {
 	defer guardExport("throne_last_error")
-	errMu.Lock()
-	defer errMu.Unlock()
-	msg := lastError
-	// Read-once: the caller polls after each call, so handing the message out
-	// and clearing it keeps one failure from failing every later call.
-	lastError = ""
-	return C.CString(msg)
+	// Read-once on the calling thread: the caller polls after each call, so
+	// handing the message out and clearing it keeps one failure from failing
+	// every later call — and from reaching a caller on another thread.
+	return C.CString(takeErr())
 }
 
 // --- marshalling helpers ---
@@ -163,38 +238,67 @@ func parseStringSlice(s string) []string {
 //export throne_ExchangeContext_errnoCode
 func throne_ExchangeContext_errnoCode(handle C.int64_t, code C.int32_t) {
 	defer guardExport("throne_ExchangeContext_errnoCode")
-	handleGet(int64(handle)).(*ExchangeContext).ErrnoCode(int32(code))
+	recv, ok := handleGet(int64(handle)).(*ExchangeContext)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_ExchangeContext_errnoCode: handle %d is not a live ExchangeContext", int64(handle)))
+		return
+	}
+	recv.ErrnoCode(int32(code))
 }
 
 //export throne_ExchangeContext_errorCode
 func throne_ExchangeContext_errorCode(handle C.int64_t, code C.int32_t) {
 	defer guardExport("throne_ExchangeContext_errorCode")
-	handleGet(int64(handle)).(*ExchangeContext).ErrorCode(int32(code))
+	recv, ok := handleGet(int64(handle)).(*ExchangeContext)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_ExchangeContext_errorCode: handle %d is not a live ExchangeContext", int64(handle)))
+		return
+	}
+	recv.ErrorCode(int32(code))
 }
 
 //export throne_ExchangeContext_onCancel
 func throne_ExchangeContext_onCancel(handle C.int64_t) {
 	defer guardExport("throne_ExchangeContext_onCancel")
-	handleGet(int64(handle)).(*ExchangeContext).OnCancel(platformCancelToken{ctx: int64(handle)})
+	recv, ok := handleGet(int64(handle)).(*ExchangeContext)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_ExchangeContext_onCancel: handle %d is not a live ExchangeContext", int64(handle)))
+		return
+	}
+	recv.OnCancel(platformCancelToken{ctx: int64(handle)})
 }
 
 //export throne_ExchangeContext_rawSuccess
 func throne_ExchangeContext_rawSuccess(handle C.int64_t, result *C.uint8_t, result_len C.int32_t) {
 	defer guardExport("throne_ExchangeContext_rawSuccess")
-	handleGet(int64(handle)).(*ExchangeContext).RawSuccess(C.GoBytes(unsafe.Pointer(result), C.int(result_len)))
+	recv, ok := handleGet(int64(handle)).(*ExchangeContext)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_ExchangeContext_rawSuccess: handle %d is not a live ExchangeContext", int64(handle)))
+		return
+	}
+	recv.RawSuccess(C.GoBytes(unsafe.Pointer(result), C.int(result_len)))
 }
 
 //export throne_ExchangeContext_success
 func throne_ExchangeContext_success(handle C.int64_t, result *C.char) {
 	defer guardExport("throne_ExchangeContext_success")
-	handleGet(int64(handle)).(*ExchangeContext).Success(C.GoString(result))
+	recv, ok := handleGet(int64(handle)).(*ExchangeContext)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_ExchangeContext_success: handle %d is not a live ExchangeContext", int64(handle)))
+		return
+	}
+	recv.Success(C.GoString(result))
 }
 
 //export throne_Instance_close
 func throne_Instance_close(handle C.int64_t) {
 	defer guardExport("throne_Instance_close")
 	clearErr()
-	inst := handleGet(int64(handle)).(*Instance)
+	inst, ok := handleGet(int64(handle)).(*Instance)
+	if !ok || inst == nil {
+		setErr(fmt.Errorf("throne_Instance_close: handle %d is not a live Instance", int64(handle)))
+		return
+	}
 	if err := inst.Close(); err != nil {
 		setErr(err)
 	}
@@ -205,14 +309,24 @@ func throne_Instance_close(handle C.int64_t) {
 //export throne_Instance_needWIFIState
 func throne_Instance_needWIFIState(handle C.int64_t) C.int8_t {
 	defer guardExport("throne_Instance_needWIFIState")
-	return cbool(handleGet(int64(handle)).(*Instance).NeedWIFIState())
+	recv, ok := handleGet(int64(handle)).(*Instance)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_Instance_needWIFIState: handle %d is not a live Instance", int64(handle)))
+		return 0
+	}
+	return cbool(recv.NeedWIFIState())
 }
 
 //export throne_Instance_start
 func throne_Instance_start(handle C.int64_t) {
 	defer guardExport("throne_Instance_start")
 	clearErr()
-	if err := handleGet(int64(handle)).(*Instance).Start(); err != nil {
+	recv, ok := handleGet(int64(handle)).(*Instance)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_Instance_start: handle %d is not a live Instance", int64(handle)))
+		return
+	}
+	if err := recv.Start(); err != nil {
 		setErr(err)
 	}
 }
@@ -244,14 +358,24 @@ func throne_Instance_updateRuleSets(handle C.int64_t) C.int64_t {
 //export throne_Instance_updateWIFIState
 func throne_Instance_updateWIFIState(handle C.int64_t) {
 	defer guardExport("throne_Instance_updateWIFIState")
-	handleGet(int64(handle)).(*Instance).UpdateWIFIState()
+	recv, ok := handleGet(int64(handle)).(*Instance)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_Instance_updateWIFIState: handle %d is not a live Instance", int64(handle)))
+		return
+	}
+	recv.UpdateWIFIState()
 }
 
 //export throne_Mobile_newInstance
 func throne_Mobile_newInstance(options C.int64_t) C.int64_t {
 	defer guardExport("throne_Mobile_newInstance")
 	clearErr()
-	v, err := NewInstance(bridgePlatform, handleGet(int64(options)).(*StartOptions))
+	_a_options, ok := handleGet(int64(options)).(*StartOptions)
+	if !ok || _a_options == nil {
+		setErr(fmt.Errorf("throne_Mobile_newInstance: handle %d is not a live StartOptions", int64(options)))
+		return 0
+	}
+	v, err := NewInstance(bridgePlatform, _a_options)
 	if err != nil {
 		setErr(err)
 		return 0
@@ -270,7 +394,12 @@ func throne_Mobile_setLogSink() {
 func throne_Mobile_setup(options C.int64_t) {
 	defer guardExport("throne_Mobile_setup")
 	clearErr()
-	if err := Setup(handleGet(int64(options)).(*SetupOptions)); err != nil {
+	_a_options, ok := handleGet(int64(options)).(*SetupOptions)
+	if !ok || _a_options == nil {
+		setErr(fmt.Errorf("throne_Mobile_setup: handle %d is not a live SetupOptions", int64(options)))
+		return
+	}
+	if err := Setup(_a_options); err != nil {
 		setErr(err)
 	}
 }
@@ -278,19 +407,34 @@ func throne_Mobile_setup(options C.int64_t) {
 //export throne_RuleSetUpdateResult_getUpdated
 func throne_RuleSetUpdateResult_getUpdated(handle C.int64_t) C.int32_t {
 	defer guardExport("throne_RuleSetUpdateResult_getUpdated")
-	return C.int32_t(handleGet(int64(handle)).(*RuleSetUpdateResult).Updated)
+	recv, ok := handleGet(int64(handle)).(*RuleSetUpdateResult)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_RuleSetUpdateResult_getUpdated: handle %d is not a live RuleSetUpdateResult", int64(handle)))
+		return 0
+	}
+	return C.int32_t(recv.Updated)
 }
 
 //export throne_RuleSetUpdateResult_getError
 func throne_RuleSetUpdateResult_getError(handle C.int64_t) *C.char {
 	defer guardExport("throne_RuleSetUpdateResult_getError")
-	return C.CString(handleGet(int64(handle)).(*RuleSetUpdateResult).Error)
+	recv, ok := handleGet(int64(handle)).(*RuleSetUpdateResult)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_RuleSetUpdateResult_getError: handle %d is not a live RuleSetUpdateResult", int64(handle)))
+		return nil
+	}
+	return C.CString(recv.Error)
 }
 
 //export throne_StartOptions_setCoreConfig
 func throne_StartOptions_setCoreConfig(handle C.int64_t, v *C.char) {
 	defer guardExport("throne_StartOptions_setCoreConfig")
-	handleGet(int64(handle)).(*StartOptions).CoreConfig = C.GoString(v)
+	recv, ok := handleGet(int64(handle)).(*StartOptions)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_StartOptions_setCoreConfig: handle %d is not a live StartOptions", int64(handle)))
+		return
+	}
+	recv.CoreConfig = C.GoString(v)
 }
 
 //export throne_StartOptions_new
@@ -302,5 +446,10 @@ func throne_StartOptions_new() C.int64_t {
 //export throne_InterfaceUpdateListener_updateDefaultInterface
 func throne_InterfaceUpdateListener_updateDefaultInterface(handle C.int64_t, interfaceName *C.char, interfaceIndex C.int32_t, isExpensive C.int8_t, isConstrained C.int8_t) {
 	defer guardExport("throne_InterfaceUpdateListener_updateDefaultInterface")
-	handleGet(int64(handle)).(InterfaceUpdateListener).UpdateDefaultInterface(C.GoString(interfaceName), int32(interfaceIndex), isExpensive != 0, isConstrained != 0)
+	recv, ok := handleGet(int64(handle)).(InterfaceUpdateListener)
+	if !ok || recv == nil {
+		setErr(fmt.Errorf("throne_InterfaceUpdateListener_updateDefaultInterface: handle %d is not a live InterfaceUpdateListener", int64(handle)))
+		return
+	}
+	recv.UpdateDefaultInterface(C.GoString(interfaceName), int32(interfaceIndex), isExpensive != 0, isConstrained != 0)
 }

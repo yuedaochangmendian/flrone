@@ -571,18 +571,48 @@ def _marshal(ret: str, expr: str) -> str:
 
 _ZERO = {"String": "nil", "int": "0", "long": "0", "boolean": "0", "void": ""}
 
+# Crossings whose handler resolves one handle itself, so the parameter must cross
+# raw: ffiMode sends 0 to mean "the running box", and a guard would turn that
+# fallback into an error.
+_SELF_RESOLVING_PARAMS = {
+    ("throne_Mobile_startIPTest", "current"),
+    ("throne_Mobile_startURLTest", "current"),
+}
+
+
+def _zero_stmt(sig: Signature) -> str:
+    """The early return a failed handle check takes: the crossing's zero answer."""
+    if sig.is_ctor:
+        return "return 0"
+    if sig.ret == "void":
+        return "return"
+    return "return " + _ZERO.get(sig.ret, "0")
+
+
+def _assert_type(typ: str) -> str:
+    """The type-assertion target for a bound handle (interfaces take no pointer)."""
+    return typ if typ in GO_IMPL_INTERFACES else f"*{typ}"
+
 
 def go_expr(idx: GoIndex, sig: Signature, classes: dict[str, Cls]) -> list[str]:
     """Body lines for one //export: unpack handles, call the Go member, marshal back."""
     cls = sig.cls
-    is_iface_call = sig.java_name != "<init>" and cls in GO_IMPL_INTERFACES
     kind, go_name = ("ctor", "") if sig.is_ctor else resolve_member(idx, cls, sig.java_name)
+    zero = _zero_stmt(sig)
+    guards: list[str] = []
     recv = ""
     if not sig.is_static and not sig.is_ctor:
-        if is_iface_call:
-            recv = f"handleGet(int64(handle)).({cls})"
-        else:
-            recv = f"handleGet(int64(handle)).(*{cls})"
+        # F8: check the assertion and report the handle on the typed error channel.
+        # The bare form panics instead, and guardExport's text then names a Go type
+        # rather than the ABI handle a caller can act on.
+        guards += [
+            f"recv, ok := handleGet(int64(handle)).({_assert_type(cls)})",
+            "if !ok || recv == nil {",
+            f'\tsetErr(fmt.Errorf("{sig.symbol}: handle %d is not a live {cls}", int64(handle)))',
+            f"\t{zero}",
+            "}",
+        ]
+        recv = "recv"
 
     # Args follow the ORIGINAL parameter order so dropped parameters still occupy
     # their slot in the Go call (bridgePlatform / portLogSink fill it).
@@ -590,11 +620,26 @@ def go_expr(idx: GoIndex, sig: Signature, classes: dict[str, Cls]) -> list[str]:
     ai = 0
     for p in sig.orig_params:
         jt, n = p["type"], p["name"]
+        expr = _go_arg(jt, n, classes)
+        if (sig.symbol, n) in _SELF_RESOLVING_PARAMS:
+            # The handler resolves this handle itself (0 means "the running box"),
+            # so it must cross raw: a guard would turn that fallback into an error.
+            expr = f"int64({n})"
+        elif expr.startswith("handleGet(int64("):
+            # F8: object parameters are checked exactly like receivers.
+            local = f"_a_{n}"
+            guards += [
+                f"{local}, ok := handleGet(int64({n})).({_assert_type(jt)})",
+                f"if !ok || {local} == nil {{",
+                f'\tsetErr(fmt.Errorf("{sig.symbol}: handle %d is not a live {jt}", int64({n})))',
+                f"\t{zero}",
+                "}",
+            ]
+            expr = local
+        args.append(expr)
         if jt == "byte[]":
-            args.append(_go_arg(jt, n, classes))
             ai += 2  # skip the synthesized len entry
         else:
-            args.append(_go_arg(jt, n, classes))
             ai += 1
     argstr = ", ".join(args)
 
@@ -605,8 +650,8 @@ def go_expr(idx: GoIndex, sig: Signature, classes: dict[str, Cls]) -> list[str]:
     elif kind == "field":
         obj = recv
         if sig.java_name.startswith("set"):
-            return [f"{obj}.{go_name} = {args[0]}"]
-        return [f"return {_marshal(sig.ret, f'{obj}.{go_name}')}" ]
+            return guards + [f"{obj}.{go_name} = {args[0]}"]
+        return guards + [f"return {_marshal(sig.ret, f'{obj}.{go_name}')}" ]
     else:
         call = f"{recv}.{go_name}({argstr})" if recv else f"{go_name}({argstr})"
 
@@ -620,11 +665,11 @@ def go_expr(idx: GoIndex, sig: Signature, classes: dict[str, Cls]) -> list[str]:
         lines.append("if err != nil { setErr(err); return 0 }")
         lines.append("registerInstance(v)")
         lines.append("return marshal_handle(v)")
-        return lines
+        return guards + lines
     if sig.is_ctor:
         # Constructors have a C.int64_t handle return even though their Java
         # constructor entry has `returns=void`; marshal the new object explicitly.
-        return [f"return marshal_handle({call})"]
+        return guards + [f"return marshal_handle({call})"]
     if sig.throws:
         if sig.ret == "void":
             lines.append(f"if err := {call}; err != nil {{ setErr(err) }}")
@@ -639,7 +684,7 @@ def go_expr(idx: GoIndex, sig: Signature, classes: dict[str, Cls]) -> list[str]:
             lines.append(call)
         else:
             lines.append(f"return {_marshal(sig.ret, call)}")
-    return lines
+    return guards + lines
 
 
 def _c_ret_type(ret: str, is_ctor: bool) -> str:
@@ -660,13 +705,31 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
         "",
         "/*",
         '#include "bridge_symbols.h"',
+        "#include <stdint.h>",
         "#include <stdlib.h>",
+        "#if defined(_WIN32)",
+        "#include <windows.h>",
+        "#else",
+        "#include <pthread.h>",
+        "#endif",
+        "",
+        "// bridge_thread_token is the crossing id the typed error channel is keyed by:",
+        "// the OS thread the crossing runs on. An //export body runs on its caller's",
+        "// thread, so a caller that polls throne_last_error right after the call reads",
+        "// the message its own call left. static: an //export file's preamble is",
+        "// compiled into two C translation units, so a definition must not be extern.",
+        "#if defined(_WIN32)",
+        "static int64_t bridge_thread_token(void) { return (int64_t)GetCurrentThreadId(); }",
+        "#else",
+        "static int64_t bridge_thread_token(void) { return (int64_t)(uintptr_t)pthread_self(); }",
+        "#endif",
         "*/",
         'import "C"',
         "",
         "import (",
         '\t"encoding/json"',
         '\t"fmt"',
+        '\tstdlog "log"',
         '\t"reflect"',
         '\t"sync"',
         '\t"unsafe"',
@@ -693,7 +756,9 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
         "\thandleCreated++",
         "\tif !handleWarned && int64(len(handles)) > handleWarnThreshold {",
         "\t\thandleWarned = true",
-        '\t\tfmt.Printf("bridge: %d live handles (created %d, released %d) — a caller is leaking handles\\n",',
+        "// A handle leak is a bridge diagnostic, not a program result: stdlog",
+        "// keeps it on the log sink instead of stdout, which the host may swallow (F10).",
+        '\t\tstdlog.Printf("bridge: %d live handles (created %d, released %d) — a caller is leaking handles\\n",',
         "\t\t\tlen(handles), handleCreated, handleReleased)",
         "\t}",
         "\treturn h",
@@ -734,27 +799,85 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
         "",
         "// --- error channel (the Java `throws` surface) ---",
         "",
-        "var (",
-        "\terrMu     sync.Mutex",
-        "\tlastError string",
-        ")",
-        "",
-        "func setErr(err error) {",
-        "\terrMu.Lock()",
-        "\tlastError = err.Error()",
-        "\terrMu.Unlock()",
+        "// One slot per crossing thread, the way errno is, not one string for the",
+        "// whole process. The app crosses this ABI from several threads at once — the",
+        "// UI isolate, the status-heartbeat isolate, every Isolate.run rule-set fetch",
+        "// and Kotlin's JNI caller — and a process-wide slot let one of them clear or",
+        "// overwrite a message another had not read yet: a failed Instance.start was",
+        "// swallowed by a sibling's poll, which then threw the sibling's own text as",
+        "// its failure instead. The C ABI is unchanged (throne_last_error still takes",
+        "// no argument) because a caller always polls on the thread that made the call,",
+        "// so that thread is the crossing id.",
+        "//",
+        "// A slot is dropped as soon as it is empty, so the many short-lived",
+        "// Isolate.run threads leave nothing behind.",
+        "type errSlot struct {",
+        "\tmu  sync.Mutex",
+        "\tmsg string",
         "}",
         "",
-        "// clearErr drops the message of an earlier crossing. The Dart side polls",
-        "// throne_last_error after every typed call and throws whatever it finds, so a",
-        "// message left behind by a call that was never checked (a status poll, a log",
-        "// sink) used to fail the *next* call as well — including Instance.start, whose",
-        "// failure closes the box again. Every start therefore ended the way it began,",
-        "// on a box that had just come up. The error now belongs to one crossing.",
+        "// errThreadToken is the crossing id setErr and throne_last_error key on. A",
+        "// variable so a plain-Go test can pin it: a test goroutine may migrate",
+        "// between OS threads, an //export body cannot (it runs on its caller's stack).",
+        "var errThreadToken = func() int64 { return int64(C.bridge_thread_token()) }",
+        "",
+        "// errSlots holds the live slots. Only the owning thread loads or stores its",
+        "// own key, so the map is the only shared state; the per-slot mutex is what",
+        "// keeps the race detector honest.",
+        "var errSlots sync.Map",
+        "",
+        "func errSlotFor(token int64) *errSlot {",
+        "\tif v, ok := errSlots.Load(token); ok {",
+        "\t\treturn v.(*errSlot)",
+        "\t}",
+        "\tslot := &errSlot{}",
+        "\tactual, _ := errSlots.LoadOrStore(token, slot)",
+        "\treturn actual.(*errSlot)",
+        "}",
+        "",
+        "func setErr(err error) {",
+        "\tslot := errSlotFor(errThreadToken())",
+        "\tslot.mu.Lock()",
+        "\tslot.msg = err.Error()",
+        "\tslot.mu.Unlock()",
+        "}",
+        "",
+        "// clearErr drops the message of an earlier crossing on the calling thread.",
+        "// The Dart side polls throne_last_error after every typed call and throws",
+        "// whatever it finds, so a message left behind by a call that was never",
+        "// checked (a status poll, a log sink) used to fail the *next* call as well —",
+        "// including Instance.start, whose failure closes the box again. Every start",
+        "// therefore ended the way it began, on a box that had just come up. The error",
+        "// now belongs to one crossing on one thread.",
         "func clearErr() {",
-        "\terrMu.Lock()",
-        "\tlastError = \"\"",
-        "\terrMu.Unlock()",
+        "\ttoken := errThreadToken()",
+        "\tv, ok := errSlots.Load(token)",
+        "\tif !ok {",
+        "\t\treturn",
+        "\t}",
+        "\tslot := v.(*errSlot)",
+        "\tslot.mu.Lock()",
+        "\tslot.msg = \"\"",
+        "\tslot.mu.Unlock()",
+        "\t// Only the owning thread uses this key, so dropping the empty slot cannot",
+        "\t// race another caller.",
+        "\terrSlots.Delete(token)",
+        "}",
+        "",
+        "// takeErr hands this thread's message out once and clears it.",
+        "func takeErr() string {",
+        "\ttoken := errThreadToken()",
+        "\tv, ok := errSlots.Load(token)",
+        "\tif !ok {",
+        "\t\treturn \"\"",
+        "\t}",
+        "\tslot := v.(*errSlot)",
+        "\tslot.mu.Lock()",
+        "\tmsg := slot.msg",
+        "\tslot.msg = \"\"",
+        "\tslot.mu.Unlock()",
+        "\terrSlots.Delete(token)",
+        "\treturn msg",
         "}",
         "",
         "// guardExport keeps a panic inside one C ABI crossing. A Go panic is not",
@@ -770,13 +893,10 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
         "//export throne_last_error",
         "func throne_last_error() *C.char {",
         "\tdefer guardExport(\"throne_last_error\")",
-        "\terrMu.Lock()",
-        "\tdefer errMu.Unlock()",
-        "\tmsg := lastError",
-        "\t// Read-once: the caller polls after each call, so handing the message out",
-        "\t// and clearing it keeps one failure from failing every later call.",
-        "\tlastError = \"\"",
-        "\treturn C.CString(msg)",
+        "\t// Read-once on the calling thread: the caller polls after each call, so",
+        "\t// handing the message out and clearing it keeps one failure from failing",
+        "\t// every later call — and from reaching a caller on another thread.",
+        "\treturn C.CString(takeErr())",
         "}",
         "",
         "// --- marshalling helpers ---",
@@ -842,8 +962,10 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
             if sig.symbol == "throne_Mobile_startIPTest":
                 body = [line.replace("StartIPTest(", "startIPTestLive(") for line in body]
             if sig.symbol == "throne_Mobile_startURLTest":
+                # The handler resolves \x60current\x60 itself (handle 0 = the running
+                # box), so that parameter crosses raw: _SELF_RESOLVING_PARAMS.
                 body = [line.replace(
-                    "StartURLTest(handleGet(int64(current)).(*Instance)",
+                    "StartURLTest(int64(current)",
                     "startURLTestLive(int64(current)",
                 ) for line in body]
             if sig.symbol == "throne_Mobile_startSpeedTest":
@@ -868,7 +990,11 @@ def emit_go(surface: dict, idx: GoIndex, classes: dict[str, Cls]) -> str:
                 # lets the box be dropped from lastInstance. Leaving it there handed a
                 # closed instance to the speed/IP test fallbacks.
                 body = [
-                    "inst := handleGet(int64(handle)).(*Instance)",
+                    "inst, ok := handleGet(int64(handle)).(*Instance)",
+                    "if !ok || inst == nil {",
+                    '\tsetErr(fmt.Errorf("throne_Instance_close: handle %d is not a live Instance", int64(handle)))',
+                    "\treturn",
+                    "}",
                     "if err := inst.Close(); err != nil { setErr(err) }",
                     "clearInstance(inst)",
                 ]
@@ -928,7 +1054,7 @@ def _guard_exports(text: str) -> str:
     consequences this used to get wrong:
 
     * The generated bodies must already carry the hand-written behaviour, or a
-      regeneration silently deletes it. `throne_last_error` (read-once clear),
+      regeneration silently deletes it. `throne_last_error` (per-thread read-once),
       `throne_register_callbacks` (guardExport fence) and
       `throne_status_snapshot` (recover fence + `{"alive":1}` marker) are now
       emitted with their real bodies for exactly that reason.
@@ -1436,7 +1562,12 @@ var updateRuleSetsCrossing = func(inst *Instance) (*RuleSetUpdateResult, error) 
 // plain signature keeps the crossing testable without cgo.
 func updateRuleSetsFor(handle int64) int64 {{
 \tclearErr()
-\tv, err := updateRuleSetsCrossing(handleGet(handle).(*Instance))
+\tinst, ok := handleGet(handle).(*Instance)
+\tif !ok || inst == nil {{
+\t\tsetErr(fmt.Errorf("throne_Instance_updateRuleSets: handle %d is not a live Instance", handle))
+\t\treturn 0
+\t}}
+\tv, err := updateRuleSetsCrossing(inst)
 \tif err != nil {{
 \t\tsetErr(err)
 \t\treturn 0
@@ -2144,6 +2275,12 @@ def emit_dart(surface: dict) -> str:
         "  return s;",
         "}",
         "",
+        "/// Throws when the crossing that just returned failed.",
+        "///",
+        "/// The Go side keeps one read-once message per calling thread (see",
+        "/// [throneLastError], which spells the contract out) and every wrapper calls",
+        "/// this on the thread that made the call, so the text is this crossing's own",
+        "/// failure and never a sibling isolate's.",
         "void _checkErr(ThroneFFI ffi) {",
         "  final p = ffi.throne_last_error();",
         "  if (p == nullptr) return;",
@@ -2218,11 +2355,18 @@ def emit_dart(surface: dict) -> str:
         "bool statusSnapshotCountersAvailable(Map<String, int> snapshot) =>",
         "    (snapshot['degraded'] ?? 0) == 0;",
         "",
-        "/// The message of the last failed crossing, or an empty string.",
+        "/// The message of the last failed crossing on this isolate's thread, or an",
+        "/// empty string.",
         "///",
-        "/// The Go side hands the message out once and clears it, so a call that is not",
-        "/// going to throw (the heartbeat) can still put a reason on its event without",
-        "/// leaving the text behind for the next typed call to mistake for its own.",
+        "/// The Go side keeps one read-once slot per calling thread, not one string for",
+        "/// the whole process: the status heartbeat on its own isolate can no longer",
+        "/// clear or steal the UI isolate's failure, and an Isolate.run fetch cannot",
+        "/// read a failed Instance.start as its own. The only rule this helper adds is",
+        "/// to poll on the thread that made the call — that thread is the crossing id.",
+        "///",
+        "/// Handing the message out clears it, so a call that is not going to throw (the",
+        "/// heartbeat) can still put a reason on its event without leaving the text",
+        "/// behind for the next typed call on the same thread to mistake for its own.",
         "String throneLastError(ThroneFFI ffi) {",
         "  final p = ffi.throne_last_error();",
         "  if (p == nullptr) return '';",

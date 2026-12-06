@@ -420,7 +420,12 @@ var updateRuleSetsCrossing = func(inst *Instance) (*RuleSetUpdateResult, error) 
 // plain signature keeps the crossing testable without cgo.
 func updateRuleSetsFor(handle int64) int64 {
 	clearErr()
-	v, err := updateRuleSetsCrossing(handleGet(handle).(*Instance))
+	inst, ok := handleGet(handle).(*Instance)
+	if !ok || inst == nil {
+		setErr(fmt.Errorf("throne_Instance_updateRuleSets: handle %d is not a live Instance", handle))
+		return 0
+	}
+	v, err := updateRuleSetsCrossing(inst)
 	if err != nil {
 		setErr(err)
 		return 0
