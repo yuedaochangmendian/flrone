@@ -139,8 +139,10 @@ SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 # source headers, ported tests and robustness; michongs.4 enables with_xhttp in
 # the default/make tags, fixes the v2raykcp listener race + dialer hang, and adds
 # mkcp/kcp to DescribeSchema), published as
-# github.com/yuedaochangmendian/sbextend (tag v1.15.0-alpha.16-michongs.6,
-# commit e5324aa; .5 fixed the reality short_id panic, the xhttp
+# github.com/yuedaochangmendian/sbextend (tag v1.15.0-alpha.16-michongs.7,
+# commit 647e185; .7 adds h3+utls support, clone/SNI fixes, xhttp ctx/CORS/schema/
+# plugin-registry fixes, KCP race/random fixes and the libthrone version leak fix;
+# previous: .5 fixed the reality short_id panic, the xhttp
 # session_id_length OOM/hang and the KCP tti divide-by-zero; .6 bounds the
 # KCP/XHTTP/0-RTT DoS surfaces, fixes the KCP+TLS first-datagram handshake and
 # duplicate-session teardown, and uses crypto/rand for identifiers).
@@ -160,7 +162,7 @@ SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 #   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
 #   THRONE_KERNEL=michongs bash buildScript/apply-core-patch.sh <throne-checkout>
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.6}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.7}"
 SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
 CORE_GO_SUM="$THONE_DIR/core/go.sum"
