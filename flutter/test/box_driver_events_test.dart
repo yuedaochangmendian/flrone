@@ -1,0 +1,338 @@
+// Driver/service dashboard precedence and startup attach. Split from box_test.dart; assertions are unchanged.
+
+import 'dart:async';
+
+import 'package:flrone/box.dart';
+import 'package:flrone/core/kernel_control.dart';
+import 'package:flrone/services/boot_guard.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/box_fakes.dart';
+import 'support/box_harness.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = boxTestChannel;
+  final harness = BoxHarness();
+  late BoxController box;
+  late StreamController<dynamic> events;
+  late TestDefaultBinaryMessenger messenger;
+  setUp(() {
+    harness.start();
+    box = harness.box;
+    events = harness.events;
+    messenger = harness.messenger;
+  });
+  tearDown(harness.stop);
+
+
+  test('the service dashboard never overwrites the driver\'s numbers', () {
+    final driver = <String, dynamic>{
+      'status': 'Started',
+      'startedAt': 1000,
+      'uploadTotal': 4096,
+      'downloadTotal': 8192,
+      'connections': 7,
+      'memory': 64,
+      'goroutines': 12,
+      'mode': 'rule',
+      'selectedProfileName': 'A',
+    };
+    final service = <String, dynamic>{
+      'status': 'Stopped',
+      'startedAt': 0,
+      'uploadTotal': 0,
+      'downloadTotal': 0,
+      'connections': 0,
+      'memory': 0,
+      'goroutines': 0,
+      'mode': 'global',
+      'selectedProfileName': 'B',
+    };
+    final merged = BoxController.mergeDashboard(
+      driver,
+      service,
+      channelIsStale: true,
+    );
+    expect(merged['status'], 'Started');
+    expect(merged['uploadTotal'], 4096);
+    expect(merged['connections'], 7);
+    // The channel still owns what it persists: the mode and the selected profile.
+    expect(merged['mode'], 'global');
+    expect(merged['selectedProfileName'], 'B');
+    // A fresh channel copy is used as-is, and nothing is copied.
+    expect(
+      BoxController.mergeDashboard(driver, service, channelIsStale: false),
+      same(service),
+    );
+  });
+
+  test('the driver\'s own dashboard is never merged away', () async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
+    await box.initialize();
+    box.debugDriverActive = true;
+
+    box.handleEvent({
+      'type': 'dashboard',
+      'value': {'status': 'Started', 'uploadTotal': 4096, 'mode': 'rule'},
+    }, fromDriver: true);
+    expect(box.dashboard['status'], 'Started');
+    expect(box.dashboard['uploadTotal'], 4096);
+
+    // A second later the service reports its own zeros. They must not land, or every figure
+    // on the home cards stops moving — which is what merging both sources did.
+    box.handleEvent({
+      'type': 'dashboard',
+      'value': {'status': 'Stopped', 'uploadTotal': 0, 'mode': 'global'},
+    });
+    expect(box.dashboard['status'], 'Started');
+    expect(box.dashboard['uploadTotal'], 4096);
+    expect(box.dashboard['mode'], 'global');
+
+    box.handleEvent({
+      'type': 'rates',
+      'value': {'upload': 0, 'download': 0},
+    });
+    expect(box.rates, isEmpty);
+    box.handleEvent({
+      'type': 'rates',
+      'value': {'upload': 1024, 'download': 2048},
+    }, fromDriver: true);
+    expect(box.rates['upload'], 1024);
+  });
+
+  test(
+    'a driver dashboard event keeps the channel-owned selection and mode',
+    () async {
+      // The service engine's wire carries only its live fields (its host
+      // snapshot is empty — ServiceBridgeClient.dashboard). Wholesale
+      // replacement made selectedConfigurationId/mode flap between the two 1 Hz feeds:
+      // the card's route stamp changed every other event and the egress probe
+      // re-ran forever (the IP flicker).
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'version': 'test',
+          'coreVersion': 'test',
+          'dashboard': {'status': 'Stopped'},
+        },
+      );
+      await box.initialize();
+      box.debugDriverActive = true;
+
+      box.handleEvent({
+        'type': 'dashboard',
+        'value': {
+          'status': 'Stopped',
+          'selectedProfileId': 7,
+          'mode': 'global',
+        },
+      });
+      box.handleEvent({
+        'type': 'dashboard',
+        'value': {'status': 'Started', 'startedAt': 1234, 'uploadTotal': 10},
+      }, fromDriver: true);
+      expect(box.dashboard['status'], 'Started');
+      expect(box.dashboard['startedAt'], 1234);
+      expect(box.dashboard['uploadTotal'], 10);
+      expect(
+        box.dashboard['selectedProfileId'],
+        7,
+        reason: 'the selection is channel-owned and must survive driver events',
+      );
+      expect(
+        box.dashboard['mode'],
+        'global',
+        reason: 'the mode is channel-owned and must survive driver events',
+      );
+    },
+  );
+
+  test('a late kernel connect cannot leave driver events undelivered', () async {
+    // The dead speed card: a connect that succeeded outside initialize (the
+    // start call's own connect) left a live proxy with no event listener —
+    // every driver event was dropped by the broadcast controller while
+    // `active` still reported true. The listener must already exist when the
+    // first connect fails, and attachKernel must deliver from any late connect.
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
+    final kernel = BoxFakeKernel()
+      ..connectBehavior = () async =>
+          throw StateError('the engine is still booting');
+    final recovered = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
+    addTearDown(recovered.dispose);
+    await recovered.initialize();
+    expect(
+      recovered.speedDiagnostics['eventsAttached'],
+      isTrue,
+      reason:
+          'the listener must be installed even when the first connect fails',
+    );
+
+    // The start path connects later; every driver event must be delivered.
+    kernel.connectBehavior = null;
+    await recovered.attachKernel();
+    kernel.emit({
+      'type': 'rates',
+      'value': {'upload': 1024, 'download': 2048},
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(recovered.speedDiagnostics['events'], 1);
+    expect(recovered.rates['upload'], 1024);
+  });
+
+  test('the startup attach retries once behind the engine prewarm window', () async {
+    // A launch that beats the host's prewarm has no bus at initialize (the host
+    // creates the engine 3 s after Application.onCreate). The background retry
+    // attaches, so Routing normally opens onto a ready bus — and attaching is
+    // not starting: nothing on this path may start the tunnel.
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
+    BoxController.kernelAttachRetryDelay = Duration.zero;
+    addTearDown(
+      () => BoxController.kernelAttachRetryDelay = const Duration(seconds: 3),
+    );
+    final bus = BoxFakeBus();
+    final kernel = BoxFakeKernel(remote: true);
+    kernel.connectBehavior = () async {
+      // The prewarmed engine answers from the second attempt on.
+      if (kernel.connectCalls > 1) kernel.attachedBus = bus;
+    };
+    final warm = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
+    addTearDown(warm.dispose);
+
+    await warm.initialize();
+    expect(
+      kernel.attached,
+      isNull,
+      reason: 'the first attempt ran before the prewarm',
+    );
+
+    // The zero delay stands in for the real prewarm wait.
+    await pumpEventQueue();
+
+    expect(kernel.connectCalls, 2, reason: 'exactly one retry');
+    expect(kernel.attached, same(bus));
+    expect(
+      kernel.startCalls,
+      0,
+      reason: 'attaching must never start the tunnel',
+    );
+  });
+
+  test('an unanswered start rethrows; a refusal answers false', () async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        'dashboard': {'status': 'Stopped'},
+      },
+    );
+    final kernel = BoxFakeKernel();
+    final box = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
+    addTearDown(box.dispose);
+    await box.initialize();
+
+    // No answer: the start card keeps its optimistic shape and the heartbeat
+    // recovery converges, so the failure must reach it as a throw.
+    kernel.startBehavior = () async => throw const KernelProxyException(
+      'the kernel service did not answer "start"',
+      unanswered: true,
+    );
+    await expectLater(
+      box.serviceStart(),
+      throwsA(isA<KernelProxyException>()),
+      reason: 'an unanswered start must not be flattened into a refusal',
+    );
+
+    // A refusal keeps the old contract: reported, answered false, rolled back.
+    kernel.startBehavior = () async =>
+        throw const KernelProxyException('the profile is gone');
+    expect(await box.serviceStart(), isFalse);
+  });
+
+  test(
+    'restartApp records the attempt before the host restarts the process',
+    () async {
+      final calls = <String>[];
+      var preferences = <String, dynamic>{};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'ready':
+            return {
+              'version': 'test',
+              'coreVersion': 'test',
+              'dashboard': {'status': 'Running', 'selectedProfileId': 3},
+              'preferences': Map<String, dynamic>.from(preferences),
+            };
+          case 'preferences.set':
+            final value = (call.arguments as Map)['value'] as Map;
+            preferences = {...preferences, ...Map<String, dynamic>.from(value)};
+            return preferences;
+          case 'app.restart':
+            final record = BootRecord.fromJson(
+              preferences[BootGuard.preferenceKey],
+            );
+            expect(
+              record?.stage,
+              BootStage.restarting,
+              reason:
+                  'the deliberate relaunch is recorded before the process dies',
+            );
+            expect(
+              record?.profileId,
+              3,
+              reason: 'the running profile is the one to gate',
+            );
+            return true;
+        }
+        return null;
+      });
+
+      final box = BoxController(channel: channel, events: events.stream);
+      addTearDown(box.dispose);
+      await box.initialize();
+
+      expect(await box.restartApp(), isTrue);
+      expect(calls.last, 'app.restart');
+      expect(
+        BootRecord.fromJson(preferences[BootGuard.preferenceKey])?.stage,
+        BootStage.restarting,
+        reason: 'the marker stays until the next launch reports itself running',
+      );
+    },
+  );
+}
