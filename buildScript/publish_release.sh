@@ -42,10 +42,17 @@ NOTES_VERSION="${NOTES_VERSION:-$VERSION_NAME}"
 } > "$NOTES"
 
 retry() {
-    local attempt
+    local attempt output
     for attempt in 1 2 3; do
-        if "$@"; then
+        if output="$("$@" 2>&1)"; then
+            printf '%s\n' "$output"
             return 0
+        fi
+        printf '%s\n' "$output" >&2
+        # A 4xx (validation, duplicate, already exists) will not succeed on retry:
+        # surface it immediately instead of spending the backoff three times.
+        if printf '%s' "$output" | grep -qiE 'HTTP 4[0-9][0-9]|already_exists|already exists|validation failed'; then
+            return 1
         fi
         if [ "$attempt" -lt 3 ]; then
             echo "::warning::attempt $attempt failed ($1); retrying in 15s"
@@ -60,6 +67,26 @@ fail_with_artifacts() {
     echo "         Re-run this workflow, or follow docs/release-runbook.md to publish locally."
     exit 1
 }
+
+# Refuse a dist/ that is missing a required asset, or whose checksum files name
+# files that are not there, before the first release API call: a bare `dist/*`
+# upload would otherwise publish whatever a stale run left behind.
+assert_asset_set() {
+    local sums name
+    [ -f dist/SHA256SUMS ] || { echo "::error::dist/SHA256SUMS is missing" >&2; return 1; }
+    for sums in dist/SHA256SUMS dist/SHA256SUMS-lite; do
+        [ -f "$sums" ] || continue
+        while read -r _ name; do
+            [ -n "$name" ] || continue
+            [ -f "dist/$name" ] || { echo "::error::$sums names $name, which is not in dist/" >&2; return 1; }
+        done < "$sums"
+    done
+    if [ "${PRERELEASE:-false}" != "true" ]; then
+        [ -f dist/throne-update.json ] || { echo "::error::a stable release needs dist/throne-update.json" >&2; return 1; }
+    fi
+    return 0
+}
+assert_asset_set || { echo "::error::dist/ is not a complete release asset set; refusing to publish"; exit 1; }
 
 # Preview builds stay off releases/latest: the in-app updater follows that
 # alias, and a preview must never displace the current stable update manifest.
@@ -107,14 +134,20 @@ if gh release view "$TAG" --json id > /dev/null 2>&1; then
         retry gh release edit "$TAG" --draft=false || fail_with_artifacts
     fi
 else
+    # Create the release as a draft with NO assets, upload with a retry, then
+    # publish. `gh release create TAG dist/*` is not idempotent: a failed asset
+    # upload leaves the release behind and every retry dies on "already exists".
+    # A draft also keeps a half-uploaded release out of releases/latest.
     if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
         # The tag already exists in the repository; do not pass --target.
-        retry gh release create "$TAG" dist/* --title "$TAG" --notes-file "$NOTES" \
+        retry gh release create "$TAG" --draft --title "$TAG" --notes-file "$NOTES" \
             "${PRERELEASE_FLAG[@]}" || fail_with_artifacts
     else
-        retry gh release create "$TAG" dist/* --target "$TARGET_SHA" \
+        retry gh release create "$TAG" --draft --target "$TARGET_SHA" \
             --title "$TAG" --notes-file "$NOTES" "${PRERELEASE_FLAG[@]}" || fail_with_artifacts
     fi
+    retry gh release upload "$TAG" dist/* --clobber || fail_with_artifacts
+    retry gh release edit "$TAG" --draft=false || fail_with_artifacts
 fi
 
 echo "published $TAG"

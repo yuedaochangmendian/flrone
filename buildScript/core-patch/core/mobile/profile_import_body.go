@@ -32,7 +32,9 @@ package mobile
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 )
 
@@ -41,13 +43,20 @@ import (
 // larger is refused before the decoded bytes are treated as text.
 const profileBodyMaxDecoded = 64 << 20
 
+// profileBodyMaxEncoded caps the raw text a body may bring in. The decoded cap
+// alone still left the raw text, its whitespace-stripped canonical copy and the
+// decoded bytes alive at once, so an 85 MiB subscription peaked at hundreds of MiB
+// on a phone. A real subscription is far under a MiB; this is the cheap guard that
+// keeps the copies bounded.
+const profileBodyMaxEncoded = 8 << 20
+
 // profileImportBody is the body entry point used by the action. It first tries
 // the single-link fast path (unchanged), then the multi-line / base64 / JSON
 // body paths. Single-line text that is not a link is rejected by the link
 // parser, never silently reinterpreted as a body.
 func profileImportBody(text string) ([]profileImportedNode, error) {
-	if len(text) > profileBodyMaxDecoded*2 {
-		return nil, profileUnsupported(fmt.Sprintf("subscription body exceeds %d bytes", profileBodyMaxDecoded*2))
+	if len(text) > profileBodyMaxEncoded {
+		return nil, profileUnsupported(fmt.Sprintf("subscription body exceeds %d encoded bytes", profileBodyMaxEncoded))
 	}
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
@@ -141,8 +150,11 @@ func profileImportMultilineBody(text string) ([]profileImportedNode, error) {
 	}
 	// A MIME-wrapped base64 body is several lines of base64 alphabet with no
 	// share links: detect it before treating the input as plain-text links.
-	if len(meaningful) > 1 && looksLikeBase64Body(strings.Join(meaningful, "")) {
-		return profileImportBase64Body(strings.Join(meaningful, ""))
+	if len(meaningful) > 1 {
+		joined := strings.Join(meaningful, "")
+		if looksLikeBase64Body(joined) {
+			return profileImportBase64Body(joined)
+		}
 	}
 	nodes := make([]profileImportedNode, 0, len(meaningful))
 	for _, line := range meaningful {
@@ -263,6 +275,11 @@ func profileImportJSONContainerPartial(text string) (profileImportPartial, bool)
 	if err := decoder.Decode(&value); err != nil {
 		return profileImportPartial{}, false
 	}
+	// One document per body: a container followed by more data (`[{...}] garbage`)
+	// is not a document this path may salvage a prefix from.
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return profileImportPartial{}, false
+	}
 	normalized, ok := configNormalizeJSONValue(value)
 	if !ok {
 		return profileImportPartial{}, false
@@ -344,20 +361,28 @@ func profileBodyDedup(nodes []profileImportedNode) []profileImportedNode {
 // MIME-wrapped run with whitespace between chunks. It deliberately excludes
 // share links and JSON so those keep their own paths.
 func looksLikeBase64Body(text string) bool {
-	canonical := profileBase64Canonical(text)
-	if len(canonical) < 4 || len(canonical) > profileBodyMaxDecoded*2 {
-		return false
-	}
-	for index := 0; index < len(canonical); index++ {
-		char := canonical[index]
+	// Scan the input where it is: the canonical (MIME whitespace stripped) form is
+	// only ever as long, and building it here would keep a second copy of the whole
+	// subscription alive just to answer a predicate.
+	canonicalLen := 0
+	for index := 0; index < len(text); index++ {
+		char := text[index]
+		switch char {
+		case ' ', '\t', '\r', '\n', '\v', '\f':
+			continue
+		}
 		digit := (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') ||
 			(char >= '0' && char <= '9') || char == '+' || char == '/' ||
 			char == '-' || char == '_' || char == '='
 		if !digit {
 			return false
 		}
+		canonicalLen++
+		if canonicalLen > profileBodyMaxDecoded*2 {
+			return false
+		}
 	}
-	return true
+	return canonicalLen >= 4
 }
 
 // profileBase64Canonical drops MIME whitespace before decoding. A body made
@@ -386,6 +411,12 @@ func profileImportBase64Body(text string) ([]profileImportedNode, error) {
 // profileDecodeBase64Body is the decode half of profileImportBase64Body, shared
 // with the partial import path.
 func profileDecodeBase64Body(text string) (string, error) {
+	// Reject oversized encoded input before the canonical copy exists: canonical is
+	// never longer than text, so a text above the bound is refused by the check
+	// below anyway.
+	if len(text)/4*3 > profileBodyMaxDecoded {
+		return "", profileUnsupported(fmt.Sprintf("base64 subscription body exceeds %d bytes decoded", profileBodyMaxDecoded))
+	}
 	canonical := profileBase64Canonical(text)
 	// Reject oversized encoded input before allocating a decoded buffer. A
 	// base64 string decodes to at most 3/4 of its length, so this bound is

@@ -3,6 +3,7 @@
 throne-update.json, the manifest the in-app updater reads (io.nekohasekai.sagernet.update.UpdateChecker).
 
 Usage: release_assets.py <apk-dir> <dist-dir> <stable|preview>
+       release_assets.py --lite <apk-dir> <dist-dir>   (the one lite APK of a stable release)
 
 <apk-dir> is AGP's output directory (app/build/outputs/apk/oss/release) with output-metadata.json. Every APK must be
 signed by exactly one key and must agree with the metadata, the others and the expected ABI list.
@@ -59,6 +60,13 @@ def core_ref():
         if line.startswith("THRONE_CORE_REF="):
             return line.split("=", 1)[1].strip()
     fail("THRONE_CORE_REF missing in nb4a.properties")
+
+
+def repo_version_name():
+    for line in (ROOT / "nb4a.properties").read_text(encoding="utf-8").splitlines():
+        if line.startswith("VERSION_NAME="):
+            return line.split("=", 1)[1].strip()
+    return None
 
 
 def signer_sha256(apksigner, apk):
@@ -131,7 +139,44 @@ def copy_legal(dist):
     return legal
 
 
+def validate_lite(apk_dir, dist):
+    """Validate and stage the one lite APK of a stable release.
+
+    The lite edition is an extra manual artifact, so it does not go through
+    main(); without the same checks a stale or wrong lite APK could be
+    published. Mirrors the full-APK validation: exactly one signer, the declared
+    versionName, the expected ABI set, then the copy and SHA256SUMS-lite.
+    """
+    abis = expected_abis("stable")
+    apks = sorted(apk_dir.glob("*-lite-*.apk"))
+    if len(apks) != 1:
+        fail(f"expected exactly one lite apk in {apk_dir}, found {len(apks)}: {[p.name for p in apks]}")
+    apk = apks[0]
+    if apk.name.endswith("-unsigned.apk"):
+        fail(f"{apk.name} is unsigned")
+    apksigner, aapt2 = build_tool("apksigner"), build_tool("aapt2")
+    info = badging(aapt2, apk)
+    signer = signer_sha256(apksigner, apk)
+    version_name = repo_version_name()
+    if version_name and info["versionName"] != version_name:
+        fail(f"{apk.name}: versionName {info['versionName']} is not the declared VERSION_NAME {version_name}")
+    if "-pre." in info["versionName"]:
+        fail(f"{apk.name}: a stable lite apk must not carry a preview versionName")
+    if info["abis"] != abis:
+        fail(f"{apk.name}: native code {info['abis']}, expected {abis}")
+    dist.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(apk, dist / apk.name)
+    digest = sha256(dist / apk.name)
+    (dist / "SHA256SUMS-lite").write_text(f"{digest}  {apk.name}\n", newline="\n")
+    print(f"lite: {apk.name} v{info['versionName']} ({info['versionCode']}) signer {signer[:16]}... -> {dist}")
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--lite":
+        if len(sys.argv) != 4:
+            fail("usage: release_assets.py --lite <apk-dir> <dist-dir>")
+        validate_lite(Path(sys.argv[2]), Path(sys.argv[3]))
+        return
     if len(sys.argv) != 4 or sys.argv[3] not in ("stable", "preview"):
         fail("usage: release_assets.py <apk-dir> <dist-dir> <stable|preview>")
     apk_dir, dist, channel = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
@@ -146,6 +191,19 @@ def main():
             by_abi[abi] = element
     if sorted(by_abi) != sorted(abis):
         fail(f"expected APKs for {abis}, output-metadata.json lists {sorted(by_abi)}")
+
+    # Never add to a dist/ that still holds a previous run's output: a stale ABI
+    # APK or a SHA256SUMS naming a file this run did not write would be uploaded by
+    # publish_release.sh's bare dist/* glob.
+    expected_apk_names = {by_abi[abi]["outputFile"] for abi in abis}
+    if dist.exists():
+        allowed = {"SHA256SUMS", "throne-update.json", "LICENSE", "NOTICE", "SHA256SUMS-lite"}
+        foreign = sorted(
+            p.name for p in dist.iterdir()
+            if p.is_file() and p.name not in allowed and p.name not in expected_apk_names
+        )
+        if foreign:
+            fail(f"{dist} already holds files this run did not produce: {foreign}; clear it first")
 
     dist.mkdir(parents=True, exist_ok=True)
     legal = copy_legal(dist)

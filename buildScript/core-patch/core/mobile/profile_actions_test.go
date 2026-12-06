@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // The tests here validate the request and the safety gate without ever calling
@@ -131,6 +132,19 @@ func TestHandleDiagnosticsProfileDisabledByDefault(t *testing.T) {
 	}))
 	if err == nil {
 		t.Fatal("profile capture ran without the marker file")
+	}
+}
+
+// A capture must finish before the bus answers "action deadline exceeded": the reply
+// is what names the file, so a capture that outlives its caller can only orphan the
+// profile in the app files directory and hold the single-flight slot (the old 60 s
+// ceiling did exactly that against the 30 s deadline).
+func TestProfileSecondsFitTheActionDeadline(t *testing.T) {
+	if limit := time.Duration(profileMaxSeconds) * time.Second; limit >= actionDefaultDeadline {
+		t.Fatalf("profileMaxSeconds = %ds must stay under the %v action deadline", profileMaxSeconds, actionDefaultDeadline)
+	}
+	if profileDefaultSeconds > profileMaxSeconds {
+		t.Fatalf("default %ds exceeds the %ds ceiling", profileDefaultSeconds, profileMaxSeconds)
 	}
 }
 

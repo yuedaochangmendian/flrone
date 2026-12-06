@@ -31,7 +31,9 @@
 //     or the deadline passes with the lock still held, the caller degrades to
 //     the unlocked action, like Dart's `withExclusiveLock` does: every writer
 //     keeps working, only with the pre-lock race window back;
-//   - release is a plain remove.
+//   - release removes the name only while it still names the file this call
+//     created: a holder that overran the stale age has already lost the lock to
+//     a reaper, and the name then belongs to whoever took it over.
 package mobile
 
 import (
@@ -74,8 +76,30 @@ func acquireDocumentLock(lockPath string) (release func(), locked bool) {
 	for {
 		file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
+			// The name, not the caller, decides ownership: a holder that overran
+			// documentLockStaleAge is reclaimed by the next writer, and an
+			// unconditional remove here would delete *that* writer's lock and let two
+			// writers into the read-modify-write the lock exists to protect. Keep the
+			// created file's identity and only remove the name while it still resolves
+			// to the same file (identity and mtime), never to a lock a reaper handed on.
+			//
+			// The check and the remove are not one atomic step; the remaining window is
+			// the same one the owner-token variant of this protocol has, and only an OS
+			// advisory lock closes it (which needs Dart and Kotlin to move too).
+			owned, statErr := file.Stat()
 			file.Close()
-			return func() { _ = os.Remove(lockPath) }, true
+			return func() {
+				if statErr != nil {
+					// Without the identity, leaving the name is the safe direction: a
+					// leftover lock is reaped by mtime, deleting a live one loses an update.
+					return
+				}
+				current, err := os.Stat(lockPath)
+				if err != nil || !os.SameFile(owned, current) || !owned.ModTime().Equal(current.ModTime()) {
+					return
+				}
+				_ = os.Remove(lockPath)
+			}, true
 		}
 		// Contention is signalled by "already exists" (EEXIST on POSIX,
 		// ERROR_FILE_EXISTS on Windows) — or, in the racing window where a
@@ -109,13 +133,13 @@ func acquireDocumentLock(lockPath string) (release func(), locked bool) {
 // is the ATOM-2 discipline shared with Dart's `_reapIfStale` and Kotlin's
 // `reapIfStale`: see the package comment.
 func reapDocumentLockIfStale(lockPath string) {
-	info, err := os.Stat(lockPath)
+	examined, err := os.Stat(lockPath)
 	if err != nil {
 		// The holder removed it between our create attempt and the stat; the
 		// caller's next attempt retries from a fresh create.
 		return
 	}
-	if documentLockNow().Sub(info.ModTime()) <= documentLockStaleAge {
+	if documentLockNow().Sub(examined.ModTime()) <= documentLockStaleAge {
 		return
 	}
 	taken := lockPath + ".stale-" + strconv.FormatInt(documentLockNow().UnixNano(), 10) +
@@ -125,20 +149,33 @@ func reapDocumentLockIfStale(lockPath string) {
 		// the path was already empty and there is nothing to reclaim.
 		return
 	}
-	info, err = os.Stat(taken)
+	takenInfo, err := os.Stat(taken)
 	if err != nil {
 		// The taken file is already gone: nothing left to restore or remove.
 		return
 	}
-	if documentLockNow().Sub(info.ModTime()) <= documentLockStaleAge {
-		// A holder re-created the lock in the window: put the name back, and
-		// never over a third writer's lock. A lock file is empty, so existence
-		// plus mtime is the whole of its state, and the fresh mtime is the
-		// safe direction for the next reaper.
-		if file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
-			file.Close()
-		}
+	// Only the file this call examined may be dropped. A writer that re-created
+	// the lock between the stat and the take (or a live holder that lost the race)
+	// owns the taken file, so the name goes back through the same exclusive create
+	// as acquisition - never over a third writer's lock - before the taken copy is
+	// dropped.
+	if !os.SameFile(examined, takenInfo) || !examined.ModTime().Equal(takenInfo.ModTime()) {
+		restoreDocumentLockName(lockPath)
+	} else if documentLockNow().Sub(takenInfo.ModTime()) <= documentLockStaleAge {
+		// A holder re-created the lock in the window: put the name back. A lock
+		// file is empty, so existence plus mtime is the whole of its state, and the
+		// fresh mtime is the safe direction for the next reaper.
+		restoreDocumentLockName(lockPath)
 	}
 	// Best effort: a leftover `.stale-` file is inert (nothing looks at it).
 	_ = os.Remove(taken)
+}
+
+// restoreDocumentLockName puts a taken lock name back for its owner through the
+// same exclusive create as acquisition; a third writer that already took the name
+// keeps it.
+func restoreDocumentLockName(lockPath string) {
+	if file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
+		file.Close()
+	}
 }

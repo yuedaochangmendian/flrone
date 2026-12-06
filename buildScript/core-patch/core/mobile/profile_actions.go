@@ -14,14 +14,17 @@
 //
 //	{"kind":"cpu|heap|goroutine|allocs|block","seconds":N,"dir":"/data/user/0/com.throneflclash/files"}
 //
-// CPU is the only kind that spends time: it samples for `seconds` (clamped to 5..60),
-// the other kinds are instantaneous snapshots of the runtime's current state. The
-// handler runs on dispatchAction's goroutine, so a 60 s CPU capture never blocks the
-// Dart message-port callback; a second concurrent call is rejected immediately
-// (single-flight) instead of queueing behind it.
+// CPU is the only kind that spends time: it samples for `seconds` (clamped to 5..25,
+// under the action bus's 30 s deadline so a capture always answers before its reply
+// port is abandoned), the other kinds are instantaneous snapshots of the runtime's
+// current state. The handler runs on dispatchAction's goroutine, so a 25 s CPU capture
+// never blocks the Dart message-port callback; a second concurrent call is rejected
+// immediately (single-flight) instead of queueing behind it. A caller that sends a
+// shorter `deadlineMs` stops the capture at that deadline and removes its partial file.
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,9 +46,13 @@ const diagnosticsProfileMethod Method = "diagnosticsProfile"
 const (
 	profileMarkerFile = "profile.enable"
 
-	profileMinSeconds     = 5
-	profileMaxSeconds     = 60
-	profileDefaultSeconds = 30
+	profileMinSeconds = 5
+	// profileMaxSeconds stays under actionDefaultDeadline (30 s): the bus answers
+	// "action deadline exceeded" at that instant, so a longer capture could only
+	// produce a file nobody can name, orphaned in the app files directory and
+	// holding the single-flight slot.
+	profileMaxSeconds     = 25
+	profileDefaultSeconds = 20
 )
 
 // profileKinds is the complete set of accepted `kind` values. "mutex" and
@@ -149,16 +156,27 @@ func checkProfileGate(dir string) error {
 	return nil
 }
 
-// handleDiagnosticsProfile captures one profile. Errors are returned to the action
-// result; no panic escapes (dispatchAction also fences, but this handler never needs
-// to rely on it).
+// handleDiagnosticsProfile captures one profile with no caller deadline. It stays the
+// direct entry point for tests; the action bus uses the context-aware variant below.
 func handleDiagnosticsProfile(raw json.RawMessage) (any, error) {
+	return handleDiagnosticsProfileContext(context.Background(), raw)
+}
+
+// handleDiagnosticsProfileContext is the action-bus entry. Errors are returned to the
+// action result and no panic escapes (dispatchAction also fences, but this handler
+// never needs to rely on it). ctx carries the action deadline, so a CPU sample stops
+// when the caller's reply port would already have been abandoned instead of sampling
+// on and orphaning the pprof file.
+func handleDiagnosticsProfileContext(ctx context.Context, raw json.RawMessage) (any, error) {
 	request, err := parseProfileRequest(raw)
 	if err != nil {
 		return nil, err
 	}
 	if err := checkProfileGate(request.Dir); err != nil {
 		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("diagnostics.profile: no time left to capture: %w", err)
 	}
 	if !beginProfile() {
 		return nil, errors.New("diagnostics.profile: another profile is already running")
@@ -169,11 +187,15 @@ func handleDiagnosticsProfile(raw json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("diagnostics.profile: create %s: %w", request.Dir, err)
 	}
 
-	path := filepath.Join(request.Dir, request.Kind+"-"+strconv.FormatInt(time.Now().Unix(), 10)+".pprof")
-	file, err := os.Create(path)
+	basePath := filepath.Join(request.Dir, request.Kind+"-"+strconv.FormatInt(time.Now().Unix(), 10)+".pprof")
+	// 0600 and O_EXCL: a profile carries host names and URL fragments, and a second
+	// capture in the same second must neither inherit an earlier file's mode nor
+	// truncate it (see createProfileFile).
+	file, err := createProfileFile(basePath)
 	if err != nil {
-		return nil, fmt.Errorf("diagnostics.profile: create %s: %w", path, err)
+		return nil, fmt.Errorf("diagnostics.profile: create %s: %w", basePath, err)
 	}
+	path := file.Name()
 
 	// Snapshots: a heap capture reports live allocations after a GC, allocs reports
 	// cumulative allocations, goroutine dumps every stack. Block sampling needs a
@@ -186,7 +208,16 @@ func handleDiagnosticsProfile(raw json.RawMessage) (any, error) {
 			file.Close()
 			return nil, fmt.Errorf("diagnostics.profile: start CPU profile: %w", err)
 		}
-		time.Sleep(time.Duration(request.Seconds) * time.Second)
+		timer := time.NewTimer(time.Duration(request.Seconds) * time.Second)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			pprof.StopCPUProfile()
+			_ = file.Close()
+			_ = os.Remove(path)
+			return nil, fmt.Errorf("diagnostics.profile: capture cancelled after %ds: %w", request.Seconds, ctx.Err())
+		}
 		pprof.StopCPUProfile()
 	case "heap":
 		runtime.GC()
@@ -204,6 +235,7 @@ func handleDiagnosticsProfile(raw json.RawMessage) (any, error) {
 		err = closeErr
 	}
 	if err != nil {
+		_ = os.Remove(path)
 		return nil, fmt.Errorf("diagnostics.profile: write %s: %w", path, err)
 	}
 
@@ -217,4 +249,26 @@ func handleDiagnosticsProfile(raw json.RawMessage) (any, error) {
 		"seconds": request.Seconds, // echoed even for snapshots, for a uniform reply
 		"bytes":   info.Size(),
 	}, nil
+}
+
+// createProfileFile creates the profile file with an explicit 0600 mode and
+// O_EXCL: os.Create would apply 0666&umask and truncate an earlier capture, and
+// the mode a pre-existing file was created with would otherwise decide how much
+// of the profile this capture exposes. A second capture in the same second gets a
+// numbered name instead of the earlier file's identity.
+func createProfileFile(path string) (*os.File, error) {
+	for attempt := 0; attempt < 100; attempt++ {
+		name := path
+		if attempt > 0 {
+			name = strings.TrimSuffix(path, ".pprof") + "-" + strconv.Itoa(attempt) + ".pprof"
+		}
+		file, err := os.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+		if err == nil {
+			return file, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("no free profile file name next to %s", path)
 }

@@ -138,6 +138,33 @@ func TestDocumentLockReclaimsAStaleLock(t *testing.T) {
 	}
 }
 
+// The holder that overran the stale age has lost the lock to a reaper: its own
+// release must not delete the lock the next writer created, or two writers run the
+// read-modify-write together (the lost route-rule update this lock exists to stop).
+func TestDocumentLockReleaseKeepsAnotherWritersLock(t *testing.T) {
+	target := lockTarget(t)
+	releaseA, locked := acquireDocumentLock(lockPathOf(target))
+	if !locked {
+		t.Fatal("the first holder must acquire a free lock")
+	}
+	// The reaper reclaims A's lock as stale, then B creates its own under the name.
+	if err := os.Remove(lockPathOf(target)); err != nil {
+		t.Fatalf("simulate the reaper: %v", err)
+	}
+	releaseB, locked := acquireDocumentLock(lockPathOf(target))
+	if !locked {
+		t.Fatal("the second holder must acquire the reclaimed lock")
+	}
+	releaseA()
+	if _, err := os.Stat(lockPathOf(target)); err != nil {
+		t.Fatalf("release of a reclaimed lock must leave the new owner's lock: %v", err)
+	}
+	releaseB()
+	if _, err := os.Stat(lockPathOf(target)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("release of the live owner must remove the lock, stat = %v", err)
+	}
+}
+
 func TestDocumentLockReaperSparesALiveOwner(t *testing.T) {
 	// The ATOM-2 take race: between the reaper's stale decision and its take,
 	// a live owner re-creates the lock. The reaper must not remove that

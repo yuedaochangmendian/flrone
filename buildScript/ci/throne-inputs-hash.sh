@@ -45,7 +45,10 @@ test -n "$NDK_VERSION" || { echo "error: ndk pin missing from .github/actions/an
 HELPERS_NDK="$(sed -n 's/^[[:space:]]*ndkVersion = "\([^"]*\)"$/\1/p' buildSrc/src/main/kotlin/Helpers.kt | head -1)"
 THRONE_NDK="$(sed -n 's|.*/ndk/\([0-9][^/"]*\).*|\1|p' .github/actions/throne-core/action.yml | head -1)"
 CI_NDK="$(sed -n 's|.*/ndk/\([0-9][^/"]*\).*|\1|p' .github/workflows/ci.yml | head -1)"
-for pin in "Helpers.kt=$HELPERS_NDK" "throne-core/action.yml=$THRONE_NDK" "ci.yml=$CI_NDK"; do
+# build-cshared.sh reads Helpers.kt at run time, but its own fallback literal must
+# not drift from the NDK that actually compiles the .so.
+CSHARED_NDK="$(sed -n 's/^[[:space:]]*NDK_VERSION="\${NDK_VERSION:-\([0-9][^}"]*\)}".*/\1/p' buildScript/build-cshared.sh | head -1)"
+for pin in "Helpers.kt=$HELPERS_NDK" "throne-core/action.yml=$THRONE_NDK" "ci.yml=$CI_NDK" "build-cshared.sh=$CSHARED_NDK"; do
     name="${pin%%=*}"
     value="${pin#*=}"
     if [ "$value" != "$NDK_VERSION" ]; then
@@ -73,7 +76,7 @@ PROD_HASH="$({
     echo "go=$GO_VERSION"
     echo "ndk=$NDK_VERSION"
     echo "cmake=$CMAKE_VERSION"
-    find "$PATCH_DIR" -type f ! -name '*_test.go' -print0 | sort -z | xargs -0 sha256sum
+    find "$PATCH_DIR" -type f ! -name '*_test.go' -print0 | sort -z | xargs -0 -r sha256sum
 } | sha256sum | cut -d' ' -f1)"
 
 # Full-overlay hash: the same inputs plus the Go tests, so a test-only edit
@@ -85,7 +88,7 @@ OVERLAY_HASH="$({
     echo "go=$GO_VERSION"
     echo "ndk=$NDK_VERSION"
     echo "cmake=$CMAKE_VERSION"
-    find "$PATCH_DIR" -type f -print0 | sort -z | xargs -0 sha256sum
+    find "$PATCH_DIR" -type f -print0 | sort -z | xargs -0 -r sha256sum
 } | sha256sum | cut -d' ' -f1)"
 
 echo "PROD_HASH=$PROD_HASH"

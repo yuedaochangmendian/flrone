@@ -311,11 +311,16 @@ def main() -> int:
     constants = parse_constants()
     entries = parse_entries(schema_text)
 
-    # Verify all entries are classified (or use direct codec).
-    unclassified = [e["key"] for e in entries if e["key"] not in ARCHETYPES]
-    # Direct is fine — just informational.
+    # Keys not in ARCHETYPES use the direct codec with camelToSnake(rowName). Most
+    # settings are intentionally direct, so this cannot be a hard failure without an
+    # explicit allowlist; list them so a newly added Entry that needs a codec/row
+    # override is at least visible in the CI log.
+    unclassified = sorted(e["key"] for e in entries if e["key"] not in ARCHETYPES)
     if unclassified:
-        print(f"info: {len(unclassified)} keys use direct codec", file=sys.stderr)
+        print(
+            f"info: {len(unclassified)} keys use the direct codec: {', '.join(unclassified)}",
+            file=sys.stderr,
+        )
 
     output = generate(entries, constants)
 

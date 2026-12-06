@@ -10,6 +10,7 @@ import (
 	runtimeDebug "runtime/debug"
 	"runtime/metrics"
 	"runtime/pprof"
+	"sync"
 	"syscall"
 	"time"
 
@@ -40,7 +41,11 @@ func liveHeap() uint64 {
 	return sample[0].Value.Uint64()
 }
 
-func watchMemory() {
+// watchMemory is the last-resort guard against an unbounded heap. It must never
+// panic: a panic on this goroutine is outside runCore's recover, so the process
+// would die with the system DNS still pointing at a listener only this process
+// serves (see exitAfterCleanup). dumpHeap is the debug build's heap dump.
+func watchMemory(dumpHeap bool) {
 	for {
 		time.Sleep(memoryCheckInterval)
 
@@ -59,19 +64,31 @@ func watchMemory() {
 
 		log.Printf("memory watchdog: %d MiB live after a forced GC, %d goroutines",
 			live>>20, runtime.NumGoroutine())
-		if path, err := writeHeapProfile(); err != nil {
-			log.Printf("memory watchdog: could not write heap profile: %v", err)
+		if dumpHeap {
+			if path, err := writeHeapProfile(); err != nil {
+				log.Printf("memory watchdog: could not write heap profile: %v", err)
+			} else {
+				log.Printf("memory watchdog: heap profile written to %s", path)
+			}
 		} else {
-			log.Printf("memory watchdog: heap profile written to %s", path)
+			// A heap profile holds subscription URLs, proxy credentials and TLS
+			// session state; a release build logs the numbers and leaves no dump.
+			log.Printf("memory watchdog: heap dump skipped (THRONE_CORE_DEBUG=1 captures it)")
 		}
-		panic(fmt.Sprintf("Live heap reached %d MiB after a forced GC, this is not normal", live>>20))
+		exitAfterCleanup(2, fmt.Sprintf("Live heap reached %d MiB after a forced GC, this is not normal", live>>20))
 	}
 }
 
 func writeHeapProfile() (string, error) {
 	// Core runs privileged: a guessable clock-derived name lets a planted symlink turn this into a root-owned write anywhere.
-	f, err := os.CreateTemp("", "throne-core-heap-*.pprof")
+	// MkdirTemp is 0700 and CreateTemp is 0600, so the dump is neither guessable nor readable by another account.
+	dir, err := os.MkdirTemp("", "throne-core-heap-")
 	if err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, "heap-*.pprof")
+	if err != nil {
+		_ = os.Remove(dir)
 		return "", err
 	}
 	defer f.Close()
@@ -108,6 +125,26 @@ func releaseOnSignal() {
 	received := <-signals
 	sysdns.Release()
 	log.Fatalln("received", received)
+}
+
+// coreShutdownOnce keeps the release idempotent: more than one goroutine can reach
+// an exit path at the same time and sysdns.Release must restore the saved resolver
+// configuration exactly once.
+var coreShutdownOnce sync.Once
+
+// exitAfterCleanup releases the state the core owns outside its own process, then
+// exits. The system resolver points at a listener only this process serves, so an
+// os.Exit (or a panic on a goroutine runCore's recover does not cover) used to skip
+// the release and leave the machine without resolution until the next core start ran
+// sysdns.RestoreStale.
+func exitAfterCleanup(code int, reason string) {
+	coreShutdownOnce.Do(func() {
+		if reason != "" {
+			log.Print("core exiting: " + reason)
+		}
+		sysdns.Release()
+	})
+	os.Exit(code)
 }
 
 // attached is set in the elevated child of a Windows stub, which already holds Throne's pipe and has no parentcheck parent.
@@ -172,13 +209,14 @@ func runCore(attached *elevation.Attached) {
 		if err := recover(); err != nil {
 			// The exit code is all the GUI has to tell a panic from a clean stop.
 			fmt.Fprintf(os.Stderr, "Core panicked: %v\n%s\n", err, runtimeDebug.Stack())
-			os.Exit(2)
+			exitAfterCleanup(2, "")
 		}
 	}()
 	printVersions()
 	fmt.Println()
 	runtimeDebug.SetMemoryLimit(memoryLimit)
-	go watchMemory()
+	// Only an explicit debug build leaves a heap dump on disk; see watchMemory.
+	go watchMemory(os.Getenv("THRONE_CORE_DEBUG") == "1")
 
 	RunCore(attached)
 }

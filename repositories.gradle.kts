@@ -3,8 +3,16 @@ repositories {
     // while resolving junit/org.json (2026-11-22), which failed the unit-test job
     // on unchanged code. The Aliyun mirrors serve the same coordinates and are
     // tried first; the upstream repositories below remain the fallback.
-    maven(url = "https://maven.aliyun.com/repository/public")
-    maven(url = "https://maven.aliyun.com/repository/google")
+    //
+    // -Pthrone.disableAliyunMirrors=true resolves from the canonical repositories
+    // only, so a release audit can pin the official hosts. A Gradle
+    // verification-metadata.xml with SHA-256 pins is the durable fix for the
+    // mirror trust surface; it needs a --write-verification-metadata run and is
+    // deliberately not generated here.
+    if (providers.gradleProperty("throne.disableAliyunMirrors").orNull != "true") {
+        maven(url = "https://maven.aliyun.com/repository/public")
+        maven(url = "https://maven.aliyun.com/repository/google")
+    }
     google()
     mavenCentral()
     gradlePluginPortal()

@@ -54,6 +54,24 @@ import copy
 import json
 import os
 import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def repo_relative(path):
+    """Repo-relative POSIX path for the committed report.
+
+    The report is checked in, so an absolute, machine-specific path would re-dirty
+    it on every regeneration and publish a local directory layout. Fall back to the
+    resolved path only when it is outside the repository.
+    """
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(resolved)
+
 
 UINT32 = {"type": "integer", "minimum": 0, "maximum": 4294967295}
 
@@ -472,8 +490,8 @@ def main(argv):
         save_json(mirror, base)
         outs.append(mirror)
     report = {
-        "base": os.path.abspath(args.base),
-        "outputs": [os.path.abspath(p) for p in outs],
+        "base": repo_relative(args.base),
+        "outputs": [repo_relative(p) for p in outs],
         "defs_count": len(defs),
         "transport_variants": type_consts(defs.get("V2RayTransport")),
         "xhttp_top_level_fields": len(XHTTP_PROPERTIES),

@@ -42,7 +42,9 @@ SIGNING_KEYSTORE_B64="$(base64 < "$KEYSTORE" | tr -d '\n')"
 SIGNING_STORE_PASSWORD="$STORE_PASS"
 SIGNING_KEY_ALIAS="$ALIAS"
 SIGNING_KEY_PASSWORD="${LOCAL_SIGNING_KEY_PASS:-$STORE_PASS}"
-UPDATE_SIGNER_SHA256="$("$JAVA_HOME/bin/keytool" -exportcert -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$ALIAS" | sha256sum | cut -d' ' -f1)"
+# -storepass:env keeps the password off the command line (ps / /proc/*/cmdline).
+KEYSTORE_PASS_ENV="$STORE_PASS"
+UPDATE_SIGNER_SHA256="$(KEYSTORE_PASS_ENV="$KEYSTORE_PASS_ENV" "$JAVA_HOME/bin/keytool" -exportcert -keystore "$KEYSTORE" -storepass:env KEYSTORE_PASS_ENV -alias "$ALIAS" | sha256sum | cut -d' ' -f1)"
 export SIGNING_KEYSTORE_B64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD UPDATE_SIGNER_SHA256
 SHA="$(git rev-parse HEAD)"
 say "stable $TAG  versionCode $(( VERSION_CODE * 1000 + BUILD_NUMBER ))  ABIs $THRONE_ABIS  commit ${SHA:0:12}"
@@ -62,11 +64,18 @@ rm -rf "$PWD/dist"; mkdir -p "$PWD/dist"
 # --- build lite stable (arm64) and add it as an extra asset ---
 export THRONE_FLAVOR=lite
 bash tools/local-build/local-inputs.sh --only=core >/dev/null
+# Clear the APK output tree first: it is never emptied between builds, so a stale
+# *-lite-*.apk from a previous version would otherwise be selected below.
+rm -rf app/build/outputs/apk
 THRONE_CHANNEL=stable THRONE_BUILD="$BUILD_NUMBER" ./gradlew --stacktrace -Pthrone.flavor=lite -Pthrone.abis="$THRONE_ABIS" app:assembleOssRelease
-lite="$(ls app/build/outputs/apk/oss/release/*-lite-*.apk | head -1)"
-[ -n "$lite" ] || die "no lite apk"
-cp "$lite" "$PWD/dist/"
-( cd "$PWD/dist" && sha256sum "$(basename "$lite")" > SHA256SUMS-lite )
+shopt -s nullglob
+lite_apks=(app/build/outputs/apk/oss/release/*-"$DECLARED"-lite-*.apk)
+shopt -u nullglob
+[ "${#lite_apks[@]}" -eq 1 ] || die "expected exactly one lite apk for $DECLARED, found ${#lite_apks[@]}"
+# Validate and stage it exactly like the full APKs (signer, version, ABI,
+# SHA256SUMS-lite) instead of trusting whatever the glob picked.
+"$PYTHON" buildScript/release_assets.py --lite app/build/outputs/apk/oss/release "$PWD/dist" \
+    || die "lite release_assets validation failed"
 say "packaged:"; ls -1 "$PWD/dist"
 
 # --- publish one stable release (full = latest/updater, lite = extra) ---

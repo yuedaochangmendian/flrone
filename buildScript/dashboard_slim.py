@@ -46,19 +46,19 @@ def main(dest: Path) -> int:
 
     removed_refs = 0
     for css in dest.rglob("*.css"):
-        text = css.read_text()
+        text = css.read_text(encoding="utf-8", errors="surrogateescape")
         new, n = face.subn("", text)
         if n:
-            css.write_text(new)
+            css.write_text(new, encoding="utf-8", errors="surrogateescape", newline="")
             removed_refs += n
     for js in dest.rglob("sw.js"):
-        text = js.read_text()
+        text = js.read_text(encoding="utf-8", errors="surrogateescape")
         # either the leading or the trailing comma goes with the entry
         new, n = re.subn(r",\{url:\"assets/" + FONT_RE.pattern + r"\",revision:null\}", "", text)
         if not n:
             new, n = precache.subn("", text)
         if n:
-            js.write_text(new)
+            js.write_text(new, encoding="utf-8", errors="surrogateescape", newline="")
             removed_refs += n
 
     names = [f.name for f in fonts]

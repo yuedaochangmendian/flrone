@@ -53,7 +53,7 @@ MICHONGS_SCHEMA="$ROOT/flutter/assets/schema/sing-box.michongs.json"
 # defaults in buildScript/apply-core-patch.sh; the core/schema stamps hash these
 # so a pin bump (or a local fork path content change) forces a rebuild.
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.2}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.4}"
 SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
 CORE_DEST="$ROOT/deployment/android-cshared"
 if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
@@ -74,7 +74,7 @@ ROUTE_STAMP="$STAMP_DIR/routeprofiles"
 DASH_STAMP="$STAMP_DIR/dashboard"
 
 pin_from() { # pin_from <file> <VAR>
-    sed -n "s/.*\b$2=\([0-9a-f]\{7,40\}\).*/\1/p" "$1" | head -1
+    sed -n "s/.*\b$2=\([0-9a-f]\{40\}\).*/\1/p" "$1" | head -1
 }
 
 say() { echo "==> $*"; }
@@ -258,7 +258,7 @@ step_core() {
     say "Applying the core bridge overlay"
     bash buildScript/apply-core-patch.sh "$THRONE_DIR"
 
-    say "Building the c-shared kernel (3 ABIs)"
+    say "Building the c-shared kernel (${ABIS:-arm64-v8a})"
     DEST="$CORE_DEST" bash buildScript/build-cshared.sh "$THRONE_DIR"
 
     core_libs_present || die "the c-shared build left a missing ABI under $CORE_DEST"

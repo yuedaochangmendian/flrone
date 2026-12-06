@@ -1,14 +1,29 @@
 #!/bin/bash
-set -e
+set -euo pipefail
+
+# Run from the repository root: every path below (nb4a.properties, buildScript/,
+# tools/, app/src) is repo-relative, and the script may be invoked from any CWD.
+cd "$(dirname "$0")/../.."
 
 # Build deployment/android-cshared/<abi>/libthrone.so and the sing-box schema asset from
 # throneproj/Throne at the ref pinned in nb4a.properties (Go + ANDROID_HOME/ANDROID_NDK_HOME
 # set), the same as .github/actions/throne-core. No gomobile/gobind.
 THRONE_CORE_REF=$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.properties | tr -d '\r[:space:]')
 test -n "$THRONE_CORE_REF"
-THRONE_DIR="$(cd .. && pwd)/Throne"
-rm -rf "$THRONE_DIR"
+THRONE_DIR="${THRONE_DIR:-$PWD/../Throne}"
+# Only delete a directory this script created (it carries .flrone-throne-scratch)
+# or one the caller explicitly allowed: a real ../Throne worktree with uncommitted
+# work must not be lost on the first run.
+if [ -e "$THRONE_DIR" ]; then
+    if [ -f "$THRONE_DIR/.flrone-throne-scratch" ] || [ "${ALLOW_RM_THRONE_DIR:-0}" = "1" ]; then
+        rm -rf "$THRONE_DIR"
+    else
+        echo "error: refusing to delete $THRONE_DIR (no .flrone-throne-scratch marker; set ALLOW_RM_THRONE_DIR=1 to override)" >&2
+        exit 1
+    fi
+fi
 git init -q "$THRONE_DIR"
+: > "$THRONE_DIR/.flrone-throne-scratch"
 git -C "$THRONE_DIR" remote add origin https://github.com/throneproj/Throne
 git -C "$THRONE_DIR" fetch -q --depth 1 origin "$THRONE_CORE_REF"
 git -C "$THRONE_DIR" checkout -q --detach FETCH_HEAD
@@ -22,6 +37,15 @@ SCHEMA="$PWD/app/src/main/assets/schema/sing-box.json"
 mkdir -p "$(dirname "$SCHEMA")"
 TAGS=$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$THRONE_DIR/script/build_android.sh")
 test -n "$TAGS"
+# The michongs fork's with_xhttp tag is appended by build-cshared.sh, not present in
+# the patched script's TAGS=, so add it here too: otherwise the shipped kernel has
+# XHTTP and the schema does not (the drift docs/michongs-schema-p0.md prevents).
+THRONE_KERNEL_RESOLVED="${THRONE_KERNEL:-}"
+if [ -z "$THRONE_KERNEL_RESOLVED" ]; then
+    THRONE_KERNEL_RESOLVED="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
+fi
+THRONE_KERNEL_RESOLVED="${THRONE_KERNEL_RESOLVED:-ext}"
+if [ "$THRONE_KERNEL_RESOLVED" = michongs ]; then TAGS="$TAGS,with_xhttp"; fi
 (cd "$THRONE_DIR/core" && CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags "$TAGS,with_purego" ./cmd/schemagen -o "$SCHEMA")
 
 # The three remote inputs must use the SAME immutable SHAs CI and local builds
@@ -30,7 +54,7 @@ test -n "$TAGS"
 # actions; parse them with the same `pin_from` logic tools/local-build/local-inputs.sh
 # uses (POSIX sed, no bash-only features) so there is a single source of truth.
 pin_from() { # pin_from <file> <VAR>
-    sed -n "s/.*\b$2=\([0-9a-f]\{7,40\}\).*/\1/p" "$1" | head -1
+    sed -n "s/.*\b$2=\([0-9a-f]\{40\}\).*/\1/p" "$1" | head -1
 }
 die() { echo "error: $*" >&2; exit 1; }
 

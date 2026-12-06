@@ -150,6 +150,12 @@ fun Project.setupCommon() {
         buildTypes {
             getByName("release") {
                 isMinifyEnabled = minify
+                isShrinkResources = minify
+            }
+            getByName("debug") {
+                applicationIdSuffix = "debug"
+                isDebuggable = true
+                isJniDebuggable = true
             }
         }
         compileOptions {
@@ -183,19 +189,6 @@ fun Project.setupCommon() {
                     "okhttp3/**"
                 )
             )
-        }
-        (this as? AbstractAppExtension)?.apply {
-            buildTypes {
-                getByName("release") {
-                    isShrinkResources = minify
-                    isMinifyEnabled = minify
-                }
-                getByName("debug") {
-                    applicationIdSuffix = "debug"
-                    debuggable(true)
-                    jniDebuggable(true)
-                }
-            }
         }
     }
 }
@@ -279,8 +272,6 @@ fun Project.setupApp() {
     setupAppCommon()
 
     android.apply {
-        this as AbstractAppExtension
-
         buildTypes {
             getByName("release") {
                 proguardFiles(
@@ -291,17 +282,14 @@ fun Project.setupApp() {
         }
 
         // ThroneCore is built for android/arm64, android/arm and android/amd64
-        // only. Previews default to arm64-v8a alone; a stable build keeps all
-        // three, and THRONE_ABIS/-Pthrone.abis can override either list.
+        // only. Both channels default to arm64-v8a alone (the same set
+        // release_assets.py expects); THRONE_ABIS/-Pthrone.abis can select any
+        // subset of the three.
         val splitAbis = buildOption("throne.abis", "THRONE_ABIS")
             ?.split(',')
             ?.map(String::trim)
             ?.filter(String::isNotEmpty)
-            ?: if (preview) {
-                listOf("arm64-v8a")
-            } else {
-                listOf("arm64-v8a")
-            }
+            ?: listOf("arm64-v8a")
         val supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "x86_64")
         if (splitAbis.isEmpty() || !supportedAbis.containsAll(splitAbis)) {
             throw GradleException("unsupported ABI list: $splitAbis (choose from $supportedAbis)")
@@ -323,18 +311,28 @@ fun Project.setupApp() {
             }
         }
 
-        // Flrone-<versionName>[-<flavor>]-<abi>[-<buildType>][-unsigned].apk; oss release = Flrone-<versionName>-<abi>.apk
-        applicationVariants.all {
-            val variant = this
-            outputs.all {
-                this as BaseVariantOutputImpl
-                val editionSuffix = if (project.throneFlavor() == "lite") "-lite" else ""
-                outputFileName = "Flrone-${variant.versionName}$editionSuffix" + outputFileName.removePrefix(project.name)
-                    .replace("-release", "")
-                    .replace("-oss", "")
+        // Flrone-<versionName>[-<flavor>]-<abi>[-<buildType>][-unsigned].apk; oss release = Flrone-<versionName>-<abi>.apk.
+        // applicationVariants only exists on the internal DSL type (the public
+        // ApplicationExtension has no variant collection), so keep the cast; the
+        // runtime object is always BaseAppModuleExtension.
+        @Suppress("DEPRECATION")
+        (this as? AbstractAppExtension)?.apply {
+            applicationVariants.all {
+                val variant = this
+                outputs.all {
+                    this as BaseVariantOutputImpl
+                    val editionSuffix = if (project.throneFlavor() == "lite") "-lite" else ""
+                    outputFileName = "Flrone-${variant.versionName}$editionSuffix" + outputFileName.removePrefix(project.name)
+                        .replace("-release", "")
+                        .replace("-oss", "")
+                }
             }
         }
 
+        // Convenience aliases kept for existing scripts: all three depend on the
+        // single aggregate assembleFdroidRelease, so they build whatever the ABI
+        // split list allows instead of filtering one ABI. Pick the ABI with
+        // THRONE_ABIS/-Pthrone.abis, not with the task name.
         for (abi in listOf("Arm64", "Arm", "X64")) {
             tasks.register("assemble" + abi + "FdroidRelease") {
                 dependsOn("assembleFdroidRelease")

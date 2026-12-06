@@ -23,7 +23,13 @@ THRONE_DIR="${1:?usage: build-cshared.sh <throne-checkout> [dest]}"
 # so the flrone fork ships XHTTP without an explicit THRONE_TAGS.
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
-DEST="${2:-${DEST:-$ROOT/deployment/android-cshared$([ "$THRONE_FLAVOR" = lite ] && echo -lite)}}"
+DEFAULT_DEST="$ROOT/deployment/android-cshared$([ "$THRONE_FLAVOR" = lite ] && echo -lite)"
+# Prefer an explicit env DEST (local-inputs.sh sets it) over the positional form;
+# warn when both are given and disagree so a swapped argument order is visible.
+if [ -n "${DEST:-}" ] && [ -n "${2:-}" ] && [ "$DEST" != "$2" ]; then
+    echo "warning: DEST=$DEST overrides the positional dest $2" >&2
+fi
+DEST="${DEST:-${2:-$DEFAULT_DEST}}"
 
 # Kernel selection resolves exactly like apply-core-patch.sh: environment first,
 # then nb4a.properties, default ext. Only the michongs fork adds the fork-only tag
@@ -48,7 +54,13 @@ test -d "$THRONE_DIR/core/mobile" || {
 test -d "$THRONE_DIR/core/cgoentry" || mkdir -p "$THRONE_DIR/core/cgoentry"
 cp "$HERE/cgoentry/main.go" "$THRONE_DIR/core/cgoentry/main.go"
 
-NDK="${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Android/Sdk}/ndk/28.2.13676358}"
+# Read the NDK version from the single source of truth (buildSrc Helpers.kt
+# ndkVersion, the same pin buildScript/ci/throne-inputs-hash.sh enforces), so an
+# NDK bump cannot leave this script building with a stale toolchain. NDK_VERSION
+# overrides it for a one-off toolchain.
+NDK_VERSION="${NDK_VERSION:-$(sed -n 's/^[[:space:]]*ndkVersion = "\([^"]*\)"$/\1/p' "$ROOT/buildSrc/src/main/kotlin/Helpers.kt" | head -1)}"
+NDK_VERSION="${NDK_VERSION:-28.2.13676358}"
+NDK="${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Android/Sdk}/ndk/$NDK_VERSION}"
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin"
 if [ ! -d "$TOOLCHAIN" ]; then
     TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -84,7 +96,13 @@ else
 fi
 
 cd "$THRONE_DIR/core"
-VERSION_SINGBOX="$("$GO" list -m -f '{{.Version}}' github.com/sagernet/sing-box)"
+VERSION_SINGBOX="$("$GO" list -m -f '{{.Version}}' github.com/sagernet/sing-box 2>/dev/null || true)"
+# A filesystem replace (the documented michongs local-validation flow) reports no
+# version; a sentinel keeps the binary's reported version from being empty.
+if [ -z "$VERSION_SINGBOX" ]; then
+    VERSION_SINGBOX="unknown"
+    echo "warning: sing-box module version is empty (filesystem replace?); reporting 'unknown'" >&2
+fi
 # -s -w strips the ELF symbol table and DWARF (smaller .so) but does NOT break Go
 # pprof: runtime/pprof resolves function names from the runtime's embedded function
 # table (pclntab), which the linker always keeps. What is lost is native tooling
@@ -158,17 +176,23 @@ if [ "$CORE_JOBS" -le 1 ]; then
         build_requested_abi "$abi" || exit $?
     done
 else
-    # Each ABI is an independent cgo build with its own GOARCH cache. Parallel
-    # jobs shorten wall time but multiply peak memory, so this is opt-in
-    # (CORE_JOBS=3 on a workstation, leave 1 in constrained CI containers).
+    # Each ABI is an independent cgo build with its own GOARCH cache. CORE_JOBS
+    # caps how many run at once: peak memory is that many builds, so keep it low
+    # in constrained CI containers and raise it on a workstation (CORE_JOBS=3).
+    status=0
     pids=()
     for abi in "${requested[@]}"; do
         build_requested_abi "$abi" &
         pids+=("$!")
+        # At the cap, reap the oldest build before starting the next one.
+        while [ "${#pids[@]}" -ge "$CORE_JOBS" ]; do
+            if ! wait "${pids[0]}"; then status=1; fi
+            pids=("${pids[@]:1}")
+        done
     done
-    status=0
+    # Drain whatever is still running, keeping any failure.
     for pid in "${pids[@]}"; do
-        wait "$pid" || status=1
+        if ! wait "$pid"; then status=1; fi
     done
     [ "$status" -eq 0 ] || exit 1
 fi

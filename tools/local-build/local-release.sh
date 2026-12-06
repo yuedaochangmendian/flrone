@@ -161,11 +161,14 @@ if [ -n "$BUILD_OVERRIDE" ]; then
     say "preview number from --build: $N"
 else
     say "reading existing v$DECLARED-pre.* tags from GitHub"
+    # Escape the dots before using the version as a regex, so a stray similar tag
+    # (v4x19y0-pre.N) cannot be counted as this version line.
+    DECLARED_ESC="$(printf '%s' "$DECLARED" | sed 's/[.]/\\./g')"
     TAGS="$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v$DECLARED-pre." \
         --jq '.[].ref')" \
         || die "could not list preview tags; refusing to guess N (retry when the API is reachable)"
     LAST="$(printf '%s\n' "$TAGS" |
-        sed -n "s#.*/v$DECLARED-pre\.\([0-9]\{1,\}\)$FLAVOR_SUFFIX\$#\1#p" | sort -n | tail -1)"
+        sed -n "s#.*/v$DECLARED_ESC-pre\.\([0-9]\{1,\}\)$FLAVOR_SUFFIX\$#\1#p" | sort -n | tail -1)"
     N=$(( ${LAST:-0} + 1 ))
 fi
 [ "$N" -ge 1 ] && [ "$N" -le 998 ] || die "preview number $N is out of range 1..998"
@@ -195,8 +198,10 @@ SIGNING_KEYSTORE_B64="$(base64 < "$KEYSTORE" | tr -d '\n')"
 SIGNING_STORE_PASSWORD="$STORE_PASS"
 SIGNING_KEY_ALIAS="$ALIAS"
 SIGNING_KEY_PASSWORD="${LOCAL_SIGNING_KEY_PASS:-$STORE_PASS}"
-UPDATE_SIGNER_SHA256="$("$JAVA_HOME/bin/keytool" -exportcert -keystore "$KEYSTORE" \
-    -storepass "$STORE_PASS" -alias "$ALIAS" | sha256sum | cut -d' ' -f1)"
+# -storepass:env keeps the password off the command line (ps / /proc/*/cmdline).
+KEYSTORE_PASS_ENV="$STORE_PASS"
+UPDATE_SIGNER_SHA256="$(KEYSTORE_PASS_ENV="$KEYSTORE_PASS_ENV" "$JAVA_HOME/bin/keytool" -exportcert -keystore "$KEYSTORE" \
+    -storepass:env KEYSTORE_PASS_ENV -alias "$ALIAS" | sha256sum | cut -d' ' -f1)"
 export SIGNING_KEYSTORE_B64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD UPDATE_SIGNER_SHA256
 
 say "building $TAG (versionCode $(( VERSION_CODE * 1000 + N )), commit ${SHA:0:12})"

@@ -70,6 +70,21 @@ test -d "$THONE_DIR/script" || {
     exit 2
 }
 
+# Prove the checkout is at the pinned commit before overlaying it, so a stale
+# checkout cannot silently produce a kernel that does not match THRONE_CORE_REF.
+# A tarball checkout (tools/local-build/local-inputs.sh) has no .git and is
+# skipped; ALLOW_CORE_REF_MISMATCH=1 is the escape hatch for the documented
+# local-fork flow.
+if [ "${ALLOW_CORE_REF_MISMATCH:-0}" != "1" ] && [ -d "$THONE_DIR/.git" ]; then
+    expected_ref="$(sed -n 's/^THRONE_CORE_REF=//p' "$HERE/../nb4a.properties" | tr -d '\r[:space:]')"
+    actual_ref="$(git -C "$THONE_DIR" rev-parse HEAD 2>/dev/null || true)"
+    if [ -n "$expected_ref" ] && [ -n "$actual_ref" ] && [ "$actual_ref" != "$expected_ref" ]; then
+        echo "error: $THONE_DIR is at $actual_ref, not the pinned THRONE_CORE_REF=$expected_ref" >&2
+        echo "       set ALLOW_CORE_REF_MISMATCH=1 for the documented local-fork flow" >&2
+        exit 2
+    fi
+fi
+
 cp -R "$HERE/core-patch/core/." "$THONE_DIR/core/"
 cp -R "$HERE/core-patch/script/." "$THONE_DIR/script/"
 
@@ -269,6 +284,7 @@ if [ "$REPLACES_UP_TO_DATE" = true ] && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_M
     && ( cd "$THONE_DIR/core" && env GOFLAGS= go list -mod=readonly -m all >/dev/null 2>&1 ); then
     echo "go.mod already carries every ${THRONE_KERNEL} replace line and a complete module graph was verified; skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
 else
+    mod_sum_before="$(sha256sum "$CORE_GO_MOD" "$CORE_GO_SUM" 2>/dev/null | sha256sum | cut -d' ' -f1)"
     (
         cd "$THONE_DIR/core"
         # Keep sumdb verification for upstream modules; only the self-owned forks
@@ -285,6 +301,12 @@ else
             sleep 5
         done
     )
+    mod_sum_after="$(sha256sum "$CORE_GO_MOD" "$CORE_GO_SUM" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+    if [ "$mod_sum_before" = "$mod_sum_after" ]; then
+        echo "go mod tidy left go.mod/go.sum unchanged"
+    else
+        echo "go mod tidy rewrote go.mod/go.sum (the resolved pin graph changed; review it)"
+    fi
 fi
 if [ "$THRONE_KERNEL" = ext ]; then
     echo "patched $THONE_DIR/core/go.mod: sing-box => yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION};"

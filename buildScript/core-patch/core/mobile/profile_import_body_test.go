@@ -381,6 +381,21 @@ func TestProfileBodyBase64Cap(t *testing.T) {
 	}
 }
 
+// A JSON container followed by more data is not a body: the tolerant path must not
+// salvage the prefix (profileImportJSONContainerPartial used to Decode once and
+// accept `[{...}] <garbage>` as a whole document).
+func TestProfileBodyPartialRejectsTrailingData(t *testing.T) {
+	payload := json.RawMessage(`{"text":"[{\"type\":\"http\",\"server\":\"a.example.com\",\"server_port\":80}] trailing","partial":true}`)
+	reply, err := handleProfileImport(payload)
+	if err != nil {
+		t.Fatalf("handleProfileImport: %v", err)
+	}
+	result, ok := reply.(profileImportReply)
+	if !ok || result.Supported || result.Reason == "" {
+		t.Fatalf("reply = %+v (want an unsupported refusal)", reply)
+	}
+}
+
 // The action contract keeps the same reply shape for bodies: a supported body
 // returns nodes, a refusal returns only a reason.
 func TestProfileBodyActionContract(t *testing.T) {

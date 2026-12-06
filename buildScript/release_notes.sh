@@ -18,6 +18,9 @@ section() {
             found = heading == version
             next
         }
+        # Any heading of level 1-3 ends the section: a lower-level heading after
+        # the version block must not be copied into the release body.
+        /^(#[^#]|##[^#]|###[^#])/ { if (found) exit }
         found && (started || NF) { started = 1; print }
     ' "$2"
 }

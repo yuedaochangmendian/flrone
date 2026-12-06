@@ -160,6 +160,9 @@ func init() {
 	// Phase 0/2: the debug-gated pprof capture. Inert unless the on-device
 	// profile.enable marker exists — see profile_actions.go.
 	register(diagnosticsProfileMethod, handleDiagnosticsProfile)
+	// The same handler with the action deadline: a CPU capture stops sampling at
+	// the deadline and removes its partial file instead of outliving the caller.
+	registerContextHandler(diagnosticsProfileMethod, handleDiagnosticsProfileContext)
 	// The proxies screen's in-place selector switch (groups_actions.go). It answers
 	// a typed status instead of a bool: switched / not-found / not-a-selector /
 	// not-running.
@@ -189,11 +192,12 @@ func handleActionVersion(_ json.RawMessage) (any, error) {
 // string out — adding a second method later does not change the AAR's Java shape.
 func RunAction(actionJSON string) string {
 	result := runActionWithContext(context.Background(), actionJSON)
-	encoded, err := result.JSON()
-	if err != nil {
-		return `{"code":-1,"data":"encode action result: ` + err.Error() + `"}`
-	}
-	return string(encoded)
+	// One encoder for both faces (the message port and this gobind entry): an
+	// unencodable handler value still answers a valid frame that echoes the
+	// request id and method, so the caller can correlate it. The old hand-built
+	// string dropped both and was not valid JSON whenever err.Error() carried a
+	// quote or a backslash.
+	return string(encodeActionResult(result))
 }
 
 // runActionSynchronously is RunAction without a caller-supplied context. It

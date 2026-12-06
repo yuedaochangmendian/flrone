@@ -41,7 +41,7 @@ test -n "$FLUTTER_SDK" || { echo "error: flutter-version missing from .github/ac
 # pubspec.yaml, pubspec.lock, flclash-manifest.json).
 FLUTTER_HASH="$({
     for dir in flutter/lib flutter/assets flutter/shaders; do
-        find "$dir" -type f -print0 | sort -z | xargs -0 sha256sum
+        find "$dir" -type f -print0 | sort -z | xargs -0 -r sha256sum
     done
     for file in flutter/pubspec.yaml flutter/pubspec.lock flutter/flclash-manifest.json; do
         # `if`, not `[ -f ] &&`: an absent optional file must not fail the block.

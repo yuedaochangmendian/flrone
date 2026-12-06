@@ -79,6 +79,9 @@ fi
 
 export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME GRADLE_USER_HOME
 export FLUTTER_BIN LOCAL_BUILD_CACHE
+# Normalized above but not exported before: a shell that does not preset these
+# never handed the normalized value to go/flutter/cargo.
+export GOPATH GOMODCACHE GOCACHE PUB_CACHE ANDROID_USER_HOME RUSTUP_HOME CARGO_HOME
 
 # Go: core/go.mod requires Go >= 1.26 while the shared toolchain alias may be older,
 # and build-cshared.sh runs with GOTOOLCHAIN=local (a cross build must not switch
@@ -119,17 +122,32 @@ fi
 export PYTHON
 
 # Keep the pinned tools first so `go`, `flutter` and adb resolve to them.
-# ~/go/bin stays reachable for gomobile/gobind (the AAR path only).
-export PATH="$(dirname "$FLUTTER_BIN"):$(dirname "$GO"):/c/Users/ljlgg/go/bin:$ANDROID_HOME/platform-tools:$PATH"
+# ~/go/bin stays reachable for gomobile/gobind (the AAR path only); it is added
+# only when it exists and is derived from the account, not a fixed profile.
+GOBIN_DIR="$(_msys_path "${USERPROFILE:-$HOME}/go/bin")"
+if [ -d "$GOBIN_DIR" ]; then
+    export PATH="$(dirname "$FLUTTER_BIN"):$(dirname "$GO"):$GOBIN_DIR:$ANDROID_HOME/platform-tools:$PATH"
+else
+    export PATH="$(dirname "$FLUTTER_BIN"):$(dirname "$GO"):$ANDROID_HOME/platform-tools:$PATH"
+fi
 
 # Optional proxy for the snapshot downloads (routeprofiles, dashboard, kernel
 # tarball). Gradle's own proxy lives in $GRADLE_USER_HOME/gradle.properties.
+# Only an explicitly provided proxy is used, so a machine without one reports a
+# real connection error instead of one naming 127.0.0.1:7890.
+LOCAL_BUILD_PROXY_EXPLICIT=false
+if [ -n "${LOCAL_BUILD_PROXY:-}" ]; then LOCAL_BUILD_PROXY_EXPLICIT=true; fi
 : "${LOCAL_BUILD_PROXY:=127.0.0.1:7890}"
 
-# curl with the proxy and a retry, used by local-inputs.sh.
+# curl with a retry and a connect timeout, used by local-inputs.sh. The proxy is
+# applied only when it was explicitly requested.
 local_build_curl() {
-    HTTPS_PROXY="http://$LOCAL_BUILD_PROXY" HTTP_PROXY="http://$LOCAL_BUILD_PROXY" \
-        curl -fsSL --retry 3 --max-time 600 "$@"
+    if [ "$LOCAL_BUILD_PROXY_EXPLICIT" = true ]; then
+        HTTPS_PROXY="http://$LOCAL_BUILD_PROXY" HTTP_PROXY="http://$LOCAL_BUILD_PROXY" \
+            curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 "$@"
+    else
+        curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 "$@"
+    fi
 }
 
 # Warn (do not fail) when the Flutter in use is not the one CI builds with: the
