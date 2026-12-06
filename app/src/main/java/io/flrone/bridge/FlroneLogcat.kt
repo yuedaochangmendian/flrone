@@ -22,7 +22,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
-import java.text.SimpleDateFormat
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
 import java.util.Calendar
 import java.util.Locale
@@ -104,7 +106,9 @@ internal class LogcatReader(
     // Also gates a session started while logcat -c is still running.
     private var clearing = false
     private var nextId = 1L
-    private val stampFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    // Immutable, so it stays correct even if a future path parses a stamp outside the append
+    // lock; a shared SimpleDateFormat would not (it is not thread-safe).
+    private val stampFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss.SSS", Locale.US)
     // Compiling the split pattern per line allocated a Regex for every logcat row.
     private val whitespace = Regex("""\s+""")
     // The year is only used to complete logcat's month/day stamp. It cannot change more than
@@ -352,6 +356,9 @@ internal class LogcatReader(
     }
 
     private fun parseStamp(date: String, time: String): Long? = runCatching {
-        stampFormat.parse("${currentYear()}-$date $time")?.time
+        LocalDateTime.parse("${currentYear()}-$date $time", stampFormat)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
     }.getOrNull()
 }

@@ -49,8 +49,13 @@ object ConfigPrepare {
         }
         // Both secret getters generate-and-persist when the row is missing: the
         // Go builder must never see an enabled controller without a secret (it
-        // would omit the section) and must not generate one itself.
-        DataStore.coreBoxApiSecret
+        // would omit the section) and must not generate one itself. They are two
+        // different secrets — `coreBoxApiSecret` is the sing-box API secret,
+        // `ensureClashApiSecret()` the Clash controller secret — so neither line
+        // may be dropped. The check turns the getter's side effect into an
+        // assertion: a future refactor to a pure getter fails here instead of
+        // silently handing the builder a controller with no secret.
+        check(DataStore.coreBoxApiSecret.isNotEmpty()) { "the sing-box API secret was not generated" }
         DataStore.ensureClashApiSecret()
 
         // The service path's consent: a deferred start leaves uncached rule-sets

@@ -15,6 +15,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 
 /**
  * "Share logs" / "Save logs…" and the crash report: one text file with an allowlisted header (after the desktop's
@@ -24,6 +25,10 @@ object LogExport {
 
     private const val LOGCAT_LINES = 2000
     private const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
+
+    /** A stuck logcat must not hang "Share logs"; the dump itself finishes in well under this. */
+    private const val LOGCAT_TIMEOUT_MS = 15_000L
+    private const val LOGCAT_READER_JOIN_MS = 2_000L
 
     // Non-secret settings only; values such as DNS URLs, inbound credentials or API secrets never leave the device.
     private val SETTINGS = listOf(
@@ -113,7 +118,33 @@ object LogExport {
         )
             .redirectErrorStream(true)
             .start()
-        process.inputStream.bufferedReader().use { it.readText() }.also { process.destroy() }
+        try {
+            // Drain while the process runs: waiting for it first deadlocks on a full pipe, and
+            // an unbounded read hangs "Share logs" on a logcat that stops answering.
+            val output = StringBuilder()
+            val reader = process.inputStream.bufferedReader()
+            val readerThread = Thread({
+                runCatching {
+                    val buffer = CharArray(16 * 1024)
+                    while (true) {
+                        val read = reader.read(buffer)
+                        if (read < 0) break
+                        synchronized(output) { output.append(buffer, 0, read) }
+                    }
+                }
+            }, "logcat-reader").apply {
+                isDaemon = true
+                start()
+            }
+            if (!process.waitFor(LOGCAT_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                "logcat timed out after ${LOGCAT_TIMEOUT_MS} ms"
+            } else {
+                readerThread.join(LOGCAT_READER_JOIN_MS)
+                synchronized(output) { output.toString() }
+            }
+        } finally {
+            process.destroy()
+        }
     } catch (e: Exception) {
         "logcat failed: ${e.stackTraceToString()}"
     }

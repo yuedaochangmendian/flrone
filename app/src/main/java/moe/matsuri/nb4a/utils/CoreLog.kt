@@ -135,6 +135,12 @@ object CoreLog {
         return FileOutputStream(file, true).also { stream = it }
     }
 
+    /** The stream could not be used: close it before dropping the reference (one fd per failure). */
+    private fun closeStream() {
+        runCatching { stream?.close() }
+        stream = null
+    }
+
     // The core colours its lines for terminals; the Log screen and exports are plain text.
     private val ansiColor = Regex("\u001B\\[[0-9;]*m")
 
@@ -143,13 +149,15 @@ object CoreLog {
         val stamp = synchronized(timestamp) { timestamp.format(Date()) }
         val text = if (line.indexOf('\u001B') >= 0) ansiColor.replace(line, "") else line
         val bytes = "$stamp $text\n".toByteArray()
+        // The cap read stats the settings document; keep it outside the log monitor so a
+        // settings check cannot stall every other writer.
+        val max = maxSizeBytes()
         synchronized(lock) {
             runCatching {
                 val out = stream()
-                val max = maxSizeBytes()
                 if (out.channel.size() + bytes.size > max) rotate(out.channel, max, bytes.size)
                 out.write(bytes)
-            }.onFailure { stream = null }
+            }.onFailure { closeStream() }
         }
     }
 
@@ -187,14 +195,14 @@ object CoreLog {
                 } finally {
                     fileLock.release()
                 }
-            }.onFailure { stream = null }
+            }.onFailure { closeStream() }
         }
     }
 
     /** Clears both the current and the previous session. */
     fun clear() {
         synchronized(lock) {
-            runCatching { stream().channel.truncate(0) }.onFailure { stream = null }
+            runCatching { stream().channel.truncate(0) }.onFailure { closeStream() }
             runCatching { previousFile.delete() }
         }
     }

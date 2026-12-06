@@ -64,6 +64,14 @@ object UpdateManager {
     @Volatile
     var uiVisible = false
 
+    /**
+     * The offer of the installer session whose answer is still pending, kept apart from
+     * [_state]: [dismiss] may leave `Installing` (the answer may never come), and the status
+     * notification must still name the offer it belongs to.
+     */
+    @Volatile
+    private var installingOffer: UpdateChecker.Offer? = null
+
     private fun updateDir(context: Context) = File(context.noBackupFilesDir, "update")
 
     /** The directory the Dart updater downloads into: the same one a native download uses, so
@@ -159,7 +167,7 @@ object UpdateManager {
 
     @Synchronized
     fun check() {
-        if (_state.value.busy) return
+        if (_state.value.busy || _state.value is State.Installing) return
         _state.value = State.Checking
         job = scope.launch {
             val result = UpdateChecker.check(app, withNotes = true)
@@ -174,7 +182,9 @@ object UpdateManager {
 
     @Synchronized
     fun download(offer: UpdateChecker.Offer) {
-        if (_state.value.busy || !offer.installable) return
+        // `Installing` waits for the installer's answer, which owns the state and the offer
+        // until onInstallStatus arrives; a second flow here would orphan it.
+        if (_state.value.busy || _state.value is State.Installing || !offer.installable) return
         UpdateNotifications.cancelAvailable(app)
         _state.value = State.Downloading(offer, 0, offer.expected!!.size)
         job = scope.launch {
@@ -183,10 +193,12 @@ object UpdateManager {
                 _state.value = State.Verifying(offer)
                 UpdateVerifier.verify(app, file, offer)
                 _state.value = State.Installing(offer)
+                installingOffer = offer
                 if (isServiceRunning()) DataStore.resumeAfterUpdate = DataStore.selectedProxy
                 UpdateNotifications.cancelProgress(app)
                 UpdateInstaller.install(app, file)
             } catch (e: Exception) {
+                installingOffer = null
                 // cancel() aborts the HTTP call too, which surfaces as an IOException
                 if (e is CancellationException || !isActive) {
                     UpdateNotifications.cancelProgress(app)
@@ -216,13 +228,17 @@ object UpdateManager {
      */
     @Synchronized
     fun installVerified(offer: UpdateChecker.Offer, file: File) {
-        if (_state.value.busy) throw IllegalStateException("another update is already in progress")
+        if (_state.value.busy || _state.value is State.Installing) {
+            throw IllegalStateException("another update is already in progress")
+        }
         _state.value = State.Installing(offer)
+        installingOffer = offer
         if (isServiceRunning()) DataStore.resumeAfterUpdate = DataStore.selectedProxy
         UpdateNotifications.cancelProgress(app)
         try {
             UpdateInstaller.install(app, file)
         } catch (e: Exception) {
+            installingOffer = null
             fail(offer, e.readableMessage)
             throw e
         }
@@ -283,7 +299,9 @@ object UpdateManager {
 
     /** [UpdateReceiver]: the PackageInstaller session result. */
     fun onInstallStatus(context: Context, intent: Intent) {
-        val offer = (_state.value as? State.Installing)?.offer
+        // A dismissed Installing state (or any state overwrite) must not lose the offer the
+        // installer's answer belongs to.
+        val offer = (_state.value as? State.Installing)?.offer ?: installingOffer
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
@@ -301,11 +319,18 @@ object UpdateManager {
                 UpdateNotifications.installPrompt(context, confirm)
             }
 
-            PackageInstaller.STATUS_SUCCESS -> _state.value = State.Idle
+            PackageInstaller.STATUS_SUCCESS -> {
+                installingOffer = null
+                _state.value = State.Idle
+            }
 
-            PackageInstaller.STATUS_FAILURE_ABORTED -> fail(offer, context.getString(R.string.update_install_cancelled))
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                installingOffer = null
+                fail(offer, context.getString(R.string.update_install_cancelled))
+            }
 
             else -> {
+                installingOffer = null
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status"
                 fail(offer, context.getString(R.string.update_install_failed, message))
             }

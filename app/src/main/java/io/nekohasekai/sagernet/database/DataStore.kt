@@ -37,8 +37,13 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
 
-    // only in bg process
+    // only in bg process. Written on the service main thread and read from other threads
+    // (updater, tile, bridge handlers), so @Volatile like serviceState: a reader must not keep
+    // seeing null after a start.
+    @Volatile
     var vpnService: VpnService? = null
+
+    @Volatile
     var baseService: BaseService.Interface? = null
 
     fun currentGroupId(): Long = GroupRepo.currentId()

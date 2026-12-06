@@ -68,7 +68,10 @@ object PackageCache {
     val packageMap: Map<String, Int> get() = snapshot().packageMap
     val uidMap: Map<Int, List<String>> get() = snapshot().uidMap
 
-    /** The coalesced reload after package broadcasts; touched on the main thread only. */
+    /** Guards [pendingReload]: the receiver is main-thread, but register() is not. */
+    private val reloadLock = Any()
+
+    /** The coalesced reload after package broadcasts; reassigned under [reloadLock]. */
     private var pendingReload: Job? = null
 
     /**
@@ -86,13 +89,17 @@ object PackageCache {
                     intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
                 ) return
                 // A burst (store updates) costs one reload, off the main thread, once it settles.
-                pendingReload?.cancel()
-                pendingReload = runOnIoDispatcher {
-                    delay(RELOAD_DELAY_MS)
-                    try {
-                        reload()
-                    } catch (e: Exception) {
-                        Logs.w(e)
+                // register() is also reached from snapshot()/prewarm() on arbitrary threads, so
+                // the coalesced slot is guarded rather than assumed main-thread-confined.
+                synchronized(reloadLock) {
+                    pendingReload?.cancel()
+                    pendingReload = runOnIoDispatcher {
+                        delay(RELOAD_DELAY_MS)
+                        try {
+                            reload()
+                        } catch (e: Exception) {
+                            Logs.w(e)
+                        }
                     }
                 }
             }

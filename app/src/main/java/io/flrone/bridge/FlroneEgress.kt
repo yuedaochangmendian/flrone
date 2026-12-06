@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -29,7 +30,9 @@ import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.Callable
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
@@ -395,6 +398,11 @@ object FlroneEgress {
      * ISP/ASN, but country/region/city come from the edge-location answer once it lands;
      * [Info.withLocationFrom] drops the identity city when the two countries disagree, so the card never
      * pairs a city with the wrong flag. `auto` and `ip-api` need no overlay — ip-api is already their source.
+     *
+     * ip-api is also the one source with no HTTPS endpoint. Outside an explicit `ip-api` choice its
+     * request is held back for the preferred window, so the exit identity is not put on the wire in
+     * cleartext while the HTTPS sources answer; if they are all blocked, the deferred source still
+     * answers inside the probe budget.
      */
     private suspend fun race(
         http: OkHttpClient,
@@ -424,8 +432,12 @@ object FlroneEgress {
             // should paint the first address that actually answered instead of
             // waiting for the preferred source's 700 ms head start.
             val answers = Channel<Info>(Channel.UNLIMITED)
+            val deferCleartext = provider != "ip-api"
             val jobs: List<Job> = sources.map { (url, parse) ->
-                launch { fetch(http, url, parse, calls, failure)?.let { answers.send(it) } }
+                launch {
+                    if (deferCleartext && url.startsWith("http://")) delay(budget.primaryMs)
+                    fetch(http, url, parse, calls, failure)?.let { answers.send(it) }
+                }
             }
             val firstWindow = budget.remainingAfter(System.currentTimeMillis() - startedAt)
             val identity = withTimeoutOrNull(firstWindow) { answers.receive() }
@@ -486,7 +498,13 @@ object FlroneEgress {
         continuation.invokeOnCancellation { runCatching { call.cancel() } }
         try {
             val response = call.execute()
-            if (continuation.isActive) continuation.resumeWith(Result.success(response))
+            if (continuation.isActive) {
+                continuation.resumeWith(Result.success(response))
+            } else {
+                // Cancelled between the response and the resume: nobody will `use` it now, so
+                // closing here is what keeps the socket from leaking.
+                runCatching { response.close() }
+            }
         } catch (e: Throwable) {
             // A cancelled continuation is already finished; a genuine failure reaches the fetch catch.
             if (continuation.isActive) continuation.resumeWith(Result.failure(e))
@@ -606,6 +624,13 @@ object FlroneEgress {
     }
 
     /**
+     * The pool's ceiling. A cached pool spawns a thread per stuck lookup and the task cannot be
+     * interrupted either, so a burst of unresolvable names grew the process without bound; past
+     * this many stuck lookups a name fails fast instead of adding another thread.
+     */
+    private const val MAX_DNS_THREADS = 32
+
+    /**
      * `Dns.SYSTEM` blocks inside `getaddrinfo`, which nothing can interrupt: a name that does not
      * resolve holds its call — and therefore the whole race, which waits for its children — for as
      * long as the platform takes to give up. In the report `get.geojs.io` cost 48 seconds, and the
@@ -614,13 +639,24 @@ object FlroneEgress {
      * Two seconds is longer than any usable answer takes. The lookup runs on its own pool because
      * the thread cannot be cancelled either; it is left to die when the resolver returns.
      */
-    private val dnsPool = Executors.newCachedThreadPool { runnable ->
-        Thread(runnable, "flrone-egress-dns").apply { isDaemon = true }
-    }
+    private val dnsPool = ThreadPoolExecutor(
+        0,
+        MAX_DNS_THREADS,
+        60L,
+        TimeUnit.SECONDS,
+        SynchronousQueue<Runnable>(),
+        { runnable -> Thread(runnable, "flrone-egress-dns").apply { isDaemon = true } },
+    )
 
     private val timedDns: Dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            val task = dnsPool.submit(Callable<List<InetAddress>> { Dns.SYSTEM.lookup(hostname) })
+            val task = try {
+                dnsPool.submit(Callable<List<InetAddress>> { Dns.SYSTEM.lookup(hostname) })
+            } catch (_: RejectedExecutionException) {
+                // Every resolver thread is stuck in a lookup nothing can cancel: fail this name
+                // the way an unresolvable one fails rather than growing the pool.
+                throw UnknownHostException("${hostname}: no resolver thread available")
+            }
             return try {
                 task.get(2, TimeUnit.SECONDS)
             } catch (e: TimeoutException) {

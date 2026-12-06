@@ -63,7 +63,26 @@ object CrashStore {
         ?.sortedByDescending { it.name }
         .orEmpty()
 
-    fun read(name: String): String = File(storage(), name).readText()
+    /**
+     * The content of the record [name]. The name crosses the Flutter bridge, so it is only
+     * ever a plain file name inside the crash directory: separators, `..` and absolute paths
+     * are refused, and the canonical path is checked again (the same gate as the update path)
+     * before anything is read.
+     */
+    fun read(name: String): String {
+        val dir = storage()
+        if (name.isBlank() || name.contains('/') || name.contains('\\') || ".." in name ||
+            File(name).name != name
+        ) {
+            throw SecurityException("the crash record name is not a plain file name")
+        }
+        val file = File(dir, name)
+        val inside = runCatching {
+            file.canonicalFile.path.startsWith(dir.canonicalFile.path + File.separator)
+        }.getOrDefault(false)
+        if (!inside) throw SecurityException("the crash record is outside the crash directory")
+        return file.readText()
+    }
 
     /** Deletes records older than the retention window; the age comes from the file name. */
     fun prune() {

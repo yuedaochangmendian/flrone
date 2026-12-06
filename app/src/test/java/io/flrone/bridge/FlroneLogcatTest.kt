@@ -164,7 +164,14 @@ class FlroneLogcatTest {
                 f.spawnThreads.all { it.substringBefore(" @") == "logcat-test-io" })
             assertTrue("Emit threads: ${f.emitThreads}",
                 f.emitThreads.all { it.substringBefore(" @") == "logcat-test-main" })
-            withTimeout(1000) { withContext(f.main) { assertTrue(true) } }
+            withTimeout(1000) {
+                withContext(f.main) {
+                    assertEquals(
+                        "logcat-test-main",
+                        Thread.currentThread().name.substringBefore(" @"),
+                    )
+                }
+            }
             withTimeout(1000) { f.root.cancelAndJoin() }
             process.destroyed.awaitReady()
             process.pipe.closed.awaitReady()

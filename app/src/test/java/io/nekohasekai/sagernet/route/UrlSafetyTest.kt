@@ -177,4 +177,17 @@ class UrlSafetyTest {
         UrlSafety.requirePublicResolution("1.1.1.1")
         UrlSafety.requirePublicResolution("2606:4700:4700::1111")
     }
+
+    @Test
+    fun aNameResolvingToANonPublicAddressIsRefused() {
+        // Exercises the DNS branch (the literal branch is covered above): `localhost` is a
+        // name, so requirePublicResolution calls getAllByName and must reject the loopback
+        // answer. Dropping the per-address check would pass the literal tests but fail here.
+        try {
+            UrlSafety.requirePublicResolution("localhost")
+            fail("a name resolving to loopback must be refused")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue("the refusal must explain itself", expected.message.orEmpty().isNotEmpty())
+        }
+    }
 }

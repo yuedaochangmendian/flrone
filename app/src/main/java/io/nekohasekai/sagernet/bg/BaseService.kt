@@ -151,6 +151,9 @@ class BaseService {
         var closeReceiverRegistered = false
         var connectingJob: Job? = null
 
+        /** The headless in-place reload; cancelled by [stopRunner]/[teardownAfterDestroy] like [connectingJob]. */
+        var reloadJob: Job? = null
+
         /** A plain stop asked for while a restart was stopping the old core: the restart ends stopped instead. */
         var stopRequested = false
 
@@ -252,9 +255,15 @@ class BaseService {
             val ctx = this as Context
             val owner = io.flrone.bridge.NativeCoreOwner.process()
             if (!owner.hasNativeCore) return
-            CoroutineScope(Dispatchers.Default).launch {
+            // Tracked like the start job: a stop/destroy must be able to cancel a reload that
+            // is still before its native start, or it revives a core after the tun is gone.
+            data.reloadJob?.cancel()
+            val job = CoroutineScope(Dispatchers.Default).launch {
                 try {
+                    // The JNI close may block; a stop that began meanwhile owns the outcome.
                     owner.close()
+                    ensureActive()
+                    if (!data.state.canStop) return@launch
                     val accepted = io.flrone.bridge.NativeConfigBuild.build()
                     if (accepted == null) {
                         failRunner("${ctx.getString(R.string.service_failed)}: reload has no usable config")
@@ -269,11 +278,16 @@ class BaseService {
                             failRunner("${ctx.getString(R.string.service_failed)}: native reload failed")
                         }
                     }
+                } catch (_: CancellationException) {
+                    // A stop cancelled this reload; its teardown owns the service.
                 } catch (error: Throwable) {
                     Logs.w("service: native reload failed: ${error.message}")
                     failRunner("${ctx.getString(R.string.service_failed)} ${error.readableMessage}")
+                } finally {
+                    if (data.reloadJob === coroutineContext[Job]) data.reloadJob = null
                 }
             }
+            data.reloadJob = job
         }
 
         fun startRunner() {
@@ -369,6 +383,15 @@ class BaseService {
                     recordCleanupFailure("connecting-job-cancel", error)
                 } finally {
                     data.connectingJob = null
+                }
+
+                try {
+                    // Same for a headless reload: it may still be before its native start.
+                    data.reloadJob?.cancelAndJoin()
+                } catch (error: Throwable) {
+                    recordCleanupFailure("reload-job-cancel", error)
+                } finally {
+                    data.reloadJob = null
                 }
 
                 var keepNotification = restart && data.notification != null
@@ -547,6 +570,9 @@ class BaseService {
             val job = data.connectingJob
             data.connectingJob = null
             job?.cancel()
+            val reload = data.reloadJob
+            data.reloadJob = null
+            reload?.cancel()
             if (data.closeReceiverRegistered) {
                 try {
                     service.unregisterReceiver(data.receiver)

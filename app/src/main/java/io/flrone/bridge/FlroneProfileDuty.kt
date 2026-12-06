@@ -104,6 +104,8 @@ object FlroneProfileDuty {
         "revision.holds" to { payload ->
             GroupRevisions.holds(payload.requireLong("id"), payload.requireLong("ticket"))
         },
+        // No-op, kept only for the Dart call-site audit (see above); drop it once
+        // Dart stops sending it.
         "subscription.schedule" to { _ -> null },
         // Bettbox's missed-update catch-up: the UI asks on resume which
         // subscriptions are past their interval and refreshes them through its

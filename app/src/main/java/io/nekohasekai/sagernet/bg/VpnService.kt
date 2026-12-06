@@ -15,7 +15,16 @@ import io.nekohasekai.sagernet.utils.VpnConsentPrompt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import android.net.VpnService as BaseVpnService
+
+/** The two blocking JNI tails of a destroy run here, one at a time, not on a thread per destroy. */
+private val vpnDestroyExecutor: ExecutorService by lazy {
+    Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "flrone-vpn-destroy").apply { isDaemon = true }
+    }
+}
 
 class VpnService : BaseVpnService(),
     BaseService.Interface {
@@ -410,11 +419,14 @@ class VpnService : BaseVpnService(),
         // a newer core survives the stale destroy thread (CORE-02). The tun
         // drop below uses this instance's own tun token (T18-2).
         val generation = io.flrone.bridge.NativeCoreOwner.currentGeneration()
-        Thread({
+        // Capture the tun token on the main thread too: by the time the worker runs, a
+        // re-establish on this instance may already own a newer one (T18-2).
+        val tunToken = tunGeneration
+        vpnDestroyExecutor.execute {
             runCatching { io.flrone.bridge.NativeCoreOwner.closeProcess(generation) }
                 .onFailure { Logs.w("VpnService: native core close failed: ${it.message}") }
-            releaseTun()
-        }, "flrone-vpn-destroy").start()
+            releaseTun(tunToken)
+        }
         super.onDestroy()
     }
 }

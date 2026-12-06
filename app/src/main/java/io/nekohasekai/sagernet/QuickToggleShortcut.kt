@@ -31,6 +31,8 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
+import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 
 @Suppress("DEPRECATION")
 class QuickToggleShortcut : Activity() {
@@ -73,14 +75,26 @@ class QuickToggleShortcut : Activity() {
                 if (profileId == DataStore.selectedProxy || profileId == -1L) {
                     SagerNet.stopService()
                 } else {
-                    DataStore.selectedProxy = profileId
-                    SagerNet.reloadService()
+                    selectProfile { SagerNet.reloadService() }
                 }
             }
             state == BaseService.State.Stopped || state == BaseService.State.Idle -> {
-                if (profileId >= 0L) DataStore.selectedProxy = profileId
-                SagerNet.startServiceQuick()
+                if (profileId >= 0L) selectProfile { SagerNet.startServiceQuick() }
+                else SagerNet.startServiceQuick()
             }
+        }
+    }
+
+    /**
+     * T7-07/KB-07: `selectedProxy` is a settings-document delegate — one assignment is a
+     * whole read-modify-write plus an fsync — and [onCreate] runs on the main thread. Write the
+     * selection off main, then run the service hop on main, as BaseService does.
+     */
+    private fun selectProfile(after: () -> Unit) {
+        val id = profileId
+        runOnIoDispatcher {
+            if (DataStore.selectedProxy != id) DataStore.selectedProxy = id
+            runOnMainDispatcher { after() }
         }
     }
 }

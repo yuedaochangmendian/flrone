@@ -59,9 +59,11 @@ object VpnPermission {
             throw cancelled
         }
         if (outcome == null) {
-            // Nobody answered within the guard window: release every waiter with a refusal
-            // instead of leaving the request (and the next caller) stuck behind it.
-            gate.complete(VpnConsentOutcome.CANCELLED)
+            // Nobody answered within the guard window: release every waiter of THIS request
+            // with a refusal instead of leaving it (and the next caller) stuck behind it. A
+            // newer start may have opened a fresh request meanwhile; a stale timeout must not
+            // deny the answer that one is waiting for.
+            gate.completeIfCurrent(ticket, VpnConsentOutcome.CANCELLED)
         }
         if (outcome != VpnConsentOutcome.GRANTED) {
             throw Denied(
@@ -95,7 +97,7 @@ object VpnPermission {
             // No VpnDialogs (some TV/AOSP builds), a security refusal, or a background
             // activity start with no visible task. Answer the waiters instead of hanging.
             Logs.w("vpn: consent dialog could not open: ${error.message}")
-            gate.complete(VpnConsentOutcome.CANCELLED)
+            gate.completeIfCurrent(ticket, VpnConsentOutcome.CANCELLED)
         }
     }
 }

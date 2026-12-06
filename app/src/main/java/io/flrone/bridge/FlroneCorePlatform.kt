@@ -144,6 +144,13 @@ object FlroneCorePlatform : CorePlatform {
      */
     private val ifaceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Called from the Go listener's JNI callback thread (never the main thread) and answers
+     * synchronously because the bridge hands the registration result back to Go. The
+     * `runBlocking` is safe only under that contract: [DefaultNetworkListener.start] must not
+     * require the main thread, or this wait would deadlock it. It does stall the Go scheduler
+     * for the call's duration, so keep the listener's own dispatcher if that ever changes.
+     */
     fun startDefaultInterfaceMonitor(listener: Long): String {
         return runCatching {
             kotlinx.coroutines.runBlocking {
@@ -155,6 +162,7 @@ object FlroneCorePlatform : CorePlatform {
         }.getOrElse { it.message ?: "monitor" }
     }
 
+    /** [startDefaultInterfaceMonitor]'s thread contract applies here too. */
     fun closeDefaultInterfaceMonitor(listener: Long): String {
         ifaceStates.remove(listener)
         return runCatching {

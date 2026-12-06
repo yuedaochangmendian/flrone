@@ -53,8 +53,12 @@ object SubscriptionScheduler {
      * now, asked by the UI's 24 h timer and its resume catch-up. A failed
      * attempt is not recorded: Bettbox stamps `lastUpdateDate` only on success,
      * so the next foreground retries.
+     *
+     * Suspending on purpose: the call reads the whole group catalog and several
+     * settings documents, so a caller has to be in a coroutine and can (as the
+     * only caller does) run it on Dispatchers.IO instead of the UI thread.
      */
-    fun dueNow(): List<Long> = dueGroups(
+    suspend fun dueNow(): List<Long> = dueGroups(
         groups = GroupRepo.all(),
         now = nowSeconds(),
         global = DataStore.subAutoUpdate,

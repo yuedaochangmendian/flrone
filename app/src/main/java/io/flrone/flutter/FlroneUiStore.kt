@@ -54,6 +54,14 @@ private class SharedPreferencesDocumentStore(
 }
 
 /**
+ * Serialises every read-modify-write of the three JSON documents (KB-09). One object for the whole
+ * process, not one per store: the backing `flrone_ui` SharedPreferences document is process-wide,
+ * so a second store (a bridge re-attached to a cached engine) must serialise on the same lock or
+ * the lost-update race KB-09 fixed comes back.
+ */
+private val documentLock = Any()
+
+/**
  * The Flrone interface documents (preferences, settings, quality) behind one store.
  *
  * The bridge keeps the payload/business rules (settings overlays, wire shaping, event pushes);
@@ -82,9 +90,6 @@ internal class FlroneUiStore(
         },
         applyNightTheme = ::applyNightThemeToDataStore,
     )
-
-    /** Serialises every read-modify-write of the three JSON documents in this process (KB-09). */
-    private val documentLock = Any()
 
     /** Preferences are one JSON document so bool, number, list and nested map types survive the round trip. */
     fun writePreferences(values: Map<String, Any?>): Map<String, Any?> =

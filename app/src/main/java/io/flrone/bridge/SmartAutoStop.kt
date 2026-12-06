@@ -112,7 +112,13 @@ class SmartAutoStop(private val env: SmartAutoStopEnv) {
             if (ips.isNotEmpty() || gateways.isNotEmpty()) {
                 shouldStop = overrideNetwork == null &&
                     NetworkMatcher.shouldStop(ips, gateways, networks)
-            } else if (!env.hasPhysicalNetwork()) {
+            } else {
+                // Addresses are empty: either there is no physical network at all (airplane
+                // mode) or one exists but its interfaces have not resolved yet. Neither case is
+                // evidence that the rules stopped matching, so a smart stop is kept — leaving
+                // shouldStop false here made the dispatch below read the unresolved case as
+                // "resume", the opposite of this class's documented "do nothing, keep the
+                // current state".
                 shouldStop = isSmartStopped
             }
         }

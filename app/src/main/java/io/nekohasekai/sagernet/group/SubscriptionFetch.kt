@@ -49,7 +49,10 @@ object SubscriptionFetch {
         val result = if (url.startsWith("content://", ignoreCase = true)) readContent(url) else request(url, identity)
         if (result.error != null) {
             val reason = withoutUrls(result.error, url)
-            Logs.w("<<<<<<<< " + app.getString(R.string.subs_request_error, name, reason + "\n" + withoutUrls(result.body, url)))
+            // The body is returned to the error UI; it must not reach the log: a panel can
+            // echo the request's token or userinfo, and withoutUrls only rewrites URL-shaped
+            // tokens.
+            Logs.w("<<<<<<<< " + app.getString(R.string.subs_request_error, name, reason))
             return Result(
                 "", SubUserInfo(), reason, result.routing, result.contentDisposition,
                 result.headers, result.finalUrl, result.statusCode,
@@ -95,6 +98,17 @@ object SubscriptionFetch {
                 maxBytes = MAX_BYTES,
                 tlsVersion = identity.tlsVersion,
                 http2 = identity.httpVersion != SubHttpVersion.HTTP11,
+                // Re-apply the transport gate to every redirect hop: the header list was
+                // computed for the first URL, and an http:// subscription could otherwise
+                // redirect to a remote http:// host. Per-hop headers also strip device
+                // identifiers on a cleartext hop instead of replaying them.
+                redirectRejection = { target ->
+                    SubscriptionTransportPolicy.cleartextRejection(
+                        target,
+                        SubscriptionTransportPolicy.sanitizedHeaders(target, offered),
+                    )
+                },
+                headersFor = { target -> SubscriptionTransportPolicy.sanitizedHeaders(target, offered) },
             ),
         )
         if (!response.ok) {
@@ -127,8 +141,7 @@ object SubscriptionFetch {
         )
     }
 
-    private fun decodeBody(bytes: ByteArray): String =
-        String(SubscriptionCompression.decode(bytes), Charsets.UTF_8)
+    private fun decodeBody(bytes: ByteArray): String = SubscriptionCompression.decodeToString(bytes)
 
     private fun readContent(url: String): Result = try {
         val input = app.contentResolver.openInputStream(url.toUri()) ?: error("cannot open $url")

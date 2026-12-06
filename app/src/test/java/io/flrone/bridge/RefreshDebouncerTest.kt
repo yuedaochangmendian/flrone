@@ -9,8 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -27,12 +30,27 @@ import org.junit.Test
  */
 class RefreshDebouncerTest {
 
+    private val scopes = mutableListOf<CoroutineScope>()
+
+    @After
+    fun cancelScopes() {
+        scopes.forEach { it.cancel() }
+        scopes.clear()
+    }
+
+    private fun newScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
+
+    /** Await with a ceiling so a lost-wakeup regression fails instead of hanging. */
+    private suspend fun <T> CompletableDeferred<T>.awaitBounded(): T =
+        withTimeout(2_000) { await() }
+
     @Test
     fun `concurrent notifications during a refresh cause exactly one trailing refresh`() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val passes = AtomicInteger(0)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = newScope()
         val debouncer = RefreshDebouncer(scope = scope, delayMs = 0L, onRefresh = {
             if (passes.incrementAndGet() == 1) {
                 entered.complete(Unit)
@@ -41,7 +59,7 @@ class RefreshDebouncerTest {
         })
 
         debouncer.schedule(immediate = true)
-        entered.await()
+        entered.awaitBounded()
         assertEquals("first pass started", 1, passes.get())
 
         // Many concurrent notifications: each must coalesce into a single pending pass.
@@ -66,7 +84,7 @@ class RefreshDebouncerTest {
         // runner's own exit must not schedule a third pass (that made the count race between
         // 2 and 3 on a loaded CI runner).
         val seamFired = AtomicBoolean(false)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = newScope()
         val reentry = AtomicReference<RefreshDebouncer?>(null)
         var notifier: (() -> Unit)? = null
         val debouncer = RefreshDebouncer(
@@ -81,7 +99,7 @@ class RefreshDebouncerTest {
         notifier = { reentry.get()?.schedule() }
 
         debouncer.schedule(immediate = true)
-        secondDone.await()
+        secondDone.awaitBounded()
         assertEquals("the in-window notification must start a fresh runner", 2, passes.get())
     }
 
@@ -89,7 +107,7 @@ class RefreshDebouncerTest {
     fun `sequential notifications after each completion get their own pass`() = runBlocking {
         val passes = AtomicInteger(0)
         val done = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = newScope()
         val debouncer = RefreshDebouncer(scope = scope, delayMs = 0L, onRefresh = {
             if (passes.incrementAndGet() == 3) done.complete(Unit)
         })
@@ -99,7 +117,7 @@ class RefreshDebouncerTest {
         debouncer.schedule(immediate = true)
         awaitCondition { passes.get() >= 2 }
         debouncer.schedule(immediate = true)
-        done.await()
+        done.awaitBounded()
 
         assertEquals("each settled notification must be consumed", 3, passes.get())
     }

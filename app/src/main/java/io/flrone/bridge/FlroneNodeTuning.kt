@@ -98,8 +98,14 @@ internal object FlroneNodeTuning {
         val document = documentOf(json) ?: return json
         if (!StoredProfile.isKnownType(type)) return json
         val canonical = StoredProfile.canonicalType(type)
-        if (canonical in MUX_TYPES) applyMultiplex(document, values)
-        if (canonical in TLS_TYPES) applyTls(document, values)
+        val hasMux = canonical in MUX_TYPES
+        val hasTls = canonical in TLS_TYPES
+        // A type with neither block (socks, direct, ssh, ...) has nothing to tune: re-serialising
+        // it would only reformat the row, and save() would then patch that reformat back as if
+        // the user had changed something.
+        if (!hasMux && !hasTls) return json
+        if (hasMux) applyMultiplex(document, values)
+        if (hasTls) applyTls(document, values)
         return document.toCompact()
     }
 

@@ -4,6 +4,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -42,7 +43,9 @@ class SelectionDocumentLockTest {
 
     private fun staleLock() {
         assertTrue(lock.createNewFile())
-        assertTrue(lock.setLastModified(System.currentTimeMillis() - 11_000))
+        // Comfortably older than the production staleAgeMs (10 s, private to the object);
+        // a coarse-mtime filesystem that refuses the timestamp skips rather than fails.
+        assumeTrue(lock.setLastModified(System.currentTimeMillis() - 60_000L))
     }
 
     @Test

@@ -125,6 +125,10 @@ object FlroneCommands {
     private fun watchTestSession() {
         if (testWatcher?.isActive == true) return
         testWatcher = scope.launch {
+            // Captured so the watcher cancels itself and never a newer one installed while
+            // this body ran: with Dispatchers.Main.immediate the body can start before the
+            // assignment above returns, so `testWatcher` may not be this job yet.
+            val watcher = coroutineContext[Job]
             var seen = -1
             TestSessionClient.state.collect { state ->
                 if (state.done != seen) {
@@ -136,8 +140,8 @@ object FlroneCommands {
                 // one state emission (seen >= 0 covers sessions that end with 0 results).
                 if (!state.running && seen >= 0) {
                     FlroneBridge.scheduleRefresh(immediate = true)
-                    testWatcher?.cancel()
-                    testWatcher = null
+                    watcher?.cancel()
+                    if (testWatcher === watcher) testWatcher = null
                 }
             }
         }

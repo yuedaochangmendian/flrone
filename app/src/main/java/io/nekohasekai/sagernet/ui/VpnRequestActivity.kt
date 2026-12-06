@@ -49,7 +49,7 @@ class VpnRequestActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (getSystemService<KeyguardManager>()!!.isKeyguardLocked) {
+        if (getSystemService<KeyguardManager>()?.isKeyguardLocked == true) {
             receiver = broadcastReceiver { _, _ -> launchConnect() }
             if (SDK_INT >= 33) {
                 // USER_PRESENT is a system broadcast: NOT_EXPORTED still delivers

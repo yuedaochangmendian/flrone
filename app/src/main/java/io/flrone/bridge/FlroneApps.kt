@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.utils.PackageCache
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -70,7 +71,7 @@ object FlroneApps {
                 system = isSystem,
                 updatedAt = declared?.lastUpdateTime ?: 0L,
             )
-        }.sortedBy { it.name.lowercase() }
+        }.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
 
     /**

@@ -11,6 +11,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import android.service.quicksettings.TileService as BaseTileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -25,6 +26,7 @@ import kotlinx.coroutines.withContext
 class TileService : BaseTileService() {
     private val tileIcon by lazy { Icon.createWithResource(this, R.drawable.ic_throne_tile) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var refreshJob: Job? = null
 
     override fun onDestroy() {
         scope.cancel()
@@ -47,7 +49,10 @@ class TileService : BaseTileService() {
         // The tile is drawn on the main thread and the profile name comes from Room: read it
         // off-thread and post the label back. (`.allowMainThreadQueries()` made the old inline
         // read "work" by blocking the UI thread for the length of the query.)
-        scope.launch {
+        // One lookup at a time: cancelling the previous job drops its stale post instead of
+        // letting two refreshes repaint an older state/label over a newer one.
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
             val name = runCatching { ProfileManager.getProfile(id)?.displayName() }.getOrNull()
             withContext(Dispatchers.Main) { updateTile(state, name) }
         }

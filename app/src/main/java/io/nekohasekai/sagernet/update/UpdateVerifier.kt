@@ -27,10 +27,14 @@ object UpdateVerifier {
     }
 
     fun verify(context: Context, file: File, offer: UpdateChecker.Offer) {
-        val expected = offer.expected!!
+        val expected = offer.expected
+        val apk = offer.apk
+        // The real precondition is `installable`; a caller that forgot the check gets the
+        // intended refusal instead of an NPE.
+        if (!offer.installable || expected == null || apk == null) reject(context, R.string.update_error_parse)
         // Both sizes first, so a mismatched download reports size even when its digest is
         // also wrong — the order the pre-refactor code used.
-        if (file.length() != expected.size || file.length() != offer.apk!!.size) reject(context, R.string.update_error_size)
+        if (file.length() != expected.size || file.length() != apk.size) reject(context, R.string.update_error_size)
         try {
             verifyIntegrity(file, expected.size, expected.sha256)
         } catch (e: IntegrityRejected) {

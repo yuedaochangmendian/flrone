@@ -95,6 +95,16 @@ class HttpGetOptions(
     @JvmField val tlsVersion: SubTlsVersion = SubTlsVersion.AUTO,
     /** http2: false speaks HTTP/1.1 only. */
     @JvmField val http2: Boolean = true,
+    /**
+     * Optional per-redirect-target policy: a fixed rejection reason, or null to follow the
+     * hop. Without it [httpGet] only refuses the https→http downgrade.
+     */
+    @JvmField val redirectRejection: ((String) -> String?)? = null,
+    /**
+     * Optional per-hop header set; [headers] when absent. A caller whose headers name the
+     * origin (device identifiers, credentials) can recompute them for every redirect target.
+     */
+    @JvmField val headersFor: ((String) -> List<Pair<String, String>>)? = null,
 )
 
 /**
@@ -198,10 +208,16 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
     }
     val client = builder.build()
 
-    val headers = Headers.Builder()
-        .addUnsafeNonAscii("User-Agent", options.userAgent.ifEmpty { appUserAgent() })
-    for ((name, value) in options.headers) headers.addUnsafeNonAscii(name, value)
-    val requestHeaders = headers.build()
+    // Rebuilt per hop: a redirect can leave the origin the header set was computed for, and
+    // the caller may want to drop identifiers on a cleartext hop.
+    fun requestHeaders(url: String): Headers {
+        val headers = Headers.Builder()
+            .addUnsafeNonAscii("User-Agent", options.userAgent.ifEmpty { appUserAgent() })
+        for ((name, value) in options.headersFor?.invoke(url) ?: options.headers) {
+            headers.addUnsafeNonAscii(name, value)
+        }
+        return headers.build()
+    }
 
     try {
         var target = url.toHttpUrl()
@@ -213,7 +229,7 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
         }
         var redirects = 0
         while (true) {
-            val request = Request.Builder().url(target).headers(requestHeaders)
+            val request = Request.Builder().url(target).headers(requestHeaders(target.toString()))
                 .apply { authorization?.let { header("Authorization", it) } }
                 .build()
             val response = client.newCall(request).execute()
@@ -224,6 +240,10 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
                     // NoLessSafeRedirectPolicy
                     if (target.isHttps && !location.isHttps) {
                         return HttpGetResponse(ByteArray(0), null, app.getString(R.string.subs_insecure_redirect))
+                    }
+                    // The caller's policy sees every hop, not only the URL it started from.
+                    options.redirectRejection?.invoke(location.toString())?.let { reason ->
+                        return HttpGetResponse(ByteArray(0), null, reason)
                     }
                     if (++redirects > MAX_REDIRECTS) {
                         return HttpGetResponse(ByteArray(0), null, app.getString(R.string.subs_too_many_redirects))

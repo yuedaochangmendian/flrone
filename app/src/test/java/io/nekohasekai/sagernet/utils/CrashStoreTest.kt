@@ -16,11 +16,17 @@ class CrashStoreTest {
 
     private val now = System.currentTimeMillis()
 
+    private val originalDir = CrashStore.dir
+    private val originalClock = CrashStore.clock
+    private val originalPid = CrashStore.pid
+
     @org.junit.After
     fun reset() {
-        CrashStore.dir = null
-        CrashStore.clock = { System.currentTimeMillis() }
-        CrashStore.pid = { 0 }
+        // Restore exactly what this process had before the test: resetting to a
+        // hardcoded value leaked test state (pid == 0) into later classes in the fork.
+        CrashStore.dir = originalDir
+        CrashStore.clock = originalClock
+        CrashStore.pid = originalPid
     }
 
     private fun install() {

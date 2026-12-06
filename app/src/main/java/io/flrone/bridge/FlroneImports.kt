@@ -45,6 +45,16 @@ object FlroneImports {
     }
 
     /**
+     * The whole-file half of that guard, for `backup.container`'s readBytes/writeBytes: they move
+     * one whole (confined) file across the channel as a single base64 string, so a file past the
+     * backup budget would become a multi-MB heap spike in the platform process. Checked before
+     * the file is read or written, never after.
+     */
+    fun requireFileCap(size: Long, tooLargeMessage: String) {
+        if (size > MAX_BACKUP_BYTES) throw TooLarge(tooLargeMessage)
+    }
+
+    /**
      * The only scheme an outside file may ride. S-05: `file://` is refused —
      * Android 7+ has no cross-app `file` URIs, and accepting them let any app
      * point us at an internal path and have it parsed with our privileges.

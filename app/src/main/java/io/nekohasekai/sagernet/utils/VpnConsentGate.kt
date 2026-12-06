@@ -76,6 +76,21 @@ class VpnConsentGate {
     }
 
     /**
+     * [complete] only while [ticket] is still the pending request. A waiter's guard timeout must
+     * release its own request's waiters, never a newer one that a later start already opened;
+     * otherwise the stale timeout poisons the newer request and its real answer is dropped as
+     * stray. Returns false when that request is no longer the pending one.
+     */
+    fun completeIfCurrent(ticket: Ticket, outcome: VpnConsentOutcome): Boolean = synchronized(lock) {
+        if (pending !== ticket.result) return false
+        pending = null
+        waiters = 0
+        launched = false
+        ticket.result.complete(outcome)
+        true
+    }
+
+    /**
      * A waiter gave up (its coroutine was cancelled). A dialog already on screen keeps the
      * request — it will answer. One that was never shown is dropped, so the next caller is
      * not left joining a result nobody can produce.

@@ -55,7 +55,18 @@ internal class NetworkListenerCore(
         for (message in channel) handle(message)
     }
 
+    /**
+     * A message that cannot be handled must never escape into [run]: the actor is one
+     * process-wide coroutine, so a throw here would cancel it and permanently kill the shared
+     * channel for every other listener. Branches answer their own callers exceptionally instead.
+     */
     internal fun handle(message: Message) {
+        runCatching { dispatch(message) }.onFailure { error ->
+            Logs.w("DefaultNetworkListener dropped a ${message.javaClass.simpleName} message", error)
+        }
+    }
+
+    private fun dispatch(message: Message) {
         when (message) {
             is Message.Start -> {
                 try {
@@ -71,13 +82,23 @@ internal class NetworkListenerCore(
             }
 
             is Message.Get -> {
-                check(listeners.isNotEmpty()) { "Getting network without any listeners is not supported" }
-                val current = network
-                if (current == null) {
-                    pendingRequests += message
+                if (listeners.isEmpty()) {
+                    // A caller with no listener asked for a network. Refuse the request, but
+                    // keep the actor alive: cancelling it would strand every later caller.
+                    Logs.w("DefaultNetworkListener get() without any listeners is not supported")
+                    runCatching {
+                        message.response.completeExceptionally(
+                            IllegalStateException("Getting network without any listeners is not supported"),
+                        )
+                    }
                 } else {
-                    // A pending caller must not be left hanging because a completion threw.
-                    runCatching { message.response.complete(current) }
+                    val current = network
+                    if (current == null) {
+                        pendingRequests += message
+                    } else {
+                        // A pending caller must not be left hanging because a completion threw.
+                        runCatching { message.response.complete(current) }
+                    }
                 }
             }
 

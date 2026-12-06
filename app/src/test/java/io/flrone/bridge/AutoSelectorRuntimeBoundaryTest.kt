@@ -92,13 +92,31 @@ class AutoSelectorRuntimeBoundaryTest {
         )
     }
 
-    /** The text from [declaration] up to the next member declaration at the same indent. */
+    /** The text from [declaration] up to the next member declaration at class indent. */
     private fun functionBody(text: String, declaration: String): String {
-        val start = text.indexOf(declaration)
+        val lines = text.lines()
+        val start = lines.indexOfFirst { it.contains(declaration) }
         assertTrue("declaration not found: $declaration", start >= 0)
-        val rest = text.substring(start + declaration.length)
-        val next = Regex("(?m)^    (?:suspend fun|fun|private val|val|private fun) ")
-            .find(rest)
-        return if (next == null) rest else rest.substring(0, next.range.first)
+        val memberDeclaration = Regex(
+            "(?:(?:private|internal|protected|public|override|open|abstract|final|inline|" +
+                "suspend|operator|infix|tailrec|const|external)[ ]+)+(?:fun|val|var)[ (:<]",
+        )
+        var end = lines.size
+        for (index in start + 1 until lines.size) {
+            val line = lines[index]
+            // Only a member-level line (exactly four-space indent) ends the slice; a
+            // nested statement is deeper. Matching any modifier chain keeps `internal fun`,
+            // `override fun` and `private suspend fun` as terminators too.
+            if (!line.startsWith("    ") || line.startsWith("        ")) continue
+            val trimmed = line.trim()
+            if (trimmed.startsWith("/**") || memberDeclaration.containsMatchIn(trimmed)) {
+                end = index
+                break
+            }
+        }
+        val body = lines.subList(start, end).joinToString("\n")
+        assertTrue("the slice for $declaration is empty", body.isNotEmpty())
+        assertTrue("the slice for $declaration must not span the whole file", body.length < text.length)
+        return body
     }
 }

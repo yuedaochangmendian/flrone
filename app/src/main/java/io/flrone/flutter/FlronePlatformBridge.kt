@@ -1364,12 +1364,25 @@ class FlronePlatformBridge(
                         // The path is Dart's; the object confines it to the app's
                         // own storage before anything is read or written (see
                         // FlroneRoomSnapshot.confinedContainerFile).
-                        "readBytes" -> mapOf("bytes" to android.util.Base64.encodeToString(
-                            FlroneRoomSnapshot.confinedContainerFile(args["path"] as? String ?: "").readBytes(),
-                            android.util.Base64.NO_WRAP))
+                        "readBytes" -> {
+                            val file = FlroneRoomSnapshot.confinedContainerFile(args["path"] as? String ?: "")
+                            // Bounded before the read: the whole file would otherwise be a byte
+                            // array and a base64 string on this process's heap at the same time.
+                            FlroneImports.requireFileCap(
+                                file.length(), "The backup container is too large to read",
+                            )
+                            mapOf("bytes" to android.util.Base64.encodeToString(
+                                file.readBytes(), android.util.Base64.NO_WRAP))
+                        }
                         "writeBytes" -> {
-                            FlroneRoomSnapshot.confinedContainerFile(args["path"] as? String ?: "").writeBytes(
-                                android.util.Base64.decode(args["bytes"] as? String ?: "", android.util.Base64.DEFAULT))
+                            val file = FlroneRoomSnapshot.confinedContainerFile(args["path"] as? String ?: "")
+                            val bytes = android.util.Base64.decode(
+                                args["bytes"] as? String ?: "", android.util.Base64.DEFAULT)
+                            // The same bound on the way in: the decoded payload is the heap spike.
+                            FlroneImports.requireFileCap(
+                                bytes.size.toLong(), "The backup container is too large to write",
+                            )
+                            file.writeBytes(bytes)
                             null
                         }
                         else -> error("unknown backup.container op: ${args["op"]}")
@@ -1695,7 +1708,10 @@ class FlronePlatformBridge(
         // second race (see EgressProbeGate); a double tap therefore costs one check.
         val info = FlroneEgress.probe(force = force, direct = direct) { failure = it }
         val checkedAt = FlroneEgress.cachedAt(direct)
-        if (force && failure != null && checkedAt == cachedAt) error(failure!!)
+        // `failure` is a mutable capture, so narrowing it into a local (rather than `!!` on the
+        // var) stays correct if `onError` ever becomes asynchronous.
+        val forcedFailure = if (force && checkedAt == cachedAt) failure else null
+        if (forcedFailure != null) error(forcedFailure)
         if (info.isEmpty) error(failure ?: "Unreachable")
         if (force) FlroneEgress.touch(direct)
         val reportedAt = FlroneEgress.cachedAt(direct)

@@ -140,6 +140,10 @@ object GroupSort {
             }
             try {
                 for (groupId in sortBatch(batch, loose)) GroupRepo.postReload(groupId)
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                // The write now hops through withContext: a cancelled worker must stop, not
+                // swallow its own cancellation and keep sorting.
+                throw c
             } catch (e: Exception) {
                 Logs.w(e)
             }
@@ -147,7 +151,7 @@ object GroupSort {
     }
 
     /** drainSorts: the groups whose order moved. */
-    private fun sortBatch(batch: LinkedHashMap<Long, PendingSort>, loose: Map<SortInput, Set<Long>>): List<Long> {
+    private suspend fun sortBatch(batch: LinkedHashMap<Long, PendingSort>, loose: Map<SortInput, Set<Long>>): List<Long> {
         for ((input, ids) in loose) {
             for (profile in ProfileManager.getProfiles(ids.toList())) {
                 val pending = batch.getOrPut(profile.groupId) { PendingSort() }
@@ -165,6 +169,8 @@ object GroupSort {
                     for ((input, ids) in pending.changed) if (group.sortReads(input)) changed.addAll(ids)
                     reposition(groupId, changed)
                 }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
             } catch (e: Exception) {
                 Logs.w(e)
                 false
@@ -177,7 +183,7 @@ object GroupSort {
     // ------------------------------------------------------------------------------------------------ sorting
 
     /** Group::Resort: re-applies the kept sort to the whole group; true when the order moved. */
-    fun resort(groupId: Long): Boolean {
+    suspend fun resort(groupId: Long): Boolean {
         repeat(SORT_ATTEMPTS) {
             val group = GroupRepo.get(groupId) ?: return false
             if (!group.keepsSorted()) return false
@@ -201,7 +207,7 @@ object GroupSort {
      * Group::Reposition: moves just the [changed] profiles into place; the rest must still be sorted. Falls back to
      * [resort] when many changed. True when the order moved.
      */
-    fun reposition(groupId: Long, changed: Collection<Long>): Boolean {
+    suspend fun reposition(groupId: Long, changed: Collection<Long>): Boolean {
         if (changed.isEmpty()) return false
         val changedSet = changed.toHashSet()
         repeat(SORT_ATTEMPTS) {
@@ -258,7 +264,7 @@ object GroupSort {
     }
 
     /** The keys were read outside the transaction, so a change that landed meanwhile means sorting again. */
-    private fun commit(groupId: Long, snapshot: List<Long>, action: GroupSortAction, order: List<Long>): Commit {
+    private suspend fun commit(groupId: Long, snapshot: List<Long>, action: GroupSortAction, order: List<Long>): Commit {
         val group = GroupRepo.get(groupId) ?: return Commit.UNCHANGED
         if (group.sort != action) return Commit.STALE
         val current = ProfileManager.memberIds(groupId)
@@ -268,7 +274,7 @@ object GroupSort {
         if (order == snapshot) return Commit.UNCHANGED
         // ADR 0005: the re-sort writes the new order to the Dart document; the
         // stale check above is done against the same document read.
-        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             io.flrone.bridge.DartProfileWriter.reorderGroup(groupId, order)
         }
         return Commit.MOVED

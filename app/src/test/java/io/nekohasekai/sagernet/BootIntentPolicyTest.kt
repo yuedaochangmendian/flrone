@@ -20,8 +20,13 @@ class BootIntentPolicyTest {
     @Test
     fun `the manifest receiver is not exported`() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        val receiver = manifest.substringAfter("io.nekohasekai.sagernet.BootReceiver\"")
-            .substringBefore("</receiver>")
+        val marker = "io.nekohasekai.sagernet.BootReceiver\""
+        assertTrue("BootReceiver must be declared in the manifest", manifest.contains(marker))
+        val receiver = manifest.substringAfter(marker).substringBefore("</receiver>")
+        assertTrue(
+            "the BootReceiver block must be the element, not the whole manifest",
+            receiver.length < manifest.length,
+        )
         assertTrue(receiver.contains("android:exported=\"false\""))
     }
 }

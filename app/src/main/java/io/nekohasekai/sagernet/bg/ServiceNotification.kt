@@ -76,6 +76,8 @@ class ServiceNotification(
         }
     }
 
+    /** Written on the main thread by [onReceive]; read from the stats hop in publishKernelStats. */
+    @Volatile
     var listenPostSpeed = SagerNet.power.isInteractive
 
     /** Suppresses speed re-posts whose rendered content is identical to the last one. */

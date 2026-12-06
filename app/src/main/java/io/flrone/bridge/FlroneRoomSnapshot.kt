@@ -453,6 +453,20 @@ object FlroneRoomSnapshot {
     )
 
     /**
+     * The only pragmas a backup transport needs: the table introspection the restore's
+     * `PRAGMA table_info(<table>)` stand-in reads (backup_write.dart) and the bulk-restore
+     * `PRAGMA defer_foreign_keys = ON`. `PRAGMA` stays a known keyword, but a statement must
+     * name one of these, so a journal/schema toggle cannot ride in on it.
+     */
+    private val CONTAINER_PRAGMAS = setOf("TABLE_INFO", "DEFER_FOREIGN_KEYS")
+
+    /** The pragma name after the keyword, `_` included (`table_info`), so the allow-list is exact. */
+    private fun pragmaName(body: String): String =
+        body.substring("PRAGMA".length).trimStart()
+            .takeWhile { it.isLetter() || it == '_' }
+            .uppercase()
+
+    /**
      * Blanks out string literals ('...', "...", `...`) and comments (`--`,
      * `/{asterisk} ... {asterisk}/`), keeping the same length, so a `;` inside
      * them cannot be mistaken for a statement separator. Pure: no Android API.
@@ -523,6 +537,7 @@ object FlroneRoomSnapshot {
         when (keyword) {
             "CREATE" -> if (second != "TABLE" && second != "INDEX") return false
             "DROP", "ALTER" -> if (second != "TABLE") return false
+            "PRAGMA" -> if (pragmaName(body) !in CONTAINER_PRAGMAS) return false
         }
         return true
     }
