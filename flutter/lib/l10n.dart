@@ -199,7 +199,7 @@ const _zh = <String, String>{
   'Scan QR code': '扫描二维码',
   'Name': '名称', 'Save': '保存', 'Cancel': '取消', 'Back': '返回', 'Close': '关闭',
   'Delete': '删除', 'Edit': '编辑', 'Update': '更新', 'Update all': '全部更新',
-  'Licenses': '许可证',
+  'Licenses': '许可证', 'Legal & support': '法律与支持',
   'Share': '分享',
   'Copy': '复制',
   'Copied': '已复制',

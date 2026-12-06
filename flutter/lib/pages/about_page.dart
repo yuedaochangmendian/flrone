@@ -551,6 +551,35 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             ),
           ],
         ),
+        generateSection(
+          title: context.tr('Legal & support'),
+          items: [
+            _link(
+              AppGlyphs.code,
+              'Privacy policy',
+              'No account, no analytics; local data only',
+              '$repositoryUrl/blob/main/docs/privacy.md',
+            ),
+            _link(
+              AppGlyphs.code,
+              'Terms of service',
+              'GPL-3.0 app; usage terms',
+              '$repositoryUrl/blob/main/docs/terms.md',
+            ),
+            _link(
+              AppGlyphs.settings,
+              'Support / feedback',
+              'Open an issue with app version, OS and device',
+              '$repositoryUrl/issues/new',
+            ),
+            _link(
+              AppGlyphs.star,
+              'Rate the app',
+              'Open the Play Store listing',
+              'https://play.google.com/store/apps/details?id=com.throneflclash',
+            ),
+          ],
+        ),
         // Kernel third-party licence sources, kept in step with the repository-root
         // NOTICE: the embedded libthrone.so is built from these upstreams.
         generateSection(
