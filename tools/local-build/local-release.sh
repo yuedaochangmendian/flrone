@@ -142,9 +142,10 @@ fi
 # below would fail (the t11 'stale: flutter AAR' regression).
 bash tools/local-build/local-inputs.sh --only=core >/dev/null
 bash tools/local-build/local-inputs.sh --only=schema >/dev/null
+bash tools/local-build/local-inputs.sh --only=routeprofiles >/dev/null
 bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
-# routeprofiles (generated catalog + profiles) and dashboard are refreshed by
-# their own steps; this check proves they are current before signing.
+# dashboard is refreshed by its own step; this check proves every input is
+# current before signing.
 bash tools/local-build/local-inputs.sh --check >/dev/null \
     || die "build inputs are missing; run: bash tools/local-build/local-inputs.sh"
 
