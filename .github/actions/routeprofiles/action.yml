@@ -14,7 +14,8 @@ runs:
         mkdir -p "$DEST/profile"
         # Pinned like THRONE_CORE_REF / DASHBOARD_REF: the rule-set catalog is a
         # moving target, so an unpinned fetch made every build bundle a different
-        # snapshot. Bump BETT_RULES_REF consciously.
+        # snapshot. Bump BETT_RULES_REF consciously, and record the new catalog
+        # size in bett-rules-counts.json (check_routeprofiles.py fails otherwise).
         BETT_RULES_REF=6c94c585ffd997c9748508fad991c39377c6e333 # bett-rules sing HEAD
         python3 tools/local-build/gen_srslist.py \
           --ref "$BETT_RULES_REF" \

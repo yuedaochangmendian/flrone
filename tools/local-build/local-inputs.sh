@@ -187,7 +187,8 @@ route_input_stamp() {
     local action=".github/actions/routeprofiles/action.yml"
     {
         hash_tracked "$action" tools/local-build/gen_srslist.py \
-            tools/local-build/check_routeprofiles.py buildScript/routeprofiles/templates/*.json
+            tools/local-build/check_routeprofiles.py buildScript/routeprofiles/templates/*.json \
+            .github/actions/routeprofiles/bett-rules-counts.json
         printf 'bett=%s\n' "$(pin_from "$action" BETT_RULES_REF)"
     } | sha256sum | cut -d' ' -f1
 }
