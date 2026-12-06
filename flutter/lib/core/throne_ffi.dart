@@ -204,6 +204,12 @@ String _cstr(Pointer<Utf8> p, ThroneFFI ffi) {
   return s;
 }
 
+/// Throws when the crossing that just returned failed.
+///
+/// The Go side keeps one read-once message per calling thread (see
+/// [throneLastError], which spells the contract out) and every wrapper calls
+/// this on the thread that made the call, so the text is this crossing's own
+/// failure and never a sibling isolate's.
 void _checkErr(ThroneFFI ffi) {
   final p = ffi.throne_last_error();
   if (p == nullptr) return;
@@ -278,11 +284,18 @@ Map<String, int>? throneStatusSnapshot(ThroneFFI ffi, int handle) {
 bool statusSnapshotCountersAvailable(Map<String, int> snapshot) =>
     (snapshot['degraded'] ?? 0) == 0;
 
-/// The message of the last failed crossing, or an empty string.
+/// The message of the last failed crossing on this isolate's thread, or an
+/// empty string.
 ///
-/// The Go side hands the message out once and clears it, so a call that is not
-/// going to throw (the heartbeat) can still put a reason on its event without
-/// leaving the text behind for the next typed call to mistake for its own.
+/// The Go side keeps one read-once slot per calling thread, not one string for
+/// the whole process: the status heartbeat on its own isolate can no longer
+/// clear or steal the UI isolate's failure, and an Isolate.run fetch cannot
+/// read a failed Instance.start as its own. The only rule this helper adds is
+/// to poll on the thread that made the call — that thread is the crossing id.
+///
+/// Handing the message out clears it, so a call that is not going to throw (the
+/// heartbeat) can still put a reason on its event without leaving the text
+/// behind for the next typed call on the same thread to mistake for its own.
 String throneLastError(ThroneFFI ffi) {
   final p = ffi.throne_last_error();
   if (p == nullptr) return '';

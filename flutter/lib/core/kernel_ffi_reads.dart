@@ -346,10 +346,12 @@ Map<String, dynamic>? _updateRuleSetsOnce(String libraryPath, int handle) {
   }
   final ffi = ThroneFFI(library);
   final updated = ffi.throne_Instance_updateRuleSets(handle);
-  // Mirror the typed wrapper (`ThroneInstance.updateRuleSets`): the process-wide
-  // error channel is read and cleared right after the crossing, and a refused
-  // call throws instead of looking like "nothing to do".
-  final refusal = _stringAndFree(ffi, ffi.throne_last_error());
+  // Mirror the typed wrapper (`ThroneInstance.updateRuleSets`): the crossing's
+  // error is read and cleared right after the call, on the thread that made it —
+  // the Go channel is per calling thread, so this isolate's fetch can neither
+  // read the UI isolate's failure nor lose its own to it. A refused call throws
+  // instead of looking like "nothing to do".
+  final refusal = throneLastError(ffi);
   if (refusal.isNotEmpty) throw StateError(refusal);
   if (updated == 0) return null;
   try {

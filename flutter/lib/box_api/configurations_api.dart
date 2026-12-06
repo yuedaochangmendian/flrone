@@ -527,10 +527,22 @@ extension ConfigurationsApi on BoxController {
   /// subscription → `{nodes: [{name, type, json}], skipped, messages}`.
   Future<Json> nodeParse(String text) async =>
       json(await configurationPlatform('nodeParse', {'text': text}));
+  /// Saves the profile/group form. The host answers `{id, warning}`: `id` is the
+  /// stored group, `warning` is a soft failure (empty otherwise) — today a URL
+  /// edit whose immediate refresh could not be dispatched, which used to be
+  /// log-only and left the editor showing stale nodes until the next poll
+  /// (KB-13). The banner shows it and the id is still what this returns, so
+  /// every caller keeps the bare-id contract; a plain id (an older host) is
+  /// passed straight through.
   Future<dynamic> configurationSave(Json value) async {
-    final result = await configurationPlatform('save', value);
+    final reply = await configurationPlatform('save', value);
     invalidateGroupNodesCache();
-    return result;
+    if (reply is Map) {
+      final warning = reply['warning']?.toString() ?? '';
+      if (warning.isNotEmpty) showMessage(warning);
+      return reply['id'];
+    }
+    return reply;
   }
 
   Future<bool> configurationReorder(List<dynamic> ids) => _profileDocumentWrite(
