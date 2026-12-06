@@ -10,6 +10,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyGroup
+import io.nekohasekai.sagernet.group.SubscriptionFetch
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
@@ -305,12 +306,15 @@ object FlroneCommands {
      * runs Kotlin's own
      * [io.nekohasekai.sagernet.group.SubscriptionFetch] (ContentResolver path,
      * RequestIdentity, OkHttp/proxy path) and answers the same result shape.
-     * Only a URL scheme outside http(s)/content — or an empty URL — is left, and
-     * there is no Kotlin fetch/queue path any more: callers fail loudly with
-     * this sentence instead of silently falling back.
+     * A scheme outside http(s)/content, an empty URL, or a content:// URI the app has no persisted SAF read
+     * grant for is left, and there is no Kotlin fetch/queue path any more: callers fail loudly with this
+     * sentence instead of silently falling back.
      */
     fun subscriptionFetchError(group: ProxyGroup): String? =
         SubscriptionHostFetch.unsupportedReason(group)
+            // A content:// URL must be a SAF-persisted grant; an imported profile must not be able to read an
+            // arbitrary provider (see SubscriptionFetch.contentAccessRejection).
+            ?: SubscriptionFetch.contentAccessRejection(group.url.orEmpty())
 
     /**
      * Manual refresh entry, always through the Dart owner queue.

@@ -48,31 +48,33 @@ object FlroneApps {
      * and [nonInternet] admits apps that hold no network permission — Throne's own picker excluded both, which is why
      * the UI can ask for narrower sets without filtering anything itself.
      */
-    suspend fun list(refresh: Boolean, system: Boolean, nonInternet: Boolean): List<App> {
-        ensureRegistered()
-        val snapshot = if (refresh) PackageCache.reload() else PackageCache.snapshot()
-        // Both answers come from the listing PackageCache already read: `installedPackages` is
-        // built from getInstalledPackages(GET_PERMISSIONS) and filtered to the apps that hold
-        // INTERNET, so an entry there *is* the permission answer and it carries lastUpdateTime.
-        // Asking the package manager per app cost two binder round trips each — about 300 for a
-        // 150-app device, on every list and every rescan.
-        val permitted = snapshot.installedPackages
-        return snapshot.installedApps.entries.mapNotNull { (packageName, info) ->
-            val isSystem = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
-            if (isSystem && !system) return@mapNotNull null
-            val declared = permitted[packageName]
-            // "android" is the one row the cache keeps unconditionally, and it does hold INTERNET.
-            val internet = declared != null
-            if (!internet && !nonInternet) return@mapNotNull null
-            App(
-                packageName = packageName,
-                name = snapshot.loadLabel(packageName),
-                internet = internet,
-                system = isSystem,
-                updatedAt = declared?.lastUpdateTime ?: 0L,
-            )
-        }.sortedBy { it.name.lowercase(Locale.ROOT) }
-    }
+    suspend fun list(refresh: Boolean, system: Boolean, nonInternet: Boolean): List<App> =
+        withContext(Dispatchers.IO) {
+            ensureRegistered()
+            // The first load is awaited on IO, never by blocking the caller (whose dispatcher may be main).
+            val snapshot = if (refresh) PackageCache.reload() else PackageCache.awaitSnapshot()
+            // Both answers come from the listing PackageCache already read: `installedPackages` is
+            // built from getInstalledPackages(GET_PERMISSIONS) and filtered to the apps that hold
+            // INTERNET, so an entry there *is* the permission answer and it carries lastUpdateTime.
+            // Asking the package manager per app cost two binder round trips each — about 300 for a
+            // 150-app device, on every list and every rescan.
+            val permitted = snapshot.installedPackages
+            snapshot.installedApps.entries.mapNotNull { (packageName, info) ->
+                val isSystem = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
+                if (isSystem && !system) return@mapNotNull null
+                val declared = permitted[packageName]
+                // "android" is the one row the cache keeps unconditionally, and it does hold INTERNET.
+                val internet = declared != null
+                if (!internet && !nonInternet) return@mapNotNull null
+                App(
+                    packageName = packageName,
+                    name = snapshot.loadLabel(packageName),
+                    internet = internet,
+                    system = isSystem,
+                    updatedAt = declared?.lastUpdateTime ?: 0L,
+                )
+            }.sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
 
     /**
      * Icon PNGs keyed by `package@lastUpdateTime`, so the access list scrolling back over a
@@ -84,9 +86,9 @@ object FlroneApps {
     }
 
     /** The launcher icon as PNG bytes for Flutter; null when the app ships none. */
-    fun icon(packageName: String): ByteArray? {
+    suspend fun icon(packageName: String): ByteArray? {
         ensureRegistered()
-        val snapshot = PackageCache.snapshot()
+        val snapshot = PackageCache.awaitSnapshot()
         val info = snapshot.installedApps[packageName] ?: return null
         val key = "$packageName@${snapshot.installedPackages[packageName]?.lastUpdateTime ?: 0L}"
         iconCache.get(key)?.let { return it }
@@ -129,7 +131,7 @@ object FlroneApps {
         // cached value back to non-null before `wire()` (a nullable receiver would not compile).
         val resolved = withContext(Dispatchers.IO) {
             ensureRegistered()
-            val snapshot = PackageCache.snapshot()
+            val snapshot = PackageCache.awaitSnapshot()
             val pkg = ProcessPaths.packageFromApkPath(path)
                 ?: snapshot.installedApps.entries.firstOrNull { (_, info) ->
                     info.sourceDir == path || info.publicSourceDir == path

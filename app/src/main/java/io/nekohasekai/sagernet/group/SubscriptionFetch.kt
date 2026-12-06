@@ -46,7 +46,15 @@ object SubscriptionFetch {
         // ImportUrl names the request by its URL, whose userinfo is the Basic auth credential.
         val name = withoutUserInfo(rawName)
         Logs.i(">>>>>>>> " + app.getString(R.string.subs_requesting, name))
-        val result = if (url.startsWith("content://", ignoreCase = true)) readContent(url) else request(url, identity)
+        // A content:// URL is attacker-influenced input (an imported profile, a QR, a backup) and the
+        // ContentResolver would open any provider this app can reach, including its own FileProvider. It
+        // is readable only when the user's SAF grant for it was persisted (see [contentAccessRejection]).
+        val result = if (url.startsWith("content://", ignoreCase = true)) {
+            contentAccessRejection(url)?.let { Result("", SubUserInfo(), it, finalUrl = url) }
+                ?: readContent(url)
+        } else {
+            request(url, identity)
+        }
         if (result.error != null) {
             val reason = withoutUrls(result.error, url)
             // The body is returned to the error UI; it must not reach the log: a panel can
@@ -142,6 +150,29 @@ object SubscriptionFetch {
     }
 
     private fun decodeBody(bytes: ByteArray): String = SubscriptionCompression.decodeToString(bytes)
+
+    /**
+     * Why a `content://` subscription must not be opened, or null when it may be (`null` for every other
+     * scheme, whose gate is [SubscriptionTransportPolicy]). `ContentResolver.openInputStream` would otherwise
+     * read any provider this app can reach — this app's own FileProvider (the exported log cache) or any
+     * exported third-party provider — so the URI must be a document covered by a persisted SAF read grant.
+     */
+    fun contentAccessRejection(url: String): String? =
+        if (url.startsWith("content://", ignoreCase = true)) {
+            SubscriptionContentUris.rejection(url, persistedReadGrants())
+        } else {
+            null
+        }
+
+    /** The persisted SAF read grants as URI strings; empty when the platform refuses the query. */
+    private fun persistedReadGrants(): List<String> = runCatching {
+        app.contentResolver.persistedUriPermissions
+            .filter { it.isReadPermission }
+            .map { it.uri.toString() }
+    }.getOrElse {
+        Logs.w(it)
+        emptyList()
+    }
 
     private fun readContent(url: String): Result = try {
         val input = app.contentResolver.openInputStream(url.toUri()) ?: error("cannot open $url")

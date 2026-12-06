@@ -12,11 +12,13 @@ import android.content.pm.PackageManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -57,6 +59,8 @@ object PackageCache {
 
     @Volatile
     private var current: Snapshot? = null
+    /** The answer a cold [snapshot] gives while [prewarm] or [awaitSnapshot] builds the real listing. */
+    private val empty = Snapshot(0, emptyMap(), emptyMap(), emptyMap(), emptyMap())
     private val generations = AtomicLong()
     private val publishLock = Any()
     /** Single-flight for the first load: the caller that takes it builds the listing, the rest wait. */
@@ -75,8 +79,8 @@ object PackageCache {
     private var pendingReload: Job? = null
 
     /**
-     * Starts watching for package changes. The listing itself is built by the first [snapshot]
-     * caller instead of here: the startup path only needs the receiver, and enumerating every
+     * Starts watching for package changes. The listing itself is built by start-up's [prewarm] or
+     * an [awaitSnapshot] caller instead of here: the startup path only needs the receiver, and enumerating every
      * installed package (`GET_PERMISSIONS` builds a permission array per app) is a cost the
      * dashboard never looks at.
      */
@@ -142,11 +146,33 @@ object PackageCache {
         }
     }
 
-    /** The published listing, waiting for the first load when there is none yet. Take it once per lookup. */
+    /**
+     * The published listing, or an empty one while the first load runs in the background. Never blocks: a
+     * caller that needs the listing suspends in [awaitSnapshot], and the core's owner lookups use
+     * [snapshotOrNull]. A cold call asks [prewarm] to build it on IO and answers empty for that one call, so
+     * no caller can freeze the main thread on the package enumeration.
+     */
     fun snapshot(): Snapshot = current ?: run {
-        awaitLoadSync()
-        // A failed first load must not hang or crash the core's owner lookups (Go callback threads).
-        current ?: Snapshot(0, emptyMap(), emptyMap(), emptyMap(), emptyMap())
+        prewarm()
+        empty
+    }
+
+    /**
+     * The listing, building the first one off the caller's thread when there is none yet. This is the suspend
+     * counterpart of the old blocking [snapshot]; a caller on the UI dispatcher waits here without holding the
+     * main thread through `getInstalledPackages`/`getInstalledApplications`.
+     */
+    suspend fun awaitSnapshot(): Snapshot {
+        current?.let { return it }
+        register()
+        return withContext(Dispatchers.IO) {
+            loaded.withLock {
+                current ?: runCatching { reload() }.getOrElse {
+                    Logs.w(it)
+                    empty
+                }
+            }
+        }
     }
 
     /** The published listing only; callers on a Go callback thread must not wait for the first load. */
@@ -167,6 +193,7 @@ object PackageCache {
         }
     }
 
+    /** Blocking wait for the first load; UI callers must suspend in [awaitSnapshot] instead. */
     fun awaitLoadSync() {
         if (current != null) return
         register()

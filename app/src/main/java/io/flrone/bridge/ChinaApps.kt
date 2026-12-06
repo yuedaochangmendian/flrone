@@ -96,9 +96,10 @@ internal object ChinaApps {
     private val cache = ConcurrentHashMap<String, Boolean>()
 
     /** Every installed package the rules call mainland, from Throne's own package cache. */
-    fun packages(): List<String> {
+    suspend fun packages(): List<String> {
         val manager = app.packageManager ?: return emptyList()
-        val snapshot = runCatching { PackageCache.snapshot() }.getOrNull() ?: return emptyList()
+        // Await the (possibly cold) listing off the caller's thread; this runs from the bridge's IO hop.
+        val snapshot = runCatching { PackageCache.awaitSnapshot() }.getOrNull() ?: return emptyList()
         // `lastUpdateTime` lives on PackageInfo, which the cache already read for the app list
         // (ApplicationInfo has no such field) — the same value `apps.list` reports as updatedAt.
         val updated = snapshot.installedPackages
