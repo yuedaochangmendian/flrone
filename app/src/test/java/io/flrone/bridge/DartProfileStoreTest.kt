@@ -1,5 +1,6 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
 import io.nekohasekai.sagernet.database.ProxyGroup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -8,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -23,8 +25,9 @@ import java.io.File
 class DartProfileStoreTest {
 
     private lateinit var temp: File
-    private var originalDirectory: File? = null
-    private lateinit var originalLogger: (String, Throwable?) -> Unit
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -33,8 +36,6 @@ class DartProfileStoreTest {
             probe.mkdirs()
             probe
         }
-        originalDirectory = DartProfileStore.directory
-        originalLogger = DartProfileStore.logger
         DartProfileStore.directory = temp
         DartProfileStore.logger = { _, _ -> }
         DartProfileStore.invalidate()
@@ -42,9 +43,6 @@ class DartProfileStoreTest {
 
     @After
     fun tearDown() {
-        DartProfileStore.directory = originalDirectory
-        DartProfileStore.logger = originalLogger
-        DartProfileStore.invalidate()
         temp.deleteRecursively()
     }
 

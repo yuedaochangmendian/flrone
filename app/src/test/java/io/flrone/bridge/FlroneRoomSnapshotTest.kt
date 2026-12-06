@@ -1,11 +1,13 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import java.io.File
@@ -33,6 +35,9 @@ class FlroneRoomSnapshotTest {
 
     private lateinit var directory: File
 
+    @get:Rule
+    val seams = TestSeams()
+
     @Before
     fun setUp() {
         directory = Files.createTempDirectory("settings-doc-").toFile()
@@ -43,7 +48,6 @@ class FlroneRoomSnapshotTest {
 
     @After
     fun tearDown() {
-        SettingsJsonStore.directory = null
         directory.deleteRecursively()
     }
 
@@ -414,6 +418,8 @@ class FlroneRoomSnapshotTest {
             )
             assertTrue(notes.contains("The previous settings document could not be restored"))
         } finally {
+            // Restore before the read below: SettingsJsonStore.get may lazily flush
+            // through the same seam, and the forced-failure move must not outlive it.
             DocumentAtomicWrite.move = original
         }
         assertEquals("restored", SettingsJsonStore.get("remote_dns"))

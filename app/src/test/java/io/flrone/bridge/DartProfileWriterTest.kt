@@ -1,5 +1,6 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SubUserInfo
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -25,6 +27,9 @@ import java.util.concurrent.TimeUnit
  * nullable and sentinel column here.
  */
 class DartProfileWriterTest {
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Test
     fun `profile row carries every column present on the entity`() {
@@ -297,11 +302,9 @@ class DartProfileWriterTest {
         assertEquals(writers * perWriter, ids.size)
     }
 
-    /** The writer singletons are process-wide; restore the safe defaults. */
+    /** Detach the engine state; the process-wide seam values are restored by [seams]. */
     @After
     fun restoreWriterState() {
-        DartProfileWriter.testTransport = null
-        DartProfileWriter.ownerElectionTimeoutMs = 2_000L
         DartProfileWriter.detach()
     }
 

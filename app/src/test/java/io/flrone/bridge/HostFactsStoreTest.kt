@@ -4,18 +4,22 @@
 
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
 import java.io.File
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 class HostFactsStoreTest {
 
     private lateinit var temp: File
-    private lateinit var originalLogger: (String, Throwable?) -> Unit
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -25,14 +29,11 @@ class HostFactsStoreTest {
             probe
         }
         HostFactsStore.directory = temp
-        originalLogger = HostFactsStore.logger
         HostFactsStore.logger = { _, _ -> }
     }
 
     @After
     fun tearDown() {
-        HostFactsStore.directory = null
-        HostFactsStore.logger = originalLogger
         temp.deleteRecursively()
     }
 

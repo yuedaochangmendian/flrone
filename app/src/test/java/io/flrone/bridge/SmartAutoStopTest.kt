@@ -116,6 +116,30 @@ class SmartAutoStopTest {
         assertEquals(0, env.resumes)
     }
 
+    /**
+     * KB-17: the case the truth table was missing. A smart-stopped tunnel with a
+     * physical network whose addresses have not resolved yet must stay stopped:
+     * "no addresses" is not evidence that the rules stopped matching, so the
+     * resume branch must not fire — and the decision is idempotent across ticks.
+     */
+    @Test
+    fun `a smart stop survives a physical network with unresolved addresses`() {
+        val env = FakeEnv(
+            rules = "192.168.0.0/16",
+            ips = emptyList(),
+            currentGateways = emptyList(),
+            physical = true,
+            smartStopped = true,
+            running = false,
+        )
+        val autoStop = SmartAutoStop(env)
+        autoStop.check()
+        autoStop.check()
+        assertEquals(0, env.resumes)
+        assertEquals(0, env.stops)
+        assertTrue(env.smartStopped)
+    }
+
     @Test
     fun `no physical network keeps a smart stop`() {
         val env = FakeEnv(

@@ -1,9 +1,9 @@
 package io.flrone.flutter
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Bettbox parity for automatic subscription updates: there is no WorkManager
@@ -17,11 +17,8 @@ import java.io.File
  */
 class SubscriptionPollWiringTest {
 
-    private fun source(path: String): String {
-        val file = File(path)
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.text(path)
 
     private val scheduler by lazy {
         source("src/main/java/io/nekohasekai/sagernet/group/SubscriptionScheduler.kt")

@@ -1,11 +1,13 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
+import io.flrone.testing.TestSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 /**
  * The S8 end state, pinned at the source level where a JVM test cannot run the
@@ -22,11 +24,11 @@ import java.io.File
  */
 class FlroneProfileGoOwnershipTest {
 
-    private fun source(path: String): String {
-        val file = File("src/main/java/io/flrone/$path")
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    @get:Rule
+    val seams = TestSeams()
+
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.flroneText(path)
 
     /** The function body from its declaration line to the next top-level member. */
     private fun body(source: String, marker: String): String {
@@ -41,12 +43,14 @@ class FlroneProfileGoOwnershipTest {
                 break
             }
         }
-        return lines.subList(start, end).joinToString("\n")
+        val slice = lines.subList(start, end).joinToString("\n")
+        TestSource.bounded(slice, source, "body($marker)")
+        return slice
     }
 
     @Test
     fun `no production source imports the deleted outbound model`() {
-        val root = File("src/main/java")
+        val root = TestSource.dir("src/main/java")
         val offenders = root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .filter { it.readText().contains("io.nekohasekai.sagernet.outbound") }
@@ -55,11 +59,11 @@ class FlroneProfileGoOwnershipTest {
         assertTrue("the outbound model package must stay deleted; still imported by $offenders", offenders.isEmpty())
         assertFalse(
             "the legacy node-editor fallback must stay deleted",
-            File("src/main/java/io/flrone/bridge/FlroneNodeEditorLegacy.kt").exists(),
+            TestSource.exists("src/main/java/io/flrone/bridge/FlroneNodeEditorLegacy.kt"),
         )
         assertFalse(
             "the outbound-hook settings mapper must stay deleted",
-            File("src/main/java/io/nekohasekai/sagernet/database/SettingsMapper.kt").exists(),
+            TestSource.exists("src/main/java/io/nekohasekai/sagernet/database/SettingsMapper.kt"),
         )
     }
 
@@ -199,12 +203,7 @@ class FlroneProfileGoOwnershipTest {
         // StandardMethodCodec cannot encode kotlin.Unit: the relayed read must
         // hand back the owner's Map/Boolean answer (the node list depends on it).
         val reply = mapOf("groupId" to 7L, "nodes" to emptyList<Any?>())
-        val original = DartProfileWriter.testTransport
         DartProfileWriter.testTransport = { _, _ -> reply }
-        try {
-            assertEquals(reply, DartProfileWriter.relay("configurationNodeList", emptyMap()))
-        } finally {
-            DartProfileWriter.testTransport = original
-        }
+        assertEquals(reply, DartProfileWriter.relay("configurationNodeList", emptyMap()))
     }
 }

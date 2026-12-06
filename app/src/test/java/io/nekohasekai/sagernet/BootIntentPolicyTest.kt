@@ -1,9 +1,9 @@
 package io.nekohasekai.sagernet
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** S-04: a non-boot action must never reach the VPN start path, and the receiver is not exported. */
 class BootIntentPolicyTest {
@@ -19,7 +19,7 @@ class BootIntentPolicyTest {
 
     @Test
     fun `the manifest receiver is not exported`() {
-        val manifest = File("src/main/AndroidManifest.xml").readText()
+        val manifest = TestSource.text("src/main/AndroidManifest.xml")
         val marker = "io.nekohasekai.sagernet.BootReceiver\""
         assertTrue("BootReceiver must be declared in the manifest", manifest.contains(marker))
         val receiver = manifest.substringAfter(marker).substringBefore("</receiver>")

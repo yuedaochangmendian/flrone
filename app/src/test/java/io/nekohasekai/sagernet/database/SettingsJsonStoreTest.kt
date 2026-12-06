@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.database
 
+import io.flrone.testing.TestSeams
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.OverlappingFileLockException
@@ -15,6 +16,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -25,6 +27,9 @@ import org.junit.Test
 class SettingsJsonStoreTest {
 
     private lateinit var dir: File
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -39,7 +44,6 @@ class SettingsJsonStoreTest {
 
     @After
     fun tearDown() {
-        SettingsJsonStore.directory = null
         dir.deleteRecursively()
     }
 

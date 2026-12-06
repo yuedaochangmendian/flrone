@@ -1,9 +1,9 @@
 package io.flrone.flutter
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * S6 fetch seam: `content://` and front/landing-proxy subscription bodies are
@@ -18,11 +18,8 @@ import java.io.File
  */
 class SubscriptionFetchWiringTest {
 
-    private fun source(path: String): String {
-        val file = File(path)
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.text(path)
 
     private val host by lazy {
         source("src/main/java/io/flrone/flutter/SubscriptionHostFetch.kt")

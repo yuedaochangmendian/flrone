@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.database
 
+import io.flrone.testing.TestSeams
 import io.flrone.bridge.DartProfileStore
 import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.ProfilesDocumentOwnerUnavailable
@@ -13,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -27,10 +29,10 @@ import java.io.File
 class GroupRepoTest {
 
     private lateinit var dir: File
-    private var originalDirectory: File? = null
-    private var originalLogger: (String, Throwable?) -> Unit = { _, _ -> }
-    private var originalSettingsDir: File? = null
     private var originalDefaultName: String? = null
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -39,13 +41,10 @@ class GroupRepoTest {
             probe.mkdirs()
             probe
         }
-        originalDirectory = DartProfileStore.directory
-        originalLogger = DartProfileStore.logger
         DartProfileStore.directory = dir
         DartProfileStore.logger = { _, _ -> }
         DartProfileStore.invalidate()
 
-        originalSettingsDir = SettingsJsonStore.directory
         SettingsJsonStore.directory = dir
         GroupRepo.settingsStore = SettingsStore { null }
         originalDefaultName = GroupRepo.defaultGroupNameOverride
@@ -56,11 +55,6 @@ class GroupRepoTest {
     fun tearDown() {
         GroupRepo.settingsStore = null
         GroupRepo.defaultGroupNameOverride = originalDefaultName
-        DartProfileWriter.testTransport = null
-        DartProfileStore.directory = originalDirectory
-        DartProfileStore.logger = originalLogger
-        DartProfileStore.invalidate()
-        SettingsJsonStore.directory = originalSettingsDir
         dir.deleteRecursively()
     }
 
@@ -212,14 +206,10 @@ class GroupRepoTest {
         writeDocument(groups = "[]")
         DartProfileWriter.testTransport = null
         DartProfileWriter.ownerElectionTimeoutMs = 100L
-        try {
-            val error = assertThrows(
-                ProfilesDocumentOwnerUnavailable::class.java,
-            ) { GroupRepo.ensureDefault() }
-            assertTrue(error.message!!.contains("owner"))
-        } finally {
-            DartProfileWriter.ownerElectionTimeoutMs = 2_000L
-        }
+        val error = assertThrows(
+            ProfilesDocumentOwnerUnavailable::class.java,
+        ) { GroupRepo.ensureDefault() }
+        assertTrue(error.message!!.contains("owner"))
     }
 
     @Test

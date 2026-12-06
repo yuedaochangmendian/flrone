@@ -1,9 +1,9 @@
 package io.flrone.flutter
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * S8 residual cleanup: a new subscription is fetched, validated and stored only
@@ -17,11 +17,8 @@ import java.io.File
  */
 class SubscriptionCreateWiringTest {
 
-    private fun source(path: String): String {
-        val file = File(path)
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.text(path)
 
     private val profiles by lazy {
         source("src/main/java/io/flrone/bridge/FlroneProfiles.kt")
@@ -74,9 +71,15 @@ class SubscriptionCreateWiringTest {
         assertTrue(commands.contains("error(\"Cannot update \${group.displayName()}: \$reason\")"))
         assertTrue(
             "the editor validates a create/URL edit before its first write",
-            profiles.contains("FlroneCommands.subscriptionFetchError(group)?.let { error(it) }") &&
-                profiles.indexOf("FlroneCommands.subscriptionFetchError(group)") <
-                profiles.indexOf("GroupRepo.save(group)"),
+            profiles.contains("FlroneCommands.subscriptionFetchError(group)?.let { error(it) }"),
+        )
+        // A bare indexOf() comparison passes when the anchor is missing (-1 < n);
+        // ordered() fails with the missing anchor's name instead.
+        TestSource.ordered(
+            "src/main/java/io/flrone/bridge/FlroneProfiles.kt",
+            "FlroneCommands.subscriptionFetchError(group)",
+            "GroupRepo.save(group)",
+            "the editor validates a create/URL edit before its first write",
         )
         assertFalse(
             "the legacy Kotlin fetch/queue fallback is gone",

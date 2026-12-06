@@ -3,6 +3,7 @@ package io.flrone.flutter
 import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.ProfilesDocumentOwnerUnavailable
 import io.flrone.bridge.ReplyGate
+import io.flrone.testing.TestSeams
 import io.flutter.plugin.common.BinaryMessenger
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
@@ -11,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -22,6 +24,9 @@ import org.junit.Test
  * no channel call is made while the writer merely attaches/detaches).
  */
 class DocumentOwnerElectionTest {
+
+    @get:Rule
+    val seams = TestSeams()
 
     private val serviceMessenger = FakeMessenger("service")
     private val uiMessenger = FakeMessenger("ui")
@@ -36,7 +41,6 @@ class DocumentOwnerElectionTest {
 
     @After
     fun tearDown() {
-        DartProfileWriter.testTransport = null
         DartProfileWriter.detach()
         DartProfileWriter.clearUiMessenger()
     }

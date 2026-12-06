@@ -1,10 +1,12 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.io.IOException
@@ -22,7 +24,9 @@ import java.io.IOException
 class DocumentAtomicWriteTest {
 
     private lateinit var dir: File
-    private lateinit var original: DocumentAtomicWrite.Move
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -31,12 +35,10 @@ class DocumentAtomicWriteTest {
             probe.mkdirs()
             probe
         }
-        original = DocumentAtomicWrite.move
     }
 
     @After
     fun tearDown() {
-        DocumentAtomicWrite.move = original
         dir.deleteRecursively()
     }
 
@@ -53,6 +55,7 @@ class DocumentAtomicWriteTest {
     fun `a transient move failure retries with a fresh temp and succeeds`() {
         val target = File(dir, "host_facts.json")
         target.writeText("old")
+        val original = DocumentAtomicWrite.move
         var calls = 0
         DocumentAtomicWrite.move = DocumentAtomicWrite.Move { from, to ->
             calls++
@@ -90,24 +93,17 @@ class DocumentAtomicWriteTest {
 
     @Test
     fun `HostFactsStore write surfaces the error rather than truncating the document`() {
-        val originalDirectory = HostFactsStore.directory
-        val originalLogger = HostFactsStore.logger
-        try {
-            HostFactsStore.directory = dir
-            HostFactsStore.logger = { _, _ -> }
-            val target = File(dir, "host_facts.json")
-            val originalPayload = """{"rows":{"batteryExempt":true}}"""
-            target.writeText(originalPayload)
-            DocumentAtomicWrite.move = DocumentAtomicWrite.Move { _, _ -> throw IOException("simulated failure") }
+        HostFactsStore.directory = dir
+        HostFactsStore.logger = { _, _ -> }
+        val target = File(dir, "host_facts.json")
+        val originalPayload = """{"rows":{"batteryExempt":true}}"""
+        target.writeText(originalPayload)
+        DocumentAtomicWrite.move = DocumentAtomicWrite.Move { _, _ -> throw IOException("simulated failure") }
 
-            val error = runCatching { HostFactsStore.writeHostFacts(mapOf("batteryExempt" to false)) }.exceptionOrNull()
+        val error = runCatching { HostFactsStore.writeHostFacts(mapOf("batteryExempt" to false)) }.exceptionOrNull()
 
-            assertTrue(error != null)
-            assertEquals(originalPayload, target.readText())
-        } finally {
-            HostFactsStore.directory = originalDirectory
-            HostFactsStore.logger = originalLogger
-        }
+        assertTrue(error != null)
+        assertEquals(originalPayload, target.readText())
     }
 
     // --- D-01: the fsync discipline ---------------------------------------------

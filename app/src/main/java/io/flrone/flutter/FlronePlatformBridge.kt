@@ -135,6 +135,23 @@ internal fun <T> restoreAndPublishSettings(
 }
 
 /**
+ * The `crashes.read` name gate (KB-18: the dispatch arm's input contract, extracted so a
+ * JVM test can pin it without an Activity or a running bridge).
+ *
+ * The crash-record name comes back from `crashes.list` and crosses the Flutter bridge, so it
+ * may only ever be a plain file name inside the crash directory: separators and `..` are
+ * refused before [CrashStore.read] (which re-checks the canonical path) sees them. A missing
+ * name is refused too: an empty read is not "the newest record".
+ */
+internal fun crashRecordName(raw: String?): String {
+    val name = raw.orEmpty()
+    require(name.isNotBlank() && !name.contains('/') && !name.contains('\\') && !name.contains("..")) {
+        "bad crash log name"
+    }
+    return name
+}
+
+/**
  * The host side of B-box's own interface.
  *
  * B-box's Flutter screens talk to Android through exactly two channels — `io.flrone/box` for calls and
@@ -1048,11 +1065,7 @@ class FlronePlatformBridge(
                     }
                 }
                 "crashes.read" -> result.respond {
-                    val name = call.argument<String>("name").orEmpty()
-                    // The name comes back from crashes.list; anything path-like is rejected outright.
-                    require(name.isNotEmpty() && !name.contains('/') && !name.contains('\\') && !name.contains("..")) {
-                        "bad crash log name"
-                    }
+                    val name = crashRecordName(call.argument<String>("name"))
                     withContext(Dispatchers.IO) { mapOf("name" to name, "content" to CrashStore.read(name)) }
                 }
                 // The diagnostics bundle's host-side facts: everything Dart cannot derive

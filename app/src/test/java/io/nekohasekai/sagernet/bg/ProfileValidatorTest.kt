@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.bg
 
+import io.flrone.testing.TestSeams
 import io.flrone.bridge.DartProfileStore
 import io.nekohasekai.sagernet.data.config.GeneratedConfig
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -12,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -72,11 +74,9 @@ class ProfileValidatorTest {
 
     private lateinit var dir: File
     private lateinit var settingsDir: File
-    private lateinit var originalCore: ProfileValidator.Core
-    private var originalProfilesDir: File? = null
-    private var originalSettingsDir: File? = null
-    private lateinit var originalProfileLogger: (String, Throwable?) -> Unit
-    private lateinit var originalSettingsLogger: (String, Throwable?) -> Unit
+
+    @get:Rule
+    val seams = TestSeams()
 
     private val core = FakeCore()
 
@@ -84,27 +84,16 @@ class ProfileValidatorTest {
     fun setUp() {
         dir = tempDir("profile-validator")
         settingsDir = tempDir("profile-validator-settings")
-        originalCore = ProfileValidator.core
         ProfileValidator.core = core
-        originalProfilesDir = DartProfileStore.directory
-        originalProfileLogger = DartProfileStore.logger
         DartProfileStore.directory = dir
         DartProfileStore.logger = { _, _ -> }
         DartProfileStore.invalidate()
-        originalSettingsDir = SettingsJsonStore.directory
-        originalSettingsLogger = SettingsJsonStore.logger
         SettingsJsonStore.directory = settingsDir
         SettingsJsonStore.logger = { _, _ -> }
     }
 
     @After
     fun tearDown() {
-        ProfileValidator.core = originalCore
-        DartProfileStore.directory = originalProfilesDir
-        DartProfileStore.logger = originalProfileLogger
-        DartProfileStore.invalidate()
-        SettingsJsonStore.directory = originalSettingsDir
-        SettingsJsonStore.logger = originalSettingsLogger
         dir.deleteRecursively()
         settingsDir.deleteRecursively()
     }

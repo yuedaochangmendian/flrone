@@ -1,9 +1,9 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * C-08: the `test_session` relay's comment said "six `speedTestSession*`
@@ -13,11 +13,8 @@ import java.io.File
  */
 class TestSessionRelayCountTest {
 
-    private fun source(path: String): String {
-        val file = File(path)
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.text(path)
 
     private val numberWords = listOf(
         "zero", "one", "two", "three", "four", "five",

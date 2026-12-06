@@ -1,8 +1,8 @@
 package io.flrone.flutter
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * W1 follow-up: the subscription queue moved with the document owner. The
@@ -18,11 +18,8 @@ import java.io.File
  */
 class SubscriptionRouterWiringTest {
 
-    private fun source(path: String): String {
-        val file = File(path)
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.text(path)
 
     private val router by lazy {
         source("src/main/java/io/flrone/flutter/SubscriptionRouter.kt")
@@ -75,11 +72,14 @@ class SubscriptionRouterWiringTest {
             "the box channel must NOT be the router's target (its Dart side installs no handler)",
             !bridge.contains("SubscriptionRouter.uiBoxChannel"),
         )
-        assertTrue(
+        // A bare indexOf() comparison passes when the anchor is missing (-1 < n);
+        // ordered() fails with the missing anchor's name instead.
+        TestSource.ordered(
+            "src/main/java/io/flrone/flutter/FlronePlatformBridge.kt",
+            "SubscriptionRouter.uiChannel = null",
+            "DartProfileWriter.detach(DartProfileWriter.OwnerRole.UI)",
             "close must detach the router channel before the document owner lets go, " +
                 "so a command cannot be routed into a dead handler",
-            bridge.indexOf("SubscriptionRouter.uiChannel = null") <
-                bridge.indexOf("DartProfileWriter.detach(DartProfileWriter.OwnerRole.UI)"),
         )
     }
 

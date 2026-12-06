@@ -1,11 +1,13 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -18,8 +20,9 @@ class SelectionDocumentLockTest {
     private lateinit var dir: File
     private lateinit var document: File
     private lateinit var lock: File
-    private lateinit var originalSleep: (Long) -> Unit
-    private lateinit var originalTake: (File, File) -> Boolean
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -30,14 +33,10 @@ class SelectionDocumentLockTest {
         }
         document = File(dir, "profile_selection.json")
         lock = File(dir, "profile_selection.json.lock")
-        originalSleep = SelectionDocumentLock.sleep
-        originalTake = SelectionDocumentLock.takeForReap
     }
 
     @After
     fun tearDown() {
-        SelectionDocumentLock.sleep = originalSleep
-        SelectionDocumentLock.takeForReap = originalTake
         dir.deleteRecursively()
     }
 

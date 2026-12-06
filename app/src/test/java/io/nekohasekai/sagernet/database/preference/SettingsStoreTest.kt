@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.database.preference
 
+import io.flrone.testing.TestSeams
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import java.io.File
 import org.json.JSONArray
@@ -9,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -19,6 +21,9 @@ import org.junit.Test
 class SettingsStoreTest {
 
     private lateinit var dir: File
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -33,7 +38,6 @@ class SettingsStoreTest {
 
     @After
     fun tearDown() {
-        SettingsJsonStore.directory = null
         dir.deleteRecursively()
     }
 

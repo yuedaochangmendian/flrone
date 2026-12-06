@@ -62,8 +62,13 @@ object FlroneProfiles {
      * A new local group may also carry `content`: one share link, a base64 subscription, or a whole JSON/YAML
      * document. It is parsed with Throne's own importer *before* the group is created, so an invalid import leaves
      * nothing behind, and its outbounds become the group's nodes.
+     *
+     * The reply is `{id, warning}`: `id` is the stored group, `warning` is a soft failure the
+     * caller should show (empty when everything worked). The URL edit's immediate refresh is
+     * one: it used to be log-only, so the editor reported a successful save while the user
+     * kept stale nodes until the next poll (KB-13).
      */
-    suspend fun save(values: Map<String, Any?>): Long = withContext(Dispatchers.IO) {
+    suspend fun save(values: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.IO) {
         val id = (values["id"] as? Number)?.toLong() ?: 0L
         val name = values["name"] as? String
         val url = values["url"] as? String
@@ -132,7 +137,7 @@ object FlroneProfiles {
             val gid = (reply as? Map<*, *>)?.get("gid") as? Number
                 ?: error("subscription.create did not return a group id")
             FlroneBridge.scheduleRefresh(immediate = true)
-            return@withContext gid.toLong()
+            return@withContext saveReply(gid.toLong())
         }
 
         // `{}` is the editor's own "new empty group" seed, not an import to parse.
@@ -160,7 +165,7 @@ object FlroneProfiles {
             GroupRepo.setCurrent(target)
             added.singleOrNull()?.let { FlroneCommands.select(it.id) }
             FlroneBridge.scheduleRefresh(immediate = true)
-            return@withContext target
+            return@withContext saveReply(target)
         }
         if (group.name.isNullOrBlank() && import.size == 1) group.name = rowDisplayName(import.single())
 
@@ -188,6 +193,7 @@ object FlroneProfiles {
             // A single imported node is what the user asked to use; a whole subscription stays unselected until chosen.
             added.singleOrNull()?.let { FlroneCommands.select(it.id) }
         }
+        var warning = ""
         if (group.isSubscription && urlChanged) {
             // A save is not implicitly a refresh: renaming a subscription or
             // changing its auto-update switch must not download the body
@@ -203,6 +209,11 @@ object FlroneProfiles {
                     mapOf("gid" to saved, "showDiff" to false),
                 )
             }.onFailure {
+                // KB-13: the URL edit is saved either way, but the caller must not be left
+                // with stale nodes and no feedback — the reply carries the soft failure to
+                // Dart, which shows it. The log line stays for a bug report.
+                warning = "Saved, but the new URL could not be refreshed yet: " +
+                    (it.message ?: it.toString())
                 Logs.w("subscription: URL edit saved but refresh dispatch failed: ${it.message}")
             }
         }
@@ -210,8 +221,18 @@ object FlroneProfiles {
         // the UI engine's 24 h foreground timer + resume catch-up, which read
         // the current group rows each time.
         FlroneBridge.scheduleRefresh(immediate = true)
-        saved
+        saveReply(saved, warning)
     }
+
+    /**
+     * The `save` reply. A bare group id used to be the whole answer, so a URL edit whose
+     * refresh dispatch failed could only be logged: the editor showed a successful save and
+     * the user kept stale nodes until the next poll (KB-13). `id` is what the editor needs;
+     * `warning` is empty unless the save succeeded with a soft failure, and the Dart caller
+     * shows it.
+     */
+    private fun saveReply(id: Long, warning: String = ""): Map<String, Any?> =
+        mapOf("id" to id, "warning" to warning)
 
     // ------------------------------------------------------------------------------------------------ group settings
 

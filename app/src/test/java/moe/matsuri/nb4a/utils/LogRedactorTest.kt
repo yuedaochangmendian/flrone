@@ -1,10 +1,10 @@
 package moe.matsuri.nb4a.utils
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** The exported log must lose its credentials; every pattern must also survive Android's ICU engine. */
 class LogRedactorTest {
@@ -70,10 +70,9 @@ class LogRedactorTest {
      */
     @Test
     fun thePatternsAvoidPossessiveQuantifiers() {
-        val source = File("src/main/java/moe/matsuri/nb4a/utils/LogRedactor.kt")
-        assertTrue("source not found: ${source.absolutePath}", source.exists())
+        val source = TestSource.text("src/main/java/moe/matsuri/nb4a/utils/LogRedactor.kt")
         val possessive = Regex("""(?:[*+?]|\{\d+(?:,\d*)?\})\+""")
-        val offenders = source.readLines().withIndex()
+        val offenders = source.lines().withIndex()
             .filter { (_, line) ->
                 val code = line.trimStart()
                 // Comments discuss C++ and the very construct this guards against.

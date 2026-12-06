@@ -1,5 +1,6 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSeams
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -7,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -14,7 +16,9 @@ import java.io.File
 class NativeConfigBuildTest {
 
     private lateinit var dir: File
-    private lateinit var originalSleep: (Long) -> Unit
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -23,12 +27,10 @@ class NativeConfigBuildTest {
             probe.mkdirs()
             probe
         }
-        originalSleep = SelectionDocumentLock.sleep
     }
 
     @After
     fun tearDown() {
-        SelectionDocumentLock.sleep = originalSleep
         dir.deleteRecursively()
     }
 
@@ -219,6 +221,7 @@ class NativeConfigBuildTest {
         assertTrue(lock.createNewFile())
         // Release the lock on the first retry step: proves the writer actually
         // waited on `$path.lock` (the same file Dart's withExclusiveLock holds).
+        val originalSleep = SelectionDocumentLock.sleep
         SelectionDocumentLock.sleep = {
             lock.delete()
         }

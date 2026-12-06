@@ -1,9 +1,9 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * The ownership split of the document-only `profiles.platform` ops.
@@ -25,11 +25,8 @@ import java.io.File
  */
 class ProfileDutyOwnershipTest {
 
-    private fun source(path: String): String {
-        val file = File("src/main/java/io/flrone/$path")
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.flroneText(path)
 
     @Test
     fun `the document-only ops are no longer platform duties`() {

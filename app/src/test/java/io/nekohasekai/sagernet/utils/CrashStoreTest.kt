@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.utils
 
+import io.flrone.testing.TestSeams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,18 +17,8 @@ class CrashStoreTest {
 
     private val now = System.currentTimeMillis()
 
-    private val originalDir = CrashStore.dir
-    private val originalClock = CrashStore.clock
-    private val originalPid = CrashStore.pid
-
-    @org.junit.After
-    fun reset() {
-        // Restore exactly what this process had before the test: resetting to a
-        // hardcoded value leaked test state (pid == 0) into later classes in the fork.
-        CrashStore.dir = originalDir
-        CrashStore.clock = originalClock
-        CrashStore.pid = originalPid
-    }
+    @get:Rule
+    val seams = TestSeams()
 
     private fun install() {
         CrashStore.dir = temp.root

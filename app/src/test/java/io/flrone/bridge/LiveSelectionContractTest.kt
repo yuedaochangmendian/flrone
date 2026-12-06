@@ -1,9 +1,9 @@
 package io.flrone.bridge
 
+import io.flrone.testing.TestSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * The live-selector boundary after the Kotlin Clash API path was removed.
@@ -18,11 +18,8 @@ import java.io.File
  */
 class LiveSelectionContractTest {
 
-    private fun source(path: String): String {
-        val file = File("src/main/java/io/flrone/$path")
-        assertTrue("source not found: ${file.absolutePath}", file.exists())
-        return file.readText()
-    }
+    /** T2b: the shared resolver; a missing file fails with every candidate path. */
+    private fun source(path: String): String = TestSource.flroneText(path)
 
     /** One member's declaration plus body, bounded by the next member at class indent. */
     private fun memberBody(text: String, marker: String): String {
@@ -46,7 +43,9 @@ class LiveSelectionContractTest {
                 break
             }
         }
-        return lines.subList(start, end).joinToString("\n")
+        val slice = lines.subList(start, end).joinToString("\n")
+        TestSource.bounded(slice, text, "memberBody($marker)")
+        return slice
     }
 
     @Test
@@ -54,7 +53,7 @@ class LiveSelectionContractTest {
         assertFalse(
             "FlroneApi.kt must stay deleted: the Clash API is served by the core for " +
                 "external clients and settings, the app no longer calls it",
-            File("src/main/java/io/flrone/bridge/FlroneApi.kt").exists(),
+            TestSource.exists("src/main/java/io/flrone/bridge/FlroneApi.kt"),
         )
         val bridge = source("flutter/FlronePlatformBridge.kt")
         assertFalse(

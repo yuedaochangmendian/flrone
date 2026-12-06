@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.database
 
+import io.flrone.testing.TestSeams
 import io.flrone.bridge.DartProfileStore
 import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.ProfilesDocumentOwnerUnavailable
@@ -12,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -25,8 +27,9 @@ import java.io.File
 class ProfileManagerTest {
 
     private lateinit var dir: File
-    private var originalDirectory: File? = null
-    private var originalLogger: (String, Throwable?) -> Unit = { _, _ -> }
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -35,8 +38,6 @@ class ProfileManagerTest {
             probe.mkdirs()
             probe
         }
-        originalDirectory = DartProfileStore.directory
-        originalLogger = DartProfileStore.logger
         DartProfileStore.directory = dir
         DartProfileStore.logger = { _, _ -> }
         DartProfileStore.invalidate()
@@ -44,10 +45,6 @@ class ProfileManagerTest {
 
     @After
     fun tearDown() {
-        DartProfileWriter.testTransport = null
-        DartProfileStore.directory = originalDirectory
-        DartProfileStore.logger = originalLogger
-        DartProfileStore.invalidate()
         dir.deleteRecursively()
     }
 
@@ -210,12 +207,8 @@ class ProfileManagerTest {
         // cannot open in a JVM test. The election window is shortened so the
         // test does not park for two seconds.
         DartProfileWriter.ownerElectionTimeoutMs = 100L
-        try {
-            assertThrows(ProfilesDocumentOwnerUnavailable::class.java) {
-                runBlocking { ProfileManager.updateProfile(ProxyEntity(id = 1L, type = "vmess", name = "renamed", groupId = 1L)) }
-            }
-        } finally {
-            DartProfileWriter.ownerElectionTimeoutMs = 2_000L
+        assertThrows(ProfilesDocumentOwnerUnavailable::class.java) {
+            runBlocking { ProfileManager.updateProfile(ProxyEntity(id = 1L, type = "vmess", name = "renamed", groupId = 1L)) }
         }
         assertEquals(before, File(dir, "profiles.json").readText())
 
@@ -238,12 +231,8 @@ class ProfileManagerTest {
         writeDocument()
         DartProfileWriter.testTransport = null
         DartProfileWriter.ownerElectionTimeoutMs = 100L
-        try {
-            assertThrows(ProfilesDocumentOwnerUnavailable::class.java) {
-                ProfileManager.saveTestResult(ProxyEntity(id = 1L, type = "vmess", groupId = 1L))
-            }
-        } finally {
-            DartProfileWriter.ownerElectionTimeoutMs = 2_000L
+        assertThrows(ProfilesDocumentOwnerUnavailable::class.java) {
+            ProfileManager.saveTestResult(ProxyEntity(id = 1L, type = "vmess", groupId = 1L))
         }
     }
 

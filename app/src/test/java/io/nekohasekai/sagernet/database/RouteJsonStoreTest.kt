@@ -4,6 +4,7 @@
 // map every column onto [GlobalRouteRuleEntity], and answer null — never throw — when the file
 // is absent or corrupt, because null means "no global rules" for the build.
 
+import io.flrone.testing.TestSeams
 import io.nekohasekai.sagernet.database.RouteJsonStore
 import java.io.File
 import org.json.JSONObject
@@ -13,12 +14,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 class RouteJsonStoreTest {
 
     private lateinit var temp: File
-    private lateinit var originalLogger: (String, Throwable?) -> Unit
+
+    @get:Rule
+    val seams = TestSeams()
 
     @Before
     fun setUp() {
@@ -28,14 +32,11 @@ class RouteJsonStoreTest {
             probe
         }
         RouteJsonStore.directory = temp
-        originalLogger = RouteJsonStore.logger
         RouteJsonStore.logger = { _, _ -> }
     }
 
     @After
     fun tearDown() {
-        RouteJsonStore.directory = null
-        RouteJsonStore.logger = originalLogger
         temp.deleteRecursively()
     }
 

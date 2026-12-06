@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.database
 
+import io.flrone.testing.TestSeams
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,16 +19,14 @@ class SettingsJsonStoreMigrationTest {
     @get:Rule
     val temp = TemporaryFolder()
 
+    @get:Rule
+    val seams = TestSeams()
+
     @Before
     fun mount() {
         SettingsJsonStore.directory = temp.newFolder("documents")
         SettingsJsonStore.reset()
         SettingsJsonStore.resetMarkers()
-    }
-
-    @After
-    fun unmount() {
-        SettingsJsonStore.directory = null
     }
 
     @Test
