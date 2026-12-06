@@ -53,7 +53,7 @@ MICHONGS_SCHEMA="$ROOT/flutter/assets/schema/sing-box.michongs.json"
 # defaults in buildScript/apply-core-patch.sh; the core/schema stamps hash these
 # so a pin bump (or a local fork path content change) forces a rebuild.
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.5}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.6}"
 SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
 CORE_DEST="$ROOT/deployment/android-cshared"
 if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
