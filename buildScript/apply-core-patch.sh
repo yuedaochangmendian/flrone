@@ -163,8 +163,8 @@ SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 #   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
 #   THRONE_KERNEL=michongs bash buildScript/apply-core-patch.sh <throne-checkout>
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.8}"
-SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.9}"
+SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v1.9.0-alpha.1-michongs.2}"
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
 CORE_GO_SUM="$THONE_DIR/core/go.sum"
 test -f "$CORE_GO_MOD" || {
@@ -249,7 +249,7 @@ else
     esac
     REPLACES=(
         "github.com/sagernet/sing-box ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION}"
-        "github.com/metacubex/utls github.com/MiChongs/utls ${SINGBOX_FORK_UTLS_VERSION}"
+        "github.com/metacubex/utls github.com/yuedaochangmendian/utls ${SINGBOX_FORK_UTLS_VERSION}"
         "github.com/sagernet/sing github.com/throneproj/sing ${SING_FORK_VERSION}"
     )
     case "$SINGBOX_FORK_REPO" in
@@ -320,7 +320,7 @@ if [ "$THRONE_KERNEL" = ext ]; then
     echo "        sing => throneproj/sing ${SING_FORK_VERSION} (the replace the fork declares for itself)"
 else
     echo "patched $THONE_DIR/core/go.mod: sing-box => ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION} (flrone f1 fork: MiChongs reality/xhttp/encryption);"
-    echo "        utls => MiChongs/utls ${SINGBOX_FORK_UTLS_VERSION}; sing => throneproj/sing ${SING_FORK_VERSION}"
+    echo "        utls => yuedaochangmendian/utls ${SINGBOX_FORK_UTLS_VERSION}; sing => throneproj/sing ${SING_FORK_VERSION}"
 fi
 
 echo "patched $THONE_DIR/core/mobile: overlaid action.go, bridge_calls.go, test.go,"
