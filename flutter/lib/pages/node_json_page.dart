@@ -100,9 +100,17 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
           endpoint: data['endpoint'] == true,
         );
         final validator = SchemaStore.validator(document, roots);
-        if (validator != null) {
+        final parsed = JsonTree.parse(content);
+        final root = parsed.root;
+        if (root == null) {
+          // Empty or non-JSON stored content: surface the parse error instead of
+          // force-unwrapping a null root and reporting a generic load failure.
+          issues = [
+            JsonIssue(Severity.error, parsed.error, '', parsed.errorSpan),
+          ];
+        } else if (validator != null) {
           relaxations.applyTo(validator);
-          issues = validator.validate(JsonTree.parse(content).root!);
+          issues = validator.validate(root);
         }
         completion = SchemaCompletion(
           document,

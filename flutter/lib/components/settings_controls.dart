@@ -390,6 +390,7 @@ class _DnsServerDialogState extends State<_DnsServerDialog> {
   );
 }
 
+/// A setting chosen from a fixed, non-empty list of [options].
 class SettingChoice<T> extends ConsumerWidget {
   const SettingChoice(
     this.title,
@@ -399,22 +400,26 @@ class SettingChoice<T> extends ConsumerWidget {
     required this.text,
     this.autoRestart = false,
     this.enabled = true,
-  });
+  }) : assert(options.length > 0, 'SettingChoice needs at least one option');
   final String title, setting;
   final List<T> options;
   final String Function(T value) text;
   final bool autoRestart, enabled;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(settingsProvider.select((s) => s[setting]));
+    final stored = ref.watch(settingsProvider.select((s) => s[setting]));
     final box = ref.read(boxControllerProvider);
+    // A stored value of the row's type is rendered verbatim even when it is not
+    // in `options`; only a value of another type (a renamed or migrated setting)
+    // has to fall back, because the typed options row can only render a T.
+    final selected = stored is T ? stored : options.first;
     return _enabledSetting(
       enabled,
       ListItem<T>.options(
         title: Text(context.tr(title)),
         options: options,
         textBuilder: (value) => context.tr(text(value)),
-        value: value is T ? value : options.first,
+        value: selected,
         onChanged: (changed) {
           if (enabled) {
             box.setSetting(setting, changed, autoRestart: autoRestart);

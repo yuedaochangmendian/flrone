@@ -116,14 +116,23 @@ class DashboardEditorState extends State<DashboardEditor>
     if (_saving) return false;
     setState(() => _saving = true);
     widget.onBusyChanged(true);
-    final success = await widget.onChanged(_shown);
-    if (!mounted) return success;
-    setState(() {
-      _saving = false;
-      if (success) _dirty = false;
-    });
-    widget.onBusyChanged(false);
-    return success;
+    var success = false;
+    try {
+      success = await widget.onChanged(_shown);
+      return success;
+    } finally {
+      // Every exit path — a throwing save included — must clear the editor's
+      // own lock and the page's busy flag, or the editor stays unresponsive.
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          if (success) _dirty = false;
+        });
+      } else {
+        _saving = false;
+      }
+      widget.onBusyChanged(false);
+    }
   }
 
   Future<void> finish() async {
@@ -251,7 +260,7 @@ class DashboardEditorState extends State<DashboardEditor>
                         padding: const EdgeInsets.only(bottom: _rowGap),
                         child: _AddRow(
                           name: card,
-                          glyph: dashboardGlyphs[card]!,
+                          glyph: dashboardGlyphs[card] ?? AppGlyphs.info,
                           description: _descriptions[card] == null
                               ? null
                               : context.tr(_descriptions[card]!),

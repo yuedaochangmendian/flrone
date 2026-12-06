@@ -323,7 +323,13 @@ class WebDavBackupService implements WebDavBackupTransport {
   }) async {
     for (var round = 1; round <= _indexRounds; round++) {
       final index = await _readIndex();
-      if (index.format > _indexFormat) return; // newer writer; leave untouched
+      if (index.format > _indexFormat) {
+        // A newer writer owns this document; leave it untouched but do not
+        // report a clean backup: the caller surfaces indexError.
+        throw const WebDavException(
+          'The backup index was written by a newer app version',
+        );
+      }
       final folder = await _listFolder();
       final listed = folder == null
           ? <String>{}
@@ -379,12 +385,11 @@ class WebDavBackupService implements WebDavBackupTransport {
     }
     _requireOk(response);
     if (response.body.length > _maxIndexBytes) {
-      return _Index(
-        <String, Object?>{},
-        <Map<String, Object?>>[],
-        _indexFormat,
-        response.etag,
-        true,
+      // The document cannot be read within the cap, so it must not be
+      // rewritten from an empty base: that would drop every other backup's
+      // metadata while the PUT's If-Match made the overwrite look deliberate.
+      throw const WebDavException(
+        'The backup index is too large to read safely',
       );
     }
     Map<String, Object?> root;

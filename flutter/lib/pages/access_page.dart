@@ -159,12 +159,18 @@ class _AccessPageState extends ConsumerState<AccessPage> {
     if (_busy) return false;
     setState(() => _saving = true);
     final values = Map<String, dynamic>.of(_draft!);
-    final saved = await ref.read(boxControllerProvider).setSettings(values);
-    if (mounted) {
-      setState(() {
-        _saving = false;
-        if (saved) _saved = values;
-      });
+    var saved = false;
+    try {
+      saved = await ref.read(boxControllerProvider).setSettings(values);
+    } catch (error) {
+      ref.read(boxControllerProvider).report(error);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          if (saved) _saved = values;
+        });
+      }
     }
     return saved;
   }
@@ -572,14 +578,37 @@ class _AccessPageState extends ConsumerState<AccessPage> {
   );
 }
 
-class PackageIcon extends ConsumerWidget {
+class PackageIcon extends ConsumerStatefulWidget {
   const PackageIcon({super.key, required this.package});
   final String package;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SizedBox.square(
+  ConsumerState<PackageIcon> createState() => _PackageIconState();
+}
+
+class _PackageIconState extends ConsumerState<PackageIcon> {
+  Future<Uint8List?>? _icon;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Memoise the request: a rebuild of the row (scroll, filter, selection, the
+    // 1 Hz state tick) must not restart the FutureBuilder and re-request the icon.
+    _icon ??= ref.read(boxControllerProvider).appIcon(widget.package);
+  }
+
+  @override
+  void didUpdateWidget(PackageIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.package != widget.package) {
+      _icon = ref.read(boxControllerProvider).appIcon(widget.package);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
     dimension: 48,
     child: FutureBuilder<Uint8List?>(
-      future: ref.read(boxControllerProvider).appIcon(package),
+      future: _icon,
       builder: (context, snapshot) => snapshot.data == null
           ? GlyphIcon(
               AppGlyphs.appsList,

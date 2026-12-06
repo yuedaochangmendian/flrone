@@ -241,8 +241,20 @@ class EgressCache {
   /// A manual refresh asks the host itself; the remembered answer must not stand in for it.
   void invalidate(EgressKey key) => _entries.remove(key);
 
+  /// Makes room for [key] by dropping the entry whose measurement is oldest —
+  /// the only ordering this class tracks, and the one [readLatest] relies on.
+  /// Insertion order alone would let a long-lived answer outlive a fresh one.
   void _evictFor(EgressKey key) {
     if (_entries.containsKey(key) || _entries.length < maxEntries) return;
-    _entries.remove(_entries.keys.first);
+    EgressKey? oldestKey;
+    DateTime? oldestAt;
+    for (final entry in _entries.entries) {
+      final at = entry.value.answeredAt ?? entry.value.startedAt;
+      if (oldestAt == null || at.isBefore(oldestAt)) {
+        oldestAt = at;
+        oldestKey = entry.key;
+      }
+    }
+    if (oldestKey != null) _entries.remove(oldestKey);
   }
 }

@@ -259,8 +259,11 @@ class SubscriptionHttpTransport {
           requestHeaders = withoutCleartextHeaders(requestHeaders);
         }
         if (next.origin != current.origin) {
-          // URL credentials belong to the origin that advertised them.
+          // URL credentials belong to the origin that advertised them, and so
+          // do the caller's credential/device headers: a hop to another origin
+          // must not receive cookie, x-api-key, x-hwid or friends.
           authorization = null;
+          requestHeaders = withoutCleartextHeaders(requestHeaders);
         }
         current = next;
         continue;
@@ -284,7 +287,7 @@ class SubscriptionHttpTransport {
           headerMap['content-disposition'],
         ),
         statusCode: status,
-        finalUrl: current.toString(),
+        finalUrl: clean.toString(),
       );
     }
   }
@@ -349,29 +352,39 @@ class SubscriptionHttpTransport {
   }
 
   List<int> _decodeBody(List<int> bytes) {
-    final decoded = _sniffCompression(bytes);
-    if (decoded.length > maxDecodedBytes) {
-      throw const SubscriptionTransportException(
-        'Subscription body is larger than the 128 MiB decoded limit',
-      );
+    final gzip = bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
+    final zlib = bytes.length >= 2 &&
+        bytes[0] == 0x78 &&
+        ((bytes[0] << 8) + bytes[1]) % 31 == 0;
+    if (!gzip && !zlib) {
+      if (bytes.length > maxDecodedBytes) {
+        throw const SubscriptionTransportException(_decodedLimitMessage);
+      }
+      return bytes;
     }
-    return decoded;
+    // Inflate through a bounded sink. The ceiling is enforced while the
+    // expansion is produced, not afterwards: `gzip.decode`/`zlib.decode`
+    // materialise the whole bomb before anyone can compare its size. Small
+    // input slices keep each decoder call's transient output bounded too.
+    final output = BytesBuilder(copy: false);
+    final sink = _DecodedSizeSink(output, maxDecodedBytes);
+    final conversion = ZLibDecoder(gzip: gzip).startChunkedConversion(sink);
+    for (var offset = 0; offset < bytes.length; offset += _inflateSlice) {
+      final end = offset + _inflateSlice < bytes.length
+          ? offset + _inflateSlice
+          : bytes.length;
+      conversion.add(bytes.sublist(offset, end));
+    }
+    conversion.close();
+    return output.takeBytes();
   }
 
-  /// Labeled or unlabeled gzip (`1f8b`) / zlib (`78xx`, mod 31) decompression,
-  /// with the Kotlin reader's "unknown magic means plain text" rule.
-  List<int> _sniffCompression(List<int> bytes) {
-    if (bytes.length < 2) return bytes;
-    final first = bytes[0];
-    final second = bytes[1];
-    if (first == 0x1f && second == 0x8b) {
-      return gzip.decode(bytes);
-    }
-    if (first == 0x78 && ((first << 8) + second) % 31 == 0) {
-      return zlib.decode(bytes);
-    }
-    return bytes;
-  }
+  /// gzip's "unknown magic means plain text" rule is preserved by the sniff
+  /// above; a labeled or unlabeled zlib stream takes the same bounded sink.
+  static const int _inflateSlice = 8 * 1024;
+
+  static const String _decodedLimitMessage =
+      'Subscription body is larger than the 128 MiB decoded limit';
 
   /// `Subscription-UserInfo` + header/body-comment metadata, ported from
   /// `SubscriptionMetadata.read` (header wins, the body fills the gaps).
@@ -609,6 +622,29 @@ class SubscriptionHttpTransport {
     );
     return redacted;
   }
+}
+
+/// The sink a bounded inflate writes through: the moment the running output
+/// would pass the decoded ceiling it aborts the conversion, so a decompression
+/// bomb never materialises past the cap.
+class _DecodedSizeSink implements Sink<List<int>> {
+  _DecodedSizeSink(this._builder, this._limit);
+
+  final BytesBuilder _builder;
+  final int _limit;
+
+  @override
+  void add(List<int> data) {
+    if (_builder.length + data.length > _limit) {
+      throw const SubscriptionTransportException(
+        SubscriptionHttpTransport._decodedLimitMessage,
+      );
+    }
+    _builder.add(data);
+  }
+
+  @override
+  void close() {}
 }
 
 /// Whether [url] can only be read by the host (a Dart isolate has no

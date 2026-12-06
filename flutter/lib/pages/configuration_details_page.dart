@@ -59,6 +59,17 @@ class _ConfigurationDetailsPageState
     super.dispose();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Seed the controllers off the build path: mutating TextEditingControllers
+    // inside build is fragile and can race the debounced autosave. This page is
+    // opened per profile on a fresh route, so it runs once; `_load`'s id guard
+    // keeps later rebuilds a no-op.
+    final p = _profile(ref.read(boxControllerProvider));
+    if (p != null) _load(p);
+  }
+
   void _load(Json profile) {
     final id = (profile['id'] as num?)?.toInt() ?? 0;
     if (id == _loadedId) return;
@@ -120,9 +131,12 @@ class _ConfigurationDetailsPageState
       _error = null;
     });
     try {
+      // Re-read the profile right before saving so a stale cached snapshot does
+      // not overwrite fields another surface changed while the debounce waited.
+      final latest = _profile(box) ?? p;
       final interval = int.tryParse(_interval.text) ?? 1440;
       await box.configurationSave({
-        ...p,
+        ...latest,
         'name': _name.text.trim(),
         'url': _remote ? _url.text.trim() : '',
         'autoUpdate': _remote && _auto,
@@ -181,7 +195,6 @@ class _ConfigurationDetailsPageState
         ],
       );
     }
-    _load(p);
     final remote = _remote;
     final quota = SubscriptionQuota.of(p);
     final issue = _issue;

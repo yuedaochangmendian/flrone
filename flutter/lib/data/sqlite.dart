@@ -203,6 +203,11 @@ class SqliteDatabase {
   /// Rows of [sql], with [params] bound positionally. Every value the caller
   /// passes is copied by sqlite (`SQLITE_TRANSIENT`), so a temporary allocation
   /// is safe to free as soon as this returns.
+  ///
+  /// Rows are keyed by column name, so a statement that returns two columns
+  /// with the same name (a join's `a.id`, `b.id`, or two `name` columns)
+  /// silently keeps only the last value. Alias them in SQL
+  /// (`a.id AS a_id`) when both matter.
   List<SqlRow> query(String sql, [List<Object?> params = const []]) {
     final stmt = _prepare(sql);
     try {

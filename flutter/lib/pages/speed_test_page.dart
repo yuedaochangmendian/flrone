@@ -106,7 +106,6 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
 
   /// The box this page subscribed to, kept for dispose() (see _pollSession).
   BoxController? _box;
-  StreamSubscription<Map<String, dynamic>>? _pushSub;
 
   @override
   void initState() {
@@ -326,14 +325,12 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
   /// next one. [_awaitReason] waits two of these before giving up on a late row.
   static const _relayTick = Duration(milliseconds: 450);
 
-  /// Subscribes to the test session.
+  /// Follows the test session off the shared event bus.
   ///
   /// The session pushes a `testSession` event while it runs and one more when it
-  /// finishes, so this follows the event bus the rest of the app already listens
-  /// on — no polling, and no second progress channel.
+  /// finishes, so this attaches a box listener the rest of the app already uses —
+  /// no polling, no stream subscription, and no second progress channel.
   void _pollSession() {
-    _pushSub?.cancel();
-    _pushSub = null;
     final box = ref.read(boxControllerProvider);
     // Kept so dispose() can unsubscribe: looking an ancestor up in dispose() is
     // not allowed ("Looking up a deactivated widget's ancestor is unsafe").
@@ -360,8 +357,6 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
   }
 
   void _stopFollowing() {
-    _pushSub?.cancel();
-    _pushSub = null;
     // Only ever unsubscribe from the box we subscribed to. Touching `context`
     // here would be unsafe from dispose(), and there is nothing to remove when
     // _pollSession never ran.

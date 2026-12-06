@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 
 import '../widgets.dart';
@@ -37,7 +39,7 @@ class FormRow extends StatelessWidget {
     }
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxWidth: (maxWidth - _spacing) * _titleMaxWidthFactor,
+        maxWidth: math.max(0.0, (maxWidth - _spacing) * _titleMaxWidthFactor),
       ),
       child: text,
     );

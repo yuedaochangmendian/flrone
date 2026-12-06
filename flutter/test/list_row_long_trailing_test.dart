@@ -52,7 +52,20 @@ void main() {
     // The value is present but ellipsized, never laid out at full length.
     final value = find.text(_longFlow, skipOffstage: false);
     expect(value, findsOneWidget);
-    expect(tester.getSize(value).width, lessThan(400 * .55 + 1));
+    final valueText = tester.widget<Text>(value);
+    expect(valueText.maxLines, 1);
+    expect(valueText.overflow, TextOverflow.ellipsis);
+    // The row lays the title out first and gives the value the remainder, so
+    // the old 55%-of-screen cap no longer describes this layout; what must
+    // still hold is that the value is cut off before its unbroken width.
+    final painter = TextPainter(
+      text: TextSpan(text: valueText.data, style: valueText.style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(tester.element(value)),
+      maxLines: 1,
+    )..layout();
+    expect(tester.getSize(value).width, lessThan(painter.width));
+    painter.dispose();
     expect(tester.takeException(), isNull);
   });
 

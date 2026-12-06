@@ -40,18 +40,22 @@ class _Harness {
 }
 
 void main() {
-  test(
+  testWidgets(
     'running schedule reloads once and a second schedule resets the window',
-    () async {
+    (tester) async {
       final h = _Harness(running: true);
       h.controller.schedule();
-      await Future.delayed(const Duration(milliseconds: 5));
+      // The test binding drives a virtual clock, so the second schedule lands inside
+      // the 10 ms debounce window no matter how loaded the runner is.
+      await tester.pump(const Duration(milliseconds: 5));
       h.controller.schedule();
-      await h.settle();
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.idle();
       expect(h.reloads, 1);
 
       h.controller.schedule();
-      await h.settle();
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.idle();
       expect(h.reloads, 2);
       expect(h.notifies, 0);
     },

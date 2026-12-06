@@ -202,36 +202,31 @@ class DiagnosticsBundleBuilder {
       tail = _tail(logTail, budget);
       bundle = await _assemble(at, tail);
     }
-    // Final line scrub: the free-text sections were scrubbed at assembly; this
-    // pass covers anything an unexpected value slipped past a fixed section.
-    // The [settings] section is exempt: its keys come from the allow-list and
-    // a boolean such as inboundAuth would otherwise look like a credential to
-    // the auth/pass/token heuristic. The native save-time redactor still runs
-    // over the whole file as the last layer.
-    final lines = bundle.split('\n');
-    var inSettings = false;
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i].trim();
-      if (line == '[settings]') {
-        inSettings = true;
-        continue;
-      }
-      if (line.startsWith('[') && line.endsWith(']')) inSettings = false;
-      if (!inSettings) lines[i] = scrubDiagnosticsLine(lines[i]);
-    }
-    return lines.join('\n');
+    // Every free-text section and the log tail was scrubbed as it was
+    // assembled; keeping the [settings] exemption there is what stops a log
+    // line from toggling it. The native save-time redactor still runs over
+    // the whole file as the last layer.
+    return bundle;
   }
 
-  Future<String> _assemble(DateTime at, String tail) async => [
-    _header(at),
-    await _section('app', _appSection),
-    await _section('device', _deviceSection),
-    await _section('config', _configSection),
-    await _section('memory', _memorySection),
-    await _section('crash', _crashSection),
-    await _section('settings', _settingsSection),
-    '[logs]\n$tail\n',
-  ].join('\n');
+  Future<String> _assemble(DateTime at, String tail) async {
+    // Scrub at assembly, section by section. The [settings] section is the one
+    // exemption: its keys come from the allow-list and a boolean such as
+    // inboundAuth would otherwise look like a credential to the
+    // auth/pass/token heuristic. A final pass that scans the joined text for a
+    // `[settings]` line would let log content switch the exemption instead.
+    final logs = tail.split('\n').map(scrubDiagnosticsLine).join('\n');
+    return [
+      _header(at),
+      await _section('app', _appSection),
+      await _section('device', _deviceSection),
+      await _section('config', _configSection),
+      await _section('memory', _memorySection),
+      await _section('crash', _crashSection),
+      await _section('settings', _settingsSection, scrub: false),
+      '[logs]\n$logs\n',
+    ].join('\n');
+  }
 
   // --- sections ------------------------------------------------------------
 
@@ -244,13 +239,22 @@ class DiagnosticsBundleBuilder {
   ].join('\n');
 
   /// One section under its heading; a failure becomes the section's body, with
-  /// its own text scrubbed (a transport error can quote a URL).
-  Future<String> _section(String name, Future<String> Function() body) async {
+  /// its own text scrubbed (a transport error can quote a URL). Every section
+  /// except [scrub] == false goes through the line scrub here, which keeps the
+  /// exemption a property of the assembly order rather than of the content.
+  Future<String> _section(
+    String name,
+    Future<String> Function() body, {
+    bool scrub = true,
+  }) async {
     String content;
     try {
       content = await body();
     } catch (error) {
       content = 'unavailable: ${scrubDiagnosticsLine('$error')}';
+    }
+    if (scrub) {
+      content = content.split('\n').map(scrubDiagnosticsLine).join('\n');
     }
     return '[$name]\n$content\n';
   }

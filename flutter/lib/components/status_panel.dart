@@ -388,22 +388,17 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       return;
     }
     if (_ipDue) {
-      unawaited(_refresh(readIp: true, manual: _manual));
+      unawaited(_refresh(manual: _manual));
     }
   }
 
-  Future<void> _refresh({required bool readIp, required bool manual}) async {
+  Future<void> _refresh({required bool manual}) async {
     final box = ref.read(boxControllerProvider);
-    if (readIp) {
-      // S7: record the route this probe is answering for. An answer stamped with a newer
-      // version is the old exit and is discarded instead of painted.
-      _freshness.begin(box.routeVersion);
-      _failureRetry?.cancel();
-      _failureRetry = null;
-    }
-    final retryQualityFor = manual && _qualityError != null
-        ? (_egress?['ip'])
-        : null;
+    // S7: record the route this probe is answering for. An answer stamped with a newer
+    // version is the old exit and is discarded instead of painted.
+    _freshness.begin(box.routeVersion);
+    _failureRetry?.cancel();
+    _failureRetry = null;
     // A tap, or a transport-level route move (restart, mode, network), must not be
     // answered from a cache. A selection round trip (A→B→A) is the same exit with a
     // new host version, so it may reuse the answer measured for that outbound.
@@ -411,68 +406,65 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // FlClash's routed-probe cache: the answer belongs to the route, not to this State, so a
     // remount under the same stamp reuses it instead of asking the host again. A hit paints
     // immediately; a miss falls through to the existing probe with all of S7 intact.
-    EgressKey? key;
+    final cache = box.egressCache;
+    cache.noteRoute(box.routeVersion);
+    final key = _egressKey(box);
     Json? remembered;
     var reusedAcrossVersion = false;
-    if (readIp) {
-      final cache = box.egressCache;
-      cache.noteRoute(box.routeVersion);
-      key = _egressKey(box);
-      if (force) {
-        cache.invalidate(key);
-      } else {
-        switch (cache.read(key)) {
-          case EgressHit(:final answer):
-            remembered = answer;
-          case EgressFailed(:final message, :final retryAfter)
-              when _error == null:
-            // A previous State confirmed this failure under the same route. Paint it here
-            // and keep the remainder of its cooldown; the due probe waits it out, exactly as
-            // the cooldown set by a live failure holds its own retry back.
-            _cooldown?.cancel();
-            _cooldown = Timer(retryAfter, () {
-              _cooldown = null;
-              _scheduleRefresh();
-            });
-            setState(() {
-              _egress = null;
-              _checking = false;
-              _qualityChecking = false;
-              _error = message;
-            });
-            return;
-          case EgressFailed():
-            // This State painted the failure itself; the cooldown its own probe set owns the
-            // next attempt, so the cached entry must not hold it back any longer.
-            break;
-          case EgressThrottled(:final retryAfter):
-            // A probe for this route started very recently (possibly by the State this one
-            // replaced). Wait the throttle out instead of asking the host twice.
-            _cacheWait = true;
-            _cooldown?.cancel();
-            _cooldown = Timer(retryAfter, () {
-              _cooldown = null;
-              _scheduleRefresh();
-            });
-            setState(() {});
-            return;
-          case EgressMiss():
-            // Back on a recently measured selection: paint that answer instead of
-            // probing the same exit a third time. The host version is re-stamped
-            // under the identity/transport match so S7's gate accepts it.
-            final latest = cache.readLatest(key);
-            if (latest != null) {
-              remembered = latest..['routeVersion'] = box.routeVersion;
-              reusedAcrossVersion = true;
-            }
-        }
+    if (force) {
+      cache.invalidate(key);
+    } else {
+      switch (cache.read(key)) {
+        case EgressHit(:final answer):
+          remembered = answer;
+        case EgressFailed(:final message, :final retryAfter)
+            when _error == null:
+          // A previous State confirmed this failure under the same route. Paint it here
+          // and keep the remainder of its cooldown; the due probe waits it out, exactly as
+          // the cooldown set by a live failure holds its own retry back.
+          _cooldown?.cancel();
+          _cooldown = Timer(retryAfter, () {
+            _cooldown = null;
+            _scheduleRefresh();
+          });
+          setState(() {
+            _egress = null;
+            _checking = false;
+            _qualityChecking = false;
+            _error = message;
+          });
+          return;
+        case EgressFailed():
+          // This State painted the failure itself; the cooldown its own probe set owns the
+          // next attempt, so the cached entry must not hold it back any longer.
+          break;
+        case EgressThrottled(:final retryAfter):
+          // A probe for this route started very recently (possibly by the State this one
+          // replaced). Wait the throttle out instead of asking the host twice.
+          _cacheWait = true;
+          _cooldown?.cancel();
+          _cooldown = Timer(retryAfter, () {
+            _cooldown = null;
+            _scheduleRefresh();
+          });
+          setState(() {});
+          return;
+        case EgressMiss():
+          // Back on a recently measured selection: paint that answer instead of
+          // probing the same exit a third time. The host version is re-stamped
+          // under the identity/transport match so S7's gate accepts it.
+          final latest = cache.readLatest(key);
+          if (latest != null) {
+            remembered = latest..['routeVersion'] = box.routeVersion;
+            reusedAcrossVersion = true;
+          }
       }
     }
     _ipDue = false;
     _manual = false;
     _routeChanged = false;
     _selectionMoved = false;
-    if (readIp && remembered == null) {
+    if (remembered == null) {
       _cooldown?.cancel();
       _cooldown = Timer(_throttleDuration, () {
         _cooldown = null;
@@ -485,39 +477,35 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     _probe = probe;
     setState(() {
       _cacheWait = false;
-      _checking = readIp && remembered == null;
-      _qualityChecking = !readIp;
+      _checking = remembered == null;
+      _qualityChecking = false;
       _error = null;
       _qualityError = null;
     });
     try {
       final Json result;
-      if (!readIp) {
-        result = _egress!;
-      } else if (remembered != null) {
+      if (remembered != null) {
         result = remembered;
       } else {
-        box.egressCache.noteAttempt(key!);
+        box.egressCache.noteAttempt(key);
         result = await probe.egress(force: force);
       }
       if (!mounted || generation != _generation) return;
-      if (readIp) {
-        // The host stamps the answer with the version it was built under; a route that moved
-        // while the request was in flight answers with a newer one. (A wire from a host that
-        // has no stamp answers null and cannot prove staleness, so it is accepted.)
-        final answerVersion =
-            (result['routeVersion'] as num?)?.toInt() ?? box.routeVersion;
-        if (_freshness.stale(answerVersion)) {
-          // Do not paint the old exit under the new selection: probe again under it. The
-          // answer names the route the host is on now, so the retry starts from that version
-          // instead of the one the discarded probe began under.
-          _freshness.begin(answerVersion);
-          _ipDue = true;
-          _manual = true;
-          return;
-        }
-        _freshness.success();
+      // The host stamps the answer with the version it was built under; a route that moved
+      // while the request was in flight answers with a newer one. (A wire from a host that
+      // has no stamp answers null and cannot prove staleness, so it is accepted.)
+      final answerVersion =
+          (result['routeVersion'] as num?)?.toInt() ?? box.routeVersion;
+      if (_freshness.stale(answerVersion)) {
+        // Do not paint the old exit under the new selection: probe again under it. The
+        // answer names the route the host is on now, so the retry starts from that version
+        // instead of the one the discarded probe began under.
+        _freshness.begin(answerVersion);
+        _ipDue = true;
+        _manual = true;
+        return;
       }
+      _freshness.success();
       final ip = result['ip'] as String?;
       // A direct answer is this device's own address: the quality sources would grade the phone's uplink
       // rather than an exit, so the card keeps the address, region and carrier and skips the check.
@@ -527,12 +515,10 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       final direct =
           result['direct'] == true ||
           (ip != null && box.lanAddresses.contains(ip));
-      if (readIp && force) {
+      if (force) {
         result['checkedAt'] = DateTime.now().millisecondsSinceEpoch;
       }
-      if (readIp &&
-          key != null &&
-          result.isNotEmpty &&
+      if (result.isNotEmpty &&
           (remembered == null || reusedAcrossVersion)) {
         // Remember only what this State accepted: the stale check above has already run, and
         // the stored copy is taken before the quality merge mutates this one. A reused answer
@@ -582,7 +568,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         final record = await box.ipQualities.lookup(
           probe,
           ip,
-          refresh: manual || !readIp || ip == retryQualityFor,
+          refresh: manual,
           onAnswer: (quality) {
             if (!mounted || generation != _generation) return;
             setState(() {
@@ -623,42 +609,38 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       }
     } catch (error) {
       if (!mounted || generation != _generation) return;
-      if (readIp) {
-        final currentVersion = box.routeVersion;
-        if (_freshness.stale(currentVersion)) {
-          // The failure belongs to a route that is already gone; the answer under the current
-          // one has not been asked for yet. Probe again instead of painting this failure.
-          _freshness.begin(currentVersion);
+      final currentVersion = box.routeVersion;
+      if (_freshness.stale(currentVersion)) {
+        // The failure belongs to a route that is already gone; the answer under the current
+        // one has not been asked for yet. Probe again instead of painting this failure.
+        _freshness.begin(currentVersion);
+        _ipDue = true;
+        _manual = true;
+        return;
+      }
+      // S7: one failure is not proof. A probe that loses a race with its own route switch
+      // (or a source rate-limiting a single request) must not flash "Check failed" under
+      // the new selection, so the first ordinary failure is held back and retried once after
+      // a second; only a second failure under the same version is painted. A timeout that
+      // spent its whole budget is already a measured answer and is painted at once.
+      if (!_freshness.failure(
+        currentVersion,
+        timeout: _probeTimedOut(error),
+      )) {
+        _failureRetry?.cancel();
+        _failureRetry = Timer(const Duration(seconds: 1), () {
+          _failureRetry = null;
+          if (!mounted) return;
           _ipDue = true;
           _manual = true;
-          return;
-        }
-        // S7: one failure is not proof. A probe that loses a race with its own route switch
-        // (or a source rate-limiting a single request) must not flash "Check failed" under
-        // the new selection, so the first ordinary failure is held back and retried once after
-        // a second; only a second failure under the same version is painted. A timeout that
-        // spent its whole budget is already a measured answer and is painted at once.
-        if (!_freshness.failure(
-          currentVersion,
-          timeout: _probeTimedOut(error),
-        )) {
-          _failureRetry?.cancel();
-          _failureRetry = Timer(const Duration(seconds: 1), () {
-            _failureRetry = null;
-            if (!mounted) return;
-            _ipDue = true;
-            _manual = true;
-            _scheduleRefresh();
-          });
-          return;
-        }
+          _scheduleRefresh();
+        });
+        return;
       }
       final message = BoxController.describe(error);
-      if (readIp && key != null) {
-        // Only a painted failure is remembered, and only for the cooldown this card already
-        // applies after one; a failure still awaiting confirmation is not.
-        box.egressCache.storeFailure(key, message);
-      }
+      // Only a painted failure is remembered, and only for the cooldown this card already
+      // applies after one; a failure still awaiting confirmation is not.
+      box.egressCache.storeFailure(key, message);
       setState(() {
         // A failed check must look failed: Bettbox shows its "try a manual
         // refresh" state rather than pretending the last answer is current.
@@ -1616,14 +1598,18 @@ class EgressDetails extends StatelessWidget {
         );
   Widget _page(BuildContext context) {
     final info = read?.call() ?? this.info;
+    // The live answer can be replaced while the sheet is open; an answer with no
+    // string IP (an error/route payload) must disable Copy, not throw on the cast.
+    final ip = info['ip'];
     return BoxPage(
       title: 'Outbound IP',
       actions: [
         IconButtonData(
           glyph: AppGlyphs.copy,
           tooltip: context.tr('Copy'),
-          onPressed: () =>
-              Clipboard.setData(ClipboardData(text: info['ip'] as String)),
+          onPressed: ip is String
+              ? () => Clipboard.setData(ClipboardData(text: ip))
+              : null,
         ),
       ],
       children: [

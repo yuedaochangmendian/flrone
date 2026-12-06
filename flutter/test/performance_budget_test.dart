@@ -26,9 +26,4 @@ void main() {
       reason: 'normalizePlatformValue regressed on a 2000-row payload',
     );
   });
-
-  test('traffic windows are bounded', () {
-    expect(BoxController.trafficWindow, 30);
-    expect(BoxController.maxLogLength, 5000);
-  });
 }

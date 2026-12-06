@@ -41,7 +41,6 @@ class SiteIconCache {
   Future<Uint8List?> Function(Uri)? _fetchOverride;
   final Map<String, File?> _files = {};
   final Map<String, Future<File?>> _pending = {};
-  final Map<String, Future<bool>> _checks = {};
   final List<Completer<void>> _waiting = [];
   Future<Directory?>? _directory;
   int _running = 0;
@@ -53,7 +52,6 @@ class SiteIconCache {
     _directory = null;
     _files.clear();
     _pending.clear();
-    _checks.clear();
   }
 
   static int get targetSize {
@@ -205,12 +203,16 @@ class SiteIconCache {
       }
       return null;
     }
-    if (!await _isPublicHost(domain)) return null;
+    // Resolve once, validate every answer, then dial only those addresses:
+    // handing the hostname to HttpClient would resolve it again and reopen the
+    // DNS-rebinding gap between the check and the dial.
+    final addresses = await _publicAddresses(domain);
+    if (addresses == null) return null;
     await _acquire();
     try {
       SiteIconImage? best;
       for (final uri in candidates(domain)) {
-        final bytes = await _download(uri);
+        final bytes = await _download(uri, addresses);
         if (bytes == null) continue;
         final normalized = await normalizeSiteIcon(bytes, targetSize);
         if (normalized == null) continue;
@@ -225,7 +227,10 @@ class SiteIconCache {
     }
   }
 
-  Future<Uint8List?> _download(Uri uri) async {
+  Future<Uint8List?> _download(
+    Uri uri,
+    List<InternetAddress> addresses,
+  ) async {
     final client = HttpClient()..connectionTimeout = _timeout;
     try {
       final request = await client.getUrl(uri).timeout(_timeout);
@@ -235,6 +240,14 @@ class SiteIconCache {
         'Mozilla/5.0 (Linux; Android) Flrone',
       );
       final response = await request.close().timeout(_timeout);
+      // DNS can answer differently between the check above and dart:io's own
+      // dial. Only read the response when the connected peer is one of the
+      // validated addresses; a mismatch is a miss, not an icon.
+      final peer = response.connectionInfo?.remoteAddress;
+      if (peer == null || !addresses.any((a) => a.address == peer.address)) {
+        await response.drain<void>();
+        return null;
+      }
       if (response.statusCode != HttpStatus.ok) return null;
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response.timeout(_timeout)) {
@@ -276,16 +289,23 @@ class SiteIconCache {
     Uri.https(domain, '/favicon.ico'),
   ];
 
-  Future<bool> _isPublicHost(String host) {
-    return _checks.putIfAbsent(host, () async {
-      if (!isPublicHostName(host)) return false;
-      try {
-        final addresses = await InternetAddress.lookup(host);
-        return addresses.isNotEmpty && addresses.every(isPublicAddress);
-      } catch (_) {
-        return false;
-      }
-    });
+  /// The public addresses [host] resolves to right now, or null when any
+  /// answer is not acceptable. It is re-resolved on every fetch (the old check
+  /// cached the verdict for the whole process lifetime, so a name had to look
+  /// public only once), and [_download] checks the connected peer against this
+  /// list. Residual: the check-then-dial window remains for the request line
+  /// itself — a name that answers public here and private in dart:io's lookup
+  /// can receive the icon GET before the peer check rejects the response.
+  Future<List<InternetAddress>?> _publicAddresses(String host) async {
+    if (!isPublicHostName(host)) return null;
+    try {
+      final addresses = await InternetAddress.lookup(host);
+      return addresses.isNotEmpty && addresses.every(isPublicAddress)
+          ? addresses
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// A bare public host name: no literal IP, userinfo, explicit port or path.

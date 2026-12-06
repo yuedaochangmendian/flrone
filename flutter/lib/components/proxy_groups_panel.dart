@@ -152,7 +152,11 @@ class _GroupIconStack extends StatelessWidget {
                 ),
                 child: Center(
                   child: EmojiText(
-                    String.fromCharCodes(group['tag'].toString().runes.take(2))
+                    group['tag']
+                        .toString()
+                        .characters
+                        .take(2)
+                        .toString()
                         .toUpperCase(),
                     maxLines: 1,
                     style: AppTextStyle.caption1

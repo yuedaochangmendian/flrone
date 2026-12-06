@@ -4,11 +4,11 @@ import 'package:flrone/box.dart' show Json;
 import 'package:flrone/pages/logs_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Timing comparison for [LogRowMerger]'s tail adoption. Non-gated: it asserts
-/// nothing about time, it only prints the per-batch cost of the production
-/// merger next to a baseline copy of the pre-fast-path adoption (the
-/// build-a-Set-of-every-entry path) over the same scenario, so a change can be
-/// judged from the printed table.
+/// Timing comparison for [LogRowMerger]'s tail adoption. It prints the per-batch
+/// cost of the production merger next to a baseline copy of the pre-fast-path
+/// adoption (the build-a-Set-of-every-entry path) over the same scenario, and
+/// gates a generous ceiling so the fast path cannot silently regress to the
+/// quadratic adoption.
 ///
 /// Scenario: both tails start at 5000 entries; 200 batches append 5-20 fresh
 /// rows to each tail with the old list kept as an identity prefix of the new
@@ -184,6 +184,16 @@ void main() {
     final production = _run(LogRowMerger().merge, logBatches, catBatches);
     _report('baseline (Set per batch)  ', baseline);
     _report('production (LogRowMerger) ', production);
+
+    // A generous ceiling so a silent regression to the quadratic adoption fails
+    // here while a slow shared CI runner still passes comfortably.
+    final productionMedian = _percentiles(production, [0.5]).single;
+    expect(
+      productionMedian,
+      lessThan(200000),
+      reason: 'LogRowMerger adoption lost its fast path '
+          '(median ${productionMedian.toStringAsFixed(0)} us/batch)',
+    );
 
     // Sanity, not a timing gate: both paths must land on the same row count.
     final check = LogRowMerger();

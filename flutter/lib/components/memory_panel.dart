@@ -39,7 +39,7 @@ class KernelMemoryMonitor extends ChangeNotifier {
   final BoxController _box;
   Timer? _timer;
   int _leases = 0;
-  bool _inFlight = false;
+  Future<void>? _inFlight;
   bool _disposed = false;
 
   KernelMemoryStats? _stats;
@@ -81,12 +81,31 @@ class KernelMemoryMonitor extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool force = false}) async {
     // Keep retrying while a panel is visible: a core that was not attached on
     // first sample may come up later, and the fallback is only for as long as
     // the action genuinely cannot be answered.
-    if (!_active || _inFlight) return;
-    _inFlight = true;
+    if (!_active) return;
+    // Single-flight: a periodic caller joins the sample already in flight. A
+    // forced caller (after the release's GC) waits it out and then takes one
+    // more, so its before/after straddles the action instead of reading the
+    // pre-GC sample twice.
+    while (true) {
+      final pending = _inFlight;
+      if (pending == null) break;
+      await pending;
+      if (!force) return;
+    }
+    final next = _sample();
+    _inFlight = next;
+    try {
+      await next;
+    } finally {
+      if (identical(_inFlight, next)) _inFlight = null;
+    }
+  }
+
+  Future<void> _sample() async {
     try {
       _stats = await _box.runtimeMemory();
       _available = true;
@@ -95,7 +114,6 @@ class KernelMemoryMonitor extends ChangeNotifier {
       // the source unavailable so the UI falls back to the host-only display.
       _available = false;
     } finally {
-      _inFlight = false;
       if (!_disposed) notifyListeners();
     }
   }
@@ -344,7 +362,9 @@ class _MemoryDetailsState extends ConsumerState<MemoryDetails> {
   Future<void> _release() async {
     final box = ref.read(boxControllerProvider);
     final monitor = ref.read(kernelMemoryMonitorProvider);
-    final before = monitor.stats?.runtimeTotal;
+    // A last-good reading is not a valid baseline: without a current sample
+    // the byte delta would compare two pre-GC numbers.
+    final before = monitor.available ? monitor.stats?.runtimeTotal : null;
     // Capture the localized strings before any await: BuildContext must not be
     // used across an async gap.
     final releasedLabel = context.tr('Memory released');
@@ -373,11 +393,11 @@ class _MemoryDetailsState extends ConsumerState<MemoryDetails> {
       coreOk = false;
     }
     try {
-      await monitor.refresh();
+      await monitor.refresh(force: true);
     } catch (_) {
       // Already swallowed inside refresh.
     }
-    final after = monitor.stats?.runtimeTotal;
+    final after = monitor.available ? monitor.stats?.runtimeTotal : null;
     final freed = before != null && after != null
         ? math.max(0, before - after)
         : null;

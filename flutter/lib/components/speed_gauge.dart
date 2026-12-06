@@ -103,8 +103,10 @@ String speedLoadedText(double downloadLatency, double uploadLatency) {
   return parts.isEmpty ? '' : '${parts.join(' ')} ms';
 }
 
-/// The Bettbox gauge. [fraction] is 0..1 on [speedGaugeMarks]; [spinning] turns
-/// on the connecting sweep while no value is shown.
+/// The Bettbox gauge. [fraction] is a throughput in **bits per second** (the
+/// production callers pass the kernel's value); [speedGaugeFraction] maps it
+/// onto [speedGaugeMarks]. [spinning] turns on the connecting sweep while no
+/// value is shown.
 ///
 /// Both animations live on their own controllers here rather than being driven
 /// by the page's rebuilds. The kernel pushes a sample every 200 ms and the host
@@ -131,6 +133,9 @@ class SpeedGauge extends StatefulWidget {
   });
 
   final double size;
+
+  /// Throughput in bits per second, not a 0..1 value: [speedGaugeFraction]
+  /// maps it onto [speedGaugeMarks].
   final double fraction;
   final Color color;
   final Color? accentColor;

@@ -20,12 +20,16 @@ Future<void> _change(
 ) async {
   if (!box.canSetLanProxy) return;
   if (enabled && rows(box.lan['bindings']).isEmpty) {
+    final revision = box.lan['revision'];
+    if (revision is! String) {
+      // A partial or older LAN snapshot has no revision to key the form to;
+      // refresh instead of throwing on the cast and losing the tap.
+      await box.refreshLan();
+      return;
+    }
     await openForm(
       context,
-      NewLANProxy(
-        profileId: box.selectedConfigurationId,
-        revision: box.lan['revision'] as String,
-      ),
+      NewLANProxy(profileId: box.selectedConfigurationId, revision: revision),
     );
   } else {
     await box.setLanProxy(enabled);

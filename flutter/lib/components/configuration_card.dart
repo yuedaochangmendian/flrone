@@ -60,15 +60,27 @@ class SubscriptionQuota {
       final traffic = totalBytes > 0
           ? _spacedTraffic(remaining)
           : (usedBytes > 0 ? 'Unlimited' : null);
-      final expiry = expiryAt != null && expiryAt > 0
+      final expiry = expiryAt != null && _plausibleEpoch(expiryAt)
           ? DateTime.fromMillisecondsSinceEpoch(expiryAt * 1000)
+          : null;
+      // A malformed epoch reuses the host's preformatted string when it sent
+      // one, instead of rendering a nonsense date.
+      final fallback = expiryAt != null && expiryAt > 0 && expiry == null
+          ? _expiry(profile['expiry'])
           : null;
       return SubscriptionQuota._(
         traffic: traffic,
-        expires: expiry?.toLocal().toString().substring(0, 10),
-        expired: expiry != null && expiry.isBefore(DateTime.now()),
+        expires: expiry != null
+            ? expiry.toLocal().toString().substring(0, 10)
+            : fallback?.$1,
+        expired: expiry != null
+            ? expiry.isBefore(DateTime.now())
+            : fallback?.$2 ?? false,
         permanent:
-            profile['remote'] == true && expiry == null && traffic != null,
+            profile['remote'] == true &&
+            expiry == null &&
+            fallback == null &&
+            traffic != null,
       );
     }
     final expiry = _expiry(profile['expiry']);
@@ -83,6 +95,12 @@ class SubscriptionQuota {
 
   static int? _int(Object? raw) =>
       raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
+
+  /// Epoch seconds a date can plausibly be: 2000-01-01 through 2100-01-01.
+  /// Anything outside is a malformed host value (milliseconds where seconds
+  /// are expected, negative, year > 9999) and must not render a nonsense date.
+  static bool _plausibleEpoch(int seconds) =>
+      seconds >= 946684800 && seconds <= 4102444800;
 
   /// The details row keeps the space before the unit (`87.7 GB`), while the
   /// card's FlClash line does not (`87.7GB`).
@@ -187,8 +205,21 @@ class ExpireChip extends StatelessWidget {
 
   static const _padding = EdgeInsets.symmetric(horizontal: 8, vertical: 2);
 
-  static String labelOf(DateTime expire) =>
-      expire.toLocal().toString().substring(0, 10);
+  static String labelOf(DateTime expire) {
+    final local = expire.toLocal();
+    final year = local.year;
+    // `DateTime.toString` only has a 10-character date prefix inside the
+    // four-digit year range; outside it the prefix slices a digit off.
+    if (year >= 0 && year <= 9999) {
+      return local.toString().substring(0, 10);
+    }
+    final yearText = year < 0
+        ? '-${year.abs().toString().padLeft(4, '0')}'
+        : year.toString().padLeft(4, '0');
+    return '$yearText-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}';
+  }
 
   /// FlClash's `ExpireChip.widthOf`: the title row uses this to decide whether
   /// the chip would squeeze the title below half the row.
@@ -295,7 +326,9 @@ class ConfigurationCard extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final title = profile['name'].toString();
-                  final expire = expiryAt > 0
+                  final expire =
+                      expiryAt > 0 &&
+                          SubscriptionQuota._plausibleEpoch(expiryAt)
                       ? DateTime.fromMillisecondsSinceEpoch(expiryAt * 1000)
                       : null;
                   // FlClash's ChipTitle: the expiry chip gives way before it would

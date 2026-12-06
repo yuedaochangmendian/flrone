@@ -136,7 +136,13 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     Json current = root;
     for (final segment in segments.take(segments.length - 1)) {
       final next = current[segment];
-      current[segment] = next is Json ? next : <String, dynamic>{};
+      if (next == null) {
+        current[segment] = <String, dynamic>{};
+      } else if (next is! Json) {
+        // A stored intermediate of an unexpected type: leave it untouched
+        // rather than clobbering the original value with an empty object.
+        return;
+      }
       current = current[segment] as Json;
     }
     if (value == null) {

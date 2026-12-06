@@ -37,7 +37,13 @@ class _ShadowSprites {
     void renderNext(int stage) {
       if (stage >= _stages) return;
       Future<void>.delayed(Duration.zero, () {
-        _images[stage] ??= _render(stage / (_stages - 1));
+        try {
+          _images[stage] ??= _render(stage / (_stages - 1));
+        } catch (error) {
+          // Rasterising is a cache, not a requirement: a missing stage falls
+          // back to the live-blur shadow in the painter.
+          debugPrint('_ShadowSprites: stage $stage failed: $error');
+        }
         renderNext(stage + 1);
       });
     }

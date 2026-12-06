@@ -69,8 +69,13 @@ class _ConfigurationPanelState extends ConsumerState<ConfigurationPanel> {
                           icon: const GlyphIcon(AppGlyphs.sync, size: 18),
                           onPressed: () async {
                             setState(() => _updating = true);
-                            await box.configurationUpdate(profile!['id']);
-                            if (mounted) setState(() => _updating = false);
+                            try {
+                              await box.configurationUpdate(profile!['id']);
+                            } catch (error) {
+                              box.report(error);
+                            } finally {
+                              if (mounted) setState(() => _updating = false);
+                            }
                           },
                         ),
                 const GlyphIcon(AppGlyphs.chevronForward, size: 18),

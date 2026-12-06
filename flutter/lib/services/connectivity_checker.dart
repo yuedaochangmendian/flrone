@@ -1458,6 +1458,17 @@ class ConnectivityChecker {
     }
   }
 
+  /// Telegram's DC reachability probe.
+  ///
+  /// S-01 exemption: this is the app's one deliberate public-cleartext request.
+  /// It targets Telegram's fixed `91.108.56.100` endpoint and carries no
+  /// credential, app identifier or user data, so the cleartext policy has
+  /// nothing to protect here and routing the probe through it would refuse the
+  /// fixed public host before the probe could run.
+  ///
+  /// The answer is only "this endpoint answered": region and colo stay null.
+  /// The probe observes reachability, not the user's exit, and the old
+  /// hardcoded `SG`/`DC5` showed every user a Singapore unlock.
   Future<MediaUnlockResult> _telegram() async {
     final watch = Stopwatch()..start();
     try {
@@ -1468,8 +1479,6 @@ class ConnectivityChecker {
       if (res.statusCode > 0) {
         return const MediaUnlockResult(
           MediaUnlockStatus.unlocked,
-          region: 'SG',
-          colo: 'DC5',
         ).copyWithLatency(watch.elapsedMilliseconds);
       }
     } catch (_) {
@@ -1486,8 +1495,6 @@ class ConnectivityChecker {
       socket.destroy();
       return const MediaUnlockResult(
         MediaUnlockStatus.unlocked,
-        region: 'SG',
-        colo: 'DC5',
       ).copyWithLatency(rtt > 0 ? rtt : 1);
     } catch (_) {
       return MediaUnlockResult(

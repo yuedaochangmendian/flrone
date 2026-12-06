@@ -282,13 +282,16 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   /// The `deprecated` dashboard rows encoded by [dashboardLayoutProvider].
   List<(String, String)> _deprecatedNotes(String encoded) {
     if (encoded.isEmpty) return const [];
-    return [
-      for (final item in encoded.split('\u0000'))
-        (
-          item.substring(0, item.indexOf('|')),
-          item.substring(item.indexOf('|') + 1),
-        ),
-    ];
+    final notes = <(String, String)>[];
+    for (final item in encoded.split('\u0000')) {
+      final separator = item.indexOf('|');
+      if (separator < 0) continue;
+      notes.add((
+        item.substring(0, separator),
+        item.substring(separator + 1),
+      ));
+    }
+    return notes;
   }
 }
 

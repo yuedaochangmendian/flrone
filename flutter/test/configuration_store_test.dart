@@ -404,13 +404,10 @@ void main() {
       // bytes it already captured are the pre-write ones.
       fs.gateRead = Completer<void>();
       final reading = store.document;
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while (fs.readsStarted < 1) {
-        if (DateTime.now().isAfter(deadline)) {
-          fail('the store never started the first read');
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 1));
-      }
+      await fs.firstReadStarted.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => fail('the store never started the first read'),
+      );
 
       // The owner writes new bytes and the event path invalidates while the
       // read is still suspended (the race the `profiles` event hits).
@@ -623,6 +620,9 @@ class _GatedMemoryFs implements ConfigurationStoreFs {
   final MemoryConfigurationStoreFs _inner;
   Completer<void>? gateRead;
   int readsStarted = 0;
+  /// Completes when [read] is first entered, so a test can await the start
+  /// instead of polling `readsStarted` against a wall clock.
+  final Completer<void> firstReadStarted = Completer<void>();
 
   @override
   Future<bool> exists(String path) => _inner.exists(path);
@@ -630,6 +630,7 @@ class _GatedMemoryFs implements ConfigurationStoreFs {
   @override
   Future<String> read(String path) async {
     readsStarted++;
+    if (!firstReadStarted.isCompleted) firstReadStarted.complete();
     final bytes = await _inner.read(path);
     final gate = gateRead;
     if (gate != null) await gate.future;

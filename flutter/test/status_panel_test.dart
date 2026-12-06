@@ -57,11 +57,12 @@ class _Dashboard {
   Map<String, Object?> quality(
     String id, {
     String organization = 'Example Business',
+    String type = 'business',
   }) => {
     'status': 200,
     'body': jsonEncode({
       'ip': addresses[id],
-      'type': 'business',
+      'type': type,
       'aso': organization,
       'asn': 64500,
     }),
@@ -162,7 +163,13 @@ class _Dashboard {
           if (qualityReply != null && !qualityReply.isCompleted) {
             if (lateOnClose) {
               qualityReply.complete(
-                quality(id, organization: 'Stale Organization'),
+                quality(
+                  id,
+                  organization: 'Stale Organization',
+                  // The card no longer prints the organization, so a cancelled
+                  // answer must be recognizable by its type chip instead.
+                  type: 'hosting',
+                ),
               );
             } else {
               qualityReply.completeError(
@@ -254,7 +261,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the card shows the IP organization from the quality answer', (
+  testWidgets('the card shows country and city as one location line', (
     tester,
   ) async {
     final dashboard = _Dashboard()
@@ -262,8 +269,11 @@ void main() {
       ..autoQuality = true;
     await dashboard.mount(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Example Business'), findsOneWidget);
-    expect(find.text('IP Organization'), findsOneWidget);
+    // The exit region is abbreviated to its country code, not the full name.
+    expect(find.text('GB London'), findsOneWidget);
+    expect(find.text('Location'), findsOneWidget);
+    expect(find.text('Example Business'), findsNothing);
+    expect(find.text('IP Organization'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -432,7 +442,7 @@ void main() {
     expect(dashboard.ids, hasLength(1));
     expect(find.text('203.0.113.9'), findsOneWidget);
     expect(find.byKey(const Key('country-badge-flag')), findsOneWidget);
-    expect(find.textContaining('Example Business'), findsOneWidget);
+    expect(find.textContaining('London'), findsOneWidget);
     expect(find.text('Business'), findsOneWidget);
     expect(find.text('Quality Good'), findsOneWidget);
     expect(find.text('Not running'), findsOneWidget);
@@ -584,7 +594,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(dashboard.ids, hasLength(3));
       expect(find.text('203.0.113.9'), findsOneWidget);
-      expect(find.textContaining('Example Business'), findsOneWidget);
+      expect(find.textContaining('London'), findsOneWidget);
       expect(find.text('Not running'), findsOneWidget);
       expect(
         dashboard.calls.where((call) => call.method == 'service.start'),
@@ -643,8 +653,8 @@ void main() {
       expect(find.text('192.0.2.3'), findsOneWidget);
       expect(find.text('203.0.113.9'), findsNothing);
       expect(find.text('198.51.100.2'), findsNothing);
-      expect(find.textContaining('Stale Organization'), findsNothing);
-      expect(find.textContaining('Example Business'), findsOneWidget);
+      expect(find.text('Business'), findsOneWidget);
+      expect(find.text('Data center'), findsNothing);
       expect(find.text('Not running'), findsOneWidget);
       final writes = dashboard.calls.where(
         (call) => call.method == 'dashboard.qualityCache.put',
@@ -873,7 +883,6 @@ void main() {
       dashboard.answerQuality(dashboard.ids.last);
       await tester.pumpAndSettle();
       expect(find.text('203.0.113.9'), findsOneWidget);
-      expect(find.textContaining('Example Business'), findsOneWidget);
       expect(find.text('Business'), findsOneWidget);
       expect(
         dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
@@ -902,14 +911,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('198.51.100.2'), findsOneWidget);
       expect(find.text('203.0.113.9'), findsNothing);
-      expect(find.textContaining('Example Business'), findsOneWidget);
+      expect(find.textContaining('London'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   for (final change in ['mode', 'network', 'stopped network']) {
     testWidgets(
-      '$change changes cancel quality requests and ignore stale organizations',
+      '$change changes cancel quality requests and ignore stale quality',
       (tester) async {
         final dashboard = _Dashboard()
           ..lateOnClose = true
@@ -923,8 +932,8 @@ void main() {
         expect(dashboard.closed, contains(old));
         expect(find.text('198.51.100.2'), findsOneWidget);
         expect(find.text('203.0.113.9'), findsNothing);
-        expect(find.textContaining('Example Business'), findsOneWidget);
-        expect(find.textContaining('Stale Organization'), findsNothing);
+        expect(find.text('Business'), findsOneWidget);
+        expect(find.text('Data center'), findsNothing);
         final writes = dashboard.calls.where(
           (call) => call.method == 'dashboard.qualityCache.put',
         );
@@ -986,7 +995,7 @@ void main() {
             hasLength(qualityCalls),
           );
           expect(find.text('203.0.113.9'), findsOneWidget);
-          expect(find.textContaining('Example Business'), findsOneWidget);
+          expect(find.textContaining('London'), findsOneWidget);
         }
         // A long stay in the background also keeps a successful result.
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -1026,7 +1035,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(dashboard.ids, hasLength(2));
         expect(find.text('198.51.100.2'), findsOneWidget);
-        expect(find.textContaining('Example Business'), findsOneWidget);
+        expect(find.textContaining('London'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1076,7 +1085,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(dashboard.ids, hasLength(1));
           expect(find.text('203.0.113.9'), findsOneWidget);
-          expect(find.textContaining('Example Business'), findsOneWidget);
+          expect(find.textContaining('London'), findsOneWidget);
+          expect(find.text('Business'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
@@ -1204,7 +1214,8 @@ void main() {
           .add(const Duration(seconds: 10));
     await dashboard.mount(tester);
     await tester.pump();
-    expect(find.textContaining('Cached Business'), findsOneWidget);
+    // The cached quality is still painted (its type chip); only its age expired.
+    expect(find.text('Business'), findsOneWidget);
     expect(
       dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
       isEmpty,
@@ -1229,7 +1240,8 @@ void main() {
     expect(dashboard.opened, hasLength(1));
     expect(dashboard.closed, contains(dashboard.opened.single));
     expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(find.textContaining('Example Business'), findsOneWidget);
+    expect(find.textContaining('London'), findsOneWidget);
+    expect(find.text('Business'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

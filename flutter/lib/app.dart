@@ -198,8 +198,9 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
           BoxMessageLevel.error => BannerLevel.error,
         },
       );
-    }); // A subscription update's change window (SubscriptionReportDialog): the report body selectable,
-    // a copy action beside OK.
+    });
+    // A subscription update's change window (SubscriptionReportDialog): the
+    // report body selectable, a copy action beside OK.
     _reports = widget.controller.subscriptionReports.listen((report) {
       final context = _navigatorKey.currentContext;
       if (context == null || !mounted) return;
@@ -309,13 +310,29 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     unawaited(_vpnWatchArmer.onState());
   }
 
+  /// Wall-clock start of the [_markRunningWhenUp] poll; the loop stops re-arming
+  /// after [_markRunningDeadline] so a host that never answers `ready` and never
+  /// errors cannot leave a post-frame callback alive for the whole session.
+  DateTime? _markRunningStartedAt;
+  static const _markRunningDeadline = Duration(minutes: 5);
+
   /// The UI is really up: `ready` (or the error screen that replaces it) has
   /// painted. Marking earlier would turn every slow start into a recorded crash.
   void _markRunningWhenUp() {
     if (!mounted) return;
     final box = widget.controller;
     if (!box.ready && box.startupError == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _markRunningWhenUp());
+      final startedAt = _markRunningStartedAt ??= DateTime.now();
+      if (DateTime.now().difference(startedAt) < _markRunningDeadline) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _markRunningWhenUp());
+      } else {
+        // A wedged service engine: stop waiting and leave one line behind
+        // instead of one callback per frame. The launch is not marked up.
+        debugPrint(
+          'boot guard: the host never became ready; '
+          'stopped waiting to mark this launch up',
+        );
+      }
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {

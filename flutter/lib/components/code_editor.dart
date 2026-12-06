@@ -39,6 +39,21 @@ class JsonCodeController extends TextEditingController {
   /// Set by the page when the validator (or the parser) ran; cleared on the next change.
   List<JsonIssue> issues = [];
 
+  /// The parse result for [_parsedText]. [buildTextSpan] runs on every rebuild —
+  /// each keystroke and each caret move — so re-parsing a large document on the
+  /// paint path made typing jank. The parse depends only on the text.
+  String? _parsedText;
+  JsonParseResult? _parsed;
+
+  JsonParseResult _treeOf(String text) {
+    final parsed = _parsed;
+    if (parsed != null && _parsedText == text) return parsed;
+    final next = JsonTree.parse(text);
+    _parsedText = text;
+    _parsed = next;
+    return next;
+  }
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -55,45 +70,89 @@ class JsonCodeController extends TextEditingController {
       );
     }
     final colors = Theme.of(context).colorScheme;
-    final parsed = JsonTree.parse(text);
+    final parsed = _treeOf(text);
     final spans = <TextSpan>[];
     var cursor = 0;
 
-    // The issue covering [offset], if any; its wavy underline rides on the token's own span.
+    // The issue painting [offset]: the span covering it, or a zero-length issue
+    // (missing comma, unexpected end) starting there, so the caret's target is
+    // visible in the text and not only in the issues strip.
     JsonIssue? issueAt(int offset) {
       for (final issue in issues) {
-        if (issue.span.length > 0 &&
-            offset >= issue.span.offset &&
-            offset < issue.span.end) {
+        final span = issue.span;
+        if (span.length == 0
+            ? span.offset == offset
+            : offset >= span.offset && offset < span.end) {
           return issue;
         }
       }
       return null;
     }
 
-    void emit(int start, int end, Color? color, {bool italic = false}) {
-      if (end <= start) return;
-      if (start > cursor) {
-        spans.add(TextSpan(text: text.substring(cursor, start)));
+    // The first issue start in (from, end), so a gap between tokens is split
+    // where an issue begins instead of being painted plain as a whole.
+    int nextIssueStart(int from, int end) {
+      var next = end;
+      for (final issue in issues) {
+        final start = issue.span.offset;
+        if (start > from && start < next) next = start;
       }
-      final issue = issueAt(start);
+      return next;
+    }
+
+    TextStyle issueDecoration(JsonIssue issue) => TextStyle(
+      decoration: TextDecoration.underline,
+      decorationStyle: TextDecorationStyle.wavy,
+      decorationColor: issue.severity == Severity.error
+          ? colors.error
+          : colors.warning,
+      decorationThickness: 2,
+    );
+
+    void paint(
+      int start,
+      int end,
+      Color? color,
+      bool italic,
+      JsonIssue? issue,
+    ) {
+      if (end <= start) return;
       spans.add(
         TextSpan(
           text: text.substring(start, end),
           style: TextStyle(
             color: color,
             fontStyle: italic ? FontStyle.italic : null,
-            decoration: issue == null ? null : TextDecoration.underline,
-            decorationStyle: TextDecorationStyle.wavy,
-            decorationColor: issue == null
-                ? null
-                : issue.severity == Severity.error
-                ? colors.error
-                : colors.warning,
-            decorationThickness: issue == null ? null : 2,
-          ),
+          ).merge(issue == null ? null : issueDecoration(issue)),
         ),
       );
+    }
+
+    void emit(int start, int end, Color? color, {bool italic = false}) {
+      if (end <= start) return;
+      // Text between tokens is not always plain: an issue can start in
+      // whitespace (a missing comma, an unexpected end), so a gap is split at
+      // its boundaries and underlined like a token.
+      while (cursor < start) {
+        final issue = issueAt(cursor);
+        final next = issue == null
+            ? math.min(start, nextIssueStart(cursor, start))
+            : math.min(
+                start,
+                issue.span.length == 0 ? cursor + 1 : issue.span.end,
+              );
+        paint(cursor, next, null, false, issue);
+        cursor = next;
+      }
+      var at = start;
+      while (at < end) {
+        final issue = issueAt(at);
+        final next = issue == null
+            ? math.min(end, nextIssueStart(at, end))
+            : math.min(end, issue.span.length == 0 ? at + 1 : issue.span.end);
+        paint(at, next, color, italic, issue);
+        at = next;
+      }
       cursor = end;
     }
 
@@ -161,12 +220,20 @@ class _CodeEditorState extends State<CodeEditor> {
   }
 
   void _changed() {
-    if (_content == widget.controller.text) return;
-    setState(() {
-      _content = widget.controller.text;
-      _lineCount = '\n'.allMatches(_content!).length + 1;
-    });
-    _scheduleSuggestions();
+    final controller = widget.controller;
+    final text = controller.text;
+    final caret = controller.selection.baseOffset;
+    final textChanged = _content != text;
+    if (!textChanged && caret == _suggestCaret) return;
+    if (textChanged) {
+      setState(() {
+        _content = text;
+        _lineCount = '\n'.allMatches(text).length + 1;
+      });
+    }
+    // A selection-only notification still invalidates the panel: the suggestions
+    // were computed for `_suggestCaret`, and `_apply` may only use them there.
+    if (textChanged || _suggestions.isNotEmpty) _scheduleSuggestions();
   }
 
   @override
@@ -194,19 +261,23 @@ class _CodeEditorState extends State<CodeEditor> {
     _suggestDebounce = Timer(const Duration(milliseconds: 150), () {
       if (!mounted) return;
       final text = widget.controller.text;
-      final caret = widget.controller.selection.baseOffset;
-      if (caret < 0 || caret > text.length) {
+      final selection = widget.controller.selection;
+      final caret = selection.baseOffset;
+      if (!selection.isCollapsed || caret < 0 || caret > text.length) {
+        _suggestCaret = -1;
         if (_suggestions.isEmpty) return;
         setState(() {
           _suggestions = const [];
         });
         return;
       }
+      // Remember the caret these suggestions belong to even when the result is
+      // empty: it is what `_apply` checks before touching the text.
+      _suggestCaret = caret;
       final suggestions = completion.suggest(text, caret);
       if (suggestions.isEmpty && _suggestions.isEmpty) return;
       setState(() {
         _suggestions = suggestions;
-        _suggestCaret = caret;
       });
     });
   }
@@ -214,7 +285,16 @@ class _CodeEditorState extends State<CodeEditor> {
   void _apply(Suggestion suggestion) {
     final controller = widget.controller;
     final caret = controller.selection.baseOffset;
-    if (caret < 0) return;
+    // `before`/`after` describe the caret the suggestion was computed for. A
+    // caret that moved since then must not reuse them: drop the panel and
+    // recompute instead of rewriting an unrelated range.
+    if (caret < 0 || caret != _suggestCaret) {
+      if (_suggestions.isNotEmpty) {
+        setState(() => _suggestions = const []);
+      }
+      _scheduleSuggestions();
+      return;
+    }
     final start = math.max(0, caret - suggestion.before);
     final end = math.min(controller.text.length, caret + suggestion.after);
     final replaced = controller.text.replaceRange(
@@ -399,7 +479,6 @@ class _CodeEditorState extends State<CodeEditor> {
                 suggestions: _suggestions,
                 onApply: _apply,
                 onDismiss: () => setState(() => _suggestions = const []),
-                currentCaret: _suggestCaret,
               ),
           ],
         );
@@ -414,12 +493,10 @@ class _SuggestionPanel extends StatelessWidget {
     required this.suggestions,
     required this.onApply,
     required this.onDismiss,
-    required this.currentCaret,
   });
   final List<Suggestion> suggestions;
   final ValueChanged<Suggestion> onApply;
   final VoidCallback onDismiss;
-  final int currentCaret;
 
   @override
   Widget build(BuildContext context) {

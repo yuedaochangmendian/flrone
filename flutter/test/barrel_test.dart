@@ -38,11 +38,25 @@ final _directFrameworkUi = RegExp(
   r"""import\s+['"]package:flutter/(?:material|cupertino)\.dart['"]""",
 );
 
+late String widgets;
+late String appExports;
+late String boxScaffold;
+late String prismUi;
+
 void main() {
-  final widgets = File('lib/widgets.dart').readAsStringSync();
-  final appExports = File('lib/app_exports.dart').readAsStringSync();
-  final boxScaffold = File('lib/box_scaffold.dart').readAsStringSync();
-  final prismUi = File('lib/ui/prism_ui.dart').readAsStringSync();
+  // Read the barrels inside the test lifecycle, not at collection time: a wrong
+  // working directory then fails a named test instead of crashing discovery.
+  setUpAll(() {
+    expect(
+      Directory('lib').existsSync(),
+      isTrue,
+      reason: 'the suite must run from the flutter module root',
+    );
+    widgets = File('lib/widgets.dart').readAsStringSync();
+    appExports = File('lib/app_exports.dart').readAsStringSync();
+    boxScaffold = File('lib/box_scaffold.dart').readAsStringSync();
+    prismUi = File('lib/ui/prism_ui.dart').readAsStringSync();
+  });
 
   test('app barrels never import or export Material UI', () {
     for (final entry in {

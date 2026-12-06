@@ -1931,7 +1931,8 @@ class _ConfigurationMergePageState
   bool get _ready => _selected.length >= 2 && !_saving;
 
   void _toggle(dynamic id) {
-    final profileId = (id as num).toInt();
+    final profileId = id is num ? id.toInt() : null;
+    if (profileId == null) return;
     setState(() {
       if (!_selected.remove(profileId)) _selected.add(profileId);
     });

@@ -191,6 +191,7 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
         !await confirm(context, 'Discard changes?', action: 'Discard')) {
       return;
     }
+    if (!mounted) return;
     final generation = ++_loadGeneration;
     setState(() {
       _loading = true;

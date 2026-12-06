@@ -35,17 +35,40 @@ class ConfigurationNodesPage extends ConsumerStatefulWidget {
 class _ConfigurationNodesPageState
     extends ConsumerState<ConfigurationNodesPage> {
   ConfigurationNodeStore? _store;
+  int _boundProfileId = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final profile =
-        widget.profile ?? ref.read(boxControllerProvider).selectedConfiguration;
-    if (_store == null &&
-        profile != null &&
-        !ref.read(boxControllerProvider).remote) {
-      _store = ConfigurationNodeStore(ref.read(boxControllerProvider), profile);
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant ConfigurationNodesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldId = (oldWidget.profile?['id'] as num?)?.toInt() ?? 0;
+    final newId = (widget.profile?['id'] as num?)?.toInt() ?? 0;
+    // A reused instance (a nested page rebuilt with another profile) must not
+    // keep showing the previous profile's nodes.
+    if (oldId != newId) _bind();
+  }
+
+  /// Points the store at the current profile, dropping and rebuilding it when the
+  /// profile id changes or the session is (or has become) remote.
+  void _bind() {
+    final box = ref.read(boxControllerProvider);
+    final profile = widget.profile ?? box.selectedConfiguration;
+    final id = (profile?['id'] as num?)?.toInt() ?? 0;
+    final wantStore = profile != null && !box.remote;
+    if (_store != null && (_boundProfileId != id || !wantStore)) {
+      _store!.dispose();
+      _store = null;
+    }
+    if (_store == null && profile != null && !box.remote) {
+      _store = ConfigurationNodeStore(box, profile);
       _store!.load();
     }
+    _boundProfileId = wantStore ? id : 0;
   }
 
   @override
@@ -57,7 +80,8 @@ class _ConfigurationNodesPageState
   @override
   Widget build(BuildContext context) {
     final remote = ref.watch(remoteProvider);
-    final store = _store;
+    // A remote session has no local profile to edit: never show a stale store.
+    final store = remote ? null : _store;
     if (store == null) {
       return Scaffold(
         title: context.tr('Advanced configuration'),

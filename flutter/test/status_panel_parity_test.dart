@@ -210,7 +210,7 @@ void main() {
     _Scenario('stopped-pending', running: false, pendingIP: true),
     _Scenario('stopped-failed', running: false, failIP: true),
   ]) {
-    testWidgets('status card renders the org summary: ${scenario.name}', (
+    testWidgets('status card renders the location summary: ${scenario.name}', (
       tester,
     ) async {
       reportFlutterErrors();
@@ -305,16 +305,18 @@ void main() {
         expect(find.text('质量 优').hitTestable(), findsOneWidget);
         expect(find.text('商业').hitTestable(), findsOneWidget);
       }
-      if (!scenario.pendingIP && !scenario.failIP && !scenario.pendingQuality && !scenario.failQuality) {
-        final organization = scenario.organization?.isNotEmpty == true
-            ? scenario.organization!
-            : scenario.asn == null
-            ? null
-            : 'AS${scenario.asn}';
-        if (organization != null) {
-          expect(find.text(organization), findsOneWidget);
+      if (!scenario.pendingIP && !scenario.failIP) {
+        // The card shows the exit region as the country code plus the city.
+        final country = scenario.country?.trim().toUpperCase() ?? '';
+        final region = [country, scenario.city]
+            .where((part) => part.isNotEmpty)
+            .join(' ');
+        expect(find.text(region), findsOneWidget);
+        // The organization and the ASN fallback moved to the details sheet.
+        expect(find.text('Example Business'), findsNothing);
+        if (scenario.asn != null) {
+          expect(find.text('AS${scenario.asn}'), findsNothing);
         }
-        expect(find.textContaining(scenario.city), findsNothing);
         expect(find.text('Example ISP'), findsNothing);
       }
       if (scenario.name == 'ipv6') {
