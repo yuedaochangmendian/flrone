@@ -216,13 +216,36 @@ step_flutter() {
     printf '%s\n' "$stamp" > "$AAR_STAMP"
 }
 
+# A stamp proves the *inputs*; the staged kernel must also carry the pinned
+# fork's version tag. An interrupted run can leave a stamp for the new pin next
+# to the old .so (observed with michongs.4 -> .5), and the stamp alone would
+# then reuse it. The grep is cheap next to a 50 MB cshared build.
+core_libs_match_pin() {
+    if [ "$THRONE_KERNEL" != michongs ]; then
+        return 0
+    fi
+    local want so
+    case "$SINGBOX_FORK_VERSION" in
+        *-michongs.*) want="${SINGBOX_FORK_VERSION##*-michongs.}" ;;
+        *) return 0 ;;
+    esac
+    for so in "$CORE_DEST"/*/libthrone.so; do
+        [ -f "$so" ] || continue
+        if ! grep -aq "michongs.${want}" "$so"; then
+            say "staged kernel does not carry michongs.${want}: $so"
+            return 1
+        fi
+    done
+    return 0
+}
+
 step_core() {
     local ref stamp
     ref="$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.properties | tr -d '\r[:space:]')"
     test -n "$ref" || die "THRONE_CORE_REF missing in nb4a.properties"
     stamp="$(core_input_stamp)"
     if [ "${FORCE_CORE:-false}" != true ] && core_libs_present && [ -f "$CORE_STAMP" ] \
-        && [ "$(cat "$CORE_STAMP")" = "$stamp" ]; then
+        && [ "$(cat "$CORE_STAMP")" = "$stamp" ] && core_libs_match_pin; then
         say "core inputs unchanged ($stamp); reusing $CORE_DEST"
         return
     fi
