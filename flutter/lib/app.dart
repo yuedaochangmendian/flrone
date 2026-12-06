@@ -28,14 +28,75 @@ import 'services/boot_guard.dart';
 import 'services/missed_subscription_check.dart';
 import 'services/traffic_stats.dart';
 
-class BoxApp extends StatefulWidget {
-  const BoxApp({super.key, required this.controller});
+/// The process owner of the app's [BoxController].
+///
+/// `main.dart` builds the controller once and hands it to this object; a
+/// [BoxApp] only borrows it. That keeps the controller's lifetime out of
+/// `_BoxAppState`: replacing or re-pumping the shell no longer closes a
+/// controller that the next shell (or a still-cancelling VPN-auth subscription)
+/// is using, and the process-level document owner never ends up pointing at a
+/// disposed store.
+///
+/// [dispose] is the only place that closes the controller, and it is async on
+/// purpose: the mounted shell registers its own teardown with [attachUi] (the
+/// VPN-auth status subscription, which dispatches through the controller), and
+/// [dispose] awaits that before closing. A widget-local owner (the default when
+/// [BoxApp.owner] is omitted, as most widget tests do) keeps the same order.
+class AppControllerOwner {
+  AppControllerOwner(this.controller);
+
+  /// The single controller this owner closes.
   final BoxController controller;
+
+  Future<void> Function()? _uiTeardown;
+  Future<void>? _uiTeardownDone;
+  Future<void>? _disposal;
+
+  /// Registers the mounted shell's teardown, replacing any previous one.
+  void attachUi(Future<void> Function() teardown) {
+    _uiTeardown = teardown;
+    _uiTeardownDone = null;
+  }
+
+  /// Runs the registered shell teardown once; a later [dispose] awaits the same
+  /// future instead of racing it.
+  Future<void> disposeUi() {
+    final pending = _uiTeardownDone;
+    if (pending != null) return pending;
+    final teardown = _uiTeardown;
+    _uiTeardown = null;
+    return _uiTeardownDone = teardown == null
+        ? Future<void>.value()
+        : teardown();
+  }
+
+  /// Closes [controller] once, after the shell teardown has finished.
+  Future<void> dispose() => _disposal ??= _dispose();
+
+  Future<void> _dispose() async {
+    await disposeUi();
+    controller.dispose();
+  }
+}
+
+class BoxApp extends StatefulWidget {
+  const BoxApp({super.key, required this.controller, this.owner});
+
+  /// The app's controller: [owner]'s when one is supplied, otherwise owned by
+  /// this widget for its lifetime (the widget-test path).
+  final BoxController controller;
+
+  /// The process owner from `main.dart`. Omitted by widget tests, which get a
+  /// widget-local owner and the same ordered teardown on unmount.
+  final AppControllerOwner? owner;
+
   @override
   State<BoxApp> createState() => _BoxAppState();
 }
 
 class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
+  late final AppControllerOwner _owner;
+  late final bool _ownsOwner;
   final _banner = GlobalKey<BannerHostState>();
   final _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<BoxMessageEvent>? _messages;
@@ -139,6 +200,19 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     ),
   );
 
+  /// Releases the VPN-auth status subscription before the controller closes.
+  ///
+  /// `cancel()` detaches the stream subscription synchronously, so no status
+  /// can dispatch through the controller after this call returns; only its
+  /// bookkeeping future may still be pending. That future is deliberately not
+  /// awaited: a broadcast-stream cancel future is not delivered under the
+  /// fake-async zone widget tests run in, and the synchronous detach is the
+  /// ordering guarantee the teardown needs.
+  Future<void> _releaseVpnAuthHost() {
+    unawaited(_vpnAuthHost.dispose());
+    return Future<void>.value();
+  }
+
   /// Presents one challenge as a dialog and routes its submit/cancel through
   /// the controller. The dialog itself never pops — it reports the outcome and
   /// this host decides: a successful submit/cancel closes it and clears the
@@ -185,6 +259,10 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _owner = widget.owner ?? AppControllerOwner(widget.controller);
+    _ownsOwner = widget.owner == null;
+    assert(identical(_owner.controller, widget.controller));
+    _owner.attachUi(_releaseVpnAuthHost);
     WidgetsBinding.instance.addObserver(this);
     // The traffic ledger samples the core's cumulative totals; attaching before the controller
     // is ready is safe (it starts once `ready` flips) and keeps the first session covered.
@@ -324,7 +402,9 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     if (!box.ready && box.startupError == null) {
       final startedAt = _markRunningStartedAt ??= DateTime.now();
       if (DateTime.now().difference(startedAt) < _markRunningDeadline) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _markRunningWhenUp());
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _markRunningWhenUp(),
+        );
       } else {
         // A wedged service engine: stop waiting and leave one line behind
         // instead of one callback per frame. The launch is not marked up.
@@ -379,8 +459,12 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     _missedSubscriptions.dispose();
     _autoRefreshTimer?.cancel();
     _autoRefreshTimer = null;
-    unawaited(_vpnAuthHost.dispose());
-    widget.controller.dispose();
+    // The VPN-auth subscription dispatches through the controller, so its
+    // teardown is awaited before the controller can close. A process owner
+    // (main.dart) outlives this widget; only a widget-local owner closes its
+    // controller here.
+    unawaited(_owner.disposeUi());
+    if (_ownsOwner) unawaited(_owner.dispose());
     super.dispose();
   }
 

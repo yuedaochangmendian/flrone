@@ -18,74 +18,9 @@ import 'dashboard_chip.dart';
 import '../common/egress_cache.dart';
 import '../common/ip_quality.dart';
 import '../common/routed_ip_probe.dart';
+import '../common/status_probe_machine.dart';
 
-/// Route provenance for the status card's probes (S7).
-///
-/// The Dart route stamp catches a selection change only after the host has pushed it; a probe
-/// that is in flight across the push could still land with the old exit. The host stamps every
-/// dashboard and egress wire with a `routeVersion` that moves on exactly those events, and this
-/// gate compares the version a probe started under with the one its answer was built under.
-///
-/// It also owns the failure-confirmation rule: one transient failure (a probe racing a switch,
-/// a source rate-limiting one request) must not paint "Check failed" under the new selection.
-/// The first failure under a route version is held back; the caller retries once, and only a
-/// second failure under the same version is painted. A timeout that spent its whole budget is
-/// painted at once — retrying it would only make the card look stuck. Success clears both.
-class ProbeFreshness {
-  int? _start;
-  bool _failed = false;
-  int? _failedVersion;
-
-  /// Records the route version a probe is starting under. The baseline only ever moves
-  /// forward: a discard raises it to the version the discarded answer was built under, and a
-  /// later `begin` that still reads the (stale) dashboard must not lower it back — that would
-  /// make the retry discard its own answer and probe forever. Null (a wire without the stamp)
-  /// leaves the baseline alone.
-  void begin(int? routeVersion) {
-    if (routeVersion == null) return;
-    final start = _start;
-    if (start == null || routeVersion > start) _start = routeVersion;
-  }
-
-  /// Whether an answer built under [answerVersion] belongs to a route the probe did not start
-  /// under. Unknown versions on either side cannot prove staleness, so the gate stays open.
-  bool stale(int? answerVersion) {
-    final start = _start;
-    return start != null && answerVersion != null && answerVersion != start;
-  }
-
-  /// Records a failure observed under [routeVersion]. Returns true when it should be painted:
-  /// it is a timeout that already used its budget, or the previous failure is still unconfirmed
-  /// for this same route version. Returns false on the first ordinary failure, which asks the
-  /// caller to retry once.
-  bool failure(int? routeVersion, {bool timeout = false}) {
-    if (timeout) return true;
-    final repeated =
-        _failed &&
-        (_failedVersion == null ||
-            routeVersion == null ||
-            routeVersion == _failedVersion);
-    if (repeated) return true;
-    _failed = true;
-    _failedVersion = routeVersion;
-    return false;
-  }
-
-  /// A success replaces any unconfirmed failure immediately.
-  void success() {
-    _failed = false;
-    _failedVersion = null;
-  }
-}
-
-/// Whether [error] is a probe that ran out of time rather than one that was refused. The host
-/// reports OkHttp's message ("Read timed out", "timeout"); the card's own ceiling would arrive
-/// as a TimeoutException.
-bool _probeTimedOut(Object error) {
-  if (error is TimeoutException) return true;
-  final text = BoxController.describe(error).toLowerCase();
-  return text.contains('timeout') || text.contains('timed out');
-}
+export '../common/status_probe_machine.dart';
 
 /// The transport half of the egress key: everything that can move the exit
 /// without being named by the selected profile and group memberships.
@@ -117,22 +52,18 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   // one replaced): the card is waiting for that window to lapse, not probing.
   bool _cacheWait = false;
   Json? _egress;
-  String? _error, _qualityError, _stamp;
+  String? _error, _qualityError;
   BoxController? _box;
   RoutedIpProbe? _probe;
   Timer? _cooldown, _settle;
   Timer? _routeSync;
 
-  /// S7: the version a probe started under and the unconfirmed-failure state it carries.
-  final _freshness = ProbeFreshness();
+  /// S7: the route stamps, the probe-decision flags and the unconfirmed-failure
+  /// gate, kept in a plain class so the transitions are unit-testable.
+  final _machine = StatusProbeMachine();
   Timer? _failureRetry;
   final _detailsRevision = ValueNotifier(0);
   int _generation = 0;
-  // The route's two halves are kept apart so a selection-only move (A→B→A) can be
-  // told from a transport move (restart, mode, network): only the former may reuse
-  // an answer measured under an older host route version.
-  String? _transportStamp, _selectionStamp;
-  bool _selectionMoved = false;
   // The tap intent: FlClash flips `isStart` on the tap frame and the morph is
   // the feedback. Rides over the box state until the two converge (or a failed
   // op drops it); a newer tap flips it again.
@@ -148,7 +79,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   bool _turnRunning = false;
   TurnProfiler? _turnProfile;
   bool _foreground = true, _refreshScheduled = false;
-  bool _ipDue = true, _manual = false, _routeChanged = false;
   // Whether the card's page is actually showable: the selected tab (not one
   // covered by the PageSwitcher) with its tickers enabled. `_foreground` only
   // knows the app lifecycle; this also drops to false when the Dashboard tab is
@@ -175,14 +105,14 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       if (state == AppLifecycleState.resumed && !_checking) {
         final box = ref.read(boxControllerProvider);
         if (_egress == null || _error != null) {
-          _ipDue = true;
+          _machine.markIpDue();
         } else {
           // A painted answer whose cache entry has since expired used to stay on
           // screen until the next route event. Probe as soon as the card is back
           // instead — but leave an in-flight attempt (throttle) or a fresh hit
           // alone, so returning to the foreground cannot double a request.
           if (box.egressCache.read(_egressKey(box)) is EgressMiss) {
-            _ipDue = true;
+            _machine.markIpDue();
             _cooldown?.cancel();
             _cooldown = null;
           }
@@ -242,40 +172,37 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // Paused applications do not render frames. Observe controller events so
     // route changes cancel stale requests without waiting for a widget rebuild.
     final box = _box!;
-    final selections =
-        box.groups.map((g) => '${g['tag']}:${g['selected']}').toList()..sort();
     final addresses = box.lanAddresses..sort();
-    final route = box.running
-        ? '${box.dashboard['startedAt']}:${box.selectedConfigurationId}:${box.dashboard['mode']?.toString().toLowerCase()}:${selections.join(',')}'
-        : '';
-    // The card's own route stamp keeps its original field set: the host's version
-    // invalidates answers in flight the same way a mode change does. It is split
-    // here only to tell a selection round trip (reusable) from a transport move.
-    final stamp =
-        '${box.routeVersion}:${box.dashboard['status']}:${box.running}:${box.remote}:${box.dashboard['remote']}:$route:${box.lan['stamp']}:$addresses';
-    if (_stamp == stamp) return;
-    final changed = _stamp != null;
-    _stamp = stamp;
-    final transport =
-        '${box.dashboard['startedAt']}:${box.dashboard['status']}:${box.running}:${box.remote}:${box.dashboard['remote']}:${box.dashboard['mode']?.toString().toLowerCase()}:${box.lan['stamp']}:$addresses';
-    final selection = '${box.selectedConfigurationId}:${selections.join(',')}';
-    // A version bump with both halves unchanged is a host reload (it can move the
-    // exit even though the snapshot looks identical): drop older answers. Only a
-    // bump that actually follows a selection keeps them for the round trip.
-    final selectionMoved =
-        changed && _transportStamp == transport && _selectionStamp != selection;
-    _transportStamp = transport;
-    _selectionStamp = selection;
+    final change = _machine.noteRoute(
+      StatusRouteSnapshot(
+        routeVersion: box.routeVersion,
+        running: box.running,
+        remote: box.remote,
+        selectedConfigurationId: box.selectedConfigurationId,
+        dashboardStartedAt: box.dashboard['startedAt'],
+        dashboardStatus: box.dashboard['status'],
+        dashboardRemote: box.dashboard['remote'],
+        dashboardMode: box.dashboard['mode'],
+        lanStamp: box.lan['stamp'],
+        lanAddresses: addresses,
+        groups: box.groups,
+      ),
+    );
+    if (change == null) return;
+    final changed = change.changed;
     // The host's stamp is the egress cache's invalidation key; a move drops every
     // answer measured on the old route unless it was only a selection change.
-    box.egressCache.noteRoute(box.routeVersion, keepOlder: selectionMoved);
+    box.egressCache.noteRoute(
+      box.routeVersion,
+      keepOlder: change.selectionMoved,
+    );
     _generation++;
     _probe?.cancel();
     _probe = null;
     // The route moved: an unconfirmed failure belonged to the old one.
     _failureRetry?.cancel();
     _failureRetry = null;
-    _freshness.success();
+    _machine.success();
     setState(() {
       // A start/stop or a remote session is a different transport, not the same
       // exit under a new selection: the old answer must not stay on screen. A
@@ -296,10 +223,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       _checking = false;
       _qualityChecking = false;
       _cacheWait = false;
-      _ipDue = true;
-      _manual = false;
-      _routeChanged = changed;
-      _selectionMoved = selectionMoved;
     });
     if (changed && _settle == null) {
       _settle = Timer(_moveSettleDuration, () {
@@ -358,8 +281,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
 
   void _retry() {
     if (_checking || _qualityChecking) return;
-    _ipDue = true;
-    _manual = true;
+    _machine.requestManualRetry();
     _scheduleRefresh();
   }
 
@@ -382,13 +304,14 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         box.remote) {
       return;
     }
-    if (_ipDue &&
-        !_manual &&
-        (_settle != null || (!_routeChanged && _cooldown != null))) {
+    if (_machine.ipDue &&
+        !_machine.manual &&
+        (_settle != null ||
+            (!_machine.routeChanged && _cooldown != null))) {
       return;
     }
-    if (_ipDue) {
-      unawaited(_refresh(manual: _manual));
+    if (_machine.ipDue) {
+      unawaited(_refresh(manual: _machine.manual));
     }
   }
 
@@ -396,13 +319,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final box = ref.read(boxControllerProvider);
     // S7: record the route this probe is answering for. An answer stamped with a newer
     // version is the old exit and is discarded instead of painted.
-    _freshness.begin(box.routeVersion);
+    _machine.beginProbe(box.routeVersion);
     _failureRetry?.cancel();
     _failureRetry = null;
     // A tap, or a transport-level route move (restart, mode, network), must not be
     // answered from a cache. A selection round trip (A→B→A) is the same exit with a
     // new host version, so it may reuse the answer measured for that outbound.
-    final force = manual || (_routeChanged && !_selectionMoved);
+    final force = _machine.forceProbe;
     // FlClash's routed-probe cache: the answer belongs to the route, not to this State, so a
     // remount under the same stamp reuses it instead of asking the host again. A hit paints
     // immediately; a miss falls through to the existing probe with all of S7 intact.
@@ -460,10 +383,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
           }
       }
     }
-    _ipDue = false;
-    _manual = false;
-    _routeChanged = false;
-    _selectionMoved = false;
+    _machine.probeStarted();
     if (remembered == null) {
       _cooldown?.cancel();
       _cooldown = Timer(_throttleDuration, () {
@@ -496,16 +416,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       // has no stamp answers null and cannot prove staleness, so it is accepted.)
       final answerVersion =
           (result['routeVersion'] as num?)?.toInt() ?? box.routeVersion;
-      if (_freshness.stale(answerVersion)) {
+      if (_machine.discardStale(answerVersion)) {
         // Do not paint the old exit under the new selection: probe again under it. The
         // answer names the route the host is on now, so the retry starts from that version
         // instead of the one the discarded probe began under.
-        _freshness.begin(answerVersion);
-        _ipDue = true;
-        _manual = true;
         return;
       }
-      _freshness.success();
+      _machine.success();
       final ip = result['ip'] as String?;
       // A direct answer is this device's own address: the quality sources would grade the phone's uplink
       // rather than an exit, so the card keeps the address, region and carrier and skips the check.
@@ -610,12 +527,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     } catch (error) {
       if (!mounted || generation != _generation) return;
       final currentVersion = box.routeVersion;
-      if (_freshness.stale(currentVersion)) {
+      if (_machine.discardStale(currentVersion)) {
         // The failure belongs to a route that is already gone; the answer under the current
         // one has not been asked for yet. Probe again instead of painting this failure.
-        _freshness.begin(currentVersion);
-        _ipDue = true;
-        _manual = true;
         return;
       }
       // S7: one failure is not proof. A probe that loses a race with its own route switch
@@ -623,16 +537,16 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       // the new selection, so the first ordinary failure is held back and retried once after
       // a second; only a second failure under the same version is painted. A timeout that
       // spent its whole budget is already a measured answer and is painted at once.
-      if (!_freshness.failure(
-        currentVersion,
-        timeout: _probeTimedOut(error),
-      )) {
+      final timedOut = probeTimedOut(
+        error,
+        () => BoxController.describe(error),
+      );
+      if (!_machine.failure(currentVersion, timeout: timedOut)) {
         _failureRetry?.cancel();
         _failureRetry = Timer(const Duration(seconds: 1), () {
           _failureRetry = null;
           if (!mounted) return;
-          _ipDue = true;
-          _manual = true;
+          _machine.requestManualRetry();
           _scheduleRefresh();
         });
         return;
@@ -655,7 +569,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
           _qualityChecking = false;
           _probe = null;
         });
-        if (_ipDue) _scheduleRefresh();
+        if (_machine.ipDue) _scheduleRefresh();
       }
     }
   }
@@ -766,7 +680,10 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final ipLoading =
         _checking ||
         _cacheWait ||
-        (_routeChanged && _ipDue && !transitioning && !remote);
+        (_machine.routeChanged &&
+            _machine.ipDue &&
+            !transitioning &&
+            !remote);
     // A quality answer on the card stays put while the lookup refines it; skeletons
     // stand in only while nothing is known yet.
     final qualityReady = info?['type'] != null || info?['quality'] != null;

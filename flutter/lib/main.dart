@@ -101,9 +101,13 @@ Future<void> main() async {
   // and a catalog write racing the first frame would otherwise find no
   // profiles_doc handler and fail closed.
   installDocumentOwner(controller);
+  // The process owns the controller, not the widget tree: a rebuilt or replaced
+  // BoxApp reuses this instance, and only an explicit owner.dispose() (or
+  // process death) closes it, after the shell's own teardown has finished.
+  final appOwner = AppControllerOwner(controller);
   // One ProviderScope overrides the box controller with the very same instance
   // BoxScope hands out. It lives inside BoxApp (not only in main) so every page
   // that pumps a BoxApp in tests inherits the same scope, and the root never
   // becomes a second source of truth: nothing writes back to Riverpod.
-  runApp(BoxApp(controller: controller));
+  runApp(BoxApp(controller: controller, owner: appOwner));
 }

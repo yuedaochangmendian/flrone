@@ -65,6 +65,10 @@ Future<RestoreResult> restoreBackup({
   required String scope,
   required String strategy,
   Sqlite? sqlite,
+  /// Root for the staged container. Defaults to the system temp dir; tests
+  /// pass a private directory so a parallel suite cannot see each other's
+  /// `thrn-restore-*` staging dirs.
+  Directory? stagingRoot,
   Future<BackupDatabase?> Function(
     String path, {
     bool readOnly,
@@ -93,7 +97,7 @@ Future<RestoreResult> restoreBackup({
     // removes it. It used to be created before the heal, so a restore refused
     // over an unhealed journal left one `thrn-restore-*` directory holding the
     // backup database on disk on every retry.
-    dir = await Directory.systemTemp.createTemp('thrn-restore-');
+    dir = await (stagingRoot ?? Directory.systemTemp).createTemp('thrn-restore-');
     final stagedPath = '${dir.path}/restore.db';
     final ThrnContainer container;
     if (containerPath != null) {
