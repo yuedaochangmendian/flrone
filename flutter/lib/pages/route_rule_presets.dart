@@ -36,6 +36,15 @@ enum RouteRulePreset {
   List<Json> rules() => switch (this) {
     RouteRulePreset.yixuanSplit => [
       _rule(name: 'DNS', action: 'hijack-dns', protocol: 'dns'),
+      // QUIC over UDP/443 stalls many exits (and Play downloads) while TCP works;
+      // dropping it up front is what made latency tests reliable again.
+      _rule(
+        name: 'Block QUIC',
+        action: 'reject',
+        network: 'udp',
+        port: ['443'],
+        drop: true,
+      ),
       _rule(name: 'Private IPs', ipIsPrivate: true),
       _rule(name: 'Private domains', ruleSet: ['geosite-private']),
       _rule(name: 'Resolve', action: 'resolve'),

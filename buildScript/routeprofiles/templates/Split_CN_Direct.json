@@ -4,6 +4,14 @@
         "protocol": "dns"
     },
     {
+        "action": "reject",
+        "network": "udp",
+        "port": [
+            "443"
+        ],
+        "reject_method": "drop"
+    },
+    {
         "action": "route",
         "ip_is_private": true,
         "outbound": "direct"

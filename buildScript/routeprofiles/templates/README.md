@@ -8,6 +8,7 @@ Policy: the minimal domestic/foreign split analysed from AIsouler/MyClash's
 rule-set tags published by [appshubcc/bett-rules](https://github.com/appshubcc/bett-rules)
 at the commit pinned in `.github/actions/routeprofiles/action.yml`:
 
+- QUIC on UDP/443 is dropped up front: many exits stall HTTP/3 while TCP works, which made latency tests and Play downloads hang;
 - private destinations and private domains go `direct`;
 - `geosite-cn`/`geosite-geolocation-cn` plus the CN branches of Apple, Microsoft,
   Nvidia, Synology and Steam go `direct`;

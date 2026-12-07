@@ -9,10 +9,13 @@ void main() {
 
   test('the default split expands to the converted route rules', () {
     final rules = RouteRulePreset.yixuanSplit.rules();
-    expect(rules, hasLength(7));
+    expect(rules, hasLength(8));
     expect(rules.first['action'], 'hijack-dns');
     expect(rules.first['protocol'], 'dns');
-    expect(rules[3]['action'], 'resolve');
+    expect(rules[1]['action'], 'reject');
+    expect(rules[1]['network'], 'udp');
+    expect(rules[1]['port'], ['443']);
+    expect(rules[4]['action'], 'resolve');
     expect(rules.any((rule) => rule.containsKey('clash_mode')), isFalse);
 
     final privateIp = rules.firstWhere((rule) => rule['ip_is_private'] == true);
@@ -129,7 +132,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
-    expect(result, hasLength(7));
+    expect(result, hasLength(8));
     expect(result!.first['action'], 'hijack-dns');
     expect(
       result!.any(
