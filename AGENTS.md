@@ -9,7 +9,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 - 数据单写者（ADR 0005/0006）：无 Room，每份数据一个文件、一个写者。Dart 独占 `documents/profiles.json` 与 `profile_selection.json`；Kotlin `SettingsJsonStore` 独占 `settings.json` / `markers.json`；Go 独占 `documents/route_*.json`。`.thrbackup` 恢复仍是支持路径。
 - 跨语言数据面：Go action bus（`profile*`、`configBuild`、`autoSelector*` 等）+ `profiles.platform` ops。新增/改名 op 必须同步 Dart/Kotlin/Go，并跑 `action_contract` / `platform_duty_audit`。
 - 规则集：`srslist.h` 由 `gen_srslist.py` 从固定 bett-rules 提交生成（仅 bett-rules，2,290 条）；`check_routeprofiles.py` 校验条数；运行时 `seedIfChanged` 覆盖旧目录。
-- 首次启动默认：缺 `global_route_rules.json` 时 Go 返回 6 条默认规则（DNS/私有 IP/私有域名/resolve/AI/China）；FakeDNS、DNS object 与 TUN/端口默认对齐模板；已有 settings/规则文档优先。
+- 首次启动默认：缺 `global_route_rules.json` 时 Go 返回 7 条默认规则（DNS/屏蔽 QUIC/私有 IP/私有域名/resolve/AI/China）；FakeDNS、DNS object 与 TUN/端口默认对齐模板；已有 settings/规则文档优先。
 - 目录：`app/src/main/java/io/flrone/`（桥接/宿主）、`flutter/lib/`（UI/服务/数据；`lib/ui/` 为 vendored Prism）、`buildScript/core-patch/`、`tools/diagnostics/`、`tools/local-build/`、`docs/adr/`。
 
 ## 当前状态（2026-12-02）

@@ -69,18 +69,18 @@ func TestMissingGlobalRulesReturnsBundledDefaults(t *testing.T) {
 		t.Fatalf("get: %v", err)
 	}
 	rules := got.(map[string]any)["rules"].([]any)
-	if len(rules) != 6 {
-		t.Fatalf("missing document must yield 6 defaults, got %d", len(rules))
+	if len(rules) != 7 {
+		t.Fatalf("missing document must yield 7 defaults, got %d", len(rules))
 	}
 	first := rules[0].(map[string]any)
 	if first["action"] != "hijack-dns" || first["protocol"] != "dns" {
 		t.Fatalf("default DNS rule = %#v", first)
 	}
-	resolve := rules[3].(map[string]any)
+	resolve := rules[4].(map[string]any)
 	if resolve["action"] != "resolve" {
 		t.Fatalf("the FakeDNS resolve rule must follow the private rules: %#v", resolve)
 	}
-	last := rules[5].(map[string]any)
+	last := rules[6].(map[string]any)
 	if last["name"] != "China" || last["outbound_id"] != OutboundDirect {
 		t.Fatalf("default China rule = %#v", last)
 	}

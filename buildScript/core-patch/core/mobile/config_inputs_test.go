@@ -248,16 +248,21 @@ func TestLoadSimpleConfigInputsMissingOptionalDocuments(t *testing.T) {
 	if inputs.DeferRuleSets {
 		t.Fatal("missing startWithoutRuleSets must be false")
 	}
-	if len(inputs.RouteRules) != 6 {
+	if len(inputs.RouteRules) != 7 {
 		t.Fatalf("missing global rules must yield the bundled defaults, got %d rows", len(inputs.RouteRules))
 	}
 	if got := inputs.RouteRules[0].Action; got != "hijack-dns" {
 		t.Fatalf("default rule 0 action = %q", got)
 	}
-	if got := inputs.RouteRules[3].Action; got != "resolve" {
-		t.Fatalf("default rule 3 action = %q", got)
+	quic := inputs.RouteRules[1]
+	if quic.Action != "reject" || quic.Network != "udp" || quic.RejectMethod != "drop" ||
+		!reflect.DeepEqual(quic.Port, []string{"443"}) {
+		t.Fatalf("default QUIC rule = %#v, want reject udp/443 drop", quic)
 	}
-	if got := inputs.RouteRules[5].OutboundID; got != OutboundDirect {
+	if got := inputs.RouteRules[4].Action; got != "resolve" {
+		t.Fatalf("default rule 4 action = %q", got)
+	}
+	if got := inputs.RouteRules[6].OutboundID; got != OutboundDirect {
 		t.Fatalf("default China rule outbound = %d", got)
 	}
 	if inputs.RuleSetCatalog.Size() != 0 {
