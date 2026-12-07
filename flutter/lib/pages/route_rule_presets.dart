@@ -4,11 +4,13 @@ import 'route_texts.dart';
 /// The preset rules the routing page's quick actions offer.
 ///
 /// `yixuanSplit` mirrors `buildScript/routeprofiles/templates/Split_CN_Direct.json`
-/// in Flrone's rule shape: private/CN traffic goes direct, AI goes through the
-/// proxy selector, and the rest falls to the route final. The template's
-/// `clash_mode` rules are not carried over: the route store has no clash-mode
-/// field and the app's outbound-mode switch owns that decision. Keep the two
-/// files in sync when the routing policy moves.
+/// in Flrone's rule shape: private/CN traffic (including the CN branches of Apple,
+/// Microsoft, Nvidia, Synology and Steam) goes direct, foreign and AI sets go
+/// through the proxy selector, and the rest falls to the route final. The policy
+/// is the minimal domestic/foreign split analysed from AIsouler/MyClash's
+/// `Script/Script.js`; the template's `clash_mode` rules are not carried over
+/// because the route store has no clash-mode field and the app's outbound-mode
+/// switch owns that decision. Keep the two files in sync when the policy moves.
 ///
 /// The other three mirror the FlClash `RulePreset` quick actions that need no
 /// field sing-box lacks: FlClash's STUN/DoT/Apple/Microsoft/BitTorrent entries
@@ -37,11 +39,25 @@ enum RouteRulePreset {
       _rule(name: 'Private IPs', ipIsPrivate: true),
       _rule(name: 'Private domains', ruleSet: ['geosite-private']),
       _rule(name: 'Resolve', action: 'resolve'),
-      _rule(name: 'AI', outboundId: -1, ruleSet: ['geosite-category-ai-!cn']),
       _rule(
         name: 'China',
-        ruleSet: ['geosite-cn', 'geosite-geolocation-cn', 'geoip-cn'],
+        ruleSet: [
+          'geosite-cn',
+          'geosite-geolocation-cn',
+          'geosite-apple-cn',
+          'geosite-microsoft@cn',
+          'geosite-nvidia@cn',
+          'geosite-synology@cn',
+          'geosite-steam@cn',
+          'geoip-cn',
+        ],
       ),
+      _rule(
+        name: 'Foreign',
+        outboundId: -1,
+        ruleSet: ['geosite-geolocation-!cn'],
+      ),
+      _rule(name: 'AI', outboundId: -1, ruleSet: ['geosite-category-ai-!cn']),
     ],
     RouteRulePreset.blockQuic => [
       _rule(

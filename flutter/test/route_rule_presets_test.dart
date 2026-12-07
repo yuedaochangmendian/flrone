@@ -9,7 +9,7 @@ void main() {
 
   test('the default split expands to the converted route rules', () {
     final rules = RouteRulePreset.yixuanSplit.rules();
-    expect(rules, hasLength(6));
+    expect(rules, hasLength(7));
     expect(rules.first['action'], 'hijack-dns');
     expect(rules.first['protocol'], 'dns');
     expect(rules[3]['action'], 'resolve');
@@ -30,7 +30,13 @@ void main() {
     };
     expect(
       tags,
-      containsAll(['geosite-private', 'geosite-category-ai-!cn', 'geosite-cn']),
+      containsAll([
+        'geosite-private',
+        'geosite-category-ai-!cn',
+        'geosite-cn',
+        'geosite-geolocation-!cn',
+        'geosite-apple-cn',
+      ]),
     );
     expect(
       tags.every(
@@ -123,7 +129,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
-    expect(result, hasLength(6));
+    expect(result, hasLength(7));
     expect(result!.first['action'], 'hijack-dns');
     expect(
       result!.any(
