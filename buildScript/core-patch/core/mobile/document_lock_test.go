@@ -138,6 +138,32 @@ func TestDocumentLockReclaimsAStaleLock(t *testing.T) {
 	}
 }
 
+// TestDocumentLockReaperDropsAStaleLock pins the re-verify half of the take:
+// after the rename the taken file is the file that was examined, so the reaper
+// must drop it. On Windows os.SameFile re-opens the recorded path to load the
+// file identity, and the take has already removed that path, so a FileInfo
+// captured by os.Stat before the rename answers false and the reaper "restores"
+// the lock it just took — a fresh, dead lock every later writer must wait the
+// full retry limit for and then run unlocked, forever.
+func TestDocumentLockReaperDropsAStaleLock(t *testing.T) {
+	lockPath := lockPathOf(lockTarget(t))
+	if err := os.WriteFile(lockPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dead := documentLockNow().Add(-2 * documentLockStaleAge)
+	if err := os.Chtimes(lockPath, dead, dead); err != nil {
+		t.Fatal(err)
+	}
+	reapDocumentLockIfStale(lockPath)
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the reaper must drop a stale lock instead of restoring it: stat = %v", err)
+	}
+	matches, _ := filepath.Glob(lockPath + ".stale-*")
+	if len(matches) != 0 {
+		t.Fatalf("the reaper must remove its taken copy, found %v", matches)
+	}
+}
+
 // The holder that overran the stale age has lost the lock to a reaper: its own
 // release must not delete the lock the next writer created, or two writers run the
 // read-modify-write together (the lost route-rule update this lock exists to stop).

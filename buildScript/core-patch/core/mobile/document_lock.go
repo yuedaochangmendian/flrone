@@ -139,6 +139,16 @@ func reapDocumentLockIfStale(lockPath string) {
 		// caller's next attempt retries from a fresh create.
 		return
 	}
+	// Resolve the file identity while the name still exists. On Windows
+	// os.SameFile re-opens each FileInfo's path to read the volume serial and
+	// file index, so the FileInfo above answers false once the take below has
+	// renamed the name away: the re-verify then "restores" the lock it just
+	// took, which creates a fresh, dead lock no later writer can reclaim — the
+	// stale lock is refreshed forever instead of reclaimed, and every writer
+	// waits out the retry limit and runs unlocked. Reading the identity here
+	// makes the SameFile check below decide on the file that was actually
+	// taken. On Unix the identity is already eager and this is a no-op.
+	loadFileIdentity(examined)
 	if documentLockNow().Sub(examined.ModTime()) <= documentLockStaleAge {
 		return
 	}
@@ -169,6 +179,15 @@ func reapDocumentLockIfStale(lockPath string) {
 	}
 	// Best effort: a leftover `.stale-` file is inert (nothing looks at it).
 	_ = os.Remove(taken)
+}
+
+// loadFileIdentity forces info's platform identity to be read while info's path
+// still resolves. os.SameFile on Windows loads it lazily by re-opening the path,
+// which a rename has already removed by the time the reaper re-verifies its take.
+func loadFileIdentity(info os.FileInfo) {
+	if info != nil {
+		_ = os.SameFile(info, info)
+	}
 }
 
 // restoreDocumentLockName puts a taken lock name back for its owner through the

@@ -375,6 +375,12 @@ func handleSaveGlobalRules(data json.RawMessage) (any, error) {
 	explicit := ids.reserveExplicit(rules)
 
 	rows := make([]row, 0, len(rules))
+	// claimed collects the ids this payload has already assigned. A duplicate echo
+	// of an id that exists in the document must still be reallocated: `used` alone
+	// cannot tell it apart from a legitimate update, so two rows echoing one existing
+	// id would both keep it and the document would hold a duplicate primary key
+	// (deleting either row then drops both).
+	claimed := map[int64]bool{}
 	for index, incoming := range rules {
 		var id int64
 		var preserve row
@@ -382,14 +388,15 @@ func handleSaveGlobalRules(data json.RawMessage) (any, error) {
 			// An echoed id keeps that row's identity and every column the client
 			// did not send. A brand-new id starts a fresh row.
 			id, preserve = candidate, byID[candidate]
-			if used[id] && preserve == nil {
+			if claimed[id] {
 				// Duplicate id in one payload: treat the later occurrence as new.
-				id = 0
+				id, preserve = 0, nil
 			}
 		}
 		if id == 0 {
 			id = ids.next()
 		}
+		claimed[id] = true
 		used[id] = true
 		stored := ruleRowFromWire(index, incoming, preserve)
 		stored["id"] = id
