@@ -78,6 +78,16 @@ object GroupRepo {
      */
     fun rawGroups(): List<ProxyGroup> = DartProfileStore.groups()
 
+    /**
+     * The groups for an explicit create. A fresh install has no profiles.json yet: [rawGroups]
+     * must keep throwing for reads (never fall back to Room), but the paths that are about to
+     * create the Default group / a node must treat "absent" as "empty" so the first write can
+     * seed the document (the single-node import used to fail with "profiles.json is missing").
+     * A corrupt document still throws: only genuine absence is tolerated.
+     */
+    private fun groupsForCreate(): List<ProxyGroup> =
+        if (DartProfileStore.documentExists()) DartProfileStore.groups() else emptyList()
+
     /** Every group in tab order, without creating the Default group of an empty document. */
     fun all(): List<ProxyGroup> = rawGroups()
 
@@ -92,7 +102,7 @@ object GroupRepo {
     fun currentId(): Long {
         val stored = SettingsRegistry.CURRENT_GROUP.read(store())
         if (stored > 0 && get(stored) != null) return stored
-        val first = rawGroups().firstOrNull() ?: ensureDefault()
+        val first = groupsForCreate().firstOrNull() ?: ensureDefault()
         setCurrent(first.id)
         return first.id
     }
@@ -100,7 +110,7 @@ object GroupRepo {
     fun current(): ProxyGroup {
         val stored = SettingsRegistry.CURRENT_GROUP.read(store())
         if (stored > 0) get(stored)?.let { return it }
-        val first = rawGroups().firstOrNull() ?: ensureDefault()
+        val first = groupsForCreate().firstOrNull() ?: ensureDefault()
         setCurrent(first.id)
         return first
     }
@@ -120,7 +130,7 @@ object GroupRepo {
      * exist.
      */
     fun ensureDefault(): ProxyGroup {
-        val groups = DartProfileStore.groups()
+        val groups = groupsForCreate()
         if (groups.isNotEmpty()) return groups.first()
         val group = ProxyGroup(
             name = defaultGroupName(),
@@ -148,7 +158,7 @@ object GroupRepo {
      *  The document is the store; Dart allocates the id and writes it back into [group]. */
     suspend fun add(group: ProxyGroup): ProxyGroup {
         group.id = -1L // negative -> Dart allocates and writes back via the ack
-        group.displayOrder = (rawGroups().maxOfOrNull { it.displayOrder } ?: 0L) + 1
+        group.displayOrder = (groupsForCreate().maxOfOrNull { it.displayOrder } ?: 0L) + 1
         DartProfileWriter.addGroups(listOf(group))
         notify { groupAdd(group) }
         return group

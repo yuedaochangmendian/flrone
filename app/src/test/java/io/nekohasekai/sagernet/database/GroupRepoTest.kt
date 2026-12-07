@@ -125,7 +125,32 @@ class GroupRepoTest {
         assertThrows(ProfilesDocumentUnavailable::class.java) { GroupRepo.all() }
         assertThrows(ProfilesDocumentUnavailable::class.java) { GroupRepo.ids() }
         assertThrows(ProfilesDocumentUnavailable::class.java) { GroupRepo.get(1) }
-        assertThrows(ProfilesDocumentUnavailable::class.java) { GroupRepo.currentId() }
+        // currentId()/ensureDefault() are explicit-create paths: on a genuinely absent document
+        // they seed the Default group instead of throwing (the single-node import on a fresh
+        // install used to fail here with "profiles.json is missing"). A corrupt file still throws.
+        DartProfileWriter.testTransport = { _, _ ->
+            mapOf("nextProfileId" to 10, "nextGroupId" to 10, "groupIds" to mapOf("-1" to 1L))
+        }
+        assertEquals(1L, GroupRepo.currentId())
+    }
+
+    @Test
+    fun `a fresh install seeds the single-node container on the first explicit create`() {
+        File(dir, "profiles.json").delete()
+        DartProfileStore.invalidate()
+        var request: Map<*, *>? = null
+        DartProfileWriter.testTransport = { _, args ->
+            request = args as Map<*, *>
+            mapOf("nextProfileId" to 10, "nextGroupId" to 10, "groupIds" to mapOf("-1" to 1L))
+        }
+
+        val group = GroupRepo.ensureDefault()
+
+        assertEquals(1L, group.id)
+        assertTrue(group.single)
+        val row = ((request!!["groups"] as List<*>).single() as Map<*, *>)
+        assertEquals("Default", row["name"])
+        assertEquals(1L, row["display_order"])
     }
 
     @Test
