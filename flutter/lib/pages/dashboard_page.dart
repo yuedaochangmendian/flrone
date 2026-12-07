@@ -305,8 +305,6 @@ class _DashboardNotices extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final running = ref.watch(runningProvider);
-    final applyRequired = ref.watch(applyRequiredProvider);
     final update = ref.watch(_updateOfferProvider);
     final vpnHost = ref.watch(vpnAuthHostProvider);
     // F-UI-09: `pending` is a ValueNotifier, not part of the provider's value,
@@ -318,9 +316,7 @@ class _DashboardNotices extends ConsumerWidget {
     return ValueListenableBuilder<VpnChallenge?>(
       valueListenable: vpnHost.pending,
       builder: (context, vpnChallenge, _) {
-        if (!(running && applyRequired != null) &&
-            update == null &&
-            vpnChallenge == null) {
+        if (update == null && vpnChallenge == null) {
           return const SizedBox.shrink();
         }
         return Column(
@@ -329,8 +325,6 @@ class _DashboardNotices extends ConsumerWidget {
           children: [
             const VpnAuthNotice(),
             if (update != null) _UpdateNotice(offer: update),
-            if (running && applyRequired != null)
-              _RestartHint(key: ValueKey(applyRequired)),
           ],
         );
       },
@@ -470,64 +464,6 @@ class _UpdateNotice extends ConsumerWidget {
         onPressed: () => box.setPreferences({_updateOfferKey: ''}),
       ),
       onTap: () => showUpdateDialog(context, box, offer),
-    );
-  }
-}
-
-/// Shows the "restart required" hint for three seconds when a config change is
-/// applied while the service is running, then collapses away. The underlying
-/// [BoxController.applyRequired] flag is left set so the configuration page
-/// keeps an explicit Apply entry even after the hint disappears.
-class _RestartHint extends ConsumerStatefulWidget {
-  const _RestartHint({super.key});
-  @override
-  ConsumerState<_RestartHint> createState() => _RestartHintState();
-}
-
-class _RestartHintState extends ConsumerState<_RestartHint> {
-  bool _visible = true;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _visible = false);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final box = ref.read(boxControllerProvider);
-    return AnimatedSize(
-      // F-UI-03: collapsing the hint is decoration; reduced motion drops the
-      // tween and keeps the hint's lifetime.
-      duration: context.motionDuration(midDuration),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: _visible
-          ? ListItem(
-              title: Text(context.tr('Restart required')),
-              trailing: TextButton(
-                onPressed: () async {
-                  // restartApp records the attempt in the boot guard before the host takes the
-                  // process down, so the next launch (and any sticky service start) is gated.
-                  if (await box.restartApp()) {
-                    box.clearApplyRequired();
-                  } else if (context.mounted) {
-                    showAppBanner(context, context.tr('Restart failed'));
-                  }
-                },
-                child: Text(context.tr('Apply')),
-              ),
-            )
-          : const SizedBox(width: double.infinity, height: 0),
     );
   }
 }

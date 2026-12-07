@@ -879,7 +879,10 @@ class FlronePlatformBridge(
                         when {
                             // A tunnel-shape write needs a new descriptor, not just a core rebuild.
                             apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
-                            restart && DataStore.serviceState.canStop -> {
+                            // A Reload-level write applies itself: the user asked for settings
+                            // changes to take effect without a manual Apply badge. AppRestart
+                            // keys fall through and apply on the next process start.
+                            apply == Apply.Reload && DataStore.serviceState.canStop -> {
                                 SagerNet.reloadService()
                                 FlroneBridge.routeMoved()
                             }

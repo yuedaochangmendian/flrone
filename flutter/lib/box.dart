@@ -1388,22 +1388,22 @@ class BoxController extends ChangeNotifier implements KernelHost {
     if (serviceSettingsChanging || autoRestart && transitioning && !remote) {
       return;
     }
-    final restartService = autoRestart && running && !remote;
+    // Every write applies on its own: Reload/TunnelRestart are performed by the host
+    // (settings.set), and an AppRestart key simply takes effect on the next launch.
+    // No restart flag crosses the channel any more.
     if (autoRestart) {
       serviceSettingsChanging = true;
       _notify([BoxAspect.state]);
     }
     try {
       final saved = json(
-        await settingsSet(key, value, restart: restartService),
+        await settingsSet(key, value),
       );
       if (!_disposed) {
         _hostSettings = saved;
-        if (restartService) {
-          applyRequired = null;
-        } else if (restart && !autoRestart && running && !remote) {
-          applyRequired = 'Restart';
-        }
+        // No manual Apply badge any more: the host reloads Reload-level writes and the
+        // dashboard stays free of a restart prompt.
+        applyRequired = null;
         _notify([BoxAspect.state]);
       }
     } catch (error) {
@@ -1438,9 +1438,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         _hostSettings = json(
           await settingsPatch(parts.authoritative, restart: tunnelPatch),
         );
-        if (restart && running && !remote && !tunnelPatch) {
-          applyRequired = 'Restart';
-        }
+        applyRequired = null;
         _notify([BoxAspect.state]);
       } catch (error) {
         report(error);

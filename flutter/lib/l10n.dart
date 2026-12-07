@@ -113,7 +113,7 @@ const _zh = <String, String>{
   'The live view cannot pin this member; use the editor':
       '实时视图无法固定该成员，请在编辑器中操作',
   'Start': '启动', 'Stop': '停止', 'Restart': '重启', 'Reload': '重新加载',
-  'Restart failed': '重启失败', 'Unset': '未设置',
+  'Unset': '未设置',
   'Network speed': '网络速度', 'Upload': '上传', 'Download': '下载', 'Total': '累计',
   'Network speed diagnostics': '网络速度诊断',
   'Driver mode': '驱动模式', 'kernel connected': '内核连接',
@@ -300,11 +300,10 @@ const _zh = <String, String>{
   'Allow VPN bypass': '允许绕过 VPN',
   'Battery optimization': '电池优化',
   'Unrestricted': '无限制', 'Allow background operation': '允许后台运行',
-  'Restart required': '需要重启服务',
   'Restart the service to apply configuration changes': '重启服务后配置更改才会生效',
   'The running service still uses the old configuration. Restart or reselect the service to apply changes.':
       '运行中的服务仍在使用旧配置，重启或重新选择服务后才会生效。',
-  'Apply': '应用', 'Core': '内核', 'Core version': '内核版本',
+  'Core': '内核', 'Core version': '内核版本',
   'Remote control': '远程控制',
   'Address': '地址',
   'Secret': '密钥',

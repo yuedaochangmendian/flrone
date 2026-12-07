@@ -48,14 +48,15 @@ void main() {
       edits.add(json(call.arguments));
       return reply.future;
     });
+    box.clearApplyRequired();
     final saving = box.setSetting('allowBypass', true, autoRestart: true);
     await Future<void>.delayed(Duration.zero);
     expect(box.serviceSettingsChanging, true);
     expect(box.settings['allowBypass'], false);
-    expect(box.applyRequired, 'Restart');
+    expect(box.applyRequired, null);
     await box.setSetting('autoRedirect', true, autoRestart: true);
     expect(edits, [
-      {'key': 'allowBypass', 'value': true, 'restart': true},
+      {'key': 'allowBypass', 'value': true},
     ]);
     reply.complete({'allowBypass': true});
     await saving;
@@ -142,7 +143,7 @@ void main() {
     expect(box.applyRequired, 'Restart');
   });
 
-  test('core and access settings keep their apply levels', () async {
+  test('core and access settings apply without an apply badge', () async {
     box.dashboard = {'status': 'Started'};
     final patches = <Json>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -155,7 +156,8 @@ void main() {
       return {'oomKillerEnabled': true};
     });
     await box.setSetting('oomKillerEnabled', true);
-    expect(box.applyRequired, 'Restart');
+    // A host-applied write leaves no manual Apply step, whatever its level.
+    expect(box.applyRequired, null);
     box.clearApplyRequired();
     await box.setSetting('disableDeprecatedWarnings', true, restart: false);
     expect(box.applyRequired, null);
