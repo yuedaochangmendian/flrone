@@ -95,6 +95,9 @@ rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
       "$THONE_DIR/core/mobile/scan_actions_test.go"
 
 # Deletions last: the overlay above must not be able to put the sidecar back.
+# A previous michongs run may have left core/utls; it is copied AFTER this scan, so
+# remove the stale tree first or remove-xray.py sees its comments and refuses.
+rm -rf "$THONE_DIR/core/utls"
 "$PYTHON" "$HERE/core-patch/remove-xray.py" "$THONE_DIR"
 
 # Kernel selection. ext (the default) keeps the maintained sing-box-ext fork;
