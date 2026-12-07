@@ -263,6 +263,23 @@ void main() {
         throwsA(isA<WebDavException>()),
       );
     });
+
+    test('a listed name with a path separator is ignored', () async {
+      // The href comes from the server. `stage()` builds its local target as
+      // `${directory.path}/${entry.file}`, so a name carrying a separator
+      // would write (and, on a refusal, delete) a file outside the staging
+      // directory — the same rule the index read applies must decide here.
+      await dav!.start((request) async {
+        request.response.headers.contentType = ContentType.parse(
+          'application/xml; charset=utf-8',
+        );
+        request.response.write(_listing(r'..\..\escape.thrbackup'));
+        await request.response.close();
+      });
+      final entries = await service().list();
+      expect(entries.where((e) => e.file.contains(r'\')), isEmpty);
+      expect(entries, isEmpty);
+    });
   });
 
   group('errors', () {

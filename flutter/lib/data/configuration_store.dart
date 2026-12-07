@@ -1108,7 +1108,18 @@ class ConfigurationStore {
         }
         final doc = await _documentLocked();
         final result = action(doc);
-        await _persist(doc);
+        try {
+          await _persist(doc);
+        } catch (_) {
+          // The action mutated the cached document before the write. Serving
+          // that copy would report a change the file never took, and the next
+          // edit would persist it as if it had been saved; drop the cache so
+          // the next read re-parses what is actually on disk.
+          _generation++;
+          _doc = null;
+          _stamp = null;
+          rethrow;
+        }
         return result;
       });
 
@@ -1333,23 +1344,10 @@ class ConfigurationStore {
         changed = true;
       }
       if (!changed) continue;
-      doc.profiles[index] = NodeRow(
-        id: row.id,
-        type: row.type,
-        name: row.name,
-        gid: row.gid,
-        userOrder: row.userOrder,
-        latency: row.latency,
-        latencyAt: row.latencyAt,
-        dlSpeed: row.dlSpeed,
-        ulSpeed: row.ulSpeed,
-        testCountry: row.testCountry,
-        ipOut: row.ipOut,
-        outboundJson: jsonEncode(document),
-        rx: row.rx,
-        tx: row.tx,
-        testError: row.testError,
-      );
+      // copyWith, not a field-by-field NodeRow: the row also carries the
+      // forward-compatible columns it arrived with ([NodeRow.extra]), and a
+      // hand-built row would drop them on every delete in this group.
+      doc.profiles[index] = row.copyWith(outboundJson: jsonEncode(document));
     }
   }
 

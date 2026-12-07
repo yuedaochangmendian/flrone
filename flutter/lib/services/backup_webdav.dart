@@ -451,9 +451,11 @@ class WebDavBackupService implements WebDavBackupTransport {
         href = Uri.decodeFull(href);
       } catch (_) {}
       final name = href.split('/').where((s) => s.isNotEmpty).lastOrNull;
-      if (name == null || !name.toLowerCase().endsWith(backupExtension)) {
-        continue;
-      }
+      // The listing is server-controlled, exactly like the index: a name
+      // carrying a separator (`..\..\x.thrbackup`) would reach `stage()`'s
+      // local `File('${directory.path}/${entry.file}')` and escape the staging
+      // directory, so the same rule the index read applies decides here too.
+      if (name == null || !_isSafeName(name)) continue;
       int size = -1;
       final sizeMatch = RegExp(
         r'<(?:[A-Za-z0-9_-]+:)?getcontentlength\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?getcontentlength>',
