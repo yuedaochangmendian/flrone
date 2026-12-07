@@ -930,15 +930,21 @@ func (builder *configBuilder) buildDNSSection(useDNSObject bool) (map[string]any
 	}
 	if settings.FakeDNS {
 		fakeServer := map[string]any{"tag": tagDNSFake, "type": "fakeip", "inet4_range": "198.18.0.0/15"}
-		if !settings.FakeIPDisableIPv6 {
+		// #3: the FakeIP IPv6 range feeds the TUN's resolvable families; a VPN
+		// with IPv6 disabled must not advertise it, while proxy mode keeps it.
+		if !settings.FakeIPDisableIPv6 && (!builder.vpnMode || settings.VPNIPv6) {
 			fakeServer["inet6_range"] = "2001:db8::/32"
 		}
 		servers = append(servers, fakeServer)
-		rules = append(rules, map[string]any{
-			"query_type": []any{"A", "AAAA"},
-			"action":     "route",
-			"server":     tagDNSFake,
-		})
+		if !settings.DNSFakeIPScoped {
+			// Legacy A/B mode: the unconditional family rule shadows every DNS
+			// routing rule below. Kept byte-identical for the frozen goldens.
+			rules = append(rules, map[string]any{
+				"query_type": []any{"A", "AAAA"},
+				"action":     "route",
+				"server":     tagDNSFake,
+			})
+		}
 		independentCache = true
 	}
 
@@ -955,10 +961,18 @@ func (builder *configBuilder) buildDNSSection(useDNSObject bool) (map[string]any
 	if builder.pre.needDirectDNSRules {
 		builder.appendDNSRoutingRules(&rules, builder.pre.directDNS, tagDNSDirect, builder.ctx.directDNSDisableIPv6, nil)
 	}
+	// Scoped A/B mode: the direct and site-specific DNS rules above win first;
+	// only proxy-rule sites resolve through FakeIP, and everything else falls
+	// through to dns_final_out below.
+	if settings.FakeDNS && settings.DNSFakeIPScoped && !builder.forTest && builder.pre.needProxyDNSRules {
+		builder.appendDNSRoutingRules(&rules, builder.pre.proxyDNS, tagDNSFake, false,
+			map[string]any{"query_type": []any{"A", "AAAA"}})
+	}
 	// A test box has no dns-remote, so its fall-through always goes out direct
 	// (:771-775).
 	useDirectFinalDNS := builder.forTest || settings.DNSFinalOut == "direct"
-	if !builder.forTest && builder.pre.needProxyDNSRules && useDirectFinalDNS {
+	if !builder.forTest && builder.pre.needProxyDNSRules && useDirectFinalDNS &&
+		!(settings.FakeDNS && settings.DNSFakeIPScoped) {
 		builder.appendDNSRoutingRules(&rules, builder.pre.proxyDNS, tagDNSRemote, settings.RemoteDNSDisableIPv6, nil)
 	}
 	finalServer := tagDNSRemote
@@ -1146,6 +1160,20 @@ func (builder *configBuilder) appendDNSRoute(rules *[]any, conditions map[string
 	*rules = append(*rules, route)
 }
 
+// configAppInboundTags are the app-facing inbounds this build actually emits:
+// mixed only when the service mode enables it (proxy always does), tun only
+// in VPN mode. With no such inbound the resolve rule carries no condition.
+func (builder *configBuilder) configAppInboundTags() []string {
+	tags := make([]string, 0, 2)
+	if builder.settings.MixedInboundEnabled(builder.inputs.Mode) {
+		tags = append(tags, tagMixedIn)
+	}
+	if builder.vpnMode {
+		tags = append(tags, tagTunIn)
+	}
+	return tags
+}
+
 // buildRouteSection is buildRouteSection (:1957-2146) for the global table.
 func (builder *configBuilder) buildRouteSection(route configRouteProfile) (map[string]any, error) {
 	profileRules, err := builder.getRouteRules(route)
@@ -1155,11 +1183,14 @@ func (builder *configBuilder) buildRouteSection(route configRouteProfile) (map[s
 	rules := []any{}
 	rules = append(rules, map[string]any{"action": "sniff"})
 	if builder.settings.DomainStrategy != "" {
-		rules = append(rules, map[string]any{
-			"inbound":  []any{tagMixedIn, tagTunIn},
+		resolve := map[string]any{
 			"action":   "resolve",
 			"strategy": builder.settings.DomainStrategy,
-		})
+		}
+		if tags := builder.configAppInboundTags(); len(tags) > 0 {
+			resolve["inbound"] = configStringsToAny(tags)
+		}
+		rules = append(rules, resolve)
 	}
 	rules = append(rules, map[string]any{"protocol": "dns", "action": "hijack-dns"})
 	rules = append(rules, map[string]any{"inbound": tagDNSIn, "action": "reject"})
@@ -1243,9 +1274,9 @@ func (builder *configBuilder) getRouteRules(route configRouteProfile) ([]any, er
 		if len(ruleJSON) == 0 {
 			return nil, fmt.Errorf("Aborted generating routing section, an error has occurred")
 		}
-		_, stripped := ruleJSON["tls_spoof"]
-		delete(ruleJSON, "tls_spoof")
-		delete(ruleJSON, "tls_spoof_method")
+		// The pinned kernel (option.RuleAction) carries tls_spoof/tls_spoof_method on
+		// route actions, so the builder emits them instead of stripping them here.
+		stripped := false
 		if fallback, present := ruleJSON["tls_fragment_fallback_delay"].(string); present &&
 			configValidDuration(fallback) == "" {
 			delete(ruleJSON, "tls_fragment_fallback_delay")

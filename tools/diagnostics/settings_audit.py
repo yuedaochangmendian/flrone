@@ -165,6 +165,9 @@ ANDROID_OMITTED = {
     # DNS/cache tuning:
     "coreBoxUnderlyingDns",
     "dnsCacheCapacity",
+    # A/B-only scoped FakeIP switch: deliberately absent from the UI until the
+    # rollout decision; it stays a valid bridge/backup key.
+    "dnsFakeipScoped",
     "dnsDisableCache",
     "dnsDisableExpire",
     "dnsOptimistic",

@@ -201,6 +201,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var enableDnsRouting by SettingsRegistry.ENABLE_DNS_ROUTING
     var fakedns by SettingsRegistry.FAKEDNS
     var fakeipDisableIpv6 by SettingsRegistry.FAKEIP_DISABLE_IPV6
+    var dnsFakeipScoped by SettingsRegistry.DNS_FAKEIP_SCOPED
     var dnsUseHosts by SettingsRegistry.DNS_USE_HOSTS
     var dnsPredefinedEnable by SettingsRegistry.DNS_PREDEFINED_ENABLE
     var dnsPredefinedRules by SettingsRegistry.DNS_PREDEFINED_RULES

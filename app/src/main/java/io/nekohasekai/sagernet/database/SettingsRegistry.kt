@@ -201,6 +201,8 @@ object SettingsRegistry {
     /** Default on: the startup route profile is the Yixuan fake-IP split. */
     @JvmField val FAKEDNS = bool("fakedns", true)
     @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", true)
+    /** A/B flag (default off): scope FakeIP to proxy-rule sites; direct/site DNS rules resolve first. */
+    @JvmField val DNS_FAKEIP_SCOPED = bool("dns_fakeip_scoped", false)
     @JvmField val DNS_USE_HOSTS = bool("dns_use_hosts", false)
     @JvmField val DNS_PREDEFINED_ENABLE = bool("dns_predefined_enable", true)
     @JvmField val DNS_PREDEFINED_RULES = stringList(
@@ -456,7 +458,12 @@ object SettingValidators {
     fun isCidr(text: String, ipv6: Boolean): Boolean {
         val parts = text.trim().split('/')
         if (parts.size != 2) return false
-        val prefix = parts[1].trim().toIntOrNull() ?: return false
+        // netip.ParsePrefix and Validation.cidr both require plain decimal bits:
+        // Kotlin's toIntOrNull also accepts "+8", which the kernel refuses.
+        val bits = parts[1].trim()
+        if (!bits.all { it in '0'..'9' } || bits.isEmpty()) return false
+        if (bits.length > 1 && bits.startsWith('0')) return false
+        val prefix = bits.toIntOrNull() ?: return false
         val address = parts[0].trim()
         return if (ipv6) {
             address.contains(':') && Hosts.parseIpv6(address) != null && prefix in 0..128

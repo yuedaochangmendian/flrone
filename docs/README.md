@@ -9,6 +9,7 @@ live in [openspec/](../openspec/).
 - [transport-invariants.md](transport-invariants.md) — bridge transport invariants
 - [atomic-write-protocol.md](atomic-write-protocol.md) — durable document writes
 - [backup-restore.md](backup-restore.md) — `.thrbackup` format and restore
+- [dns-fakeip-scoped-ab.md](dns-fakeip-scoped-ab.md) — scoped FakeIP flag and A/B follow-up
 - [adr/](adr/) — architecture decision records
 
 ## Bridge & UI

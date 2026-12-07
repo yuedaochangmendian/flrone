@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"net/netip"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ var configRouteOptionKeys = []string{
 var configActionKeys = map[string]bool{
 	"action": true, "outbound": true, "method": true, "no_drop": true, "override_address": true,
 	"override_port": true, "tls_fragment": true, "tls_fragment_fallback_delay": true,
-	"tls_record_fragment": true, "tls_spoof": true, "tls_spoof_method": true,
+	"tls_record_fragment": true, "tls_spoof": true, "tls_spoof_method": true, "sniffer": true,
 	"override_destination": true, "strategy": true,
 }
 
@@ -167,8 +168,8 @@ func configPutInts(target map[string]any, key string, values []string) {
 }
 
 // configRuleJSON is RouteRule.toRuleJson(forView = false): the rule as the core
-// takes it, before the generator's TLS-spoof strip. outboundTag is the tag the
-// route outbound map assigned, empty for the bare id path.
+// takes it. outboundTag is the tag the route outbound map assigned, empty for the
+// bare id path.
 func configRuleJSON(rule simpleConfigRouteRule, outboundTag string) map[string]any {
 	object := map[string]any{}
 	if strings.TrimSpace(rule.IPVersion) != "" {
@@ -264,8 +265,14 @@ func configRuleJSON(rule simpleConfigRouteRule, outboundTag string) map[string]a
 			}
 		}
 	}
-	if action == "sniff" && rule.SniffOverrideDest {
-		object["override_destination"] = true
+	if action == "sniff" {
+		// The editor's sniffers list is the core's `sniffer` protocol list
+		// (option.RuleAction.Sniffer, enum tls/http/quic/...); an empty list leaves the
+		// core's default sniffers in place, so only a non-empty selection is emitted.
+		configPutStrings(object, "sniffer", rule.Sniffers)
+		if rule.SniffOverrideDest {
+			object["override_destination"] = true
+		}
 	}
 	if action == "resolve" && strings.TrimSpace(rule.Strategy) != "" {
 		object["strategy"] = strings.TrimSpace(rule.Strategy)
@@ -400,20 +407,27 @@ func configDropStaleOutboundRules(rows []simpleConfigRouteRule, profiles []simpl
 func configBuildRouteProfile(rows []simpleConfigRouteRule, mode outboundMode) configRouteProfile {
 	rules := make([]simpleConfigRouteRule, 0, len(rows)+1)
 	rules = append(rules, configDefaultRouteRule())
-	rules = append(rules, rows...)
+	for _, rule := range rows {
+		// The bundled table seeds a DNS hijack identical to the implicit Route
+		// DNS rule; keep a conditional hijack rule but drop that duplicate.
+		if configDuplicatesDefaultDNSHijack(rule) {
+			continue
+		}
+		rules = append(rules, rule)
+	}
 	defaultOutboundID := outboundIDProxy
 	if mode == outboundModeGlobal || mode == outboundModeDirect {
-		// FlroneMode.applyTo: Global/Direct keep only the DNS hijack rules (the
-		// core's own resolver queries still need them) and send the fall-through
-		// to one outbound. The match is on the stored action, not the effective
-		// one, exactly like the Kotlin filter.
-		hijacks := make([]simpleConfigRouteRule, 0, len(rules))
+		// FlroneMode.applyTo: Global/Direct replace the rule table with one
+		// outbound. DNS hijacks (the core resolver queries) and the Block
+		// QUIC udp/443 policy drop must still apply.
+		kept := make([]simpleConfigRouteRule, 0, len(rules))
 		for _, rule := range rules {
-			if rule.Action == "hijack-dns" {
-				hijacks = append(hijacks, rule)
+			action := configEffectiveAction(rule)
+			if rule.Action == "hijack-dns" || configKeptGlobalPolicyReject(rule, action) {
+				kept = append(kept, rule)
 			}
 		}
-		rules = hijacks
+		rules = kept
 		if mode == outboundModeDirect {
 			defaultOutboundID = outboundIDDirect
 		}
@@ -429,6 +443,30 @@ func configBuildRouteProfile(rows []simpleConfigRouteRule, mode outboundMode) co
 		filtered = append(filtered, rule)
 	}
 	return configRouteProfile{name: "Default", defaultOutboundID: defaultOutboundID, rules: filtered}
+}
+
+// configDuplicatesDefaultDNSHijack reports whether a stored row adds nothing to
+// the implicit Route DNS rule. A hijack rule carrying any extra condition is a
+// different rule and is kept.
+func configDuplicatesDefaultDNSHijack(rule simpleConfigRouteRule) bool {
+	if configEffectiveAction(rule) != "hijack-dns" {
+		return false
+	}
+	return reflect.DeepEqual(configRuleJSON(rule, ""), configRuleJSON(configDefaultRouteRule(), ""))
+}
+
+// configKeptGlobalPolicyReject is the policy drop Global/Direct must retain
+// after the table is replaced: the bundled Block QUIC rule (reject udp/443).
+func configKeptGlobalPolicyReject(rule simpleConfigRouteRule, action string) bool {
+	if action != "reject" || strings.TrimSpace(strings.ToLower(rule.Network)) != "udp" {
+		return false
+	}
+	for _, port := range rule.Port {
+		if strings.TrimSpace(port) == "443" {
+			return true
+		}
+	}
+	return false
 }
 
 // configUsedOutboundIDs is RouteProfile.usedOutboundIds: deduplicated, limited

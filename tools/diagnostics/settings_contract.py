@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 GENERATOR = ROOT / "tools" / "gen_settings_schema.py"
 SCHEMA_KT = ROOT / "app/src/main/java/io/flrone/bridge/SettingsSchema.kt"
 SCHEMA_GO = ROOT / "buildScript/core-patch/core/mobile/settings_schema.go"
+REGISTRY = ROOT / "app/src/main/java/io/nekohasekai/sagernet/database/SettingsRegistry.kt"
 
 BRIDGE_KEY = re.compile(
     r'(?:boolEntry|intEntry|textEntry|listEntry)\(\s*"([A-Za-z0-9_]+)"'
@@ -24,6 +25,8 @@ BRIDGE_KEY = re.compile(
     r'|Entry\(\s*"([A-Za-z0-9_]+)"'
 )
 GO_KEY = re.compile(r'bridgeKey: "([A-Za-z0-9_]+)"')
+GO_SPEC = re.compile(r'bridgeKey: "([A-Za-z0-9_]+)".*?rowKeys: \[\]string\{([^}]*)\}')
+STORE_CALL = re.compile(r'(?:bool|int|long|string|oneOf|stringList)\(\s*"([A-Za-z0-9_]+)"')
 DART_UI_ONLY = ROOT / "flutter/lib/services/ui_overlay.dart"
 UI_BLOCK = re.compile(r"val UI_ONLY_KEYS: Set<String> = setOf\((.*?)\n\)", re.S)
 DART_UI_BLOCK = re.compile(r"const Set<String> uiOnlyKeys = \{(.*?)\};", re.S)
@@ -44,6 +47,16 @@ def ui_only_keys() -> tuple[set[str], set[str]]:
         if m:
             dart = set(DART_QUOTED.findall(m.group(1)))
     return kotlin, dart
+
+
+def camel_to_snake(name: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+def store_keys() -> set[str]:
+    if not REGISTRY.exists():
+        return set()
+    return set(STORE_CALL.findall(REGISTRY.read_text(encoding="utf-8")))
 
 
 def main() -> int:
@@ -74,6 +87,25 @@ def main() -> int:
             problems.append(f"key {key!r} in settings_schema.go but not in SettingsSchema.kt")
     else:
         problems.append(f"missing file: schema_kt={SCHEMA_KT.exists()} schema_go={SCHEMA_GO.exists()}")
+
+    # 2b. Row names must point at the column SettingsRegistry actually declares. Most
+    # bridge keys map to concrete Room columns by camelToSnake, but a handful keep their
+    # camelCase spelling (utlsFingerprint). A generator that only camelToSnakes silently
+    # reads a column that does not exist, so the setting never reaches the kernel.
+    if SCHEMA_GO.exists():
+        rows = store_keys()
+        go_text = SCHEMA_GO.read_text(encoding="utf-8")
+        for m in GO_SPEC.finditer(go_text):
+            key = m.group(1)
+            cols = re.findall(r'"([A-Za-z0-9_]+)"', m.group(2))
+            snake = camel_to_snake(key)
+            # Flag only the lossy case: the registry has the exact camelCase column but the
+            # generated spec fell back to its snake_case spelling.
+            if key in rows and snake != key and cols == [snake]:
+                problems.append(
+                    f"row for {key!r} is {cols} but SettingsRegistry declares column {key!r} "
+                    f"(camelCase row was rewritten to {snake!r})"
+                )
 
     # 3. ADR 0005 phase 2: the UI-only overlay key set has one source of truth in
     # Kotlin (SettingsSchema.UI_ONLY_KEYS) and one Dart mirror (ui_overlay.dart).
