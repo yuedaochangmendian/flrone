@@ -41,6 +41,10 @@ object SettingsJsonStore {
 
     /** The pre-rename key; [ensure] moves it to [OUTBOUND_MODE_KEY] once. */
     private const val LEGACY_OUTBOUND_MODE_KEY = "bbox_outbound_mode"
+    private const val USE_DNS_OBJECT_KEY = "use_dns_object"
+    private const val DNS_OBJECT_KEY = "dns_object"
+    private val LEGACY_SETTINGS_KEYS =
+        setOf(LEGACY_OUTBOUND_MODE_KEY, USE_DNS_OBJECT_KEY, DNS_OBJECT_KEY)
 
     /**
      * Set on every document this object writes. An empty `rows` array without it
@@ -169,7 +173,7 @@ object SettingsJsonStore {
 
     private fun writeRows(name: String, rows: Map<String, String>) {
         val file = fileOf(name) ?: error("settings document directory is not set")
-        val normalized = if (name == SETTINGS) migrateOutboundMode(rows) else rows
+        val normalized = if (name == SETTINGS) migrateSettings(rows) else rows
         val document = JSONObject()
         document.put("version", 1)
         document.put("name", name)
@@ -195,14 +199,24 @@ object SettingsJsonStore {
      * restore or a direct put cannot reintroduce it. An existing new value wins;
      * the legacy row is removed either way.
      */
-    private fun migrateOutboundMode(rows: Map<String, String>): Map<String, String> {
-        if (!rows.containsKey(LEGACY_OUTBOUND_MODE_KEY)) return rows
-        val migrated = LinkedHashMap(rows)
-        val value = migrated.remove(LEGACY_OUTBOUND_MODE_KEY)
-        if (value != null && !migrated.containsKey(OUTBOUND_MODE_KEY)) {
-            migrated[OUTBOUND_MODE_KEY] = value
+    private fun migrateSettings(rows: Map<String, String>): Map<String, String> {
+        var migrated: LinkedHashMap<String, String>? = null
+        if (rows.containsKey(LEGACY_OUTBOUND_MODE_KEY)) {
+            migrated = LinkedHashMap(rows)
+            val value = migrated.remove(LEGACY_OUTBOUND_MODE_KEY)
+            if (value != null && !migrated.containsKey(OUTBOUND_MODE_KEY)) {
+                migrated[OUTBOUND_MODE_KEY] = value
+            }
         }
-        return migrated
+        // The DNS object is retired: its editor is gone and the structured DNS settings are
+        // authoritative. Dropping both rows (rather than writing false) also removes a custom
+        // object from an old document instead of leaving it honoured invisibly.
+        if (rows.containsKey(USE_DNS_OBJECT_KEY) || rows.containsKey(DNS_OBJECT_KEY)) {
+            val target = migrated ?: LinkedHashMap(rows).also { migrated = it }
+            target.remove(USE_DNS_OBJECT_KEY)
+            target.remove(DNS_OBJECT_KEY)
+        }
+        return migrated ?: rows
     }
 
     /**
@@ -216,7 +230,7 @@ object SettingsJsonStore {
     fun ensure() {
         if (!mounted) return
         val settings = readRows(SETTINGS)
-        val legacyPending = settings?.containsKey(LEGACY_OUTBOUND_MODE_KEY) == true
+        val legacyPending = settings?.keys?.any { it in LEGACY_SETTINGS_KEYS } == true
         if (settings != null && readRows(MARKERS) != null && !legacyPending) return
         withWriteLock { ensureLocked() }
     }
@@ -225,13 +239,8 @@ object SettingsJsonStore {
     private fun ensureLocked() {
         if (readRows(SETTINGS) == null) writeRows(SETTINGS, LinkedHashMap())
         val rows = readRows(SETTINGS)
-        if (rows?.containsKey(LEGACY_OUTBOUND_MODE_KEY) == true) {
-            val migrated = LinkedHashMap(rows)
-            val value = migrated.remove(LEGACY_OUTBOUND_MODE_KEY)
-            if (value != null && !migrated.containsKey(OUTBOUND_MODE_KEY)) {
-                migrated[OUTBOUND_MODE_KEY] = value
-            }
-            writeRows(SETTINGS, migrated)
+        if (rows?.keys?.any { it in LEGACY_SETTINGS_KEYS } == true) {
+            writeRows(SETTINGS, migrateSettings(rows))
         }
         if (readRows(MARKERS) == null) writeRows(MARKERS, LinkedHashMap())
     }
