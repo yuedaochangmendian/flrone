@@ -266,6 +266,34 @@ class FlroneRoomSnapshotTest {
     }
 
     @Test
+    fun `S-02 restore keeps the stored inbound auth row`() {
+        // The document stores "inbound_auth" (SettingsRegistry.INBOUND_AUTH), not
+        // the bridge alias "inboundAuth". A container must not flip it silently.
+        SettingsJsonStore.putAll(
+            mapOf(
+                "inbound_auth" to "false",
+                "inbound_address" to "127.0.0.1",
+                "serviceMode" to "proxy",
+                "remote_dns" to "local",
+            ),
+        )
+        val warnings = restore(
+            true,
+            mapOf(
+                "inbound_auth" to "true",
+                "inbound_address" to "127.0.0.1",
+                "serviceMode" to "proxy",
+                "remote_dns" to "https://8.8.8.8/dns-query",
+            ),
+            fromAndroid = true,
+        )
+        val settings = SettingsJsonStore.all()
+        assertEquals("false", settings["inbound_auth"])
+        assertEquals("https://8.8.8.8/dns-query", settings["remote_dns"])
+        assertTrue(warnings.any { it.contains("inbound_auth") })
+    }
+
+    @Test
     fun `restore without a settings block only repairs the selection`() {
         SettingsJsonStore.putAll(
             mapOf("remote_dns" to "kept", "current_group" to "9", "current_route_id" to "9",

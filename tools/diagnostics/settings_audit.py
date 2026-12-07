@@ -133,6 +133,8 @@ RESTORE_ONLY = {
     "show_config_security",  # ProfileRowHolder reads it for its display flags
     "allowBetaUpdate",       # UpdateChecker reads the preview channel; no settings control
     "updateCheckAuto",       # the host's automatic check gate; no settings control
+    "use_dns_object",        # retired: the document migration drops this row
+    "dns_object",            # retired raw DNS object, kept only for old backup rows
 }
 
 # Keys that deliberately have no settings control on Android. They stay valid bridge keys, so

@@ -181,7 +181,7 @@ func TestSimpleConfigSettingsDefaultsStruct(t *testing.T) {
 		DNSDisableExpire:          false,
 		DNSPersistCache:           true,
 		DNSReverseMapping:         false,
-		UseDNSObject:              true,
+		UseDNSObject:              false,
 		DNSObject:                 `{"servers":[{"tag":"dns-direct","type":"https","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"dns-remote","type":"https","server":"dns.google","domain_resolver":"hosts","detour":"proxy"},{"tag":"udp-dns","type":"udp","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"local","type":"local"},{"tag":"fakeip","type":"fakeip","inet4_range":"198.18.0.0/15"},{"tag":"hosts","type":"hosts","predefined":{"dns.alidns.com":["223.5.5.5","223.6.6.6"],"dns.google":["8.8.8.8","8.8.4.4"]}}],"rules":[{"clash_mode":"Global","query_type":"AAAA","action":"predefined"},{"clash_mode":"Global","action":"route","server":"dns-remote"},{"clash_mode":"Direct","action":"route","server":"dns-direct"},{"rule_set":["geosite-private"],"action":"route","server":"local"},{"query_type":["SVCB","HTTPS"],"action":"reject"},{"domain":"lancache.steamcontent.com","domain_suffix":"market.xiaomi.com","action":"route","server":"dns-direct"},{"rule_set":["geosite-gfw","geosite-category-ai-!cn","geosite-telegram","geosite-github","geosite-twitter","geosite-youtube","geosite-google"],"query_type":["A","AAAA"],"action":"route","server":"fakeip"},{"rule_set":["geosite-cn","geosite-geolocation-cn"],"action":"route","server":"udp-dns"}],"final":"dns-direct","timeout":"2s","cache_capacity":4096,"independent_cache":true}`,
 		TestURL:                   "https://cp.cloudflare.com/",
 		DirectTestURL:             "",
@@ -545,5 +545,19 @@ func TestSimpleConfigTestingSettingsFallbacks(t *testing.T) {
 	blank := loadSimpleConfigSettings(nil)
 	if blank.TestURL != "https://cp.cloudflare.com/" || blank.DirectTestURL != "" {
 		t.Fatalf("testing defaults = %q / %q", blank.TestURL, blank.DirectTestURL)
+	}
+}
+
+func TestRetiredDNSObjectIsOffByDefault(t *testing.T) {
+	// The settings document migration removes use_dns_object / dns_object on every
+	// write, so the Go builder must see the retired switch off when no row exists.
+	// Otherwise it parses the stale default DNS object and ignores every
+	// structured DNS setting the DNS page edits.
+	if configSettingBoolValue(nil, "use_dns_object") {
+		t.Fatal("use_dns_object must default off after the DNS object retirement")
+	}
+	settings := loadSimpleConfigSettings(nil)
+	if settings.UseDNSObject {
+		t.Fatal("loadSimpleConfigSettings default UseDNSObject must be false")
 	}
 }

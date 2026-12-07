@@ -610,7 +610,10 @@ object FlroneRoomSnapshot {
      * removal when absent, no overwrite when present) and warns about each.
      */
     private val SENSITIVE_SETTINGS: Set<String> = setOf(
+        // Bridge aliases stay for old containers; a settings document carries the
+        // stored row names, which are the ones a restore must actually protect.
         "allowLan", "inboundAuth", "serviceMode", "core_box_api_secret",
+        "inbound_address", "inbound_auth",
     )
     /**
      * Mirrors SettingsRegistry.ANDROID_KEYS (the authority) and Dart's

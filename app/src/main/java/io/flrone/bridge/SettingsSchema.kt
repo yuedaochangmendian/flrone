@@ -370,10 +370,9 @@ object Settings {
         listEntry("dnsPredefinedRules", Apply.Reload, { DataStore.dnsPredefinedRules }, { DataStore.dnsPredefinedRules = it }),
         boolEntry("dnsPersistCache", Apply.Reload, { DataStore.dnsPersistCache }, { DataStore.dnsPersistCache = it }),
         boolEntry("dnsReverseMapping", Apply.Reload, { DataStore.dnsReverseMapping }, { DataStore.dnsReverseMapping = it }),
-        // The raw DNS object replaces the structured servers above it while it is on, exactly as
-        // the native DNS screen disables them; both keys reload like every other DNS setting.
-        boolEntry("useDnsObject", Apply.Reload, { DataStore.useDnsObject }, { DataStore.useDnsObject = it }),
-        textEntry("dnsObject", Apply.Reload, { DataStore.dnsObject }, { DataStore.dnsObject = it }),
+        // use_dns_object / dns_object are retired bridge keys. SettingsJsonStore drops
+        // both rows on every write and the Go config builder reads only the structured
+        // DNS keys above; the registry keeps the rows for backup round-trips only.
         textEntry("dnsQueryTimeout", Apply.Reload, { DataStore.dnsQueryTimeout }, { DataStore.dnsQueryTimeout = it }),
         boolEntry("dnsOptimistic", Apply.Reload, { DataStore.dnsOptimistic }, { DataStore.dnsOptimistic = it }),
         textEntry(
