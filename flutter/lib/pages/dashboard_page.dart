@@ -375,11 +375,18 @@ const _updateCheckInterval = Duration(hours: 24);
 /// rebuild/restart without a second check. A cleared offer (dismissal) is null.
 final _updateOfferProvider = Provider<Json?>((ref) {
   final prefs = ref.watch(preferencesProvider);
+  final version = ref.watch(versionProvider);
   final encoded = prefs[_updateOfferKey] as String?;
   if (encoded == null || encoded.isEmpty) return null;
   try {
     final offer = json(jsonDecode(encoded));
-    return offer['version'] is String ? offer : null;
+    if (offer['version'] is! String) return null;
+    // The 24 h cache outlives the install it announces: after an in-app update
+    // the stored offer names the version that is now running, so the badge would
+    // outlive the release it announced (and a tap would download it again only to
+    // be refused as "up to date").
+    if (offer['version'] == version) return null;
+    return offer;
   } catch (_) {
     return null;
   }
@@ -416,6 +423,11 @@ class _UpdateCheckerState extends ConsumerState<_UpdateChecker> {
       // day's attempt, or the badge would stay absent until the next 24h window. The check
       // runs from initState, so a rebuild cannot start a second one in flight.
       if (!mounted) return;
+      // The host answers a failed check with a normal map carrying
+      // hasMetadata=false (the About dialog's "No release metadata available"),
+      // not an exception. That is not "you are up to date": it must neither
+      // retire the cached offer nor burn the day's attempt.
+      if (result['hasMetadata'] == false) return;
       await box.setPreferences({_updateCacheMs: now});
       if (result['available'] != true) {
         // A later check reporting no update must retire an offer cached by an

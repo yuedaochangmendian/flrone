@@ -16,10 +16,11 @@ const repositoryUrl = 'https://github.com/yuedaochangmendian/flrone';
 Future<void> showUpdateDialog(
   BuildContext context,
   BoxController box,
-  Json result,
-) => showAppDialog<void>(
+  Json result, {
+  UpdateDownloader? downloader,
+}) => showAppDialog<void>(
   context,
-  child: _UpdateDialog(result: result, box: box),
+  child: _UpdateDialog(result: result, box: box, downloader: downloader),
 );
 
 /// The open-source licences the app ships, gathered from the registry
@@ -62,10 +63,18 @@ Future<void> showLicensesDialog(BuildContext context) async {
 }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog({required this.result, required this.box});
+  const _UpdateDialog({
+    required this.result,
+    required this.box,
+    this.downloader,
+  });
 
   final Json result;
   final BoxController box;
+
+  /// Tests inject the downloader so the cancel on [dispose] is observable
+  /// without a real transfer; the app leaves it null and creates its own.
+  final UpdateDownloader? downloader;
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -120,7 +129,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _done = 0;
       _total = size;
     });
-    _downloader = UpdateDownloader();
+    _downloader = widget.downloader ?? UpdateDownloader();
     try {
       // The pipeline runs install only after the checksum passed; the host re-verifies.
       await downloadAndInstallUpdate(
@@ -129,6 +138,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         size: size,
         fileName: _apkName!,
         updateDir: Directory(_updateDirPath!),
+        // The same instance dispose() cancels: leaving it out left a closed
+        // dialog's transfer running to completion.
+        downloader: _downloader,
         onProgress: (done, total) {
           if (!mounted) return;
           setState(() {
