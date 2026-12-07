@@ -191,10 +191,10 @@ class DnsPage extends ConsumerWidget {
     // on, the way the native DNS screen disables its own categories. Only the
     // switches that decide the layout are watched, so writing any other
     // setting does not rebuild the page.
-    final (useObject, predefinedHosts) = ref.watch(
+    final (optimistic, predefinedHosts) = ref.watch(
       settingsProvider.select(
         (settings) => (
-          settings['useDnsObject'] == true,
+          settings['dnsOptimistic'] == true,
           settings['dnsPredefinedEnable'] == true,
         ),
       ),
@@ -214,32 +214,27 @@ class DnsPage extends ConsumerWidget {
           'dnsUseHosts',
           'dnsPredefinedEnable',
           'dnsPredefinedRules',
-          'useDnsObject',
-          'dnsObject',
+          'dnsOptimistic',
+          'dnsOptimisticTimeout',
         ]),
       ],
       children: [
         generateSection(
+          title: context.tr('Optimistic DNS'),
           items: [
-            SettingToggle(
-              'Use the DNS object',
-              'useDnsObject',
-              autoRestart: true,
-            ),
+            SettingToggle('Optimistic DNS', 'dnsOptimistic'),
+            if (optimistic)
+              SettingText(
+                'Optimistic DNS timeout',
+                'dnsOptimisticTimeout',
+                hint: '30s',
+              ),
           ],
-          footer: useObject
-              ? context.tr(
-                  'The structured settings are ignored while the DNS object is in use.',
-                )
-              : null,
+          footer: context.tr(
+            'Serves stale answers while refreshing them; requires the DNS cache to stay enabled.',
+          ),
         ),
-        if (useObject)
-          SettingJson(
-            'DNS object',
-            'dnsObject',
-            hint: 'The sing-box DNS object as JSON; it replaces every structured setting on this page',
-          )
-        else ...[
+        ...[
           generateSection(
             title: context.tr('Remote DNS'),
             items: [

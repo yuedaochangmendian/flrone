@@ -475,18 +475,12 @@ const _zh = <String, String>{
   'Custom inbound': '自定义入站',
   'The listeners above are generated; these inbounds are added as they are written.':
       '上方的监听由配置生成；此处入站按原样添加。',
-  'The structured settings are ignored while the DNS object is in use.':
-      '使用 DNS 对象时忽略结构化设置。',
-  // PH-D: the custom-inbound and DNS-object rows render their labels through
-  // SettingJson/SettingToggle (context.tr(title)), so the literals live at the
-  // call site and the gate below has to collect them there.
+  // PH-D: the custom-inbound row renders its label through SettingJson
+  // (context.tr(title)), so the literal lives at the call site and the gate
+  // below has to collect it there.
   'Inbound JSON': '入站 JSON',
   'A JSON object with an "inbounds" array, merged into the generated configuration':
       '含 "inbounds" 数组的 JSON 对象，会合并到生成的配置中',
-  'Use the DNS object': '使用 DNS 对象',
-  'DNS object': 'DNS 对象',
-  'The sing-box DNS object as JSON; it replaces every structured setting on this page':
-      'sing-box 的 DNS 对象（JSON）；启用后会取代本页全部结构化设置',
   // The configuration editor's find bar: an icon-only action named by its tooltip.
   'Next match': '下一个匹配',
   // An example address, not prose: the same text in every locale.
@@ -569,6 +563,11 @@ const _zh = <String, String>{
   'Random inbound port': '随机入站端口',
   'Allow LAN access': '允许局域网访问',
   'DNS inbound port': 'DNS 入站端口',
+  'Optimistic DNS': '乐观 DNS',
+  'Optimistic DNS timeout': '乐观 DNS 超时',
+  '30s': '30s',
+  'Serves stale answers while refreshing them; requires the DNS cache to stay enabled.':
+      '先返回过期结果并后台刷新；需要保持 DNS 缓存开启。',
   'These four listeners must use different ports.': '这四个监听端口必须互不相同。',
   'Inbound authentication': '入站认证',
   'Enable authentication': '启用认证',
