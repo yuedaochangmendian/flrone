@@ -414,11 +414,12 @@ class _TestPanelPageState extends ConsumerState<TestPanelPage> {
                         context: context,
                         title: context.tr('Scope'),
                         options: [
+                          // A partial row (no numeric id) names nothing to
+                          // scope by; listing it would throw on the cast.
                           for (final profile in scopes)
-                            (
-                              (profile['id'] as num).toInt(),
-                              profile['name'].toString(),
-                            ),
+                            if ((profile['id'] as num?)?.toInt()
+                                case final int id)
+                              (id, profile['name'].toString()),
                         ],
                       );
                       if (picked != null && mounted) {

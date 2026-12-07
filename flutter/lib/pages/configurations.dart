@@ -83,9 +83,15 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
   /// live queue state pushed by `subscriptionState` maps straight onto it. OR-ing this
   /// into `_updating` keeps the spinner up for the whole download: `configurationUpdate` only
   /// awaits the enqueue, which returns in milliseconds.
-  bool _isUpdating(BoxController box, dynamic id) =>
-      _updating.contains(id) ||
-      (box.subscriptionStates[(id as num).toInt()] ?? 0) != 0;
+  ///
+  /// A partial profile row (the wire can publish one while the profiles
+  /// document is still being seeded, see ConfigurationStats) has no group id:
+  /// it is never queued, so reading the queue state must not cast its `null`.
+  bool _isUpdating(BoxController box, dynamic id) {
+    final key = id is num ? id.toInt() : int.tryParse('$id');
+    return _updating.contains(id) ||
+        (key != null && (box.subscriptionStates[key] ?? 0) != 0);
+  }
 
   /// Whether any remote group is currently queued/running. Used by the "Update all"
   /// guard so a second tap cannot be dispatched while downloads are still in flight.
@@ -97,8 +103,8 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
   /// "Update all" uses [BoxController.configurationUpdateOutcome] instead — N
   /// snackbars for one tap is exactly what its aggregate replaces.
   Future<void> _update(Json profile) async {
-    final id = (profile['id'] as num).toInt();
-    if (_updating.contains(id)) return;
+    final id = (profile['id'] as num?)?.toInt();
+    if (id == null || _updating.contains(id)) return;
     setState(() => _updating.add(id));
     try {
       await ref.read(boxControllerProvider).configurationUpdate(id);
@@ -162,6 +168,12 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
           namesById[id] = name;
         }
         attempted.add(name);
+        if (id <= 0) {
+          // A partial row has no group to refresh; count it as the failure it is.
+          failedNames.add(name);
+          failures.add('$name: ${context.tr('Unavailable')}');
+          continue;
+        }
         final error = await _enqueue(box, profile);
         if (error != null) {
           failedNames.add(name);
@@ -199,7 +211,8 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
 
   /// Enqueues one refresh and answers the host's refusal, without a snackbar.
   Future<String?> _enqueue(BoxController box, Json profile) async {
-    final id = (profile['id'] as num).toInt();
+    final id = (profile['id'] as num?)?.toInt();
+    if (id == null) return null;
     setState(() => _updating.add(id));
     try {
       return (await box.configurationUpdateOutcome(id)).error;
@@ -1995,7 +2008,8 @@ class _ConfigurationMergePageState
                       : context.tr('Local'),
                 ),
                 trailing: Checkbox(
-                  value: _selected.contains((profile['id'] as num).toInt()),
+                  // A partial row has no id to merge by, so it cannot be picked.
+                  value: _selected.contains((profile['id'] as num?)?.toInt()),
                   onChanged: _saving ? null : (_) => _toggle(profile['id']),
                 ),
                 onTap: _saving ? null : () => _toggle(profile['id']),

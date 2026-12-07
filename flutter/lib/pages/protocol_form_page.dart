@@ -153,7 +153,13 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   }
 
   String _text(String path) => _get(path)?.toString() ?? '';
-  int _int(String path) => (_get(path) as num?)?.toInt() ?? 0;
+  /// A document edited as raw JSON can carry a quoted number (`"443"`);
+  /// read it as the number it spells instead of throwing on the cast mid-build.
+  int _int(String path) {
+    final value = _get(path);
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString().trim() ?? '') ?? 0;
+  }
   bool _bool(String path) => _get(path) == true;
   List<String> _lines(String path) =>
       (_get(path) as List? ?? const []).map((e) => '$e').toList();
