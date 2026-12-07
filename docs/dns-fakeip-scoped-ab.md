@@ -1,6 +1,6 @@
 # dns_fakeip_scoped — scoped FakeIP A/B
 
-Bridge key `dnsFakeipScoped`, settings row `dns_fakeip_scoped`: boolean, **default `false`**.
+Bridge key `dnsFakeipScoped`, settings row `dns_fakeip_scoped`: boolean, **default `true`** (scoped mode B). The legacy branch stays reachable by setting it to `false` for rollback.
 
 Wiring: `SettingsRegistry.kt` → `DataStore.kt` → `SettingsSchema.kt` → generated
 `settings_schema.go`; the Go input layer reads it in `settings_defaults.go` and the
@@ -22,15 +22,14 @@ advertises an IPv6 fake range, while proxy mode keeps it unless explicitly disab
 
 ## A/B follow-up
 
-1. Ship with the switch off. Enrol a small cohort through the settings bridge
-   (`settings.set` with `dnsFakeipScoped`) and compare DNS leak results, resolution
-   failures and connection success against the control group.
-2. If scoping wins, flip the registered default in `SettingsRegistry.kt` and
-   `settings_defaults.go` together, regenerate `settings_schema.go`, refresh the
-   config-golden expectations, then remove the legacy branch and the
-   `ANDROID_OMITTED` audit entry. If it loses, delete the flag and the scoped branch.
-3. Keep the audit whitelist entry while the flag is hidden from the UI; it is an
-   explicit A/B decision, not a permanent UI omission.
+Scoped mode won the device comparison (direct sites resolve via direct DNS, proxy
+sites via FakeIP, remaining traffic via `dns_final_out`), so the registered default
+is now `true` in `SettingsRegistry.kt` and `settings_defaults.go`. The frozen
+config-golden fixtures pin `dns_fakeip_scoped=false` explicitly so they keep testing
+the legacy render; scoped rendering is covered by
+`config_build_dns_fakeip_scoped_test.go`. Keep the flag and the legacy branch for one
+release as a rollback switch, then remove them together with the audit whitelist
+entry.
 
 Regression test: `config_build_dns_fakeip_scoped_test.go` covers both render modes
 (legacy global rule vs. direct-first/proxy-fake/final-fallback) and all four IPv6

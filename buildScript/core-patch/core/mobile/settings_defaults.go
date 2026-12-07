@@ -141,7 +141,7 @@ var configSettingDefinitions = []configSettingDefinition{
 	configBoolSetting("fakeip_disable_ipv6", true),
 	// A/B flag (default off): scope FakeIP to proxy-rule sites so direct DNS
 	// and site DNS rules resolve before the fake address family.
-	configBoolSetting("dns_fakeip_scoped", false),
+	configBoolSetting("dns_fakeip_scoped", true),
 	configBoolSetting("dns_use_hosts", false),
 	configBoolSetting("dns_predefined_enable", true),
 	configStringListSetting("dns_predefined_rules", []string{

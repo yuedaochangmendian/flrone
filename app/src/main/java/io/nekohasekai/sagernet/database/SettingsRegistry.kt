@@ -202,7 +202,7 @@ object SettingsRegistry {
     @JvmField val FAKEDNS = bool("fakedns", true)
     @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", true)
     /** A/B flag (default off): scope FakeIP to proxy-rule sites; direct/site DNS rules resolve first. */
-    @JvmField val DNS_FAKEIP_SCOPED = bool("dns_fakeip_scoped", false)
+    @JvmField val DNS_FAKEIP_SCOPED = bool("dns_fakeip_scoped", true)
     @JvmField val DNS_USE_HOSTS = bool("dns_use_hosts", false)
     @JvmField val DNS_PREDEFINED_ENABLE = bool("dns_predefined_enable", true)
     @JvmField val DNS_PREDEFINED_RULES = stringList(

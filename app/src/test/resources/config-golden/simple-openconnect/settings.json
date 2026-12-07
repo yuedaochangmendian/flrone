@@ -230,6 +230,10 @@
     {
       "key": "httpProxyBypass",
       "value": "localhost\n*.local"
+    },
+    {
+      "key": "dns_fakeip_scoped",
+      "value": "false"
     }
   ]
 }

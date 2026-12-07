@@ -238,6 +238,10 @@
     {
       "key": "warp_reserved",
       "value": "[\"1\",\"2\",\"3\"]"
+    },
+    {
+      "key": "dns_fakeip_scoped",
+      "value": "false"
     }
   ]
 }

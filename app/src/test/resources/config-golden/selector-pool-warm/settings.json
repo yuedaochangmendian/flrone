@@ -214,6 +214,10 @@
     {
       "key": "httpProxyBypass",
       "value": ""
+    },
+    {
+      "key": "dns_fakeip_scoped",
+      "value": "false"
     }
   ]
 }

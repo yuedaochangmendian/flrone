@@ -246,6 +246,10 @@
     {
       "key": "fragment_default_on",
       "value": "false"
+    },
+    {
+      "key": "dns_fakeip_scoped",
+      "value": "false"
     }
   ]
 }
