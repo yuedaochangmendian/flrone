@@ -13,15 +13,23 @@ This line reworks the node editor and consolidates the release lineup.
 * **arm64-v8a releases, full and lite.** Releases default to the 64-bit ARM build;
   each stable release ships a full and a lite edition (lite drops WireGuard,
   OpenVPN, OpenConnect and naive). The IP card now shows the first reachable answer.
-* **Kernel flavors (`THRONE_KERNEL`).** The default `ext` kernel stays
-  `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12`; setting `THRONE_KERNEL=michongs`
-  switches sing-box to the writable fork
+* **Kernel: MiChongs `michongs.9`.** The shipped kernel is the writable fork
   [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-michongs.4` — a throneproj `75157d58` alpha.16 base that adds
-  MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity + v2raykcp. The pin
-  lives in `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` /
-  `SINGBOX_FORK_VERSION`), with `utls` from `MiChongs/utls`; `ext` remains the default.
-  `michongs.4` adds `with_xhttp` to the fork's default/make tags (`release/DEFAULT_BUILD_TAGS*`, `build_libbox`), and `buildScript/build-cshared.sh` appends `with_xhttp` for the `michongs` preset, so normal builds include XHTTP; an explicit `THRONE_TAGS` still overrides.
+  `v1.15.0-alpha.16-michongs.9`, a throneproj `75157d58` alpha.16 base with REALITY,
+  XHTTP, VLESS-encryption, juicity and v2raykcp. The uTLS fork now ships **in-tree**
+  (`third_party/utls` in the kernel, mirrored to `buildScript/core-patch/utls`), so
+  kernel builds no longer fetch the utls mirror. The pin lives in
+  `buildScript/apply-core-patch.sh`.
+* **Latency tests and Play downloads.** The default route drops QUIC on UDP/443
+  (`Block QUIC`, seeded and editable), because exits that stall HTTP/3 made latency
+  tests fail and Play downloads sit at "waiting". Latency probes retry once, keep a
+  working verdict on failure, use an 8 s floor and surface the probed URL.
+* **DNS without the raw object.** The DNS object is retired and migrated away; the
+  structured DNS page is authoritative and now exposes **Optimistic DNS** and its
+  timeout. Scoped FakeIP is the default: direct sites use the direct resolver, proxy
+  sites use FakeIP, the rest follows the DNS final.
+* **Settings apply themselves.** Settings changes reload the service without a
+  dashboard "Apply/restart" prompt; process-level keys take effect on the next launch.
 * **Robust config import.** A whole sing-box config file imports by its `outbounds` (dns/route/inbounds ignored); unknown fields and unknown outbound types are preserved instead of dropping the file; SIP008 `id`/`remarks` and `{nodes:[...]}` / clash `proxies` shapes are recognized; the editor schema accepts fields the kernel knows but the schema does not model.
 #### 4.18.0
 
