@@ -235,6 +235,9 @@ bool _isValidCidr(String text) {
     address = text.substring(0, slash);
     final bitsText = text.substring(slash + 1);
     if (!RegExp(r'^\d+$').hasMatch(bitsText)) return false;
+    // Match Validation.cidr and netip.ParsePrefix: a prefix is decimal without a
+    // leading zero ("/08" and "/032" are refused by the host and the kernel).
+    if (bitsText.length > 1 && bitsText.startsWith('0')) return false;
     final bits = int.tryParse(bitsText);
     if (bits == null) return false;
     final parsed = InternetAddress.tryParse(address);

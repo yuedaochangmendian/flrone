@@ -60,6 +60,17 @@ void main() {
       );
     });
 
+    test('rejects a CIDR prefix with a leading zero', () {
+      // The host validator (Validation.cidr) and netip.ParsePrefix both reject
+      // these; accepting them here lets a rule the kernel refuses through the UI.
+      for (final value in ['10.0.0.0/08', '2001:db8::/032']) {
+        final issue = validateRuleFields({'ip_cidr': [value]});
+        expect(issue, isNotNull, reason: '$value should be rejected');
+        expect(issue!.field, 'ip_cidr');
+        expect(describe(issue), contains(value));
+      }
+    });
+
     test('rejects invalid ports and ranges', () {
       expect(
         validateRuleFields({
