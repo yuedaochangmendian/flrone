@@ -16,6 +16,15 @@ const (
 	updateConcurrency = 5
 )
 
+// updatableRuleSet is the kernel's rule-set update surface. The MiChongs xiaoba
+// kernel dropped adapter.UpdatableRuleSet; both of its rule-set types carry
+// Update and UpdatedTime themselves, so the shape is declared here instead.
+type updatableRuleSet interface {
+	adapter.RuleSet
+	Update(ctx context.Context) error
+	UpdatedTime() time.Time
+}
+
 func UpdateAll(ctx context.Context, router adapter.Router) (updated int32, errorText string) {
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
@@ -25,7 +34,7 @@ func UpdateAll(ctx context.Context, router adapter.Router) (updated int32, error
 	slots := make(chan struct{}, updateConcurrency)
 	var wg sync.WaitGroup
 	for _, ruleSet := range router.RuleSets() {
-		updatable, ok := ruleSet.(adapter.UpdatableRuleSet)
+		updatable, ok := ruleSet.(updatableRuleSet)
 		if !ok {
 			continue
 		}

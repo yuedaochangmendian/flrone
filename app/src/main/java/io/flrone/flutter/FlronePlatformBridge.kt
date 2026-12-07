@@ -25,7 +25,6 @@ import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.RouteJsonStore
 import io.nekohasekai.sagernet.utils.CrashStore
 import io.nekohasekai.sagernet.database.DnsServerHistory
 import io.nekohasekai.sagernet.database.RouteRepo
@@ -1293,7 +1292,7 @@ class FlronePlatformBridge(
                         // them under its base path, which the host sets to filesDir in
                         // CoreRuntime.setup. This side only reads, so the two must name the
                         // same directory.
-                        RouteJsonStore.directory =
+                        val documentsDir =
                             java.io.File(activity.filesDir, "documents")
                         // ADR 0006 stage C1: the settings/markers documents live
                         // in the same directory. The mount is NOT here (stage C2):
@@ -1302,7 +1301,7 @@ class FlronePlatformBridge(
                         // ADR 0005 final stage: the same directory holds the
                         // Dart-owned profiles.json. Set the read view here so the
                         // first config.build after ready sees the document.
-                        DartProfileStore.directory = RouteJsonStore.directory
+                        DartProfileStore.directory = documentsDir
                         // ADR 0005 phase 3: the rule-set picker reads srslist.h
                         // in pure Dart from filesDir/routeprofiles. Materialize
                         // the APK's bundled catalog first — the runtime copy is
@@ -1443,17 +1442,16 @@ class FlronePlatformBridge(
                 // Attaching the documents directory: establish the read-only views of
                 // the Go/Dart-owned documents and publish host facts (batteryExempt)
                 // that Go's settingsWire reads. No legacy route format exists: a
-                // missing `global_route_rules.json` is an empty rule table and the
-                // build starts from Default.
+                // missing `route_object.json` is the kernel's native default route
+                // object.
                 "data.documents" -> result.respondIo {
                     val dir = java.io.File(activity.filesDir, "documents")
                     // ADR 0005 phase 3: the routing screen no longer takes the
                     // `data.path` -> SQLite path, so establish the read-only view
                     // of the Go-owned documents here (this runs on every attach,
-                    // before any config.build). RouteJsonStore must name the same
-                    // directory as route_store.go's documentsDir or the Go config builder
-                    // and the group route picker read a stale snapshot.
-                    RouteJsonStore.directory = dir
+                    // before any config.build). DartProfileStore must name the same
+                    // directory as route_store.go's documentsDir or the config builder
+                    // and the route picker read a stale snapshot.
                     DartProfileStore.directory = dir
                     // SettingsJsonStore is already mounted here: SagerNet.onCreate
                     // names it in every process (ADR 0006 stage C2), before any

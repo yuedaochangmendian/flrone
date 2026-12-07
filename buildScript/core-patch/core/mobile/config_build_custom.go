@@ -1,13 +1,18 @@
 // The `custom` profile type: raw sing-box JSON in one of two shapes.
 //
 // subtype "outbound" is a single sing-box outbound object that the chain
-// builder emits as-is (its `type` key decides whether it is an endpoint), and
-// subtype "fullconfig" replaces the whole core config, so ConfigGenerator.build
-// returns its compact sorted form before any section is generated — WARP and the
-// route table are not consulted at all. The stored `config` member is JSON text;
-// it is read with the same org.json tolerance as JsonInput.parseObject (a
-// non-object or unparsable text yields an empty object, which is an error for a
-// full config and an empty outbound for the other subtypes).
+// builder emits as-is (its `type` key decides whether it is an endpoint). This is
+// the only shape the app creates now (`profileMerge` and the legacy Xray
+// migration were removed in t13).
+//
+// subtype "fullconfig" is a LEGACY READ PATH: old profiles.json rows (and old
+// backups) still build verbatim — ConfigGenerator.build returns the compact
+// sorted document before any section, so WARP and the app route table are not
+// consulted; the configBuild action warns about it. Nothing creates such a row.
+// The stored `config` member is JSON text; it is read with the same org.json
+// tolerance as JsonInput.parseObject (a non-object or unparsable text yields an
+// empty object, which is an error for a full config and an empty outbound for
+// the other subtypes).
 package mobile
 
 import (
@@ -41,14 +46,15 @@ func (params configCustomParams) isFullConfig() bool {
 	return params.subtype == configCustomFullConfig
 }
 
-// isEndpoint is Custom.isEndpoint: only raw sing-box outbound JSON of an
-// endpoint type describes an endpoint.
+// isEndpoint is Custom.isEndpoint: only raw sing-box outbound JSON of a kernel
+// endpoint type describes an endpoint. The names are the kernel's (t11); the
+// retired app-side "masque" name never is one.
 func (params configCustomParams) isEndpoint() bool {
 	if params.subtype != configCustomOutbound {
 		return false
 	}
 	switch configJSONString(configCustomObject(params.config), "type") {
-	case "wireguard", "tailscale", "masque":
+	case "wireguard", "tailscale", "easytier", "masque-client", "masque-server", "openvpn-client", "openvpn-server", "openconnect":
 		return true
 	}
 	return false

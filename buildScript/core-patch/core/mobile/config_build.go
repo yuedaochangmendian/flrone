@@ -153,6 +153,11 @@ type configBuilder struct {
 	// recorded in first-read order. Nil (the golden harness) records nothing.
 	reads *configProfileReads
 
+	// nativeRoute is the native sing-box route object this build emits. Nil on
+	// the fixture/golden path, which still feeds the retired Throne table; the
+	// production build always loads documents/route_object.json.
+	nativeRoute map[string]any
+
 	pre       configPrerequisites
 	outbounds []any
 	endpoints []any
@@ -177,6 +182,11 @@ type configBuilder struct {
 type configBuildOutcome struct {
 	coreConfig       string
 	customFullConfig bool
+	// droppedRouteRules names the global-table rules the build dropped because
+	// their outbound is an auto-selector: a selector is not a fixed server, so a
+	// single-hop route chain cannot carry it. The action logs each one; a
+	// selector-target rule must never fail the whole build (t6/t12).
+	droppedRouteRules []string
 	// selectorProfileID / selectorMembers describe the generated auto-selector
 	// group this build emitted: the selector's profile id and its accepted members
 	// with the plan index their kernel tag carries (`pool-<index>-0`). The
@@ -263,6 +273,8 @@ func buildCoreConfig(
 	}
 	// A custom full config is the whole core config (ConfigGenerator.build
 	// :56-70): never wrapped in WARP, and the route table is not consulted.
+	// Legacy read path only — t13 removed the merge/import surface that created
+	// these rows; the action warns when one is selected.
 	if custom, ok := profile.params.(configCustomParams); ok && custom.isFullConfig() {
 		core := custom.buildObject()
 		if len(core) == 0 {
@@ -274,10 +286,29 @@ func buildCoreConfig(
 		}
 		return configBuildOutcome{coreConfig: string(encoded), customFullConfig: true}, nil
 	}
-	routeRules := configDropStaleOutboundRules(inputs.RouteRules, inputs.Profiles)
-	// The production seam applies FlroneMode to the routing input before the
-	// generator sees it (CoreConfigs.buildMain); the builder mirrors that here.
-	route := configBuildRouteProfile(routeRules, inputs.OutboundMode)
+	nativeRoute := inputs.RouteObject
+	var route configRouteProfile
+	var droppedRouteRules []string
+	if nativeRoute != nil {
+		// The native route is the production path: its rules reference the built
+		// outbound tags (proxy / direct / route-<profile id>), so the profile set
+		// the build has to emit comes from the object itself, and a rule naming a
+		// deleted profile or an auto-selector is dropped and reported.
+		route, droppedRouteRules = nativeRouteProfile(
+			nativeRoute,
+			inputs.Profiles,
+			inputs.OutboundMode,
+		)
+	} else {
+		routeRules := configDropStaleOutboundRules(inputs.RouteRules, inputs.Profiles)
+		// A rule whose outbound names an auto-selector cannot be built: a route
+		// outbound is a single-hop chain and a selector is not a fixed server, so the
+		// rule is dropped and reported instead of failing the whole build.
+		routeRules, droppedRouteRules = configDropSelectorRouteRules(routeRules, inputs.Profiles)
+		// The production seam applies FlroneMode to the routing input before the
+		// generator sees it (CoreConfigs.buildMain); the builder mirrors that here.
+		route = configBuildRouteProfile(routeRules, inputs.OutboundMode)
+	}
 	warpBypassTag := tagProxy
 	if inputs.Settings.EnableWarp {
 		warpBypassTag = tagWarpBypass
@@ -295,6 +326,7 @@ func buildCoreConfig(
 		clock:         clock,
 		selectorPlan:  selectorPlan,
 		selector:      selector,
+		nativeRoute:   nativeRoute,
 		deferRuleSets: deferRuleSets,
 		reads:         reads,
 		ctx: configBuildContext{
@@ -328,14 +360,19 @@ func buildCoreConfig(
 	if err := builder.buildOutboundsSection(profile, route); err != nil {
 		return configBuildOutcome{}, err
 	}
-	core["endpoints"] = builder.endpoints
+	core["endpoints"] = builder.buildEndpointSection()
 	core["outbounds"] = builder.outbounds
 	dns, err := builder.buildDNSSection(true)
 	if err != nil {
 		return configBuildOutcome{}, err
 	}
 	core["dns"] = dns
-	routeObject, err := builder.buildRouteSection(route)
+	var routeObject map[string]any
+	if builder.nativeRoute != nil {
+		routeObject, err = builder.buildNativeRouteSection()
+	} else {
+		routeObject, err = builder.buildRouteSection(route)
+	}
 	if err != nil {
 		return configBuildOutcome{}, err
 	}
@@ -352,6 +389,7 @@ func buildCoreConfig(
 		coreConfig:        string(encoded),
 		selectorProfileID: builder.selectorProfileID,
 		selectorMembers:   builder.selectorMembers,
+		droppedRouteRules: droppedRouteRules,
 	}, nil
 }
 
@@ -409,7 +447,7 @@ func (builder *configBuilder) calculatePrerequisites(profile configOutbound, rou
 				}
 				group = append(group, hopID)
 			}
-			pre.outboundMap[id] = configHopTag(tagRouteChainPrefix, suffix)
+			pre.outboundMap[id] = builder.routeOutboundTag(id, suffix)
 			reversed := make([]int64, 0, len(group))
 			for index := len(group) - 1; index >= 0; index-- {
 				reversed = append(reversed, group[index])
@@ -417,13 +455,17 @@ func (builder *configBuilder) calculatePrerequisites(profile configOutbound, rou
 			pre.routeOutboundGroups = append(pre.routeOutboundGroups, reversed)
 			suffix += len(group)
 		} else {
-			pre.outboundMap[id] = configHopTag(tagRouteChainPrefix, suffix)
+			pre.outboundMap[id] = builder.routeOutboundTag(id, suffix)
 			pre.routeOutboundGroups = append(pre.routeOutboundGroups, []int64{id})
 			suffix++
 		}
 	}
 
-	if err := builder.collectRuleSets(route); err != nil {
+	if builder.nativeRoute != nil {
+		if err := builder.collectNativeRuleSets(); err != nil {
+			return err
+		}
+	} else if err := builder.collectRuleSets(route); err != nil {
 		return err
 	}
 
@@ -716,6 +758,19 @@ func (builder *configBuilder) buildInboundSection() []any {
 		inbounds = append(inbounds, item)
 	}
 	return inbounds
+}
+
+// buildEndpointSection appends the custom endpoints JSON to the generated ones.
+// It is the JSON fallback for the endpoint types that have no bespoke form yet:
+// the kernel types (wireguard, tailscale, easytier, masque-client/server,
+// openvpn-client/server, openconnect) are all valid under `endpoints`.
+func (builder *configBuilder) buildEndpointSection() []any {
+	endpoints := builder.endpoints
+	custom := configParseJSONObject(builder.settings.CustomEndpoints)
+	for _, item := range configJSONArray(custom, "endpoints") {
+		endpoints = append(endpoints, item)
+	}
+	return endpoints
 }
 
 // buildTunInbound is the tun inbound of :1141-1180 with the Android field set of
@@ -1359,6 +1414,11 @@ func (builder *configBuilder) buildExperimentalSection() map[string]any {
 		"store_fakeip": builder.settings.DNSPersistCache || builder.settings.FakeDNS,
 		"store_dns":    builder.settings.DNSPersistCache,
 	}
+	// The custom experimental JSON is the platform fallback (geox, v2ray_api,
+	// smart.lightgbm/collector, ...): a shallow merge over the generated keys.
+	for key, value := range configParseJSONObject(builder.settings.CustomExperimental) {
+		experimental[key] = value
+	}
 	return experimental
 }
 
@@ -1418,7 +1478,12 @@ func (builder *configBuilder) buildServicesSection() []any {
 		api["access_control_allow_origin"] = []any{"http://127.0.0.1:" + fmt.Sprint(builder.settings.CoreBoxAPIPort)}
 		api["dashboard"] = map[string]any{"enabled": true, "path": configDashboardPath}
 	}
-	return []any{api}
+	services := []any{api}
+	custom := configParseJSONObject(builder.settings.CustomServices)
+	for _, item := range configJSONArray(custom, "services") {
+		services = append(services, item)
+	}
+	return services
 }
 
 // TrafficStatsAlwaysOn mirrors GeneratorSettings.trafficStats: the enable_stats

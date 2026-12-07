@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
 import 'dart:io';
 
 import 'box_events.dart';
@@ -1396,9 +1397,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
       _notify([BoxAspect.state]);
     }
     try {
-      final saved = json(
-        await settingsSet(key, value),
-      );
+      final saved = json(await settingsSet(key, value));
       if (!_disposed) {
         _hostSettings = saved;
         // No manual Apply badge any more: the host reloads Reload-level writes and the

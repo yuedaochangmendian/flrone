@@ -1,14 +1,14 @@
-// Route rules as one JSON document owned by the kernel (ADR 0002, phase 3c).
+// Versioned JSON documents owned by the kernel (ADR 0002, phase 3c).
 //
 // Phase 3b moved the Kotlin reads onto a JSON document set and left the writer in Kotlin.
 // That is one writer too many once the Go dispatcher also needs to answer route actions, so
 // this file makes Go the ONLY writer: the kernel reads and writes
-// `<basePath>/documents/global_route_rules.json`, and Kotlin keeps a read-only view of the
+// `<basePath>/documents/<name>.json`, and Kotlin keeps a read-only view of the
 // same file (RouteJsonStore).
 //
 // There is no legacy route format: the retired per-profile documents are never read or
-// written here. A missing `global_route_rules.json` reads as the bundled default rule
-// table (`route_defaults.go`), while an existing document with an empty rows array stays
+// written here. A missing `route_object.json` reads as the bundled default route
+// object (`route_object.go`), while an existing document with an empty rows array stays
 // empty — deleting every default rule does not resurrect them on the next start.
 //
 // `basePath` is the app's private files directory: the host sets it in SetupOptions
@@ -33,10 +33,7 @@ import (
 	"sync"
 )
 
-const (
-	globalRulesDocName = "global_route_rules"
-	documentsDirName   = "documents"
-)
+const documentsDirName = "documents"
 
 // routeStoreMu serialises every read-modify-write. The dispatcher runs each action on its
 // own goroutine, and two concurrent saves racing on one document is exactly the lost-update
@@ -72,7 +69,7 @@ func cleanupDocumentTemps(dir string) {
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".tmp") ||
-			!strings.HasPrefix(name, globalRulesDocName+".json.") {
+			!strings.Contains(name, ".json.") {
 			continue
 		}
 		_ = os.Remove(filepath.Join(dir, name))

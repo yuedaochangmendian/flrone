@@ -399,6 +399,31 @@ func configDropStaleOutboundRules(rows []simpleConfigRouteRule, profiles []simpl
 	return out
 }
 
+// configDropSelectorRouteRules drops global-table rules whose outbound names an
+// auto-selector profile. A route outbound is a single-hop chain, so the selector
+// is not a valid target ("An auto selector cannot be used as a hop; it is not a
+// fixed server"); the rule-outbound picker used to list selector profiles as
+// servers, and one such rule used to fail the WHOLE config build. Dropping the
+// rule keeps the rest of the table working; the action reports each dropped rule
+// by name (`droppedRouteRules`).
+func configDropSelectorRouteRules(rows []simpleConfigRouteRule, profiles []simpleConfigProfile) ([]simpleConfigRouteRule, []string) {
+	kept := make([]simpleConfigRouteRule, 0, len(rows))
+	var dropped []string
+	for index, rule := range rows {
+		action := configEffectiveAction(rule)
+		if rule.OutboundID > 0 && (action == "route" || action == "bypass") {
+			if target := configFindProfile(profiles, rule.OutboundID); target != nil &&
+				strings.TrimSpace(target.Type) == "autoselector" {
+				dropped = append(dropped, fmt.Sprintf("%q (outbound profile %d)",
+					configRuleDisplayName(rule, index), rule.OutboundID))
+				continue
+			}
+		}
+		kept = append(kept, rule)
+	}
+	return kept, dropped
+}
+
 // configBuildRouteProfile joins RouteManager.current() (the built-in Default rule
 // list) with the global table, then applies FlroneMode's rewrite and the build
 // filters in the Kotlin order: mode first, then the disabled / bypass passes.

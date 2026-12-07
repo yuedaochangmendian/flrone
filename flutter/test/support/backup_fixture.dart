@@ -414,7 +414,7 @@ BackupEnvironment envFor(
   BackupSink? sink,
   void Function(ProfilesDocument doc)? onRestored,
   Map<String, Object?>? preferences,
-  Future<Object?> Function(List<Map<String, Object?>> rows)? restoreGlobalRules,
+  Future<Object?> Function(List<Map<String, Object?>> rows)? restoreRouteObject,
   Future<void> Function(ProfilesDocument doc)? applyProfiles,
 }) {
   final documents = sink ?? BackupSink();
@@ -453,6 +453,6 @@ BackupEnvironment envFor(
     markersSnapshot: () async => documents.snapshotMarkers(),
     restoreSettings: (request) async => documents.restoreSettings(request),
     restoreMarkers: (rows) async => documents.restoreMarkers(rows),
-    restoreGlobalRules: restoreGlobalRules,
+    restoreRouteObject: restoreRouteObject,
   );
 }

@@ -4,11 +4,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flrone/data/configuration_store.dart'
-    show ProfilesDocument;
+import 'package:flrone/data/configuration_store.dart' show ProfilesDocument;
 import 'package:flrone/data/sqlite.dart' show Sqlite;
-import 'package:flrone/services/backup_store.dart'
-    show thrnDecode;
+import 'package:flrone/services/backup_store.dart' show thrnDecode;
 import 'package:flrone/services/backup_write.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,6 +14,7 @@ import 'support/backup_fixture.dart';
 import 'support/fake_backup_host.dart' show FakeBackupHost;
 
 import 'package:flrone/services/room_snapshot_host.dart' show RoomSnapshotHost;
+
 import 'support/backup_write_support.dart';
 
 void main() {
@@ -31,7 +30,10 @@ void main() {
     test(
       'create takes the host path and reads the document snapshots',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(source.dispose);
         await seedDocument(source.path, sampleDocument());
         seedRouteDocuments(source.path);
@@ -74,7 +76,7 @@ void main() {
         );
         expect(
           embedded
-              .query('SELECT COUNT(*) FROM global_route_rules')
+              .query('SELECT COUNT(*) FROM route_object')
               .first
               .values
               .first,
@@ -96,9 +98,15 @@ void main() {
     );
 
     test('restore takes the host path: document first, then settings.restore and markers.restore', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(target.dispose);
       await seedDocument(source.path, sampleDocument());
       seedRouteDocuments(source.path);
@@ -151,16 +159,25 @@ void main() {
     test(
       'a route write failure after settings/markers rolls every section back',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         seedRouteDocuments(
           source.path,
-          global: [
-            {'rule_id': 1, 'rule_order': 0, 'name': 'source-global'},
-          ],
+          route: <String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{'action': 'reject'},
+            ],
+            'final': 'proxy',
+          },
         );
         final sourceSink = BackupSink(
           settings: {'remote_dns': 'new'},
@@ -177,9 +194,12 @@ void main() {
         await seedDocument(target.path, oldCatalogDocument());
         seedRouteDocuments(
           target.path,
-          global: [
-            {'rule_id': 7, 'rule_order': 0, 'name': 'old-global'},
-          ],
+          route: <String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{'action': 'sniff'},
+            ],
+            'final': 'proxy',
+          },
         );
         final sink = BackupSink(
           settings: {'remote_dns': 'old', 'deviceId': 'phone'},
@@ -217,10 +237,10 @@ void main() {
 
         // The route replace is the last data write: settings and markers have
         // already been applied when this fails. Inject the failure at the seam.
-        restoreRouteDocumentsOverride = (path, rules) async {
+        restoreRouteObjectOverride = (path, routeObject) async {
           throw StateError('route write failed');
         };
-        addTearDown(() => restoreRouteDocumentsOverride = null);
+        addTearDown(() => restoreRouteObjectOverride = null);
         await expectLater(
           restoreBackup(
             env: env,
@@ -245,10 +265,15 @@ void main() {
         expect(sink.settings['remote_dns'], 'old');
         expect(sink.markers.single['key'], 'old-marker');
         expect(
-          routeDocuments(target.path)
-              .readTable('global_route_rules')
-              .single['name'],
-          'old-global',
+          ((jsonDecode(
+                    routeDocuments(target.path)
+                            .readTable('route_object')
+                            .single['json']
+                        as String,
+                  ) as Map)['rules']
+                  as List)
+              .single,
+          isA<Map>().having((rule) => rule['action'], 'action', 'sniff'),
         );
       },
     );
@@ -256,9 +281,15 @@ void main() {
     test(
       'the host snapshot restores settings/markers/UI after a UI-apply failure',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         seedRouteDocuments(source.path);
@@ -335,9 +366,15 @@ void main() {
     test(
       'a host rollback failure is reported without masking the cause',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         seedRouteDocuments(source.path);
@@ -376,9 +413,15 @@ void main() {
     );
 
     test('a successful host restore keeps the new documents and only snapshots once', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(target.dispose);
       await seedDocument(source.path, sampleDocument());
       seedRouteDocuments(source.path);
@@ -414,9 +457,15 @@ void main() {
     });
 
     test('a failed document write aborts the host restore before the settings write', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(target.dispose);
       await seedDocument(source.path, sampleDocument());
       final envelope = await createBackup(
@@ -480,9 +529,15 @@ void main() {
     });
 
     test('a pre-migration install (no document yet) gets the catalog in the document', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(target.dispose);
       await seedDocument(source.path, sampleDocument());
       final envelope = await createBackup(
@@ -512,9 +567,15 @@ void main() {
     test(
       'a restore that cannot write the document refuses and changes nothing',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         final envelope = await createBackup(
@@ -562,9 +623,15 @@ void main() {
     );
 
     test('a settings failure after the document write restores the previous document', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(target.dispose);
       await seedDocument(source.path, sampleDocument());
       final envelope = await createBackup(
@@ -742,7 +809,7 @@ void main() {
       );
       expect(
         () => fake.confine(
-          '${Directory.systemTemp.path}/documents/global_route_rules.json',
+          '${Directory.systemTemp.path}/documents/route_object.json',
         ),
         throwsA(isA<StateError>()),
       );
@@ -765,6 +832,5 @@ void main() {
         throwsA(isA<StateError>()),
       );
     });
-
   });
 }

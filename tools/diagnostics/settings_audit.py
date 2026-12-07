@@ -147,23 +147,22 @@ ANDROID_OMITTED = {
     # these stay valid bridge keys so restores round-trip and the config generator
     # can still build the WARP outbound from an old install's values.
     "enableWarp",
-    "warpApiHosts",
     "warpEndpoint",
     "warpIfcAddrs",
-    "warpMasqueEndpoint",
-    "warpMasqueHttpMode",
-    "warpMasquePeerPublicKey",
-    "warpMasquePrivateKey",
-    "warpMasqueSni",
     "warpMode",
     "warpPrivateKey",
     "warpPublicKey",
     "warpReserved",
-    "warpTosAccepted",
     # 9497571d intentionally removed the advanced-settings UI rows below. They
     # remain valid bridge/backup keys, so restores and old installs round-trip.
     # DNS/cache tuning:
     "coreBoxUnderlyingDns",
+    # DNS document/routing switches: the DNS page edits the profile's DNS document;
+    # the diagnostics bundle still exports these bridge keys.
+    "directDnsDisableIpv6",
+    "enableDnsRouting",
+    "fakeipDisableIpv6",
+    "remoteDnsDisableIpv6",
     "dnsCacheCapacity",
     # A/B-only scoped FakeIP switch: deliberately absent from the UI until the
     # rollout decision; it stays a valid bridge/backup key.

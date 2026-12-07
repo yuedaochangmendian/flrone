@@ -20,7 +20,9 @@
 #   core/internal/ the Xray sidecar removal, in files whose Xray blocks are cut out of a
 #                  full copy: rpc/{lifecycle,state,testenv,egress,scan,speedtest,
 #                  servicetest,urltest,routetest}, probe/dnstunnel, testenv/testenv,
-#                  boxmain/create, elevation/protocol_windows, scan/dns, diagnostics
+#                  boxmain/create, elevation/protocol_windows, scan/dns, diagnostics,
+#                  rulesets/rulesets, routetest/routetest, warpprobe/warpprobe,
+#                  vpnauth/vpnauth, rpc/systemresolvers, rulematch/rulematch
 #   core/main.go   upstream minus the Xray version line and the xray distro registration
 #   core/gen/libcore.proto
 #                  the desktop RPC contract minus the per-request Xray fields
@@ -29,12 +31,13 @@
 #
 # The overlay cannot express removals, so core-patch/remove-xray.py deletes the
 # trees nothing would compile against any more (internal/xray, internal/xraydns,
-# internal/distro/all, mobile/xray.go) and then proves no file under core/ still imports
-# xtls/xray-core. It runs AFTER the copy, so an overlay file cannot resurrect them.
+# internal/distro/all, mobile/xray.go) and then proves no file under core/ still
+# imports xtls/xray-core. It runs AFTER the copy, so an overlay file cannot
+# resurrect them.
 #
 # gobind's generated Java surface is unchanged in SHAPE: the overlay exports no new
 # symbols and renames none, so Mobile, Instance and TestRequest keep the methods and
-# fields Kotlin already compiles against. Only StartSpeedTest's behaviour differs —
+# fields Kotlin already compiles against. Only StartSpeedTest's behaviour differs -
 # gobind binds Mobile.startSpeedTest to it, and in FFI mode Kotlin starts no
 # Instance, so the live box is reached through the registry instead of a handle.
 #
@@ -91,82 +94,40 @@ cp -R "$HERE/core-patch/script/." "$THONE_DIR/script/"
 # Files retired from the overlay. The copy above cannot delete them, so an
 # incremental checkout would keep their code (and, for an action file, its
 # registered handler) alive after the overlay dropped it.
+# profile_migrate_xray.go was retired when the Xray sidecar went away and the
+# migration was replaced by profile_xray_convert.go; an incremental checkout keeps
+# the old declarations and both files collide.
 rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
-      "$THONE_DIR/core/mobile/scan_actions_test.go"
+      "$THONE_DIR/core/mobile/scan_actions_test.go" \
+      "$THONE_DIR/core/mobile/profile_migrate_xray.go" \
+      "$THONE_DIR/core/mobile/profile_migrate_xray_test.go"
 
 # Deletions last: the overlay above must not be able to put the sidecar back.
-# A previous michongs run may have left core/utls; it is copied AFTER this scan, so
-# remove the stale tree first or remove-xray.py sees its comments and refuses.
 rm -rf "$THONE_DIR/core/utls"
 "$PYTHON" "$HERE/core-patch/remove-xray.py" "$THONE_DIR"
 
-# Kernel selection. ext (the default) keeps the maintained sing-box-ext fork;
-# michongs switches to the flrone fork (github.com/yuedaochangmendian/sbextend,
-# a throneproj alpha.16 base + MiChongs reality/xhttp/encryption) and repeats
-# every fork that fork's go.mod replaces -- a replace in a dependency's go.mod
-# is ignored, so it has to be repeated here. The environment wins, then
-# nb4a.properties, then ext.
-THRONE_KERNEL="${THRONE_KERNEL:-}"
-if [ -z "$THRONE_KERNEL" ] && [ -f "$HERE/../nb4a.properties" ]; then
-    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' "$HERE/../nb4a.properties" | tr -d '\r[:space:]')"
-fi
-THRONE_KERNEL="${THRONE_KERNEL:-ext}"
-case "$THRONE_KERNEL" in
-    ext|michongs) ;;
-    *)
-        echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2
-        exit 2
-        ;;
-esac
-
-# Ship the michongs uTLS fork as source inside core/ so its go.mod can replace
-# github.com/metacubex/utls with the filesystem path ./utls and the APK kernel
-# build never fetches the uTLS mirror. Keep buildScript/core-patch/utls in sync
-# with the kernel fork's third_party/utls. The ext kernel keeps upstream uTLS,
-# so remove a stale tree a previous michongs run may have left behind.
-if [ "$THRONE_KERNEL" = ext ]; then
-    rm -rf "$THONE_DIR/core/utls"
-else
-    mkdir -p "$THONE_DIR/core/utls"
-    cp -R "$HERE/core-patch/utls/." "$THONE_DIR/core/utls/"
-fi
-
-# The kernel itself: ThroneCore's pinned sing-box lacks VLESS encryption, XHTTP
-# and mKCP; the public fork carries the same Throneproj base (so the TUN/router
-# additions stay) plus those transports and REALITY authentication, built from the
-# v1.15.0-ext.9 tag. The existing Throneproj replace line is rewritten in place; a
-# checkout without one gets the line appended. The fork tag is not in sum.golang.org
-# yet, so GONOSUMDB scopes the checksum bypass to it; upstream modules stay verified.
-# go.mod/go.sum are tidied here so the later go build and go test see a complete graph.
-# The Throne 8cf3333e (1.5.0 dev) dependency set moves sing-box to 75157d58
-# (alpha.16), so this pin needs fork tag ext.12 rebased on that base (ext.11's
-# alpha.13 base predates the new sing-tun/quic APIs).
-SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.12}"
-# The fork also replaces sagernet/sing with its own Throneproj fork (the pin's is
-# the unrelated shtorm-7 one). A replace in a dependency's go.mod is ignored, so it
-# has to be repeated here: the shtorm-7 fork predates the Notice logger, the mmap
-# matchers and sing-tun's PacketOffload, and the kernel does not compile against it.
-# Keep this version equal to the replace line in sing-box-ext's own go.mod.
-SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
-# Kernel fork pin (THRONE_KERNEL=michongs). f1 built a writable fork of
-# throneproj/sing-box 75157d58 (alpha.16, keeps systemdns/warpmasque) with
-# MiChongs REALITY / XHTTP / VLESS-encryption ported (michongs.3 added NOTICE/
-# source headers, ported tests and robustness; michongs.4 enables with_xhttp in
-# the default/make tags, fixes the v2raykcp listener race + dialer hang, and adds
-# mkcp/kcp to DescribeSchema), published as
-# github.com/yuedaochangmendian/sbextend (tag v1.15.0-alpha.16-michongs.7,
-# commit d665020; .8 accepts the default xhttp session_id_length (0) after the
-# .5 bounds check regressed it, and adds NOTICE provenance + parser/fuzz tests; .7 adds h3+utls support, clone/SNI fixes, xhttp ctx/CORS/schema/
-# plugin-registry fixes, KCP race/random fixes and the libthrone version leak fix;
-# previous: .5 fixed the reality short_id panic, the xhttp
-# session_id_length OOM/hang and the KCP tti divide-by-zero; .6 bounds the
-# KCP/XHTTP/0-RTT DoS surfaces, fixes the KCP+TLS first-datagram handshake and
-# duplicate-session teardown, and uses crypto/rand for identifiers).
-# The michongs branch points sing-box at that fork instead of
-# MiChongs/sing-box directly. The dependency set matches f1: only utls comes
-# from MiChongs/utls; sing stays on throneproj/sing (alpha.16), and quic-go /
-# sing-quic / sing-tun / sing-anytls / sing-snell keep the alpha.16
-# sagernet/throneproj versions (a replace in a dependency cannot express them).
+# The kernel: github.com/yuedaochangmendian/sbextend, the MiChongs xiaoba fork of
+# throneproj/sing-box (alpha.16 base) with MiChongs REALITY / XHTTP /
+# VLESS-encryption and the v2ray/mKCP transport, plus the flrone patch this app
+# needs (protocol/group/autoselector*.go registered in include/registry.go,
+# constant.TypeAutoSelector, option.AutoSelector*, adapter.DialFailureListener,
+# trafficcontrol.Manager.TotalOutbound). Published at tag
+# v1.15.0-alpha.16-xiaobaf14g.2-flrone.1 on branch flrone/xiaobaf14g.2. It is the
+# only kernel.
+#
+# The fork replaces a whole family of sagernet modules with MiChongs/reF1nd forks
+# (wazero, quic-go, sing, sing-anytls, sing-quic, sing-snell, sing-tun, tailscale,
+# wireguard-go, easytier-go and every cronet-go module). A replace in a
+# dependency's go.mod is ignored, so EVERY one of them is repeated in core/go.mod
+# below (see REPLACES): omitting any single line silently resolves that module to
+# the wrong fork and breaks the build.
+#
+# Three of those pins (reF1nd/sing, reF1nd/sing-tun, reF1nd/tailscale) are NOT
+# resolvable from the module proxy: the pinned commits are on no advertised ref
+# (a full refs/heads + refs/tags fetch reports "unknown revision", and goproxy.cn
+# 404s all three). Their source trees are shipped in core-patch/localmods and
+# replaced by filesystem path, exactly like the uTLS fork, so a build never needs
+# the network or an unauthored ref.
 #
 # These are parameters so the pin is reproducible from CI, never a hard-coded
 # absolute path:
@@ -175,11 +136,22 @@ SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 #   SINGBOX_FORK_UTLS_VERSION  provenance of the uTLS source mirrored into core-patch/utls
 # For LOCAL validation of an unpublished tree, override SINGBOX_FORK_REPO with a
 # filesystem path (a path replace takes no version; the script drops it):
-#   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
-#   THRONE_KERNEL=michongs bash buildScript/apply-core-patch.sh <throne-checkout>
+#   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/michongs-xiaoba \
+#   bash buildScript/apply-core-patch.sh <throne-checkout>
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.9}"
-SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v1.9.0-alpha.1-michongs.2}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-xiaobaf14g.2-flrone.1}"
+SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
+
+# Ship the MiChongs uTLS fork as source inside core/ so the go.mod can replace
+# github.com/metacubex/utls with the filesystem path ./utls. buildScript/core-patch/utls
+# is a copy of github.com/MiChongs/utls at the commit the sing-box fork pins
+# (77cc72a5b3e6); re-copy it whenever SINGBOX_FORK_UTLS_VERSION changes.
+mkdir -p "$THONE_DIR/core/utls"
+cp -R "$HERE/core-patch/utls/." "$THONE_DIR/core/utls/"
+# Same for the three reF1nd modules the proxy cannot serve (see above).
+mkdir -p "$THONE_DIR/core/localmods"
+cp -R "$HERE/core-patch/localmods/." "$THONE_DIR/core/localmods/"
+
 CORE_GO_MOD="$THONE_DIR/core/go.mod"
 CORE_GO_SUM="$THONE_DIR/core/go.sum"
 test -f "$CORE_GO_MOD" || {
@@ -208,9 +180,9 @@ set_replace() {
         return 0
     fi
     if [ -n "$version" ]; then
-        blockline="	${module} => ${target} ${version}"
+        blockline="\t${module} => ${target} ${version}"
     else
-        blockline="	${module} => ${target}"
+        blockline="\t${module} => ${target}"
     fi
     # Replace a matching directive whether it is a top-level `replace mod => ...`
     # line or an entry inside a `replace ( ... )` block. Never touches
@@ -247,80 +219,64 @@ set_replace() {
     printf '\n%s\n' "$line" >>"$CORE_GO_MOD"
 }
 
-# Remove a replace directive the selected kernel does not declare. set_replace only
-# rewrites the selected kernel's own lines, so a checkout patched for the other kernel
-# keeps its fork pins: switching michongs -> ext left the MiChongs utls replace in
-# core/go.mod and built the ext kernel against that fork while every stamp still
-# described the ext inputs. Returns 0 when a directive was removed, 1 when there was
-# none (an awk failure is fatal instead of silently leaving the line).
-drop_replace() {
-    local module="$1" status=0
-    awk -v mod="$module" '
-        function ismod(x,   c) {
-            if (index(x, mod) != 1) return 0
-            c = substr(x, length(mod) + 1, 1)
-            return (c == "" || c == " " || c == "\t")
-        }
-        {
-            t = $0
-            sub(/^[[:space:]]+/, "", t)
-            if (in_block) {
-                if (t ~ /^[)]/) { in_block = 0; print; next }
-                if (ismod(t)) { done = 1; next }
-                print; next
-            }
-            if (t ~ /^replace[[:space:]]*[(]/) { in_block = 1; print; next }
-            if (t ~ /^replace[[:space:]]/) {
-                u = t
-                sub(/^replace[[:space:]]+/, "", u)
-                if (ismod(u)) { done = 1; next }
-            }
-            print
-        }
-        END { exit(done ? 0 : 3) }
-    ' "$CORE_GO_MOD" > "$CORE_GO_MOD.tmp" || status=$?
-    if [ "$status" -eq 0 ]; then
-        mv "$CORE_GO_MOD.tmp" "$CORE_GO_MOD"
-        return 0
-    fi
-    rm -f "$CORE_GO_MOD.tmp"
-    [ "$status" -eq 3 ] || {
-        echo "error: could not rewrite $CORE_GO_MOD (awk exit $status)" >&2
-        exit 2
-    }
-    return 1
-}
-
 # The kernel's replace set. A replace in a dependency's go.mod is ignored, so
-# every fork the selected kernel declares for itself has to be repeated here.
-if [ "$THRONE_KERNEL" = ext ]; then
-    REPLACES=(
-        "github.com/sagernet/sing-box github.com/yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}"
-        "github.com/sagernet/sing github.com/throneproj/sing ${SING_FORK_VERSION}"
-    )
-    FORK_NOSUMDB='github.com/yuedaochangmendian/*'
-    # Fork pins only the michongs preset declares. A checkout patched for michongs
-    # keeps them; the ext kernel must not inherit them (see drop_replace below).
-    UNSELECTED_REPLACES=("github.com/metacubex/utls")
-else
-    # A filesystem path (local validation) takes no version in a go.mod replace;
-    # a published git module needs the pinned tag.
-    case "$SINGBOX_FORK_REPO" in
-        /*|[A-Za-z]:*) FORK_ENTRY_VERSION="" ;;
-        *) FORK_ENTRY_VERSION="${SINGBOX_FORK_VERSION}" ;;
-    esac
-    REPLACES=(
-        "github.com/sagernet/sing-box ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION}"
-        "github.com/metacubex/utls ./utls"
-        "github.com/sagernet/sing github.com/throneproj/sing ${SING_FORK_VERSION}"
-    )
-    case "$SINGBOX_FORK_REPO" in
-        /*|[A-Za-z]:*) FORK_NOSUMDB='github.com/MiChongs/*' ;;
-        *) FORK_NOSUMDB="${SINGBOX_FORK_REPO},github.com/MiChongs/*" ;;
-    esac
-    # Both kernels declare sing-box and sing, so nothing to remove when switching.
-    UNSELECTED_REPLACES=()
-fi
+# every fork the kernel declares for itself has to be repeated here. The three
+# reF1nd modules the proxy cannot serve are replaced by their in-tree copies.
+# A filesystem path (local validation) takes no version in a go.mod replace;
+# a published git module needs the pinned tag.
+case "$SINGBOX_FORK_REPO" in
+    /*|[A-Za-z]:*) FORK_ENTRY_VERSION="" ;;
+    *) FORK_ENTRY_VERSION="${SINGBOX_FORK_VERSION}" ;;
+esac
+REPLACES=(
+    "github.com/sagernet/sing-box ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION}"
+    "github.com/metacubex/utls ./utls"
+    "github.com/sagernet/sing ./localmods/sing"
+    "github.com/sagernet/sing-tun ./localmods/sing-tun"
+    "github.com/sagernet/tailscale ./localmods/tailscale"
+    "github.com/metacubex/wazero github.com/MiChongs/wazero v0.0.0-20261028034105-3ae26daa8d18"
+    "github.com/sagernet/quic-go github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f"
+    "github.com/sagernet/sing-anytls github.com/reF1nd/sing-anytls v0.0.0-20261203092544-35fb4d9a68e8"
+    "github.com/sagernet/sing-quic github.com/MiChongs/sing-quic v0.0.0-20261204163302-d7c76dc4dd9b"
+    "github.com/sagernet/sing-snell github.com/reF1nd/sing-snell v0.0.0-20261203075542-b932e92962e3"
+    "github.com/sagernet/wireguard-go github.com/reF1nd/wireguard-go v0.0.8-0.20261126060006-feba8217c4a5"
+    "github.com/easytier/easytier/easytier-go github.com/MiChongs/easytier-go v0.0.0-20261028041007-78dad22f2199"
+    "github.com/sagernet/cronet-go github.com/MiChongs/cronet-go v0.0.0-20261029142055-d20ca2de32ca"
+    "github.com/sagernet/cronet-go/all github.com/MiChongs/cronet-go/all v0.0.0-20261029142055-d20ca2de32ca"
+    "github.com/sagernet/cronet-go/lib/android_386 github.com/MiChongs/cronet-go/lib/android_386 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/android_amd64 github.com/MiChongs/cronet-go/lib/android_amd64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/android_arm github.com/MiChongs/cronet-go/lib/android_arm v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/android_arm64 github.com/MiChongs/cronet-go/lib/android_arm64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/darwin_amd64 github.com/MiChongs/cronet-go/lib/darwin_amd64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/darwin_arm64 github.com/MiChongs/cronet-go/lib/darwin_arm64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/ios_amd64_simulator github.com/MiChongs/cronet-go/lib/ios_amd64_simulator v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/ios_arm64 github.com/MiChongs/cronet-go/lib/ios_arm64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/ios_arm64_simulator github.com/MiChongs/cronet-go/lib/ios_arm64_simulator v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_386 github.com/MiChongs/cronet-go/lib/linux_386 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_386_musl github.com/MiChongs/cronet-go/lib/linux_386_musl v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_amd64 github.com/MiChongs/cronet-go/lib/linux_amd64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_amd64_musl github.com/MiChongs/cronet-go/lib/linux_amd64_musl v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_arm github.com/MiChongs/cronet-go/lib/linux_arm v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_arm64 github.com/MiChongs/cronet-go/lib/linux_arm64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_arm64_musl github.com/MiChongs/cronet-go/lib/linux_arm64_musl v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_arm_musl github.com/MiChongs/cronet-go/lib/linux_arm_musl v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_loong64 github.com/MiChongs/cronet-go/lib/linux_loong64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_loong64_musl github.com/MiChongs/cronet-go/lib/linux_loong64_musl v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_mips64le github.com/MiChongs/cronet-go/lib/linux_mips64le v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_mipsle github.com/MiChongs/cronet-go/lib/linux_mipsle v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_mipsle_musl github.com/MiChongs/cronet-go/lib/linux_mipsle_musl v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_riscv64 github.com/MiChongs/cronet-go/lib/linux_riscv64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/linux_riscv64_musl github.com/MiChongs/cronet-go/lib/linux_riscv64_musl v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/tvos_amd64_simulator github.com/MiChongs/cronet-go/lib/tvos_amd64_simulator v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/tvos_arm64 github.com/MiChongs/cronet-go/lib/tvos_arm64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/tvos_arm64_simulator github.com/MiChongs/cronet-go/lib/tvos_arm64_simulator v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/windows_amd64 github.com/MiChongs/cronet-go/lib/windows_amd64 v0.0.0-20261029141354-a34df4d40fe1"
+    "github.com/sagernet/cronet-go/lib/windows_arm64 github.com/MiChongs/cronet-go/lib/windows_arm64 v0.0.0-20261029141354-a34df4d40fe1"
+)
+case "$SINGBOX_FORK_REPO" in
+    /*|[A-Za-z]:*) FORK_NOSUMDB='github.com/MiChongs/*,github.com/reF1nd/*' ;;
+    *) FORK_NOSUMDB="${SINGBOX_FORK_REPO},github.com/MiChongs/*,github.com/reF1nd/*" ;;
+esac
 
 # Make the sumdb bypass (and module mode) apply to every Go invocation in this
 # script (tidy and any nested build), not only `go mod tidy`. Preserve caller
@@ -333,24 +289,12 @@ case " ${GOFLAGS:-} " in
 esac
 
 # A re-apply over an already-patched checkout (the cached local tree, or a
-# second invocation in one CI step) normally changes nothing: every selected
-# replace line already names the pinned fork. `go mod tidy` there only
-# re-resolves a graph that go.sum already completes, at the cost of a
-# module-proxy round trip, so it is skipped -- but only when every line matches
-# exactly AND go.sum exists. Any doubt (a fresh Throne checkout, a dropped
-# go.sum, a changed pin or kernel) runs it, and FORCE_GO_MOD_TIDY=1 always runs it.
-# A previous selection's fork pins first: they are not "inputs that did not
-# change", they are stale state the selected kernel must not build against.
-STALE_REPLACES=false
-if [ "${#UNSELECTED_REPLACES[@]}" -gt 0 ]; then
-    for module in "${UNSELECTED_REPLACES[@]}"; do
-        if drop_replace "$module"; then
-            STALE_REPLACES=true
-            echo "dropped the leftover $module replace directive (another kernel selection set it)"
-        fi
-    done
-fi
-
+# second invocation in one CI step) normally changes nothing: every replace line
+# already names the pinned fork. `go mod tidy` there only re-resolves a graph
+# that go.sum already completes, at the cost of a module-proxy round trip, so it
+# is skipped -- but only when every line matches exactly AND go.sum exists. Any
+# doubt (a fresh Throne checkout, a dropped go.sum, a changed pin) runs it, and
+# FORCE_GO_MOD_TIDY=1 always runs it.
 REPLACES_UP_TO_DATE=true
 for entry in "${REPLACES[@]}"; do
     read -r module target version <<<"$entry"
@@ -363,10 +307,10 @@ for entry in "${REPLACES[@]}"; do
     read -r module target version <<<"$entry"
     set_replace "$module" "$target" "$version"
 done
-if [ "$REPLACES_UP_TO_DATE" = true ] && [ "$STALE_REPLACES" = false ] \
+if [ "$REPLACES_UP_TO_DATE" = true ] \
     && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_MOD_TIDY:-0}" != 1 ] \
     && ( cd "$THONE_DIR/core" && env GOFLAGS= go list -mod=readonly -m all >/dev/null 2>&1 ); then
-    echo "go.mod already carries every ${THRONE_KERNEL} replace line and a complete module graph was verified; skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
+    echo "go.mod already carries every replace line and a complete module graph was verified; skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
 else
     mod_sum_before="$(sha256sum "$CORE_GO_MOD" "$CORE_GO_SUM" 2>/dev/null | sha256sum | cut -d' ' -f1)"
     (
@@ -392,13 +336,8 @@ else
         echo "go mod tidy rewrote go.mod/go.sum (the resolved pin graph changed; review it)"
     fi
 fi
-if [ "$THRONE_KERNEL" = ext ]; then
-    echo "patched $THONE_DIR/core/go.mod: sing-box => yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION};"
-    echo "        sing => throneproj/sing ${SING_FORK_VERSION} (the replace the fork declares for itself)"
-else
-    echo "patched $THONE_DIR/core/go.mod: sing-box => ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION} (flrone f1 fork: MiChongs reality/xhttp/encryption);"
-    echo "        utls => ./utls (source copy of ${SINGBOX_FORK_UTLS_VERSION}); sing => throneproj/sing ${SING_FORK_VERSION}"
-fi
+echo "patched $THONE_DIR/core/go.mod: sing-box => ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION} (MiChongs/xiaoba fork: reality/xhttp/encryption/mkcp);"
+echo "        utls => ./utls (${SINGBOX_FORK_UTLS_VERSION}); sing/sing-tun/tailscale => ./localmods/* (their pinned refs are not served by any proxy); wazero/quic-go/sing-anytls/sing-quic/sing-snell/wireguard-go/easytier-go/cronet-go => MiChongs/reF1nd forks"
 
 echo "patched $THONE_DIR/core/mobile: overlaid action.go, bridge_calls.go, test.go,"
 echo "        instance.go, log.go, context.go, mobile.go, host_call.go, host_test_hub.go,"

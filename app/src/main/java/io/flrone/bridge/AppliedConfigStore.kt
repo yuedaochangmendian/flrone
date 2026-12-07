@@ -36,7 +36,7 @@ object AppliedConfigStore {
         "profiles.json",
         "profile_selection.json",
         "settings.json",
-        "global_route_rules.json",
+        "route_object.json",
     )
 
     /** The rule-set catalog the build reads for a rule-set name's .srs URL. */
@@ -48,7 +48,7 @@ object AppliedConfigStore {
      *
      * `config.prepare` resolves the selected profile out of the
  * Dart-owned `profiles.json`, the generator settings out of `settings.json`, and the
- * single global rule table out of `global_route_rules.json`; the selection itself is
+ * native route object out of `route_object.json`; the selection itself is
  * `selectedProxy` in the settings. Sizes and mtimes cover the documents
      * without hashing 100+ KB on every start, and the writers replace those files atomically,
      * so any rewrite changes at least one of them. The Go builder also resolves every

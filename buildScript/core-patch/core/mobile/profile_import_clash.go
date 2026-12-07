@@ -86,15 +86,9 @@ func clashProxyToImportedNode(entry map[string]any) (*profileImportedNode, error
 		return clashSnell(p)
 	case "ssh":
 		return clashSSH(p)
-	case "masque":
-		return clashMasque(p)
-	case "juicity", "naive", "trusttunnel", "mieru", "shadowtls", "wireguard":
+	case "naive", "shadowtls":
 		// OutboundFactory's Clash protocol list has no entry for these types;
 		// Kotlin would report the proxy as unsupported rather than map it.
-		return nil, profileUnsupported("clash: proxy type " + p.Type() + " has no Clash mapping in Kotlin")
-	case "openvpn", "openvpn-client", "openconnect":
-		// Same for the two endpoint types: their Clash forms are not something
-		// Kotlin can convert, and half-mapping them would invent fields.
 		return nil, profileUnsupported("clash: proxy type " + p.Type() + " has no Clash mapping in Kotlin")
 	default:
 		return nil, profileUnsupported("clash: proxy type not ported yet: " + p.Type())

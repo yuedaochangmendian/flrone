@@ -102,6 +102,14 @@ func handleConfigBuildContext(ctx context.Context, raw json.RawMessage) (any, er
 		// pins them); wrapping them here would break that comparison.
 		return nil, err
 	}
+	// A global-table rule that names an auto-selector cannot be built (a route
+	// outbound is a single-hop chain and a selector is not a fixed server). The
+	// builder drops it so the rest of the table still routes; name it here so the
+	// drop is visible in the kernel log instead of silently changing the policy.
+	for _, dropped := range outcome.droppedRouteRules {
+		pump.push(LogLevelWarn, "config.build: dropped route rule "+dropped+
+			": an auto-selector is not a fixed server and cannot be a route outbound")
+	}
 	// Remember the generated auto-selector's member order for the status/pin
 	// actions. profiles.json is Dart's and keeps moving (latency results reorder
 	// the plan); only this build-time record still describes what the running
@@ -111,6 +119,12 @@ func handleConfigBuildContext(ctx context.Context, raw json.RawMessage) (any, er
 	}
 	deferRuleSets := buildRequest.deferRuleSets
 	if outcome.customFullConfig {
+		// Legacy stored rows only: t13 removed the merge/import surface that could
+		// create a custom full config. The profile's own document is the whole core
+		// config, so the app route table is not applied — say so instead of letting
+		// the split silently not apply.
+		pump.push(LogLevelWarn, "config.build: the selected profile is a custom full config; "+
+			"its own document replaces the app route table")
 		// BoxInstance.isCustomFullConfig clears the flag before reporting: a custom
 		// full config carries its own rule-sets as written, so the post-start fetch
 		// must not run. Read-only either way: nothing is spent.

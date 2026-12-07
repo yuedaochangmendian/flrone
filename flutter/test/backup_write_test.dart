@@ -5,10 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart'
-    show
-        ConfigurationRow,
-        NodeRow,
-        ProfilesDocument;
+    show ConfigurationRow, NodeRow, ProfilesDocument;
 import 'package:flrone/services/backup_store.dart'
     show thrnDecode, thrnEncode, thrnAndroidMeta, ThrnParts;
 import 'package:flrone/services/backup_write.dart';
@@ -21,7 +18,10 @@ import 'support/backup_write_support.dart';
 void main() {
   group('Dart backup write path (documents -> THRN -> documents)', () {
     test('export reads the Dart document, not the legacy database', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(source.dispose);
       await seedDocument(source.path, sampleDocument());
 
@@ -56,9 +56,15 @@ void main() {
     });
 
     test('create -> restore round-trips profiles, routes, settings and markers', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(target.dispose);
 
       await seedDocument(source.path, sampleDocument());
@@ -83,8 +89,17 @@ void main() {
 
       // The target has its own catalog, documents and selection.
       await seedDocument(target.path, oldCatalogDocument());
-      routeDocuments(target.path).writeTable('global_route_rules', [
-        {'rule_id': 7, 'rule_order': 0, 'name': 'stale'},
+      routeDocuments(target.path).writeTable('route_object', [
+        <String, Object?>{
+          'id': 1,
+          'json': jsonEncode(<String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{'action': 'reject'},
+            ],
+            'final': 'proxy',
+          }),
+          'revision': 0,
+        },
       ]);
       final targetSink = BackupSink(
         settings: {
@@ -118,11 +133,14 @@ void main() {
       expect(doc.groups.map((g) => g.name), containsAll(['Default', 'Sub']));
       expect(doc.nextProfileId, greaterThanOrEqualTo(5));
 
-      // Routes: the one global table was replaced.
-      final routes = routeDocuments(target.path)
-          .readTable('global_route_rules');
-      expect(routes.map((r) => r['name']), contains('kernel-rule'));
-      expect(routes.any((r) => r['name'] == 'stale'), isFalse);
+      // Routes: the native route document was replaced whole-set.
+      final route = jsonDecode(
+        routeDocuments(target.path).readTable('route_object').single['json']
+            as String,
+      ) as Map;
+      final routeRules = route['rules'] as List;
+      expect(routeRules, hasLength(1));
+      expect((routeRules.single as Map)['action'], 'route');
 
       // Settings: merged through the sink, device-local untouched.
       expect(targetSink.settings['remote_dns'], 'https://8.8.8.8/dns-query');
@@ -150,9 +168,15 @@ void main() {
     test(
       'restore keeps the highest id and raises the document counter',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(
           source.path,
@@ -215,9 +239,15 @@ void main() {
     test(
       'a container with a blank settings table does not wipe the live settings',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         final envelope = await createBackup(
@@ -248,9 +278,15 @@ void main() {
     test(
       'profiles-only scope does not touch routes, settings or markers',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         final envelope = await createBackup(
@@ -263,8 +299,17 @@ void main() {
         expect(decoded.parts.settings, isFalse);
 
         await seedDocument(target.path, oldCatalogDocument());
-        routeDocuments(target.path).writeTable('global_route_rules', [
-          {'rule_id': 7, 'rule_order': 0, 'name': 'kept'},
+        routeDocuments(target.path).writeTable('route_object', [
+          <String, Object?>{
+            'id': 1,
+            'json': jsonEncode(<String, Object?>{
+              'rules': <Object?>[
+                <String, Object?>{'action': 'sniff'},
+              ],
+              'final': 'proxy',
+            }),
+            'revision': 0,
+          },
         ]);
         final targetSink = BackupSink(
           settings: {'remote_dns': 'mine'},
@@ -282,17 +327,25 @@ void main() {
         expect(targetSink.settings['remote_dns'], 'mine');
         expect(targetSink.markers.single['key'], 'keep');
         expect(targetSink.markerRestores, 0);
-        final routes = routeDocuments(target.path)
-            .readTable('global_route_rules');
-        expect(routes.single['name'], 'kept');
+        final route = jsonDecode(
+          routeDocuments(target.path).readTable('route_object').single['json']
+              as String,
+        ) as Map;
+        expect(((route['rules'] as List).single as Map)['action'], 'sniff');
       },
     );
 
     test('an empty store exports without a profiles part; the restore touches '
         'no catalog (D-03)', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(target.dispose);
       // No document, no route documents, no settings: a fresh install.
       final envelope = await createBackup(
@@ -320,10 +373,7 @@ void main() {
       expect(await documentStore(target.path).exists(), isFalse);
       // No route part content in the container: the live global document is
       // untouched (still absent).
-      expect(
-        routeDocuments(target.path).readTable('global_route_rules'),
-        isEmpty,
-      );
+      expect(routeDocuments(target.path).readTable('route_object'), isEmpty);
     });
 
     test('table repair: orphan profiles are moved and untabbed groups get an order', () async {
@@ -357,7 +407,10 @@ void main() {
         ),
         {'database': File(path).readAsBytesSync()},
       );
-      final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: (db) {},
+      );
       addTearDown(target.dispose);
       final result = await restoreBackup(
         env: envFor(target.path),
@@ -383,7 +436,10 @@ void main() {
     test(
       'a damaged container is refused before touching the documents',
       () async {
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         final sink = BackupSink(settings: {'remote_dns': 'mine'});
         final bytes = thrnEncode(
@@ -420,9 +476,15 @@ void main() {
     test(
       'an old (v1) container without parts restores every document part',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         seedRouteDocuments(source.path);
@@ -450,10 +512,8 @@ void main() {
         );
         expect((await restoredDocument(target.path)).profiles, hasLength(3));
         expect(
-          routeDocuments(target.path)
-              .readTable('global_route_rules')
-              .single['name'],
-          'kernel-rule',
+          routeDocuments(target.path).readTable('route_object'),
+          hasLength(1),
         );
         expect(sink.settings['remote_dns'], 'https://8.8.8.8/dns-query');
       },
@@ -478,11 +538,11 @@ void main() {
           ]),
         );
         expect(backupDesktopColumns('groups'), hasLength(25));
-        expect(
-          backupDesktopColumns('global_route_rules'),
-          containsAll(['rule_id', 'rule_order', 'action']),
-        );
-        expect(backupDesktopColumns('global_route_rules'), hasLength(46));
+        expect(backupDesktopColumns('route_object'), [
+          'id',
+          'json',
+          'revision',
+        ]);
         expect(backupDesktopColumns('settings'), ['key', 'value']);
         expect(backupDesktopColumns('markers'), ['key', 'marked_at']);
       },
@@ -491,9 +551,15 @@ void main() {
     test(
       'a container whose parts do not match the scope restores what it can',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: (db) {});
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: (db) {},
+        );
         addTearDown(target.dispose);
         await seedDocument(source.path, sampleDocument());
         final envelope = await createBackup(

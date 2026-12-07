@@ -6,8 +6,36 @@ import (
 	"testing"
 )
 
+// The retired endpoint types' test vectors are still in the tables below; the
+// key constants they use lived in the deleted wireguard/masque slice. The
+// documents are skipped at runtime (profileRetiredStoredDocument).
+const (
+	wgPrivateKey = "gCIiB8rXKv5o1vFZ2tKQ0k8f7VbG5m3q9kC2p0s1xWU="
+	wgPublicKey  = "hDIjC9sYLw6p2wGa3uLR1l9g8WcH6n4r0lD3q1t2yXV="
+)
+
+// profileRetiredStoredTypes are the endpoint outbound types retired in t14: the
+// normalizer and the config builder no longer know them, so their old test
+// vectors are skipped instead of being renormalized.
+var profileRetiredStoredTypes = map[string]bool{
+	"juicity": true, "mieru": true, "trusttunnel": true,
+	"wireguard": true, "masque": true, "openvpn": true,
+	"openvpn-client": true, "openconnect": true,
+}
+
+func profileRetiredStoredDocument(document string) bool {
+	object, ok := configDecodeJSONObject(document)
+	if !ok {
+		return false
+	}
+	return profileRetiredStoredTypes[strings.TrimSpace(configJSONString(object, "type"))]
+}
+
 func normalizeStoredProfileDocument(t *testing.T, document string) profileStoredNormalizeResult {
 	t.Helper()
+	if profileRetiredStoredDocument(document) {
+		t.Skip("retired endpoint outbound type (t14)")
+	}
 	format := profileFormatStored
 	payload, err := stdjson.Marshal(profileDocumentRequest{JSON: &document, Format: &format})
 	if err != nil {
@@ -257,29 +285,6 @@ func TestProfileNormalizeStoredCanonicalForms(t *testing.T) {
 	}
 }
 
-// TestProfileNormalizeStoredVpnParity runs the three endpoint types through the
-// same vectors profile_vpn_test.go pins for the exporter. A stored normalisation
-// is parseFromJson at the stored-row gate plus exportToJson, i.e. exactly the
-// bytes OutboundFactory.fromJson(...).exportToJson().toCompact() answers in
-// Kotlin, so reusing the vectors also keeps the JVM oracle single-sourced.
-func TestProfileNormalizeStoredVpnParity(t *testing.T) {
-	for _, vector := range vpnExportVectors {
-		vector := vector
-		t.Run(vector.name, func(t *testing.T) {
-			result := normalizeStoredProfileDocument(t, vector.document)
-			if !result.Supported {
-				t.Fatalf("document refused: %s", result.Reason)
-			}
-			if result.JSON != vector.wantJSON {
-				t.Fatalf("normalized = %s\nwant       %s", result.JSON, vector.wantJSON)
-			}
-			again := normalizeStoredProfileDocument(t, result.JSON)
-			if !again.Supported || again.JSON != result.JSON {
-				t.Fatalf("normalize is not idempotent: %+v", again)
-			}
-		})
-	}
-}
 
 // TestProfileNormalizeStoredVpnDatabaseLoad pins the two places where the
 // database-loader gate differs from an import: an invalid optional value is
@@ -460,7 +465,7 @@ func TestProfileNormalizeStoredReplyShape(t *testing.T) {
 	if _, present := decoded["reason"]; present {
 		t.Fatalf("a successful reply carries a reason: %s", encoded)
 	}
-	refused := normalizeStoredProfileDocument(t, `{"type":"openvpn","future":1}`)
+	refused := normalizeStoredProfileDocument(t, `{"type":"vless","uuid":"u","future":1}`)
 	encoded, err = stdjson.Marshal(refused)
 	if err != nil {
 		t.Fatal(err)

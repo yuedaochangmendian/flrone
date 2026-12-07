@@ -1,4 +1,4 @@
-// QUIC fields for the Stage-2 outbound builder (hysteria/tuic/masque).
+// QUIC fields for the Stage-2 outbound builder (hysteria/tuic).
 //
 // QUICFields.parseFromJson reads the flat QUIC keys of an outbound object and
 // QUICFields.build fills the empty ones from BuildContext's h2_/quic_ global

@@ -34,8 +34,9 @@ it. It checks, statically:
   3. `settings_store_failures`: `SettingsJsonStore` has no `LegacyRoomReader`
      reference and no `legacySettings`/`legacyMarkers` seams — it writes empty
      documents on first access instead of seeding from a retired database.
-  4. `route_store_failures`: `RouteJsonStore` stays read-only (no write method,
-     no file writes) — the kernel is the route documents' only writer.
+  4. `route_store_failures`: the retired `RouteJsonStore.kt` (t25) stays absent; if it
+     comes back it must stay read-only (no write method, no file writes) — the kernel
+     is the route documents' only writer.
   5. `ci_contract_failures`: ci.yml must run this audit; `schema_audit.py` and
      `room_snapshot_audit.py` must not return.
 
@@ -230,7 +231,9 @@ def route_store_failures_text(text: str) -> list[str]:
 def route_store_failures(root: Path = REPO_ROOT) -> list[str]:
     path = root / "app" / "src" / "main" / "java" / "io" / "nekohasekai" / "sagernet" / "database" / "RouteJsonStore.kt"
     if not path.exists():
-        return ["RouteJsonStore.kt is missing"]
+        # t25 retired the file with the route_object design: the kernel owns route
+        # documents (getRouteObject/saveRouteObject), so absence is the expected state.
+        return []
     return route_store_failures_text(read(path))
 
 

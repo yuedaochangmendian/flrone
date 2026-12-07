@@ -22,7 +22,7 @@ class BackupSelection {
 class _Snapshot {
   _SqlTable? profiles;
   _SqlTable? groups;
-  _SqlTable? globalRouteRules;
+  _SqlTable? routeObject;
   _SqlTable? markers;
   Map<String, String>? settings;
 
@@ -222,7 +222,7 @@ Future<_Snapshot> _snapshot(
     for (final table in const [
       'profiles',
       'groups',
-      'global_route_rules',
+      'route_object',
       'settings',
       'markers',
     ])
@@ -284,11 +284,10 @@ Future<_Snapshot> _snapshot(
     }
   }
 
-  // Routes: the kernel's global document is the live store (ADR 0002 phase 3c).
-  // The document work runs in a worker isolate (FlClash's backupTask pattern):
+  // Routes: the kernel's native route document is the live store. The
+  // document work runs in a worker isolate (FlClash's backupTask pattern):
   // the export reads it off the UI isolate and RouteDocuments is constructed
   // inside the worker because file handles do not cross isolate boundaries.
-  final globalRows = await _readGlobalRouteRowsOffUi(env.databasePath);
   final profileIds = s.members.values.expand((ids) => ids).toList();
   final groupIds = s.tabs.map((t) => t.id).toList();
   // The document supplies the counters (next ids); the max ids are a floor so
@@ -303,11 +302,14 @@ Future<_Snapshot> _snapshot(
   ].reduce((a, b) => a > b ? a : b);
 
   if (selection.routes) {
-    s.globalRouteRules = _docTable(
-      desktop['global_route_rules']!,
-      globalRows,
-      const ['rule_id'],
-    );
+    final routeRows = await _readRouteObjectRowsOffUi(env.databasePath);
+    // A fresh install has no document yet: the kernel defaults apply, and
+    // omitting the table keeps that live route untouched on restore.
+    if (routeRows.isNotEmpty) {
+      s.routeObject = _docTable(desktop['route_object']!, routeRows, const [
+        'id',
+      ]);
+    }
   }
   if (selection.settings) {
     // ADR 0006 stage C2c2a: the host's settings/markers documents are the
@@ -409,56 +411,9 @@ List<String> _desktopColumnsFor(String table) => switch (table) {
     'created_at',
     'updated_at',
   ],
-  // The one global rule table: `rule_id` instead of an owner column.
-  // otherwise the same rule columns (GlobalRouteRuleEntity : RouteRuleColumns).
-  'global_route_rules' => const <String>[
-    'rule_id',
-    'rule_order',
-    'name',
-    'type',
-    'ip_version',
-    'network',
-    'protocol',
-    'inbound_json',
-    'domain_json',
-    'domain_suffix_json',
-    'domain_keyword_json',
-    'domain_regex_json',
-    'source_ip_cidr_json',
-    'source_ip_is_private',
-    'ip_cidr_json',
-    'ip_is_private',
-    'source_port_json',
-    'source_port_range_json',
-    'port_json',
-    'port_range_json',
-    'process_name_json',
-    'process_path_json',
-    'process_path_regex_json',
-    'rule_set_json',
-    'invert',
-    'outbound_id',
-    'action',
-    'reject_method',
-    'no_drop',
-    'override_address',
-    'override_port',
-    'sniffers_json',
-    'sniff_override_dest',
-    'strategy',
-    'wifi_ssid_json',
-    'wifi_bssid_json',
-    'tls_spoof',
-    'tls_spoof_method',
-    'package_name_json',
-    'tls_fragment',
-    'tls_fragment_fallback_delay',
-    'tls_record_fragment',
-    'disabled',
-    'network_type_json',
-    'network_is_expensive',
-    'package_name_regex_json',
-  ],
+  // The native route object: one row carrying the document's JSON and the
+  // kernel revision (Go bumps the revision when it accepts a restore).
+  'route_object' => const <String>['id', 'json', 'revision'],
   'settings' => const <String>['key', 'value'],
   'markers' => const <String>['key', 'marked_at'],
   _ => const <String>[],
@@ -625,14 +580,14 @@ Future<void> _buildDatabase(
   if (s.profiles != null) {
     await _insertRows(db, 'profiles', s.profiles!.columns, s.profiles!.rows);
   }
-  // Only the single global table is written.
-  final globalRules = s.globalRouteRules;
-  if (globalRules != null) {
+  // Only the one native route document is written.
+  final routeObject = s.routeObject;
+  if (routeObject != null) {
     await _insertRows(
       db,
-      'global_route_rules',
-      globalRules.columns,
-      globalRules.rows,
+      'route_object',
+      routeObject.columns,
+      routeObject.rows,
     );
   }
   if (selection.settings) {
@@ -688,12 +643,16 @@ Future<void> _verify(BackupDatabase db, BackupSelection selection) async {
     }
   }
   if (selection.routes) {
-    // One table: only duplicate rule ids and non-contiguous order need a
-    // check; there is no owner row to reference and no current selection.
+    // One row: a duplicate id or an empty payload means the export wrote
+    // something a restore could not read back, so it must fail here.
     await zero(
-      'duplicate rule ids',
-      'SELECT COUNT(*) FROM (SELECT rule_id FROM global_route_rules '
-          'GROUP BY rule_id HAVING COUNT(*) > 1)',
+      'duplicate route object rows',
+      'SELECT COUNT(*) FROM (SELECT id FROM route_object '
+          'GROUP BY id HAVING COUNT(*) > 1)',
+    );
+    await zero(
+      'route object rows without a document',
+      "SELECT COUNT(*) FROM route_object WHERE json IS NULL OR json = ''",
     );
   }
 }

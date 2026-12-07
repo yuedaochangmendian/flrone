@@ -595,7 +595,7 @@ PROFILES_DOC_OPS = {
     "applyDocument", "configurationWrite", "configurationClearTestResults",
     "nodeReorder", "configurationReorder", "configurationNodeList",
     "autoSelectorSave", "autoSelectorPin", "autoSelectorCreate",
-    "profileMergeCreate", "applyRestoredProfiles",
+    "applyRestoredProfiles",
 }
 PAYLOAD_KEYS = {
     "core.nativeStart": {"coreConfig", "identity"},

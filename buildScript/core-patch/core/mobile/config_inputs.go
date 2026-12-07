@@ -4,13 +4,13 @@
 // the Kotlin ConfigGenerator reads today:
 //
 //   - Dart owns documents/profiles.json (profiles and groups, Room column names);
-//   - Go owns documents/global_route_rules.json (the single global rule table);
+//   - Go owns documents/route_object.json (the native sing-box route object);
 //   - Kotlin owns documents/settings.json (desktop-encoded key/value rows);
 //   - routeprofiles/srslist.h is the read-only rule-set name to .srs URL map.
 //
 // This file only loads and types those inputs. It does NOT emit a sing-box
 // config and it does NOT write any document: the only writer of profiles.json
-// is Dart, of global_route_rules.json is Go's route action layer, and of
+// is Dart, of route_object.json is Go's route action layer, and of
 // settings.json is Kotlin (ADR 0006 — one file, one writer).
 package mobile
 
@@ -91,7 +91,7 @@ type simpleConfigSelection struct {
 	CurrentGroupID int64
 }
 
-// simpleConfigRouteRule is one global_route_rules.json row, typed after
+// simpleConfigRouteRule is one legacy rule-row fixture, typed after
 // RouteRule.kt / RouteJsonStore.fillRuleColumns. Disabled rules are kept in the
 // input; the builder applies the same filter the Kotlin generator does.
 type simpleConfigRouteRule struct {
@@ -225,8 +225,12 @@ type simpleConfigInputs struct {
 	Settings       simpleConfigSettings
 	Mode           serviceMode
 	OutboundMode   outboundMode
-	DeferRuleSets  bool
+	DeferRuleSets bool
+	// RouteRules is the retired Throne rule table. It is populated only by the
+	// fixture/golden builders that construct inputs directly; production loads
+	// RouteObject, the native sing-box route object.
 	RouteRules     []simpleConfigRouteRule
+	RouteObject    map[string]any
 	RuleSetCatalog simpleRuleSetCatalog
 	// MemberCheck is RoutingInput.memberCheck: the core's verdict on one built
 	// auto-selector member (an empty string means accepted). Nil skips the core
@@ -314,18 +318,16 @@ func loadSimpleConfigInputsInternal(now time.Time, requireSelection bool, source
 		selection = simpleConfigSelection{}
 	}
 
-	routeRows, err := readGlobalRulesForConfig()
-	if err != nil {
-		return nil, fmt.Errorf("read %s.json: %w", globalRulesDoc, err)
-	}
-	routeRules := make([]simpleConfigRouteRule, 0, len(routeRows))
-	for _, ruleRow := range routeRows {
-		routeRules = append(routeRules, simpleConfigRouteRuleFromRow(ruleRow))
-	}
-
+	// The route surface is the native document. The retired
+	// route_object document is the only route source; the retired table is not read: no
+	// migration.
 	catalog, err := readSimpleRuleSetCatalog()
 	if err != nil {
 		return nil, err
+	}
+	routeObject, err := readRouteObjectForBuild(catalog)
+	if err != nil {
+		return nil, fmt.Errorf("read %s.json: %w", routeObjectDocumentName, err)
 	}
 
 	mode := serviceMode(configSettingStringValue(settingsValues, "serviceMode"))
@@ -345,7 +347,7 @@ func loadSimpleConfigInputsInternal(now time.Time, requireSelection bool, source
 		Mode:           mode,
 		OutboundMode:   outbound,
 		DeferRuleSets:  deferRuleSetsFromSetting(configSettingLongValue(settingsValues, "startWithoutRuleSets"), now),
-		RouteRules:     routeRules,
+		RouteObject:   routeObject,
 		RuleSetCatalog: catalog,
 	}, nil
 }
@@ -395,34 +397,28 @@ func simpleConfigSelectionFromProfiles(nodes []simpleConfigProfile, groupRows []
 		configSettingLongValue(settingsValues, "current_group"))
 }
 
-// simpleConfigSelectionFromIDs is the shared resolver: a valid selected id
-// picks that profile (a stale one falls back to the first usable profile, as
-// FlroneKernel always did); the current group id is passed through for the UI.
-//
-// The fallback is deliberate and covers projection staleness, not a malformed
-// document: `selectedProfileId` is typed and positive, but the row it names may
-// have been deleted after Dart wrote the document, and this read-only layer
-// cannot persist a replacement. ADR 0008 S4's hard-error rule is about the
-// document being missing or unparsable (a start must not silently read
-// settings); the dangling-id behaviour stays FlroneKernel's
-// `resolveProfile`: selectedProxy, else the first profile. It is pinned by
-// TestSelectionDocumentMissingProfileFallsBackToFirst, so changing it to a
-// hard error is a product/ADR decision that must move that test and this
-// comment together.
+// simpleConfigSelectionFromIDs is the shared resolver: the document's selected
+// id must name a profile; a dangling positive id is a hard error (ADR 0008 S4:
+// the persisted document is the only start-build selection source, and silently
+// starting a different profile would contradict what the UI showed). The retired
+// FlroneKernel fallback (dangling id -> first usable profile) is gone. An absent
+// id (`<= 0`) stays the fixture/buildTest source's first-profile pick.
 func simpleConfigSelectionFromIDs(nodes []simpleConfigProfile, groupRows []row, selectedID, currentGroupID int64) (simpleConfigSelection, error) {
 	if len(nodes) == 0 {
 		return simpleConfigSelection{}, errors.New("profiles.json has no usable profiles")
 	}
-	// FlroneKernel.resolveProfile: selectedProxy, else the first profile. The
-	// read-only layer cannot persist the fallback; it only reports the choice.
 	selectedIndex := 0
 	if selectedID > 0 {
+		selectedIndex = -1
 		for index := range nodes {
 			if nodes[index].ID == selectedID {
 				selectedIndex = index
 				break
 			}
 		}
+	}
+	if selectedIndex < 0 {
+		return simpleConfigSelection{}, fmt.Errorf("profile_selection.json names profile %d, which profiles.json does not contain", selectedID)
 	}
 	selected := nodes[selectedIndex]
 
@@ -505,16 +501,6 @@ func rowInt64Fallback(ruleRow row, key string, fallback int64) int64 {
 		return parsed
 	}
 	return rowInt64(ruleRow, key)
-}
-
-// readGlobalRulesForConfig loads the one global rule table in rule_order order.
-// readGlobalRulesLocked is the writer's read half, so the same lock protects a
-// build from observing a mid-save table; the read itself never writes.
-func readGlobalRulesForConfig() ([]row, error) {
-	routeStoreMu.Lock()
-	defer routeStoreMu.Unlock()
-	rows, _, err := readGlobalRulesLocked()
-	return rows, err
 }
 
 func simpleConfigRouteRuleFromRow(ruleRow row) simpleConfigRouteRule {

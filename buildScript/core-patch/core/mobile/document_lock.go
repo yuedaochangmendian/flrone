@@ -2,7 +2,7 @@
 // protocol Dart's `ConfigurationStoreFs.withExclusiveLock` and Kotlin's
 // `bridge/SelectionDocumentLock` already implement (docs/atomic-write-protocol.md).
 //
-// The kernel is the everyday writer of `global_route_rules.json`, and the D-10
+// The kernel is the everyday writer of `route_object.json`, and the D-10
 // §5.2 residual is exactly the window a writer without a shared lock cannot
 // close: a whole-set replace that re-checks the revision just before its rename
 // still races a kernel save landing between that re-check and the rename. The

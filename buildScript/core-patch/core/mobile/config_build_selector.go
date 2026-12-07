@@ -492,7 +492,7 @@ var configSelectorOutboundTypes = map[string]bool{
 	"autoselector": true, "vmess": true, "trojan": true, "vless": true,
 	"hysteria": true, "tuic": true, "juicity": true, "trusttunnel": true,
 	"anytls": true, "mieru": true, "snell": true, "shadowtls": true,
-	"wireguard": true, "masque": true, "openvpn": true, "openconnect": true,
+	"wireguard": true, "openvpn": true, "openconnect": true,
 	"tailscale": true, "ssh": true, "custom": true, "extracore": true,
 	"naive": true, "direct": true,
 }

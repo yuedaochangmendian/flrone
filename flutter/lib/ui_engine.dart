@@ -30,11 +30,8 @@ import 'package:flutter/services.dart';
 import 'dart:async' show unawaited;
 
 import 'box.dart';
-import 'core/action.dart' show ActionMethod;
-import 'core/kernel_service.dart' show KernelService;
 import 'core/platform_value.dart';
 import 'data/configuration_store.dart' show ConfigurationStoreFs;
-import 'data/legacy_xray_migration.dart' show LegacyXrayMigrationReply;
 import 'data/configuration_document_owner.dart';
 import 'services/subscription_runtime.dart';
 
@@ -71,24 +68,6 @@ ConfigurationDocumentOwner installDocumentOwner(
       return reply is Map
           ? Map<String, dynamic>.from(reply)
           : <String, dynamic>{};
-    },
-    // The scan needs the Go action bus, which lives on the attached driver.
-    // A lazy scan before the driver attaches fails fast (no marker); the owner
-    // retries it once the attach lands.
-    migrateLegacyXrayRow: (type, json) async {
-      final attached = controller.kernel.attached;
-      if (attached == null) {
-        throw StateError('the kernel action bus is not attached yet');
-      }
-      final reply = await attached.invoke<Object?>(
-        ActionMethod.profileMigrate,
-        data: <String, dynamic>{'type': type, 'json': json},
-      );
-      final parsed = LegacyXrayMigrationReply.fromWire(reply);
-      if (parsed == null) {
-        throw StateError('profileMigrate answered a non-object');
-      }
-      return parsed;
     },
     refreshCatalog: () async {
       try {
@@ -130,30 +109,6 @@ ConfigurationDocumentOwner installDocumentOwner(
       }
     },
   );
-
-  // FD-14: the lazy legacy Xray scan fails fast when the driver has not
-  // attached yet (no marker is written); this is the "retried once the attach
-  // lands" callback the comments always promised. An attach that already
-  // happened before this wiring is covered by the immediate retry below.
-  final kernelService = controller.kernel;
-  if (kernelService is KernelService) {
-    Future<void> retryLegacyMigration() async {
-      try {
-        await owner.ensureLegacyXrayMigration();
-      } catch (error) {
-        // A document.path failure is a breadcrumb, never an attach failure —
-        // the next attach (or the next applyDocument) retries it.
-        debugPrint(
-          'documentOwner: post-attach legacy migration failed: $error',
-        );
-      }
-    }
-
-    kernelService.onDriverAttached = retryLegacyMigration;
-    if (kernelService.driverReady) {
-      unawaited(retryLegacyMigration());
-    }
-  }
 
   // The subscription queue rides the owner too (single-writer): a refresh
   // writes profiles.json through this engine's document store, so the queue

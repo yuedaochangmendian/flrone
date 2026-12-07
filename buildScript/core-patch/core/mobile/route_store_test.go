@@ -14,6 +14,8 @@ import (
 	"testing"
 )
 
+const routeStoreTestDoc = "test_document"
+
 func TestWriteDocumentFsyncOrder(t *testing.T) {
 	withRouteStore(t)
 	dir := filepath.Join(sBasePath, "documents")
@@ -40,7 +42,7 @@ func TestWriteDocumentFsyncOrder(t *testing.T) {
 		return nil
 	}
 
-	if err := writeDocument(globalRulesDoc, []row{}, 1); err != nil {
+	if err := writeDocument(routeStoreTestDoc, []row{}, 1); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 
@@ -48,7 +50,7 @@ func TestWriteDocumentFsyncOrder(t *testing.T) {
 		t.Fatalf("durability order = %v, want sync-file, rename, sync-dir", order)
 	}
 
-	rows, revision, err := readDocumentAt(dir, globalRulesDoc)
+	rows, revision, err := readDocumentAt(dir, routeStoreTestDoc)
 	if err != nil {
 		t.Fatalf("read back: %v", err)
 	}
@@ -72,11 +74,11 @@ func TestCleanupDocumentTempsRemovesOnlyTheKernelPattern(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	stale := filepath.Join(dir, globalRulesDocName+".json.12345-0.tmp")
+	stale := filepath.Join(dir, routeStoreTestDoc+".json.12345-0.tmp")
 	if err := os.WriteFile(stale, []byte("half-written"), 0o644); err != nil {
 		t.Fatalf("seed stale temp: %v", err)
 	}
-	keep := filepath.Join(dir, globalRulesDocName+".json")
+	keep := filepath.Join(dir, routeStoreTestDoc+".json")
 	if err := os.WriteFile(keep, []byte(`{"version":2,"rows":[],"revision":3}`), 0o644); err != nil {
 		t.Fatalf("seed document: %v", err)
 	}

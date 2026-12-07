@@ -9,7 +9,7 @@
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-An Android GUI proxy utility on the [sing-box](https://github.com/yuedaochangmendian/sing-box-ext) core: Throne's engine with a
+An Android GUI proxy utility on the [sing-box](https://github.com/MiChongs/sing-box) core: Throne's engine with a
 fully rebuilt Flutter interface on the prism UI layer FlClash's dev branch uses. Supports Android 7.0 (API 24) and newer, including
 Android TV.
 
@@ -38,16 +38,19 @@ line — is owned here.
 - **Xray is no longer supported**: the Xray core, the Xray-shaped VLESS profile type, the Xray multiplex
   settings, the geo data files and the XDRIVE transport are gone. VLESS — including XHTTP, mKCP and VLESS
   Encryption — runs on sing-box.
-- **Kernel is the maintained fork**: sing-box comes from [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext) — the official `v1.15.0-alpha.16` base plus Throneproj's mobile features, VLESS Encryption, XHTTP, mKCP and REALITY — pinned by `v1.15.0-ext.12` in `buildScript/apply-core-patch.sh` and built from source by CI. The Throne mobile bridge is still pinned per release by `THRONE_CORE_REF`; upstream core releases underpin the fork.
-- **Two kernel flavors via `THRONE_KERNEL`**: the default `ext` uses
-  `yuedaochangmendian/sing-box-ext` `v1.15.0-ext.12` (above); `THRONE_KERNEL=michongs`
-  switches sing-box to the writable fork
+- **Kernel is the MiChongs xiaoba fork**: sing-box comes from
   [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-michongs.4` — a throneproj `75157d58` alpha.16 base that adds
-  MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity + v2raykcp. The pin
-  lives in `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` /
-  `SINGBOX_FORK_VERSION`), with `utls` from `MiChongs/utls`; `ext` stays the default.
-  `michongs.4` ships `with_xhttp` in the fork's default/make tag sets (`release/DEFAULT_BUILD_TAGS*`, used by `build_libbox`); the Flrone packaging presets in `buildScript/build-cshared.sh` (`FULL_TAGS`/`LITE_TAGS`) do not add it, so an APK built through that path includes XHTTP only when `THRONE_TAGS` carries `with_xhttp`.
+  `v1.15.0-alpha.16-xiaobaf14g.2-flrone.1` — a throneproj `75157d58` alpha.16 base that adds
+  MiChongs REALITY / XHTTP / VLESS-encryption and the v2ray/mKCP transport, on top of
+  which this tree carries the app-facing API it needs (auto-selector group,
+  per-outbound traffic counters, the rule-set update surface). The pin lives in
+  `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`);
+  `utls` is vendored from `MiChongs/utls@77cc72a5b3e6`, and the three reF1nd modules
+  no proxy can serve (sing, sing-tun, tailscale) are vendored as source under
+  `buildScript/core-patch/localmods` and replaced by filesystem path. There is one
+  kernel: there is exactly one, and the previous two-kernel selection is gone.
+  `buildScript/build-cshared.sh`
+  appends the fork's `with_xhttp` tag to both packaging presets.
 - Upstream's own releases, docs ([throneproj.github.io](https://throneproj.github.io)) and donation options live in
   the [upstream repository](https://github.com/throneproj/ThroneForAndroid).
 
@@ -82,7 +85,7 @@ line — is owned here.
 - **Subscriptions name and describe themselves**: a name is optional (the server's `Profile-Title`, then the URL host), and every card shows the remaining quota and the expiry — or `Permanent` when the provider did not date it
 - **Hand-imported single nodes** live on their own page, apart from the profile cards; a single-node import lands there, and the selected node survives a restart
 - **Network toolbox**: a Bettbox-style card grid for speed tests, traffic statistics, connectivity, node-test settings and exit detection
-- **REALITY** on the extended kernel, including the hybrid X25519MLKEM768 key share for uTLS fingerprints that predate ML-KEM
+- **REALITY** on the kernel, including the hybrid X25519MLKEM768 key share for uTLS fingerprints that predate ML-KEM
 - About: tapping the version badge checks for updates and the GPL-3.0 badge opens the licence page
 - Backups in the desktop's `.thrbackup` format, restorable on either side: save, share or sync over WebDAV
 - Route profiles shared with desktop: one bundled Flrone-authored template references only the [bett-rules](https://github.com/appshubcc/bett-rules) catalog generated at a pinned commit and seeds the default global rule table on a fresh install; Android-only rule conditions add apps, Wi-Fi network (SSID / BSSID), network type and metered networks
@@ -153,9 +156,8 @@ that must not be disclosed in public, follow [SECURITY.md](SECURITY.md) instead.
 
 ## Credits
 
-- [yuedaochangmendian/sing-box-ext](https://github.com/yuedaochangmendian/sing-box-ext), this app's kernel: Throneproj's sing-box base plus VLESS encryption, XHTTP, mKCP and REALITY
-- [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend), the writable `michongs` kernel fork: throneproj alpha.16 base + MiChongs REALITY / XHTTP / VLESS-encryption + juicity + v2raykcp
-- [MiChongs/sing-box](https://github.com/MiChongs/sing-box), source of the ported REALITY / XHTTP / VLESS-encryption features
+- [MiChongs/sing-box](https://github.com/MiChongs/sing-box), this app's kernel: throneproj alpha.16 base + MiChongs REALITY / XHTTP / VLESS-encryption + v2ray/mKCP
+- [MiChongs/utls](https://github.com/MiChongs/utls), vendored uTLS source used by the `michongs` kernel
 - [throneproj/sing-box](https://github.com/throneproj/sing-box), a fork of [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
 - [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid), the engine and data model this project follows
 

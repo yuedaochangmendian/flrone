@@ -237,51 +237,6 @@ void main() {
     },
   );
 
-  test(
-    'the legacy Xray action crossing rides controller.kernel.attached',
-    () async {
-      final owner = installDocumentOwner(box, storeFs: fs);
-      addTearDown(owner.dispose);
-      // Seed a legacy row so the scan has a candidate: the crossing goes
-      // through `controller.kernel.attached`, and the fake kernel has none.
-      // The scan must fold that failure into the outcome (no marker written —
-      // the owner retries once the driver attaches), never crash the handler
-      // or silently mark the document migrated.
-      final store = ConfigurationStore(
-        path: '/app/files/documents${Platform.pathSeparator}profiles.json',
-        fs: fs,
-      );
-      await store.replaceAll(
-        ProfilesDocument(
-          nextProfileId: 2,
-          profiles: [
-            NodeRow(
-              id: 1,
-              type: 'vless',
-              name: 'legacy',
-              gid: 1,
-              userOrder: 0,
-              outboundJson: '{"protocol":"vless","tag":"legacy","settings":{},"streamSettings":{}}',
-            ),
-          ],
-          groups: [ConfigurationRow(id: 1, name: 'G')],
-        ),
-      );
-      final outcome = await owner.ensureLegacyXrayMigration();
-      expect(outcome.error, contains('the kernel action bus is not attached'));
-      expect(outcome.completed, false);
-      // The marker must not have been written: a failed scan leaves the
-      // document unmigrated so the retry re-runs the crossing.
-      final doc = jsonDecode(fs.files[store.path]!) as Map<String, dynamic>;
-      expect(doc['legacyXrayMigration'] ?? 0, 0);
-      expect(
-        calls.map((c) => c.method),
-        isNot(contains('service.start')),
-        reason: 'the owner wiring must never touch the kernel lifecycle',
-      );
-    },
-  );
-
   test('the wiring issues no kernel lifecycle calls at install time', () async {
     final owner = installDocumentOwner(box, storeFs: fs);
     addTearDown(owner.dispose);

@@ -83,14 +83,9 @@ done
 
 # --- kernel flavor & schema preservation (after argument validation) ---------
 # Only reached for a real build: --help and bad arguments exit above with no side
-# effects (no git checkout). THRONE_KERNEL selects the schema source (see
-# tools/local-build/local-inputs.sh).
-THRONE_KERNEL="${THRONE_KERNEL:-}"
-if [ -z "$THRONE_KERNEL" ] && [ -f "$PWD/nb4a.properties" ]; then
-    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
-fi
-THRONE_KERNEL="${THRONE_KERNEL:-ext}"
-case "$THRONE_KERNEL" in ext|michongs) ;; *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2; exit 2 ;; esac
+# effects (no git checkout). One kernel: the MiChongs xiaoba fork, whose committed
+# schema local-inputs.sh installs (see tools/local-build/local-inputs.sh).
+THRONE_KERNEL=michongs
 export THRONE_KERNEL
 FLUTTER_SCHEMA="$PWD/flutter/assets/schema/sing-box.json"
 SCHEMA_BACKUP=""
@@ -104,14 +99,12 @@ restore_flavor_schema() {
         SCHEMA_BACKUP=""
     fi
 }
-if [ "$THRONE_KERNEL" = michongs ]; then
-    # Snapshot the tracked schema, then clear leftover flavor dirt so the
-    # dirty-tree gate only sees real changes; restored to the snapshot on exit.
-    SCHEMA_BACKUP="$(mktemp)"
-    if [ -f "$FLUTTER_SCHEMA" ]; then cp -a "$FLUTTER_SCHEMA" "$SCHEMA_BACKUP"; fi
-    git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
-    trap restore_flavor_schema EXIT
-fi
+# Snapshot the tracked schema, then clear leftover flavor dirt so the dirty-tree
+# gate only sees real changes; restored to the snapshot on exit.
+SCHEMA_BACKUP="$(mktemp)"
+if [ -f "$FLUTTER_SCHEMA" ]; then cp -a "$FLUTTER_SCHEMA" "$SCHEMA_BACKUP"; fi
+git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
+trap restore_flavor_schema EXIT
 # gh does not read git's proxy configuration; reuse the build proxy when it is
 # actually listening. local-env defaults it to 127.0.0.1:7890, so a machine whose
 # proxy app is closed would otherwise fail every gh call (auth, tags, upload).

@@ -66,16 +66,22 @@ def read_pin(path: Path, key: str) -> str:
 
 
 def read_ext_pin(path: Path) -> str:
+    """The kernel fork pin from apply-core-patch.sh.
+
+    There is one kernel now, pinned by SINGBOX_FORK_VERSION; the older
+    SINGBOX_EXT_VERSION form is still read so an older checkout reports instead
+    of aborting. An empty result means neither default is present.
+    """
     text = path.read_text(encoding="utf-8")
-    # SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.9}"
-    match = re.search(
-        r'^SINGBOX_EXT_VERSION="\$\{SINGBOX_EXT_VERSION:-([^}]+)\}"',
-        text,
-        re.MULTILINE,
-    )
-    if not match:
-        die(f"SINGBOX_EXT_VERSION default not found in {path.relative_to(ROOT).as_posix()}")
-    return match.group(1)
+    for key in ("SINGBOX_FORK_VERSION", "SINGBOX_EXT_VERSION"):
+        match = re.search(
+            r'^' + key + r'="\$\{' + key + r':-([^}]+)\}"',
+            text,
+            re.MULTILINE,
+        )
+        if match:
+            return match.group(1)
+    return ""
 
 
 class Gh:

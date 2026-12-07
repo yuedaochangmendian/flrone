@@ -41,6 +41,9 @@ func (f *fakeOutbound) ListenPacket(context.Context, M.Socksaddr) (net.PacketCon
 // reads. Create answers with an error no test reaches.
 type fakeOutboundManager struct {
 	outbounds []adapter.Outbound
+	// options is what OutboundOption answers from. The selector start path never
+	// reads it, so it stays empty unless a test registers an option by hand.
+	options map[string]option.Outbound
 }
 
 func (f *fakeOutboundManager) Start(adapter.StartStage, *adapter.Scope) error { return nil }
@@ -60,6 +63,30 @@ func (f *fakeOutboundManager) Default() adapter.Outbound { return nil }
 
 func (f *fakeOutboundManager) Create(context.Context, adapter.Router, log.ContextLogger, string, string, any) error {
 	return errors.New("the fake manager creates nothing")
+}
+
+func (f *fakeOutboundManager) OutboundOption(tag string) (option.Outbound, bool) {
+	value, loaded := f.options[tag]
+	return value, loaded
+}
+
+func (f *fakeOutboundManager) RegisterOutbound(outbound adapter.Outbound) error {
+	if _, loaded := f.Outbound(outbound.Tag()); loaded {
+		return errors.New("the fake manager already holds " + outbound.Tag())
+	}
+	f.outbounds = append(f.outbounds, outbound)
+	return nil
+}
+
+func (f *fakeOutboundManager) UnregisterOutbound(tag string) error {
+	for index, outbound := range f.outbounds {
+		if outbound.Tag() == tag {
+			f.outbounds = append(f.outbounds[:index], f.outbounds[index+1:]...)
+			delete(f.options, tag)
+			return nil
+		}
+	}
+	return errors.New("the fake manager does not hold " + tag)
 }
 
 // newTestSelector builds and starts a real *group.Selector over fake members, so

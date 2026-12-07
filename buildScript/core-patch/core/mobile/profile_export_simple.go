@@ -120,18 +120,9 @@ func handleProfileExport(raw json.RawMessage) (any, error) {
 	}
 	if !supported {
 		// The three newer single-protocol types (mieru/snell/shadowtls) own a
-		// stored-row reader in profile_export_newout.go; the TLS/transport
-		// types and the endpoint/juicity slices follow. Every slice refuses an
-		// unported field with supported:false + the reason.
-		if reply, owned, wgErr := handleProfileExportWg(object, request.Name); owned || wgErr != nil {
-			if wgErr != nil {
-				if refused, ok := wgErr.(profileImportUnsupported); ok {
-					return profileExportReply{Supported: false, Type: configJSONString(object, "type"), Reason: refused.Reason}, nil
-				}
-				return nil, wgErr
-			}
-			return reply, nil
-		}
+		// stored-row reader in profile_export_newout.go; the TLS/transport and
+		// juicity slices follow. Every slice refuses an unported field with
+		// supported:false + the reason.
 		if reply, owned, newErr := handleProfileExportNew(object, request.Name); owned || newErr != nil {
 			if newErr != nil {
 				if refused, ok := newErr.(profileImportUnsupported); ok {
@@ -140,18 +131,6 @@ func handleProfileExport(raw json.RawMessage) (any, error) {
 				return nil, newErr
 			}
 			return reply, nil
-		}
-		// The endpoint slice owns openvpn/openvpn-client/openconnect: their
-		// stored JSON has nested blocks (servers, tls, token, ...) that the
-		// simple and advanced readers do not model.
-		if vpn, owned, vpnErr := handleProfileExportVpn(object, request.Name); owned || vpnErr != nil {
-			if vpnErr != nil {
-				if refused, ok := vpnErr.(profileImportUnsupported); ok {
-					return profileExportReply{Supported: false, Type: configJSONString(object, "type"), Reason: refused.Reason}, nil
-				}
-				return nil, vpnErr
-			}
-			return vpn, nil
 		}
 		// juicity/naive/ssh/trusttunnel (profile_export_juicity.go) own the next
 		// stored-row reader.

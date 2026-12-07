@@ -31,12 +31,14 @@ const configInputsProfiles = `{
   ]
 }`
 
-const configInputsRules = `[
-  {"id": 2, "rule_order": 1, "name": "second", "type": 0, "action": "route", "outbound_id": -1,
-   "domain_json": "[\"example.com\"]", "disabled": true},
-  {"id": 1, "rule_order": 0, "name": "first", "type": 0, "action": "reject", "outbound_id": -3,
-   "port_json": "[\"80\",\"443\"]"}
-]`
+const configInputsRouteObject = `{
+  "rules": [
+    {"action": "reject", "port": [80, 443]},
+    {"action": "route", "outbound": "proxy", "domain": ["example.com"]}
+  ],
+  "final": "proxy",
+  "default_domain_resolver": {"server": "dns-direct"}
+}`
 
 const configInputsSrsList = `#pragma once
 #include <array>
@@ -107,10 +109,12 @@ func writeSettingsFixture(t *testing.T, base string, values map[string]string) s
 	return writeDocumentFixture(t, base, settingsDocumentName+".json", settingsFixtureJSON(t, values))
 }
 
-func writeGlobalRulesFixture(t *testing.T, base, rows string) string {
+// writeEmptyRouteFixture writes the native route document with no rules: the
+// tests below only need a valid, empty route object (the retired table is not
+// read by the build any more).
+func writeEmptyRouteFixture(t *testing.T, base string) string {
 	t.Helper()
-	return writeDocumentFixture(t, base, globalRulesDoc+".json",
-		`{"version":2,"name":"global_route_rules","rows":`+rows+`}`)
+	return writeRouteObjectFixture(t, base, map[string]any{"rules": []any{}, "final": "proxy"})
 }
 
 func writeSrsListFixture(t *testing.T, base, content string) string {
@@ -148,7 +152,7 @@ func TestLoadSimpleConfigInputs(t *testing.T) {
 		"core_box_clash_api":   "9090",
 		"startWithoutRuleSets": "1",
 	})
-	writeGlobalRulesFixture(t, base, configInputsRules)
+	writeRouteObjectFixture(t, base, jsonObjectFixture(t, configInputsRouteObject))
 	writeSrsListFixture(t, base, configInputsSrsList)
 
 	inputs, err := loadSimpleConfigInputsAt(time.Now())
@@ -192,22 +196,19 @@ func TestLoadSimpleConfigInputs(t *testing.T) {
 		t.Fatalf("dns predefined rules = %#v", inputs.Settings.DNSPredefinedRules)
 	}
 
-	if len(inputs.RouteRules) != 2 {
-		t.Fatalf("route rules = %d, want 2", len(inputs.RouteRules))
+	rules := nativeRuleObjects(inputs.RouteObject)
+	if len(rules) != 2 {
+		t.Fatalf("route rules = %d, want 2", len(rules))
 	}
-	if inputs.RouteRules[0].Name != "first" || inputs.RouteRules[0].RuleOrder != 0 ||
-		inputs.RouteRules[0].Action != "reject" || inputs.RouteRules[0].OutboundID != -3 {
-		t.Fatalf("first route rule (rule_order 0) = %#v", inputs.RouteRules[0])
+	if rules[0]["action"] != "reject" {
+		t.Fatalf("first native rule = %#v", rules[0])
 	}
-	if !reflect.DeepEqual(inputs.RouteRules[0].Port, []string{"80", "443"}) {
-		t.Fatalf("first rule ports = %#v", inputs.RouteRules[0].Port)
+	if ports := nativeStringList(rules[0]["port"]); !reflect.DeepEqual(ports, []string{"80", "443"}) {
+		t.Fatalf("first rule ports = %#v", rules[0]["port"])
 	}
-	if inputs.RouteRules[1].Name != "second" || inputs.RouteRules[1].RuleOrder != 1 ||
-		!inputs.RouteRules[1].Disabled {
-		t.Fatalf("second route rule (rule_order 1) = %#v", inputs.RouteRules[1])
-	}
-	if !reflect.DeepEqual(inputs.RouteRules[1].Domain, []string{"example.com"}) {
-		t.Fatalf("second rule domains = %#v", inputs.RouteRules[1].Domain)
+	if rules[1]["outbound"] != "proxy" ||
+		!reflect.DeepEqual(nativeStringList(rules[1]["domain"]), []string{"example.com"}) {
+		t.Fatalf("second native rule = %#v", rules[1])
 	}
 
 	if got := inputs.RuleSetCatalog.Size(); got != 2 {
@@ -248,22 +249,26 @@ func TestLoadSimpleConfigInputsMissingOptionalDocuments(t *testing.T) {
 	if inputs.DeferRuleSets {
 		t.Fatal("missing startWithoutRuleSets must be false")
 	}
-	if len(inputs.RouteRules) != 7 {
-		t.Fatalf("missing global rules must yield the bundled defaults, got %d rows", len(inputs.RouteRules))
+	rules := nativeRuleObjects(inputs.RouteObject)
+	if len(rules) != 9 {
+		t.Fatalf("a missing route object must yield the bundled default rules, got %d", len(rules))
 	}
-	if got := inputs.RouteRules[0].Action; got != "hijack-dns" {
-		t.Fatalf("default rule 0 action = %q", got)
+	if got := rules[0]["action"]; got != "sniff" {
+		t.Fatalf("default rule 0 action = %v", got)
 	}
-	quic := inputs.RouteRules[1]
-	if quic.Action != "reject" || quic.Network != "udp" || quic.RejectMethod != "drop" ||
-		!reflect.DeepEqual(quic.Port, []string{"443"}) {
-		t.Fatalf("default QUIC rule = %#v, want reject udp/443 drop", quic)
+	if got := rules[1]["action"]; got != "hijack-dns" {
+		t.Fatalf("default rule 1 action = %v", got)
 	}
-	if got := inputs.RouteRules[4].Action; got != "resolve" {
-		t.Fatalf("default rule 4 action = %q", got)
+	quic := rules[3]
+	if quic["action"] != "reject" || quic["network"] != "udp" ||
+		!reflect.DeepEqual(nativeStringList(quic["port"]), []string{"443"}) {
+		t.Fatalf("default QUIC rule = %#v, want reject udp/443", quic)
 	}
-	if got := inputs.RouteRules[6].OutboundID; got != OutboundDirect {
-		t.Fatalf("default China rule outbound = %d", got)
+	if got := rules[6]["action"]; got != "resolve" {
+		t.Fatalf("default rule 6 action = %v", got)
+	}
+	if got := inputs.RouteObject["final"]; got != "proxy" {
+		t.Fatalf("default route final = %v", got)
 	}
 	if inputs.RuleSetCatalog.Size() != 0 {
 		t.Fatalf("missing srslist = %d entries", inputs.RuleSetCatalog.Size())
@@ -298,13 +303,13 @@ func TestLoadSimpleConfigInputsRejectsCorruptSettings(t *testing.T) {
 	}
 }
 
-func TestLoadSimpleConfigInputsRejectsCorruptGlobalRules(t *testing.T) {
+func TestLoadSimpleConfigInputsRejectsCorruptRouteObject(t *testing.T) {
 	base := withConfigInputBase(t)
 	writeDocumentFixture(t, base, profilesDocumentName,
 		`{"version":1,"profiles":[{"id":1,"type":"direct","gid":0,"outbound_json":"{}"}],"groups":[]}`)
-	writeDocumentFixture(t, base, globalRulesDoc+".json", `{`)
-	if _, err := loadSimpleConfigInputsAt(time.Now()); err == nil || !strings.Contains(err.Error(), "global_route_rules.json") {
-		t.Fatalf("corrupt global rules error = %v", err)
+	writeDocumentFixture(t, base, routeObjectDocumentName+".json", `{`)
+	if _, err := loadSimpleConfigInputsAt(time.Now()); err == nil || !strings.Contains(err.Error(), "route_object.json") {
+		t.Fatalf("corrupt route object error = %v", err)
 	}
 }
 
@@ -348,7 +353,7 @@ func directoryNames(t *testing.T, dir string) []string {
 
 // Reading the whole input set must leave every document byte-for-byte intact:
 // profiles.json belongs to Dart, settings.json to Kotlin and
-// global_route_rules.json to this package's route writer. A reader that
+// route_object.json to this package's route writer. A reader that
 // rewrites (or even normalises) one of them would be a second writer.
 func TestConfigInputsReadWritesNothing(t *testing.T) {
 	base := withConfigInputBase(t)
@@ -361,7 +366,7 @@ func TestConfigInputsReadWritesNothing(t *testing.T) {
 			"log_level":            "info",
 			"dns_predefined_rules": `["127.0.0.1 localhost"]`,
 		}),
-		writeGlobalRulesFixture(t, base, configInputsRules),
+		writeRouteObjectFixture(t, base, jsonObjectFixture(t, configInputsRouteObject)),
 		writeSrsListFixture(t, base, configInputsSrsList),
 	}
 	before := snapshotFiles(t, paths)
@@ -475,7 +480,7 @@ func TestStartBuildReadsTheSelectionDocumentNotSettings(t *testing.T) {
 	})
 	writeDocumentFixture(t, base, profileSelectionDocumentName,
 		`{"version":1,"selectedProfileId":1,"currentGroupId":8,"updatedAt":1700000000123}`)
-	writeGlobalRulesFixture(t, base, `[]`)
+	writeEmptyRouteFixture(t, base)
 	writeSrsListFixture(t, base, "")
 
 	inputs, err := loadSimpleConfigInputsFromDocumentAt(time.Now())
@@ -499,7 +504,7 @@ func TestFixtureAndBuildTestKeepTheSettingsSelection(t *testing.T) {
 	})
 	writeDocumentFixture(t, base, profileSelectionDocumentName,
 		`{"version":1,"selectedProfileId":1,"currentGroupId":8,"updatedAt":1700000000123}`)
-	writeGlobalRulesFixture(t, base, `[]`)
+	writeEmptyRouteFixture(t, base)
 	writeSrsListFixture(t, base, "")
 
 	inputs, err := loadSimpleConfigInputsAt(time.Now())
@@ -538,7 +543,7 @@ func TestStartBuildRequiresAValidSelectionDocument(t *testing.T) {
 			if tc.document != "" {
 				writeDocumentFixture(t, base, profileSelectionDocumentName, tc.document)
 			}
-			writeGlobalRulesFixture(t, base, `[]`)
+			writeEmptyRouteFixture(t, base)
 			writeSrsListFixture(t, base, "")
 
 			_, err := loadSimpleConfigInputsFromDocumentAt(time.Now())
@@ -549,26 +554,21 @@ func TestStartBuildRequiresAValidSelectionDocument(t *testing.T) {
 	}
 }
 
-// A start build's document is valid but names a profile that no longer exists.
-// The resolver keeps FlroneKernel.resolveProfile's fallback (selectedProxy,
-// else the first profile) instead of converting projection staleness into a
-// start failure; `simpleConfigSelectionFromIDs` documents that policy. The
-// missing/unparsable-document cases above remain hard errors (ADR 0008 S4).
-func TestSelectionDocumentMissingProfileFallsBackToFirst(t *testing.T) {
+// A start build's document is valid but names a profile that no longer exists:
+// the resolver reports it instead of silently starting another profile (the
+// retired FlroneKernel fallback). The missing/unparsable-document cases above
+// stay hard errors too (ADR 0008 S4).
+func TestSelectionDocumentMissingProfileIsAnError(t *testing.T) {
 	base := withConfigInputBase(t)
 	writeDocumentFixture(t, base, profilesDocumentName, configInputsProfiles)
 	writeSettingsFixture(t, base, map[string]string{})
 	writeDocumentFixture(t, base, profileSelectionDocumentName,
 		`{"version":1,"selectedProfileId":999,"currentGroupId":8,"updatedAt":1}`)
-	writeGlobalRulesFixture(t, base, `[]`)
+	writeEmptyRouteFixture(t, base)
 	writeSrsListFixture(t, base, "")
 
-	inputs, err := loadSimpleConfigInputsFromDocumentAt(time.Now())
-	if err != nil {
-		t.Fatalf("loadSimpleConfigInputsFromDocumentAt: %v", err)
-	}
-	// profiles.json's first usable row is node-c (id 3) in the fixture.
-	if got := inputs.Selection.Profile.ID; got != 3 {
-		t.Fatalf("selected profile = %d, want first usable profile 3", got)
+	_, err := loadSimpleConfigInputsFromDocumentAt(time.Now())
+	if err == nil || !strings.Contains(err.Error(), "names profile 999") {
+		t.Fatalf("missing-profile error = %v, want a hard error naming profile 999", err)
 	}
 }

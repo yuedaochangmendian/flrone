@@ -62,24 +62,14 @@ var profileStoredNormalizers = map[string]profileStoredNormalizer{
 	"hysteria":     profileStoredNormalizeAdvanced,
 	"hysteria2":    profileStoredNormalizeAdvanced,
 	"tuic":         profileStoredNormalizeTuic,
-	"juicity":      profileStoredNormalizeJuicity,
 	"anytls":       profileStoredNormalizeAnyTLS,
 	"shadowtls":    profileStoredNormalizeShadowTLS,
 	"snell":        profileStoredNormalizeSnell,
-	"mieru":        profileStoredNormalizeMieru,
-	"trusttunnel":  profileStoredNormalizeTrustTunnel,
 	"ssh":          profileStoredNormalizeSSH,
 	"naive":        profileStoredNormalizeNaive,
 	"custom":       profileStoredNormalizeCustom,
 	"chain":        profileStoredNormalizeChain,
 	"autoselector": profileStoredNormalizeAutoSelector,
-	// The two sing-box endpoints share profile_export_wg_masque.go's model.
-	"wireguard": profileStoredNormalizeWireGuard,
-	"masque":    profileStoredNormalizeMasque,
-	// The two kernel endpoints share profile_vpn_actions.go's exporter.
-	"openvpn":        profileStoredNormalizeVpn,
-	"openvpn-client": profileStoredNormalizeVpn,
-	"openconnect":    profileStoredNormalizeVpn,
 }
 
 // handleProfileNormalizeStored canonicalises one stored document. Malformed
@@ -493,29 +483,6 @@ var profileStoredJuicityFields = map[string]bool{
 	"uuid": true, "password": true, "tls": true,
 }
 
-func profileStoredNormalizeJuicity(object map[string]any) (string, string, error) {
-	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowedMaps(profileStoredJuicityFields), "juicity"); reason != "" {
-		return "", reason, nil
-	}
-	out := profileStoredNormalizeBase(object, "juicity")
-	if uuid := configJSONString(object, "uuid"); uuid != "" {
-		out["uuid"] = uuid
-	}
-	if password := configJSONString(object, "password"); password != "" {
-		out["password"] = password
-	}
-	if value, present := object["tls"]; present {
-		block, err := profileExportTLS(value, "juicity")
-		if err != nil {
-			return profileStoredNormalizeRefuse(err, err)
-		}
-		if len(block) > 0 {
-			out["tls"] = block
-		}
-	}
-	return profileStoredNormalizeEncode(out)
-}
 
 func profileStoredNormalizeAnyTLS(object map[string]any) (string, string, error) {
 	// profileStoredAnyTLSFields is the importer's field table (it reads tls
@@ -660,48 +627,6 @@ var profileStoredMieruFields = map[string]bool{
 	"multiplexing": true, "traffic_pattern": true, "server_ports": true,
 }
 
-func profileStoredNormalizeMieru(object map[string]any) (string, string, error) {
-	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowedMaps(profileStoredMieruFields), "mieru"); reason != "" {
-		return "", reason, nil
-	}
-	out := profileStoredNormalizeBase(object, "mieru")
-	transport := configJSONString(object, "transport")
-	if transport == "" {
-		transport = "TCP"
-	}
-	out["transport"] = transport
-	if username := configJSONString(object, "username"); username != "" {
-		out["username"] = username
-	}
-	if password := configJSONString(object, "password"); password != "" {
-		out["password"] = password
-	}
-	if multiplexing := configJSONString(object, "multiplexing"); multiplexing != "" {
-		out["multiplexing"] = multiplexing
-	}
-	if pattern := configJSONString(object, "traffic_pattern"); pattern != "" {
-		out["traffic_pattern"] = pattern
-	}
-	// Mieru.parseFromJson: a bare string is one range, an array is comma-joined
-	// with each item trimmed; exportToJson splits on ',' and trims again.
-	ports := ""
-	if value, present := object["server_ports"]; present {
-		if _, isString := value.(string); isString {
-			ports = strings.TrimSpace(value.(string))
-		} else {
-			items := profileStoredNormalizeStringItems(value)
-			for index := range items {
-				items[index] = strings.TrimSpace(items[index])
-			}
-			ports = strings.Join(items, ",")
-		}
-	}
-	if ranges := profileStoredNormalizeTrimmedItems(ports, ","); len(ranges) > 0 {
-		out["server_ports"] = profileStoredNormalizeStringsAny(ranges)
-	}
-	return profileStoredNormalizeEncode(out)
-}
 
 var profileStoredTrustTunnelFields = map[string]bool{
 	"username": true, "password": true, "health_check": true, "quic": true,
@@ -709,46 +634,6 @@ var profileStoredTrustTunnelFields = map[string]bool{
 	"tls": true,
 }
 
-func profileStoredNormalizeTrustTunnel(object map[string]any) (string, string, error) {
-	if reason := profileStoredNormalizeCheckKeys(object,
-		profileStoredNormalizeAllowedMaps(profileStoredTrustTunnelFields), "trusttunnel"); reason != "" {
-		return "", reason, nil
-	}
-	out := profileStoredNormalizeBase(object, "trusttunnel")
-	if username := configJSONString(object, "username"); username != "" {
-		out["username"] = username
-	}
-	if password := configJSONString(object, "password"); password != "" {
-		out["password"] = password
-	}
-	if configJSONBool(object, "health_check") {
-		out["health_check"] = true
-	}
-	quic := configJSONBool(object, "quic")
-	if quic {
-		out["quic"] = true
-		congestion := profileStoredNormalizeCanonicalCongestion(configJSONString(object, "quic_congestion_control"))
-		if congestion != "" {
-			out["quic_congestion_control"] = congestion
-		}
-	}
-	if sni := configJSONString(object, "custom_sni"); sni != "" {
-		out["custom_sni"] = configToACEHost(sni)
-	}
-	if clientRandom := configJSONString(object, "client_random"); clientRandom != "" {
-		out["client_random"] = clientRandom
-	}
-	if value, present := object["tls"]; present {
-		block, err := profileExportTLS(value, "trusttunnel")
-		if err != nil {
-			return profileStoredNormalizeRefuse(err, err)
-		}
-		if len(block) > 0 {
-			out["tls"] = block
-		}
-	}
-	return profileStoredNormalizeEncode(out)
-}
 
 var profileStoredSSHFields = map[string]bool{
 	"user": true, "password": true, "private_key": true,

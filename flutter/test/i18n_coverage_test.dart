@@ -124,8 +124,7 @@ void main() {
         continue;
       }
       final source = file.readAsStringSync();
-      final used = trLiterals(source)
-        ..addAll(indirectTrLiterals(source));
+      final used = trLiterals(source)..addAll(indirectTrLiterals(source));
 
       // The form labels and section titles the schema pages pass dynamically.
       if (file.path.endsWith('protocol_form_page.dart')) {
@@ -145,16 +144,6 @@ void main() {
           RegExp(r"hint:\s*'([^']+)'")
               .allMatches(source)
               .map((m) => m.group(1)!),
-        );
-      }
-
-      // The route rule enum labels: wire values the editor passes to tr().
-      if (file.path.endsWith('route_texts.dart')) {
-        used.addAll(
-          RegExp(r"\(value:\s*'(?:[^'\\]|\\.)*',\s*label:\s*'([^']*)'\)")
-              .allMatches(source)
-              .map((m) => m.group(1)!)
-              .where((label) => label.isNotEmpty),
         );
       }
 

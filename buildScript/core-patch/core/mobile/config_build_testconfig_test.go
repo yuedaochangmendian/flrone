@@ -51,7 +51,7 @@ func TestBuildTestConfigHostCall(t *testing.T) {
   "groups": []
 }`)
 	writeSettingsFixture(t, base, baseSettingsJSON(t, "1", nil))
-	writeGlobalRulesFixture(t, base, `[]`)
+	writeEmptyRouteFixture(t, base)
 
 	data, err := dispatchHostCall("build_test_config", []byte(`{"profileIds":[1]}`))
 	if err != nil {
@@ -78,7 +78,7 @@ func TestBuildTestConfigHostCallWithoutProfiles(t *testing.T) {
 	base := withConfigInputBase(t)
 	writeDocumentFixture(t, base, profilesDocumentName, `{"version":1,"profiles":[],"groups":[]}`)
 	writeSettingsFixture(t, base, baseSettingsJSON(t, "1", nil))
-	writeGlobalRulesFixture(t, base, `[]`)
+	writeEmptyRouteFixture(t, base)
 
 	data, err := dispatchHostCall("build_test_config", []byte(`{"profileIds":[]}`))
 	if err != nil {

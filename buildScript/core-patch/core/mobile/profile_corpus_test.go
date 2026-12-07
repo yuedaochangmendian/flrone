@@ -46,7 +46,7 @@ const (
 )
 
 var profileCorpusModes = map[string]bool{
-	"import": true, "export": true, "validate": true, "newOutbound": true, "migrate": true,
+	"import": true, "export": true, "validate": true, "newOutbound": true,
 }
 
 type profileCorpusDescriptor struct {
@@ -204,7 +204,7 @@ func TestProfileCorpusFixtures(t *testing.T) {
 				t.Fatalf("parse case.json: %v", err)
 			}
 			if !profileCorpusModes[meta.Mode] {
-				t.Fatalf("case.json mode %q is not one of import/export/validate/newOutbound/migrate", meta.Mode)
+				t.Fatalf("case.json mode %q is not one of import/export/validate/newOutbound", meta.Mode)
 			}
 			if meta.Context != "" && meta.Context != "default" && meta.Context != "android-resources" {
 				t.Fatalf("case.json context %q is not a known context", meta.Context)
@@ -279,9 +279,7 @@ func TestProfileCorpusFixtures(t *testing.T) {
 //   - import: profileImportBody over the share link, comparing the single node's
 //     type, name, json, link and dedupKey (the node has no exportJsonLink);
 //   - validate: handleProfileValidateStored, comparing ok and the document type
-//     (the oracle localises issue messages, so those are not pinned);
-//   - migrate: profileMigrate over the legacy row, comparing migrated plus the
-//     exported node fields when the payload pins them.
+//     (the oracle localises issue messages, so those are not pinned).
 //
 // A disagreement fails with the case, the mode and the differing field.
 func compareProfileCorpusPayload(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
@@ -295,8 +293,6 @@ func compareProfileCorpusPayload(t *testing.T, name string, meta *profileCorpusD
 		compareProfileCorpusImport(t, name, meta, input, payload)
 	case "validate":
 		compareProfileCorpusValidate(t, name, meta, input, payload)
-	case "migrate":
-		compareProfileCorpusMigrate(t, name, meta, input, payload)
 	}
 }
 
@@ -536,67 +532,3 @@ func compareProfileCorpusValidate(t *testing.T, name string, meta *profileCorpus
 	profileCorpusAssertField(t, name, meta.Mode, "type", documentType, wantType)
 }
 
-func compareProfileCorpusMigrate(t *testing.T, name string, meta *profileCorpusDescriptor, input string, payload json.RawMessage) {
-	t.Helper()
-	row := strings.TrimSpace(input)
-	object, ok := configDecodeJSONObject(row)
-	if !ok {
-		t.Fatalf("%s: migrate input is not a JSON object: %s", name, row)
-	}
-	storedType := configJSONString(object, "storedType")
-	if storedType == "" {
-		storedType = configJSONString(object, "type")
-	}
-	request, err := json.Marshal(profileMigrateRequest{Type: storedType, JSON: &row})
-	if err != nil {
-		t.Fatalf("%s: encode profileMigrate payload: %v", name, err)
-	}
-	answer, actionErr := handleProfileMigrate(request)
-	if meta.ExpectError {
-		if actionErr == nil {
-			t.Fatalf("%s: migrate payload pins a refusal, but handleProfileMigrate answered %#v", name, answer)
-		}
-		return
-	}
-	if actionErr != nil {
-		t.Fatalf("%s: handleProfileMigrate(%q): %v", name, storedType, actionErr)
-	}
-	reply, ok := answer.(profileMigrateReply)
-	if !ok {
-		t.Fatalf("%s: handleProfileMigrate answered %T", name, answer)
-	}
-	fields := profileCorpusPayloadFields(t, name, payload)
-	frozenMigrated, present := profileCorpusPayloadBool(t, name, fields, "migrated")
-	if !present {
-		t.Fatalf("%s: migrate payload pins no %q field (%s)", name, "migrated", payload)
-	}
-	if reply.Migrated != frozenMigrated {
-		t.Fatalf(
-			"%s: migrate migrated = %v, frozen payload pins migrated = %v (Go reason: %q)",
-			name, reply.Migrated, frozenMigrated, reply.Reason,
-		)
-	}
-	if !frozenMigrated {
-		// A refusal pins a user-facing reason that the oracle localises; it is
-		// not compared here, same as the validate issue messages.
-		return
-	}
-	for _, check := range []struct {
-		field   string
-		got     string
-		payload string
-	}{
-		{"type", reply.Type, "type"},
-		{"name", reply.Name, "name"},
-		{"json", reply.JSON, "json"},
-		{"link", reply.Link, "link"},
-		{"identity", reply.Identity, "identity"},
-		{"dedupKey", reply.DedupKey, "dedupKey"},
-	} {
-		want, present := profileCorpusPayloadString(t, name, fields, check.payload)
-		if !present {
-			continue
-		}
-		profileCorpusAssertField(t, name, meta.Mode, check.field, check.got, want)
-	}
-}

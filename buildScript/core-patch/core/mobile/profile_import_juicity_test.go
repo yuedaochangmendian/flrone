@@ -39,27 +39,6 @@ func TestProfileImportS5NewLinks(t *testing.T) {
 		identity string
 	}{
 		{
-			name:     "juicity full",
-			link:     "juicity://" + s5JuicityUUID + ":p%40ss@juicity.example.com:8443?sni=sni.example.com&alpn=h2%2Chttp%2F1.1&allowInsecure=1&fp=chrome&connect_timeout=5s#j1",
-			json:     `{"connect_timeout":"5s","password":"p@ss","server":"juicity.example.com","server_port":8443,"tag":"j1","tls":{"alpn":["h2","http/1.1"],"enabled":true,"insecure":true,"server_name":"sni.example.com","utls":{"enabled":true,"fingerprint":"chrome"}},"type":"juicity","uuid":"` + s5JuicityUUID + `"}`,
-			linkBack: "juicity://" + s5JuicityUUID + ":p%40ss@juicity.example.com:8443?security=tls&sni=sni.example.com&allowInsecure=true&alpn=h2,http/1.1&fp=chrome&connect_timeout=5s#j1",
-			identity: `{"server":"juicity.example.com","server_port":8443,"tls":{"enabled":true,"server_name":"sni.example.com","utls":{"fingerprint":"chrome"}}}`,
-		},
-		{
-			name:     "juicity default port",
-			link:     "juicity://" + s5JuicityUUID + "@h.example.com#j0",
-			json:     `{"server":"h.example.com","server_port":443,"tag":"j0","tls":{"enabled":true},"type":"juicity","uuid":"` + s5JuicityUUID + `"}`,
-			linkBack: "juicity://" + s5JuicityUUID + "@h.example.com:443?security=tls#j0",
-			identity: `{"server":"h.example.com","server_port":443,"tls":{"enabled":true}}`,
-		},
-		{
-			name:     "juicity reality",
-			link:     "juicity://" + s5JuicityUUID + ":pw@h.example.com:443?pbk=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG&sid=ab&sni=sni.example.com&security=reality#jr",
-			json:     `{"password":"pw","server":"h.example.com","server_port":443,"tag":"jr","tls":{"enabled":true,"reality":{"enabled":true,"public_key":"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG","short_id":"ab"},"server_name":"sni.example.com"},"type":"juicity","uuid":"` + s5JuicityUUID + `"}`,
-			linkBack: "juicity://" + s5JuicityUUID + ":pw@h.example.com:443?security=reality&sni=sni.example.com&pbk=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG&sid=ab#jr",
-			identity: `{"server":"h.example.com","server_port":443,"tls":{"enabled":true,"reality":{"enabled":true,"public_key":"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG","short_id":"ab"},"server_name":"sni.example.com"}}`,
-		},
-		{
 			name:     "naive https full",
 			link:     "naive+https://alice:p%40ss@naive.example.com:8443?sni=sni.example.com&extra-headers=A%3A%201%0D%0AB%3A%202&insecure-concurrency=2&uot=1&tls_fragment=true&tls_certificate=-----BEGIN%20CERTIFICATE-----%2CMIIBAA%3D%3D%2C-----END%20CERTIFICATE-----#n1",
 			json:     `{"extra_headers":{"A":"1","B":"2"},"insecure_concurrency":2,"password":"p@ss","server":"naive.example.com","server_port":8443,"tag":"n1","tls":{"certificate":["-----BEGIN CERTIFICATE-----","MIIBAA==","-----END CERTIFICATE-----"],"enabled":true,"fragment":true,"server_name":"sni.example.com"},"type":"naive","udp_over_tcp":true,"username":"alice"}`,
@@ -94,20 +73,6 @@ func TestProfileImportS5NewLinks(t *testing.T) {
 			linkBack: "ssh://h.example.com:0#s0",
 			identity: `{"server":"h.example.com","server_port":0}`,
 		},
-		{
-			name:     "trusttunnel full",
-			link:     "tt://user:pass@tt.example.com:443?health_check=true&congestion_control=cubic&custom_sni=sni.example.com&client_random=abcdef/ffffff&connect_timeout=5s#t1",
-			json:     `{"client_random":"abcdef/ffffff","connect_timeout":"5s","custom_sni":"sni.example.com","health_check":true,"password":"pass","quic":true,"quic_congestion_control":"cubic","server":"tt.example.com","server_port":443,"tag":"t1","tls":{"enabled":true},"type":"trusttunnel","username":"user"}`,
-			linkBack: "tt://user:pass@tt.example.com:443?health_check=true&congestion_control=cubic&custom_sni=sni.example.com&client_random=abcdef/ffffff&security=tls&connect_timeout=5s#t1",
-			identity: `{"server":"tt.example.com","server_port":443,"tls":{"enabled":true}}`,
-		},
-		{
-			name:     "trusttunnel defaults",
-			link:     "tt://user:pass@tt.example.com#t0",
-			json:     `{"password":"pass","server":"tt.example.com","server_port":443,"tag":"t0","tls":{"enabled":true},"type":"trusttunnel","username":"user"}`,
-			linkBack: "tt://user:pass@tt.example.com:443?security=tls#t0",
-			identity: `{"server":"tt.example.com","server_port":443,"tls":{"enabled":true}}`,
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -125,13 +90,6 @@ func TestProfileImportS5NewStoredJSON(t *testing.T) {
 		ident string
 	}{
 		{
-			name:  "juicity",
-			doc:   `{"type":"juicity","tag":"jj","server":"juicity.example.com","server_port":8443,"uuid":"` + s5JuicityUUID + `","password":"pw","tls":{"enabled":true,"server_name":"sni.example.com","alpn":["h2"," http/1.1 "],"insecure":true,"utls":{"enabled":true,"fingerprint":"chrome"},"fragment":false}}`,
-			json:  `{"password":"pw","server":"juicity.example.com","server_port":8443,"tag":"jj","tls":{"alpn":["h2","http/1.1"],"enabled":true,"fragment":false,"insecure":true,"server_name":"sni.example.com","utls":{"enabled":true,"fingerprint":"chrome"}},"type":"juicity","uuid":"` + s5JuicityUUID + `"}`,
-			link:  "juicity://" + s5JuicityUUID + ":pw@juicity.example.com:8443?security=tls&sni=sni.example.com&allowInsecure=true&alpn=h2,http/1.1&tls_fragment=false&fp=chrome#jj",
-			ident: `{"server":"juicity.example.com","server_port":8443,"tls":{"enabled":true,"server_name":"sni.example.com","utls":{"fingerprint":"chrome"}}}`,
-		},
-		{
 			name:  "naive",
 			doc:   `{"type":"naive","tag":"nj","server":"naive.example.com","server_port":8443,"username":"u","password":"p","insecure_concurrency":3,"extra_headers":{"B":["x","y"],"A":"z"},"udp_over_tcp":{"enabled":true},"quic":true,"quic_congestion_control":"cubic","tls":{"enabled":false,"server_name":"Sni.Example","alpn":["h2"],"certificate":["-----BEGIN CERTIFICATE-----","","MIIBAA==","-----END CERTIFICATE-----"],"fragment":false,"insecure":true}}`,
 			json:  `{"extra_headers":{"A":"z","B":"x"},"insecure_concurrency":3,"password":"p","quic":true,"quic_congestion_control":"cubic","server":"naive.example.com","server_port":8443,"tag":"nj","tls":{"certificate":["-----BEGIN CERTIFICATE-----","MIIBAA==","-----END CERTIFICATE-----"],"enabled":true,"fragment":false,"server_name":"Sni.Example"},"type":"naive","udp_over_tcp":true,"username":"u"}`,
@@ -144,13 +102,6 @@ func TestProfileImportS5NewStoredJSON(t *testing.T) {
 			json:  `{"client_version":"SSH-2.0-X","host_key":["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAA0FBQQ=="],"host_key_algorithms":["ssh-ed25519"],"password":"p","private_key":"-----BEGIN OPENSSH PRIVATE KEY-----\nMIIBAA==\n-----END OPENSSH PRIVATE KEY-----","server":"ssh.example.com","server_port":2222,"tag":"sj","type":"ssh","user":"u"}`,
 			link:  "ssh://ssh.example.com:2222?user=u&password=p&private_key=LS0tLS1CRUdJTiBPUEVOU1NIIFBSSVZBVEUgS0VZLS0tLS0KTUlJQkFBPT0KLS0tLS1FTkQgT1BFTlNTSCBQUklWQVRFIEtFWS0tLS0t&host_key=c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBQTBGQlFRPT0&host_key_algorithms=c3NoLWVkMjU1MTk&client_version=SSH-2.0-X#sj",
 			ident: `{"server":"ssh.example.com","server_port":2222}`,
-		},
-		{
-			name:  "trusttunnel",
-			doc:   `{"type":"trusttunnel","tag":"tj","server":"tt.example.com","server_port":443,"username":"u","password":"p","health_check":true,"quic":true,"quic_congestion_control":" CUBIC ","custom_sni":"Sni.Example","client_random":"ab/ff","tls":{"enabled":true,"server_name":"sni.example.com"}}`,
-			json:  `{"client_random":"ab/ff","custom_sni":"Sni.Example","health_check":true,"password":"p","quic":true,"quic_congestion_control":"cubic","server":"tt.example.com","server_port":443,"tag":"tj","tls":{"enabled":true,"server_name":"sni.example.com"},"type":"trusttunnel","username":"u"}`,
-			link:  "tt://u:p@tt.example.com:443?health_check=true&congestion_control=cubic&custom_sni=Sni.Example&client_random=ab/ff&security=tls&sni=sni.example.com#tj",
-			ident: `{"server":"tt.example.com","server_port":443,"tls":{"enabled":true,"server_name":"sni.example.com"}}`,
 		},
 	}
 	for _, tc := range cases {
@@ -173,22 +124,6 @@ func TestProfileExportS5New(t *testing.T) {
 		link     string
 		identity string
 	}{
-		{
-			name:     "juicity",
-			document: `{"type":"juicity","tag":"je","server":"h.example.com","server_port":443,"uuid":"` + s5JuicityUUID + `","password":"p","tls":{"enabled":true,"server_name":"sni.example.com","insecure":true,"alpn":["h2"]}}`,
-			typ:      "juicity",
-			json:     `{"password":"p","server":"h.example.com","server_port":443,"tag":"je","tls":{"alpn":["h2"],"enabled":true,"insecure":true,"server_name":"sni.example.com"},"type":"juicity","uuid":"` + s5JuicityUUID + `"}`,
-			link:     "juicity://" + s5JuicityUUID + ":p@h.example.com:443?security=tls&sni=sni.example.com&allowInsecure=true&alpn=h2#je",
-			identity: `{"server":"h.example.com","server_port":443,"tls":{"enabled":true,"server_name":"sni.example.com"}}`,
-		},
-		{
-			name:     "juicity blank",
-			document: `{"type":"juicity"}`,
-			typ:      "juicity",
-			json:     `{"type":"juicity"}`,
-			link:     "juicity://:0",
-			identity: `{"type":"juicity"}`,
-		},
 		{
 			name:     "naive",
 			document: `{"type":"naive","tag":"ne","server":"h.example.com","server_port":443,"username":"u","password":"p","extra_headers":{"B":"2","A":"1"},"insecure_concurrency":2,"udp_over_tcp":true,"quic":true,"quic_congestion_control":"bbr2","tls":{"enabled":true,"server_name":"sni.example.com","certificate":["C1","C2"],"certificate_path":"/p","fragment":true}}`,
@@ -221,22 +156,6 @@ func TestProfileExportS5New(t *testing.T) {
 			link:     "ssh://:0",
 			identity: `{"type":"ssh"}`,
 		},
-		{
-			name:     "trusttunnel",
-			document: `{"type":"trusttunnel","tag":"te","server":"h.example.com","server_port":443,"username":"u","password":"p","health_check":true,"quic":true,"quic_congestion_control":"cubic","custom_sni":"Sni.Example","client_random":"ab/ff","tls":{"enabled":true,"server_name":"sni.example.com"}}`,
-			typ:      "trusttunnel",
-			json:     `{"client_random":"ab/ff","custom_sni":"Sni.Example","health_check":true,"password":"p","quic":true,"quic_congestion_control":"cubic","server":"h.example.com","server_port":443,"tag":"te","tls":{"enabled":true,"server_name":"sni.example.com"},"type":"trusttunnel","username":"u"}`,
-			link:     "tt://u:p@h.example.com:443?health_check=true&congestion_control=cubic&custom_sni=Sni.Example&client_random=ab/ff&security=tls&sni=sni.example.com#te",
-			identity: `{"server":"h.example.com","server_port":443,"tls":{"enabled":true,"server_name":"sni.example.com"}}`,
-		},
-		{
-			name:     "trusttunnel blank",
-			document: `{"type":"trusttunnel"}`,
-			typ:      "trusttunnel",
-			json:     `{"type":"trusttunnel"}`,
-			link:     "tt://:0",
-			identity: `{"type":"trusttunnel"}`,
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -266,7 +185,7 @@ func TestProfileExportS5New(t *testing.T) {
 }
 
 func TestProfileImportS5NewClashAndRefusals(t *testing.T) {
-	// Clash maps ssh only; the other three are refused with that reason.
+	// Clash maps ssh only; naive is refused with that reason.
 	yaml := `proxies:
   - {name: ssh1, type: ssh, server: ssh.example.com, port: 2222, username: u, password: p, 'private-key': 'KEY', 'host-key': [' a ', '', 'b'], 'host-key-algorithms': c}
 `
@@ -277,7 +196,7 @@ func TestProfileImportS5NewClashAndRefusals(t *testing.T) {
 	if len(nodes) != 1 || nodes[0].Type != "ssh" {
 		t.Fatalf("nodes = %+v", nodes)
 	}
-	for _, entry := range []string{"juicity", "naive", "trusttunnel"} {
+	for _, entry := range []string{"naive"} {
 		_, err := profileImportClashBody("proxies: [{name: x, type: " + entry + ", server: s, port: 443}]")
 		if err == nil || !strings.Contains(err.Error(), "has no Clash mapping") {
 			t.Fatalf("%s: err = %v", entry, err)
@@ -289,13 +208,8 @@ func TestProfileImportS5NewClashAndRefusals(t *testing.T) {
 		link   string
 		reason string
 	}{
-		{"juicity://h.example.com:443", "no uuid"},
-		{"juicity://not-a-uuid@h.example.com", "uuid"},
-		{"juicity://" + s5JuicityUUID + "@h.example.com?security=reality", "requires pbk"},
 		{"naive+quic://u:p@h.example.com?congestion_control=turbo", "quic_congestion_control"},
 		{"ssh://h.example.com:2222?private_key=YWJjZGVm#x", "private_key"},
-		{"tt://?c29tZXBheWxvYWQ", "deep links"},
-		{"tt://user:pass@h.example.com?custom_sni=bad%20name", "custom_sni"},
 	} {
 		_, err := profileImportOneLink(tc.link)
 		if err == nil {
@@ -311,12 +225,8 @@ func TestProfileImportS5NewClashAndRefusals(t *testing.T) {
 		document string
 		reason   string
 	}{
-		{`{"type":"juicity","server":"h.example.com","server_port":443,"future":1}`, "field not ported yet: future"},
-		{`{"type":"juicity","server":"h.example.com","server_port":443,"tls":{"enabled":true,"future":"x"}}`, "tls field not ported yet"},
-		{`{"type":"juicity","server":"h.example.com","server_port":0,"uuid":"` + s5JuicityUUID + `"}`, "no valid server_port"},
 		{`{"type":"naive","server":"h.example.com","server_port":443,"quic":true,"quic_congestion_control":"reno-custom"}`, "quic_congestion_control"},
 		{`{"type":"naive","server":"h.example.com","server_port":443,"extra_headers":["a"]}`, "extra_headers is not an object"},
-		{`{"type":"trusttunnel","server":"h.example.com","server_port":443,"username":"u","password":"p","client_random":"abc"}`, "client_random"},
 		{`{"type":"ssh","server":"h.example.com","server_port":22,"private_key":"ssh-ed25519 AAAA"}`, "private_key"},
 	} {
 		if _, err := profileImportStoredS5New(mustObject(t, tc.document), mustType(t, tc.document)); err == nil {
@@ -336,21 +246,6 @@ func TestProfileValidateS5New(t *testing.T) {
 		field   string
 	}{
 		{
-			name: "juicity valid",
-			doc:  `{"type":"juicity","server":"h.example.com","server_port":443,"uuid":"` + s5JuicityUUID + `","tls":{"enabled":true,"server_name":"sni.example.com"}}`,
-			ok:   true,
-		},
-		{
-			name:  "juicity uuid missing",
-			doc:   `{"type":"juicity","server":"h.example.com","server_port":443}`,
-			field: "uuid",
-		},
-		{
-			name:  "juicity reality short id",
-			doc:   `{"type":"juicity","server":"h.example.com","server_port":443,"uuid":"` + s5JuicityUUID + `","tls":{"enabled":true,"reality":{"enabled":true,"public_key":"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG","short_id":"zz"}}}`,
-			field: "tls.reality.short_id",
-		},
-		{
 			name: "naive valid",
 			doc:  `{"type":"naive","server":"h.example.com","server_port":443,"username":"u","extra_headers":{"A":"1"},"tls":{"enabled":true}}`,
 			ok:   true,
@@ -369,16 +264,6 @@ func TestProfileValidateS5New(t *testing.T) {
 			name:  "ssh host key",
 			doc:   `{"type":"ssh","server":"h.example.com","server_port":22,"host_key":["not a key"]}`,
 			field: "host_key",
-		},
-		{
-			name:  "trusttunnel credentials",
-			doc:   `{"type":"trusttunnel","server":"h.example.com","server_port":443,"tls":{"enabled":true}}`,
-			field: "username",
-		},
-		{
-			name:  "trusttunnel unknown tls key",
-			doc:   `{"type":"trusttunnel","server":"h.example.com","server_port":443,"username":"u","password":"p","tls":{"enabled":true,"future":"x"}}`,
-			field: "",
 		},
 	}
 	for _, tc := range cases {
@@ -421,25 +306,6 @@ func TestProfileValidateS5New(t *testing.T) {
 	}
 }
 
-// Go-only vectors: values Kotlin drops during an import (the warning path needs
-// an Application, so the JVM oracle cannot pin them).
-func TestProfileImportS5NewDropRules(t *testing.T) {
-	// An unknown congestion-control name is dropped, so quic stays without a name.
-	_, err := profileImportStoredS5New(mustObject(t, `{"type":"trusttunnel","server":"h.example.com","server_port":443,"username":"u","password":"p","quic":true,"quic_congestion_control":" turbo "}`), "trusttunnel")
-	if err != nil {
-		t.Fatalf("trusttunnel import: %v", err)
-	}
-	node, err := profileImportStoredS5New(mustObject(t, `{"type":"juicity","server":"h.example.com","server_port":443,"uuid":"`+s5JuicityUUID+`","tls":{"enabled":true,"min_version":"9.9","utls":{"enabled":true,"fingerprint":"nope"},"alpn":["h2, http/1.1"]}}`), "juicity")
-	if err != nil {
-		t.Fatalf("juicity import: %v", err)
-	}
-	if strings.Contains(node.JSON, "min_version") || strings.Contains(node.JSON, "nope") {
-		t.Fatalf("import did not drop invalid TLS values: %s", node.JSON)
-	}
-	if !strings.Contains(node.JSON, `"alpn":["h2","http/1.1"]`) {
-		t.Fatalf("alpn was not re-split: %s", node.JSON)
-	}
-}
 
 // --- small test helpers -----------------------------------------------------
 

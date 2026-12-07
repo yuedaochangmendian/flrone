@@ -82,7 +82,9 @@ func TestConfigCoreMemberCheckCachesVerdicts(t *testing.T) {
 	// endpoint is a different payload and must be checked separately.
 	endpointObject := configCacheTestObject()
 	if got := configCoreMemberCheckWith(cache, check, 7,
-		configOutbound{profileType: "wireguard"}, endpointObject); got != "" {
+		configOutbound{profileType: "custom", params: configCustomParams{
+			subtype: configCustomOutbound, config: `{"type":"wireguard"}`,
+		}}, endpointObject); got != "" {
 		t.Fatalf("endpoint verdict = %q, want accepted", got)
 	}
 	if got := atomic.LoadInt32(&calls); got != 3 {

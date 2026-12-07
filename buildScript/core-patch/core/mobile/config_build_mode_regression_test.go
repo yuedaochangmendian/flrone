@@ -11,12 +11,19 @@ import (
 
 func configModeTestRows(t *testing.T) []simpleConfigRouteRule {
 	t.Helper()
-	raw := defaultGlobalRuleRows()
-	rows := make([]simpleConfigRouteRule, 0, len(raw))
-	for _, row := range raw {
-		rows = append(rows, simpleConfigRouteRuleFromRow(row))
+	// The fixture seam still feeds the retired row shape; these three rows are
+	// the policy the Global/Direct rewrite must preserve (DNS hijack, the QUIC
+	// reject and a China direct rule).
+	rows := []row{
+		{"action": "hijack-dns", "protocol": "dns", "outbound_id": int64(outboundIDDirect)},
+		{"action": "reject", "network": "udp", "port_json": `["443"]`, "reject_method": "drop"},
+		{"action": "route", "outbound_id": int64(outboundIDDirect), "rule_set_json": `["geosite-cn"]`},
 	}
-	return rows
+	out := make([]simpleConfigRouteRule, 0, len(rows))
+	for _, ruleRow := range rows {
+		out = append(out, simpleConfigRouteRuleFromRow(ruleRow))
+	}
+	return out
 }
 
 func configModeTestRouteBuilder(mode serviceMode, vpnMode, disableMixed bool) *configBuilder {

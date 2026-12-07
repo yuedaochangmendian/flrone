@@ -1,5 +1,5 @@
 // The remaining outbound types of the Kotlin ConfigGenerator: juicity, anytls,
-// shadowtls, snell, ssh, mieru, trusttunnel, masque and naive.
+// shadowtls, snell, ssh and naive.
 //
 // Each parser reads the stored profiles.json object with the field rules of the
 // type's ParseFromJson, and each build reproduces Build() byte for byte. The
@@ -551,85 +551,6 @@ func configBuildTrustTunnel(out configOutbound, params configTrustTunnelParams, 
 		object["tls"] = tlsObject
 	}
 	return object, nil
-}
-
-// --- masque ------------------------------------------------------------------
-
-func configMasqueHostPrefixed(addresses []string) []string {
-	out := make([]string, 0, len(addresses))
-	for _, raw := range addresses {
-		address := strings.TrimSpace(raw)
-		if address == "" {
-			continue
-		}
-		if !strings.Contains(address, "/") {
-			if strings.Contains(address, ":") {
-				address += "/128"
-			} else {
-				address += "/32"
-			}
-		}
-		out = append(out, address)
-	}
-	return out
-}
-
-func configParseMasque(object map[string]any) (configMasqueParams, error) {
-	params := configMasqueParams{
-		mtu:  1280,
-		tls:  configTLSDefault(),
-		quic: configQUICDefault(),
-	}
-	params.tls.enabled = true
-	params.tls.serverName = "consumer-masque.cloudflareclient.com"
-	if value, present := object["private_key"]; present {
-		if items, ok := value.([]any); ok {
-			texts := make([]string, 0, len(items))
-			for _, item := range items {
-				if text, ok := item.(string); ok {
-					texts = append(texts, text)
-				}
-			}
-			params.privateKey = strings.Join(texts, "\n")
-		} else {
-			params.privateKey = configJSONString(object, "private_key")
-		}
-	}
-	if _, present := object["peer_public_key"]; present {
-		params.peerPublicKey = configJSONString(object, "peer_public_key")
-	}
-	if _, present := object["address"]; present {
-		raw := configJSONStringListValue(object["address"])
-		params.address = configMasqueHostPrefixed(raw)
-	}
-	if _, present := object["mtu"]; present {
-		params.mtu = configJSONInt(object["mtu"])
-	}
-	if _, present := object["http_version"]; present {
-		params.httpVersion = configJSONInt(object["http_version"])
-	}
-	if _, present := object["disable_version_fallback"]; present {
-		params.disableVersionFallback = configJSONBoolValue(object["disable_version_fallback"])
-	}
-	if _, present := object["tls"]; present {
-		tlsObject := configJSONObjectValue(object["tls"])
-		tls, err := configTLSParse(tlsObject)
-		if err != nil {
-			return params, err
-		}
-		// An absent SNI means the server address, not the constructor's WARP default.
-		if _, present := tlsObject["server_name"]; !present {
-			tls.serverName = ""
-		}
-		tls.enabled = true
-		params.tls = tls
-	}
-	quic, err := configQUICParse(object)
-	if err != nil {
-		return params, err
-	}
-	params.quic = quic
-	return params, nil
 }
 
 // --- naive -------------------------------------------------------------------

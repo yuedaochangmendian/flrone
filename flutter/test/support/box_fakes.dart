@@ -139,7 +139,7 @@ class BoxThrowingBus implements ActionInvoker {
   }) async => throw StateError('the action bus is down');
 }
 
-/// An action bus that answers the global rule list and nothing else.
+/// An action bus that answers the native route object and nothing else.
 class BoxFakeBus implements ActionInvoker {
   final calls = <ActionMethod>[];
 
@@ -150,8 +150,12 @@ class BoxFakeBus implements ActionInvoker {
     Duration timeout = const Duration(seconds: 30),
   }) async {
     calls.add(method);
-    final Object? answer = method == ActionMethod.getGlobalRules
-        ? {'rules': const []}
+    final Object? answer = method == ActionMethod.getRouteObject
+        ? <String, Object?>{
+            'route': const <String, Object?>{},
+            'version': 0,
+            'etag': '',
+          }
         : null;
     return answer as T;
   }

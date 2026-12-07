@@ -45,20 +45,16 @@ import (
 
 // profileS5NewTypes is the closed set this slice owns.
 var profileS5NewTypes = map[string]bool{
-	"juicity": true, "naive": true, "ssh": true, "trusttunnel": true,
+	"naive": true, "ssh": true,
 }
 
 // profileS5NewDisplayType is Outbound.displayType.
 func profileS5NewDisplayType(profileType string) string {
 	switch profileType {
-	case "juicity":
-		return "Juicity"
 	case "naive":
 		return "Naive"
 	case "ssh":
 		return "SSH"
-	case "trusttunnel":
-		return "TrustTunnel"
 	}
 	return profileType
 }
@@ -72,10 +68,6 @@ func profileS5NewFieldKeys(rawType string) map[string]bool {
 		allowed[key] = true
 	}
 	switch rawType {
-	case "juicity":
-		for _, key := range []string{"uuid", "password", "tls"} {
-			allowed[key] = true
-		}
 	case "naive":
 		for _, key := range []string{"username", "password", "insecure_concurrency", "extra_headers", "udp_over_tcp", "quic", "quic_congestion_control", "tls"} {
 			allowed[key] = true
@@ -84,36 +76,27 @@ func profileS5NewFieldKeys(rawType string) map[string]bool {
 		for _, key := range []string{"user", "password", "private_key", "private_key_path", "private_key_passphrase", "host_key", "host_key_algorithms", "client_version"} {
 			allowed[key] = true
 		}
-	case "trusttunnel":
-		for _, key := range []string{"username", "password", "health_check", "quic", "quic_congestion_control", "custom_sni", "client_random", "tls"} {
-			allowed[key] = true
-		}
 	}
 	return allowed
 }
 
 // --- share links ------------------------------------------------------------
 
-// profileImportS5NewOutbound dispatches a share link of one of the four types.
-// `link` is the raw text (naive must escape user-info '@' before QUrl parses
-// it, and trusttunnel sniffs the deep-link shape), so the raw form is passed
-// alongside the already-parsed profileParsedLink for the others.
+// profileImportS5NewOutbound dispatches a share link of the two retained types.
+// `link` is the raw text too (naive escapes user-info '@' before QUrl parses
+// it), alongside the already-parsed profileParsedLink.
 func profileImportS5NewOutbound(scheme, raw string, link profileParsedLink) (*profileImportedNode, error) {
 	var (
 		node *profileImportedNode
 		err  error
 	)
 	switch scheme {
-	case "juicity":
-		node, err = profileImportJuicityLink(link)
 	case "naive+https", "naive+quic":
 		node, err = profileImportNaiveLink(scheme, raw)
 	case "ssh":
 		node, err = profileImportSSHLink(link)
-	case "tt":
-		node, err = profileImportTrustTunnelLink(raw, link)
 	default:
-		return nil, profileUnsupported("scheme not handled by the juicity/naive/ssh/trusttunnel importer: " + scheme)
+		return nil, profileUnsupported("scheme not handled by the naive/ssh importer: " + scheme)
 	}
 	if err != nil {
 		return nil, err

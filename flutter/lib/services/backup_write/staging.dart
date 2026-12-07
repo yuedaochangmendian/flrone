@@ -4,7 +4,7 @@ part of '../backup_write.dart';
 class _Staged {
   _SqlTable? groups;
   _SqlTable? profiles;
-  _SqlTable? globalRouteRules;
+  _SqlTable? routeObject;
   Map<String, String>? settings;
   _SqlTable? markers;
   final Map<String, int> counters = <String, int>{};
@@ -18,14 +18,15 @@ Future<_Staged> _stage(
   final staged = _Staged();
   if (choice.profiles) await _stageProfiles(bak, staged, warnings);
   if (choice.routes) {
-    // Only the one global table is read. A container with no global table —
-    // including an old per-profile container — carries no routes and leaves
-    // the live document alone.
-    if (await _hasTable(bak, 'global_route_rules')) {
-      staged.globalRouteRules = await _stageTable(
+    // Only the native route table is read. A container with no route_object
+    // table — including every backup made before this format — carries no
+    // route object and leaves the live document alone (forward-only: the
+    // retired global_route_rules table is ignored, never migrated).
+    if (await _hasTable(bak, 'route_object')) {
+      staged.routeObject = await _stageTable(
         bak,
-        'global_route_rules',
-        '`rule_id`',
+        'route_object',
+        '`id`',
         warnings,
       );
     }

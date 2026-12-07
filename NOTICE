@@ -16,23 +16,19 @@ in a way that implies such association or endorsement.
 * sagernet/sing-box — https://github.com/SagerNet/sing-box — GPL-3.0 —
   Copyright (C) 2022 nekohasekai <contact-sagernet@sekai.icu> and contributors.
 * throneproj/Throne (and throneproj/sing-box) — https://github.com/throneproj/Throne —
-  GPL-3.0 plus the additional term reproduced below. Base commit 75157d58
-  (sing-box v1.15.0-alpha.16), including Throne's own common/systemdns and
-  protocol/warpmasque components.
-* yuedaochangmendian/sing-box-ext — https://github.com/yuedaochangmendian/sing-box-ext —
-  GPL-3.0 plus the additional term below — v1.15.0-ext.12 (the default `ext` kernel).
 * yuedaochangmendian/sbextend — https://github.com/yuedaochangmendian/sbextend —
-  GPL-3.0 plus the additional term below — v1.15.0-alpha.16-michongs.2 (commit
-  b6cdd07); the `michongs` kernel: a writable throneproj alpha.16 base that adds
-  MiChongs REALITY / XHTTP / VLESS-encryption and keeps juicity and v2raykcp.
-* MiChongs/sing-box — https://github.com/MiChongs/sing-box — GPL-3.0 — source of the
-  ported REALITY / XHTTP / VLESS-encryption features.
+  GPL-3.0 (see the fork LICENSE) — v1.15.0-alpha.16-xiaobaf14g.2-flrone.1 (branch
+  flrone/xiaobaf14g.2): the shipped kernel. MiChongs/sing-box
+  (https://github.com/MiChongs/sing-box, commit c9efd37) is its upstream tree: a
+  throneproj alpha.16 base with MiChongs REALITY / XHTTP / VLESS-encryption and the
+  v2ray/mKCP transport; this repository adds the auto-selector group, the
+  DialFailureListener hook and the per-outbound traffic counter the app uses.
 * MiChongs/utls — https://github.com/MiChongs/utls — BSD-3-Clause (uTLS) — fork of
   refraction-networking/utls; used only by the michongs kernel (RealityConfig).
-* throneproj/sing (https://github.com/throneproj/sing) and the remaining Go module
-  dependencies (quic-go, sing-quic, sing-tun, sing-anytls, sing-snell, cloudflare/circl
-  and others) are used unmodified at their pinned versions and remain under each
-  project's own upstream licence.
+* The remaining Go module dependencies (quic-go, sing-quic, sing-anytls, sing-snell,
+  cloudflare/circl and others) are used unmodified at their pinned versions and remain
+  under each project's own upstream licence. sing, sing-tun and tailscale come from the
+  reF1nd forks and are vendored as source under buildScript/core-patch/localmods.
 
 ### Flutter UI
 
@@ -64,6 +60,6 @@ If you redistribute Flrone, or any binary that embeds the kernel, you must:
 ## Kernel licence attachment for distribution
 
 The kernel fork's own LICENSE (GPLv3 plus the additional term above, as carried by
-yuedaochangmendian/sbextend) must be included wherever libthrone.so is distributed.
+the shipped kernel fork) must be included wherever libthrone.so is distributed.
 This NOTICE reproduces that additional term so a binary-only distribution can
 satisfy it; the authoritative sources are the fork repositories listed above.

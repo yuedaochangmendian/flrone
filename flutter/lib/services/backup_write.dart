@@ -6,7 +6,7 @@
 // remained. Since C2c2a it is a documents-only pipeline:
 //
 //  * export builds the container's SQL tables from the live documents —
-//    `profiles.json` (profiles/groups), the kernel's `global_route_rules.json`
+//    `profiles.json` (profiles/groups), the kernel's `route_object.json`
 //    (the one route table), and the host's `settings.json`/`markers.json`
 //    snapshots; legacy per-profile route containers are no longer read — a
 //    container with only the old per-profile tables and no global table simply
@@ -106,9 +106,9 @@ Sqlite? Function() resolveBackupSqlite = Sqlite.open;
 /// assert that every section rolls back.
 Future<void> Function(
   String databasePath,
-  List<Map<String, Object?>> globalRules,
+  List<Map<String, Object?>> routeObject,
 )?
-restoreRouteDocumentsOverride;
+restoreRouteObjectOverride;
 
 // ---------------------------------------------------------------------------
 // Envelope / environment
@@ -254,7 +254,7 @@ class BackupEnvironment {
     this.markersSnapshot,
     this.restoreSettings,
     this.restoreMarkers,
-    this.restoreGlobalRules,
+    this.restoreRouteObject,
   });
 
   final String databasePath;
@@ -302,17 +302,17 @@ class BackupEnvironment {
   /// (`markers.restore`).
   final Future<void> Function(List<SqlRow> rows)? restoreMarkers;
 
-  /// The kernel's `restoreGlobalRules` action: the backup restore's route
+  /// The kernel's `restoreRouteObject` action: the backup restore's route
   /// replace goes through Go's writer so `routeStoreMu` serialises it against
-  /// concurrent saves and the rows pass through the same normalisation the
-  /// editor path uses. The closure answers null ONLY when this environment has
-  /// no kernel bus at call time (`kernel.attached == null`, D-02): the restore
-  /// then falls back to [RouteDocuments.restore]'s direct file write — the
-  /// pre-kernel path, kept explicitly because there is no running Go writer to
-  /// race (the bus is down). A null used to be swallowed, which silently
+  /// concurrent saves and the object passes through the same core validation
+  /// the editor path uses. The closure answers null ONLY when this environment
+  /// has no kernel bus at call time (`kernel.attached == null`, D-02): the
+  /// restore then falls back to [RouteDocuments.restore]'s direct file write —
+  /// the pre-kernel path, kept explicitly because there is no running Go writer
+  /// to race (the bus is down). A null used to be swallowed, which silently
   /// skipped the route restore while reporting "Restore complete".
   final Future<Object?> Function(List<Map<String, Object?>> rows)?
-  restoreGlobalRules;
+  restoreRouteObject;
 
   Map<String, Object?> get uiPayload => backupUiDocument(<String, Object?>{
     'preferences': preferences,
@@ -509,53 +509,10 @@ const List<String> desktopDdl = <String>[
     group_id INTEGER NOT NULL PRIMARY KEY,
     display_order INTEGER NOT NULL
   )''',
-  '''CREATE TABLE IF NOT EXISTS global_route_rules (
-    rule_id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-    rule_order INTEGER NOT NULL,
-    name TEXT NOT NULL DEFAULT '',
-    type INTEGER NOT NULL DEFAULT 0,
-    ip_version TEXT,
-    network TEXT,
-    protocol TEXT,
-    inbound_json TEXT,
-    domain_json TEXT,
-    domain_suffix_json TEXT,
-    domain_keyword_json TEXT,
-    domain_regex_json TEXT,
-    source_ip_cidr_json TEXT,
-    source_ip_is_private INTEGER NOT NULL DEFAULT 0,
-    ip_cidr_json TEXT,
-    ip_is_private INTEGER NOT NULL DEFAULT 0,
-    source_port_json TEXT,
-    source_port_range_json TEXT,
-    port_json TEXT,
-    port_range_json TEXT,
-    process_name_json TEXT,
-    process_path_json TEXT,
-    process_path_regex_json TEXT,
-    rule_set_json TEXT,
-    invert INTEGER NOT NULL DEFAULT 0,
-    outbound_id INTEGER NOT NULL DEFAULT -2,
-    action TEXT NOT NULL DEFAULT 'route',
-    reject_method TEXT,
-    no_drop INTEGER NOT NULL DEFAULT 0,
-    override_address TEXT,
-    override_port TEXT,
-    sniffers_json TEXT,
-    sniff_override_dest INTEGER NOT NULL DEFAULT 0,
-    strategy TEXT,
-    wifi_ssid_json TEXT,
-    wifi_bssid_json TEXT,
-    tls_spoof TEXT,
-    tls_spoof_method TEXT,
-    package_name_json TEXT,
-    tls_fragment INTEGER NOT NULL DEFAULT 0,
-    tls_fragment_fallback_delay TEXT,
-    tls_record_fragment INTEGER NOT NULL DEFAULT 0,
-    disabled INTEGER NOT NULL DEFAULT 0,
-    network_type_json TEXT,
-    network_is_expensive INTEGER NOT NULL DEFAULT 0,
-    package_name_regex_json TEXT
+  '''CREATE TABLE IF NOT EXISTS route_object (
+    id INTEGER PRIMARY KEY,
+    json TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0
   )''',
   '''CREATE TABLE IF NOT EXISTS otp_profiles (
     id INTEGER PRIMARY KEY,

@@ -104,6 +104,9 @@ var configSettingDefinitions = []configSettingDefinition{
 	configStringSetting("inbound_user", "", nil),
 	configStringSetting("inbound_pass", "", nil),
 	configStringSetting("custom_inbound", `{"inbounds": []}`, nil),
+	configStringSetting("custom_endpoints", `{"endpoints": []}`, nil),
+	configStringSetting("custom_services", `{"services": []}`, nil),
+	configStringSetting("custom_experimental", `{}`, nil),
 
 	// ------------------------------------------------ per-app / HTTP proxy
 	// Android-only keys (Constants.kt): the tun inbound's package lists and the
@@ -159,9 +162,10 @@ var configSettingDefinitions = []configSettingDefinition{
 	configBoolSetting("dns_disable_expire", false),
 	configBoolSetting("dns_persist_cache", true),
 	configBoolSetting("dns_reverse_mapping", false),
-	// The settings-document migration drops use_dns_object / dns_object on every
-	// write. Keep the retired switch off by default so a missing row cannot revive
-	// the stale object and shadow every structured DNS setting.
+	// The legacy use_dns_object / dns_object rows are no longer written or purged
+	// (t13 removed the migration). Keep the retired switch off by default so a
+	// leftover row cannot revive the stale object and shadow every structured DNS
+	// setting.
 	configBoolSetting("use_dns_object", false),
 	configStringSetting("dns_object", `{"servers":[{"tag":"dns-direct","type":"https","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"dns-remote","type":"https","server":"dns.google","domain_resolver":"hosts","detour":"proxy"},{"tag":"udp-dns","type":"udp","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"local","type":"local"},{"tag":"fakeip","type":"fakeip","inet4_range":"198.18.0.0/15"},{"tag":"hosts","type":"hosts","predefined":{"dns.alidns.com":["223.5.5.5","223.6.6.6"],"dns.google":["8.8.8.8","8.8.4.4"]}}],"rules":[{"clash_mode":"Global","query_type":"AAAA","action":"predefined"},{"clash_mode":"Global","action":"route","server":"dns-remote"},{"clash_mode":"Direct","action":"route","server":"dns-direct"},{"rule_set":["geosite-private"],"action":"route","server":"local"},{"query_type":["SVCB","HTTPS"],"action":"reject"},{"domain":"lancache.steamcontent.com","domain_suffix":"market.xiaomi.com","action":"route","server":"dns-direct"},{"rule_set":["geosite-gfw","geosite-category-ai-!cn","geosite-telegram","geosite-github","geosite-twitter","geosite-youtube","geosite-google"],"query_type":["A","AAAA"],"action":"route","server":"fakeip"},{"rule_set":["geosite-cn","geosite-geolocation-cn"],"action":"route","server":"udp-dns"}],"final":"dns-direct","timeout":"2s","cache_capacity":4096,"independent_cache":true}`, nil),
 
@@ -206,21 +210,15 @@ var configSettingDefinitions = []configSettingDefinition{
 	configBoolSetting("quic_disable_path_mtu_discovery", false),
 
 	// ------------------------------------------------------------------ warp
-	// WireGuard and MASQUE keep separate key material; warp_mode picks the set
-	// the built-in WARP hop reads. enable_warp lives with the tun keys above.
-	configStringSetting("warp_mode", "wireguard", configOneOf("wireguard", "masque", "amnezia")),
+	// warp_mode picks the WireGuard identity the built-in WARP hop reads (plain or
+	// AmneziaWG). enable_warp lives with the tun keys above.
+	configStringSetting("warp_mode", "wireguard", configOneOf("wireguard", "amnezia")),
 	configStringSetting("warp_ep", "", nil),
 	configStringSetting("warp_private_key", "", nil),
 	configStringSetting("warp_public_key", "", nil),
 	configStringListSetting("warp_ifc_addrs", []string{}, nil),
 	configStringListSetting("warp_reserved", []string{}, nil),
 	configStringListSetting("warp_amnezia_packets", []string{}, nil),
-	configStringSetting("warp_masque_ep", "", nil),
-	configStringSetting("warp_masque_private_key", "", nil),
-	configStringSetting("warp_masque_peer_public_key", "", nil),
-	configStringListSetting("warp_masque_ifc_addrs", []string{}, nil),
-	configStringSetting("warp_masque_sni", "consumer-masque.cloudflareclient.com", nil),
-	configIntSetting("warp_masque_http_mode", 0, func(value int) bool { return value >= 0 && value <= 2 }),
 
 	// ------------------------------------------------------------------ api
 	// Sign-encoded (at most 0 is off); Android's dashboard default is 9091.
@@ -539,6 +537,9 @@ type simpleConfigSettings struct {
 	InboundUser         string
 	InboundPass         string
 	CustomInbound       string
+	CustomEndpoints     string
+	CustomServices      string
+	CustomExperimental  string
 
 	// per-app / system HTTP proxy: proxyApps, bypassMode, individual,
 	// appendHttpProxy, httpProxyBypass
@@ -636,22 +637,14 @@ type simpleConfigSettings struct {
 	QuicDisablePathMTUDiscovery bool
 
 	// warp: warp_mode, warp_ep, warp_private_key, warp_public_key,
-	// warp_ifc_addrs, warp_reserved, warp_amnezia_packets, warp_masque_ep,
-	// warp_masque_private_key, warp_masque_peer_public_key,
-	// warp_masque_ifc_addrs, warp_masque_sni, warp_masque_http_mode
-	WarpMode                string
-	WarpEp                  string
-	WarpPrivateKey          string
-	WarpPublicKey           string
-	WarpIfcAddrs            []string
-	WarpReserved            []string
-	WarpAmneziaPackets      []string
-	WarpMasqueEp            string
-	WarpMasquePrivateKey    string
-	WarpMasquePeerPublicKey string
-	WarpMasqueIfcAddrs      []string
-	WarpMasqueSni           string
-	WarpMasqueHTTPMode      int
+	// warp_ifc_addrs, warp_reserved, warp_amnezia_packets
+	WarpMode           string
+	WarpEp             string
+	WarpPrivateKey     string
+	WarpPublicKey      string
+	WarpIfcAddrs       []string
+	WarpReserved       []string
+	WarpAmneziaPackets []string
 
 	// api: core_box_api_port, core_box_api_secret, core_box_clash_api,
 	// core_box_clash_listen_addr, core_box_clash_api_secret, core_dns_in_port
@@ -716,6 +709,9 @@ func loadSimpleConfigSettingsFromValues(values map[string]string) simpleConfigSe
 		InboundUser:         configSettingStringValue(values, "inbound_user"),
 		InboundPass:         configSettingStringValue(values, "inbound_pass"),
 		CustomInbound:       configSettingStringValue(values, "custom_inbound"),
+		CustomEndpoints:     configSettingStringValue(values, "custom_endpoints"),
+		CustomServices:      configSettingStringValue(values, "custom_services"),
+		CustomExperimental:  configSettingStringValue(values, "custom_experimental"),
 
 		ProxyApps:       configSettingBoolValue(values, "proxyApps"),
 		PerAppBypass:    configSettingBoolValue(values, "bypassMode"),
@@ -788,19 +784,13 @@ func loadSimpleConfigSettingsFromValues(values map[string]string) simpleConfigSe
 		QuicInitialPacketSize:       configSettingIntValue(values, "quic_initial_packet_size"),
 		QuicDisablePathMTUDiscovery: configSettingBoolValue(values, "quic_disable_path_mtu_discovery"),
 
-		WarpMode:                configSettingStringValue(values, "warp_mode"),
-		WarpEp:                  configSettingStringValue(values, "warp_ep"),
-		WarpPrivateKey:          configSettingStringValue(values, "warp_private_key"),
-		WarpPublicKey:           configSettingStringValue(values, "warp_public_key"),
-		WarpIfcAddrs:            configSettingStringListValue(values, "warp_ifc_addrs"),
-		WarpReserved:            configSettingStringListValue(values, "warp_reserved"),
-		WarpAmneziaPackets:      configSettingStringListValue(values, "warp_amnezia_packets"),
-		WarpMasqueEp:            configSettingStringValue(values, "warp_masque_ep"),
-		WarpMasquePrivateKey:    configSettingStringValue(values, "warp_masque_private_key"),
-		WarpMasquePeerPublicKey: configSettingStringValue(values, "warp_masque_peer_public_key"),
-		WarpMasqueIfcAddrs:      configSettingStringListValue(values, "warp_masque_ifc_addrs"),
-		WarpMasqueSni:           configSettingStringValue(values, "warp_masque_sni"),
-		WarpMasqueHTTPMode:      configSettingIntValue(values, "warp_masque_http_mode"),
+		WarpMode:           configSettingStringValue(values, "warp_mode"),
+		WarpEp:             configSettingStringValue(values, "warp_ep"),
+		WarpPrivateKey:     configSettingStringValue(values, "warp_private_key"),
+		WarpPublicKey:      configSettingStringValue(values, "warp_public_key"),
+		WarpIfcAddrs:       configSettingStringListValue(values, "warp_ifc_addrs"),
+		WarpReserved:       configSettingStringListValue(values, "warp_reserved"),
+		WarpAmneziaPackets: configSettingStringListValue(values, "warp_amnezia_packets"),
 
 		CoreBoxAPIPort:         configSettingIntValue(values, "core_box_api_port"),
 		CoreBoxAPISecret:       configSettingStringValue(values, "core_box_api_secret"),

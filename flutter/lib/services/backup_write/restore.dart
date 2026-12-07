@@ -193,7 +193,10 @@ Future<RestoreResult> restoreBackup({
     // journal and the failure rollback from reverting a document this restore
     // never writes (`choice.routes` is false for a profiles-only scope and for
     // the "Compatible" strategy).
-    final writesRoutes = choice.routes && staged.globalRouteRules != null;
+    final writesRoutes =
+        choice.routes &&
+        staged.routeObject != null &&
+        _tableToMaps(staged.routeObject).isNotEmpty;
     // Capture every document that any later step may overwrite BEFORE the first
     // write. Nothing below starts committing until the snapshots exist, so a
     // failure in a snapshot read leaves every live document untouched. The
@@ -311,22 +314,23 @@ Future<RestoreResult> restoreBackup({
       // kernel's global route document, not a database table. The document
       // replace below is the only route write. A failure here reaches the
       // catch: the snapshot taken above puts the previous file back.
-      if (choice.routes && staged.globalRouteRules != null) {
-        // null = the container carried no route table at all: leave the live
-        // document alone. An empty table genuinely means "no rules".
-        final globalRules = _tableToMaps(staged.globalRouteRules);
-        final override = restoreRouteDocumentsOverride;
+      if (writesRoutes) {
+        // The one-row table carries the native route object. A table that is
+        // absent (a pre-t25 backup) leaves the live document alone; the
+        // retired global_route_rules table is never read or migrated.
+        final routeObject = _tableToMaps(staged.routeObject!);
+        final override = restoreRouteObjectOverride;
         if (override != null) {
           // Test seam: fail the route write after settings/markers were
           // applied so the four-document rollback is reachable.
-          await override(env.databasePath, globalRules);
-        } else if (env.restoreGlobalRules != null) {
-          // The kernel path: Go's writer normalises the rows, serialises
+          await override(env.databasePath, routeObject);
+        } else if (env.restoreRouteObject != null) {
+          // The kernel path: Go's validator normalises the object, serialises
           // against concurrent saves under routeStoreMu and bumps the
           // revision, so an editor snapshot older than this restore is
-          // refused by the patch path instead of overwriting the restored
-          // rows.
-          final reply = await env.restoreGlobalRules!(globalRules);
+          // refused by the save path instead of overwriting the restored
+          // document.
+          final reply = await env.restoreRouteObject!(routeObject);
           if (reply == null) {
             // D-02: the closure answers null only when the kernel bus was
             // down at call time. That used to fall through as a silent skip
@@ -338,7 +342,7 @@ Future<RestoreResult> restoreBackup({
               'The kernel action bus was unavailable; the route document '
               'was written directly.',
             );
-            await _restoreRouteDocumentsOffUi(env.databasePath, globalRules);
+            await _restoreRouteObjectOffUi(env.databasePath, routeObject);
           }
         } else {
           // No kernel bus (desktop/CI harness, test fixture): the direct
@@ -347,7 +351,7 @@ Future<RestoreResult> restoreBackup({
           // against a running kernel's saves, which is why the kernel path
           // is preferred wherever a bus exists. This fallback is deliberate
           // and stays: the harness has no libthrone to invoke.
-          await _restoreRouteDocumentsOffUi(env.databasePath, globalRules);
+          await _restoreRouteObjectOffUi(env.databasePath, routeObject);
         }
       }
 

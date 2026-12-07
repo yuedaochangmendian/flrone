@@ -21,10 +21,10 @@ import (
 )
 
 // lockTarget returns a fresh target path in a temporary directory, shaped
-// exactly like the production lock (documents/global_route_rules.json.lock).
+// exactly like the production lock (documents/route_object.json.lock).
 func lockTarget(t *testing.T) string {
 	t.Helper()
-	return filepath.Join(t.TempDir(), "global_route_rules.json")
+	return filepath.Join(t.TempDir(), routeObjectDocumentName+".json")
 }
 
 func lockPathOf(target string) string { return target + ".lock" }
@@ -333,16 +333,16 @@ func TestDocumentLockDegradesAfterTheDeadline(t *testing.T) {
 
 // --- route handler integration -------------------------------------------------
 
-// The route handlers run their whole read-modify-write under the route
-// document lock: while a foreign writer holds it, the kernel save must not
-// publish, and once the foreign writer is done the save lands on top of what
-// that writer wrote — with the revision still moving strictly forward.
+// The route handler runs its whole read-modify-write under the route document
+// lock: while a foreign writer holds it, the kernel restore must not publish,
+// and once the foreign writer is done the restore lands on top of what that
+// writer wrote — with the revision still moving strictly forward.
 func TestRouteHandlersHoldTheRouteDocumentLock(t *testing.T) {
 	withRouteStore(t)
 	if err := os.MkdirAll(filepath.Join(sBasePath, documentsDirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	docPath := filepath.Join(sBasePath, documentsDirName, globalRulesDoc+".json")
+	docPath := filepath.Join(sBasePath, documentsDirName, routeObjectDocumentName+".json")
 
 	// A foreign writer (the Dart whole-set replace adopting the protocol)
 	// holds the lock while it inspects and rewrites the document.
@@ -355,41 +355,31 @@ func TestRouteHandlersHoldTheRouteDocumentLock(t *testing.T) {
 	saved.Add(1)
 	go func() {
 		defer saved.Done()
-		// The save runs on a kernel action goroutine while the foreign writer
+		// The restore runs on a kernel action goroutine while the foreign writer
 		// is between its own read and its write.
-		_, err := callJSON(t, handleSaveGlobalRules,
-			`{"rules":[{"name":"CN","type":"custom","action":"route","outbound_id":-2}]}`)
+		_, err := callJSON(t, handleRestoreRouteObject,
+			`{"route":{"rules":[],"final":"proxy"}}`)
 		saveErr <- err
 	}()
 	time.Sleep(50 * time.Millisecond)
-	rows := routeDocumentRows(t, docPath)
-	if len(rows) != 0 {
-		t.Fatalf("the save must not publish while a foreign writer holds the lock, saw %d rows", len(rows))
+	if _, err := os.Stat(docPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the restore must not publish while a foreign writer holds the lock, stat = %v", err)
 	}
 	// The foreign writer publishes its whole-set replace (revision 7) and
-	// releases; the waiting save then proceeds on top of those bytes.
+	// releases; the waiting restore then proceeds on top of those bytes.
 	if err := os.WriteFile(docPath,
-		[]byte(`{"version":2,"name":"global_route_rules","rows":[],"revision":7}`), 0o644); err != nil {
+		[]byte(`{"version":1,"name":"route_object","route":{"rules":[],"final":"proxy"},"revision":7}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	release()
 	saved.Wait()
 	if err := <-saveErr; err != nil {
-		t.Fatalf("save after the foreign writer released: %v", err)
+		t.Fatalf("restore after the foreign writer released: %v", err)
 	}
 	revision := routeDocumentRevision(t, docPath)
 	if revision != 8 {
-		t.Fatalf("the save queued behind the foreign writer must bump the revision monotonically, got %d", revision)
+		t.Fatalf("the restore queued behind the foreign writer must bump the revision monotonically, got %d", revision)
 	}
-}
-
-func routeDocumentRows(t *testing.T, path string) []row {
-	t.Helper()
-	doc, ok := decodeRouteDocument(t, path)
-	if !ok {
-		return nil
-	}
-	return doc.Rows
 }
 
 func routeDocumentRevision(t *testing.T, path string) uint64 {

@@ -6,7 +6,6 @@ import io.flrone.bridge.DocumentAtomicWrite
 import io.flrone.bridge.HostFactsStore
 import io.flrone.bridge.SelectionDocumentLock
 import io.nekohasekai.sagernet.bg.ProfileValidator
-import io.nekohasekai.sagernet.database.RouteJsonStore
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import io.nekohasekai.sagernet.utils.CrashStore
 import org.junit.rules.ExternalResource
@@ -16,7 +15,7 @@ import java.io.File
  * T16: the one rule for the process-wide seams a JVM test mutates.
  *
  * Kotlin unit tests run in a shared JVM whose singletons ([DartProfileStore],
- * [SettingsJsonStore], [RouteJsonStore], [HostFactsStore], [CrashStore],
+ * [SettingsJsonStore], [HostFactsStore], [CrashStore],
  * [SelectionDocumentLock], [DartProfileWriter], [DocumentAtomicWrite],
  * [ProfileValidator]) keep test-injected values between classes. Hand-written
  * `@Before` capture / `@After` restore is easy to get wrong (a hardcoded reset
@@ -35,9 +34,6 @@ class TestSeams : ExternalResource() {
 
     private var settingsDirectory: File? = null
     private var settingsLogger: (String, Throwable?) -> Unit = { _, _ -> }
-
-    private var routeDirectory: File? = null
-    private var routeLogger: (String, Throwable?) -> Unit = { _, _ -> }
 
     private var hostFactsDirectory: File? = null
     private var hostFactsLogger: (String, Throwable?) -> Unit = { _, _ -> }
@@ -64,9 +60,6 @@ class TestSeams : ExternalResource() {
 
         settingsDirectory = SettingsJsonStore.directory
         settingsLogger = SettingsJsonStore.logger
-
-        routeDirectory = RouteJsonStore.directory
-        routeLogger = RouteJsonStore.logger
 
         hostFactsDirectory = HostFactsStore.directory
         hostFactsLogger = HostFactsStore.logger
@@ -98,9 +91,6 @@ class TestSeams : ExternalResource() {
 
         SettingsJsonStore.directory = settingsDirectory
         SettingsJsonStore.logger = settingsLogger
-
-        RouteJsonStore.directory = routeDirectory
-        RouteJsonStore.logger = routeLogger
 
         HostFactsStore.directory = hostFactsDirectory
         HostFactsStore.logger = hostFactsLogger

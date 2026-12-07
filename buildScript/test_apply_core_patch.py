@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Regression tests for the go.mod rewriting in buildScript/apply-core-patch.sh.
 
-The script rewrites core/go.mod in place, so a checkout patched for one kernel
-carries that kernel's fork replaces. The selected kernel's own lines are
-rewritten by set_replace; drop_replace removes a leftover fork pin that only the
-other kernel declares (michongs pins utls to MiChongs/utls). Before that,
-switching back to ext silently built the ext kernel against the MiChongs utls
-fork while every input stamp still described the ext kernel.
+There is one kernel: the patched sbextend ref based on MiChongs xiaobaf14g.2. The script
+rewrites core/go.mod in place, so these tests pin the replace set that makes the
+checkout buildable: the fork itself, the in-tree uTLS source, and the three
+reF1nd modules no proxy serves (sing, sing-tun, tailscale), which are shipped as
+source under core-patch/localmods and replaced by filesystem path.
 
 Run: python buildScript/test_apply_core_patch.py
 """
@@ -16,16 +15,19 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "buildScript" / "apply-core-patch.sh"
-EXT_SING_BOX = "replace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sing-box-ext"
-MICHONGS_UTLS = "replace github.com/metacubex/utls => github.com/yuedaochangmendian/utls"
-UPSTREAM_REPLACE = "replace github.com/sagernet/wireguard-go => github.com/throneproj/wireguard-go"
+SING_BOX = "replace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sbextend v1.15.0-alpha.16-xiaobaf14g.2-flrone.1"
+UTLS = "replace github.com/metacubex/utls => ./utls"
+LOCALMODS = (
+    ("github.com/sagernet/sing", "./localmods/sing"),
+    ("github.com/sagernet/sing-tun", "./localmods/sing-tun"),
+    ("github.com/sagernet/tailscale", "./localmods/tailscale"),
+)
 GO_MOD = """module ThroneCore
 
 go 1.27
@@ -36,7 +38,7 @@ replace github.com/sagernet/wireguard-go => github.com/throneproj/wireguard-go v
 """
 
 
-class KernelSwitchTest(unittest.TestCase):
+class KernelPatchTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="apply-core-patch-"))
         self.tree = self.tmp / "throne"
@@ -53,12 +55,11 @@ class KernelSwitchTest(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def apply(self, kernel: str) -> str:
+    def apply(self) -> str:
         env = dict(os.environ)
         env["PATH"] = str(self.stubs) + os.pathsep + env.get("PATH", "")
         # remove-xray.py only deletes the Xray sidecar; this test owns go.mod.
         env["PYTHON"] = "true"
-        env["THRONE_KERNEL"] = kernel
         result = subprocess.run(
             ["bash", str(SCRIPT), str(self.tree)],
             cwd=str(ROOT),
@@ -70,24 +71,42 @@ class KernelSwitchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
         return (self.tree / "core" / "go.mod").read_text(encoding="utf-8")
 
-    def test_fresh_ext_keeps_upstream_replaces(self) -> None:
-        text = self.apply("ext")
-        self.assertIn(EXT_SING_BOX, text)
-        self.assertIn(UPSTREAM_REPLACE, text)
-        self.assertNotIn("github.com/metacubex/utls =>", text)
+    def test_pins_the_fork_and_its_in_tree_modules(self) -> None:
+        text = self.apply()
+        self.assertIn(SING_BOX, text)
+        self.assertIn(UTLS, text)
+        for module, target in LOCALMODS:
+            self.assertIn(f"replace {module} => {target}", text)
+        # Every fork replace the MiChongs/sing-box go.mod declares must be
+        # repeated in core/go.mod (a replace inside a dependency is ignored).
+        for module, target in (
+            ("github.com/sagernet/quic-go", "github.com/MiChongs/quic-go"),
+            ("github.com/metacubex/wazero", "github.com/MiChongs/wazero"),
+            ("github.com/sagernet/wireguard-go", "github.com/reF1nd/wireguard-go"),
+            ("github.com/easytier/easytier/easytier-go", "github.com/MiChongs/easytier-go"),
+            ("github.com/sagernet/cronet-go/all", "github.com/MiChongs/cronet-go/all"),
+        ):
+            self.assertIn(f"replace {module} => {target}", text)
 
-    def test_switch_back_to_ext_drops_the_michongs_utls_pin(self) -> None:
-        michongs = self.apply("michongs")
-        self.assertIn(MICHONGS_UTLS, michongs)
-        ext = self.apply("ext")
-        self.assertIn(EXT_SING_BOX, ext)
-        self.assertNotIn("github.com/metacubex/utls =>", ext)
-        self.assertIn(UPSTREAM_REPLACE, ext)
+    def test_ships_the_unservable_modules_as_source(self) -> None:
+        self.apply()
+        for name in ("sing", "sing-tun", "tailscale"):
+            go_mod = self.tree / "core" / "localmods" / name / "go.mod"
+            self.assertTrue(go_mod.is_file(), msg=str(go_mod))
+        self.assertTrue((self.tree / "core" / "utls" / "go.mod").is_file())
 
-    def test_reapplying_ext_is_byte_identical(self) -> None:
-        first = self.apply("ext")
-        second = self.apply("ext")
+    def test_reapplying_is_byte_identical(self) -> None:
+        first = self.apply()
+        second = self.apply()
         self.assertEqual(first, second)
+
+    def test_the_script_has_one_kernel(self) -> None:
+        script = SCRIPT.read_text(encoding="utf-8")
+        # The comment may name the removed selection; no assignment may remain.
+        self.assertNotIn('THRONE_KERNEL="', script)
+        self.assertNotIn("THRONE_KERNEL=${", script)
+        self.assertNotIn("sing-box-ext", script)
+        self.assertNotIn("reF1nd/sing ", script)
 
 
 if __name__ == "__main__":

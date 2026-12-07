@@ -71,15 +71,25 @@ Future<void> seedDocument(String databasePath, ProfilesDocument doc) async {
   }
 }
 
-/// The kernel's global route document a previous (live) session left behind.
+/// The kernel's native route document a previous (live) session left behind.
 void seedRouteDocuments(
   String databasePath, {
-  List<Map<String, Object?>> global = const [
-    {'rule_id': 1, 'rule_order': 0, 'name': 'kernel-rule', 'action': 'route'},
-  ],
+  Map<String, Object?> route = const <String, Object?>{
+    'rules': <Object?>[
+      <String, Object?>{
+        'action': 'route',
+        'outbound': 'direct',
+        'domain_suffix': <String>['kernel.test'],
+      },
+    ],
+    'final': 'proxy',
+  },
 }) {
-  RouteDocuments(Directory(documentsDirFromDatabasePath(databasePath)))
-      .restore(globalRules: global);
+  RouteDocuments(Directory(documentsDirFromDatabasePath(databasePath))).restore(
+    routeObject: <Map<String, Object?>>[
+      <String, Object?>{'id': 1, 'json': jsonEncode(route), 'revision': 0},
+    ],
+  );
 }
 
 RouteDocuments routeDocuments(String databasePath) =>
@@ -94,15 +104,15 @@ Future<SqliteDatabase> writeContainerBytes(List<int> bytes) async {
   return openBackupSqlite().openDatabase(path, readOnly: true)!;
 }
 
-/// Re-encodes an envelope with the global route table dropped (a container
-/// from before the pool was backed up).
-Future<List<int>> withoutGlobalRules(Map<String, Object?> envelope) async {
+/// Re-encodes an envelope with the native route table dropped (a container
+/// from before the route object was backed up).
+Future<List<int>> withoutRouteObject(Map<String, Object?> envelope) async {
   final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
   final dir = await Directory.systemTemp.createTemp('thrn-old-');
   final path = '${dir.path}/snapshot.db';
   File(path).writeAsBytesSync(decoded.database!);
   final db = openBackupSqlite().openDatabase(path, readOnly: false)!;
-  db.execute('DROP TABLE global_route_rules');
+  db.execute('DROP TABLE route_object');
   db.close();
   final bytes = File(path).readAsBytesSync();
   dir.deleteSync(recursive: true);

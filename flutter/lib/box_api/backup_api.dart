@@ -66,19 +66,25 @@ extension DataApi on BoxController {
       ),
       restoreMarkers: (rows) => roomSnapshotHost.restoreMarkers(rows),
       // The restore's route replace goes through the kernel's
-      // `restoreGlobalRules` action when a bus is attached: Go's writer
-      // serialises against concurrent saves and normalises the rows the same
-      // way the editor path does. The closure answers null ONLY when no bus
-      // is attached here (desktop/CI, kernel not started) — D-02: the restore
-      // writer treats that null as the documented "write the route document
-      // directly" fallback and reports it, instead of silently skipping the
-      // routes behind a "Restore complete".
-      restoreGlobalRules: (rows) async {
+      // `restoreRouteObject` action when a bus is attached: Go's validator and
+      // writer serialise it against concurrent saves and bump the document
+      // revision the same way the editor path does. The closure answers null
+      // ONLY when no bus is attached here (desktop/CI, kernel not started) —
+      // D-02: the restore writer treats that null as the documented "write the
+      // route document directly" fallback and reports it, instead of silently
+      // skipping the routes behind a "Restore complete".
+      restoreRouteObject: (rows) async {
         final invoker = kernel.attached;
         if (invoker == null) return null;
+        final raw = rows.isEmpty ? null : rows.first['json'];
+        if (raw is! String || raw.isEmpty) {
+          throw const FormatException(
+            'The backup carries no native route object.',
+          );
+        }
         return invoker.invoke<Object?>(
-          ActionMethod.restoreGlobalRules,
-          data: <String, dynamic>{'rules': rows},
+          ActionMethod.restoreRouteObject,
+          data: <String, dynamic>{'route': jsonDecode(raw)},
         );
       },
     );

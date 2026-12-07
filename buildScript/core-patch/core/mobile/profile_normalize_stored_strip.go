@@ -86,8 +86,6 @@ func profileStoredStripTopKeys(rawType string) map[string]bool {
 		allowed := profileStoredNormalizeAllowedMaps(profileStoredTuicFields)
 		allowed["tls"] = true
 		return allowed
-	case "juicity":
-		return profileStoredNormalizeAllowedMaps(profileStoredJuicityFields)
 	case "anytls":
 		allowed := profileStoredNormalizeAllowedMaps(profileStoredAnyTLSFields)
 		allowed["tls"] = true
@@ -96,10 +94,6 @@ func profileStoredStripTopKeys(rawType string) map[string]bool {
 		return profileStoredNormalizeAllowedMaps(profileStoredShadowTLSFields)
 	case "snell":
 		return profileStoredNormalizeAllowedMaps(profileStoredSnellFields)
-	case "mieru":
-		return profileStoredNormalizeAllowedMaps(profileStoredMieruFields)
-	case "trusttunnel":
-		return profileStoredNormalizeAllowedMaps(profileStoredTrustTunnelFields)
 	case "ssh":
 		return profileStoredNormalizeAllowedMaps(profileStoredSSHFields)
 	case "naive":
@@ -110,21 +104,6 @@ func profileStoredStripTopKeys(rawType string) map[string]bool {
 		return profileStoredChainFields
 	case "autoselector":
 		return profileStoredAutoSelectorFields
-	case "wireguard":
-		return profileStoredNormalizeAllowedMaps(profileWgStoredFields)
-	case "masque":
-		allowed := profileStoredNormalizeAllowedMaps(profileMasqueStoredFields)
-		for key := range profileWgDialKeys {
-			allowed[key] = true
-		}
-		for key := range profileMasqueQUICKeys {
-			allowed[key] = true
-		}
-		return allowed
-	case "openvpn", "openvpn-client":
-		return profileOpenVPNFieldKeys
-	case "openconnect":
-		return profileOpenConnectFieldKeys
 	}
 	return nil
 }
@@ -144,15 +123,6 @@ func profileStoredStripDocument(rawType string, object map[string]any, allowed m
 	switch rawType {
 	case "naive":
 		// Every key outside the naiveTls subset is dropped by the model.
-	case "masque":
-		profileStoredStripBlock(stripped, "tls", profileNewTLSTargetKeys)
-	case "openvpn", "openvpn-client":
-		profileStoredStripBlock(stripped, "tls", profileOpenVPNTLSFieldKeys)
-		if block, ok := stripped["tls"].(map[string]any); ok {
-			profileStoredStripBlock(block, "control_wrap", profileOpenVPNControlWrapKeys)
-		}
-	case "openconnect":
-		profileStoredStripBlock(stripped, "tls", profileOpenConnectTLSKeys)
 	default:
 		profileStoredStripBlock(stripped, "tls", profileExportTLSKnownKeys)
 	}
@@ -167,22 +137,6 @@ func profileStoredStripDocument(rawType string, object map[string]any, allowed m
 			profileStoredStripBlock(realm, "port_mapping", profileExportHysteriaRealmPortMappingKeys)
 			profileStoredStripBlockInPlace(realm, profileExportHysteriaRealmKeys)
 		}
-	case "wireguard", "masque":
-		profileStoredStripList(stripped, "peers", profileWgPeerFields)
-	case "openvpn", "openvpn-client":
-		profileStoredStripList(stripped, "servers", profileOpenVPNRemoteKeys)
-		profileStoredStripList(stripped, "pull_filters", profileOpenVPNPullFilterKeys)
-	case "openconnect":
-		profileStoredStripBlock(stripped, "token", profileOpenConnectTokenKeys)
-		profileStoredStripBlock(stripped, "mobile", profileOpenConnectMobileKeys)
-		profileStoredStripBlock(stripped, "csd", profileOpenConnectWrapperKeys)
-		profileStoredStripBlock(stripped, "hip", profileOpenConnectWrapperKeys)
-		profileStoredStripBlock(stripped, "tncc", profileOpenConnectTNCCKeys)
-		if tncc, ok := stripped["tncc"].(map[string]any); ok {
-			profileStoredStripList(tncc, "certificates", profileOpenConnectTNCCCertificateKeys)
-		}
-		profileStoredStripBlock(stripped, "fortinet_host_check", profileOpenConnectFortinetKeys)
-		profileStoredStripList(stripped, "form_entries", profileOpenConnectFormEntryKeys)
 	}
 	return stripped
 }

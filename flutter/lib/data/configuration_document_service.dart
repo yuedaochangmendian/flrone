@@ -67,10 +67,11 @@ typedef ConfigurationSubscriptionReschedule = Future<void> Function(
   int groupId,
 );
 
-/// Reads `global_route_rules.json`'s rows, or null when the document is
-/// missing/unreadable. Injected by tests; the default reads the file.
-typedef ConfigurationRouteRulesReader =
-    Future<List<Map<String, Object?>>?> Function(String documentsDir);
+/// Reads `route_object.json`'s native route object, or null when the document
+/// is missing/unreadable. Injected by tests; the default reads the file.
+typedef ConfigurationRouteRulesReader = Future<Map<String, Object?>?> Function(
+  String documentsDir,
+);
 
 /// The localized default group name (`data.path`'s `defaultGroupName`).
 typedef ConfigurationDefaultGroupNameReader = Future<String> Function();
@@ -375,9 +376,9 @@ class ConfigurationDocumentService {
     required this.repositionTestResults,
     required this.beginGroupEdit,
     required this.rescheduleSubscriptions,
-    ConfigurationRouteRulesReader? readRouteRules,
+    ConfigurationRouteRulesReader? readRouteObject,
     ConfigurationDefaultGroupNameReader? readDefaultGroupName,
-  }) : _readRouteRules = readRouteRules ?? _readRouteRulesFromDisk,
+  }) : _readRouteObject = readRouteObject ?? _readRouteObjectFromDisk,
        _readDefaultGroupName =
            readDefaultGroupName ?? _defaultGroupNameFallback;
 
@@ -386,7 +387,7 @@ class ConfigurationDocumentService {
   final ConfigurationTestResultReposition repositionTestResults;
   final ConfigurationGroupEditBegin beginGroupEdit;
   final ConfigurationSubscriptionReschedule rescheduleSubscriptions;
-  final ConfigurationRouteRulesReader _readRouteRules;
+  final ConfigurationRouteRulesReader _readRouteObject;
   final ConfigurationDefaultGroupNameReader _readDefaultGroupName;
 
   /// Kotlin's `R.string.group_default_name` when the host cannot answer.
@@ -407,7 +408,7 @@ class ConfigurationDocumentService {
     for (final profile in document.profiles) {
       if (profile.gid == groupId) outbounds++;
     }
-    final rules = await _globalRuleCount(store, document);
+    final rules = await _globalRuleCount(store);
     return <String, dynamic>{
       'groups': 1,
       'outbounds': outbounds,
@@ -618,70 +619,6 @@ class ConfigurationDocumentService {
   }
 
   static String _noSelector(int id) => 'No auto selector with id $id';
-
-  // --- profile merge --------------------------------------------------------
-
-  /// The stored row ids a merge of the picked profile cards combines, in group
-  /// order and each group's member order. The kernel's `profileMerge` action
-  /// addresses rows (the same ids `selectionTargetForProfile` resolves), so the
-  /// UI's group picks flatten here — one read, no platform round trip.
-  ///
-  /// A merge needs at least two rows with content; an empty pick is refused
-  /// here, where the message can name the card, instead of by the kernel.
-  Future<List<int>> mergeRowIdsForGroups(List<int> groupIds) async {
-    final store = await storeSource.store();
-    final document = await store.document;
-    final ids = <int>[];
-    for (final groupId in groupIds) {
-      _groupOrThrow(document, groupId);
-      ids.addAll([
-        for (final member in ConfigurationStore.membersOf(document, groupId))
-          member.id,
-      ]);
-    }
-    if (ids.length < 2) {
-      throw const ConfigurationDocumentFailure(
-        'The picked profiles have no nodes to merge',
-      );
-    }
-    return ids;
-  }
-
-  /// Creates the merged profile: a new group named [name] holding one
-  /// `custom`/`fullconfig` row whose `config` member is the kernel's merged
-  /// document. Selecting the new card builds exactly that document, so nothing
-  /// of the sources is lost that the merge did not keep.
-  ///
-  /// This is a document write, so it runs in the owner (the UI relays it via
-  /// `relayDocument`); profiles.json stays Dart-owned (ADR 0005/0006).
-  Future<Map<String, dynamic>> createMergedProfile(
-    String name,
-    String mergedJson,
-  ) async {
-    final trimmed = name.trim();
-    final rowName = trimmed.isEmpty ? mergedProfileDefaultName : trimmed;
-    final store = await storeSource.store();
-    final group = await store.createGroup(name: rowName);
-    final row = await store.createNode(
-      type: customProfileType,
-      name: rowName,
-      gid: group.id,
-      outboundJson: jsonEncode(<String, dynamic>{
-        'config': mergedJson,
-        'name': rowName,
-        'subtype': 'fullconfig',
-        'type': 'custom',
-      }),
-    );
-    await refreshCatalog();
-    return <String, dynamic>{'groupId': group.id, 'nodeId': row.id};
-  }
-
-  /// The new group's name when the caller's is blank.
-  static const mergedProfileDefaultName = 'Merged profile';
-
-  /// The stored type a merged document is kept as (config_build_custom.go).
-  static const customProfileType = 'custom';
 
   static String _selectorName(String? name) {
     final trimmed = (name ?? '').trim();
@@ -1165,50 +1102,36 @@ class ConfigurationDocumentService {
 
   // --- route rules ---------------------------------------------------------
 
-  /// The build's global rule count: every row whose `outbound_id` is absent or
-  /// still names a document profile (`RouteManager.dropStaleOutbounds`).
-  Future<int> _globalRuleCount(
-    ConfigurationStore store,
-    ProfilesDocument document,
-  ) async {
-    final rows =
-        await _readRouteRules(_documentsDir(store.path)) ??
-        const <Map<String, Object?>>[];
-    if (rows.isEmpty) return 0;
-    final ids = <int>{for (final profile in document.profiles) profile.id};
-    var count = 0;
-    for (final row in rows) {
-      final outboundId = _asInt(row['outbound_id'], fallback: -1);
-      if (outboundId <= 0 || ids.contains(outboundId)) count++;
-    }
-    return count;
+  /// The build's route rule count: the top-level rules of the native route
+  /// object (a logical rule counts as one). The retired table's stale-outbound
+  /// filter has no equivalent — a rule naming an outbound that no longer exists
+  /// is dropped by the build and named in its outcome, not by this count.
+  Future<int> _globalRuleCount(ConfigurationStore store) async {
+    final route = await _readRouteObject(_documentsDir(store.path));
+    final rules = route?['rules'];
+    return rules is List ? rules.length : 0;
   }
 
-  /// The default reader: `<documents>/global_route_rules.json`, the envelope Go
-  /// writes. Missing/unreadable is null, which the caller treats as an empty
-  /// table — the same answer `RouteJsonStore.allGlobalRules()` gives.
+  /// The default reader: `<documents>/route_object.json`, the native document Go
+  /// writes. Missing/unreadable is null, which the caller treats as no rules.
   ///
   /// Synchronous like `RouteDocuments.readTable` (the backup path's reader of
-  /// the same document): the file is the kernel's one rule table and this read
-  /// happens when the profile card's counts are requested, not per frame. It
-  /// also keeps the call fake-time-safe in widget tests, where a real async
-  /// file read never completes (the rule-set picker hit the same trap).
-  static Future<List<Map<String, Object?>>?> _readRouteRulesFromDisk(
+  /// the same document): this read happens when the profile card's counts are
+  /// requested, not per frame. It also keeps the call fake-time-safe in widget
+  /// tests, where a real async file read never completes.
+  static Future<Map<String, Object?>?> _readRouteObjectFromDisk(
     String documentsDir,
   ) async {
     final file = File(
-      '$documentsDir${Platform.pathSeparator}global_route_rules.json',
+      '$documentsDir${Platform.pathSeparator}route_object.json',
     );
     try {
       if (!file.existsSync()) return null;
       final decoded = jsonDecode(file.readAsStringSync());
       if (decoded is! Map) return null;
-      final rows = decoded['rows'];
-      if (rows is! List) return null;
-      return <Map<String, Object?>>[
-        for (final row in rows)
-          if (row is Map) Map<String, Object?>.from(row),
-      ];
+      final route = decoded['route'];
+      if (route is! Map) return null;
+      return Map<String, Object?>.from(route);
     } on FileSystemException {
       return null;
     } on FormatException {
@@ -1320,16 +1243,9 @@ class ConfigurationDocumentService {
     'hysteria2': 'Hysteria',
     'openvpn-client': 'OpenVPN',
     'tuic': 'TUIC',
-    'juicity': 'Juicity',
-    'trusttunnel': 'TrustTunnel',
     'anytls': 'AnyTLS',
-    'mieru': 'Mieru',
     'snell': 'Snell',
     'shadowtls': 'ShadowTLS',
-    'wireguard': 'WireGuard',
-    'masque': 'MASQUE',
-    'openvpn': 'OpenVPN',
-    'openconnect': 'OpenConnect',
     'ssh': 'SSH',
     'naive': 'Naive',
     'chain': 'Chain Proxy',

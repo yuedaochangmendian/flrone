@@ -62,20 +62,6 @@ func TestConfigWarpMissingMatchesIdentityModes(t *testing.T) {
 	if configWarpMissing(amnezia) {
 		t.Fatal("amnezia with packets must be complete")
 	}
-	masque := simpleConfigSettings{
-		WarpMode:                "masque",
-		WarpMasqueEp:            "162.159.198.2",
-		WarpMasquePrivateKey:    "private",
-		WarpMasquePeerPublicKey: "public",
-		WarpMasqueIfcAddrs:      []string{"172.16.0.2/32"},
-	}
-	if configWarpMissing(masque) {
-		t.Fatal("a complete MASQUE identity must not be missing")
-	}
-	masque.WarpMasquePeerPublicKey = ""
-	if !configWarpMissing(masque) {
-		t.Fatal("a MASQUE identity without its peer key must be incomplete")
-	}
 }
 
 func TestConfigWarpOutboundFieldMapping(t *testing.T) {
@@ -120,27 +106,6 @@ func TestConfigWarpOutboundFieldMapping(t *testing.T) {
 	}
 	if !reflect.DeepEqual(params.amnezia, wantAmnezia) {
 		t.Fatalf("amnezia = %#v, want %#v", params.amnezia, wantAmnezia)
-	}
-
-	masque := simpleConfigSettings{
-		WarpMode:                "masque",
-		WarpMasqueEp:            "162.159.198.2",
-		WarpMasquePrivateKey:    "private",
-		WarpMasquePeerPublicKey: "public",
-		WarpMasqueIfcAddrs:      []string{"172.16.0.2/32"},
-		WarpMasqueSni:           "",
-		WarpMasqueHTTPMode:      1,
-	}
-	built := configWarpOutbound(masque)
-	if built.profileType != "masque" || built.server != "162.159.198.2" || built.serverPort != 443 {
-		t.Fatalf("masque hop = %#v", built)
-	}
-	masqueParams := built.params.(configMasqueParams)
-	if masqueParams.httpVersion != 3 || !masqueParams.disableVersionFallback {
-		t.Fatalf("warp_masque_http_mode 1 = %#v", masqueParams)
-	}
-	if !masqueParams.tls.enabled || masqueParams.tls.serverName != configWarpMasqueDefaultSNI {
-		t.Fatalf("the Masque constructor SNI must fill in: %#v", masqueParams.tls)
 	}
 }
 

@@ -1,0 +1,152 @@
+// The native route-object screen (t10): the Routing page reads one route
+// object, edits its defaults with Prism forms and saves under the revision it
+// loaded. The fake kernel is the action bus surface the screen really uses.
+
+import 'dart:async';
+
+import 'package:flrone/app.dart';
+import 'package:flrone/app_exports.dart';
+import 'package:flrone/core/action.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/errors.dart';
+import 'support/fake_route_kernel.dart';
+
+Map<String, dynamic> routeFixture() => <String, dynamic>{
+  'rule_set': <Object?>[
+    <String, dynamic>{
+      'type': 'remote',
+      'tag': 'geoip-cn',
+      'format': 'binary',
+      'url': 'https://example.test/geoip-cn.srs',
+    },
+  ],
+  'rules': <Object?>[
+    <String, dynamic>{
+      'action': 'route',
+      'outbound': 'proxy',
+      'domain_suffix': <String>['example.test'],
+    },
+  ],
+  'final': 'proxy',
+  'default_domain_resolver': <String, dynamic>{'server': 'dns-direct'},
+};
+
+void main() {
+  late StreamController<dynamic> events;
+  late Map<String, dynamic> stored;
+  late Map<String, dynamic> saved;
+  late int savedBaseVersion;
+
+  Object? routeFixtures(ActionMethod method, Object? data) {
+    switch (method) {
+      case ActionMethod.getRouteObject:
+        return <String, dynamic>{
+          'route': stored,
+          'version': 1,
+          'etag': 'e' * 64,
+        };
+      case ActionMethod.saveRouteObject:
+        final payload = data is Map ? data : const <String, dynamic>{};
+        saved = Json.from((payload['route'] as Map).cast<String, dynamic>());
+        savedBaseVersion = (payload['baseVersion'] as num?)?.toInt() ?? -1;
+        return <String, dynamic>{
+          'route': saved,
+          'version': 2,
+          'etag': 'f' * 64,
+        };
+      case ActionMethod.groupNodes:
+        return <Object?>[
+          <String, dynamic>{'id': 7, 'tag': 'Node Seven', 'isSelector': false},
+          <String, dynamic>{'id': 3, 'tag': 'Selector', 'isSelector': true},
+        ];
+      default:
+        return null;
+    }
+  }
+
+  Future<void> mount(WidgetTester tester) async {
+    reportFlutterErrors();
+    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    stored = routeFixture();
+
+    const channel = MethodChannel('test.route-object-page');
+    events = StreamController<dynamic>.broadcast();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ready') {
+        return <String, dynamic>{
+          'version': 'test',
+          'coreVersion': 'test',
+          'preferences': <String, dynamic>{'locale': 'en'},
+          'dashboard': <String, dynamic>{'status': 'Stopped'},
+        };
+      }
+      return null;
+    });
+    final box = BoxController(channel: channel, events: events.stream);
+    box.debugAttach(FakeRouteKernel(routeFixtures), NoopKernelWorker());
+    await tester.pumpWidget(BoxApp(controller: box));
+    await tester.pumpAndSettle();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await events.close();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+  }
+
+  Future<void> openRouting(WidgetTester tester) async {
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const RoutingPage()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(RouteObjectPage), findsOneWidget);
+  }
+
+  testWidgets('the route object renders with its providers and rules', (
+    tester,
+  ) async {
+    await mount(tester);
+    await openRouting(tester);
+    expect(find.text('Final outbound'), findsOneWidget);
+    expect(find.text('geoip-cn'), findsOneWidget);
+    expect(find.text('example.test'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('changing the final outbound saves under the loaded revision', (
+    tester,
+  ) async {
+    await mount(tester);
+    await openRouting(tester);
+    await tester.tap(find.text('Final outbound'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Direct'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(savedBaseVersion, 1);
+    expect(saved['final'], 'direct');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('adding a rule opens the native rule form', (tester) async {
+    await mount(tester);
+    await openRouting(tester);
+    await tester.ensureVisible(find.text('Add rule'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add rule'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RouteRulePage), findsOneWidget);
+    expect(find.text('Outbound'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

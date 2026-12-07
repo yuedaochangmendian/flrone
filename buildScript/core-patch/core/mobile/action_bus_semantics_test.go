@@ -36,33 +36,27 @@ func TestConfigBuildReplyUsesRequestDeferOverride(t *testing.T) {
 	}
 }
 
-func TestSaveGlobalRulesRequiresExplicitRulesField(t *testing.T) {
+func TestRestoreRouteObjectDispatchesThroughTheBus(t *testing.T) {
 	withRouteStore(t)
-	if _, err := callJSON(t, handleSaveGlobalRules,
-		`{"rules":[{"id":1,"name":"Keep"}]}`); err != nil {
-		t.Fatalf("seed: %v", err)
+	payload := `{"route":{"rules":[{"action":"reject","network":"udp","port":[443]}],"final":"proxy"}}`
+	answer := RunAction(`{"id":"restore-route","method":"restoreRouteObject","data":` + payload + `}`)
+	var decoded ActionResult
+	if err := json.Unmarshal([]byte(answer), &decoded); err != nil {
+		t.Fatalf("decode action result: %v (%s)", err, answer)
 	}
-	beforeRevision := storedRevision(t)
-	beforeRows := len(storedGlobalRules(t))
-
-	for _, payload := range []string{`{}`, `null`, `{"rules":null}`} {
-		if _, err := callJSON(t, handleSaveGlobalRules, payload); err == nil {
-			t.Fatalf("payload %s silently succeeded", payload)
-		}
-		if got := len(storedGlobalRules(t)); got != beforeRows {
-			t.Fatalf("payload %s changed row count to %d, want %d", payload, got, beforeRows)
-		}
-		if got := storedRevision(t); got != beforeRevision {
-			t.Fatalf("payload %s changed revision to %d, want %d", payload, got, beforeRevision)
-		}
+	if decoded.Id != "restore-route" || decoded.Code != actionCodeSuccess {
+		t.Fatalf("restore result = %#v", decoded)
 	}
-
-	// An explicit empty array is the only way to clear the table.
-	if _, err := callJSON(t, handleSaveGlobalRules, `{"rules":[]}`); err != nil {
-		t.Fatalf("explicit clear: %v", err)
+	reply, ok := decoded.Data.(map[string]any)
+	if !ok || reply["version"] != float64(1) {
+		t.Fatalf("restore reply = %#v", decoded.Data)
 	}
-	if got := len(storedGlobalRules(t)); got != 0 {
-		t.Fatalf("explicit [] left %d rows, want 0", got)
+	stored, revision, err := readRouteObject()
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if revision != 1 || len(nativeRuleObjects(stored)) != 1 {
+		t.Fatalf("stored route = %#v at revision %d", stored, revision)
 	}
 }
 

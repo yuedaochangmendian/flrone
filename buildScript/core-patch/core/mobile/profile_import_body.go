@@ -92,20 +92,6 @@ func profileImportBody(text string) ([]profileImportedNode, error) {
 		return profileImportClashBody(trimmed)
 	}
 
-	// An `.ovpn` file or an OpenConnect profile is a whole-document format, not
-	// a list of links: it is detected before the multi-line split, exactly where
-	// SubscriptionParser.cpp's documentBody tests it.
-	if nodes, handled, err := profileImportVpnFileBody(trimmed); handled {
-		return nodes, err
-	}
-	// A wg-quick / AmneziaWG INI document (SubscriptionParser wireguardFile) is
-	// not modelled: its profile name comes from PCIRE-compatible comment
-	// extraction, which this slice does not reproduce. Refuse it precisely
-	// rather than splitting it into unparsable lines.
-	if strings.Contains(trimmed, "[Interface]") && strings.Contains(trimmed, "[Peer]") {
-		return nil, profileUnsupported("wireguard ini configuration is not ported yet: use a wg:// share link")
-	}
-
 	if looksLikeBase64Body(trimmed) {
 		return profileImportBase64Body(trimmed)
 	}
@@ -829,12 +815,8 @@ func profileImportStoredOutboundRaw(object map[string]any) (*profileImportedNode
 		return profileImportStoredTuicAnyTLS(object, rawType)
 	case "mieru", "snell", "shadowtls":
 		return profileImportStoredNew(object, rawType)
-	case "openvpn", "openvpn-client", "openconnect":
-		return profileImportStoredVpn(object, rawType)
 	case "juicity", "naive", "ssh", "trusttunnel":
 		return profileImportStoredS5New(object, rawType)
-	case "wireguard", "masque":
-		return profileImportStoredWg(object, rawType)
 	default:
 		return nil, profileUnsupported("stored outbound type not ported yet: " + rawType)
 	}

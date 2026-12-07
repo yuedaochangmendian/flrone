@@ -10,18 +10,14 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flrone/data/legacy_xray_migration.dart';
 import 'package:flrone/data/configuration_document_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeHost {
-  _FakeHost(this.directory, {this.dataRefreshFails = false});
+  _FakeHost(this.directory);
 
   final Directory directory;
 
-  /// When true, `data.refresh` fails: the owner's post-migration push must
-  /// swallow it (a catalog push is best effort, never a failed document op).
-  final bool dataRefreshFails;
   final List<String> calls = <String>[];
 
   Future<Map<String, dynamic>> pathFact() async => <String, dynamic>{
@@ -31,22 +27,12 @@ class _FakeHost {
 
   Future<void> refresh() async {
     calls.add('data.refresh');
-    if (dataRefreshFails) throw StateError('catalog push failed');
   }
 
   Future<void> duty(String op, Map<String, dynamic> payload) async {
     calls.add(op);
   }
 }
-
-const _uuid = 'b831381d-6324-4d53-ad4f-8cda48b30811';
-const _legacyJson =
-    '{"protocol":"vless","tag":"legacy-node","settings":{"vnext":['
-    '{"address":"vless.example.com","port":443,"users":['
-    '{"id":"$_uuid","encryption":"none"}]}]}}';
-const _migratedJson =
-    '{"type":"vless","tag":"legacy-node","server":"vless.example.com",'
-    '"server_port":443,"uuid":"$_uuid","encryption":"none"}';
 
 Map<String, dynamic> _document({
   List<Map<String, dynamic>> profiles = const <Map<String, dynamic>>[],
@@ -86,26 +72,15 @@ Map<String, dynamic> _group(int id, String name) => <String, dynamic>{
   'display_order': id - 1,
 };
 
-LegacyXrayMigrationReply _migrated() => const LegacyXrayMigrationReply(
-  migrated: true,
-  type: 'vless',
-  name: 'legacy-node',
-  json: _migratedJson,
-);
-
 void main() {
   late Directory directory;
   late _FakeHost host;
   late ConfigurationDocumentOwner owner;
 
-  ConfigurationDocumentOwner buildOwner(
-    _FakeHost h, {
-    LegacyXrayRowMigrator? migrateLegacyXrayRow,
-  }) {
+  ConfigurationDocumentOwner buildOwner(_FakeHost h) {
     final built = ConfigurationDocumentOwner(
       h.pathFact,
       refreshCatalog: h.refresh,
-      migrateLegacyXrayRow: migrateLegacyXrayRow,
     );
     built.bindDuties(
       repositionTestResults: (groupId) =>
@@ -398,41 +373,23 @@ void main() {
 
   group('applyRestoredProfiles', () {
     test('a full document is applied and re-scanned', () async {
-      var migrated = false;
-      final restoreOwner = buildOwner(
-        host,
-        migrateLegacyXrayRow: (type, json) async {
-          migrated = true;
-          return _migrated();
-        },
-      );
+      final restoreOwner = buildOwner(host);
       addTearDown(restoreOwner.dispose);
 
       final ack = await restoreOwner.perform(
         'applyRestoredProfiles',
         <String, dynamic>{
           'document': <String, dynamic>{
-            ..._document(
-              profiles: [
-                _socks(1, 2),
-                <String, dynamic>{
-                  ..._socks(2, 2),
-                  'type': 'xrayvless',
-                  'outbound_json': _legacyJson,
-                },
-              ],
-              groups: [_group(2, 'Sub')],
-            ),
+            ..._document(profiles: [_socks(1, 2)], groups: [_group(2, 'Sub')]),
             'replaceAll': true,
           },
         },
       );
 
       expect(ack, true);
-      expect(migrated, isTrue, reason: 'a restore resets the marker');
       expect(host.calls, contains('data.refresh'));
       final doc = await (await restoreOwner.store).document;
-      expect(doc.profiles.whereType<dynamic>().length, 2);
+      expect(doc.profiles.whereType<dynamic>().length, 1);
     });
 
     test('a document without rows is an ArgumentError', () async {
@@ -483,99 +440,6 @@ void main() {
       );
       expect(result, isA<Map<Object?, Object?>>());
     });
-  });
-
-  group('the legacy Xray scan through the owner', () {
-    test(
-      'no migrator wired: the scan completes without touching the document',
-      () async {
-        await seed(
-          _document(profiles: [_socks(1, 2)], groups: [_group(2, 'Sub')]),
-        );
-
-        final outcome = await owner.ensureLegacyXrayMigration();
-
-        expect(outcome.completed, isFalse);
-        expect(outcome.changed, isFalse);
-        expect(outcome.error, isNull);
-        final doc = await (await owner.store).document;
-        expect(doc.profiles.single.type, 'socks');
-      },
-    );
-
-    test(
-      'a changed scan pushes the catalog; a failed push is swallowed',
-      () async {
-        profilesFile().writeAsStringSync(
-          jsonEncode(
-            _document(
-              profiles: [
-                <String, dynamic>{
-                  ..._socks(1, 2),
-                  'type': 'xrayvless',
-                  'outbound_json': _legacyJson,
-                },
-              ],
-              groups: [_group(2, 'Sub')],
-            ),
-          ),
-        );
-        final failingHost = _FakeHost(directory, dataRefreshFails: true);
-        final owner = buildOwner(
-          failingHost,
-          migrateLegacyXrayRow: (type, json) async {
-            expect(type, 'xrayvless');
-            return _migrated();
-          },
-        );
-        addTearDown(owner.dispose);
-
-        final outcome = await owner.ensureLegacyXrayMigration();
-
-        expect(outcome.changed, isTrue);
-        expect(outcome.error, isNull);
-        expect(failingHost.calls, contains('data.refresh'));
-      },
-    );
-
-    test(
-      'a scan that failed without a driver is retried without force',
-      () async {
-        await seed(
-          _document(
-            profiles: [
-              <String, dynamic>{
-                ..._socks(1, 2),
-                'type': 'xrayvless',
-                'outbound_json': _legacyJson,
-              },
-            ],
-            groups: [_group(2, 'Sub')],
-          ),
-        );
-        var attached = false;
-        final owner = buildOwner(
-          host,
-          migrateLegacyXrayRow: (type, json) async {
-            if (!attached) {
-              throw StateError('the kernel action bus is not attached yet');
-            }
-            return _migrated();
-          },
-        );
-        addTearDown(owner.dispose);
-
-        final failed = await owner.ensureLegacyXrayMigration();
-        expect(failed.error, contains('not attached'));
-
-        attached = true;
-        final retried = await owner.ensureLegacyXrayMigration();
-        expect(retried.error, isNull);
-        expect(retried.migrated, 1);
-        final doc = await (await owner.store).document;
-        expect(doc.profiles.single.outboundJson, _migratedJson);
-      },
-    );
   });
 }
 

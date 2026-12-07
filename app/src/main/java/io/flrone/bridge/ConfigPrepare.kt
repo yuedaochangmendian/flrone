@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  * config builder reads the documents (ADR 0008).
  *
  * The build itself is pure: Go reads profiles.json / settings.json /
- * global_route_rules.json and writes nothing. Everything that writes — the
+ * route_object.json and writes nothing. Everything that writes — the
  * random mixed port, the dashboard's port fallback, secret generation, the
  * dashboard unpack, the empty rule-set placeholder and the deferred-start
  * consent — happens here, synchronously enough that the documents Go reads

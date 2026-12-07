@@ -140,8 +140,6 @@ func TestCoverageStoredAliasResolution(t *testing.T) {
 		// hysteria for the test-config skip list, while the builder keeps a
 		// separate version-2 parser entry.
 		{stored: "hysteria2", builder: "hysteria2", testList: "hysteria"},
-		// openvpn-client is a pure alias in every registry: spec, skip list.
-		{stored: "openvpn-client", builder: "openvpn", testList: "openvpn"},
 	}
 	for _, testCase := range cases {
 		if spec, ok := configOutboundSpecFor(testCase.stored); ok {
@@ -153,13 +151,8 @@ func TestCoverageStoredAliasResolution(t *testing.T) {
 			t.Fatalf("configTestCanonicalType(%q) = %q, want %q", testCase.stored, got, testCase.testList)
 		}
 	}
-	// The builder resolves openvpn-client to the openvpn spec (the hysteria2
-	// split is visible in the resolved key set, not a separate canonical name).
 	if _, ok := configOutboundSpecFor("hysteria2"); !ok {
 		t.Fatalf("hysteria2 must keep its own spec entry (version 2 parser)")
-	}
-	if configOutboundTypeKeys("openvpn-client") == nil {
-		t.Fatalf("openvpn-client must resolve to the openvpn key set")
 	}
 	if configOutboundTypeKeys("hysteria2") == nil {
 		t.Fatalf("hysteria2 must keep its own key set")

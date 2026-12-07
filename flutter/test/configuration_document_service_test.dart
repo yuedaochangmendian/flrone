@@ -69,7 +69,7 @@ class _Harness {
   _Harness({
     required this.store,
     required this.fs,
-    List<Map<String, Object?>>? rules,
+    Map<String, Object?>? route,
     String defaultName = 'Default',
   }) {
     service = ConfigurationDocumentService(
@@ -85,7 +85,7 @@ class _Harness {
       },
       rescheduleSubscriptions: (groupId) async =>
           rescheduled.add('schedule:$groupId'),
-      readRouteRules: (dir) async => rules,
+      readRouteObject: (dir) async => route,
       readDefaultGroupName: () async => defaultName,
     );
   }
@@ -111,64 +111,60 @@ class _Harness {
 }
 
 _Harness _harness({
-  List<Map<String, Object?>>? rules,
+  Map<String, Object?>? route,
   String defaultName = 'Default',
 }) {
   final fs = MemoryConfigurationStoreFs();
   return _Harness(
     store: ConfigurationStore(path: _profilesPath, fs: fs),
     fs: fs,
-    rules: rules,
+    route: route,
     defaultName: defaultName,
   );
 }
 
 void main() {
   group('stats', () {
-    test(
-      'answers the group membership and the stale-filtered rule count',
-      () async {
-        final harness = _harness(
-          rules: [
-            {'id': 1, 'outbound_id': -1, 'rule_order': 0}, // built-in target
-            {
-              'id': 2,
-              'outbound_id': 2,
-              'rule_order': 1,
-            }, // names a live profile
-            {'id': 3, 'outbound_id': 99, 'rule_order': 2}, // stale outbound
-            {'id': 4, 'rule_order': 3}, // absent outbound_id = -1
+    test('answers the group membership and the route rule count', () async {
+      final harness = _harness(
+        route: <String, Object?>{
+          'rules': <Object?>[
+            <String, Object?>{'action': 'route', 'outbound': 'proxy'},
+            <String, Object?>{'action': 'reject'},
+            <String, Object?>{'action': 'sniff'},
+            <String, Object?>{'action': 'resolve'},
           ],
-        );
-        await harness.seed(
-          ProfilesDocument(
-            groups: [_group(1), _group(2, order: 1)],
-            profiles: [
-              _node(1, gid: 1),
-              _node(2, gid: 1, order: 1),
-              _node(3, gid: 2),
-            ],
-          ),
-        );
+          'final': 'proxy',
+        },
+      );
+      await harness.seed(
+        ProfilesDocument(
+          groups: [_group(1), _group(2, order: 1)],
+          profiles: [
+            _node(1, gid: 1),
+            _node(2, gid: 1, order: 1),
+            _node(3, gid: 2),
+          ],
+        ),
+      );
 
-        expect(await harness.service.stats(1), {
-          'groups': 1,
-          'outbounds': 2,
-          'rules': 3,
-        });
-        expect(await harness.service.stats(2), {
-          'groups': 1,
-          'outbounds': 1,
-          'rules': 3,
-        });
-        // A read never writes and never needs the host refresh.
-        expect(harness.fs.writes, 0);
-        expect(harness.refreshes, 0);
-      },
-    );
+      expect(await harness.service.stats(1), {
+        'groups': 1,
+        'outbounds': 2,
+        'rules': 4,
+      });
+      expect(await harness.service.stats(2), {
+        'groups': 1,
+        'outbounds': 1,
+        'rules': 4,
+      });
+      // A read never writes and never needs the host refresh.
+      expect(harness.fs.writes, 0);
+      expect(harness.refreshes, 0);
+    });
 
     test('a missing or unreadable rule document counts zero rules', () async {
-      final harness = _harness(rules: null);
+      final harness = _harness(route: null);
       await harness.seed(
         ProfilesDocument(groups: [_group(1)], profiles: [_node(1, gid: 1)]),
       );
@@ -176,19 +172,22 @@ void main() {
     });
 
     test(
-      'a corrupt rule row is dropped by the stale filter, not counted',
+      'every top-level native rule is counted, logical rules as one',
       () async {
         final harness = _harness(
-          rules: [
-            {'id': 1, 'outbound_id': '7'},
-            {'id': 2, 'outbound_id': 'not-a-number'},
-          ],
+          route: <String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{
+                'domain_suffix': <String>['a.test'],
+              },
+              <String, Object?>{'action': 'reject'},
+            ],
+            'final': 'proxy',
+          },
         );
         await harness.seed(
           ProfilesDocument(groups: [_group(1)], profiles: [_node(7, gid: 1)]),
         );
-        // '7' resolves to the live profile; an unparseable id falls back to -1
-        // (RouteJsonStore's optLong default) and stays.
         expect((await harness.service.stats(1))['rules'], 2);
       },
     );

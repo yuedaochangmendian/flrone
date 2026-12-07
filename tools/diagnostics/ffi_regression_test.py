@@ -256,7 +256,16 @@ class FfiHardeningTests(unittest.TestCase):
         commands = (ROOT / "app" / "src" / "main" / "java" / "io" / "flrone" / "bridge" /
                     "FlroneCommands.kt").read_text(encoding="utf-8")
         self.assertIn("persistCurrentResult = live", commands)
-        self.assertIn("https://www.gstatic.com/generate_204", commands)
+        # The probe URL is resolved by one helper (configured test_url or the
+        # documented fallback), not a literal at the call site (T27).
+        self.assertIn("val url = effectiveTestUrl(DataStore.testUrl)", commands,
+                      "the URL probe must resolve test_url through effectiveTestUrl")
+        spec = (ROOT / "app" / "src" / "main" / "java" / "io" / "nekohasekai" /
+                "sagernet" / "bg" / "test" / "TestSpec.kt").read_text(encoding="utf-8")
+        self.assertIn('internal const val DEFAULT_TEST_URL = "https://cp.cloudflare.com/"', spec,
+                      "the documented probe fallback must stay pinned")
+        self.assertIn("configured.trim().ifEmpty { DEFAULT_TEST_URL }", spec,
+                      "a blank test_url must fall back to the documented default")
         self.assertIn("maxOf(DataStore.urlTestTimeoutMs, FLCLASH_TEST_TIMEOUT_MS)", commands)
 
     def test_tun_spec_json_marshals_every_builder_field(self) -> None:
@@ -303,9 +312,19 @@ class FfiHardeningTests(unittest.TestCase):
         self.assertIn("releaseTun()", body,
                       "killProcesses must release the tun descriptor with the instance token")
         destroy = vpn.index("override fun onDestroy()")
-        window = vpn[destroy:vpn.index("super.onDestroy()", destroy)]
-        self.assertIn("releaseTun()", window,
-                      "a service torn down without killProcesses must drop it with the instance token")
+        # T7-03 moved the destroy path onto the shared teardown; the blocking core
+        # close + tun drop still run on the destroy worker, with the instance's own
+        # tun token captured on the main thread (T18-2).
+        window = vpn[destroy:vpn.index("super.onDestroy()",
+                                       vpn.index("vpnDestroyExecutor.execute", destroy))]
+        self.assertIn("teardownAfterDestroy()", window,
+                      "a service torn down without killProcesses must use the shared teardown")
+        self.assertIn("val tunToken = tunGeneration", window,
+                      "onDestroy must capture the instance token before the worker runs")
+        self.assertIn("releaseTun(tunToken)", window,
+                      "the destroy worker must drop the tun with the captured token")
+        self.assertIn("NativeCoreOwner.closeProcess(generation)", window,
+                      "the destroy worker must close the core with the captured generation")
         self.assertIn("notification?.destroy()", window,
                       "a system teardown must also release the screen receiver")
         # The publish side must record which generation owns the cached fd.

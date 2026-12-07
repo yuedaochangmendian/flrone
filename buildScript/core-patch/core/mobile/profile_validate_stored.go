@@ -89,17 +89,7 @@ func handleProfileValidateStored(document string) (any, error) {
 	if answer, handled := handleProfileValidateTuicAnyTLS(object, configJSONString(object, "type")); handled {
 		return answer, nil
 	}
-	// mieru/snell/shadowtls share the advanced stored shape but have their own
-	// required fields, so they dispatch before the simple codec too.
-	if answer, handled := handleProfileValidateWg(object, configJSONString(object, "type")); handled {
-		return answer, nil
-	}
 	if answer, handled := handleProfileValidateNewOutbound(object, configJSONString(object, "type")); handled {
-		return answer, nil
-	}
-	// The two endpoint types (openvpn/openconnect) keep nested blocks the simple
-	// codec does not model; they answer their own issues or supported:false.
-	if answer, handled := handleProfileValidateVpn(object, configJSONString(object, "type")); handled {
 		return answer, nil
 	}
 	// juicity/naive/ssh/trusttunnel (profile_validate_juicity.go) share the

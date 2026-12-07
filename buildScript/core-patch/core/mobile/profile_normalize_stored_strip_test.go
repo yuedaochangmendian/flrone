@@ -212,6 +212,9 @@ func TestProfileNormalizeStoredStripKeepsValueRefusals(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			if profileRetiredStoredDocument(test.document) {
+				t.Skip("retired endpoint outbound type (t14)")
+			}
 			result := normalizeStoredStripDocument(t, test.document)
 			if result.Supported {
 				t.Fatalf("strip accepted the document: %s", result.JSON)

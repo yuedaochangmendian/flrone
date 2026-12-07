@@ -6,8 +6,7 @@ import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart'
     show documentsDirFromDatabasePath;
-import 'package:flrone/services/backup_store.dart'
-    show thrnDecode, thrnEncode;
+import 'package:flrone/services/backup_store.dart' show thrnDecode, thrnEncode;
 import 'package:flrone/services/backup_write.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,9 +18,15 @@ void main() {
   group('PH-B WS-P2-10 backup restore consistency', () {
     test('S-02/D-05: a hostile container cannot restore device-local UI keys '
         'or sensitive settings', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(source.dispose);
-      final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(target.dispose);
 
       final sourceSink = BackupSink(
@@ -106,31 +111,41 @@ void main() {
     test(
       'D-02: a no-bus null reply falls back to the direct route write',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(target.dispose);
         seedRouteDocuments(
           source.path,
-          global: const [
-            {
-              'rule_id': 1,
-              'rule_order': 0,
-              'name': 'from-source',
-              'action': 'route',
-            },
-          ],
+          route: <String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{
+                'action': 'route',
+                'outbound': 'direct',
+                'domain_suffix': <String>['from-source'],
+              },
+            ],
+            'final': 'proxy',
+          },
         );
         seedRouteDocuments(
           target.path,
-          global: const [
-            {
-              'rule_id': 1,
-              'rule_order': 0,
-              'name': 'stale-target',
-              'action': 'route',
-            },
-          ],
+          route: <String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{
+                'action': 'route',
+                'outbound': 'direct',
+                'domain_suffix': <String>['stale-target'],
+              },
+            ],
+            'final': 'proxy',
+          },
         );
         final envelope = await createBackup(
           env: envFor(source.path),
@@ -142,7 +157,7 @@ void main() {
         // old restore swallowed that null and reported "Restore complete" with
         // the route document untouched.
         final result = await restoreBackup(
-          env: envFor(target.path, restoreGlobalRules: (_) async => null),
+          env: envFor(target.path, restoreRouteObject: (_) async => null),
           bytes: base64Decode(envelope['thr'] as String),
           scope: 'all',
           strategy: 'Override',
@@ -153,15 +168,23 @@ void main() {
           result.warnings.join(' '),
           contains('kernel action bus was unavailable'),
         );
-        final rows = routeDocuments(target.path)
-            .readTable('global_route_rules');
-        expect(rows.single['name'], 'from-source');
+        final route = jsonDecode(
+          routeDocuments(target.path).readTable('route_object').single['json']
+              as String,
+        ) as Map;
+        expect(
+          ((route['rules'] as List).single as Map)['domain_suffix'],
+          <String>['from-source'],
+        );
       },
     );
 
     test('D-03: a fresh-install export does not claim a profiles part and '
         'cannot wipe the target', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(source.dispose);
       // No profiles.json on the source: profileDocument answers null.
       final envelope = await createBackup(
@@ -173,7 +196,10 @@ void main() {
       expect(decoded.parts.profiles, isFalse);
 
       // Restoring it must leave a populated target catalog untouched.
-      final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(target.dispose);
       await seedDocument(target.path, sampleDocument());
       await restoreBackup(
@@ -192,7 +218,10 @@ void main() {
     });
 
     test('D-03: an unreadable profiles document fails the export', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(source.dispose);
       await seedDocument(source.path, sampleDocument());
       // The document exists but cannot be parsed: the old export turned this
@@ -215,7 +244,10 @@ void main() {
     test(
       'D-03: a settings scope without a settings source fails the export',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(source.dispose);
         await seedDocument(source.path, sampleDocument());
         final env = BackupEnvironment(
@@ -240,12 +272,19 @@ void main() {
     test(
       'D-08: an interrupted restore leaves a journal the next restore heals',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(source.dispose);
-        final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(target.dispose);
         await seedDocument(target.path, oldCatalogDocument());
         await seedDocument(source.path, sampleDocument());
+        seedRouteDocuments(source.path);
         final envelope = await createBackup(
           env: envFor(source.path),
           scope: 'all',
@@ -253,10 +292,10 @@ void main() {
         );
         final bytes = base64Decode(envelope['thr'] as String);
 
-        restoreRouteDocumentsOverride = (path, rules) async {
+        restoreRouteObjectOverride = (path, routeObject) async {
           throw StateError('the kernel died mid-restore');
         };
-        addTearDown(() => restoreRouteDocumentsOverride = null);
+        addTearDown(() => restoreRouteObjectOverride = null);
         Object? failed;
         try {
           await restoreBackup(
@@ -276,7 +315,7 @@ void main() {
         expect(rolledBack.profiles.single.name, contains('old'));
 
         // The next restore heals the leftover journal and applies normally.
-        restoreRouteDocumentsOverride = null;
+        restoreRouteObjectOverride = null;
         final result = await restoreBackup(
           env: envFor(target.path),
           bytes: bytes,

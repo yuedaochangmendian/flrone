@@ -49,27 +49,6 @@ func TestProfileImportNewOutboundLinks(t *testing.T) {
 		identity string
 	}{
 		{
-			name:     "mieru full",
-			link:     "mierus://alice:p%40ss@mieru.example.com?port=9000&protocol=tcp&port=9010-9020&protocol=udp&port=9030&multiplexing=MULTIPLEXING_LOW&traffic-pattern=YWJj&reuse_addr=true&connect_timeout=5s#m1",
-			json:     `{"connect_timeout":"5s","multiplexing":"MULTIPLEXING_LOW","password":"p@ss","reuse_addr":true,"server":"mieru.example.com","server_port":9000,"server_ports":["9010-9020","9030-9030"],"tag":"m1","traffic_pattern":"YWJj","transport":"TCP","type":"mieru","username":"alice"}`,
-			linkBack: "mierus://alice:p%40ss@mieru.example.com?profile=default&port=9000&protocol=TCP&port=9010-9020&protocol=TCP&port=9030-9030&protocol=TCP&multiplexing=MULTIPLEXING_LOW&traffic-pattern=YWJj&reuse_addr=true&connect_timeout=5s#m1",
-			identity: `{"server":"mieru.example.com","server_port":9000}`,
-		},
-		{
-			name:     "mieru padding and protocol",
-			link:     "mieru://u:p@h.example.com?port=8080&protocol=udp&multiplexing=MULTIPLEXING_HIGH&traffic-pattern=aGVsbG8",
-			json:     `{"multiplexing":"MULTIPLEXING_HIGH","password":"p","server":"h.example.com","server_port":8080,"traffic_pattern":"aGVsbG8=","transport":"UDP","type":"mieru","username":"u"}`,
-			linkBack: "mierus://u:p@h.example.com?profile=default&port=8080&protocol=UDP&multiplexing=MULTIPLEXING_HIGH&traffic-pattern=aGVsbG8%3D",
-			identity: `{"server":"h.example.com","server_port":8080}`,
-		},
-		{
-			name:     "mieru discards authority port",
-			link:     "mieru://u:p@mieru.example.com:9999?port=9000",
-			json:     `{"password":"p","server":"mieru.example.com","server_port":9000,"transport":"TCP","type":"mieru","username":"u"}`,
-			linkBack: "mierus://u:p@mieru.example.com?profile=default&port=9000&protocol=TCP",
-			identity: `{"server":"mieru.example.com","server_port":9000}`,
-		},
-		{
 			name:     "snell v6",
 			link:     "snell://psk%3Avalue@snell.example.com:8443?version=6&userkey=uk&reuse=1&network=udp&mode=unshaped&connect_timeout=5s#s6",
 			json:     `{"connect_timeout":"5s","mode":"unshaped","network":"udp","psk":"psk:value","reuse":true,"server":"snell.example.com","server_port":8443,"tag":"s6","type":"snell","userkey":"uk","version":6}`,
@@ -119,23 +98,6 @@ func TestProfileImportNewOutboundLinks(t *testing.T) {
 	}
 }
 
-// The Kotlin parser drops an invalid port item, an unknown multiplexing level
-// and a malformed traffic pattern with a warning; the warning needs an
-// Application, so the JVM oracle cannot pin this vector.
-func TestProfileImportNewOutboundMieruDrops(t *testing.T) {
-	node := profileImportNode(t, "mieru://u:p@h.example.com?port=0-10&port=70000&port=abc&port=9000&port=9010-9020&port=9030")
-	assertNewOutboundNode(t, node,
-		`{"password":"p","server":"h.example.com","server_port":9000,"server_ports":["9010-9020","9030-9030"],"transport":"TCP","type":"mieru","username":"u"}`,
-		"mierus://u:p@h.example.com?profile=default&port=9000&protocol=TCP&port=9010-9020&protocol=TCP&port=9030-9030&protocol=TCP",
-		`{"server":"h.example.com","server_port":9000}`,
-	)
-	cleared := profileImportNode(t, "mieru://u:p@h.example.com?port=1&multiplexing=low&traffic-pattern=a")
-	assertNewOutboundNode(t, cleared,
-		`{"password":"p","server":"h.example.com","server_port":1,"transport":"TCP","type":"mieru","username":"u"}`,
-		"mierus://u:p@h.example.com?profile=default&port=1&protocol=TCP",
-		`{"server":"h.example.com","server_port":1}`,
-	)
-}
 
 func TestProfileImportNewOutboundClash(t *testing.T) {
 	cases := []struct {
@@ -245,7 +207,6 @@ func TestProfileImportNewOutboundRefusals(t *testing.T) {
 		{"shadowtls://h.example.com?version=4#x", "between 0 and 3"},
 		{"shadowtls://h.example.com?version=abc#x", "between 0 and 3"},
 		{"shadowtls://h.example.com?security=reality#x", "requires pbk"},
-		{"mieru://u:p@h.example.com", "no query"},
 	} {
 		reason := profileImportRefusal(t, tc.link)
 		if !strings.Contains(reason, tc.reason) {
@@ -262,7 +223,6 @@ func TestProfileImportNewOutboundRefusals(t *testing.T) {
 		{"proxies: [{name: x, type: snell, server: s, port: 443, version: 5}]", "snell version is not supported"},
 		{"proxies: [{name: x, type: snell, server: s, port: 443, 'obfs-opts': {mode: shadow-tls}}]", "obfs mode is not supported"},
 		{"proxies: [{name: x, type: snell, server: s, port: 443, future: 1}]", "field not ported yet: future"},
-		{"proxies: [{name: x, type: mieru, server: s, port: 443}]", "has no Clash mapping"},
 		{"proxies: [{name: x, type: shadowtls, server: s, port: 443}]", "has no Clash mapping"},
 	} {
 		_, err := profileImportClashBody(tc.yaml)
@@ -282,8 +242,6 @@ func TestProfileImportNewOutboundRefusals(t *testing.T) {
 		{`{"type":"snell","server":"h.example.com","server_port":443,"version":5}`, "snell version is not supported"},
 		{`{"type":"snell","server":"h.example.com","server_port":443,"future":1}`, "field not ported yet: future"},
 		{`{"type":"snell","server":"h.example.com","server_port":443,"psk":1}`, "unsupported value: psk"},
-		{`{"type":"mieru","server":"h.example.com","server_port":8080,"server_ports":5}`, "server_ports has unsupported value"},
-		{`{"type":"mieru","server":"h.example.com","server_port":8080,"server_ports":"9000"}`, ""},
 		{`{"type":"shadowtls","server":"h.example.com","server_port":443,"tls":{"enabled":true,"certificate":"x"}}`, "tls field not ported yet: certificate"},
 		{`{"type":"shadowtls","server":"h.example.com","server_port":443,"tls":"x"}`, "not an object"},
 		{`{"type":"shadowtls","server":"h.example.com","server_port":0,"version":1}`, "no valid server_port"},

@@ -297,6 +297,9 @@ object Settings {
             { DataStore.httpProxyBypass = it.joinToString("\n") },
         ),
         textEntry("customInbound", Apply.Reload, { DataStore.customInbound }, { DataStore.customInbound = it }),
+        textEntry("customEndpoints", Apply.Reload, { DataStore.customEndpoints }, { DataStore.customEndpoints = it }),
+        textEntry("customServices", Apply.Reload, { DataStore.customServices }, { DataStore.customServices = it }),
+        textEntry("customExperimental", Apply.Reload, { DataStore.customExperimental }, { DataStore.customExperimental = it }),
 
         // --- TUN ----------------------------------------------------------------------------------
         intEntry("vpnMtu", Apply.TunnelRestart, { DataStore.vpnMtu }, { DataStore.vpnMtu = it }),
@@ -326,35 +329,13 @@ object Settings {
         boolEntry("enableWarp", Apply.Reload, { DataStore.enableWarp }, { DataStore.enableWarp = it }),
 
         // --- WARP ---------------------------------------------------------------------------------
-        // WireGuard and MASQUE keep separate key material; `warpMode` decides which set is used.
+        // WireGuard (plain or AmneziaWG) is the only WARP identity; `warpMode` picks it.
         textEntry("warpMode", Apply.Reload, { DataStore.warpMode }, { DataStore.warpMode = it }),
         textEntry("warpEndpoint", Apply.Reload, { DataStore.warpEp }, { DataStore.warpEp = it }),
         textEntry("warpPrivateKey", Apply.Reload, { DataStore.warpPrivateKey }, { DataStore.warpPrivateKey = it }),
         textEntry("warpPublicKey", Apply.Reload, { DataStore.warpPublicKey }, { DataStore.warpPublicKey = it }),
         listEntry("warpIfcAddrs", Apply.Reload, { DataStore.warpIfcAddrs }, { DataStore.warpIfcAddrs = it }),
         listEntry("warpReserved", Apply.Reload, { DataStore.warpReserved }, { DataStore.warpReserved = it }),
-        textEntry("warpMasqueEndpoint", Apply.Reload, { DataStore.warpMasqueEp }, { DataStore.warpMasqueEp = it }),
-        textEntry(
-            "warpMasquePrivateKey",
-            Apply.Reload,
-            { DataStore.warpMasquePrivateKey },
-            { DataStore.warpMasquePrivateKey = it },
-        ),
-        textEntry(
-            "warpMasquePeerPublicKey",
-            Apply.Reload,
-            { DataStore.warpMasquePeerPublicKey },
-            { DataStore.warpMasquePeerPublicKey = it },
-        ),
-        textEntry("warpMasqueSni", Apply.Reload, { DataStore.warpMasqueSni }, { DataStore.warpMasqueSni = it }),
-        intEntry(
-            "warpMasqueHttpMode",
-            Apply.Reload,
-            { DataStore.warpMasqueHttpMode },
-            { DataStore.warpMasqueHttpMode = it },
-        ),
-        listEntry("warpApiHosts", Apply.Reload, { DataStore.warpApiHosts }, { DataStore.warpApiHosts = it }),
-        boolEntry("warpTosAccepted", { DataStore.warpTosAccepted }, { DataStore.warpTosAccepted = it }),
 
         // --- DNS ----------------------------------------------------------------------------------
         textEntry("remoteDns", Apply.Reload, { DataStore.remoteDns }, { DataStore.remoteDns = it }),
@@ -581,7 +562,6 @@ object Settings {
         "userAgent" to "user_agent2",
         "fakeDns" to "fakedns",
         "warpEndpoint" to "warp_ep",
-        "warpMasqueEndpoint" to "warp_masque_ep",
         "perAppEnabled" to "proxyApps",
         "perAppMode" to "bypassMode",
         "perAppList" to "individual",

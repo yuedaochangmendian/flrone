@@ -24,7 +24,7 @@ import java.io.File
  * document the UI does, instead of Room's frozen copy.
  *
  * File discipline mirrors Go's `writeDocument`: temp file, flush, rename.
- * Parsed rows are cached by file mtime+length (like `RouteJsonStore`), so the
+ * Parsed rows are cached by file mtime+length (like `DartProfileStore`), so the
  * host's own writes and a restore from Dart both invalidate by construction.
  * Read-modify-write is a whole-file cycle, so every mutation runs under a
  * process monitor **and** an OS file lock ([DocumentWriteLock]) — two processes
@@ -38,13 +38,6 @@ object SettingsJsonStore {
 
     /** The outbound mode key, read by [io.flrone.bridge.FlroneMode] and by the Go config builder. */
     const val OUTBOUND_MODE_KEY = "flrone_outbound_mode"
-
-    /** The pre-rename key; [ensure] moves it to [OUTBOUND_MODE_KEY] once. */
-    private const val LEGACY_OUTBOUND_MODE_KEY = "bbox_outbound_mode"
-    private const val USE_DNS_OBJECT_KEY = "use_dns_object"
-    private const val DNS_OBJECT_KEY = "dns_object"
-    private val LEGACY_SETTINGS_KEYS =
-        setOf(LEGACY_OUTBOUND_MODE_KEY, USE_DNS_OBJECT_KEY, DNS_OBJECT_KEY)
 
     /**
      * Set on every document this object writes. An empty `rows` array without it
@@ -75,7 +68,7 @@ object SettingsJsonStore {
     /** True once the host has named a directory: the documents are then the store. */
     val mounted: Boolean get() = directory != null
 
-    /** Diagnostics seam for JVM tests (RouteJsonStore's pattern). */
+    /** Diagnostics seam for JVM tests. */
     @Volatile
     var logger: (String, Throwable?) -> Unit = { message, error ->
         if (error != null) {
@@ -173,7 +166,7 @@ object SettingsJsonStore {
 
     private fun writeRows(name: String, rows: Map<String, String>) {
         val file = fileOf(name) ?: error("settings document directory is not set")
-        val normalized = if (name == SETTINGS) migrateSettings(rows) else rows
+        val normalized = rows
         val document = JSONObject()
         document.put("version", 1)
         document.put("name", name)
@@ -195,31 +188,6 @@ object SettingsJsonStore {
     }
 
     /**
-     * Renames the legacy outbound-mode row on every settings write, so a backup
-     * restore or a direct put cannot reintroduce it. An existing new value wins;
-     * the legacy row is removed either way.
-     */
-    private fun migrateSettings(rows: Map<String, String>): Map<String, String> {
-        var migrated: LinkedHashMap<String, String>? = null
-        if (rows.containsKey(LEGACY_OUTBOUND_MODE_KEY)) {
-            migrated = LinkedHashMap(rows)
-            val value = migrated.remove(LEGACY_OUTBOUND_MODE_KEY)
-            if (value != null && !migrated.containsKey(OUTBOUND_MODE_KEY)) {
-                migrated[OUTBOUND_MODE_KEY] = value
-            }
-        }
-        // The DNS object is retired: its editor is gone and the structured DNS settings are
-        // authoritative. Dropping both rows (rather than writing false) also removes a custom
-        // object from an old document instead of leaving it honoured invisibly.
-        if (rows.containsKey(USE_DNS_OBJECT_KEY) || rows.containsKey(DNS_OBJECT_KEY)) {
-            val target = migrated ?: LinkedHashMap(rows).also { migrated = it }
-            target.remove(USE_DNS_OBJECT_KEY)
-            target.remove(DNS_OBJECT_KEY)
-        }
-        return migrated ?: rows
-    }
-
-    /**
      * Creates empty documents on a fresh install for any missing or corrupt
      * document; no-op when healthy.
      *
@@ -230,18 +198,13 @@ object SettingsJsonStore {
     fun ensure() {
         if (!mounted) return
         val settings = readRows(SETTINGS)
-        val legacyPending = settings?.keys?.any { it in LEGACY_SETTINGS_KEYS } == true
-        if (settings != null && readRows(MARKERS) != null && !legacyPending) return
+        if (settings != null && readRows(MARKERS) != null) return
         withWriteLock { ensureLocked() }
     }
 
     /** [ensure] with the monitor and the file lock already held. */
     private fun ensureLocked() {
         if (readRows(SETTINGS) == null) writeRows(SETTINGS, LinkedHashMap())
-        val rows = readRows(SETTINGS)
-        if (rows?.keys?.any { it in LEGACY_SETTINGS_KEYS } == true) {
-            writeRows(SETTINGS, migrateSettings(rows))
-        }
         if (readRows(MARKERS) == null) writeRows(MARKERS, LinkedHashMap())
     }
 

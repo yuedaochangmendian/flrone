@@ -1,12 +1,10 @@
 part of '../box.dart';
 
 extension RoutesApi on BoxController {
-  // Routing is a single global rule table (`global_route_rules.json`): Go owns
+  // Routing is one native sing-box route object (`route_object.json`): Go owns
   // it and is its only writer, so every call goes through the JSON action bus.
-  // The per-profile CRUD, rule sets, current marker and host selection channel
-  // are gone with the multi-profile UI (UI and Go delete them in the same
-  // round). Only the rule-set catalog search stays local: it reads installed
-  // files, not route data.
+  // The retired Throne rule table and its actions are gone. Only the rule-set
+  // catalog search stays local: it reads installed files, not route data.
   //
   // The bus is attached on demand and attaching is not starting: the prewarmed
   // service engine opens the FFI driver without a box (`KernelService.initialize`),
@@ -30,40 +28,31 @@ extension RoutesApi on BoxController {
         ));
   }
 
-  /// The whole ordered rule list, read over the JSON action bus.
-  ///
-  /// Go owns the one global table; there is deliberately no channel fallback —
-  /// without the FFI driver there is no authoritative answer, and a stale
-  /// snapshot must not be shown.
-  Future<dynamic> routeGlobalRules() async =>
-      (await _routeKernel()).invoke<Object?>(ActionMethod.getGlobalRules);
-
-  /// Reads the table with its revision + etag envelope, for incremental edits.
-  Future<RouteRulesSnapshot> routeGlobalRulesSnapshot() async =>
-      RouteRulesSnapshot.fromWire(await routeGlobalRules());
-
-  /// Applies one incremental edit under a revision guard. A stale base is a
-  /// typed [RouteRulesStale] refusal: the caller reloads and reapplies, rather
-  /// than merging into a table it has not seen.
-  Future<RouteRulesPatchResult> routeSaveGlobalRulesPatch(
-    RouteRulesPatch patch,
-  ) async {
-    final kernel = await _routeKernel();
-    try {
-      final result = RouteRulesPatchResult.fromWire(
-        await kernel.invoke<Object?>(
-          ActionMethod.saveGlobalRulesPatch,
-          data: patch.toWire(),
+  /// The native sing-box route object: the whole route surface the kernel
+  /// emits (providers, rules, final, default resolver) with its revision.
+  Future<RouteObjectSnapshot> routeObjectSnapshot() async =>
+      RouteObjectSnapshot.fromWire(
+        await (await _routeKernel()).invoke<Object?>(
+          ActionMethod.getRouteObject,
         ),
       );
-      // FD-15: the global rule table is a stats input (`stats.rules` reads
-      // `global_route_rules.json`), and a rules edit produces no `profiles`
-      // event. Drop the card stats here or the rendered cards keep the old
-      // rules count until the next profile write.
-      profileStatsCache.clear();
-      return result;
+
+  /// Replaces the native route document under a revision guard. A stale base
+  /// is a typed [RouteObjectStale] refusal: reload and reapply, never merge.
+  Future<RouteObjectSaveResult> routeObjectSave(
+    Json route, {
+    required int baseVersion,
+  }) async {
+    final kernel = await _routeKernel();
+    try {
+      return RouteObjectSaveResult.fromWire(
+        await kernel.invoke<Object?>(
+          ActionMethod.saveRouteObject,
+          data: <String, dynamic>{'route': route, 'baseVersion': baseVersion},
+        ),
+      );
     } on KernelProxyException catch (error) {
-      final stale = RouteRulesStale.fromError(error);
+      final stale = RouteObjectStale.fromError(error);
       if (stale != null) throw stale;
       rethrow;
     }
@@ -75,6 +64,72 @@ extension RoutesApi on BoxController {
   /// driver is needed, only the host's `data.path`.
   Future<dynamic> routeRuleSets(String query, int limit, {int offset = 0}) =>
       ruleSets.search(query, limit, offset: offset);
+}
+
+/// The native route document as one consistent snapshot: the route object plus
+/// the revision and digest Go stamped on it. A save is only valid while
+/// [version] still matches the store's revision.
+class RouteObjectSnapshot {
+  const RouteObjectSnapshot(this.route, this.version, this.etag);
+
+  final Json route;
+  final int version;
+  final String etag;
+
+  factory RouteObjectSnapshot.fromWire(Object? wire) {
+    final answer = json(wire);
+    final route = answer['route'];
+    return RouteObjectSnapshot(
+      route is Map
+          ? Json.from(route.cast<String, dynamic>())
+          : <String, dynamic>{},
+      (answer['version'] as num?)?.toInt() ?? 0,
+      answer['etag']?.toString() ?? '',
+    );
+  }
+}
+
+/// The result of an accepted route save: the new revision and digest.
+class RouteObjectSaveResult {
+  const RouteObjectSaveResult(this.route, this.version, this.etag);
+
+  final Json route;
+  final int version;
+  final String etag;
+
+  factory RouteObjectSaveResult.fromWire(Object? wire) {
+    final snapshot = RouteObjectSnapshot.fromWire(wire);
+    return RouteObjectSaveResult(
+      snapshot.route,
+      snapshot.version,
+      snapshot.etag,
+    );
+  }
+}
+
+/// A refused route save because the store moved since the snapshot was taken.
+class RouteObjectStale implements Exception {
+  const RouteObjectStale(this.currentVersion, this.etag, this.message);
+
+  final int currentVersion;
+  final String etag;
+  final String message;
+
+  static RouteObjectStale? fromError(Object? error) {
+    if (error is RouteObjectStale) return error;
+    if (error is! KernelProxyException) return null;
+    final details = error.details;
+    if (details is! Map || details['kind'] != 'stale') return null;
+    return RouteObjectStale(
+      (details['version'] as num?)?.toInt() ?? 0,
+      details['etag']?.toString() ?? '',
+      error.message,
+    );
+  }
+
+  @override
+  String toString() =>
+      'RouteObjectStale(version=$currentVersion, etag=$etag): $message';
 }
 
 // Settings authoritative rows stay on the channel (ADR 0002 amended, ADR 0005

@@ -48,14 +48,16 @@ void main() {
       await seedDocument(source.path, catalog(name));
       seedRouteDocuments(
         source.path,
-        global: [
-          {
-            'rule_id': 1,
-            'rule_order': 0,
-            'name': '$name-rule',
-            'action': 'route',
-          },
-        ],
+        route: <String, Object?>{
+          'rules': <Object?>[
+            <String, Object?>{
+              'action': 'route',
+              'outbound': 'direct',
+              'domain_suffix': <String>['$name-rule'],
+            },
+          ],
+          'final': 'proxy',
+        },
       );
       final envelope = await createBackup(
         env: envFor(source.path),
@@ -79,14 +81,16 @@ void main() {
         await seedDocument(target.path, oldCatalogDocument());
         seedRouteDocuments(
           target.path,
-          global: [
-            {
-              'rule_id': 1,
-              'rule_order': 0,
-              'name': 'before-rule',
-              'action': 'route',
-            },
-          ],
+          route: <String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{
+                'action': 'route',
+                'outbound': 'direct',
+                'domain_suffix': <String>['before-rule'],
+              },
+            ],
+            'final': 'proxy',
+          },
         );
 
         // Restore A parks inside its route write: the journal is on disk in
@@ -96,7 +100,7 @@ void main() {
         final futureA = restoreBackup(
           env: envFor(
             target.path,
-            restoreGlobalRules: (rows) async {
+            restoreRouteObject: (rows) async {
               if (!reachedRouteWrite.isCompleted) reachedRouteWrite.complete();
               await releaseA.future;
               throw StateError('the route write failed');
@@ -142,11 +146,13 @@ void main() {
         final doc = await restoredDocument(target.path);
         expect(doc.profiles.single.name, 'B-node');
         expect(doc.groups.single.name, 'B-Group');
+        final route = jsonDecode(
+          routeDocuments(target.path).readTable('route_object').single['json']
+              as String,
+        ) as Map;
         expect(
-          routeDocuments(target.path)
-              .readTable('global_route_rules')
-              .single['name'],
-          'B-rule',
+          ((route['rules'] as List).single as Map)['domain_suffix'],
+          <String>['B-rule'],
         );
         expect(RestoreJournal.exists(target.path), isFalse);
       },

@@ -116,7 +116,7 @@ over an existing release. `dist/` is gitignored and rewritten on every run.
 | `flutter` | `flutter/build/host/outputs/repo/io/flrone/ui/flutter_release/1.0` | `android-build` → “Flutter AAR” |
 | `core` | `deployment/android-cshared/<abi>/libthrone.so` (arm64-v8a, armeabi-v7a, x86_64) | `throne-core` → c-shared build |
 | `core` (staging) | `core/build/generated/throneJniLibs/<abi>/libthrone.so` (`:core:copyNativeLibs`, cacheable) | Gradle-side staging of the row above |
-| `schema` | `app/src/main/assets/schema/sing-box.json` **and** `flutter/assets/schema/sing-box.json` (the JSON editor's bundled copy; `--only=schema` writes both; `--check` compares them, except `THRONE_KERNEL=michongs` checks `SCHEMA_SOURCE_STAMP` because the tracked copy is restored to ext) | `throne-core` → “Generate sing-box schema” |
+| `schema` | `app/src/main/assets/schema/sing-box.json` **and** `flutter/assets/schema/sing-box.json` (the JSON editor's bundled copy; `--only=schema` writes both; `--check` compares them, except `THRONE_KERNEL=michongs` checks `SCHEMA_SOURCE_STAMP` because the tracked copy is the shipped MiChongs schema) | `throne-core` → “Generate sing-box schema” |
 | `routeprofiles` | `app/src/main/assets/routeprofiles/srslist.h` (generated from bett-rules) + `profile/` | `routeprofiles` action |
 | `dashboard` | `app/src/main/assets/sb-dashboard/` | `sing-box-dashboard` action |
 
@@ -163,50 +163,38 @@ forces it.
 `buildScript/release_assets.py` runs `apksigner`/`aapt2`/SHA-256 for the three APKs
 concurrently and keeps the cross-APK validation sequential.
 
-## Switching the kernel
+## The kernel
 
-`THRONE_KERNEL` selects the kernel: `ext` (the default) or `michongs`, which
-switches sing-box to the flrone fork (`github.com/yuedaochangmendian/sbextend`,
-a throneproj alpha.16 base + MiChongs reality/xhttp/encryption) pinned by
-`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`, with `utls` from `MiChongs/utls`.
-The script reads the
-environment first, then `nb4a.properties`. The same selection also drives
-`buildScript/build-cshared.sh`: when it resolves to `michongs`, that script
-appends `with_xhttp` to the full/lite tag preset, so the c-shared kernel ships
-XHTTP without an explicit `THRONE_TAGS` (an explicit `THRONE_TAGS` still
-overrides). The patch edits `core/go.mod` in
-place, so use a fresh `LOCAL_BUILD_CACHE/Throne-<ref>` checkout per kernel. The
-core content stamp includes `THRONE_KERNEL` and the fork pin (and hashes a local
-fork path's tree), so switching kernels rebuilds automatically; add
-`--force-core` only to force a rebuild:
+There is one kernel: `MiChongs/sing-box`, pinned by `SINGBOX_FORK_REPO` /
+`SINGBOX_FORK_VERSION` in `buildScript/apply-core-patch.sh`. `utls` and the three
+modules no proxy serves (`sing`, `sing-tun`, `tailscale`) ship as source under
+`buildScript/core-patch/{utls,localmods}` and are replaced by filesystem path.
+`buildScript/build-cshared.sh` appends `with_xhttp` to both tag presets (an
+explicit `THRONE_TAGS` still overrides). The patch edits `core/go.mod` in place,
+so keep one cached checkout per Throne ref. The core content stamp includes the
+fork pin (and hashes a local fork path's tree), so a pin bump rebuilds
+automatically; add `--force-core` only to force a rebuild:
 
 ```bash
 source tools/local-build/local-env.sh
-THRONE_KERNEL=michongs bash tools/local-build/local-inputs.sh --force-core
+bash tools/local-build/local-inputs.sh --force-core
 
 # local validation of an unpublished fork tree (path replace, no version):
-SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
-  THRONE_KERNEL=michongs bash tools/local-build/local-inputs.sh --force-core
+SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/michongs-xiaoba \
+  bash tools/local-build/local-inputs.sh --force-core
 ```
 
-The michongs branch pins `sing-box` to the flrone fork
-`github.com/yuedaochangmendian/sbextend` (alpha.16 base + MiChongs
-reality/xhttp/encryption), parameterised by `SINGBOX_FORK_REPO` /
-`SINGBOX_FORK_VERSION` / `SINGBOX_FORK_UTLS_VERSION`. For CI the fork must be
-pushed to that remote and tagged; neither it nor `MiChongs/utls` is in
-sum.golang.org, so tidy runs with `GONOSUMDB`/`GOPRIVATE` covering
-`github.com/yuedaochangmendian/sbextend,github.com/MiChongs/*`. The current
-default pin is `v1.15.0-alpha.16-michongs.4` (commit `b615515`). See
-[`core-upgrade.md`](core-upgrade.md) for the pinned fork table. The CI cache
-key (`buildScript/ci/build-inputs-key.sh`) still omits `THRONE_KERNEL`, so add it
-there before a kernel switch may safely reuse a cached tree.
+For CI the fork must be pushed to its remote and tagged; neither it nor
+`MiChongs/utls` is in sum.golang.org, so tidy runs with
+`GONOSUMDB`/`GOPRIVATE` covering `github.com/MiChongs/*` and
+`github.com/reF1nd/*`. See [`core-upgrade.md`](core-upgrade.md) for the pinned
+fork table.
 
-Schema follows the flavor: `ext` regenerates the schema from the kernel;
-`michongs` installs the committed `flutter/assets/schema/sing-box.michongs.json`
-into both schema paths instead of regenerating. `local-release.sh` restores the
-tracked `flutter/assets/schema/sing-box.json` to the ext default before
-publishing (and on exit), so either flavor ends with a clean tree. See
-[`core-upgrade.md`](core-upgrade.md#flavor--schema-mapping).
+Schema: `local-inputs.sh` installs the committed
+`flutter/assets/schema/sing-box.michongs.json` into both schema paths (it never
+regenerates from the kernel); `local-release.sh` restores the tracked
+`flutter/assets/schema/sing-box.json` before publishing (and on exit), leaving a
+clean tree. See [`core-upgrade.md`](core-upgrade.md#schema).
 
 ## Verification
 

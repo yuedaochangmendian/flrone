@@ -72,7 +72,7 @@ class BoxPage extends StatelessWidget {
                   // while the reader is somewhere in it, so the shared page
                   // error has to be a live region — the same contract the
                   // editors declare for their own inline errors
-                  // (route_rule_editor_page.dart, configuration_nodes_page.dart).
+                  // (route_object_page.dart, configuration_nodes_page.dart).
                   child: Semantics(
                     liveRegion: true,
                     child: Text(

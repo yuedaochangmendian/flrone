@@ -38,23 +38,18 @@ THRONE_DIR="$LOCAL_BUILD_CACHE/Throne-$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.pro
 # separate kernel directory and stamp so the two kernels never overwrite each other.
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
-# Kernel flavor selects the schema source. ext (default) regenerates the schema
-# from the patched kernel; michongs installs the committed MiChongs schema
-# (flutter/assets/schema/sing-box.michongs.json) into both schema paths instead
-# of regenerating. Same precedence as apply-core-patch.sh: env, nb4a.properties, ext.
-THRONE_KERNEL="${THRONE_KERNEL:-}"
-if [ -z "$THRONE_KERNEL" ] && [ -f "$ROOT/nb4a.properties" ]; then
-    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' "$ROOT/nb4a.properties" | tr -d '\r[:space:]')"
-fi
-THRONE_KERNEL="${THRONE_KERNEL:-ext}"
-case "$THRONE_KERNEL" in ext|michongs) ;; *) echo "error: THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" >&2; exit 2 ;; esac
+# One kernel: the MiChongs xiaoba fork (buildScript/apply-core-patch.sh). Its
+# committed schema (flutter/assets/schema/sing-box.michongs.json) is installed into
+# both schema paths instead of regenerating from the kernel. The old
+# script used to offer a second kernel; that selection is gone.
+THRONE_KERNEL=michongs
 MICHONGS_SCHEMA="$ROOT/flutter/assets/schema/sing-box.michongs.json"
 # Kernel fork pin parameters (THRONE_KERNEL=michongs). Keep in sync with the
 # defaults in buildScript/apply-core-patch.sh; the core/schema stamps hash these
 # so a pin bump (or a local fork path content change) forces a rebuild.
 SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-michongs.9}"
-SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v1.9.0-alpha.1-michongs.2}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-xiaobaf14g.2-flrone.1}"
+SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
 CORE_DEST="$ROOT/deployment/android-cshared"
 if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
 CORE_STAMP="$CORE_DEST/.input-stamp"
@@ -126,12 +121,10 @@ core_input_stamp() {
     {
         hash_tracked buildScript/core-patch buildScript/cgoentry buildScript/build-cshared.sh buildScript/apply-core-patch.sh
         printf '%s\n' "core-ref=$ref" "go=$go_version" "ndk=$ANDROID_NDK_HOME" "ndk-rev=$ndk_version" \
-            "singbox=${SINGBOX_EXT_VERSION:-default}" "sing=${SING_FORK_VERSION:-default}" \
+            "singbox=${SINGBOX_FORK_REPO}:${SINGBOX_FORK_VERSION}" \
             "abis=${ABIS:-arm64-v8a}" "pgo=$pgo_key" "flavor=$THRONE_FLAVOR" \
             "kernel=$THRONE_KERNEL"
-        if [ "$THRONE_KERNEL" = michongs ]; then
-            printf 'fork-utls=%s\nfork-key=%s\n' "$SINGBOX_FORK_UTLS_VERSION" "$(kernel_fork_stamp_key)"
-        fi
+        printf 'fork-utls=%s\nfork-key=%s\n' "$SINGBOX_FORK_UTLS_VERSION" "$(kernel_fork_stamp_key)"
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -171,11 +164,7 @@ aar_present() {
 schema_input_stamp() {
     local tags schema_src
     tags="$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$THRONE_DIR/script/build_android.sh" 2>/dev/null)"
-    if [ "$THRONE_KERNEL" = michongs ]; then
-        schema_src="michongs:$(sha256sum "$MICHONGS_SCHEMA" 2>/dev/null | cut -d' ' -f1)"
-    else
-        schema_src="ext:generated"
-    fi
+    schema_src="michongs:$(sha256sum "$MICHONGS_SCHEMA" 2>/dev/null | cut -d' ' -f1)"
     {
         core_input_stamp
         printf 'tags=%s\n' "$tags"
@@ -222,18 +211,16 @@ step_flutter() {
 # to the old .so (observed with michongs.4 -> .5), and the stamp alone would
 # then reuse it. The grep is cheap next to a 50 MB cshared build.
 core_libs_match_pin() {
-    if [ "$THRONE_KERNEL" != michongs ]; then
-        return 0
-    fi
     local want so
-    case "$SINGBOX_FORK_VERSION" in
-        *-michongs.*) want="${SINGBOX_FORK_VERSION##*-michongs.}" ;;
-        *) return 0 ;;
-    esac
+    # The .so embeds the sing-box module version via ldflags
+    # (-X github.com/sagernet/sing-box/constant.Version), which for the
+    # MiChongs/sing-box fork is its tag (e.g. v1.15.0-alpha.16-xiaobaf14g.2).
+    # Match it verbatim; an interrupted build can leave a stamp beside an old .so.
+    want="$SINGBOX_FORK_VERSION"
     for so in "$CORE_DEST"/*/libthrone.so; do
         [ -f "$so" ] || continue
-        if ! grep -aq "michongs.${want}" "$so"; then
-            say "staged kernel does not carry michongs.${want}: $so"
+        if ! grep -aqF "$want" "$so"; then
+            say "staged kernel does not carry $want: $so"
             return 1
         fi
     done
@@ -268,14 +255,10 @@ step_core() {
     # (and GOPRIVATE) apply to the whole kernel build (apply + build-cshared), not
     # only `go mod tidy`.
     local fork_private
-    if [ "$THRONE_KERNEL" = michongs ]; then
-        case "$SINGBOX_FORK_REPO" in
-            /*|[A-Za-z]:*) fork_private='github.com/MiChongs/*' ;;
-            *) fork_private="${SINGBOX_FORK_REPO},github.com/MiChongs/*" ;;
-        esac
-    else
-        fork_private='github.com/yuedaochangmendian/*'
-    fi
+    case "$SINGBOX_FORK_REPO" in
+        /*|[A-Za-z]:*) fork_private='github.com/MiChongs/*,github.com/reF1nd/*' ;;
+        *) fork_private="${SINGBOX_FORK_REPO},github.com/MiChongs/*,github.com/reF1nd/*" ;;
+    esac
     export GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}${fork_private}"
     export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}${fork_private}"
 
@@ -291,36 +274,13 @@ step_core() {
 
 step_schema() {
     test -d "$THRONE_DIR/core" || die "run the core step first (no checkout at $THRONE_DIR)"
-    local stamp tags
+    local stamp
     stamp="$(schema_input_stamp)"
-    if [ "$THRONE_KERNEL" = michongs ]; then
-        [ -s "$MICHONGS_SCHEMA" ] || die "missing committed michongs schema: $MICHONGS_SCHEMA"
-        say "michongs flavor: installing committed MiChongs schema (no kernel regeneration)"
-        mkdir -p "$(dirname "$SCHEMA_OUT")" "$(dirname "$FLUTTER_SCHEMA")"
-        cp -f "$MICHONGS_SCHEMA" "$SCHEMA_OUT"
-        cp -f "$MICHONGS_SCHEMA" "$FLUTTER_SCHEMA"
-        mkdir -p "$STAMP_DIR"
-        printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
-        printf '%s\n' "$THRONE_KERNEL" > "$SCHEMA_SOURCE_STAMP"
-        return
-    fi
-    if [ "${FORCE_SCHEMA:-false}" != true ] && [ -s "$SCHEMA_OUT" ] && [ -f "$SCHEMA_STAMP" ] \
-        && [ "$(cat "$SCHEMA_STAMP")" = "$stamp" ]; then
-        say "schema inputs unchanged ($stamp); reusing $SCHEMA_OUT"
-        mkdir -p "$(dirname "$FLUTTER_SCHEMA")"
-        cp -f "$SCHEMA_OUT" "$FLUTTER_SCHEMA"
-        printf '%s\n' "$THRONE_KERNEL" > "$SCHEMA_SOURCE_STAMP"
-        return
-    fi
-    say "Generating the sing-box schema"
-    tags="$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$THRONE_DIR/script/build_android.sh")"
-    test -n "$tags" || die "TAGS= not found in $THRONE_DIR/script/build_android.sh"
-    mkdir -p "$(dirname "$SCHEMA_OUT")"
-    ( cd "$THRONE_DIR/core" && CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 \
-        -tags "$tags,with_purego" ./cmd/schemagen -o "$SCHEMA_OUT" )
-    test -s "$SCHEMA_OUT" || die "schemagen produced no $SCHEMA_OUT"
-    mkdir -p "$(dirname "$FLUTTER_SCHEMA")"
-    cp -f "$SCHEMA_OUT" "$FLUTTER_SCHEMA"
+    [ -s "$MICHONGS_SCHEMA" ] || die "missing committed michongs schema: $MICHONGS_SCHEMA"
+    say "installing the committed MiChongs schema (no kernel regeneration)"
+    mkdir -p "$(dirname "$SCHEMA_OUT")" "$(dirname "$FLUTTER_SCHEMA")"
+    cp -f "$MICHONGS_SCHEMA" "$SCHEMA_OUT"
+    cp -f "$MICHONGS_SCHEMA" "$FLUTTER_SCHEMA"
     mkdir -p "$STAMP_DIR"
     printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
     printf '%s\n' "$THRONE_KERNEL" > "$SCHEMA_SOURCE_STAMP"
@@ -415,12 +375,8 @@ check_all() {
             echo "stale: schema source (want $THRONE_KERNEL; run: bash tools/local-build/local-inputs.sh --only=schema)"
             missing=1
         fi
-        # For michongs the tracked flutter copy is intentionally restored to the
-        # ext default after a build, so only require the ext copy to match.
-        if [ "$THRONE_KERNEL" != michongs ] && { [ ! -f "$FLUTTER_SCHEMA" ] || ! cmp -s "$SCHEMA_OUT" "$FLUTTER_SCHEMA"; }; then
-            echo "stale: flutter schema copy (run: bash tools/local-build/local-inputs.sh --only=schema)"
-            missing=1
-        fi
+        # The tracked flutter copy is intentionally restored after a build (the
+        # flavor schema is a build artifact), so it is not compared here.
     fi
     check_file "$ROUTE_DEST/srslist.h"
     if [ -s "$ROUTE_DEST/srslist.h" ]; then

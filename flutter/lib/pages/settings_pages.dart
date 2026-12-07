@@ -3,6 +3,7 @@ import '../widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
+export 'dns_page.dart';
 
 // The Throne settings pages. The controls they build with live in
 // components/settings_controls.dart.
@@ -35,6 +36,9 @@ class InboundPage extends ConsumerWidget {
           'appendHttpProxy',
           'httpProxyBypass',
           'customInbound',
+          'customEndpoints',
+          'customServices',
+          'customExperimental',
         ]),
       ],
       children: [
@@ -92,12 +96,27 @@ class InboundPage extends ConsumerWidget {
             ],
           ),
         generateSection(
-          title: context.tr('Custom inbound'),
+          title: context.tr('Custom platform JSON'),
           items: [
             SettingJson(
               'Inbound JSON',
               'customInbound',
               hint: 'A JSON object with an "inbounds" array, merged into the generated configuration',
+            ),
+            SettingJson(
+              'Endpoints JSON',
+              'customEndpoints',
+              hint: 'A JSON object with an "endpoints" array, appended to the generated endpoints',
+            ),
+            SettingJson(
+              'Services JSON',
+              'customServices',
+              hint: 'A JSON object with a "services" array, appended to the generated services',
+            ),
+            SettingJson(
+              'Experimental JSON',
+              'customExperimental',
+              hint: 'A JSON object merged over the generated experimental section (geox, v2ray_api, smart, ...)',
             ),
           ],
         ),
@@ -164,106 +183,6 @@ class TunPage extends ConsumerWidget {
             ),
           ],
         ),
-      ],
-    );
-  }
-}
-
-// ------------------------------------------------------------------------------------------------- dns
-
-const dnsFinalOuts = ['remote', 'direct'];
-
-class DnsPage extends ConsumerWidget {
-  const DnsPage({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // The object replaces every structured setting on this page while it is
-    // on, the way the native DNS screen disables its own categories. Only the
-    // switches that decide the layout are watched, so writing any other
-    // setting does not rebuild the page.
-    final (optimistic, predefinedHosts) = ref.watch(
-      settingsProvider.select(
-        (settings) => (
-          settings['dnsOptimistic'] == true,
-          settings['dnsPredefinedEnable'] == true,
-        ),
-      ),
-    );
-    return BoxPage(
-      title: 'DNS',
-      actions: [
-        restoreDefaultsAction(context, const [
-          'remoteDns',
-          'remoteDnsDisableIpv6',
-          'directDns',
-          'directDnsDisableIpv6',
-          'dnsFinalOut',
-          'enableDnsRouting',
-          'fakeDns',
-          'fakeipDisableIpv6',
-          'dnsUseHosts',
-          'dnsPredefinedEnable',
-          'dnsPredefinedRules',
-          'dnsOptimistic',
-          'dnsOptimisticTimeout',
-        ]),
-      ],
-      children: [
-        generateSection(
-          title: context.tr('Optimistic DNS'),
-          items: [
-            SettingToggle('Optimistic DNS', 'dnsOptimistic'),
-            if (optimistic)
-              SettingText(
-                'Optimistic DNS timeout',
-                'dnsOptimisticTimeout',
-                hint: '30s',
-              ),
-          ],
-        ),
-        ...[
-          generateSection(
-            title: context.tr('Remote DNS'),
-            items: [
-              SettingDnsServer(
-                'Remote DNS',
-                'remoteDns',
-                hint: 'https://1.1.1.1/dns-query',
-                kind: 'remote',
-              ),
-              SettingToggle('Disable IPv6 answers', 'remoteDnsDisableIpv6'),
-            ],
-          ),
-          generateSection(
-            title: context.tr('Direct DNS'),
-            items: [
-              SettingDnsServer('Direct DNS', 'directDns', kind: 'direct'),
-              SettingToggle('Disable IPv6 answers', 'directDnsDisableIpv6'),
-            ],
-          ),
-          generateSection(
-            items: [
-              SettingChoice<String>(
-                'Default DNS server',
-                'dnsFinalOut',
-                options: dnsFinalOuts,
-                text: (value) =>
-                    value == 'remote' ? 'Remote DNS' : 'Direct DNS',
-              ),
-              SettingToggle('DNS routing', 'enableDnsRouting'),
-              SettingToggle('FakeDNS', 'fakeDns', autoRestart: true),
-              SettingToggle('Disable IPv6 for FakeIP', 'fakeipDisableIpv6'),
-              SettingToggle('Use system hosts', 'dnsUseHosts'),
-              SettingToggle('Predefined hosts', 'dnsPredefinedEnable'),
-              if (predefinedHosts)
-                SettingLines(
-                  'Predefined hosts entries',
-                  'dnsPredefinedRules',
-                  hint: 'One entry per line, in hosts format: "address hostname".',
-                ),
-            ],
-          ),
-        ],
       ],
     );
   }

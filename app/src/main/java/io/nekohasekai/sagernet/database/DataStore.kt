@@ -159,6 +159,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var inboundUser by SettingsRegistry.INBOUND_USER
     var inboundPass by SettingsRegistry.INBOUND_PASS
     var customInbound by SettingsRegistry.CUSTOM_INBOUND
+    var customEndpoints by SettingsRegistry.CUSTOM_ENDPOINTS
+    var customServices by SettingsRegistry.CUSTOM_SERVICES
+    var customExperimental by SettingsRegistry.CUSTOM_EXPERIMENTAL
 
     /** disable_mixed_inbound only applies in VPN mode: the proxy-only service mode needs the mixed inbound. */
     val mixedInboundDisabled: Boolean
@@ -274,13 +277,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var warpPublicKey by SettingsRegistry.WARP_PUBLIC_KEY
     var warpIfcAddrs by SettingsRegistry.WARP_IFC_ADDRS
     var warpReserved by SettingsRegistry.WARP_RESERVED
-    var warpTosAccepted by SettingsRegistry.WARP_TOS_ACCEPTED
-    var warpMasqueEp by SettingsRegistry.WARP_MASQUE_EP
-    var warpMasquePrivateKey by SettingsRegistry.WARP_MASQUE_PRIVATE_KEY
-    var warpMasquePeerPublicKey by SettingsRegistry.WARP_MASQUE_PEER_PUBLIC_KEY
-    var warpMasqueSni by SettingsRegistry.WARP_MASQUE_SNI
-    var warpMasqueHttpMode by SettingsRegistry.WARP_MASQUE_HTTP_MODE
-    var warpApiHosts by SettingsRegistry.WARP_API_HOSTS
 
     // core
     var logLevel by SettingsRegistry.LOG_LEVEL

@@ -265,11 +265,11 @@ func TestProfileBodyJSONSingBoxAdvanced(t *testing.T) {
 
 func TestProfileBodyJSONUnsupportedType(t *testing.T) {
 	for _, body := range []string{
-		`{"type":"juicity","server":"a.example.com","server_port":443}`,
+		`{"type":"future-proto","server":"a.example.com","server_port":443}`,
 		`{"servers":{}}`,
 		`{"outbounds":[]}`,
 		`{"nodes":[]}`,
-		`[{"type":"http","server":"a.example.com","server_port":80},{"type":"juicity","server":"b.example.com","server_port":443}]`,
+		`[{"type":"http","server":"a.example.com","server_port":80},{"type":"future-proto","server":"b.example.com","server_port":443}]`,
 	} {
 		_ = refuseBody(t, body)
 	}
@@ -344,7 +344,7 @@ func TestProfileBodyNewProtocolOutbound(t *testing.T) {
 // A JSON body with one supported and one unsupported entry emits no nodes.
 func TestProfileBodyJSONAllOrNothing(t *testing.T) {
 	body := `[{"type":"http","server":"a.example.com","server_port":80},` +
-		`{"type":"juicity","server":"b.example.com","server_port":443}]`
+		`{"type":"future-proto","server":"b.example.com","server_port":443}]`
 	_ = refuseBody(t, body)
 }
 

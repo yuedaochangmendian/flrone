@@ -38,14 +38,14 @@ import (
 
 // profileNewOutboundTypes is OutboundFactory.ALL_TYPES minus tailscale/extracore,
 // in the factory's order, with the hysteria2 alias kept as an input name. That is
-// 25 types: the 21 configOutboundSpecs entries (hysteria2 included) plus the
+// 18 types: the 14 configOutboundSpecs entries (hysteria2 included) plus the
 // four stored-only constructs (configStoredConstructs). The membership equality
 // with the canonical registry is pinned by the coverage test
 // (TestCoverageProfileNewOutboundMatchesRegistry in config_build_coverage_test.go).
 var profileNewOutboundTypes = []string{
 	"socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan",
-	"vless", "hysteria", "hysteria2", "tuic", "juicity", "trusttunnel", "anytls",
-	"mieru", "snell", "shadowtls", "wireguard", "masque", "openvpn", "openconnect",
+	"vless", "hysteria", "hysteria2", "tuic", "anytls",
+	"snell", "shadowtls",
 	"ssh", "custom", "naive", "direct",
 }
 
@@ -69,23 +69,12 @@ var profileNewOutboundTemplates = map[string]string{
 	"trojan":      `{"type":"trojan"}`,
 	"hysteria":    `{"tls":{},"type":"hysteria"}`,
 	"tuic":        `{"type":"tuic"}`,
-	"juicity":     `{"type":"juicity"}`,
-	"trusttunnel": `{"type":"trusttunnel"}`,
 	// AnyTls's constructor defaults are always written; Tls is always written,
 	// even empty (anyTLS.cpp:77-88).
 	"anytls": `{"idle_session_check_interval":"30s","idle_session_timeout":"30s","min_idle_session":5,"tls":{},"type":"anytls"}`,
-	// Snell/Mieru/ShadowTLS always write their version/transport.
+	// Snell/ShadowTLS always write their version/transport.
 	"snell":     `{"type":"snell","version":4}`,
-	"mieru":     `{"transport":"TCP","type":"mieru"}`,
 	"shadowtls": `{"type":"shadowtls","version":1}`,
-	// WireGuard's mtu default and Masque's init block (port 443, TLS on, the
-	// Cloudflare hostname) are written because the models write every non-zero
-	// default.
-	"wireguard": `{"mtu":1420,"type":"wireguard"}`,
-	"masque":    `{"mtu":1280,"server_port":443,"tls":{"enabled":true,"server_name":"consumer-masque.cloudflareclient.com"},"type":"masque"}`,
-	// OpenVPN and OpenConnect always write these two routing defaults.
-	"openvpn":     `{"only_advertised_routes":true,"tunnel_dns":"prefer","type":"openvpn"}`,
-	"openconnect": `{"only_advertised_routes":true,"tunnel_dns":"prefer","type":"openconnect"}`,
 	"ssh":         `{"type":"ssh"}`,
 	// naive's constructor turns TLS on; naiveTls() always writes enabled.
 	"naive": `{"tls":{"enabled":true},"type":"naive"}`,
@@ -108,10 +97,9 @@ var profileNewOutboundTemplates = map[string]string{
 // expands itself. It keeps the registry check honest without pretending chain,
 // custom and autoselector are kernel types.
 //
-// The kernel name differs from the stored name for the endpoint types: Throne
-// stores masque/openvpn while the kernel registers masque-client and
-// openvpn-client (constant/proxy.go). The config builder emits those names too
-// (config_build_openvpn.go, config_build_openconnect.go).
+// Endpoint protocol types (wireguard/masque/openvpn/openconnect) are retired
+// from the outbound surface in this build; t11 reintroduces endpoints under
+// their own surface, so no stored outbound type maps to an endpoint registry.
 type profileNewOutboundKernelEntry struct {
 	registry string
 	name     string
@@ -127,18 +115,11 @@ var profileNewOutboundKernel = map[string]profileNewOutboundKernelEntry{
 	"trojan":       {registry: "outbound", name: "trojan"},
 	"hysteria":     {registry: "outbound", name: "hysteria"},
 	"tuic":         {registry: "outbound", name: "tuic"},
-	"juicity":      {registry: "outbound", name: "juicity"},
 	"anytls":       {registry: "outbound", name: "anytls"},
 	"shadowtls":    {registry: "outbound", name: "shadowtls"},
 	"snell":        {registry: "outbound", name: "snell"},
 	"ssh":          {registry: "outbound", name: "ssh"},
-	"mieru":        {registry: "outbound", name: "mieru"},
-	"trusttunnel":  {registry: "outbound", name: "trusttunnel"},
 	"naive":        {registry: "outbound", name: "naive"},
-	"wireguard":    {registry: "endpoint", name: "wireguard"},
-	"masque":       {registry: "endpoint", name: "masque-client"},
-	"openvpn":      {registry: "endpoint", name: "openvpn-client"},
-	"openconnect":  {registry: "endpoint", name: "openconnect"},
 	"custom":       {},
 	"chain":        {},
 	"autoselector": {},

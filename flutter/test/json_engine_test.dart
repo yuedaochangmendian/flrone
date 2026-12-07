@@ -267,32 +267,35 @@ void main() {
       },
     );
 
-    test('Throne-only keys relax to warnings, unknown keys as warnings', () {
-      final validator = outboundValidator(
-        ConfigurationJsonTables.relaxations('hysteria'),
-      );
-      final issues = validator.validate(
-        parseValue('''
+    test(
+      'Throne-only keys relax; unknown keys are accepted by the relaxed schema',
+      () {
+        final validator = outboundValidator(
+          ConfigurationJsonTables.relaxations('hysteria'),
+        );
+        final issues = validator.validate(
+          parseValue('''
         {"type": "hysteria", "server": "s", "server_port": 1, "recv_window": 100,
          "definitely_not_a_field": true, "auth_str": "x",
          "tls": {"enabled": true, "spoof_enabled": false}}
       '''),
-      );
-      expect(
-        issues.where((issue) => issue.severity == Severity.error),
-        isEmpty,
-        reason: issues.map((issue) => issue.message).join('\n'),
-      );
-      expect(
-        issues.any(
-          (issue) =>
-              issue.severity == Severity.warning &&
-              issue.message.contains('definitely_not_a_field'),
-        ),
-        isTrue,
-        reason: issues.map((issue) => issue.message).join('\n'),
-      );
-    });
+        );
+        expect(
+          issues.where((issue) => issue.severity == Severity.error),
+          isEmpty,
+          reason: issues.map((issue) => issue.message).join('\n'),
+        );
+        // The bundled asset is generated from the MiChongs schema with additionalProperties
+        // relaxed (tools/gen_michongs_schema.py --additional-properties allow), so a key the
+        // schema does not model yet is accepted silently instead of surfacing as an
+        // unknown-field warning.
+        expect(
+          issues,
+          isEmpty,
+          reason: issues.map((issue) => issue.message).join('\n'),
+        );
+      },
+    );
 
     test('issues come back in source order', () {
       final validator = outboundValidator(const JsonRelaxations());

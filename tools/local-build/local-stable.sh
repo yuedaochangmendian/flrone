@@ -19,17 +19,12 @@ say(){ echo "==> $*"; }
 die(){ echo "error: $*" >&2; exit 1; }
 
 # --- kernel selection and the tracked schema -------------------------------
-# THRONE_KERNEL=michongs makes local-inputs --only=schema install the committed
-# MiChongs schema over the tracked flutter copy. Snapshot the tracked bytes and
+# local-inputs --only=schema installs the committed MiChongs schema (the only
+# kernel) over the tracked flutter copy. Snapshot the tracked bytes and
 # put them back on exit, the way local-release.sh does: otherwise this script
 # leaves the tree dirty (the next run is refused by the dirty-tree gate below)
 # and a leftover flavor schema is treated as a real local change.
-THRONE_KERNEL="${THRONE_KERNEL:-}"
-if [ -z "$THRONE_KERNEL" ] && [ -f "$PWD/nb4a.properties" ]; then
-    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
-fi
-THRONE_KERNEL="${THRONE_KERNEL:-ext}"
-case "$THRONE_KERNEL" in ext|michongs) ;; *) die "THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" ;; esac
+THRONE_KERNEL=michongs
 export THRONE_KERNEL
 FLUTTER_SCHEMA="$PWD/flutter/assets/schema/sing-box.json"
 SCHEMA_BACKUP=""
@@ -42,17 +37,15 @@ restore_flavor_schema() {
         SCHEMA_BACKUP=""
     fi
 }
-if [ "$THRONE_KERNEL" = michongs ]; then
-    SCHEMA_BACKUP="$(mktemp)"
-    if [ -f "$FLUTTER_SCHEMA" ]; then
-        cp -a "$FLUTTER_SCHEMA" "$SCHEMA_BACKUP"
-    else
-        rm -f "$SCHEMA_BACKUP"
-        SCHEMA_BACKUP=""
-    fi
-    git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
-    trap restore_flavor_schema EXIT
+SCHEMA_BACKUP="$(mktemp)"
+if [ -f "$FLUTTER_SCHEMA" ]; then
+    cp -a "$FLUTTER_SCHEMA" "$SCHEMA_BACKUP"
+else
+    rm -f "$SCHEMA_BACKUP"
+    SCHEMA_BACKUP=""
 fi
+git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
+trap restore_flavor_schema EXIT
 
 command -v gh >/dev/null || die "gh required"
 gh auth status >/dev/null 2>&1 || die "gh not authenticated"

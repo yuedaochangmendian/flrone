@@ -9,15 +9,9 @@
 // The store path comes from the host's `document.path` fact; the default group
 // name rides in the same fact. Every owner write calls `data.refresh` so
 // Kotlin's read cache is invalidated and the catalog is pushed to the UI.
-//
-// One-time legacy Xray row migration (S8) rides the same owner.
 
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show debugPrint;
-
-import '../core/action.dart' show ActionMethod;
-import '../core/kernel_service.dart' show KernelService;
 import '../core/platform_value.dart' show normalizePlatformValue;
 import 'configuration_store.dart'
     show
@@ -30,13 +24,6 @@ import 'configuration_store_source.dart'
         AppliedProfilesDocument,
         ConfigurationStoreSource,
         decodeAppliedProfiles;
-import 'legacy_xray_migration.dart'
-    show
-        LegacyXrayMigration,
-        LegacyXrayMigrationLog,
-        LegacyXrayMigrationOutcome,
-        LegacyXrayMigrationReply,
-        LegacyXrayRowMigrator;
 import 'configuration_document_service.dart' show ConfigurationDocumentService;
 
 /// One host fact the owner needs from whatever engine hosts it: the document
@@ -45,42 +32,16 @@ import 'configuration_document_service.dart' show ConfigurationDocumentService;
 /// closure.
 typedef DocumentPathLookup = Future<Map<String, dynamic>> Function();
 
-/// The action-bus face the legacy row migrator needs. Production passes the
-/// in-process [KernelService]; tests stub it.
-typedef ConfigurationMigrateInvoker = Future<dynamic> Function(
-  ActionMethod method,
-  Map<String, dynamic> data,
-);
-
-/// Builds the [ConfigurationMigrateInvoker] for a live [KernelService]: the action
-/// bus is only reachable after its initialize(), so a lazy scan that arrives
-/// first fails fast (no marker) and can be retried via
-/// [ConfigurationDocumentOwner.ensureLegacyXrayMigration].
-ConfigurationMigrateInvoker kernelProfileMigrator(KernelService service) =>
-    (method, data) async {
-      if (!service.driverReady) {
-        throw StateError('the kernel action bus is not attached yet');
-      }
-      final reply = await service.invoke<Object?>(method, data: data);
-      return reply;
-    };
-
 /// The document owner. One writer of `documents/profiles.json`, packaged so
 /// the app engine — or a test harness — can host it.
 class ConfigurationDocumentOwner {
   ConfigurationDocumentOwner(
     this._documentPath, {
-    this.migrateLegacyXrayRow,
-    this.migrationLog,
     this.refreshCatalog,
     this.storeFs,
-    ConfigurationMigrateInvoker? migrateInvoker,
-  }) : _migrateInvoker = migrateInvoker;
+  });
 
   final DocumentPathLookup _documentPath;
-  final LegacyXrayRowMigrator? migrateLegacyXrayRow;
-  final LegacyXrayMigrationLog? migrationLog;
-  final ConfigurationMigrateInvoker? _migrateInvoker;
 
   /// Injectable filesystem for the document store. Production uses the real
   /// IO one; tests inject [MemoryConfigurationStoreFs] so a harness needs no
@@ -99,7 +60,6 @@ class ConfigurationDocumentOwner {
   /// the original error instead of a `_service!` null-check that masks it. A
   /// failed resolution is evicted so the next call retries.
   Future<ConfigurationDocumentService>? _resolving;
-  Future<LegacyXrayMigrationOutcome>? _migration;
 
   Future<void> Function(int groupId)? _repositionTestResults;
   Future<void> Function(int groupId)? _beginGroupEdit;
@@ -122,14 +82,8 @@ class ConfigurationDocumentOwner {
   }
 
   /// Resolves the store from the document path once. Concurrent first writes
-  /// share one resolution so the store is not created twice. Every consumer
-  /// waits for the one-time legacy-row scan before it can read the document.
-  Future<ConfigurationDocumentService> get service async {
-    final resolved = await _resolveService();
-    final migration = _migration;
-    if (migration != null) await migration;
-    return resolved;
-  }
+  /// share one resolution so the store is not created twice.
+  Future<ConfigurationDocumentService> get service => _resolveService();
 
   /// The path resolution alone, without the migration gate.
   Future<ConfigurationDocumentService> _resolveService() async {
@@ -205,7 +159,6 @@ class ConfigurationDocumentOwner {
       readDefaultGroupName: () async => defaultName,
     );
     _service = service;
-    _migration = _runLegacyXrayMigration();
     return service;
   }
 
@@ -228,63 +181,6 @@ class ConfigurationDocumentOwner {
   /// keeps the write path alive (a duty loss is degraded behaviour, not data
   /// loss); production engines always bind the real bridge calls.
   Future<void> profileDuty(String op, Map<String, dynamic> payload) async {}
-
-  /// Runs (or retries) the one-time legacy Xray row scan.
-  Future<LegacyXrayMigrationOutcome> ensureLegacyXrayMigration({
-    bool force = false,
-  }) async {
-    await _resolveService();
-    final current = _migration;
-    if (current != null) {
-      final outcome = await current;
-      // A successful run is reused; a failed one is retried even without
-      // `force`, because config builds read the document directly.
-      if (!force && outcome.error == null) return outcome;
-    }
-    final started = _runLegacyXrayMigration();
-    _migration = started;
-    return started;
-  }
-
-  Future<LegacyXrayMigrationOutcome> _runLegacyXrayMigration() async {
-    final migrate = migrateLegacyXrayRow;
-    final source = _source;
-    if (migrate == null || source == null) {
-      return const LegacyXrayMigrationOutcome(completed: false, changed: false);
-    }
-    try {
-      final store = await source.store();
-      final outcome = await LegacyXrayMigration(
-        store: store,
-        migrate: migrate,
-        log: migrationLog,
-      ).ensure();
-      if (outcome.changed) {
-        // Kotlin's document cache and the UI catalog may already hold the
-        // pre-migration rows; invalidate exactly like any other owner write.
-        try {
-          await dataRefresh();
-        } catch (error) {
-          debugPrint(
-            'documentOwner: data.refresh after legacy migration failed: $error',
-          );
-        }
-      }
-      if (outcome.error != null) {
-        debugPrint(
-          'documentOwner: legacy Xray migration left rows for a retry: ${outcome.error}',
-        );
-      }
-      return outcome;
-    } catch (error) {
-      debugPrint('documentOwner: legacy Xray migration failed: $error');
-      return LegacyXrayMigrationOutcome(
-        completed: false,
-        changed: false,
-        error: '$error',
-      );
-    }
-  }
 
   /// The writable document store this owner owns.
   Future<ConfigurationStore> get store async {
@@ -352,13 +248,6 @@ class ConfigurationDocumentOwner {
             args['name'] as String?,
           ),
         );
-      case 'profileMergeCreate':
-        return Map<String, dynamic>.from(
-          await svc.createMergedProfile(
-            '${args['name'] ?? ''}',
-            '${args['json'] ?? ''}',
-          ),
-        );
       case 'applyRestoredProfiles':
         final restored = decodeAppliedProfiles(args['document']);
         if (restored == null ||
@@ -375,9 +264,6 @@ class ConfigurationDocumentOwner {
             replaceAll: true,
           ),
         );
-        // A restore replaces every row, so the document marker was reset: the
-        // restored rows may still be legacy Xray rows from an older backup.
-        await ensureLegacyXrayMigration(force: true);
         await dataRefresh();
         return true;
       default:
@@ -392,9 +278,6 @@ class ConfigurationDocumentOwner {
     await service; // ensure the store is resolved
     final source = _source!;
     final allocated = await source.apply(doc);
-    if (doc.replaceAll) {
-      await ensureLegacyXrayMigration(force: true);
-    }
     final current = await (await source.store()).document;
     await dataRefresh();
     return <String, dynamic>{
@@ -407,25 +290,6 @@ class ConfigurationDocumentOwner {
       'groupIds': allocated.groups.map(
         (client, real) => MapEntry(client.toString(), real),
       ),
-    };
-  }
-
-  /// Builds the legacy row migrator wired to [kernelProfileMigrator]'s shape.
-  /// Null when the host has no action-bus face (then no scan runs and the
-  /// marker stays unwritten, exactly like a lazy failure with no action bus).
-  LegacyXrayRowMigrator? buildMigrator() {
-    final invoker = _migrateInvoker;
-    if (invoker == null) return null;
-    return (type, json) async {
-      final reply = await invoker(ActionMethod.profileMigrate, {
-        'type': type,
-        'json': json,
-      });
-      final parsed = LegacyXrayMigrationReply.fromWire(reply);
-      if (parsed == null) {
-        throw StateError('profileMigrate answered a non-object');
-      }
-      return parsed;
     };
   }
 

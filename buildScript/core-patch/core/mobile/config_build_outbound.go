@@ -2,7 +2,7 @@
 //
 // The builder supports the TCP proxy types (shadowsocks, socks, http, vmess,
 // vless, trojan), the QUIC type (hysteria / hysteria2), wireguard as a sing-box
-// endpoint, the built-in WARP hop (wireguard/amnezia/masque, see
+// endpoint, the built-in WARP hop (wireguard/amnezia, see
 // config_build_warp.go), `custom` as a raw outbound or a full config
 // (config_build_custom.go), and direct / chain. Every other profile type and
 // every stored field these builders do not reproduce is a hard error, never a
@@ -172,18 +172,6 @@ func configJSONBool(object map[string]any, key string) bool {
 	return value
 }
 
-// configCanonicalOutboundType is OutboundFactory.canonicalType for the alias
-// this builder needs to resolve: `openvpn-client` is both a stored row type and
-// the type build() emits, and Kotlin's factory maps it to `openvpn`. The
-// hysteria2 alias is deliberately NOT canonicalised here: this builder keeps
-// hysteria and hysteria2 as separate parser versions.
-func configCanonicalOutboundType(profileType string) string {
-	if profileType == "openvpn-client" {
-		return "openvpn"
-	}
-	return profileType
-}
-
 // configOutboundTypeKeys is the per-type key set ParseFromJson reads (on top of
 // configCommonOutboundKeys and the QUIC flat keys for hysteria).
 func configOutboundTypeKeys(profileType string) []string {
@@ -213,9 +201,8 @@ func configParseOutboundJSON(profile simpleConfigProfile) (configOutbound, error
 	}
 	// OutboundFactory.canonicalType resolves the two stored aliases before the
 	// factory picks a class; the row type and the JSON type may differ by alias.
-	canonicalType := configCanonicalOutboundType(parsedType)
-	canonicalRowType := configCanonicalOutboundType(profile.Type)
-	if profile.Type != "" && canonicalRowType != canonicalType {
+	canonicalType := parsedType
+	if profile.Type != "" && profile.Type != canonicalType {
 		return outbound, fmt.Errorf("profile %d row type %q does not match its outbound JSON type %q",
 			profile.ID, profile.Type, parsedType)
 	}
@@ -276,10 +263,6 @@ func configParseOutboundJSON(profile simpleConfigProfile) (configOutbound, error
 		outbound.server = configACEHost(server)
 	}
 	outbound.serverPort = configJSONInt(object["server_port"])
-	// Masque.init sets the endpoint's default port before ParseFromJson runs.
-	if parsedType == "masque" && outbound.serverPort == 0 {
-		outbound.serverPort = 443
-	}
 	outbound.dial = configParseDialFields(object)
 
 	params, err := configParseOutboundParams(parsedType, object)
@@ -300,9 +283,12 @@ func configParseOutboundParams(profileType string, object map[string]any) (any, 
 }
 
 func configOutboundIsEndpoint(outbound configOutbound) bool {
-	switch outbound.profileType {
-	case "wireguard", "masque", "openvpn", "openconnect":
+	// The synthetic WARP hop is an endpoint in every mode, even though its
+	// profile type is no longer part of the stored outbound surface.
+	if outbound.id == configWarpProfileID {
 		return true
+	}
+	switch outbound.profileType {
 	case "custom":
 		params, ok := outbound.params.(configCustomParams)
 		return ok && params.isEndpoint()
@@ -355,6 +341,15 @@ func configOutboundTLS(outbound configOutbound) (configTLSParams, bool) {
 
 // configBuildOutbound is Outbound.build for the supported types.
 func configBuildOutbound(outbound configOutbound, settings simpleConfigSettings) (map[string]any, error) {
+	// The synthetic WARP hop keeps building with the WireGuard model even though
+	// the stored type is retired (t14); only the WARP id reaches here.
+	if outbound.id == configWarpProfileID {
+		params, ok := outbound.params.(configWireGuardParams)
+		if !ok {
+			return nil, fmt.Errorf("warp has no wireguard fields")
+		}
+		return configBuildWireGuard(outbound, params, settings)
+	}
 	switch outbound.profileType {
 	case "direct":
 		return configBuildDirect(outbound), nil

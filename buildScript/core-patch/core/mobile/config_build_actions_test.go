@@ -90,7 +90,10 @@ func writeConfigBuildFixture(t *testing.T, profiles string, settings map[string]
 		writeDocumentFixture(t, base, profileSelectionDocumentName,
 			`{"version":1,"selectedProfileId":`+selected+`,"currentGroupId":`+group+`,"updatedAt":1700000000123}`)
 	}
-	writeGlobalRulesFixture(t, base, rules)
+	// The production build reads the native route object; the fixture
+	// converter keeps the pre-t10 rule-row fixtures usable while the build
+	// exercises the real path (t10).
+	writeRouteObjectFixture(t, base, routeObjectFromLegacyRules(t, rules))
 	writeSrsListFixture(t, base, "")
 	return base
 }
@@ -450,7 +453,7 @@ func TestConfigBuildActionReadsWithoutWriting(t *testing.T) {
 		})),
 		writeDocumentFixture(t, base, profileSelectionDocumentName,
 			`{"version":1,"selectedProfileId":1,"currentGroupId":7,"updatedAt":1700000000123}`),
-		writeGlobalRulesFixture(t, base, configBuildRouteChainRules),
+		writeRouteObjectFixture(t, base, routeObjectFromLegacyRules(t, configBuildRouteChainRules)),
 		writeSrsListFixture(t, base, ""),
 	}
 	before := snapshotFiles(t, paths)

@@ -1,8 +1,7 @@
-// The kernel's one global route document as the backup's route store (ADR 0006
-// stage A). These pin the `{version, name, rows}` envelope, atomic replacement,
-// and the restore-side rule that a container predating the table must leave the
-// live document untouched (an empty list genuinely means "no rules"). Legacy
-// per-profile route documents are not supported and are ignored.
+// The kernel's native route document as the backup's route store (t25). These
+// pin the `{version, name, route, revision}` envelope, atomic replacement, the
+// revision bump a restore performs, the rollback snapshot, and the forward-only
+// rule: the retired `global_route_rules.json` table is never read or migrated.
 
 import 'dart:convert';
 import 'dart:io';
@@ -13,6 +12,35 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late Directory root;
   late RouteDocuments docs;
+
+  File routeFile() =>
+      File('${root.path}${Platform.pathSeparator}route_object.json');
+
+  File legacyFile() =>
+      File('${root.path}${Platform.pathSeparator}global_route_rules.json');
+
+  Map<String, Object?> route([String suffix = 'cn.test']) => <String, Object?>{
+    'rules': <Object?>[
+      <String, Object?>{
+        'action': 'route',
+        'outbound': 'direct',
+        'domain_suffix': <String>[suffix],
+      },
+    ],
+    'final': 'proxy',
+    'default_domain_resolver': <String, Object?>{'server': 'dns-direct'},
+  };
+
+  void writeRoute(Map<String, Object?> value, {int revision = 0}) {
+    routeFile().writeAsStringSync(
+      jsonEncode(<String, Object?>{
+        'version': 1,
+        'name': routeObjectDocumentTable,
+        'route': value,
+        'revision': revision,
+      }),
+    );
+  }
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('route-docs-test-');
@@ -27,250 +55,170 @@ void main() {
     }
   });
 
-  test('an absent document is "not established" and reads empty', () {
+  test('an absent document is not established and reads empty', () {
     expect(docs.established, isFalse);
     expect(docs.readAll(), isNull);
-    expect(docs.readTable('global_route_rules'), isEmpty);
+    expect(docs.readTable(routeObjectDocumentTable), isEmpty);
+    expect(docs.readRevision(routeObjectDocumentTable), 0);
   });
 
-  test('writeTable and readTable round-trip the kernel envelope', () {
-    docs.writeTable('global_route_rules', [
-      {'rule_id': 1, 'name': 'Home', 'action': 'route'},
+  test('writeTable/readTable round-trip the native envelope', () {
+    final value = route();
+    docs.writeTable(routeObjectDocumentTable, <Map<String, Object?>>[
+      <String, Object?>{'id': 1, 'json': jsonEncode(value), 'revision': 0},
     ]);
     expect(docs.established, isTrue);
-    final raw = jsonDecode(
-      File('${root.path}${Platform.pathSeparator}global_route_rules.json')
-          .readAsStringSync(),
-    );
-    expect(raw['version'], 2);
-    expect(raw['name'], 'global_route_rules');
+    final raw = jsonDecode(routeFile().readAsStringSync()) as Map;
+    expect(raw['version'], 1);
+    expect(raw['name'], routeObjectDocumentTable);
     expect(
       raw['revision'],
       1,
       reason: 'a whole-document write bumps the revision from 0',
     );
-    expect(docs.readTable('global_route_rules'), [
-      {'rule_id': 1, 'name': 'Home', 'action': 'route'},
-    ]);
-    expect(docs.readAll(), {
-      'global_route_rules': [
-        {'rule_id': 1, 'name': 'Home', 'action': 'route'},
-      ],
-    });
+    expect((raw['route'] as Map)['final'], 'proxy');
+
+    final rows = docs.readTable(routeObjectDocumentTable);
+    expect(rows, hasLength(1));
+    expect(rows.single['id'], 1);
+    expect(rows.single['revision'], 1);
+    expect(jsonDecode(rows.single['json'] as String), value);
+    expect(docs.readAll()![routeObjectDocumentTable], rows);
   });
 
-  test('restore replaces the whole table', () {
-    docs.writeTable('global_route_rules', [
-      {'rule_id': 1, 'name': 'old'},
-    ]);
+  test('restore replaces the whole document', () {
+    writeRoute(route('old.test'));
     docs.restore(
-      globalRules: [
-        {'rule_id': 2, 'name': 'new'},
+      routeObject: <Map<String, Object?>>[
+        <String, Object?>{'id': 1, 'json': jsonEncode(route('new.test'))},
       ],
     );
-    expect(docs.readTable('global_route_rules').single['name'], 'new');
+    final restored = jsonDecode(
+      docs.readTable(routeObjectDocumentTable).single['json'] as String,
+    ) as Map;
+    expect(restored['rules'], hasLength(1));
+    expect(
+      ((restored['rules'] as List).single as Map)['domain_suffix'],
+      <String>['new.test'],
+    );
   });
 
-  test('restore bumps the revision so a stale editor patch is refused', () {
-    final file = File(
-      '${root.path}${Platform.pathSeparator}global_route_rules.json',
-    );
-    docs.writeTable('global_route_rules', [
-      {'id': 1, 'name': 'old'},
-    ]);
-    final before = docs.readRevision('global_route_rules');
-    expect(before, 1);
+  test('restore bumps the revision so a stale editor save is refused', () {
+    writeRoute(route(), revision: 4);
+    expect(docs.readRevision(routeObjectDocumentTable), 4);
     docs.restore(
-      globalRules: [
-        {'id': 2, 'name': 'new'},
+      routeObject: <Map<String, Object?>>[
+        <String, Object?>{'id': 1, 'json': jsonEncode(route())},
       ],
     );
-    expect(docs.readRevision('global_route_rules'), before + 1);
-    final raw = jsonDecode(file.readAsStringSync());
-    expect(raw['version'], 2);
-    expect(raw['revision'], 2);
+    expect(docs.readRevision(routeObjectDocumentTable), 5);
+    expect((jsonDecode(routeFile().readAsStringSync()) as Map)['revision'], 5);
   });
 
-  test(
-    'a v1 document is read at revision 0 and the next write upgrades it',
-    () {
-      final file = File(
-        '${root.path}${Platform.pathSeparator}global_route_rules.json',
-      );
-      file.writeAsStringSync(
-        jsonEncode({
-          'version': 1,
-          'name': 'global_route_rules',
-          'rows': [
-            {'id': 9, 'name': 'legacy'},
-          ],
-        }),
-      );
-      expect(docs.readRevision('global_route_rules'), 0);
-      expect(docs.readTable('global_route_rules').single['name'], 'legacy');
-      docs.restore(
-        globalRules: [
-          {'id': 10, 'name': 'new'},
-        ],
-      );
-      expect(docs.readRevision('global_route_rules'), 1);
-      expect(jsonDecode(file.readAsStringSync())['version'], 2);
-    },
-  );
-
-  test('restore with null leaves the live table alone; empty clears it', () {
-    docs.writeTable('global_route_rules', [
-      {'rule_id': 1, 'name': 'kept'},
-    ]);
+  test('a null/empty route restore is a no-op', () {
+    writeRoute(route('kept.test'), revision: 3);
+    final before = routeFile().readAsStringSync();
     docs.restore();
-    expect(docs.readTable('global_route_rules').single['name'], 'kept');
-    docs.restore(globalRules: const []);
-    expect(docs.readTable('global_route_rules'), isEmpty);
+    docs.restore(routeObject: const <Map<String, Object?>>[]);
+    expect(routeFile().readAsStringSync(), before);
   });
 
-  test('a snapshot puts the exact previous bytes back', () {
-    docs.writeTable('global_route_rules', [
-      {'rule_id': 1, 'name': 'old-global'},
+  test('the retired global_route_rules document is ignored, not migrated', () {
+    legacyFile().writeAsStringSync(
+      jsonEncode(<String, Object?>{
+        'version': 2,
+        'name': 'global_route_rules',
+        'rows': <Object?>[
+          <String, Object?>{'rule_id': 1, 'name': 'legacy'},
+        ],
+        'revision': 9,
+      }),
+    );
+    expect(docs.established, isFalse);
+    expect(docs.readTable(routeObjectDocumentTable), isEmpty);
+    expect(docs.readRevision(routeObjectDocumentTable), 0);
+
+    docs.writeTable(routeObjectDocumentTable, <Map<String, Object?>>[
+      <String, Object?>{'id': 1, 'json': jsonEncode(route())},
     ]);
-    final before = File(
-      '${root.path}${Platform.pathSeparator}global_route_rules.json',
-    ).readAsStringSync();
+    expect(docs.readRevision(routeObjectDocumentTable), 1);
+    // The retired file is left exactly as it was: no migration writes it.
+    expect(legacyFile().existsSync(), isTrue);
+    expect((jsonDecode(legacyFile().readAsStringSync()) as Map)['revision'], 9);
+  });
+
+  test('a corrupt document reads empty and the next write repairs it', () {
+    routeFile().writeAsStringSync('{');
+    expect(docs.readTable(routeObjectDocumentTable), isEmpty);
+    expect(docs.readRevision(routeObjectDocumentTable), 0);
+    docs.writeTable(routeObjectDocumentTable, <Map<String, Object?>>[
+      <String, Object?>{'id': 1, 'json': jsonEncode(route())},
+    ]);
+    expect(docs.readRevision(routeObjectDocumentTable), 1);
+  });
+
+  test('the publish re-reads the revision and re-stages on a moved base', () {
+    writeRoute(route(), revision: 1);
+    var moved = false;
+    routeDocumentBeforePublish = (table) {
+      if (!moved) {
+        moved = true;
+        // The kernel saved while the restore payload was staged.
+        writeRoute(route('kernel.test'), revision: 2);
+      }
+    };
+    addTearDown(() => routeDocumentBeforePublish = null);
+
+    docs.writeTable(routeObjectDocumentTable, <Map<String, Object?>>[
+      <String, Object?>{'id': 1, 'json': jsonEncode(route('restore.test'))},
+    ]);
+    expect(docs.readRevision(routeObjectDocumentTable), 3);
+    final text =
+        docs.readTable(routeObjectDocumentTable).single['json'] as String;
+    expect(text, contains('restore.test'));
+  });
+
+  test('an explicit revision is published verbatim (rollback)', () {
+    writeRoute(route('old.test'), revision: 0);
     final snapshot = docs.snapshot();
-    expect(snapshot.hadDocuments, isTrue);
+    docs.writeTable(routeObjectDocumentTable, <Map<String, Object?>>[
+      <String, Object?>{'id': 1, 'json': jsonEncode(route('new.test'))},
+    ]);
+    expect((jsonDecode(routeFile().readAsStringSync()) as Map)['revision'], 1);
 
-    docs.restore(
-      globalRules: [
-        {'rule_id': 2, 'name': 'new-global'},
-      ],
-    );
-    expect(docs.readTable('global_route_rules').single['name'], 'new-global');
-
+    final note = docs.restoreSnapshot(snapshot);
+    expect(note, contains('restored'));
     expect(
-      docs.restoreSnapshot(snapshot),
-      'The previous route document was restored.',
+      (jsonDecode(routeFile().readAsStringSync()) as Map)['revision'],
+      0,
+      reason: 'a rollback puts the previous bytes back verbatim',
     );
-    expect(
-      File('${root.path}${Platform.pathSeparator}global_route_rules.json')
-          .readAsStringSync(),
-      before,
-    );
-    expect(docs.readTable('global_route_rules').single['name'], 'old-global');
   });
 
   test(
-    'a snapshot of an absent document removes what a failed replace created',
+    'rolling back a document that did not exist removes the created one',
     () {
       final snapshot = docs.snapshot();
-      expect(snapshot.hadDocuments, isFalse);
-      expect(snapshot.contents.values.every((raw) => raw == null), isTrue);
-      expect(
-        docs.restoreSnapshot(snapshot),
-        'The route document did not exist before this restore and none was created.',
-      );
-      expect(docs.established, isFalse);
-
-      docs.restore(globalRules: const []);
-      final note = docs.restoreSnapshot(snapshot);
-      expect(note, contains('did not exist before this restore'));
-      expect(note, contains('was removed'));
-      expect(docs.established, isFalse);
-      for (final table in routeDocumentTables) {
-        expect(
-          File('${root.path}${Platform.pathSeparator}$table.json').existsSync(),
-          isFalse,
-          reason: table,
-        );
-      }
+      docs.writeTable(routeObjectDocumentTable, <Map<String, Object?>>[
+        <String, Object?>{'id': 1, 'json': jsonEncode(route())},
+      ]);
+      expect(routeFile().existsSync(), isTrue);
+      expect(docs.restoreSnapshot(snapshot), contains('removed'));
+      expect(routeFile().existsSync(), isFalse);
     },
   );
 
-  group('D-10: the revision is decided at publish time', () {
-    File documentFile() =>
-        File('${root.path}${Platform.pathSeparator}global_route_rules.json');
-
-    /// Writes the document the way the Go kernel does (temp+rename by
-    /// construction is not needed here: the point is the revision on disk).
-    void kernelSave(String table, int revision, String name) {
-      documentFile().writeAsStringSync(
-        jsonEncode({
-          'version': 2,
-          'name': table,
-          'rows': [
-            {'id': 9, 'name': name},
-          ],
-          'revision': revision,
-        }),
-      );
-    }
-
-    tearDown(() {
-      routeDocumentBeforePublish = null;
-    });
-
-    test('a kernel save while the payload is staged is not overwritten', () {
-      docs.writeTable('global_route_rules', [
-        {'id': 1, 'name': 'old'},
-      ]);
-      expect(docs.readRevision('global_route_rules'), 1);
-
-      var interleaved = false;
-      routeDocumentBeforePublish = (table) {
-        if (interleaved) return;
-        interleaved = true;
-        // The kernel publishes its own rows at revision 2 after this restore's
-        // payload (revision 2, built from base 1) has already been staged.
-        kernelSave(table, 2, 'kernel');
-      };
-
-      docs.restore(
-        globalRules: [
-          {'id': 2, 'name': 'new'},
-        ],
-      );
-
-      expect(
-        docs.readRevision('global_route_rules'),
-        3,
-        reason: 'the restore must not reuse the revision the kernel published',
-      );
-      expect(docs.readTable('global_route_rules').single['name'], 'new');
-      expect(
-        root.listSync().where((entry) => entry.path.endsWith('.tmp')),
-        isEmpty,
-        reason: 'a re-staged payload must not leave its temp file behind',
-      );
-    });
-
-    test('a writer that keeps saving cannot push the revision backwards', () {
-      docs.writeTable('global_route_rules', [
-        {'id': 1, 'name': 'old'},
-      ]);
-
-      var kernelRevision = 1;
-      routeDocumentBeforePublish = (table) {
-        kernelRevision++;
-        kernelSave(table, kernelRevision, 'kernel');
-      };
-
-      docs.restore(
-        globalRules: [
-          {'id': 2, 'name': 'new'},
-        ],
-      );
-
-      expect(
-        docs.readRevision('global_route_rules'),
-        greaterThan(kernelRevision),
-        reason: 'after the retry budget the freshest base still moves forward',
-      );
-      expect(docs.readTable('global_route_rules').single['name'], 'new');
-    });
-
-    test('an explicit revision is still written verbatim', () {
-      docs.writeTable('global_route_rules', [
-        {'id': 1, 'name': 'fixed'},
-      ], revision: 7);
-      expect(docs.readRevision('global_route_rules'), 7);
-    });
+  test('writeTable refuses a non-object payload and an unknown table', () {
+    expect(
+      () => docs.writeTable(routeObjectDocumentTable, <Map<String, Object?>>[
+        <String, Object?>{'id': 1, 'json': '[1,2]'},
+      ]),
+      throwsFormatException,
+    );
+    expect(
+      () => docs.writeTable('profiles', const <Map<String, Object?>>[]),
+      throwsArgumentError,
+    );
+    expect(docs.readTable('profiles'), isEmpty);
   });
 }

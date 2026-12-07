@@ -67,7 +67,7 @@ func configDialFieldsBuild(dial configDialFields) map[string]any {
 // send no TLS.
 func configDialsTCP(profileType, transportType string) bool {
 	if profileType == "hysteria" || profileType == "hysteria2" || profileType == "tuic" ||
-		profileType == "juicity" || profileType == "masque" {
+		profileType == "juicity" {
 		return false
 	}
 	if transportType == "quic" {

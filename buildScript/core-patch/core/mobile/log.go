@@ -161,7 +161,7 @@ func (stdLogWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-var _ log.LeveledPlatformWriter = platformLogWriter{}
+var _ log.PlatformWriter = platformLogWriter{}
 
 // Always handed to box.New for the main instance, sink or not: a non-nil PlatformLogWriter is what
 // switches on trafficcontrol, clash mode and the cache file, which Status()/Groups()/QueryOutboundStats()
@@ -192,7 +192,7 @@ func (w platformLogWriter) WriteMessage(level log.Level, message string) {
 	pump.push(int32(level), message)
 }
 
-var _ log.LeveledPlatformWriter = testLogWriter{}
+var _ log.PlatformWriter = testLogWriter{}
 
 // A probe box's lines, marked as test output, attached to its log factory after box.New. Like
 // platformLogWriter it keeps only the probe config's own level.

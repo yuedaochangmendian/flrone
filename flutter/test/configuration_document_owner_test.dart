@@ -111,12 +111,6 @@ void main() {
       });
       expect(cleared, true);
 
-      final merged = await owner.perform('profileMergeCreate', {
-        'name': 'm',
-        'json': '{"a":1}',
-      });
-      expect(merged, isA<Map<dynamic, dynamic>>());
-
       expect(() => owner.perform('notAnOp', null), throwsUnsupportedError);
     });
 

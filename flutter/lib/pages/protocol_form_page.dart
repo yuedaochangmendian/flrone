@@ -193,6 +193,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   }
 
   String _text(String path) => _get(path)?.toString() ?? '';
+
   /// A document edited as raw JSON can carry a quoted number (`"443"`);
   /// read it as the number it spells instead of throwing on the cast mid-build.
   int _int(String path) {
@@ -200,6 +201,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString().trim() ?? '') ?? 0;
   }
+
   bool _bool(String path) => _get(path) == true;
   List<String> _lines(String path) =>
       (_get(path) as List? ?? const []).map((e) => '$e').toList();
@@ -416,34 +418,91 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     ),
     // XHTTP advanced knobs from V2RayXHTTPOptions (padding/session/seq/uplink).
     // Empty means omitted so the kernel default applies.
-    _Field('transport.x_padding_obfs_mode', 'X-Padding obfs mode', 'bool',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.x_padding_key', 'X-Padding key', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.x_padding_header', 'X-Padding header', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.x_padding_placement', 'X-Padding placement', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.x_padding_method', 'X-Padding method', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.uplink_http_method', 'Uplink HTTP method', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.session_placement', 'Session placement', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.session_key', 'Session key', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.session_id_table', 'Session ID table', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.session_id_length', 'Session ID length', 'text',
-        hint: 'Range, e.g. 10-20', showIf: ('transport.type', 'xhttp')),
-    _Field('transport.seq_placement', 'Seq placement', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.seq_key', 'Seq key', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.uplink_data_placement', 'Uplink data placement', 'text',
-        showIf: ('transport.type', 'xhttp')),
-    _Field('transport.uplink_data_key', 'Uplink data key', 'text',
-        showIf: ('transport.type', 'xhttp')),
+    _Field(
+      'transport.x_padding_obfs_mode',
+      'X-Padding obfs mode',
+      'bool',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.x_padding_key',
+      'X-Padding key',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.x_padding_header',
+      'X-Padding header',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.x_padding_placement',
+      'X-Padding placement',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.x_padding_method',
+      'X-Padding method',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.uplink_http_method',
+      'Uplink HTTP method',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.session_placement',
+      'Session placement',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.session_key',
+      'Session key',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.session_id_table',
+      'Session ID table',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.session_id_length',
+      'Session ID length',
+      'text',
+      hint: 'Range, e.g. 10-20',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.seq_placement',
+      'Seq placement',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.seq_key',
+      'Seq key',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.uplink_data_placement',
+      'Uplink data placement',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
+    _Field(
+      'transport.uplink_data_key',
+      'Uplink data key',
+      'text',
+      showIf: ('transport.type', 'xhttp'),
+    ),
     // mKCP (sing-box V2RayKCPOptions); zero values are the core defaults, so leaving a field empty
     // omits it from the document.
     _Field('transport.mtu', 'MTU', 'int', showIf: ('transport.type', 'mkcp')),
@@ -526,6 +585,160 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     _Field('quic.initial_packet_size', 'Initial packet size', 'int'),
   ];
 
+  /// The Smart group fields every smart group carries (`SmartOutboundOptions`;
+  /// smart-loadbalance keeps them too). Paths come from docs-site examples 01-05.
+  List<_Field> _smartGroupBlock() => [
+    _Field('providers', 'Providers', 'lines'),
+    _Field('outbounds', 'Outbounds', 'lines'),
+    _Field('exclude', 'Exclude', 'text'),
+    _Field('include', 'Include', 'text'),
+    _Field('url', 'URL', 'text'),
+    _Field('expected_status', 'Expected status', 'text'),
+    _Field('interval', 'Interval', 'text'),
+    _Field('idle_timeout', 'Idle timeout', 'text'),
+    _Field('timeout', 'Timeout', 'text'),
+    _Field('tolerance', 'Tolerance', 'int'),
+    _Field('max_failed_times', 'Max failed times', 'int'),
+    _Field('policy_priority', 'Policy priority', 'text'),
+    _Field(
+      'interrupt_exist_connections',
+      'Interrupt existing connections',
+      'bool',
+    ),
+    _Field('prefer_asn', 'Prefer ASN', 'bool'),
+    _Field('use_lightgbm', 'Use LightGBM', 'bool'),
+    _Field('collect_data', 'Collect data', 'bool'),
+    _Field('sample_rate', 'Sample rate', 'number'),
+  ];
+
+  /// smart-loadbalance's `balance` block (docs-site example 07).
+  List<_Field> _smartBalanceBlock() => [
+    _Field(
+      'balance.strategy',
+      'Strategy',
+      'choice',
+      choices: const [
+        ('', 'Default'),
+        ('smart', 'smart'),
+        ('least-connections', 'least-connections'),
+        ('round-robin', 'round-robin'),
+        ('weighted-round-robin', 'weighted-round-robin'),
+        ('weighted-random', 'weighted-random'),
+        ('random', 'random'),
+        ('consistent-hashing', 'consistent-hashing'),
+      ],
+    ),
+    _Field(
+      'balance.affinity',
+      'Affinity',
+      'choice',
+      choices: const [
+        ('', 'Default'),
+        ('none', 'none'),
+        ('target', 'target'),
+        ('site', 'site'),
+        ('source', 'source'),
+        ('source-site', 'source-site'),
+      ],
+    ),
+    _Field('balance.affinity_ttl', 'Affinity TTL', 'text'),
+    _Field('balance.max_nodes', 'Max nodes', 'int'),
+    _Field('balance.min_quality', 'Min quality', 'number'),
+    _Field(
+      'balance.max_connections_per_node',
+      'Max connections per node',
+      'int',
+    ),
+  ];
+
+  /// smart-loadbalance's `region` block (docs-site examples 07-08).
+  List<_Field> _smartRegionBlock() => [
+    _Field(
+      'region.mode',
+      'Mode',
+      'choice',
+      choices: const [
+        ('', 'Default'),
+        ('auto', 'auto'),
+        ('destination', 'destination'),
+        ('priority', 'priority'),
+        ('off', 'off'),
+      ],
+    ),
+    _Field('region.priority', 'Priority', 'lines'),
+    _Field('region.allow', 'Allow', 'lines'),
+    _Field('region.deny', 'Deny', 'lines'),
+    _Field('region.weights', 'Weights', 'json'),
+    _Field(
+      'region.fallback',
+      'Fallback',
+      'choice',
+      choices: const [
+        ('', 'Default'),
+        ('auto', 'auto'),
+        ('priority', 'priority'),
+        ('none', 'none'),
+      ],
+    ),
+    _Field('region.min_nodes', 'Min nodes', 'int'),
+    _Field('region.sticky', 'Sticky TTL', 'text'),
+    _Field('region.switch_margin', 'Switch margin', 'number'),
+    _Field('region.unknown', 'Unknown', 'text'),
+    _Field('region.rules', 'Rules', 'jsonarray'),
+    _Field('region.destination.map', 'Destination map', 'json'),
+    _Field('region.destination.disable_tld', 'Disable TLD', 'bool'),
+    _Field('region.destination.disable_resolve', 'Disable DNS resolve', 'bool'),
+  ];
+
+  /// smart-loadbalance's `region.detect` block (exit probes).
+  List<_Field> _smartDetectBlock() => [
+    _Field('region.detect.disable_name', 'Disable name detection', 'bool'),
+    _Field(
+      'region.detect.exit',
+      'Exit probe mode',
+      'choice',
+      choices: const [
+        ('', 'Default'),
+        ('fallback', 'fallback'),
+        ('prefer', 'prefer'),
+        ('off', 'off'),
+      ],
+    ),
+    _Field('region.detect.exit_url', 'Exit probe URL', 'text'),
+    _Field('region.detect.exit_ttl', 'Exit result TTL', 'text'),
+    _Field('region.detect.exit_timeout', 'Exit probe timeout', 'text'),
+    _Field('region.detect.exit_concurrency', 'Exit probe concurrency', 'int'),
+  ];
+
+  /// smart-loadbalance's `region.probe` block (per-target region probes).
+  List<_Field> _smartProbeBlock() => [
+    _Field('region.probe.disabled', 'Disable probes', 'bool'),
+    _Field('region.probe.interval', 'Probe interval', 'text'),
+    _Field('region.probe.targets', 'Probe targets', 'int'),
+    _Field('region.probe.regions', 'Probe regions', 'int'),
+  ];
+
+  /// smart-loadbalance's `region.outbounds` block (generated region outbounds).
+  List<_Field> _smartRegionOutboundsBlock() => [
+    _Field('region.outbounds.enabled', 'Enabled', 'bool'),
+    _Field('region.outbounds.regions', 'Regions', 'lines'),
+    _Field('region.outbounds.auto', 'Auto', 'bool'),
+    _Field('region.outbounds.tag', 'Tag', 'text'),
+    _Field('region.outbounds.hidden', 'Hidden', 'bool'),
+    _Field('region.outbounds.icon', 'Icon', 'text'),
+    _Field('region.outbounds.fallback', 'Fallback', 'bool'),
+    _Field(
+      'region.outbounds.members',
+      'Members',
+      'choice',
+      choices: const [
+        ('', 'Default'),
+        ('regions', 'regions'),
+        ('nodes', 'nodes'),
+      ],
+    ),
+  ];
+
   /// The utls fingerprint menu's "Default" is the empty fingerprint.
   List<(String, String)> get _utlsChoices => const [
     ('', 'Default'),
@@ -554,7 +767,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         'tuic',
         'hysteria',
         'hysteria2',
-        'wireguard',
         'direct',
         'socks',
         'http',
@@ -562,13 +774,13 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         'shadowtls',
         'snell',
         'naive',
-        'juicity',
-        'mieru',
-        'masque',
         'ssh',
-        'trusttunnel',
-        'openconnect',
-        'openvpn',
+        'anyx',
+        'quicx',
+        'nowhere',
+        'smart',
+        'smart-loadbalance',
+        'smart-region',
       ].contains(_type);
 
   List<_Section> _schemas() => switch (_type) {
@@ -777,25 +989,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       _Section('TLS', _tlsBlock(mustTls: true)),
       _Section('QUIC', _quicBlock()),
     ],
-    'wireguard' => [
-      _Section(null, [
-        _Field('name', 'Name', 'name'),
-        _Field('peers.0.address', 'Endpoint address', 'text', required: true),
-        _Field('peers.0.port', 'Endpoint port', 'int', required: true),
-        _Field('address', 'Local addresses', 'list'),
-        _Field('private_key', 'Private key', 'password', required: true),
-        _Field('peers.0.public_key', 'Peer public key', 'text', required: true),
-        _Field('peers.0.pre_shared_key', 'Pre-shared key', 'password'),
-        _Field('peers.0.reserved', 'Reserved', 'intlist'),
-        _Field(
-          'peers.0.persistent_keepalive_interval',
-          'Persistent keepalive',
-          'text',
-        ),
-        _Field('mtu', 'MTU', 'int'),
-        _Field('system', 'System interface', 'bool'),
-      ]),
-    ],
+
     'direct' => [..._basic(), _Section('Dial', _dialBlock())],
     'socks' => [
       ..._basic(),
@@ -880,52 +1074,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         ),
       ]),
     ],
-    'juicity' => [
-      ..._basic(),
-      _Section(null, [
-        _Field('uuid', 'UUID', 'text', required: true),
-        _Field('password', 'Password', 'password'),
-      ]),
-      _Section('TLS', _tlsBlock(mustTls: true)),
-    ],
-    'mieru' => [
-      ..._basic(),
-      _Section(null, [
-        _Field('server_ports', 'Server ports', 'lines'),
-        _Field(
-          'transport',
-          'Transport',
-          'choice',
-          choices: const [('', 'Default'), ('TCP', 'TCP'), ('UDP', 'UDP')],
-        ),
-        _Field('username', 'Username', 'text'),
-        _Field('password', 'Password', 'password'),
-        _Field(
-          'multiplexing',
-          'Multiplexing',
-          'choice',
-          choices: const [
-            ('', 'Default'),
-            ('MULTIPLEXING_OFF', 'Off'),
-            ('MULTIPLEXING_LOW', 'Low'),
-            ('MULTIPLEXING_MIDDLE', 'Middle'),
-            ('MULTIPLEXING_HIGH', 'High'),
-          ],
-        ),
-        _Field('traffic_pattern', 'Traffic pattern', 'text'),
-      ]),
-    ],
-    'masque' => [
-      ..._basic(),
-      _Section(null, [
-        _Field('private_key', 'Private key', 'password', required: true),
-        _Field('peer_public_key', 'Peer public key', 'text', required: true),
-        _Field('address', 'Local addresses', 'list'),
-        _Field('mtu', 'MTU', 'int'),
-        _Field('http_version', 'HTTP version', 'int'),
-        _Field('disable_version_fallback', 'Disable version fallback', 'bool'),
-      ]),
-    ],
+
     'ssh' => [
       ..._basic(),
       _Section(null, [
@@ -938,62 +1087,162 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         _Field('client_version', 'Client version', 'text'),
       ]),
     ],
-    'trusttunnel' => [
+
+    'anyx' => [
       ..._basic(),
       _Section(null, [
-        _Field('username', 'Username', 'text'),
-        _Field('password', 'Password', 'password'),
-        _Field('quic', 'QUIC', 'bool'),
+        _Field('password', 'Password', 'password', required: true),
+        _Field('client_metadata', 'Client metadata', 'text'),
+        _Field(
+          'network',
+          'Network',
+          'choice',
+          choices: const [('', 'Default'), ('tcp', 'tcp'), ('udp', 'udp')],
+        ),
+      ]),
+      _Section('Encryption', [
+        _Field(
+          'encryption.method',
+          'Method',
+          'choice',
+          choices: const [
+            ('', 'Default'),
+            ('none', 'none'),
+            ('aes-128-gcm', 'aes-128-gcm'),
+            ('aes-192-gcm', 'aes-192-gcm'),
+            ('aes-256-gcm', 'aes-256-gcm'),
+            ('chacha20-ietf-poly1305', 'chacha20-ietf-poly1305'),
+            ('xchacha20-ietf-poly1305', 'xchacha20-ietf-poly1305'),
+            ('2022-blake3-aes-128-gcm', '2022-blake3-aes-128-gcm'),
+            ('2022-blake3-aes-256-gcm', '2022-blake3-aes-256-gcm'),
+            ('2022-blake3-chacha20-poly1305', '2022-blake3-chacha20-poly1305'),
+          ],
+        ),
+        _Field('encryption.password', 'Encryption password', 'password'),
+      ]),
+      _Section('Padding', [
+        _Field('padding_scheme', 'Padding scheme', 'lines'),
+        _Field('padding_scheme_interval', 'Padding scheme interval', 'text'),
+      ]),
+      _Section('Session', [
+        _Field('disable_reuse', 'Disable reuse', 'bool'),
+        _Field('idle_session_min_timeout', 'Idle session min timeout', 'text'),
+        _Field('idle_session_timeout', 'Idle session timeout', 'text'),
+        _Field('min_idle_session', 'Min idle session', 'int'),
+      ]),
+      _Section('Transport', _transportBlock()),
+      _Section('TLS', _tlsBlock(mustTls: false)),
+      _Section('Dial', _dialBlock()),
+    ],
+
+    'quicx' => [
+      ..._basic(),
+      _Section(null, [
+        _Field('password', 'Password', 'password', required: true),
+        _Field('heartbeat', 'Heartbeat', 'text'),
+        _Field(
+          'bbr_profile',
+          'BBR profile',
+          'choice',
+          choices: const [
+            ('', 'Default'),
+            ('conservative', 'conservative'),
+            ('standard', 'standard'),
+            ('aggressive', 'aggressive'),
+          ],
+        ),
+        _Field(
+          'network',
+          'Network',
+          'choice',
+          choices: const [('', 'Default'), ('tcp', 'tcp'), ('udp', 'udp')],
+        ),
+        _Field('qlog_directory', 'qlog directory', 'text'),
+        _Field('qlog_max_size', 'qlog max size', 'text'),
+      ]),
+      _Section('TLS', _tlsBlock(mustTls: true)),
+      _Section('QUIC', _quicBlock()),
+      _Section('Dial', _dialBlock()),
+    ],
+
+    'nowhere' => [
+      ..._basic(),
+      _Section(null, [
+        _Field('password', 'Password', 'password', required: true),
+        _Field('pin', 'Pin', 'text'),
+        _Field(
+          'net',
+          'Network',
+          'choice',
+          choices: const [('', 'Default'), ('tcp', 'tcp'), ('udp', 'udp')],
+        ),
+        _Field('morph', 'Morph', 'bool'),
         _Field(
           'quic_congestion_control',
           'Congestion control',
           'choice',
           choices: const [
             ('', 'Default'),
-            ('cubic', 'cubic'),
-            ('new_reno', 'new_reno'),
             ('bbr', 'bbr'),
+            ('bbr_standard', 'bbr_standard'),
+            ('bbr2', 'bbr2'),
+            ('bbr2_variant', 'bbr2_variant'),
+            ('cubic', 'cubic'),
+            ('reno', 'reno'),
           ],
         ),
-        _Field('custom_sni', 'Custom SNI', 'text'),
-        _Field('client_random', 'Client random', 'text'),
-        _Field('health_check', 'Health check', 'bool'),
+      ]),
+      _Section('Transport', [
+        _Field(
+          'up',
+          'Up',
+          'choice',
+          choices: const [('', 'Default'), ('tcp', 'tcp'), ('udp', 'udp')],
+        ),
+        _Field(
+          'down',
+          'Down',
+          'choice',
+          choices: const [('', 'Default'), ('tcp', 'tcp'), ('udp', 'udp')],
+        ),
+        _Field('mux', 'Mux', 'int'),
+        _Field('pool', 'Pool size', 'int'),
+        _Field('prewarm_on_start', 'Prewarm on start', 'bool'),
+        _Field('max_concurrent_dials', 'Max concurrent dials', 'int'),
+        _Field('warm_backoff_initial', 'Warm backoff initial', 'text'),
+        _Field('warm_backoff_max', 'Warm backoff maximum', 'text'),
+      ]),
+      _Section('TLS', _tlsBlock(mustTls: true)),
+      _Section('QUIC', _quicBlock()),
+      _Section('Dial', _dialBlock()),
+    ],
+
+    'smart' => [
+      _Section(null, [_Field('name', 'Name', 'name')]),
+      _Section('Group', _smartGroupBlock()),
+    ],
+
+    'smart-loadbalance' => [
+      _Section(null, [_Field('name', 'Name', 'name')]),
+      _Section('Group', _smartGroupBlock()),
+      _Section('Balance', _smartBalanceBlock()),
+      _Section('Region', _smartRegionBlock()),
+      _Section('Region detection', _smartDetectBlock()),
+      _Section('Region probes', _smartProbeBlock()),
+      _Section('Region outbounds', _smartRegionOutboundsBlock()),
+    ],
+
+    'smart-region' => [
+      _Section(null, [_Field('name', 'Name', 'name')]),
+      _Section('Region', [
+        _Field('group', 'Group', 'text'),
+        _Field('region', 'Region', 'text'),
+        _Field('fallback', 'Fallback', 'bool'),
+        _Field('hidden', 'Hidden', 'bool'),
+        _Field('icon', 'Icon', 'text'),
       ]),
     ],
-    'openconnect' => [
-      ..._basic(),
-      _Section(null, [
-        _Field('server_path', 'Server path', 'text'),
-        _Field('flavor', 'Flavor', 'text'),
-        _Field('username', 'Username', 'text'),
-        _Field('password', 'Password', 'password'),
-        _Field('auth_group', 'Auth group', 'text'),
-        _Field('mtu', 'MTU', 'int'),
-      ]),
-      _Section('TLS', [
-        _Field('tls.server_name', 'Server name', 'text'),
-        _Field('tls.insecure', 'Allow insecure', 'bool'),
-        _Field('tls.certificate_authority', 'Certificate authority', 'lines'),
-        _Field('tls.client_certificate', 'Client certificate', 'lines'),
-        _Field('tls.client_key', 'Client key', 'password'),
-      ]),
-    ],
-    'openvpn' => [
-      ..._basic(),
-      _Section(null, [
-        _Field('network', 'Network', 'text'),
-        _Field('username', 'Username', 'text'),
-        _Field('password', 'Password', 'password'),
-        _Field('static_challenge', 'Static challenge', 'text'),
-        _Field('mtu', 'MTU', 'int'),
-      ]),
-      _Section('TLS', [
-        _Field('tls.server_name', 'Server name', 'text'),
-        _Field('tls.certificate', 'Certificate', 'lines'),
-        _Field('tls.client_certificate', 'Client certificate', 'lines'),
-        _Field('tls.client_key', 'Client key', 'password'),
-      ]),
-    ],
+
     _ => [],
   };
 
@@ -1086,7 +1335,14 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     setState(() => _saving = true);
     try {
       // The must-TLS protocols keep the block on; the synthetic keys never reach storage.
-      if (const ['trojan', 'tuic', 'hysteria', 'hysteria2'].contains(_type)) {
+      if (const [
+        'trojan',
+        'tuic',
+        'hysteria',
+        'hysteria2',
+        'quicx',
+        'nowhere',
+      ].contains(_type)) {
         _set('tls.enabled', true);
       }
       // protocol_version is the form's selector only. The stored contract keys
@@ -1136,7 +1392,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
 
   // ------------------------------------------------------------------------------------------------ build
 
-
   /// A reference-style parameter row: leading icon, the parameter name, and the
   /// current value stacked underneath. Tapping the row edits it.
   Widget _valueRow(_Field field) {
@@ -1185,7 +1440,11 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         title: context.tr(field.label),
         value: current,
         obscureText: secret,
-        keyboardType: field.kind == 'int' ? TextInputType.number : null,
+        keyboardType: switch (field.kind) {
+          'int' => TextInputType.number,
+          'number' => TextInputType.numberWithOptions(decimal: true),
+          _ => null,
+        },
         inputFormatters: field.kind == 'int'
             ? [FilteringTextInputFormatter.digitsOnly]
             : null,
@@ -1198,12 +1457,23 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         _name.text = result;
       } else if (field.kind == 'int') {
         _set(field.path, int.tryParse(result.trim()));
+      } else if (field.kind == 'number') {
+        final trimmed = result.trim();
+        final parsed = num.tryParse(trimmed);
+        if (trimmed.isEmpty) {
+          _set(field.path, null);
+        } else if (parsed != null) {
+          _set(field.path, parsed);
+        } else {
+          _rowErrors[field.path] = context.tr('Invalid number');
+        }
       } else {
         _set(field.path, result.trim().isEmpty ? null : result);
       }
       _changed(result);
     });
   }
+
   Widget _fieldRow(_Field field) {
     final invalid =
         (_attempted && _issue?.path == field.path) ||
@@ -1469,6 +1739,48 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
             },
           ),
         );
+      case 'jsonarray':
+        // A raw JSON array (the smart region rules): the model keeps the last
+        // decoded list, and unparseable text is flagged invalid instead of
+        // silently succeeding.
+        final value = _get(field.path);
+        final controller = _controller(
+          field.path,
+          text: value is List ? convert.jsonEncode(value) : '',
+        );
+        return FormRow(
+          title: context.tr(field.label),
+          invalid: invalid,
+          trailing: FormRowTextField(
+            controller: controller,
+            onChanged: (text) {
+              final trimmed = text.trim();
+              var valid = true;
+              if (trimmed.isEmpty) {
+                _set(field.path, null);
+              } else {
+                try {
+                  final decoded = convert.jsonDecode(trimmed);
+                  if (decoded is List) {
+                    _set(field.path, decoded);
+                  } else {
+                    valid = false;
+                  }
+                } on FormatException {
+                  valid = false;
+                }
+              }
+              setState(() {
+                if (valid) {
+                  _rowErrors.remove(field.path);
+                } else {
+                  _rowErrors[field.path] = context.tr('Not valid JSON');
+                }
+              });
+              _changed(text);
+            },
+          ),
+        );
       case 'headers':
         final map = _get(field.path);
         final text = map is Json
@@ -1501,8 +1813,9 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
                 if (valid) {
                   _rowErrors.remove(field.path);
                 } else {
-                  _rowErrors[field.path] =
-                      context.tr('Invalid or duplicate header (one Key: value per line)');
+                  _rowErrors[field.path] = context.tr(
+                    'Invalid or duplicate header (one Key: value per line)',
+                  );
                 }
               });
               if (valid) {
@@ -1517,8 +1830,14 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     }
   }
 
-  Widget _sectionWidget(int index, int total, _Section section, String? fallbackTitle) {
-    bool isMux(_Field f) => f.path == 'multiplex' || f.path.startsWith('multiplex.');
+  Widget _sectionWidget(
+    int index,
+    int total,
+    _Section section,
+    String? fallbackTitle,
+  ) {
+    bool isMux(_Field f) =>
+        f.path == 'multiplex' || f.path.startsWith('multiplex.');
     final visibleFields = [
       for (final field in section.fields)
         if (_visible(field)) field,
@@ -1532,12 +1851,19 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       for (final f in visibleFields)
         if (!isMux(f) && isReality(f)) f,
     ];
-    final muxFields = [for (final f in visibleFields) if (isMux(f)) f];
+    final muxFields = [
+      for (final f in visibleFields)
+        if (isMux(f)) f,
+    ];
     final title = section.title ?? fallbackTitle;
     final parts = <Widget>[
       if (bodyFields.isNotEmpty) _sectionBody(title, bodyFields, index == 0),
       if (realityFields.isNotEmpty)
-        _sectionBody('Reality settings', realityFields, bodyFields.isEmpty && index == 0),
+        _sectionBody(
+          'Reality settings',
+          realityFields,
+          bodyFields.isEmpty && index == 0,
+        ),
       if (muxFields.isNotEmpty)
         _sectionBody(
           'Multiplex',
@@ -1558,6 +1884,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       items: rows,
     );
   }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {

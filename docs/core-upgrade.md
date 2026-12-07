@@ -82,97 +82,68 @@ compile error. Treat each logical change as its own reviewable commit:
 
    An immutable SHA, never a moving branch — CI cache keys are built from it.
 
-## 3. ext.12 dependency alignment
+## 3. Kernel pin alignment
 
-The kernel fork tag lives in `buildScript/apply-core-patch.sh`:
+There is exactly one kernel: `yuedaochangmendian/sbextend` at tag
+`v1.15.0-alpha.16-xiaobaf14g.2-flrone.1` (branch `flrone/xiaobaf14g.2`) — the
+MiChongs xiaoba tree plus the auto-selector group and the app adapter surface.
+Its pin lives in `buildScript/apply-core-patch.sh`:
 
 ```text
-SINGBOX_EXT_VERSION="${SINGBOX_EXT_VERSION:-v1.15.0-ext.12}"
-SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
+SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-xiaobaf14g.2-flrone.1}"
 ```
 
-These are the values currently applied by `apply-core-patch.sh` for the pinned
-`8cf3333e` core (ext.12 is the 2026-12-01 rebase of ext.11 onto Throneproj's
-alpha.16 base `75157d58`, which contains official sing-box `v1.15.0-alpha.16`).
-If a newer Throne pin needs a newer fork tag, bump all three places together or
-the build will silently use the wrong kernel:
+The script rewrites `core/go.mod` in place and repeats every replace the fork
+declares for itself. Three of those modules (`sing`, `sing-tun`, `tailscale`) are
+not resolvable from any proxy — their pins are on no advertised ref and the
+proxy 404s them — so their source is shipped under
+`buildScript/core-patch/localmods` and replaced by filesystem path; `utls` is
+shipped the same way from `MiChongs/utls`. When the fork moves:
 
-1. `SINGBOX_EXT_VERSION` in `apply-core-patch.sh` → the new ext tag.
-2. The `replace github.com/sagernet/sing-box => …` line in the **patched
-   checkout's** `core/go.mod` is rewritten by the script; confirm the resulting
-   version matches the new tag after `apply-core-patch.sh`.
-3. `SING_FORK_VERSION` must mirror the `replace github.com/sagernet/sing =>`
-   line in **sing-box-ext's own `go.mod`** (a replace in a dependency is
-   ignored, so this repo repeats it). `go mod tidy` in the patched core must
-   succeed with `GONOSUMDB='github.com/yuedaochangmendian/*'`; the fork tag is
-   not in sum.golang.org yet. Verify with `core_pin_report.py --ext` that the
-   pinned tag is the one you intend.
+1. Bump `SINGBOX_FORK_VERSION` (and `SINGBOX_FORK_UTLS_VERSION` if the fork's own
+   `go.mod` moved its uTLS pin), then refresh `core-patch/utls` and
+   `core-patch/localmods` from the new fork's `go.mod`.
+2. Re-run `apply-core-patch.sh` and confirm the resulting
+   `replace github.com/sagernet/sing-box => …` line names the new tag.
+3. `go mod tidy` in the patched core must succeed; only the self-owned forks are
+   outside sum.golang.org (`GONOSUMDB`/`GOPRIVATE` cover `github.com/MiChongs/*`
+   and `github.com/reF1nd/*`).
 4. Update the README / changelog line that names the fork tag.
 
-### Kernel selection: ext (default) or michongs
-
-`buildScript/apply-core-patch.sh` reads `THRONE_KERNEL` from the environment,
-then from `nb4a.properties`, and falls back to `ext`, so the default build is
-unchanged. `THRONE_KERNEL=michongs` pins `sing-box` to the **flrone fork**
-(`github.com/yuedaochangmendian/sbextend`: a writable throneproj `75157d58`
-alpha.16 base that keeps `common/systemdns` + `protocol/warpmasque` and adds
-MiChongs REALITY / XHTTP / VLESS-encryption), instead of the MiChongs fork
-directly. Its dependency set matches that fork (f1): only `utls` is a MiChongs
-fork; everything else stays on the alpha.16 throneproj / sagernet modules.
+### Module replace set
 
 | Module | Fork | Version |
 |---|---|---|
-| `github.com/sagernet/sing-box` | `github.com/yuedaochangmendian/sbextend` | `v1.15.0-alpha.16-michongs.4` (commit `b615515`; + juicity/v2raykcp; with_xhttp default tags; v2raykcp race/hang fixes; mkcp/kcp schema; NOTICE/headers, tests, robustness) |
-| `github.com/metacubex/utls` | `github.com/MiChongs/utls` | `v0.0.0-20261204161730-77cc72a5b3e6` (from the fork's own `go.mod`) |
-| `github.com/sagernet/sing` | `github.com/throneproj/sing` | `v0.9.4-0.20261201175423-6d72dec7be91` |
+| `github.com/sagernet/sing-box` | `github.com/MiChongs/sing-box` | `v1.15.0-alpha.16-xiaobaf14g.2` (throneproj alpha.16 base + MiChongs REALITY / XHTTP / VLESS-encryption + v2ray/mKCP) |
+| `github.com/metacubex/utls` | `buildScript/core-patch/utls` (from `github.com/MiChongs/utls`) | `v0.0.0-20261204161730-77cc72a5b3e6`, in-tree |
+| `github.com/sagernet/sing` | `buildScript/core-patch/localmods/sing` (reF1nd fork) | in-tree |
+| `github.com/sagernet/sing-tun` | `buildScript/core-patch/localmods/sing-tun` (reF1nd fork) | in-tree |
+| `github.com/sagernet/tailscale` | `buildScript/core-patch/localmods/tailscale` (reF1nd fork) | in-tree |
 
-`quic-go`, `sing-quic`, `sing-tun`, `sing-anytls` and `sing-snell` keep the
-alpha.16 sagernet/throneproj versions (a replace in a dependency's `go.mod` is
-ignored, so they resolve from the fork's require graph; the base Throne
-`core/go.mod` already carries the alpha.16 pins).
+`wazero`, `quic-go`, `sing-quic`, `sing-anytls`, `sing-snell`, `wireguard-go`,
+`easytier-go` and every `cronet-go` module resolve to the MiChongs/reF1nd forks
+from the fork's own `go.mod` (a replace in a dependency is ignored, so this repo
+repeats them). The three in-tree modules are the ones no proxy can serve.
 
-The pin is parameterised, never a hard-coded path: `SINGBOX_FORK_REPO` (default
-`github.com/yuedaochangmendian/sbextend`), `SINGBOX_FORK_VERSION` (default
-`v1.15.0-alpha.16-michongs.4`) and `SINGBOX_FORK_UTLS_VERSION` (default
-`v0.0.0-20261204161730-77cc72a5b3e6`, taken from the fork's own `go.mod`). For local validation against an
-unpublished tree, point `SINGBOX_FORK_REPO` at the on-disk fork path — a path
-replace carries no version and the script drops it. The fork tag and the utls
-fork are not in sum.golang.org, so `go mod tidy` runs with
-`GONOSUMDB`/`GOPRIVATE` covering
-`github.com/yuedaochangmendian/sbextend,github.com/MiChongs/*`.
+The pin is parameterised, never a hard-coded path: `SINGBOX_FORK_REPO`,
+`SINGBOX_FORK_VERSION` and `SINGBOX_FORK_UTLS_VERSION`. For local validation
+against an unpublished tree, point `SINGBOX_FORK_REPO` at the on-disk fork path —
+a path replace carries no version and the script drops it. The self-owned forks
+are not in sum.golang.org, so `go mod tidy` runs with `GONOSUMDB`/`GOPRIVATE`
+covering `github.com/MiChongs/*` and `github.com/reF1nd/*`. The cached-tree stamp
+includes the fork pin (and hashes a local fork path's tree), so a pin bump
+rebuilds automatically (`--force-core` only forces one).
 
-The `ext` branch is untouched byte-for-byte: it still pins
-`yuedaochangmendian/sing-box-ext ${SINGBOX_EXT_VERSION}` + `throneproj/sing`.
-Use a **fresh Throne checkout** for each kernel: the replace block is edited in
-place. The local cached-tree stamp now includes `THRONE_KERNEL` and the fork pin
-(and hashes a local fork path's tree), so a kernel switch rebuilds automatically
-(`--force-core` only forces one). The CI cache key
-(`buildScript/ci/build-inputs-key.sh`) still omits `THRONE_KERNEL`, so add it
-there before a kernel switch may reuse a cached tree.
+### Schema
 
-### Flavor → schema mapping
-
-`tools/local-build/local-inputs.sh` keeps the generated schema in step with the
-kernel flavor:
-
-- **ext (default)** regenerates `app/src/main/assets/schema/sing-box.json` from
-  the patched kernel and copies it to the tracked
-  `flutter/assets/schema/sing-box.json` (sha256 `e5a118dc…`). Nothing extra is
-  written, so an ext build leaves the tree clean.
-- **michongs** **does not regenerate**: it installs the committed
-  `flutter/assets/schema/sing-box.michongs.json` (**116 `$defs`** = 111 sbextend-base
-  defs + 5 xhttp/kcp defs; 551,870 B, sha256 `8e22e2c1…`; see
-  `docs/michongs-schema-p0.md`) into both schema paths. `app/src/main/assets/schema/` is
-  gitignored, so only the tracked `flutter/assets/schema/sing-box.json` becomes
-  dirty during the build; there is no need to re-derive the same bytes.
-
-`tools/local-build/local-release.sh` understands this: for `THRONE_KERNEL!=ext`
-it drops any schema dirt left by a previous michongs run **before** the
-dirty-tree gate, then restores `flutter/assets/schema/sing-box.json` from
-`git checkout` before publishing (and on `EXIT`, via a trap), so after either
-flavor a build leaves `git status` clean and the tracked schema back at the ext
-default. To re-prepare the michongs schema by hand:
-`THRONE_KERNEL=michongs bash tools/local-build/local-inputs.sh --only=schema`.
+`tools/local-build/local-inputs.sh` installs the committed
+`flutter/assets/schema/sing-box.michongs.json` into both schema paths; it never
+regenerates the schema from the kernel. `app/src/main/assets/schema/` is
+gitignored and the tracked `flutter/assets/schema/sing-box.json` is the same
+generated schema, so a build leaves `git status` clean; `local-release.sh` still
+restores the tracked copy before publishing (and on `EXIT`, via a trap). To
+re-prepare it by hand: `bash tools/local-build/local-inputs.sh --only=schema`.
 
 ## 4. Gates — all required before merge
 

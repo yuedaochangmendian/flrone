@@ -83,8 +83,8 @@ class SettingsApplyTest {
 
     @Test
     fun `retired DNS object rows are not bridge settings`() {
-        // The document migration drops use_dns_object / dns_object on every write;
-        // a bridge key that writes them would silently revert and trigger a reload.
+        // The DNS object rows are retired; a bridge key that writes them would
+        // silently revert and trigger a reload.
         assertEquals(false, Settings.has("useDnsObject"))
         assertEquals(false, Settings.has("dnsObject"))
         assertEquals(null, Settings.applyFor("useDnsObject"))

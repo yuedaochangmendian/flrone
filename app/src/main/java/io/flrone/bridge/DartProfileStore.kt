@@ -30,7 +30,7 @@ import java.io.File
  * document. A corrupt document is reported through [ProfilesDocumentUnavailable]
  * with a clear message rather than being silently substituted with stale data.
  *
- * Parsed rows are cached by file mtime+length (like RouteJsonStore), because
+ * Parsed rows are cached by file mtime+length (like SettingsJsonStore), because
  * config.prepare and the catalog can read the same snapshot many times in a
  * second. A Dart write changes both, so the next read re-parses.
  */

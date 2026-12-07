@@ -16,12 +16,16 @@ import 'support/backup_write_support.dart';
 
 void main() {
   group('PH-D BK-1/BK-2 restore journal phases', () {
-    const beforeRules = <Map<String, Object?>>[
-      {'rule_id': 1, 'rule_order': 0, 'name': 'before-rule', 'action': 'route'},
-    ];
-    const laterRules = <Map<String, Object?>>[
-      {'rule_id': 9, 'rule_order': 0, 'name': 'later-rule', 'action': 'route'},
-    ];
+    Map<String, Object?> routeWith(String suffix) => <String, Object?>{
+      'rules': <Object?>[
+        <String, Object?>{
+          'action': 'route',
+          'outbound': 'direct',
+          'domain_suffix': <String>[suffix],
+        },
+      ],
+      'final': 'proxy',
+    };
 
     String journalFile(String databasePath) =>
         '${Directory(documentsDirFromDatabasePath(databasePath)).path}'
@@ -45,7 +49,7 @@ void main() {
       });
       final databasePath = '${root.path}/databases/sager_net.db';
       await seedDocument(databasePath, oldCatalogDocument());
-      seedRouteDocuments(databasePath, global: beforeRules);
+      seedRouteDocuments(databasePath, route: routeWith('before-rule'));
       return databasePath;
     }
 
@@ -81,7 +85,7 @@ void main() {
         // wrote the routes itself, which is why a phase that predates the
         // route write must leave them alone.
         await seedDocument(databasePath, sampleDocument());
-        seedRouteDocuments(databasePath, global: laterRules);
+        seedRouteDocuments(databasePath, route: routeWith('later-rule'));
         RestoreJournal.advance(databasePath, phase);
 
         final healed = await heal(databasePath);
@@ -92,11 +96,13 @@ void main() {
           profilesRolledBack ? 'old-node' : 'node-a',
           reason: 'phase "$phase"',
         );
+        final route = jsonDecode(
+          routeDocuments(databasePath).readTable('route_object').single['json']
+              as String,
+        ) as Map;
         expect(
-          routeDocuments(databasePath)
-              .readTable('global_route_rules')
-              .single['name'],
-          routesRolledBack ? 'before-rule' : 'later-rule',
+          ((route['rules'] as List).single as Map)['domain_suffix'],
+          <String>[routesRolledBack ? 'before-rule' : 'later-rule'],
           reason: 'phase "$phase"',
         );
         expect(RestoreJournal.exists(databasePath), isFalse);
@@ -162,19 +168,19 @@ void main() {
       final databasePath = await journalTarget();
       final raw = routeDocuments(databasePath)
           .snapshot()
-          .contents['global_route_rules']!;
+          .contents['route_object']!;
       // A directory where the document belongs: the rollback write cannot
       // replace it, which is the retryable failure the journal must survive.
       final routePath =
           '${Directory(documentsDirFromDatabasePath(databasePath)).path}'
-          '${Platform.pathSeparator}global_route_rules.json';
+          '${Platform.pathSeparator}route_object.json';
       File(routePath).deleteSync();
       Directory(routePath).createSync(recursive: true);
 
       RestoreJournal.start(
         databasePath: databasePath,
         profilesBefore: jsonEncode(sampleDocument().toJson()),
-        routesBefore: {'global_route_rules': raw},
+        routesBefore: {'route_object': raw},
       );
       RestoreJournal.advance(databasePath, RestoreJournal.routesPhase);
 
@@ -190,10 +196,19 @@ void main() {
       expect(healed.incomplete, isFalse);
       expect(RestoreJournal.exists(databasePath), isFalse);
       expect(
-        routeDocuments(databasePath)
-            .readTable('global_route_rules')
-            .single['name'],
-        'before-rule',
+        ((jsonDecode(
+                  routeDocuments(databasePath)
+                          .readTable('route_object')
+                          .single['json']
+                      as String,
+                ) as Map)['rules']
+                as List)
+            .single,
+        isA<Map>().having(
+          (rule) => rule['domain_suffix'],
+          'domain_suffix',
+          <String>['before-rule'],
+        ),
       );
     });
 
@@ -513,10 +528,19 @@ void main() {
         final healed = await heal(databasePath);
         expect(healed.incomplete, isFalse);
         expect(
-          routeDocuments(databasePath)
-              .readTable('global_route_rules')
-              .single['name'],
-          'before-rule',
+          ((jsonDecode(
+                    routeDocuments(databasePath)
+                            .readTable('route_object')
+                            .single['json']
+                        as String,
+                  ) as Map)['rules']
+                  as List)
+              .single,
+          isA<Map>().having(
+            (rule) => rule['domain_suffix'],
+            'domain_suffix',
+            <String>['before-rule'],
+          ),
         );
         expect(RestoreJournal.exists(databasePath), isFalse);
       },

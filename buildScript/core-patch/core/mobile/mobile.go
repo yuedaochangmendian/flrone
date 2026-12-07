@@ -69,7 +69,7 @@ func Setup(options *SetupOptions) error {
 		}
 	}
 	// GO-09: a process killed between CreateTemp and Rename leaves a
-	// `global_route_rules.json.*.tmp` behind; drop the stale ones before any
+	// `route_object.json.*.tmp` behind; drop the stale ones before any
 	// handler can see them.
 	cleanupDocumentTemps(filepath.Join(options.BasePath, documentsDirName))
 	setupMu.Lock()

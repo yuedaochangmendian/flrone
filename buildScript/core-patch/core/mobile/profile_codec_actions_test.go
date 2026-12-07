@@ -342,16 +342,9 @@ func TestProfileNewOutboundTemplates(t *testing.T) {
 		// protocol_version is "1": the exported type is "hysteria".
 		"hysteria2":   `{"tls":{},"type":"hysteria"}`,
 		"tuic":        `{"type":"tuic"}`,
-		"juicity":     `{"type":"juicity"}`,
-		"trusttunnel": `{"type":"trusttunnel"}`,
 		"anytls":      `{"idle_session_check_interval":"30s","idle_session_timeout":"30s","min_idle_session":5,"tls":{},"type":"anytls"}`,
 		"snell":       `{"type":"snell","version":4}`,
-		"mieru":       `{"transport":"TCP","type":"mieru"}`,
 		"shadowtls":   `{"type":"shadowtls","version":1}`,
-		"wireguard":   `{"mtu":1420,"type":"wireguard"}`,
-		"masque":      `{"mtu":1280,"server_port":443,"tls":{"enabled":true,"server_name":"consumer-masque.cloudflareclient.com"},"type":"masque"}`,
-		"openvpn":     `{"only_advertised_routes":true,"tunnel_dns":"prefer","type":"openvpn"}`,
-		"openconnect": `{"only_advertised_routes":true,"tunnel_dns":"prefer","type":"openconnect"}`,
 		"ssh":         `{"type":"ssh"}`,
 		"naive":       `{"tls":{"enabled":true},"type":"naive"}`,
 		"custom":      `{"config":"","name":"","subtype":"","type":"custom"}`,
@@ -366,8 +359,6 @@ func TestProfileNewOutboundTemplates(t *testing.T) {
 			`"sampling":10,"test_url":"","tolerance_ms":300,"type":"autoselector",` +
 			`"watch_interval_sec":15}`,
 	}
-	// The alias resolves to the same blank document as its canonical type.
-	templates["openvpn-client"] = templates["openvpn"]
 	for outboundType, want := range templates {
 		t.Run(outboundType, func(t *testing.T) {
 			payload, err := stdjson.Marshal(profileNewOutboundRequest{Type: outboundType})
@@ -398,8 +389,8 @@ func TestProfileNewOutboundTemplates(t *testing.T) {
 		})
 	}
 	// The table and the advertised list are the same closed set (aliases aside).
-	if len(profileNewOutboundTypes) != 25 {
-		t.Fatalf("profileNewOutboundTypes has %d entries, want 25", len(profileNewOutboundTypes))
+	if len(profileNewOutboundTypes) != 18 {
+		t.Fatalf("profileNewOutboundTypes has %d entries, want 18", len(profileNewOutboundTypes))
 	}
 	for _, outboundType := range profileNewOutboundTypes {
 		canonical := outboundType

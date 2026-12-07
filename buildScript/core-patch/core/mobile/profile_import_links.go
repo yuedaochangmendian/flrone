@@ -89,21 +89,14 @@ func profileImportOneLink(text string) (*profileImportedNode, error) {
 	case "tuic", "anytls":
 		parsed := profileLinkParse(link)
 		return profileImportTuicAnyTLS(scheme, parsed)
-	case "mieru", "mierus", "snell", "shadowtls":
+	case "snell", "shadowtls":
 		parsed := profileLinkParse(link)
 		return profileImportNewOutbound(scheme, parsed)
-	case "juicity", "naive+https", "naive+quic", "ssh", "tt":
+	case "naive+https", "naive+quic", "ssh":
 		// The raw text is passed too: naive escapes user-info '@' before QUrl
-		// parses it, and trusttunnel sniffs its deep-link shape.
+		// parses it.
 		parsed := profileLinkParse(link)
 		return profileImportS5NewOutbound(scheme, link, parsed)
-	case "wg", "wireguard", "awg":
-		parsed := profileLinkParse(link)
-		return profileImportWireGuardLink(parsed)
-	case "masque":
-		// OutboundFactory.PROTOCOLS lists masque with no share scheme; Kotlin's
-		// masque.cpp exportToLink returns "".
-		return nil, profileUnsupported("masque has no share link in Kotlin")
 	case "http", "https", "socks", "socks5", "socks4", "socks4a", "ss":
 	case "throne":
 		return profileImportJSONLink(link, true)

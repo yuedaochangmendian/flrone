@@ -39,18 +39,18 @@ exactly the bettbox flow. The tun section for `VpnService.Builder` comes from
 
 ## Vendored uTLS fork (offline kernel build)
 
-The kernel fork ships the replaced uTLS fork as source at `third_party/utls`
-(module directive `github.com/metacubex/utls`) and points `go.mod` at it with
-`replace github.com/metacubex/utls => ./third_party/utls`, so a build never
-contacts `github.com/yuedaochangmendian/utls`. The Throne checkout used by
-`build-cshared.sh` receives the same tree through the overlay at
-`buildScript/core-patch/utls/`; `apply-core-patch.sh` copies it to `core/utls/`
-and rewrites `core/go.mod` to `replace github.com/metacubex/utls => ./utls`
-for `THRONE_KERNEL=michongs` (the `ext` kernel drops it and keeps upstream
-uTLS).
+The `michongs` kernel is built from `github.com/MiChongs/sing-box`, whose own
+`go.mod` replaces `github.com/metacubex/utls` with
+`github.com/MiChongs/utls@v0.0.0-20261204161730-77cc72a5b3e6`. A replace in a
+dependency's go.mod is ignored, so `buildScript/core-patch/utls/` carries the
+exact MiChongs/utls source at that commit (module directive
+`github.com/metacubex/utls`). `apply-core-patch.sh` copies it to `core/utls/`
+and rewrites `core/go.mod` to `replace github.com/metacubex/utls => ./utls`,
+so the kernel build never fetches the uTLS module. The `ext` kernel drops the
+tree and keeps upstream uTLS.
 
-The copied source is the `v1.9.0-alpha.1-michongs.2` module;
-`SINGBOX_FORK_UTLS_VERSION` records provenance. Upstream uTLS dependencies
+`SINGBOX_FORK_UTLS_VERSION` records the provenance; re-copy the source tree
+whenever that pin changes. Upstream uTLS dependencies
 (`brotli`, `klauspost/compress`, `x/crypto`, `x/exp`, `circl`, `x/sys`) are
 still resolved from the Go module cache or proxy; only the uTLS module itself
 is local, so a `GOPROXY=off` build succeeds when those modules are cached.

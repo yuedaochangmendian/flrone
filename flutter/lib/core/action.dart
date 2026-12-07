@@ -18,23 +18,20 @@ enum ActionMethod {
   /// Manual diagnostics only — no production Dart caller; kept as a debug/smoke surface.
   actionVersion,
 
-  // Routing: Go owns the one global rule table, `global_route_rules.json`, and
-  // is its only writer. The profile CRUD, per-profile rule sets, current-route
-  // marker and the per-profile pool opt-out are gone with the multi-profile UI:
-  // there is a single ordered rule list, addressed as a whole. Profile CRUD
-  // was once restored after being removed — this time the UI and Go delete it
-  // in the same round, so no caller can reach a method the kernel no longer has.
-  // `saveGlobalRules` and `deleteGlobalRule` stay for compatibility/backup; the
-  // editor commits through the patch path so one edit no longer ships the whole
-  // table. `restoreGlobalRules` is the backup restore's whole-set replace: the
-  // rows are normalised through the kernel's own writer instead of Dart writing
-  // the document file directly (the one privileged write that used to bypass
-  // Go). `action_contract.py` holds the Go side to exactly this set.
-  getGlobalRules,
-  saveGlobalRules,
-  deleteGlobalRule,
-  saveGlobalRulesPatch,
-  restoreGlobalRules,
+  // The native sing-box route document (t10): one `route` object with its
+  // rule_set providers, rules, final and default resolver. Go validates it
+  // through the pinned core's own option types and stamps a revision + etag;
+  // a save is refused (kind=stale) when the stored revision moved. The retired
+  // Throne rule table and its get/save/patch/delete/restore actions are gone.
+  getRouteObject,
+  saveRouteObject,
+
+  // The backup restore's privileged whole-set route replace (t25): the
+  // container's native route object is validated through the pinned core and
+  // written with a revision bump, so an editor snapshot taken before the
+  // restore is refused instead of overwriting it. `action_contract.py` holds
+  // the Go side to exactly this set.
+  restoreRouteObject,
 
   // ADR 0005 final stage: the profile data surface left the action bus. Go no
   // longer reads Room's profile/group tables (they stopped being written when
@@ -91,7 +88,6 @@ enum ActionMethod {
   // service engine's DocumentOwner: its one-time `LegacyXrayMigration` scan
   // rewrites `documents/profiles.json` rows before Kotlin reads them, because
   // ProxyEntity.parseOutbound no longer converts stored Xray rows.
-  profileMigrate,
 
   // The profile merge (profile_merge_actions.go): the selected profiles'
   // stored sing-box documents combined into one whole-config document. The
@@ -100,7 +96,6 @@ enum ActionMethod {
   // document stays Dart-owned (ADR 0005/0006). A refusal answers
   // {supported:false, reason}; a merge answers {json, warnings, outbounds,
   // rules} with the canonical bytes, so tests can byte-pin it.
-  profileMerge,
 
   // The proxies screen's in-place selector switch (groups_actions.go): the
   // running core's outbound manager flips the selector, no HTTP and no Clash
