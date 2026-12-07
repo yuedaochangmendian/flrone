@@ -125,9 +125,14 @@ class WebDavClient {
     // kilobytes instead of streaming the production limit.
     int? downloadBytesLimit,
     int? documentBytesLimit,
+    // The seam the TLS-failure test uses: a factory for the `HttpClient` `_run`
+    // drives, so a fake whose `openUrl` throws a `HandshakeException` proves the
+    // exception mapping without a real certificate fixture.
+    HttpClient Function()? clientFactory,
   }) : base = _parseUri(uri, allowLocalNetwork: allowCleartext),
        downloadLimit = downloadBytesLimit ?? maxDownloadBytes,
-       documentLimit = documentBytesLimit ?? maxDocumentBytes {
+       documentLimit = documentBytesLimit ?? maxDocumentBytes,
+       _clientFactory = clientFactory {
     final segments = directory
         .trim()
         .split('/')
@@ -143,6 +148,7 @@ class WebDavClient {
   final Duration connectionTimeout;
   final Duration requestTimeout;
   final bool allowCleartext;
+  final HttpClient Function()? _clientFactory;
   late final List<String> _segments;
 
   static Uri _parseUri(String raw, {bool allowLocalNetwork = false}) {
@@ -188,9 +194,12 @@ class WebDavClient {
   String get _authorization =>
       'Basic ${base64Encode(utf8.encode('$user:$password'))}';
 
-  HttpClient _newClient() => HttpClient()
-    ..connectionTimeout = connectionTimeout
-    ..idleTimeout = requestTimeout;
+  HttpClient _newClient() {
+    final client = _clientFactory?.call() ?? HttpClient();
+    client.connectionTimeout = connectionTimeout;
+    client.idleTimeout = requestTimeout;
+    return client;
+  }
 
   /// Owns the client lifecycle and the transport exception mapping for every
   /// HTTP verb. [mapHttpExceptions] is false for the byte-buffering verbs,
@@ -209,6 +218,13 @@ class WebDavClient {
       throw const WebDavException('Could not connect to the WebDAV server');
     } on TimeoutException {
       throw const WebDavException('The WebDAV server did not respond in time');
+    } on TlsException {
+      // A refused TLS handshake (expired, self-signed or wrong-host certificate)
+      // is a transport failure like any other: answer a WebDavException so
+      // `defaultWebDavCheck` reports `false` instead of letting the raw
+      // HandshakeException escape. Certificate validation itself is untouched —
+      // the server is still refused; only the error shape changes.
+      throw const WebDavException('Could not establish a secure connection');
     } on HttpException {
       if (!mapHttpExceptions) rethrow;
       throw const WebDavException(

@@ -4,6 +4,18 @@ import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 
 /**
+ * The latency-probe fallback, used only when the user has not set `test_url`.
+ * This is the same value as the settings registry's TEST_URL default (pinned by
+ * a unit test): one documented fallback instead of each session path inventing
+ * its own. FlClash's `generate_204` string was only reachable in one path.
+ */
+internal const val DEFAULT_TEST_URL = "https://cp.cloudflare.com/"
+
+/** The URL a latency probe dials: the configured `test_url`, or [DEFAULT_TEST_URL]. */
+internal fun effectiveTestUrl(configured: String): String =
+    configured.trim().ifEmpty { DEFAULT_TEST_URL }
+
+/**
  * One test session request. Empty/zero/negative option fields are filled from the settings in :bg
  * (`test_url`, `url_test_timeout_ms`, `test_concurrent`, `speed_test_mode`, `speed_test_timeout_ms`, `simple_dl_url`).
  * With [testCurrent] the running instance is measured and [profileIds] keys the result row.

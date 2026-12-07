@@ -453,4 +453,47 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'check: a refused TLS handshake is a WebDavException, not a raw HandshakeException',
+    () async {
+      // An expired/self-signed/wrong-host certificate makes HttpClient.openUrl
+      // throw a HandshakeException. The transport must answer a WebDavException
+      // (a failed check), so defaultWebDavCheck's `on WebDavException` reports
+      // `false`; the raw exception escaping was the defect. The injectable
+      // client seam keeps this off the network and needs no certificate fixture.
+      final client = WebDavClient(
+        uri: 'https://dav.example.test/backups',
+        user: 'u',
+        password: 'p',
+        clientFactory: _TlsFailingHttpClient.new,
+      );
+      await expectLater(
+        client.check(),
+        throwsA(
+          isA<WebDavException>().having(
+            (e) => e.message,
+            'message',
+            contains('secure connection'),
+          ),
+        ),
+      );
+      // The raw TLS type never reaches the caller: defaultWebDavCheck catches
+      // the mapped WebDavException and answers `false` (its existing 401 test
+      // pins that catch), which is exactly the `false`/failed-check contract.
+    },
+  );
+}
+
+/// An [HttpClient] whose every request fails the TLS handshake. Used to prove
+/// `WebDavClient` maps a refused certificate to a [WebDavException] without a
+/// real server or certificate fixture.
+class _TlsFailingHttpClient implements HttpClient {
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    throw const HandshakeException('certificate verify failed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }

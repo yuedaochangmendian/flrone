@@ -175,10 +175,13 @@ func (h *boxHandle) Context() context.Context {
 }
 
 type Instance struct {
-	platform         PlatformInterface
-	handle           *boxHandle
-	cancel           context.CancelFunc
-	interfaceMonitor tun.DefaultInterfaceMonitor
+	platform PlatformInterface
+	// protectorGeneration is the token installShimProtector returned for this
+	// instance; Close passes it so a stale Close cannot clear a newer install.
+	protectorGeneration uint64
+	handle              *boxHandle
+	cancel              context.CancelFunc
+	interfaceMonitor    tun.DefaultInterfaceMonitor
 
 	pauseManager   pause.Manager
 	outbounds      adapter.OutboundManager
@@ -251,25 +254,26 @@ func NewInstance(platform PlatformInterface, options *StartOptions) (*Instance, 
 	// succeeded left activePlatform pointing at a platform no instance owned
 	// until some later Close — or forever when no later instance came (GO-13).
 	// Start() is the first path that dials, and it runs after this point.
-	installShimProtector(platform)
+	protectorGeneration := installShimProtector(platform)
 	var routeRules []option.Rule
 	if boxOptions.Route != nil {
 		routeRules = boxOptions.Route.Rules
 	}
 	instance := &Instance{
-		platform:         platform,
-		handle:           &boxHandle{ctx: ctx, Box: boxInstance},
-		interfaceMonitor: boxInstance.Network().InterfaceMonitor(),
-		cancel:           cancel,
-		pauseManager:     service.FromContext[pause.Manager](ctx),
-		outbounds:        service.FromContext[adapter.OutboundManager](ctx),
-		connections:      service.FromContext[adapter.ConnectionManager](ctx),
-		traffic:          service.PtrFromContext[trafficcontrol.Manager](ctx),
-		clashMode:        service.PtrFromContext[clashmode.Manager](ctx),
-		cacheFile:        service.FromContext[adapter.CacheFile](ctx),
-		urlTestHistory:   urlTestHistory,
-		logFactory:       boxInstance.LogFactory(),
-		routeRules:       routeRules,
+		platform:            platform,
+		protectorGeneration: protectorGeneration,
+		handle:              &boxHandle{ctx: ctx, Box: boxInstance},
+		interfaceMonitor:    boxInstance.Network().InterfaceMonitor(),
+		cancel:              cancel,
+		pauseManager:        service.FromContext[pause.Manager](ctx),
+		outbounds:           service.FromContext[adapter.OutboundManager](ctx),
+		connections:         service.FromContext[adapter.ConnectionManager](ctx),
+		traffic:             service.PtrFromContext[trafficcontrol.Manager](ctx),
+		clashMode:           service.PtrFromContext[clashmode.Manager](ctx),
+		cacheFile:           service.FromContext[adapter.CacheFile](ctx),
+		urlTestHistory:      urlTestHistory,
+		logFactory:          boxInstance.LogFactory(),
+		routeRules:          routeRules,
 	}
 	return instance, nil
 }
@@ -345,7 +349,7 @@ func (i *Instance) Close() error {
 	i.stateAccess.Unlock()
 	err := closeBoxWithTimeout(i.cancel, i.handle.Box, boxCloseTimeout, true)
 	i.urlTestHistory.Close()
-	releaseShimProtector(i.platform)
+	releaseShimProtector(i.protectorGeneration)
 	// FlClash's stop boundary: once no box is running, return the closed box's
 	// heap to the OS. The guard also checks the epoch captured here: if a new
 	// load starts before the timer fires, that load bumps the epoch and the

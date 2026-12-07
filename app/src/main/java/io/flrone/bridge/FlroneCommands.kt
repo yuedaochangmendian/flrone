@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.bg.test.effectiveTestUrl
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -88,8 +89,7 @@ object FlroneCommands {
         return maxOf(TEST_NODE_TIMEOUT_MS, rounds.toLong() * perNode + 20_000L)
     }
 
-    /** FlClash's defaults, also used as the floor for a proxy-page test. */
-    private const val FLCLASH_TEST_URL = "https://www.gstatic.com/generate_204"
+    /** The floor for a proxy-page test's timeout, shared with the live retry. */
     private const val FLCLASH_TEST_TIMEOUT_MS = URL_TEST_TIMEOUT_FLOOR_MS
 
     /**
@@ -98,10 +98,10 @@ object FlroneCommands {
      */
     private fun urlTestSpec(ids: List<Long>, scopeLabel: String): TestSpec {
         val live = DataStore.serviceState.connected && ids.size == 1 && ids[0] == ProfileManager.runningProfileId()
-        // The user's test URL is honoured: rewriting it (the old legacy-default branch) meant a
-        // setting the user could edit never took effect. Only an unset URL falls back to Google.
-        val configuredUrl = DataStore.testUrl.trim()
-        val url = configuredUrl.ifEmpty { FLCLASH_TEST_URL }
+        // One resolver for every session path: a set `test_url` is used verbatim
+        // (trimmed), and only an unset/blank one falls back to the documented
+        // default. Rewriting a configured URL here was the old defect.
+        val url = effectiveTestUrl(DataStore.testUrl)
         return TestSpec(
             kind = TestSpec.KIND_URL,
             profileIds = ids.toLongArray(),

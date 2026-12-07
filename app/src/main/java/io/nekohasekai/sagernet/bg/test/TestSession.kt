@@ -36,7 +36,7 @@ internal class TestSession(
 
     /** The spec's values, else the desktop settings. */
     class Options(spec: TestSpec) {
-        val url: String = spec.url.ifBlank { DataStore.testUrl }
+        val url: String = effectiveTestUrl(spec.url.ifBlank { DataStore.testUrl })
         val timeoutMs: Int = spec.timeoutMs.takeIf { it > 0 } ?: DataStore.urlTestTimeoutMs
         val concurrency: Int = spec.concurrency.takeIf { it > 0 } ?: DataStore.testConcurrent
         val speedMode: Int = spec.speedMode.takeIf { it in SpeedTestSettings.FULL..SpeedTestSettings.COUNTRY }

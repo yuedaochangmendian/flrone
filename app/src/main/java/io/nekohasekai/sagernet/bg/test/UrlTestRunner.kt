@@ -45,7 +45,9 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             ?: session.spec.profileIds.firstOrNull()?.takeIf { it > 0L }
             ?: 0L
         if (profileId <= 0L) {
-            session.reportCurrentUrl(ProbeResult(0L, error = ERROR_NOT_RUNNING, measured = false))
+            session.reportCurrentUrl(
+                ProbeResult(0L, error = describeUrlTestFailure(ERROR_NOT_RUNNING, session.options.url), measured = false),
+            )
             return
         }
         val request = CoreTestRequest().apply {
@@ -81,12 +83,21 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             measured = result.get()
             if (measured.error.isEmpty() || measured.connectOnly || ProxyEntity.isTestAborted(measured.error)) break
         }
+        // Surface the probe URL in a failure reason: a mistyped `test_url` is then
+        // diagnosable from the error alone. A success or a connect-only verdict is
+        // unchanged; only the reason text changes, never the latency verdict.
+        val outcome = if (measured.error.isEmpty() || measured.connectOnly) measured
+        else ProbeResult(
+            measured.profileId, measured.latency, measured.ip, measured.country,
+            describeUrlTestFailure(measured.error, session.options.url),
+            measured.measured, measured.connectOnly,
+        )
         // A failed attempt must never replace a working verdict; the stats bar's show-only test stores nothing.
         val storedLatency = { ProfileManager.getProfile(profileId)?.latency ?: 0 }
-        if (shouldPersistCurrentResult(persist, measured, storedLatency)) {
-            session.reportUrl(listOf(measured))
+        if (shouldPersistCurrentResult(persist, outcome, storedLatency)) {
+            session.reportUrl(listOf(outcome))
         } else {
-            session.reportCurrentUrl(measured)
+            session.reportCurrentUrl(outcome)
         }
     }
 
@@ -139,6 +150,14 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
  * [storedLatency] is read only when the result could be stored, so the show-only call does not read the profile
  * at all.
  */
+/**
+ * Appends the probe URL to a failed latency result's reason so a mistyped
+ * `test_url` is diagnosable from the error text alone. A success, a connect-only
+ * verdict or an already-empty error is returned unchanged.
+ */
+internal fun describeUrlTestFailure(error: String, url: String): String =
+    if (error.isEmpty() || url.isEmpty()) error else "$error ($url)"
+
 internal fun shouldPersistCurrentResult(
     persist: Boolean,
     result: ProbeResult,

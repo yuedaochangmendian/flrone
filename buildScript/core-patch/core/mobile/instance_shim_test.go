@@ -39,22 +39,31 @@ func TestFailedNewInstanceReleasesShimProtector(t *testing.T) {
 	}
 }
 
-// The release is identity-scoped (CAS): a stale Close or failed load must not
-// clear an install a newer load has already published.
-func TestShimProtectorReleaseIsIdentityScoped(t *testing.T) {
+// The release is generation-scoped: a stale Close must not clear an install a
+// newer load has already published. throne_Mobile_newInstance always passes the
+// shared `bridgePlatform`, so the two installs below deliberately share ONE
+// PlatformInterface value — an identity comparison (state.platform == platform)
+// would treat them as the same install and let the stale Close clear the newer
+// one. That stale-Close scenario is exactly what this guard pins.
+func TestShimProtectorReleaseIsGenerationScoped(t *testing.T) {
 	activePlatform.Store(nil)
 	t.Cleanup(func() { activePlatform.Store(nil) })
 
-	installed := &shimTestPlatform{autoDetect: true}
-	other := &shimTestPlatform{autoDetect: true}
-	installShimProtector(installed)
-	releaseShimProtector(other)
-	if activePlatform.Load() == nil {
-		t.Fatal("releasing a different platform cleared the live install")
+	shared := &shimTestPlatform{autoDetect: true}
+	oldGen := installShimProtector(shared)
+	newGen := installShimProtector(shared) // a newer instance, same platform value
+	if oldGen == newGen {
+		t.Fatalf("two installs must get distinct generations, both %d", oldGen)
 	}
-	releaseShimProtector(installed)
+	// A stale Close from the earlier instance must not clear the newer install.
+	releaseShimProtector(oldGen)
+	if activePlatform.Load() == nil {
+		t.Fatal("a stale Close cleared the newer install (same platform value)")
+	}
+	// The owning instance's Close does clear it.
+	releaseShimProtector(newGen)
 	if activePlatform.Load() != nil {
-		t.Fatal("releasing the installed platform left the pointer behind")
+		t.Fatal("the owning Close left the install behind")
 	}
 }
 
