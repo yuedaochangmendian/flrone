@@ -73,8 +73,43 @@ def _git(args: list[str], timeout: int = GIT_TIMEOUT) -> subprocess.CompletedPro
         raise CatalogError(f"git {' '.join(args)} failed: {detail}") from error
 
 
+def _tar_paths(commit: str) -> list[str]:
+    """Fallback tree listing through the commit tarball.
+
+    Some networks reach codeload.github.com but not github.com:443, which makes the
+    partial clone fail. The tarball is the same pinned commit and needs no git.
+    """
+    import io
+    import tarfile
+    import urllib.request
+
+    url = f"https://codeload.github.com/{REPO}/tar.gz/{commit}"
+    try:
+        with urllib.request.urlopen(url, timeout=GIT_TIMEOUT) as response:
+            payload = response.read()
+    except OSError as error:
+        raise CatalogError(f"codeload tarball for {commit} failed: {error}") from error
+    paths: list[str] = []
+    with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:
+        for name in archive.getnames():
+            _, _, relative = name.partition("/")
+            if relative.startswith(("geo/geosite/", "geo/geoip/")):
+                paths.append(relative)
+    return paths
+
+
 def _tree_paths(commit: str) -> list[str]:
     """List the pinned commit's geo/geosite and geo/geoip paths without fetching blobs."""
+    try:
+        return _git_tree_paths(commit)
+    except CatalogError as error:
+        try:
+            return _tar_paths(commit)
+        except CatalogError as fallback:
+            raise CatalogError(f"{error}; {fallback}") from fallback
+
+
+def _git_tree_paths(commit: str) -> list[str]:
     with tempfile.TemporaryDirectory(prefix="flrone-bett-") as directory:
         repo = Path(directory) / "repo.git"
         _git(["init", "--bare", "--quiet", str(repo)])

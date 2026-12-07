@@ -123,7 +123,14 @@ fi
 # --- prerequisites -----------------------------------------------------------
 
 command -v gh >/dev/null || die "gh is required (release upload and tag lookup)"
-gh auth status >/dev/null 2>&1 || die "gh is not authenticated (gh auth login)"
+# Keyring-backed auth can time out on a headless/slow login while `gh auth token`
+# still works; prefer the token so the release does not fail on a status probe.
+if [ -z "${GH_TOKEN:-}" ]; then
+    GH_TOKEN="$(gh auth token 2>/dev/null || true)"
+    export GH_TOKEN
+fi
+gh auth status >/dev/null 2>&1 || [ -n "${GH_TOKEN:-}" ] \
+    || die "gh is not authenticated (gh auth login)"
 
 if [ "$ALLOW_DIRTY" != true ] && [ -n "$(git status --porcelain)" ]; then
     die "the working tree has uncommitted changes; commit them first (or pass --allow-dirty)"
