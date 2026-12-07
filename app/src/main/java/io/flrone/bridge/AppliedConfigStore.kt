@@ -39,6 +39,10 @@ object AppliedConfigStore {
         "global_route_rules.json",
     )
 
+    /** The rule-set catalog the build reads for a rule-set name's .srs URL. */
+    private const val ROUTE_PROFILES_DIR = "routeprofiles"
+    private const val RULE_SET_CATALOG = "srslist.h"
+
     /**
      * A cheap stamp of everything `config.build` reads.
      *
@@ -47,13 +51,24 @@ object AppliedConfigStore {
  * single global rule table out of `global_route_rules.json`; the selection itself is
  * `selectedProxy` in the settings. Sizes and mtimes cover the documents
      * without hashing 100+ KB on every start, and the writers replace those files atomically,
-     * so any rewrite changes at least one of them.
+     * so any rewrite changes at least one of them. The Go builder also resolves every
+     * `ruleset:` entry through the read-only `<filesDir>/routeprofiles/srslist.h` catalog,
+     * so that file is part of the fingerprint too: a catalog-only update must invalidate the
+     * accepted build even when no document moved.
      */
-    fun fingerprint(): String {
-        val documents = File(SagerNet.application.filesDir, "documents")
-        val parts = DOCUMENTS.joinToString("|") { name -> stamp(File(documents, name)) } +
-            "|profile=${io.nekohasekai.sagernet.database.DataStore.selectedProxy}"
-        return parts
+    fun fingerprint(): String =
+        fingerprintOf(
+            SagerNet.application.filesDir,
+            io.nekohasekai.sagernet.database.DataStore.selectedProxy,
+        )
+
+    /** [fingerprint]'s pure core, testable without the Android application singleton. */
+    internal fun fingerprintOf(filesDir: File, selectedProfile: Long): String {
+        val documents = File(filesDir, "documents")
+        val catalog = File(File(filesDir, ROUTE_PROFILES_DIR), RULE_SET_CATALOG)
+        return DOCUMENTS.joinToString("|") { name -> stamp(File(documents, name)) } +
+            "|catalog=${stamp(catalog)}" +
+            "|profile=$selectedProfile"
     }
 
     /** `len:mtime` of one document, `-` when it is absent (the build then reads its fallback). */

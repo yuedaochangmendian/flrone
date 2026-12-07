@@ -1,9 +1,12 @@
 package io.flrone.bridge
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 /**
  * The persisted record must survive a JSON round trip type-exactly: the kernel casts the
@@ -46,5 +49,31 @@ class AppliedConfigStoreTest {
         )))
         assertEquals("{}", decoded!!["coreConfig"])
         assertTrue(decoded.containsKey("deferRuleSets").not())
+    }
+
+    @Test
+    fun aCatalogOnlyChangeInvalidatesTheFingerprint() {
+        val filesDir = Files.createTempDirectory("flrone-fingerprint").toFile()
+        File(filesDir, "documents").mkdirs()
+        File(filesDir, "routeprofiles").mkdirs()
+        File(filesDir, "documents/profiles.json").writeText("[]")
+        val catalog = File(filesDir, "routeprofiles/srslist.h")
+        catalog.writeText("""{"a","https://a.example/a.srs"}""")
+        val before = AppliedConfigStore.fingerprintOf(filesDir, 7L)
+
+        // Same documents and selection, only the read-only rule-set catalog moves: the
+        // accepted build resolved a different .srs URL and must not be reused.
+        catalog.writeText("""{"a","https://a.example/b.srs"}""")
+        catalog.setLastModified(catalog.lastModified() + 2_000)
+
+        assertNotEquals(before, AppliedConfigStore.fingerprintOf(filesDir, 7L))
+    }
+
+    @Test
+    fun aMissingCatalogStillStampsTheFingerprint() {
+        val filesDir = Files.createTempDirectory("flrone-fingerprint").toFile()
+        File(filesDir, "documents").mkdirs()
+
+        assertTrue(AppliedConfigStore.fingerprintOf(filesDir, 1L).contains("|catalog=-|"))
     }
 }
