@@ -17,7 +17,6 @@ class InboundPage extends ConsumerWidget {
     // written also depends on the service mode, which the dashboard tracks live.
     // Narrow reads: the controls watch their own keys, so the page only needs
     // these two scalars instead of a rebuild on every state event.
-    final vpnMode = ref.watch(serviceModeProvider) != 'proxy';
     final systemProxyAvailable = ref.watch(
       dashboardLayoutProvider.select((d) => d.systemProxy),
     );
@@ -63,7 +62,6 @@ class InboundPage extends ConsumerWidget {
               autoRestart: true,
             ),
           ],
-          footer: context.tr('These four listeners must use different ports.'),
         ),
         generateSection(
           title: context.tr('Inbound authentication'),
@@ -76,11 +74,6 @@ class InboundPage extends ConsumerWidget {
             SettingText('Username', 'inboundUser'),
             SettingText('Password', 'inboundPass'),
           ],
-          footer: vpnMode
-              ? null
-              : context.tr(
-                  'Proxy-only service mode always keeps the mixed inbound.',
-                ),
         ),
         if (systemProxyAvailable)
           generateSection(
@@ -107,9 +100,6 @@ class InboundPage extends ConsumerWidget {
               hint: 'A JSON object with an "inbounds" array, merged into the generated configuration',
             ),
           ],
-          footer: context.tr(
-            'The listeners above are generated; these inbounds are added as they are written.',
-          ),
         ),
       ],
     );
@@ -230,9 +220,6 @@ class DnsPage extends ConsumerWidget {
                 hint: '30s',
               ),
           ],
-          footer: context.tr(
-            'Serves stale answers while refreshing them; requires the DNS cache to stay enabled.',
-          ),
         ),
         ...[
           generateSection(
@@ -422,9 +409,6 @@ class CorePage extends ConsumerWidget {
               widget: const SubscriptionPage(),
             ),
           ],
-          footer: context.tr(
-            'Inbound ports, the node templates new nodes are built from, and the subscription profiles.',
-          ),
         ),
       ],
     );
@@ -531,9 +515,6 @@ class PresetsPage extends ConsumerWidget {
             SettingToggle('Mux padding', 'muxPadding'),
             SettingToggle('Enable Mux by default', 'muxDefaultOn'),
           ],
-          footer: context.tr(
-            'Applied when a node is imported, not to nodes already saved.',
-          ),
         ),
         generateSection(
           title: context.tr('Fragment'),

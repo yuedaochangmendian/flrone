@@ -472,8 +472,6 @@ const _zh = <String, String>{
   'TLS': 'TLS', 'Dial': '拨号',
   'Metered': '计费网络', 'Any': '任意', 'Open': '打开', 'Invalid number': '数字无效',
   'Custom inbound': '自定义入站',
-  'The listeners above are generated; these inbounds are added as they are written.':
-      '上方的监听由配置生成；此处入站按原样添加。',
   // PH-D: the custom-inbound row renders its label through SettingJson
   // (context.tr(title)), so the literal lives at the call site and the gate
   // below has to collect it there.
@@ -565,12 +563,8 @@ const _zh = <String, String>{
   'Optimistic DNS': '乐观 DNS',
   'Optimistic DNS timeout': '乐观 DNS 超时',
   '30s': '30s',
-  'Serves stale answers while refreshing them; requires the DNS cache to stay enabled.':
-      '先返回过期结果并后台刷新；需要保持 DNS 缓存开启。',
-  'These four listeners must use different ports.': '这四个监听端口必须互不相同。',
   'Inbound authentication': '入站认证',
   'Enable authentication': '启用认证',
-  'Proxy-only service mode always keeps the mixed inbound.': '仅代理模式仍会保留混合入站。',
   'MTU': 'MTU',
   'TUN IPv6': 'TUN IPv6',
   'Routing': '路由',
@@ -741,8 +735,6 @@ const _zh = <String, String>{
   'Initial packet size': '初始包大小',
   'Max streams': '最大流数',
   'Off': '关闭',
-  'Applied when a node is imported, not to nodes already saved.':
-      '仅作用于新导入的节点，不影响已保存的节点。',
   'custom only: e.g. 10-100, empty uses the built-in range':
       '仅自定义实现：如 10-100，留空使用内置范围',
   'custom only: e.g. 2-5, empty uses the built-in range':
@@ -914,8 +906,6 @@ const _zh = <String, String>{
   'These change how the rules resolve.': '这些设置会影响规则的解析方式。',
   // Routing UI: FlClash-style override screen (PR2).
   'Advanced settings': '高级设置',
-  'Inbound ports, the node templates new nodes are built from, and the subscription profiles.':
-      '入站端口、新建节点所用模板，以及订阅配置。',
   // Routing screens (Throne RouteFragment / RouteProfileActivity / RouteRuleActivity).
 
   'New': '新建',
