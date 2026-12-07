@@ -233,7 +233,7 @@ const _zh = <String, String>{
   'Hide password': '隐藏密码',
   'Sort': '排序', 'Submit': '提交', 'Default': '默认', 'Latency': '延迟',
   'Test latency': '测试延迟', 'Test all': '全部测速', 'Testing': '测速',
-  'Unreachable': '不可达', 'Selected': '已选择', 'Select': '选择',
+  'Unreachable': '不可达', 'Connect OK': '连接正常', 'Selected': '已选择', 'Select': '选择',
   'Close connections after switching': '切换后关闭连接',
   'Selector': '手动选择',
   'Start the service to view proxy groups': '启动服务后查看代理组',

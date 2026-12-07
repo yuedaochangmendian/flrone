@@ -208,14 +208,20 @@ class ProxyNodeCard extends ConsumerWidget {
             : group['selected'] == node['tag']);
     final delay = (node['delay'] as num?)?.toInt() ?? 0;
     final tested = (node['testedAt'] as num? ?? 0) > 0;
+    // -2 (LATENCY_CONNECT_ONLY) is a working tunnel whose egress probe failed: ProfileEntity
+    // .isWorking() counts it as usable, so the card must not call it "Unreachable".
     final delayText = delay > 0
         ? '$delay ms'
-        : tested
-        ? context.tr('Unreachable')
-        : '—';
+        : !tested
+        ? '—'
+        : delay == -2
+        ? context.tr('Connect OK')
+        : context.tr('Unreachable');
     final delayColor = !tested
         ? context.colorScheme.onSurfaceVariant
-        : delay <= 0
+        : delay == -2
+        ? context.colorScheme.success
+        : delay < 0
         ? context.colorScheme.error
         : delay < 300
         ? context.colorScheme.success

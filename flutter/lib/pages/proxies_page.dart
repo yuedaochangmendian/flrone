@@ -158,7 +158,9 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
     // single node needs far less. Clamped: 500 nodes × the floor used to
     // produce a ~67-minute timer that kept the button disabled the whole time.
     final perNode = (box.settings['urlTestTimeoutMs'] as num?)?.toInt() ?? 0;
-    final budgetMs = (perNode > 0 ? perNode : 8000) * ids.length + 15000;
+    // Mirror the host's 8 s floor (FlroneCommands.URL_TEST_TIMEOUT_FLOOR_MS): a lower Dart
+    // budget would abandon a session the host still runs and paint it as failed.
+    final budgetMs = (perNode > 8000 ? perNode : 8000) * ids.length + 15000;
     final timeout = Duration(
       milliseconds: budgetMs.clamp(
         15000,

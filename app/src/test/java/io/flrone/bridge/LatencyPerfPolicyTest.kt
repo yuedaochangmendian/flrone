@@ -19,10 +19,10 @@ class LatencyPerfPolicyTest {
 
     @Test
     fun `timeout floor lifts the default without overriding a larger user setting`() {
-        assertEquals(5_000, effectiveUrlTestTimeoutMs(0))
-        assertEquals(5_000, effectiveUrlTestTimeoutMs(3_000))
-        assertEquals(5_000, effectiveUrlTestTimeoutMs(4_999))
-        assertEquals(5_000, effectiveUrlTestTimeoutMs(URL_TEST_TIMEOUT_FLOOR_MS))
+        assertEquals(8_000, effectiveUrlTestTimeoutMs(0))
+        assertEquals(8_000, effectiveUrlTestTimeoutMs(3_000))
+        assertEquals(8_000, effectiveUrlTestTimeoutMs(4_999))
+        assertEquals(8_000, effectiveUrlTestTimeoutMs(URL_TEST_TIMEOUT_FLOOR_MS))
         assertEquals(12_000, effectiveUrlTestTimeoutMs(12_000))
     }
 

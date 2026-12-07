@@ -600,7 +600,12 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
       if (page == 1) _nodesBuilt = true;
     });
     _flashSwitch();
-    if (_pages.hasClients) {
+    if (!_pages.hasClients) {
+      // A fresh catalog has no PageView yet (the empty-state grid is showing), so there is
+      // nothing to animate: keep _page=1 and jump as soon as the pager mounts, or the page
+      // keeps saying "Nodes" while the pager still sits on the profiles page.
+      _schedulePagerJump(page);
+    } else if (_pages.hasClients) {
       if (context.disableAnimations) {
         _pages.jumpToPage(page);
       } else {
@@ -619,6 +624,18 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
     }
     if (!mounted || _page != page) return;
     await _applyMode(box, page);
+  }
+
+  /// Jumps [page] once the PageView is attached (the catalog can arrive after the tap).
+  void _schedulePagerJump(int page, [int attempt = 0]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_pages.hasClients) {
+        if ((_pages.page?.round() ?? page) != page) _pages.jumpToPage(page);
+      } else if (attempt < 30) {
+        _schedulePagerJump(page, attempt + 1);
+      }
+    });
   }
 
   /// A finger swipe lands here when the PageView commits to the neighbour. The

@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
  * A URL test's shortest timeout. The old 8 s floor made every failing node wait eight seconds; five seconds still
  * covers a cold muxed handshake while cutting a full sweep's worst case. A larger user setting always wins.
  */
-internal const val URL_TEST_TIMEOUT_FLOOR_MS = 5_000
+internal const val URL_TEST_TIMEOUT_FLOOR_MS = 8_000
 
 /** A configured timeout is honored when it is at least the floor. */
 internal fun effectiveUrlTestTimeoutMs(configuredTimeoutMs: Int): Int =
@@ -90,7 +90,6 @@ object FlroneCommands {
 
     /** FlClash's defaults, also used as the floor for a proxy-page test. */
     private const val FLCLASH_TEST_URL = "https://www.gstatic.com/generate_204"
-    private const val LEGACY_THRONE_TEST_URL = "https://cp.cloudflare.com"
     private const val FLCLASH_TEST_TIMEOUT_MS = URL_TEST_TIMEOUT_FLOOR_MS
 
     /**
@@ -99,13 +98,10 @@ object FlroneCommands {
      */
     private fun urlTestSpec(ids: List<Long>, scopeLabel: String): TestSpec {
         val live = DataStore.serviceState.connected && ids.size == 1 && ids[0] == ProfileManager.runningProfileId()
+        // The user's test URL is honoured: rewriting it (the old legacy-default branch) meant a
+        // setting the user could edit never took effect. Only an unset URL falls back to Google.
         val configuredUrl = DataStore.testUrl.trim()
-        val usesLegacyDefault = configuredUrl.trimEnd('/') == LEGACY_THRONE_TEST_URL
-        val url = if (configuredUrl.isEmpty() || usesLegacyDefault) {
-            FLCLASH_TEST_URL
-        } else {
-            configuredUrl
-        }
+        val url = configuredUrl.ifEmpty { FLCLASH_TEST_URL }
         return TestSpec(
             kind = TestSpec.KIND_URL,
             profileIds = ids.toLongArray(),

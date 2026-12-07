@@ -72,7 +72,12 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             result.set(ProbeResult(profileId, error = e.readableMessage, measured = false))
         }
         val measured = result.get()
-        if (persist && measured.measured) session.reportUrl(listOf(measured)) else session.reportCurrentUrl(measured)
+        // A failed attempt must never replace a working verdict: the single cold HTTPS GET to the
+        // test URL can time out on an exit where the user's traffic still flows, and persisting -1
+        // turned a usable node red "Unreachable". Show the failure, keep the stored latency.
+        val keepsWorking = persist && measured.error.isNotEmpty() && !measured.connectOnly &&
+            ProxyEntity.isWorking(ProfileManager.getProfile(profileId)?.latency ?: 0)
+        if (persist && measured.measured && !keepsWorking) session.reportUrl(listOf(measured)) else session.reportCurrentUrl(measured)
     }
 
     /**
