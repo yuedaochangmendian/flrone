@@ -60,7 +60,9 @@ runs:
         path: |
           deployment/android-cshared
           app/src/main/assets/schema/sing-box.json
-        key: throne-core-${{ runner.os }}-${{ env.THRONE_CORE_REF }}-${{ env.PROD_HASH }}
+        # -abi3: the default ABI set changed to arm64-only for local previews; CI builds
+        # all three Gradle splits, so an old arm64-only cache must not be reused.
+        key: throne-core-${{ runner.os }}-${{ env.THRONE_CORE_REF }}-${{ env.PROD_HASH }}-abi3
     # Go and its module cache feed the tests on EVERY run, including a full AAR+tree
     # cache hit, so these two steps are intentionally ungated.
     - name: Install Golang
@@ -189,6 +191,10 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ env.THRONE_DIR }}
+      env:
+        # CI builds the full Gradle split set; build-cshared defaults to arm64 only for
+        # local previews, so the three ABIs the verify step requires must be explicit.
+        ABIS: arm64-v8a,armeabi-v7a,x86_64
       run: |
         set -euo pipefail
         DEST="$GITHUB_WORKSPACE/deployment/android-cshared" \

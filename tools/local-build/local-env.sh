@@ -52,15 +52,19 @@ ANDROID_NDK_HOME="$(_win_slash_path "$ANDROID_NDK_HOME")"
 GRADLE_USER_HOME="$(_win_slash_path "$GRADLE_USER_HOME")"
 LOCAL_BUILD_CACHE="$(_msys_path "$LOCAL_BUILD_CACHE")"
 # Paths consumed by Flutter/Go/Rust/SQLite accept a Windows path with slashes;
-# the same setx quotes leak into them from an older shell.
-ANDROID_USER_HOME="$(_win_slash_path "$ANDROID_USER_HOME")"
-PUB_CACHE="$(_win_slash_path "$PUB_CACHE")"
-BACKUP_TEST_SQLITE="$(_win_slash_path "$BACKUP_TEST_SQLITE")"
-GOPATH="$(_win_slash_path "$GOPATH")"
-GOMODCACHE="$(_win_slash_path "$GOMODCACHE")"
-GOCACHE="$(_win_slash_path "$GOCACHE")"
-RUSTUP_HOME="$(_win_slash_path "$RUSTUP_HOME")"
-CARGO_HOME="$(_win_slash_path "$CARGO_HOME")"
+# the same setx quotes leak into them from an older shell. Every caller sources
+# this file under `set -u` (local-inputs/local-release/local-stable), so a
+# machine that does not preset one of these must not abort the source: normalize
+# an empty value, and export only the ones that were actually preset (an empty
+# PUB_CACHE/RUSTUP_HOME would override the tool's own default with "").
+ANDROID_USER_HOME="$(_win_slash_path "${ANDROID_USER_HOME:-}")"
+PUB_CACHE="$(_win_slash_path "${PUB_CACHE:-}")"
+BACKUP_TEST_SQLITE="$(_win_slash_path "${BACKUP_TEST_SQLITE:-}")"
+GOPATH="$(_win_slash_path "${GOPATH:-}")"
+GOMODCACHE="$(_win_slash_path "${GOMODCACHE:-}")"
+GOCACHE="$(_win_slash_path "${GOCACHE:-}")"
+RUSTUP_HOME="$(_win_slash_path "${RUSTUP_HOME:-}")"
+CARGO_HOME="$(_win_slash_path "${CARGO_HOME:-}")"
 
 # Flutter: CI pins a version in .github/actions/android-build/action.yml. Prefer a
 # versioned local SDK when one is installed, then the shared toolchain alias.
@@ -81,7 +85,12 @@ export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME GRADLE_USER_HOME
 export FLUTTER_BIN LOCAL_BUILD_CACHE
 # Normalized above but not exported before: a shell that does not preset these
 # never handed the normalized value to go/flutter/cargo.
-export GOPATH GOMODCACHE GOCACHE PUB_CACHE ANDROID_USER_HOME RUSTUP_HOME CARGO_HOME
+for _optional_var in GOPATH GOMODCACHE GOCACHE PUB_CACHE ANDROID_USER_HOME RUSTUP_HOME CARGO_HOME; do
+    if [ -n "${!_optional_var}" ]; then
+        export "$_optional_var"
+    fi
+done
+unset _optional_var
 
 # Go: core/go.mod requires Go >= 1.26 while the shared toolchain alias may be older,
 # and build-cshared.sh runs with GOTOOLCHAIN=local (a cross build must not switch

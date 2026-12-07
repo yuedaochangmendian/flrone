@@ -8,9 +8,11 @@
 # exactly one main package for -buildmode=c-shared while the bridge lives in
 # the library package ThroneCore/mobile.
 #
-# Output: <dest>/<abi>/libthrone.so (plus the generated header), three ABIs by
-# default. This is the shipped kernel path: core/build.gradle.kts stages these
-# files for the APK and the CMake shim links them; gomobile/gobind are not used.
+# Output: <dest>/<abi>/libthrone.so (plus the generated header). ABIS / THRONE_ABIS
+# selects the ABIs and defaults to arm64-v8a alone (the default release ABI);
+# `ABIS=arm64-v8a,armeabi-v7a,x86_64` builds all three. This is the shipped kernel
+# path: core/build.gradle.kts stages these files for the APK and the CMake shim
+# links them; gomobile/gobind are not used.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

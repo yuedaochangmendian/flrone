@@ -232,6 +232,50 @@ set_replace() {
     printf '\n%s\n' "$line" >>"$CORE_GO_MOD"
 }
 
+# Remove a replace directive the selected kernel does not declare. set_replace only
+# rewrites the selected kernel's own lines, so a checkout patched for the other kernel
+# keeps its fork pins: switching michongs -> ext left the MiChongs utls replace in
+# core/go.mod and built the ext kernel against that fork while every stamp still
+# described the ext inputs. Returns 0 when a directive was removed, 1 when there was
+# none (an awk failure is fatal instead of silently leaving the line).
+drop_replace() {
+    local module="$1" status=0
+    awk -v mod="$module" '
+        function ismod(x,   c) {
+            if (index(x, mod) != 1) return 0
+            c = substr(x, length(mod) + 1, 1)
+            return (c == "" || c == " " || c == "\t")
+        }
+        {
+            t = $0
+            sub(/^[[:space:]]+/, "", t)
+            if (in_block) {
+                if (t ~ /^[)]/) { in_block = 0; print; next }
+                if (ismod(t)) { done = 1; next }
+                print; next
+            }
+            if (t ~ /^replace[[:space:]]*[(]/) { in_block = 1; print; next }
+            if (t ~ /^replace[[:space:]]/) {
+                u = t
+                sub(/^replace[[:space:]]+/, "", u)
+                if (ismod(u)) { done = 1; next }
+            }
+            print
+        }
+        END { exit(done ? 0 : 3) }
+    ' "$CORE_GO_MOD" > "$CORE_GO_MOD.tmp" || status=$?
+    if [ "$status" -eq 0 ]; then
+        mv "$CORE_GO_MOD.tmp" "$CORE_GO_MOD"
+        return 0
+    fi
+    rm -f "$CORE_GO_MOD.tmp"
+    [ "$status" -eq 3 ] || {
+        echo "error: could not rewrite $CORE_GO_MOD (awk exit $status)" >&2
+        exit 2
+    }
+    return 1
+}
+
 # The kernel's replace set. A replace in a dependency's go.mod is ignored, so
 # every fork the selected kernel declares for itself has to be repeated here.
 if [ "$THRONE_KERNEL" = ext ]; then
@@ -240,6 +284,9 @@ if [ "$THRONE_KERNEL" = ext ]; then
         "github.com/sagernet/sing github.com/throneproj/sing ${SING_FORK_VERSION}"
     )
     FORK_NOSUMDB='github.com/yuedaochangmendian/*'
+    # Fork pins only the michongs preset declares. A checkout patched for michongs
+    # keeps them; the ext kernel must not inherit them (see drop_replace below).
+    UNSELECTED_REPLACES=("github.com/metacubex/utls")
 else
     # A filesystem path (local validation) takes no version in a go.mod replace;
     # a published git module needs the pinned tag.
@@ -256,6 +303,8 @@ else
         /*|[A-Za-z]:*) FORK_NOSUMDB='github.com/MiChongs/*' ;;
         *) FORK_NOSUMDB="${SINGBOX_FORK_REPO},github.com/MiChongs/*" ;;
     esac
+    # Both kernels declare sing-box and sing, so nothing to remove when switching.
+    UNSELECTED_REPLACES=()
 fi
 
 # Make the sumdb bypass (and module mode) apply to every Go invocation in this
@@ -275,6 +324,18 @@ esac
 # module-proxy round trip, so it is skipped -- but only when every line matches
 # exactly AND go.sum exists. Any doubt (a fresh Throne checkout, a dropped
 # go.sum, a changed pin or kernel) runs it, and FORCE_GO_MOD_TIDY=1 always runs it.
+# A previous selection's fork pins first: they are not "inputs that did not
+# change", they are stale state the selected kernel must not build against.
+STALE_REPLACES=false
+if [ "${#UNSELECTED_REPLACES[@]}" -gt 0 ]; then
+    for module in "${UNSELECTED_REPLACES[@]}"; do
+        if drop_replace "$module"; then
+            STALE_REPLACES=true
+            echo "dropped the leftover $module replace directive (another kernel selection set it)"
+        fi
+    done
+fi
+
 REPLACES_UP_TO_DATE=true
 for entry in "${REPLACES[@]}"; do
     read -r module target version <<<"$entry"
@@ -287,7 +348,8 @@ for entry in "${REPLACES[@]}"; do
     read -r module target version <<<"$entry"
     set_replace "$module" "$target" "$version"
 done
-if [ "$REPLACES_UP_TO_DATE" = true ] && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_MOD_TIDY:-0}" != 1 ] \
+if [ "$REPLACES_UP_TO_DATE" = true ] && [ "$STALE_REPLACES" = false ] \
+    && [ -s "$CORE_GO_SUM" ] && [ "${FORCE_GO_MOD_TIDY:-0}" != 1 ] \
     && ( cd "$THONE_DIR/core" && env GOFLAGS= go list -mod=readonly -m all >/dev/null 2>&1 ); then
     echo "go.mod already carries every ${THRONE_KERNEL} replace line and a complete module graph was verified; skipped go mod tidy (FORCE_GO_MOD_TIDY=1 runs it)"
 else

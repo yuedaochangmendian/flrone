@@ -306,6 +306,9 @@ jobs:
           # The catalog generator's pure half: tree-path parsing, sorting, C++ literal
           # safety, the SHA-only pin, and the bett-only catalog check. No network.
           python3 tools/local-build/test_gen_srslist.py
+          # Kernel-switch replace handling and the optional-toolchain local env.
+          python3 buildScript/test_apply_core_patch.py
+          python3 tools/local-build/test_local_env.py
       # Locale completeness is a ratchet, not a gate on the absolute count: 885
       # known gaps across 19 locales predate this job, so failing on any gap
       # would block every unrelated change. `--ratchet` compares the *set* of

@@ -18,6 +18,42 @@ BUILD_NUMBER=999
 say(){ echo "==> $*"; }
 die(){ echo "error: $*" >&2; exit 1; }
 
+# --- kernel selection and the tracked schema -------------------------------
+# THRONE_KERNEL=michongs makes local-inputs --only=schema install the committed
+# MiChongs schema over the tracked flutter copy. Snapshot the tracked bytes and
+# put them back on exit, the way local-release.sh does: otherwise this script
+# leaves the tree dirty (the next run is refused by the dirty-tree gate below)
+# and a leftover flavor schema is treated as a real local change.
+THRONE_KERNEL="${THRONE_KERNEL:-}"
+if [ -z "$THRONE_KERNEL" ] && [ -f "$PWD/nb4a.properties" ]; then
+    THRONE_KERNEL="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
+fi
+THRONE_KERNEL="${THRONE_KERNEL:-ext}"
+case "$THRONE_KERNEL" in ext|michongs) ;; *) die "THRONE_KERNEL must be ext or michongs (got '$THRONE_KERNEL')" ;; esac
+export THRONE_KERNEL
+FLUTTER_SCHEMA="$PWD/flutter/assets/schema/sing-box.json"
+SCHEMA_BACKUP=""
+restore_flavor_schema() {
+    # Restore the exact bytes this script found at entry (never a blind HEAD
+    # checkout), so an uncommitted schema edit survives.
+    if [ -n "$SCHEMA_BACKUP" ] && [ -f "$SCHEMA_BACKUP" ]; then
+        cp -f "$SCHEMA_BACKUP" "$FLUTTER_SCHEMA"
+        rm -f "$SCHEMA_BACKUP"
+        SCHEMA_BACKUP=""
+    fi
+}
+if [ "$THRONE_KERNEL" = michongs ]; then
+    SCHEMA_BACKUP="$(mktemp)"
+    if [ -f "$FLUTTER_SCHEMA" ]; then
+        cp -a "$FLUTTER_SCHEMA" "$SCHEMA_BACKUP"
+    else
+        rm -f "$SCHEMA_BACKUP"
+        SCHEMA_BACKUP=""
+    fi
+    git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
+    trap restore_flavor_schema EXIT
+fi
+
 command -v gh >/dev/null || die "gh required"
 gh auth status >/dev/null 2>&1 || die "gh not authenticated"
 if [ -n "$(git status --porcelain)" ]; then die "working tree has uncommitted changes; commit first"; fi
@@ -50,10 +86,16 @@ SHA="$(git rev-parse HEAD)"
 say "stable $TAG  versionCode $(( VERSION_CODE * 1000 + BUILD_NUMBER ))  ABIs $THRONE_ABIS  commit ${SHA:0:12}"
 
 # --- inputs for the full kernel + AAR + schema ---
+# Dependency order, the same one local-release.sh uses: the core patch produces
+# the schema, the schema is part of flutter/assets, and the Flutter AAR input
+# stamp hashes flutter/assets. Building the AAR first stamps an AAR that the
+# --check below rejects ("stale: flutter AAR") whenever the schema changed, and
+# always when a kernel step installs a flavor schema (THRONE_KERNEL=michongs).
 export THRONE_FLAVOR=full
-bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
 bash tools/local-build/local-inputs.sh --only=core >/dev/null
 bash tools/local-build/local-inputs.sh --only=schema >/dev/null
+bash tools/local-build/local-inputs.sh --only=routeprofiles >/dev/null
+bash tools/local-build/local-inputs.sh --only=flutter >/dev/null
 bash tools/local-build/local-inputs.sh --check >/dev/null || die "build inputs missing"
 
 # --- build full stable + package the updater asset set ---
@@ -77,6 +119,9 @@ shopt -u nullglob
 "$PYTHON" buildScript/release_assets.py --lite app/build/outputs/apk/oss/release "$PWD/dist" \
     || die "lite release_assets validation failed"
 say "packaged:"; ls -1 "$PWD/dist"
+# The APKs already carry the flavor schema; put the tracked copy back before
+# publishing so the checkout is clean again (the EXIT trap repeats this on failure).
+restore_flavor_schema
 
 # --- publish one stable release (full = latest/updater, lite = extra) ---
 GH_TOKEN="${GH_TOKEN:-$(gh auth token)}" GH_REPO="$REPO" VERSION_NAME="$DECLARED" NOTES_VERSION="$DECLARED" TAG="$TAG" PRERELEASE=false TARGET_SHA="$SHA" GITHUB_SHA="$SHA" bash buildScript/publish_release.sh
