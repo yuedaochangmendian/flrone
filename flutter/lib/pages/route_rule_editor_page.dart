@@ -195,6 +195,7 @@ class RouteRuleEditorResult {
 
 class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
   late Json _rule = {...widget.initial};
+  late final Json _initialWire;
   bool _advanced = false;
   RuleFieldIssue? _fieldIssue;
   final _listControllers = <String, TextEditingController>{};
@@ -202,6 +203,7 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
   @override
   void initState() {
     super.initState();
+    _initialWire = ruleToWire(widget.initial);
     _advanced = _hasAdvancedValues;
   }
 
@@ -252,6 +254,32 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
 
   bool get _routes =>
       _action == 'route' || _action == 'bypass' || _action == 'route-options';
+
+  /// Whether the draft differs from the rule the page opened with.
+  bool get _dirty => !_sameJson(_initialWire, ruleToWire(_rule));
+
+  /// Structural equality: a field set back to its original value is not a
+  /// pending edit, and a rebuilt map/list order must not masquerade as one.
+  static bool _sameJson(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final entry in a.entries) {
+        if (!b.containsKey(entry.key) ||
+            !_sameJson(entry.value, b[entry.key])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_sameJson(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
 
   void _set(String key, Object? value) {
     setState(() {
@@ -364,7 +392,9 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BoxEditGuard(
+      dirty: _dirty,
+      child: Scaffold(
       title: context.tr(widget.isNew ? 'Add rule' : 'Edit rule'),
       confirmationAction: IconButtonData(
         glyph: AppGlyphs.check,
@@ -671,6 +701,7 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
           ],
         ],
       ),
+      ),
     );
   }
 
@@ -815,6 +846,14 @@ class _RuleSetPickerPageState extends ConsumerState<_RuleSetPickerPage> {
 
   bool get _hasMore => _entries.length < _matched;
 
+  /// The picker commits only on Save; closing with a changed selection must
+  /// not silently drop it.
+  bool get _dirty {
+    final initial = widget.initial.toSet();
+    return _selected.length != initial.length ||
+        !_selected.every(initial.contains);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -911,7 +950,9 @@ class _RuleSetPickerPageState extends ConsumerState<_RuleSetPickerPage> {
       for (final entry in _entries)
         if (!_selected.contains(entry['name']?.toString() ?? '')) entry,
     ];
-    return Scaffold(
+    return BoxEditGuard(
+      dirty: _dirty,
+      child: Scaffold(
       title: context.tr('Rule set'),
       searchState: AppBarSearchState(onSearch: _search),
       confirmationAction: IconButtonData(
@@ -985,6 +1026,7 @@ class _RuleSetPickerPageState extends ConsumerState<_RuleSetPickerPage> {
                 ],
               ),
             ),
+      ),
     );
   }
 

@@ -174,7 +174,18 @@ class BannerHostState extends State<BannerHost> {
       _startTimers(merged);
       return true;
     }
-    return _buffer.any((buffered) => buffered.repeats(message));
+    // A merge into the buffer must carry the newest message: a buffered
+    // banner's tap action is the one the reader sees when it finally appears.
+    final queued = _buffer.toList();
+    final buffered = queued.indexWhere((previous) => previous.repeats(message));
+    if (buffered != -1) {
+      queued[buffered] = message;
+      _buffer
+        ..clear()
+        ..addAll(queued);
+      return true;
+    }
+    return false;
   }
 
   void _trimBuffer() {
