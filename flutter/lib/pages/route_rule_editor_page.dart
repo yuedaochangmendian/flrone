@@ -39,7 +39,9 @@ Json ruleFromWire(Json wire) {
     rule[key] = wire[key]?.toString() ?? '';
   }
   for (final key in ruleListFields) {
-    final values = wire['${key}_json'] ?? wire[key];
+    final values = key == 'sniffers'
+        ? wire['sniffers_json'] ?? wire['sniffers'] ?? wire['sniffer']
+        : wire['${key}_json'] ?? wire[key];
     rule[key] = _strings(values);
   }
   for (final key in ruleBoolFields) {
@@ -47,7 +49,11 @@ Json ruleFromWire(Json wire) {
   }
   // Keys this build has no editor for survive the round trip.
   for (final entry in wire.entries) {
-    if (rule.containsKey(entry.key) || entry.key.endsWith('_json')) continue;
+    if (rule.containsKey(entry.key) ||
+        entry.key.endsWith('_json') ||
+        entry.key == 'sniffer') {
+      continue;
+    }
     rule[entry.key] = entry.value;
   }
   return rule;
@@ -76,6 +82,9 @@ Json ruleToWire(Json rule) {
   for (final key in ruleListFields) {
     wire['${key}_json'] = _strings(rule[key]);
   }
+  // The kernel's emitted name for the sniff action's list is `sniffer`; keep it
+  // beside the stored `sniffers_json` column so a save carries both spellings.
+  wire['sniffer'] = ruleSniffers(rule);
   for (final key in ruleBoolFields) {
     wire[key] = rule[key] == true;
   }
@@ -242,6 +251,7 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
         'wifi_ssid',
         'wifi_bssid',
         'tls_spoof',
+        'tls_spoof_method',
         'sniffers',
       ].any((key) {
         final value = _rule[key];
@@ -366,6 +376,50 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
     );
     if (picked == null || !mounted) return;
     _set('rule_set', picked.isEmpty ? null : picked);
+  }
+
+  Future<void> _pickSniffers() async {
+    final picked = await openForm<List<String>>(
+      context,
+      _SnifferPickerPage(initial: ruleSniffers(_rule)),
+    );
+    if (picked == null || !mounted) return;
+    _set('sniffers', picked.isEmpty ? null : picked);
+  }
+
+  void _toggleTLSSpoof(bool enabled) {
+    final value = ruleTLSSpoofApply(_rule, enabled)['tls_spoof'];
+    _set('tls_spoof', value);
+  }
+
+  Future<void> _pickTLSSpoofMethod() async {
+    const custom = '__custom_tls_spoof_method__';
+    final current = _rule['tls_spoof_method']?.toString().trim() ?? '';
+    final picked = await showOptionSheet<String>(
+      context: context,
+      title: context.tr('TLS spoof method'),
+      options: [
+        for (final method in ruleTLSSpoofMethodChoices(current))
+          (method, method),
+        (custom, context.tr('Custom')),
+      ],
+      selected: current,
+    );
+    if (picked == null || !mounted) return;
+    if (picked == custom) {
+      final entered = await showAppDialog<String>(
+        context,
+        child: InputDialog(
+          title: context.tr('TLS spoof method'),
+          value: current,
+        ),
+      );
+      if (entered == null || !mounted) return;
+      final method = entered.trim();
+      _set('tls_spoof_method', method.isEmpty ? null : method);
+      return;
+    }
+    _set('tls_spoof_method', picked);
   }
 
   void _save() {
@@ -529,9 +583,10 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
                 ),
               if (_action == 'sniff')
                 ListItem(
+                  key: const Key('route-rule-sniffers'),
                   title: Text(context.tr('Sniffers')),
-                  subtitle: Text(_strings(_rule['sniffers']).join(', ')),
-                  onTap: () => _editLines('sniffers', 'Sniffers'),
+                  subtitle: Text(ruleSniffers(_rule).join(', ')),
+                  onTap: _pickSniffers,
                 ),
               ListItem.toggle(
                 title: Text(context.tr('Override the destination')),
@@ -684,6 +739,23 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
                     value: _rule['tls_record_fragment'] == true,
                     onChanged: (value) => _set('tls_record_fragment', value),
                   ),
+                  ListItem.toggle(
+                    key: const Key('route-rule-tls-spoof'),
+                    title: Text(context.tr('TLS spoof')),
+                    value: ruleTLSSpoofEnabled(_rule),
+                    onChanged: _toggleTLSSpoof,
+                  ),
+                  if (ruleTLSSpoofEnabled(_rule))
+                    ListItem(
+                      key: const Key('route-rule-tls-spoof-method'),
+                      title: Text(context.tr('TLS spoof method')),
+                      subtitle: Text(
+                        _rule['tls_spoof_method']?.toString().trim().isEmpty ?? true
+                            ? context.tr('Not set')
+                            : _rule['tls_spoof_method']!.toString(),
+                      ),
+                      onTap: _pickTLSSpoofMethod,
+                    ),
                 ],
                 _linesRow('package_name_regex', 'Package name regex'),
                 _linesRow('process_name', 'Process name'),
@@ -744,6 +816,80 @@ class _RouteRuleEditorPageState extends ConsumerState<RouteRuleEditorPage> {
     }
     _set('network_type', current.isEmpty ? null : current);
   }
+}
+
+/// The kernel's sniffer protocols as a Prism checkbox sheet. Unknown values
+/// already on the rule stay at the bottom, so opening an older rule cannot
+/// silently drop a protocol this build's presets do not list.
+class _SnifferPickerPage extends StatefulWidget {
+  const _SnifferPickerPage({required this.initial});
+
+  final List<String> initial;
+
+  @override
+  State<_SnifferPickerPage> createState() => _SnifferPickerPageState();
+}
+
+class _SnifferPickerPageState extends State<_SnifferPickerPage> {
+  final _selected = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _selected.addAll(widget.initial.where((value) => value.isNotEmpty));
+  }
+
+  bool get _dirty {
+    final initial = widget.initial.toSet();
+    return _selected.length != initial.length ||
+        !_selected.every(initial.contains);
+  }
+
+  List<String> get _ordered {
+    final choices = ruleSnifferChoices(_selected);
+    return [for (final value in choices) if (_selected.contains(value)) value];
+  }
+
+  void _toggle(String value, bool selected) {
+    setState(() {
+      if (selected) {
+        _selected.add(value);
+      } else {
+        _selected.remove(value);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => BoxEditGuard(
+        dirty: _dirty,
+        child: Scaffold(
+          title: context.tr('Sniffers'),
+          confirmationAction: IconButtonData(
+            glyph: AppGlyphs.check,
+            tooltip: context.tr('Save'),
+            onPressed: () => Navigator.pop(context, _ordered),
+          ),
+          body: ListView(
+            padding: boxPagePadding(context)
+                .copyWith(top: context.sectionsTopPadding),
+            children: [
+              generateSection(
+                title: context.tr('Sniffers'),
+                items: [
+                  for (final value in ruleSnifferChoices(_selected))
+                    ListItem.checkbox(
+                      key: Key('route-rule-sniffer-$value'),
+                      value: _selected.contains(value),
+                      title: Text(value),
+                      onChanged: (checked) => _toggle(value, checked == true),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 /// A multiline value editor: one value per line, monospace, no suggestions.

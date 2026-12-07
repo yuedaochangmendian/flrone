@@ -64,6 +64,66 @@ const Map<String, List<RuleEnumOption>> ruleEnumValues = {
   ],
 };
 
+/// The sniffer protocols Throne's own route editor exposed. The kernel accepts
+/// more (`dns`, `stun`, ...); a value already on a rule is kept selectable by
+/// [ruleSnifferChoices] instead of being silently rewritten.
+const ruleSnifferValues = <String>['http', 'tls', 'quic'];
+
+/// `option.RuleAction.TLSSpoofMethod` from the pinned sing-box schema. The
+/// editor offers these as a menu but still accepts free text, so a newer kernel
+/// value survives a round trip.
+const ruleTLSSpoofMethods = <String>[
+  'wrong-sequence',
+  'wrong-checksum',
+  'wrong-ack',
+  'wrong-md5',
+  'wrong-timestamp',
+];
+
+/// Reads a sniffer list from any spelling the wire may carry. `sniffers_json`
+/// is the stored column the config builder reads; `sniffers` is the editor's
+/// flat name and `sniffer` is the kernel's emitted key. Column first, so a
+/// stale alias cannot resurrect a cleared selection.
+List<String> ruleSniffers(Json rule) {
+  for (final key in const ['sniffers_json', 'sniffers', 'sniffer']) {
+    final value = rule[key];
+    if (value != null) return _fieldValues(value);
+  }
+  return const <String>[];
+}
+
+List<String> ruleSnifferChoices(Iterable<String> selected) {
+  final values = <String>[...ruleSnifferValues];
+  for (final value in selected) {
+    if (value.isNotEmpty && !values.contains(value)) values.add(value);
+  }
+  return values;
+}
+
+/// The stored `tls_spoof` field is a string (the spoof target); the UI exposes
+/// it as a switch. An unknown non-empty value stays on until the user turns the
+/// switch off, and enabling from empty writes the kernel's `tls` token.
+bool ruleTLSSpoofEnabled(Json rule) =>
+    rule['tls_spoof']?.toString().trim().isNotEmpty ?? false;
+
+Json ruleTLSSpoofApply(Json rule, bool enabled) {
+  final next = <String, dynamic>{...rule};
+  if (!enabled) {
+    next['tls_spoof'] = '';
+    return next;
+  }
+  final current = rule['tls_spoof']?.toString().trim() ?? '';
+  next['tls_spoof'] = current.isEmpty ? 'tls' : current;
+  return next;
+}
+
+/// Preset spoof methods plus the current value when it is not one of them.
+List<String> ruleTLSSpoofMethodChoices(String current) {
+  final values = <String>[...ruleTLSSpoofMethods];
+  if (current.isNotEmpty && !values.contains(current)) values.add(current);
+  return values;
+}
+
 /// Throne's `RouteRuleActivity.ensureValue`: a stored value outside the preset
 /// list is appended as a selectable option, so opening and saving a rule from
 /// an older build never drops or silently rewrites that value.

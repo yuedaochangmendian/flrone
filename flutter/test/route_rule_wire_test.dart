@@ -89,5 +89,41 @@ void main() {
       }));
       expect(wire['id'], 9);
     });
+
+    test('carries the kernel sniffer alias beside the stored list', () {
+      final rule = ruleFromWire(const <String, dynamic>{
+        'id': 11,
+        'action': 'sniff',
+        'sniffers_json': ['tls', 'http'],
+        'sniffer': ['stale'],
+      });
+      expect(rule['sniffers'], ['tls', 'http']);
+      final wire = ruleToWire(rule);
+      expect(wire['sniffers_json'], ['tls', 'http']);
+      expect(wire['sniffer'], ['tls', 'http']);
+    });
+
+    test('reads a sniffer alias when no stored column is present', () {
+      final rule = ruleFromWire(const <String, dynamic>{
+        'action': 'sniff',
+        'sniffer': ['quic'],
+      });
+      expect(rule['sniffers'], ['quic']);
+      expect(ruleToWire(rule)['sniffers_json'], ['quic']);
+    });
+
+    test('round-trips TLS spoof fields and keeps unknown wire keys', () {
+      final rule = ruleFromWire(const <String, dynamic>{
+        'id': 12,
+        'action': 'route-options',
+        'tls_spoof': 'google',
+        'tls_spoof_method': 'wrong-sequence',
+        'future_field': {'enabled': true},
+      });
+      final wire = ruleToWire(rule);
+      expect(wire['tls_spoof'], 'google');
+      expect(wire['tls_spoof_method'], 'wrong-sequence');
+      expect(wire['future_field'], {'enabled': true});
+    });
   });
 }

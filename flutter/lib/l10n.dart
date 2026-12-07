@@ -814,6 +814,8 @@ const _zh = <String, String>{
   'Override port': '覆盖端口',
   'TLS fragment': 'TLS 分片',
   'TLS record fragment': 'TLS 记录分片',
+  'TLS spoof': 'TLS 伪装',
+  'TLS spoof method': 'TLS 伪装方式',
   'Sniffers': '嗅探器',
   'Strategy': '策略',
   'Phase': '阶段',
