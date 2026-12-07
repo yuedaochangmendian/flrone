@@ -50,6 +50,17 @@ class VpnService : BaseVpnService(),
     @Volatile
     private var tunGeneration = 0L
 
+    /**
+     * Whether this instance was the one a VPN-mode start was accepted for.
+     *
+     * A stray start of this class while the app runs another mode (see
+     * `BaseService.Interface.stopRunner`'s ownership rule) never owned the process core, and its
+     * destroy must not close the core the running service is using: CORE-02's generation gate only
+     * protects a *newer* core, not the current one.
+     */
+    @Volatile
+    private var acceptedVpnStart = false
+
     private var metered = false
 
     /**
@@ -178,6 +189,7 @@ class VpnService : BaseVpnService(),
                 // the tunnel — a stray restart in proxy mode below must not kill the proxy.
                 SagerNet.stopOtherService()
                 PlatformNotifications.cancelVpnConsentRequired(this)
+                acceptedVpnStart = true
                 return super<BaseService.Interface>.onStartCommand(intent, flags, startId)
             }
         }
@@ -418,6 +430,13 @@ class VpnService : BaseVpnService(),
         // reserves a different generation. The core close carries that token:
         // a newer core survives the stale destroy thread (CORE-02). The tun
         // drop below uses this instance's own tun token (T18-2).
+        if (!acceptedVpnStart) {
+            // This instance never owned the VPN start (a stray start while the app runs another
+            // mode, stopped again by onStartCommand): the tunnel and its process core belong to
+            // the running service, so there is nothing of ours to close.
+            super.onDestroy()
+            return
+        }
         val generation = io.flrone.bridge.NativeCoreOwner.currentGeneration()
         // Capture the tun token on the main thread too: by the time the worker runs, a
         // re-establish on this instance may already own a newer one (T18-2).

@@ -99,6 +99,10 @@ object UpdateNotifications {
                 .setContentText(context.getString(R.string.update_notification_tap_install))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
+                // The state behind this prompt is `Installing`, which only the installer's answer
+                // leaves; a swipe would leave it set for the life of the process. The cancel
+                // action is the user's way out of it (UpdateManager.cancel clears the state).
+                .addAction(0, context.getString(android.R.string.cancel), receiverIntent(context, UpdateReceiver.ACTION_CANCEL))
         )
     }
 

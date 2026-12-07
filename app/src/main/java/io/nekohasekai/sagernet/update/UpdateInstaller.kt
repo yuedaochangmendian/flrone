@@ -23,7 +23,15 @@ object UpdateInstaller {
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val sessionId = installer.createSession(params)
-        installer.openSession(sessionId).use { session ->
+        val opened = try {
+            installer.openSession(sessionId)
+        } catch (e: Throwable) {
+            // No `Session` object to abandon through, and an orphaned session keeps a slot in
+            // the system installer (and may surface as a stuck install) until the process dies.
+            runCatching { installer.abandonSession(sessionId) }
+            throw e
+        }
+        opened.use { session ->
             try {
                 session.openWrite("base.apk", 0, file.length()).use { out ->
                     file.inputStream().use { it.copyTo(out, 256 * 1024) }

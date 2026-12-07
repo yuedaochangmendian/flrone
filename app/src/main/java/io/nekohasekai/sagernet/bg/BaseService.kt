@@ -345,6 +345,17 @@ class BaseService {
          * from the notification or a widget never needs another foreground-service start from the background.
          */
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
+            // T7-03's ownership rule (see [teardownAfterDestroy]): the shared slots, the published
+            // state and the process core belong to the instance that took the registration.
+            // `VpnService.onStartCommand` brings a fresh instance up only to stop it again when
+            // the app is not in VPN mode, and that stop used to null the live ProxyService's
+            // registration, publish `Stopping` for a tunnel it does not own, and run
+            // [killProcesses] — which closes the *process-wide* native core, i.e. the proxy tunnel
+            // that was running. An instance that never started owns nothing here: stop it.
+            if (!restart && data.state == State.Stopped && DataStore.baseService !== this) {
+                (this as Service).stopSelf()
+                return
+            }
             DataStore.baseService = null
             DataStore.vpnService = null
 

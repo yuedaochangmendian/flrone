@@ -216,7 +216,27 @@ object UpdateManager {
     fun cancel() {
         job?.cancel()
         call?.cancel()
-        if (_state.value is State.Checking) _state.value = State.Idle
+        val state = _state.value
+        val next = stateAfterCancel(state)
+        if (next !== state) {
+            if (state is State.Installing) installingOffer = null
+            _state.value = next
+        }
+    }
+
+    /**
+     * The state a user cancel publishes.
+     *
+     * A cancelled download or verify has a tail of its own: the flow's coroutine catches the
+     * cancellation and restores `Available`, so its state is left to it. `Installing` is the one
+     * with no tail — it only waits for the PackageInstaller's answer, which a dismissed install
+     * prompt never produces. Left there, it refuses every later `check`/`download`/
+     * `installVerified` as "another update is already in progress" for the life of the process.
+     * Pure so a JVM test pins the table without an Application.
+     */
+    internal fun stateAfterCancel(state: State): State = when (state) {
+        is State.Checking, is State.Installing -> State.Idle
+        else -> state
     }
 
     /**
