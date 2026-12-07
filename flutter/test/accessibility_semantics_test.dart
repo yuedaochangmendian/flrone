@@ -2,6 +2,8 @@
 // banner drop in or an inline form error appear, so both must be live regions;
 // these tests read the real semantics tree rather than the widget types.
 
+import 'dart:ui' show Tristate;
+
 import 'package:flrone/widgets.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +91,40 @@ void main() {
       reason:
           'BoxPage.error must be a live region so a save failure is announced '
           'while the reader is somewhere else in the body',
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a toggle row names the switch it owns', (tester) async {
+    final semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(
+      TestApp(
+        child: ListView(
+          children: [
+            ListItem.toggle(
+              title: const Text('Enable authentication'),
+              value: false,
+              onChanged: (_) {},
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // A switch is a semantics node of its own: left beside the row's title a
+    // reader lands on "switch, off" and has lost the setting it belongs to.
+    final toggle = tester.getSemantics(find.byType(Switch));
+    expect(
+      toggle.getSemanticsData().label,
+      contains('Enable authentication'),
+      reason: 'the switch must announce the setting it toggles',
+    );
+    expect(
+      toggle.getSemanticsData().flagsCollection.isToggled,
+      Tristate.isFalse,
+      reason: 'merging must keep the switch state, not swallow it',
     );
     semantics.dispose();
   });

@@ -385,32 +385,40 @@ class ListItem<T> extends StatelessWidget {
             inputDelegate.onChanged(value);
           },
         );
+      // The switch and the checkbox are semantics nodes of their own. Left as a
+      // sibling of the row's title they are announced without a name ("switch,
+      // off"), so the setting a reader just heard is gone by the time they reach
+      // it — the same reason Material's SwitchListTile merges its tile.
       case final _CheckboxAction checkboxDelegate:
-        return _buildRow(
-          context,
-          position: position,
-          onTap: checkboxDelegate.onChanged == null
-              ? null
-              : () {
-                  checkboxDelegate.onChanged!(!checkboxDelegate.value);
-                },
-          trailing: Checkbox(
-            value: checkboxDelegate.value,
-            onChanged: checkboxDelegate.onChanged,
+        return MergeSemantics(
+          child: _buildRow(
+            context,
+            position: position,
+            onTap: checkboxDelegate.onChanged == null
+                ? null
+                : () {
+                    checkboxDelegate.onChanged!(!checkboxDelegate.value);
+                  },
+            trailing: Checkbox(
+              value: checkboxDelegate.value,
+              onChanged: checkboxDelegate.onChanged,
+            ),
           ),
         );
       case final _ToggleAction toggleAction:
-        return _buildRow(
-          context,
-          position: position,
-          onTap: toggleAction.onChanged == null
-              ? null
-              : () {
-                  toggleAction.onChanged!(!toggleAction.value);
-                },
-          trailing: Switch(
-            value: toggleAction.value,
-            onChanged: toggleAction.onChanged,
+        return MergeSemantics(
+          child: _buildRow(
+            context,
+            position: position,
+            onTap: toggleAction.onChanged == null
+                ? null
+                : () {
+                    toggleAction.onChanged!(!toggleAction.value);
+                  },
+            trailing: Switch(
+              value: toggleAction.value,
+              onChanged: toggleAction.onChanged,
+            ),
           ),
         );
       case _DefaultAction():

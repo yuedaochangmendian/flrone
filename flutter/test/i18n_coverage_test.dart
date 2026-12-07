@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/dart_source.dart';
+
 /// Every string literal that is a whole `tr()` argument or a whole branch of
 /// one: `tr('x')`, `tr(cond ? 'A' : 'B')`, `tr(table[key] ?? 'C')`.
 ///
@@ -62,6 +64,38 @@ Set<String> trLiterals(String source) {
   return keys;
 }
 
+/// The literal a widget translates for its caller.
+///
+/// [trLiterals] only sees text written inside tr(...). A SettingText row
+/// translates its own first argument and a BoxPage translates its title, so
+/// those keys live at the call site, where this gate never looked: 'Inbound
+/// JSON', 'Use the DNS object' and 'DNS object' sat in settings_pages.dart
+/// without a zh entry and rendered as English on a Chinese settings page.
+Set<String> indirectTrLiterals(String source) {
+  final code = withoutComments(source);
+  final keys = <String>{};
+  final literal = r"'((?:[^'\\]|\\.)*)'";
+
+  // SettingToggle/SettingText/SettingJson/...: (label, setting, hint: ...).
+  for (final match in RegExp(r'\bSetting[A-Z]\w*\(').allMatches(code)) {
+    final call = callBody(code, match.end);
+    final label = RegExp('^\\s*$literal').firstMatch(call);
+    if (label != null) keys.add(label.group(1)!);
+    for (final hint in RegExp('hint:\\s*$literal').allMatches(call)) {
+      keys.add(hint.group(1)!);
+    }
+  }
+
+  // BoxPage(title: 'Details'): box_scaffold.dart translates the title too.
+  for (final match in RegExp(r'\bBoxPage\(').allMatches(code)) {
+    final call = callBody(code, match.end);
+    for (final title in RegExp('title:\\s*$literal').allMatches(call)) {
+      keys.add(title.group(1)!);
+    }
+  }
+  return keys;
+}
+
 String zhRegion() {
   final zh = File('lib/l10n.dart').readAsStringSync();
   final mapStart = zh.indexOf('const _zh = <String, String>{');
@@ -90,7 +124,8 @@ void main() {
         continue;
       }
       final source = file.readAsStringSync();
-      final used = trLiterals(source);
+      final used = trLiterals(source)
+        ..addAll(indirectTrLiterals(source));
 
       // The form labels and section titles the schema pages pass dynamically.
       if (file.path.endsWith('protocol_form_page.dart')) {

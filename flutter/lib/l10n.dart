@@ -477,6 +477,20 @@ const _zh = <String, String>{
       '上方的监听由配置生成；此处入站按原样添加。',
   'The structured settings are ignored while the DNS object is in use.':
       '使用 DNS 对象时忽略结构化设置。',
+  // PH-D: the custom-inbound and DNS-object rows render their labels through
+  // SettingJson/SettingToggle (context.tr(title)), so the literals live at the
+  // call site and the gate below has to collect them there.
+  'Inbound JSON': '入站 JSON',
+  'A JSON object with an "inbounds" array, merged into the generated configuration':
+      '含 "inbounds" 数组的 JSON 对象，会合并到生成的配置中',
+  'Use the DNS object': '使用 DNS 对象',
+  'DNS object': 'DNS 对象',
+  'The sing-box DNS object as JSON; it replaces every structured setting on this page':
+      'sing-box 的 DNS 对象（JSON）；启用后会取代本页全部结构化设置',
+  // The configuration editor's find bar: an icon-only action named by its tooltip.
+  'Next match': '下一个匹配',
+  // An example address, not prose: the same text in every locale.
+  'https://1.1.1.1/dns-query': 'https://1.1.1.1/dns-query',
   'ALPN': 'ALPN', 'Auth group': '认证组', 'Bind interface': '绑定接口',
   'Certificate': '证书',
   'Certificate authority': 'CA 证书',
@@ -552,13 +566,13 @@ const _zh = <String, String>{
   'Selected apps bypass the VPN': '选中的应用绕过 VPN',
   // --- Throne settings the B-box UI never had: service, inbound, TUN, DNS, routing, core, testing, subscriptions
   'Mixed port': '混合端口',
-  'Random inbound port': '随机入境端口',
+  'Random inbound port': '随机入站端口',
   'Allow LAN access': '允许局域网访问',
-  'DNS inbound port': 'DNS 入境端口',
+  'DNS inbound port': 'DNS 入站端口',
   'These four listeners must use different ports.': '这四个监听端口必须互不相同。',
-  'Inbound authentication': '入境认证',
+  'Inbound authentication': '入站认证',
   'Enable authentication': '启用认证',
-  'Proxy-only service mode always keeps the mixed inbound.': '仅代理模式仍会保留混合入境。',
+  'Proxy-only service mode always keeps the mixed inbound.': '仅代理模式仍会保留混合入站。',
   'MTU': 'MTU',
   'TUN IPv6': 'TUN IPv6',
   'Routing': '路由',
@@ -661,7 +675,7 @@ const _zh = <String, String>{
   'DNS': 'DNS',
   'Subscriptions': '订阅',
   // --- Throne-only switches added with the inbound/DNS/WARP wiring
-  'Disable the mixed inbound': '关闭混合入境',
+  'Disable the mixed inbound': '关闭混合入站',
   'System proxy': '系统代理',
   'Append the HTTP proxy': '写入系统 HTTP 代理',
   'Proxy bypass': '代理绕过列表',

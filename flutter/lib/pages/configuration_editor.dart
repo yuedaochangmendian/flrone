@@ -269,6 +269,8 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
                   decoration: InputDecoration(
                     hintText: context.tr('Search'),
                     suffixIcon: IconButton(
+                      // Icon-only: the tooltip is the button's only name.
+                      tooltip: context.tr('Next match'),
                       icon: const GlyphIcon(AppGlyphs.arrowDown),
                       onPressed: _nextMatch,
                     ),
