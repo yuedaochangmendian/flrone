@@ -98,6 +98,41 @@ void main() {
         'source_port_range',
       );
     });
+    test('keeps a range out of the single-port fields and a bare port out of the range fields', () {
+      // sing-box types `port`/`source_port` as numbers and `port_range`/
+      // `source_port_range` as "a:b" strings. The config builder turns a `port`
+      // entry into an int (configPutInts -> configQtToInt), so a range typed into
+      // Port becomes port 0: the rule silently stops matching anything. The
+      // mirror image is a bare port in a range field, which the core cannot parse.
+      final port = validateRuleFields({
+        'port': ['1000:2000'],
+      });
+      expect(port, isNotNull);
+      expect(port!.field, 'port');
+      expect(
+        validateRuleFields({
+          'source_port': ['443-8443'],
+        })?.field,
+        'source_port',
+      );
+      expect(
+        validateRuleFields({
+          'port_range': ['1000'],
+        })?.field,
+        'port_range',
+      );
+      expect(
+        validateRuleFields({
+          'source_port_range': ['443'],
+        })?.field,
+        'source_port_range',
+      );
+
+      // The legal spellings stay legal.
+      expect(validateRuleFields({'port': ['443']}), isNull);
+      expect(validateRuleFields({'port_range': ['1000:2000']}), isNull);
+      expect(validateRuleFields({'source_port_range': ['443-8443']}), isNull);
+    });
 
     test('rejects invalid regular expressions in every regex field', () {
       for (final field in const [

@@ -202,6 +202,50 @@ func TestGlobalRulesSavePreservesIdsAndColumns(t *testing.T) {
 	}
 }
 
+// The editor's save spells a cleared condition out as an empty list / string /
+// false instead of omitting the column, because an omitted column keeps the
+// stored value (the test above). This pins the other half of that contract: the
+// spelled-out empty value really clears the column through the patch path, so
+// clearing a field in the rule page lands instead of being a silent no-op.
+func TestGlobalRulesPatchClearsSpelledOutEmptyColumns(t *testing.T) {
+	withRouteStore(t)
+
+	saved, err := callJSON(t, handleSaveGlobalRules, `{"rules":[
+		{"id":1,"name":"CN","action":"route","outbound_id":-2,
+		 "domain_json":["example.com"],"rule_set_json":["geoip-cn"],
+		 "tls_spoof":"google","invert":true}
+	]}`)
+	if err != nil {
+		t.Fatalf("seed save: %v", err)
+	}
+	version := saved.(map[string]any)["version"].(uint64)
+
+	payload := `{"baseVersion":` + strconv.FormatUint(version, 10) + `,
+		"updated":[{"id":1,"name":"CN","action":"route","outbound_id":-2,
+		 "domain_json":[],"rule_set_json":[],"tls_spoof":"","invert":false}],
+		"order":[1]}`
+	if _, err := callJSON(t, handleSaveGlobalRulesPatch, payload); err != nil {
+		t.Fatalf("patch: %v", err)
+	}
+
+	stored := storedGlobalRules(t)
+	if len(stored) != 1 {
+		t.Fatalf("want one stored rule, got %d", len(stored))
+	}
+	if got := jsonList(rowString(stored[0], "domain_json")); len(got) != 0 {
+		t.Fatalf("domain_json was not cleared: %v", got)
+	}
+	if got := jsonList(rowString(stored[0], "rule_set_json")); len(got) != 0 {
+		t.Fatalf("rule_set_json was not cleared: %v", got)
+	}
+	if got := rowString(stored[0], "tls_spoof"); got != "" {
+		t.Fatalf("tls_spoof was not cleared: %q", got)
+	}
+	if rowBool(stored[0], "invert") {
+		t.Fatal("invert was not cleared")
+	}
+}
+
 // A row without an explicit id is always a new row. There is no positional
 // fallback: a client must echo ids for existing rules. Otherwise a deletion or
 // reorder could transplant one row's preserved columns onto an unrelated rule
@@ -286,6 +330,45 @@ func TestDeleteGlobalRuleRemovesById(t *testing.T) {
 	}
 	if stored := storedGlobalRules(t); len(stored) != 2 {
 		t.Fatalf("a no-op delete changed the table: %d", len(stored))
+	}
+}
+
+// The backup restore's payload is the container's row shape, not the editor's.
+// The container carries the stored document rows verbatim (Dart's
+// `_readGlobalRouteRows` reads `readTable`), so every `*_json` column arrives as
+// the JSON text the document already holds instead of an array. Restoring must
+// land those rows as they are: encoding the text a second time makes `jsonList`
+// answer an empty list, which silently drops every domain / ip / port / rule-set
+// condition — and a rule whose only condition was a rule set then builds as a
+// match-all.
+func TestRestoreGlobalRulesKeepsStoredColumnText(t *testing.T) {
+	withRouteStore(t)
+
+	if _, err := callJSON(t, handleRestoreGlobalRules, `{"rules":[
+		{"rule_id":1,"rule_order":0,"name":"CN","type":0,"action":"route",
+		 "outbound_id":-2,"domain_json":"[\"example.com\"]",
+		 "rule_set_json":"[\"geoip-cn\"]","port_json":"[\"80\"]","invert":0}
+	]}`); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+
+	got, err := callJSON(t, handleGetGlobalRules, "")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	wire := got.(map[string]any)["rules"].([]any)
+	if len(wire) != 1 {
+		t.Fatalf("want one restored rule, got %d", len(wire))
+	}
+	rule := wire[0].(map[string]any)
+	if domains := rule["domain_json"].([]any); len(domains) != 1 || domains[0] != "example.com" {
+		t.Fatalf("domain_json = %v, want [example.com]", rule["domain_json"])
+	}
+	if sets := rule["rule_set_json"].([]any); len(sets) != 1 || sets[0] != "geoip-cn" {
+		t.Fatalf("rule_set_json = %v, want [geoip-cn]", rule["rule_set_json"])
+	}
+	if ports := rule["port_json"].([]any); len(ports) != 1 || ports[0] != "80" {
+		t.Fatalf("port_json = %v, want [80]", rule["port_json"])
 	}
 }
 

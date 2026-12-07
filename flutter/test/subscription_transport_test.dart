@@ -498,4 +498,49 @@ void main() {
       expect(subscriptionUrlNeedsHost('https://example.com/sub'), isFalse);
     });
   });
+
+  group('compressed bodies and quota headers', () {
+    test('a Subscription-UserInfo expire in milliseconds is normalized', () {
+      // SubUserInfo.parseHeader (Kotlin) takes a millisecond stamp as seconds;
+      // FlroneCatalog then formats `expire * 1000` as the card date, so an
+      // unnormalized value prints a date in the year 55840.
+      final quota = SubscriptionHttpTransport.parseQuotaHeader(
+        'upload=1; download=2; total=100; expire=1700000000000',
+      )!;
+      expect(quota.expire, 1700000000);
+      expect(
+        SubscriptionHttpTransport.parseMetadata(
+          const <String, String>{
+            'subscription-userinfo':
+                'upload=1; download=2; total=100; expire=1700000000000',
+          },
+          '',
+        ).expire,
+        1700000000,
+      );
+    });
+
+    test('a compressed body past the decoded cap is refused', () async {
+      // 20 MiB of zeros compresses to a few KiB. The Kotlin reader caps the
+      // decoded body at 16 MiB so a bomb is never materialized; the Dart
+      // transport must not buffer 128 MiB in the UI isolate.
+      final bomb = gzip.encode(List<int>.filled(20 * 1024 * 1024, 0));
+      final server = await serve((request) async {
+        request.response.add(bomb);
+        await request.response.close();
+      });
+      await expectLater(
+        SubscriptionHttpTransport(allowLoopbackCleartext: true).fetch(
+          base(server),
+        ),
+        throwsA(
+          isA<SubscriptionTransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('decoded limit'),
+          ),
+        ),
+      );
+    });
+  });
 }

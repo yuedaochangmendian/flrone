@@ -844,11 +844,43 @@ func ruleListColumnOf(key string) (string, bool) {
 	return "", false
 }
 
+// storedJSONText recognises a list value that is already in the document's own
+// spelling. A rule's `*_json` columns hold JSON text, and the backup restore hands
+// those stored rows straight back (the container is filled from
+// RouteDocuments.readTable), so re-marshalling the text would encode it twice:
+// jsonList would then read a string where it expects an array and answer an empty
+// list, dropping every condition the rule had — a rule whose only condition was a
+// rule set would build as a match-all.
+//
+// Only a complete JSON array counts; anything else stays on the ordinary marshal
+// path, so the editor's own arrays and a hand-written single value are unaffected.
+func storedJSONText(value any) (string, bool) {
+	text, ok := value.(string)
+	if !ok {
+		return "", false
+	}
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "[") || !strings.HasSuffix(trimmed, "]") {
+		return "", false
+	}
+	var items []any
+	if json.Unmarshal([]byte(trimmed), &items) != nil {
+		return "", false
+	}
+	encoded, err := json.Marshal(items)
+	if err != nil {
+		return "", false
+	}
+	return string(encoded), true
+}
+
 // ruleRowFromWire turns one editor rule into a stored row.
 //
 // [preserve] carries the row this rule already had (nil for a new one): every column the
 // editor does not send is copied from it rather than reset, so a rule with port ranges,
-// keyword lists or TLS options does not come back with those conditions wiped.
+// keyword lists or TLS options does not come back with those conditions wiped. A
+// `*_json` value may be the editor's array or the JSON text the document already
+// stores; storedJSONText keeps the second from being encoded twice.
 //
 // There is no profile partition any more; the caller assigns `id` and `rule_order`.
 func ruleRowFromWire(order int, rule map[string]any, preserve row) row {
@@ -881,12 +913,20 @@ func ruleRowFromWire(order int, rule map[string]any, preserve row) row {
 			out[key] = int64Of(value)
 		default:
 			if strings.HasSuffix(key, "_json") {
+				if encoded, ok := storedJSONText(value); ok {
+					out[key] = encoded
+					continue
+				}
 				if encoded, err := json.Marshal(value); err == nil {
 					out[key] = string(encoded)
 				}
 				continue
 			}
 			if column, ok := ruleListColumnOf(key); ok {
+				if encoded, ok := storedJSONText(value); ok {
+					out[column] = encoded
+					continue
+				}
 				if encoded, err := json.Marshal(value); err == nil {
 					out[column] = string(encoded)
 				}

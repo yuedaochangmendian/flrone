@@ -160,7 +160,15 @@ const ruleFieldLabelKeys = <String, String>{
 };
 
 const _cidrFields = ['ip_cidr', 'source_ip_cidr'];
-const _portFields = ['port', 'source_port', 'port_range', 'source_port_range'];
+
+/// Fields that take one bare port per line. sing-box types these as numbers and
+/// the config builder renders each entry as an int (`configPutInts`), so a range
+/// here would be converted to port 0 and the rule would silently stop matching.
+const _portFields = ['port', 'source_port'];
+
+/// Fields that take one `a:b` (or `a-b`) range per line. sing-box types these as
+/// strings and parses a range out of each, so a bare port does not parse.
+const _portRangeFields = ['port_range', 'source_port_range'];
 const _regexFields = [
   'domain_regex',
   'package_name_regex',
@@ -237,12 +245,17 @@ bool _isValidCidr(String text) {
   return InternetAddress.tryParse(address) != null;
 }
 
-/// Validates a single port or an `a-b` / `a:b` range. Returns the English
-/// source key of the reason, or `null` when [text] is acceptable.
-String? _portProblem(String text) {
+/// Validates a single port ([range] false) or an `a-b` / `a:b` range ([range]
+/// true). Returns the English source key of the reason, or `null` when [text] is
+/// acceptable.
+String? _portProblem(String text, {required bool range}) {
   if (text.isEmpty) return 'Ports must be numbers';
   final parts = text.split(RegExp(r'[:-]'));
   if (parts.length > 2) return 'Invalid value';
+  // The two field families are not interchangeable downstream: a range in a
+  // plain port column becomes port 0 in the config, and a bare port in a range
+  // column is not a range the core can parse.
+  if (range != (parts.length == 2)) return 'Invalid value';
   final values = <int>[];
   for (final part in parts) {
     if (part.isEmpty) return 'Invalid value';
@@ -286,7 +299,13 @@ RuleFieldIssue? validateRuleFields(Json rule) {
   }
   for (final field in _portFields) {
     for (final value in _fieldValues(rule[field])) {
-      final reason = _portProblem(value);
+      final reason = _portProblem(value, range: false);
+      if (reason != null) return issue(field, reason, value);
+    }
+  }
+  for (final field in _portRangeFields) {
+    for (final value in _fieldValues(rule[field])) {
+      final reason = _portProblem(value, range: true);
       if (reason != null) return issue(field, reason, value);
     }
   }

@@ -54,9 +54,14 @@ Json ruleFromWire(Json wire) {
 }
 
 /// The editor's flat map back to the kernel's rule shape: the column names the
-/// store marshals, plus the metadata fields. Empty lists and strings are left
-/// out — a stored empty condition is the same as no condition, and leaving them
-/// out keeps the wire small.
+/// store marshals, plus the metadata fields.
+///
+/// Every field the editor owns is spelled out, empty included. The kernel's
+/// `ruleRowFromWire` copies each column the payload does *not* send from the row
+/// already stored (`preserve`), so an omitted key means "keep what is there":
+/// leaving a cleared condition out would make it unclearable — the editor shows
+/// nothing, the store keeps the value, and the next load brings it back. `[]`,
+/// `''` and `false` are what a cleared field sends.
 Json ruleToWire(Json rule) {
   final wire = <String, dynamic>{
     'name': rule['name']?.toString() ?? '',
@@ -66,15 +71,13 @@ Json ruleToWire(Json rule) {
     'outbound_id': (rule['outbound_id'] as num?)?.toInt() ?? -2,
   };
   for (final key in ruleStringFields) {
-    final value = rule[key]?.toString().trim() ?? '';
-    if (value.isNotEmpty) wire[key] = value;
+    wire[key] = rule[key]?.toString().trim() ?? '';
   }
   for (final key in ruleListFields) {
-    final values = _strings(rule[key]);
-    if (values.isNotEmpty) wire['${key}_json'] = values;
+    wire['${key}_json'] = _strings(rule[key]);
   }
   for (final key in ruleBoolFields) {
-    if (rule[key] == true) wire[key] = true;
+    wire[key] = rule[key] == true;
   }
   for (final entry in rule.entries) {
     if (wire.containsKey(entry.key) ||

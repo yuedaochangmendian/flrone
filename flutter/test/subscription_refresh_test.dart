@@ -5,6 +5,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart'
     show ConfigurationRow, ConfigurationStaleGroupException, NodeRow;
@@ -944,6 +945,45 @@ void main() {
       expect(result.applied, isTrue);
       expect(gateway.applyCalls, 1);
     });
+  });
+
+  group('local-network cleartext', () {
+    test(
+      'a loopback http subscription refreshes like the Kotlin policy allows',
+      () async {
+        // SubscriptionTransportPolicy (Kotlin) admits an http URL on a
+        // loopback/private literal; the Dart transport has the same rule but
+        // only when the caller opts in. The production fetch path passed no
+        // opt-in, so a LAN subscription could never refresh (or be created).
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        server.listen((request) {
+          request.response.write('ss://example');
+          unawaited(request.response.close());
+        });
+        final gateway = MemorySubscriptionGateway(
+          group: ConfigurationRow(
+            id: 7,
+            url: 'http://127.0.0.1:${server.port}/sub',
+            name: 'LAN',
+          ),
+        );
+        final service = SubscriptionRefreshService(
+          gateway: gateway,
+          parser: (body) async =>
+              SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+        );
+
+        final result = await service.refresh(7);
+
+        expect(
+          result.outcome,
+          SubscriptionRefreshOutcome.applied,
+          reason: result.error,
+        );
+        expect(gateway.applyCalls, 1);
+      },
+    );
   });
 }
 
