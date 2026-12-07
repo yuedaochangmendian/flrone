@@ -713,6 +713,17 @@ type configHysteriaParams struct {
 	quic configQUICParams
 }
 
+// configHysteriaObfsType is hysteriaObfsType: the editor's "None" is an
+// empty type, and incoming "none"/"plain" aliases mean no obfuscation. An
+// empty type keeps the password for switching back but leaves ObfsActive false.
+func configHysteriaObfsType(value string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(value))
+	if trimmed == "none" || trimmed == "plain" {
+		return ""
+	}
+	return trimmed
+}
+
 func configHysteriaHopDuration(value string) string {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
@@ -898,7 +909,7 @@ func configParseHysteria(object map[string]any, version int) (configHysteriaPara
 					params.obfs = configJSONString(obfs, "password")
 				}
 				if _, present := obfs["type"]; present {
-					params.obfsType = strings.ToLower(strings.TrimSpace(configJSONString(obfs, "type")))
+					params.obfsType = configHysteriaObfsType(configJSONString(obfs, "type"))
 				} else {
 					params.obfsType = "salamander"
 				}
@@ -1092,7 +1103,8 @@ func configBuildHysteriaV2(out configOutbound, params configHysteriaParams, sett
 	if params.downMbps > 0 {
 		object["down_mbps"] = params.downMbps
 	}
-	if params.obfs != "" {
+	// ObfsActive: an empty obfs type is "None" and must not reach the core.
+	if params.obfs != "" && strings.TrimSpace(params.obfsType) != "" {
 		obfsType := strings.ToLower(strings.TrimSpace(params.obfsType))
 		switch obfsType {
 		case "salamander":

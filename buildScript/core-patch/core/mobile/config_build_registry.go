@@ -94,6 +94,7 @@ var configOutboundSpecs = map[string]configOutboundSpec{
 				password:   configJSONString(object, "password"),
 				plugin:     configJSONString(object, "plugin"),
 				pluginOpts: configJSONString(object, "plugin_opts"),
+				multiplex:  configMultiplexDefault(),
 			}
 			if value, present := object["udp_over_tcp"]; present {
 				if boolean, ok := value.(bool); ok {
@@ -103,7 +104,11 @@ var configOutboundSpecs = map[string]configOutboundSpec{
 				}
 			}
 			if nested := configJSONObjectValue(object["multiplex"]); nested != nil {
-				params.muxEnabled = configJSONBoolValue(nested["enabled"])
+				multiplex, err := configMultiplexParse(nested)
+				if err != nil {
+					return params, err
+				}
+				params.multiplex = multiplex
 			}
 			return params, nil
 		},
@@ -112,7 +117,7 @@ var configOutboundSpecs = map[string]configOutboundSpec{
 			if !ok {
 				return nil, fmt.Errorf("profile %d has no shadowsocks fields", out.id)
 			}
-			return configBuildShadowsocks(out, typed), nil
+			return configBuildShadowsocks(out, typed, settings), nil
 		},
 	},
 	"http": {

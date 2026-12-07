@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.StoredProfile
@@ -117,7 +118,8 @@ object FlroneCatalog {
         isSelector = profile.type == "autoselector",
     )
 
-    private fun profileOf(group: ProxyGroup, members: List<ProxyEntity>, selected: Long): ProfileInfo {
+    /** Internal for the JVM tests that pin the card's effective refresh interval. */
+    internal fun profileOf(group: ProxyGroup, members: List<ProxyEntity>, selected: Long): ProfileInfo {
         val info = group.subInfo
         val containsSelected = members.any { it.id == selected }
         return ProfileInfo(
@@ -134,7 +136,15 @@ object FlroneCatalog {
             url = group.url.orEmpty(),
             updatedAt = group.subLastUpdate * 1000L,
             autoUpdate = !group.skipAutoUpdate,
-            interval = group.subOptions.updateInterval,
+            // The Dart editor accepts 15 minutes and writes it verbatim into the
+            // options column, but SubscriptionScheduler floors every automatic
+            // refresh at 30. Report the effective value so the card never
+            // promises a cadence the scheduler will not run.
+            interval = if (group.subOptions.updateInterval > 0) {
+                maxOf(group.subOptions.updateInterval, SubscriptionScheduler.MIN_INTERVAL_MINUTES)
+            } else {
+                0
+            },
             single = group.isSingleNodeGroup(),
         )
     }

@@ -315,7 +315,12 @@ object FlroneProfiles {
             query.split('&').firstNotNullOfOrNull { part ->
                 val pieces = part.split('=', limit = 2)
                 if (pieces.size == 2 && pieces[0].equals("url", ignoreCase = true)) pieces[1] else null
-            }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            }?.let {
+                // A URI query value is not form data: a literal '+' belongs to the
+                // linked subscription URL (QUrlQuery PrettyDecoded). URLDecoder's
+                // application/x-www-form-urlencoded rule would turn it into a space.
+                java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8")
+            }
         } else null
         val target = wrapped ?: raw
         val remote = target.startsWith("http://", ignoreCase = true) || target.startsWith("https://", ignoreCase = true)

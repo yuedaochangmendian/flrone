@@ -78,14 +78,14 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       _rowErrors.clear();
       final decoded = convert.jsonDecode(data['json']?.toString() ?? '{}');
       final document = json(decoded);
-      // The blank hysteria template carries no protocol_version, which would
-      // hide every credential row until the first save. The model default is
-      // Hysteria 1, so seed it for the draft form.
-      if (_draft &&
-          document['type'] == 'hysteria' &&
+      // The stored type carries the Hysteria version; protocol_version is only
+      // the form's selector. Seed it so a document without the key still shows
+      // its credential rows, and save converts it back to `type`.
+      final hysteriaType = document['type']?.toString();
+      if ((hysteriaType == 'hysteria' || hysteriaType == 'hysteria2') &&
           (document['protocol_version'] == null ||
               document['protocol_version'].toString().isEmpty)) {
-        document['protocol_version'] = '1';
+        document['protocol_version'] = hysteriaType == 'hysteria2' ? '2' : '1';
       }
       setState(() {
         _root = document;
@@ -116,11 +116,17 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
   }
 
   /// The form reads a dotted path; missing segments read as null (and as '' in text fields).
+  /// A numeric segment indexes a list, so a stored array member (wireguard
+  /// `peers[0].address`) is addressable with the same dotted syntax.
   Object? _get(String path) {
     Object? current = _root;
     for (final segment in path.split('.')) {
-      if (current is Json) {
+      if (current is Map) {
         current = current[segment];
+      } else if (current is List) {
+        final index = int.tryParse(segment);
+        if (index == null || index < 0 || index >= current.length) return null;
+        current = current[index];
       } else {
         return null;
       }
@@ -133,22 +139,56 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     if (root == null) return;
     _dirty = true;
     final segments = path.split('.');
-    Json current = root;
-    for (final segment in segments.take(segments.length - 1)) {
-      final next = current[segment];
-      if (next == null) {
-        current[segment] = <String, dynamic>{};
-      } else if (next is! Json) {
+    Object current = root;
+    for (var i = 0; i < segments.length - 1; i++) {
+      final segment = segments[i];
+      final nextIsList = int.tryParse(segments[i + 1]) != null;
+      Object? next;
+      if (current is Map) {
+        next = current[segment];
+        if (next == null) {
+          next = nextIsList ? <dynamic>[] : <String, dynamic>{};
+          current[segment] = next;
+        }
+      } else if (current is List) {
+        final index = int.tryParse(segment);
+        if (index == null || index < 0) return;
+        while (current.length <= index) {
+          current.add(null);
+        }
+        next = current[index];
+        if (next == null) {
+          next = nextIsList ? <dynamic>[] : <String, dynamic>{};
+          current[index] = next;
+        }
+      } else {
+        return;
+      }
+      if (next is! Map && next is! List) {
         // A stored intermediate of an unexpected type: leave it untouched
         // rather than clobbering the original value with an empty object.
         return;
       }
-      current = current[segment] as Json;
+      current = next;
     }
-    if (value == null) {
-      current.remove(segments.last);
-    } else {
-      current[segments.last] = value;
+    final last = segments.last;
+    if (current is Map) {
+      if (value == null) {
+        current.remove(last);
+      } else {
+        current[last] = value;
+      }
+    } else if (current is List) {
+      final index = int.tryParse(last);
+      if (index == null || index < 0) return;
+      while (current.length <= index) {
+        current.add(null);
+      }
+      if (value == null) {
+        current.removeAt(index);
+      } else {
+        current[index] = value;
+      }
     }
   }
 
@@ -483,6 +523,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         'trojan',
         'tuic',
         'hysteria',
+        'hysteria2',
         'wireguard',
         'direct',
         'socks',
@@ -536,7 +577,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         _Field('password', 'Password', 'password'),
         _Field('plugin', 'Plugin', 'text'),
         _Field('plugin_opts', 'Plugin options', 'text'),
-        _Field('uot', 'UDP over TCP', 'bool'),
+        _Field('udp_over_tcp', 'UDP over TCP', 'bool'),
       ]),
     ],
     'vmess' => [
@@ -634,7 +675,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       _Section('TLS', _tlsBlock(mustTls: true)),
       _Section('QUIC', _quicBlock()),
     ],
-    'hysteria' => [
+    'hysteria' || 'hysteria2' => [
       ..._basic(),
       _Section(null, [
         _Field(
@@ -662,7 +703,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           showIf: ('protocol_version', '2'),
         ),
         _Field(
-          'obfs_type',
+          'obfs.type',
           'Obfuscation',
           'choice',
           choices: const [
@@ -673,7 +714,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           showIf: ('protocol_version', '2'),
         ),
         _Field(
-          'obfs',
+          'obfs.password',
           'Obfuscation password',
           'password',
           showIf: ('protocol_version', '2'),
@@ -709,14 +750,18 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     'wireguard' => [
       _Section(null, [
         _Field('name', 'Name', 'name'),
-        _Field('peer.address', 'Endpoint address', 'text', required: true),
-        _Field('peer.port', 'Endpoint port', 'int', required: true),
+        _Field('peers.0.address', 'Endpoint address', 'text', required: true),
+        _Field('peers.0.port', 'Endpoint port', 'int', required: true),
         _Field('address', 'Local addresses', 'list'),
         _Field('private_key', 'Private key', 'password', required: true),
-        _Field('peer.public_key', 'Peer public key', 'text', required: true),
-        _Field('peer.pre_shared_key', 'Pre-shared key', 'password'),
-        _Field('peer.reserved', 'Reserved', 'intlist'),
-        _Field('peer.persistent_keepalive', 'Persistent keepalive', 'int'),
+        _Field('peers.0.public_key', 'Peer public key', 'text', required: true),
+        _Field('peers.0.pre_shared_key', 'Pre-shared key', 'password'),
+        _Field('peers.0.reserved', 'Reserved', 'intlist'),
+        _Field(
+          'peers.0.persistent_keepalive_interval',
+          'Persistent keepalive',
+          'text',
+        ),
         _Field('mtu', 'MTU', 'int'),
         _Field('system', 'System interface', 'bool'),
       ]),
@@ -779,7 +824,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         _Field('password', 'Password', 'password'),
         _Field('quic', 'QUIC', 'bool'),
         _Field(
-          'congestion_control',
+          'quic_congestion_control',
           'Congestion control',
           'choice',
           choices: const [
@@ -790,7 +835,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
           ],
         ),
         _Field('insecure_concurrency', 'Insecure concurrency', 'int'),
-        _Field('uot', 'UDP over TCP', 'bool'),
+        _Field('udp_over_tcp', 'UDP over TCP', 'bool'),
       ]),
       _Section('TLS', [
         _Field('tls.server_name', 'Server name', 'text'),
@@ -870,7 +915,7 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         _Field('password', 'Password', 'password'),
         _Field('quic', 'QUIC', 'bool'),
         _Field(
-          'congestion_control',
+          'quic_congestion_control',
           'Congestion control',
           'choice',
           choices: const [
@@ -1011,8 +1056,17 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
     setState(() => _saving = true);
     try {
       // The must-TLS protocols keep the block on; the synthetic keys never reach storage.
-      if (const ['trojan', 'tuic', 'hysteria'].contains(_type)) {
+      if (const ['trojan', 'tuic', 'hysteria', 'hysteria2'].contains(_type)) {
         _set('tls.enabled', true);
+      }
+      // protocol_version is the form's selector only. The stored contract keys
+      // the version by the type name (hysteria / hysteria2), so fold it back
+      // before the save gate sees the document.
+      if (_type == 'hysteria' || _type == 'hysteria2') {
+        root['type'] = _text('protocol_version') == '2'
+            ? 'hysteria2'
+            : 'hysteria';
+        root.remove('protocol_version');
       }
       void strip(Json node) {
         for (final key in node.keys.toList()) {

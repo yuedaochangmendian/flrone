@@ -125,7 +125,7 @@ type configShadowsocksParams struct {
 	plugin     string
 	pluginOpts string
 	uot        bool
-	muxEnabled bool
+	multiplex  configMultiplexParams
 }
 
 func configJSONNumber(value any) float64 {
@@ -380,7 +380,7 @@ func configBuildDirect(outbound configOutbound) map[string]any {
 	return object
 }
 
-func configBuildShadowsocks(outbound configOutbound, params configShadowsocksParams) map[string]any {
+func configBuildShadowsocks(outbound configOutbound, params configShadowsocksParams, settings simpleConfigSettings) map[string]any {
 	plugin := params.plugin
 	pluginOpts := params.pluginOpts
 	if strings.Contains(plugin, ";") {
@@ -409,6 +409,9 @@ func configBuildShadowsocks(outbound configOutbound, params configShadowsocksPar
 	}
 	if params.uot {
 		object["udp_over_tcp"] = true
+	}
+	if multiplex := configMultiplexBuild(params.multiplex, settings); len(multiplex) > 0 {
+		object["multiplex"] = multiplex
 	}
 	return object
 }
