@@ -11,11 +11,12 @@ class ConfigurationStats extends ConsumerWidget {
   final Json? profile;
   @override
   Widget build(BuildContext context, WidgetRef ref) => FutureBuilder<Json>(
-    future: profile == null
-        ? null
-        : ref
-              .read(boxControllerProvider)
-              .profileStats((profile!['id'] as num).toInt()),
+    // A partial profile (no numeric id) has no stats to fetch: the panel shows
+    // its empty state instead of throwing on the cast while it builds.
+    future: switch (profile?['id']) {
+      final num id => ref.read(boxControllerProvider).profileStats(id.toInt()),
+      _ => null,
+    },
     builder: (context, snapshot) {
       final figure = AppTextStyle.title3
           .of(context, emphasized: true)

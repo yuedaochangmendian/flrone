@@ -201,12 +201,18 @@ void main() {
         }
         await tester.tap(find.byTooltip('Remove $card'));
         await advance();
-        expect(find.byTooltip('Remove $card'), findsNothing);
         if (scenario == 'failed-save') {
+          // The save never reached the prefs, so the editor must go back to
+          // the stored layout: the card comes back, with the error banner.
+          expect(find.byTooltip('Remove $card'), findsOneWidget);
+          // The refused write still reaches the user: the box layer reports it
+          // (PlatformException message) and the editor keeps finish()'s banner.
+          expect(find.text('Save failed'), findsOneWidget);
           expect(preferences['hiddenCards'], isNull);
           expect(find.byType(DashboardEditor), findsOneWidget);
           reject = false;
         } else {
+          expect(find.byTooltip('Remove $card'), findsNothing);
           expect(preferences['hiddenCards'], contains(card));
           expect(preferences['dashboardCards'], isNot(contains('StaleCard')));
           expect(preferences['hiddenCards'], isNot(contains('StaleCard')));
@@ -238,13 +244,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(DashboardEditor), findsNothing);
       if (scenario == 'failed-save') {
-        expect(preferences['hiddenCards'], contains(card));
+        // The rolled-back edit was discarded, not retried.
+        expect(preferences['hiddenCards'], isNull);
       }
       if (systemProxy) {
-        expect(
-          find.text(card),
-          scenario == 'failed-save' ? findsNothing : findsOneWidget,
-        );
+        expect(find.text(card), findsOneWidget);
         if (scenario == 'reorder') {
           await tester.tap(find.text(card));
           await tester.pumpAndSettle();

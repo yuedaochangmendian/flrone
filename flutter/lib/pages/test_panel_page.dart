@@ -137,7 +137,9 @@ class _TestPanelPageState extends ConsumerState<TestPanelPage> {
     final histogram = json(session['histogram']);
     final edges = (histogram['edges'] as List? ?? const []);
     final bins = (histogram['bins'] as List? ?? const [])
-        .map((e) => (e as num).toInt())
+        // A partial histogram can carry a non-numeric bin; skip it, don't throw.
+        .whereType<num>()
+        .map((e) => e.toInt())
         .toList();
     final peak = bins.fold<int>(1, math.max);
     Color band(int index) => index < 5

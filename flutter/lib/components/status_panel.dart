@@ -972,7 +972,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                 // Each chip paints as soon as
                                                 // its own datum arrives, not
                                                 // when the whole probe settles.
-                                                if (info?['type'] != null)
+                                                if (info?['type'] is String)
                                                   Tooltip(
                                                     message:
                                                         _qualityError == null
@@ -999,7 +999,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                     ),
                                                     large: true,
                                                   ),
-                                                if (info?['quality'] != null)
+                                                if (info?['quality'] is String)
                                                   DashboardChip(
                                                     label:
                                                         '${context.tr('Quality')} ${context.tr(info!['quality'] as String)}',
@@ -1537,8 +1537,12 @@ class EgressDetails extends StatelessWidget {
           'Organization': info['organization'],
           if (info['isp'] != null) 'ISP': info['isp'],
           'ASN': info['asn'],
-          'Type': context.tr(info['type'] as String? ?? 'Unknown type'),
-          if (info['quality'] != null)
+          'Type': context.tr(
+            info['type'] is String
+                ? info['type'] as String
+                : 'Unknown type',
+          ),
+          if (info['quality'] is String)
             'Quality': context.tr(info['quality'] as String),
           // One row, not two: show the source that actually answered (the quality lookup
           // when it ran, otherwise the egress probe), never both side by side.

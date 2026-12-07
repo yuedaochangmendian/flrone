@@ -69,6 +69,10 @@ class _Harness {
   String ip = '203.0.113.9';
   int routeVersion = 1;
 
+  /// Fields the host's egress answer carries beyond the default shape, so a
+  /// test can hand the card a partial or mistyped payload.
+  Map<String, Object?> egressExtra = const {};
+
   /// When set, a quality probe waits for this before answering, so the test can
   /// observe the card with an IP/country but no quality yet.
   Completer<void>? qualityGate;
@@ -83,6 +87,7 @@ class _Harness {
     'ipSource': 'www.cloudflare.com',
     'checkedAt': DateTime.now().millisecondsSinceEpoch,
     'routeVersion': routeVersion,
+    ...egressExtra,
   };
 
   Map<String, Object?> _dashboard() => {
@@ -306,6 +311,34 @@ void main() {
     expect(find.text('Business'), findsOneWidget);
     expect(find.byType(SkeletonPill), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('partial egress payloads', () {
+    // An older or partial host answer can carry a numeric `type`/`quality`;
+    // the chips used to throw on the cast while the card was building.
+    testWidgets('a mistyped type and quality fall back instead of throwing', (
+      tester,
+    ) async {
+      final harness = _Harness()
+        ..qualityGate = Completer<void>()
+        ..egressExtra = {'type': 42, 'quality': 7};
+      await harness.mount(tester, active: true);
+
+      // The egress answer landed with numeric fields and quality is still in
+      // flight: the chips must stand in, not throw.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SkeletonPill), findsWidgets);
+
+      // A real answer replaces the mistyped fields with strings.
+      harness.qualityGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Business'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('narrow rebuilds', () {

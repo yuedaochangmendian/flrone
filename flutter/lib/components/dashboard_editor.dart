@@ -112,7 +112,11 @@ class DashboardEditorState extends State<DashboardEditor>
     super.dispose();
   }
 
-  Future<bool> _save() async {
+  /// Saves the shown list. [restore] is the list the editor showed before
+  /// the edit that triggered this save: when the save fails the host still has
+  /// that layout, so the editor goes back to it instead of pretending a card
+  /// was removed (and hiding it until the next successful save).
+  Future<bool> _save([List<String>? restore]) async {
     if (_saving) return false;
     setState(() => _saving = true);
     widget.onBusyChanged(true);
@@ -120,13 +124,26 @@ class DashboardEditorState extends State<DashboardEditor>
     try {
       success = await widget.onChanged(_shown);
       return success;
+    } catch (_) {
+      // A throwing save is a failed save: it must roll back like a rejected
+      // one instead of leaving an unhandled async error behind.
+      return false;
     } finally {
       // Every exit path — a throwing save included — must clear the editor's
       // own lock and the page's busy flag, or the editor stays unresponsive.
       if (mounted) {
         setState(() {
           _saving = false;
-          if (success) _dirty = false;
+          if (success) {
+            _dirty = false;
+          } else if (restore != null) {
+            // Undo the optimistic edit: the cards the host kept are the ones
+            // the editor must show, and nothing is left to save.
+            _cards = List<String>.of(restore);
+            _leaving.clear();
+            _entering.clear();
+            _dirty = false;
+          }
         });
       } else {
         _saving = false;
@@ -152,15 +169,17 @@ class DashboardEditorState extends State<DashboardEditor>
 
   void _remove(String card) {
     if (_saving || card == 'Status') return;
+    final restore = _shown;
     setState(() {
       _leaving.add(card);
       _dirty = true;
     });
-    unawaited(_save());
+    unawaited(_save(restore));
   }
 
   void _add(String card) {
     if (_saving) return;
+    final restore = _shown;
     setState(() {
       if (!_leaving.remove(card)) {
         _entering.add(card);
@@ -168,18 +187,19 @@ class DashboardEditorState extends State<DashboardEditor>
       }
       _dirty = true;
     });
-    unawaited(_save());
+    unawaited(_save(restore));
   }
 
   void _reorder(int from, int to) {
     if (_saving) return;
+    final restore = _shown;
     setState(() {
       final reordered = List<String>.of(_cards);
       reordered.insert(to, reordered.removeAt(from));
       _cards = reordered;
       _dirty = true;
     });
-    unawaited(_save());
+    unawaited(_save(restore));
   }
 
   void _settle(String card) {

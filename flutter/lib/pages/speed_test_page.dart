@@ -766,8 +766,9 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
 
   /// One of the kernel's curve series (byte/s per sample), as the chart wants.
   List<double> _curve(String key) => [
+    // A partial or replayed series can hold a hole; drop it instead of casting.
     for (final value in _state[key] as List? ?? const [])
-      (value as num).toDouble(),
+      if (value is num) value.toDouble(),
   ];
 
   bool get _connecting => _starting || (_running && !_hasValue);
