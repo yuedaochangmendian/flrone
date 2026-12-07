@@ -42,6 +42,12 @@ const int _nullSize = 0xFFFFFFFF;
 const int _maxSize = 0xFFFFFFFD;
 const int _maxText = 16 << 20;
 
+// S-06: mirror ThrBackup.MAX_ENTRIES / MAX_KEY_BYTES. A small container can
+// declare millions of zero-length entries; without these caps both decoders
+// would build millions of Map/Set keys in the UI isolate before any restore.
+const int _maxEntries = 4096;
+const int _maxKeyBytes = 512 << 10;
+
 /// Why a container was refused. Matches Kotlin `ThrBackup.Kind` so callers can
 /// tell "not a backup at all" (a plain document) from "a broken backup".
 enum ThrnFailure { notBackup, unsupportedVersion, corrupt }
@@ -261,11 +267,16 @@ ThrnContainer thrnDecode(List<int> bytes) {
       ? <String, Object?>{}
       : _parseObjectOrEmpty(metaText);
   final count = r.u32();
-  if (count == _nullSize) throw _corrupt('invalid entry count');
+  if (count == _nullSize || count > _maxEntries) {
+    throw _corrupt('invalid entry count');
+  }
   final files = <String, Uint8List>{};
+  var keyBytes = 0;
   for (var i = 0; i < count; i++) {
     final key = r.qstring();
     if (key == null) throw _corrupt('null entry name');
+    keyBytes += key.length * 2; // QString is UTF-16LE on the wire
+    if (keyBytes > _maxKeyBytes) throw _corrupt('entry names too large');
     final size = r.size();
     files[key] = Uint8List.fromList(r.bytes(size));
   }
@@ -382,11 +393,16 @@ Future<ThrnContainer> thrnDecodeFromFile(
         ? <String, Object?>{}
         : _parseObjectOrEmpty(metaText);
     final count = await r.u32();
-    if (count == _nullSize) throw _corrupt('invalid entry count');
+    if (count == _nullSize || count > _maxEntries) {
+      throw _corrupt('invalid entry count');
+    }
     final entryKeys = <String>{};
+    var keyBytes = 0;
     for (var i = 0; i < count; i++) {
       final key = await r.qstring();
       if (key == null) throw _corrupt('null entry name');
+      keyBytes += key.length * 2; // QString is UTF-16LE on the wire
+      if (keyBytes > _maxKeyBytes) throw _corrupt('entry names too large');
       entryKeys.add(key);
       final size = await r.size();
       final isDatabase = key == thrnDatabase && databaseTarget != null;

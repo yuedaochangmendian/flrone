@@ -543,4 +543,42 @@ void main() {
       );
     });
   });
+
+  group('S-01: URL userinfo Basic auth', () {
+    String basic(String raw) =>
+        'Basic ${base64.encode(utf8.encode(raw))}';
+
+    test('a token-only userinfo is a username with an empty password', () {
+      // https://token@host is the common panel form. RFC 7617 joins the two
+      // halves with a colon; the old code base64-decoded `token` alone and
+      // sent no colon, so the panel answered 401 on the Dart path only.
+      expect(
+        SubscriptionHttpTransport.basicAuthorization(
+          Uri.parse('https://token@host/sub'),
+        ),
+        basic('token:'),
+      );
+    });
+
+    test('user:pass keeps each half and decodes percent escapes', () {
+      expect(
+        SubscriptionHttpTransport.basicAuthorization(
+          Uri.parse('https://user:pass@host/'),
+        ),
+        basic('user:pass'),
+      );
+      // A literal colon in the password is percent-encoded, so it must not
+      // split the userinfo early.
+      expect(
+        SubscriptionHttpTransport.basicAuthorization(
+          Uri.parse('https://user:pa%3Ass@host/'),
+        ),
+        basic('user:pa:ss'),
+      );
+      expect(
+        SubscriptionHttpTransport.basicAuthorization(Uri.parse('https://host/')),
+        isNull,
+      );
+    });
+  });
 }

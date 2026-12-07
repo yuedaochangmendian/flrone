@@ -205,7 +205,7 @@ class SubscriptionHttpTransport {
     // transport as given; cleartext requests had them stripped in fetch().
     var authorization = current.scheme == 'http'
         ? null
-        : _basicAuthorization(current);
+        : basicAuthorization(current);
     for (final entry in headers.entries) {
       if (entry.key.toLowerCase() == 'authorization') {
         authorization ??= entry.value;
@@ -584,9 +584,19 @@ class SubscriptionHttpTransport {
     }
   }
 
-  static String? _basicAuthorization(Uri uri) {
+  /// The RFC 7617 Basic credential for [uri]'s userinfo, or null when it
+  /// carries none. The `username:password` colon is mandatory: a userinfo
+  /// without one is a username with an empty password (`https://token@host`),
+  /// not a bare token. Kotlin's `Credentials.basic(username, password)` behaves
+  /// the same way, so the two transports send the same header. Public for the
+  /// transport tests, like [allowsRedirect] and [redact].
+  static String? basicAuthorization(Uri uri) {
     if (uri.userInfo.isEmpty) return null;
-    final decoded = Uri.decodeComponent(uri.userInfo);
+    final colon = uri.userInfo.indexOf(':');
+    final user = colon < 0 ? uri.userInfo : uri.userInfo.substring(0, colon);
+    final password = colon < 0 ? '' : uri.userInfo.substring(colon + 1);
+    final decoded =
+        '${Uri.decodeComponent(user)}:${Uri.decodeComponent(password)}';
     return 'Basic ${base64.encode(utf8.encode(decoded))}';
   }
 
