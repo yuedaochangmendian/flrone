@@ -60,7 +60,7 @@ func profileQtParseCNumber(part string) (uint32, bool) {
 		return 0, false
 	}
 	digits := part
-	radix := uint32(10)
+	radix := uint64(10)
 	switch {
 	case len(part) > 2 && part[0] == '0' && (part[1] == 'x' || part[1] == 'X'):
 		digits = part[2:]
@@ -72,22 +72,23 @@ func profileQtParseCNumber(part string) (uint32, bool) {
 	if digits == "" {
 		return 0, false
 	}
-	value := uint32(0)
+	value := uint64(0)
 	for index := 0; index < len(digits); index++ {
 		char := digits[index]
 		if char >= 0x80 {
 			return 0, false
 		}
 		digit := profileQtDigitValue(char)
-		if digit < 0 || uint32(digit) >= radix {
+		if digit < 0 || uint64(digit) >= radix {
 			return 0, false
 		}
-		value = value*radix + uint32(digit)
-		if value > 0xFFFFFFFF {
+		digitValue := uint64(digit)
+		if value > (0xFFFFFFFF-digitValue)/radix {
 			return 0, false
 		}
+		value = value*radix + digitValue
 	}
-	return value, true
+	return uint32(value), true
 }
 
 func profileQtDigitValue(char byte) int {

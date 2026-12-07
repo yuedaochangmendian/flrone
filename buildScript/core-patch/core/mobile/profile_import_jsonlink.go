@@ -30,7 +30,7 @@ func profileImportJSONLink(link string, throneAdd bool) (*profileImportedNode, e
 	}
 	payload = strings.TrimSpace(payload)
 	decoded, ok := profileBase64Decode(payload, false)
-	if (!ok || len(decoded) == 0) && throneAdd {
+	if !ok || len(decoded) == 0 {
 		// ExportJsonLink emits the URL-safe alphabet, which the standard decoder
 		// rejects whenever '-' or '_' occurs.
 		decoded, ok = profileBase64Decode(payload, true)

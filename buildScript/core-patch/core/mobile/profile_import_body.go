@@ -50,6 +50,12 @@ const profileBodyMaxDecoded = 64 << 20
 // keeps the copies bounded.
 const profileBodyMaxEncoded = 8 << 20
 
+// profileBodyTrim strips a leading UTF-8 BOM (a file shared from another editor
+// often carries one) and surrounding whitespace before body detection.
+func profileBodyTrim(text string) string {
+	return strings.TrimSpace(strings.TrimPrefix(text, "\uFEFF"))
+}
+
 // profileImportBody is the body entry point used by the action. It first tries
 // the single-link fast path (unchanged), then the multi-line / base64 / JSON
 // body paths. Single-line text that is not a link is rejected by the link
@@ -58,7 +64,7 @@ func profileImportBody(text string) ([]profileImportedNode, error) {
 	if len(text) > profileBodyMaxEncoded {
 		return nil, profileUnsupported(fmt.Sprintf("subscription body exceeds %d encoded bytes", profileBodyMaxEncoded))
 	}
-	trimmed := strings.TrimSpace(text)
+	trimmed := profileBodyTrim(text)
 	if trimmed == "" {
 		return nil, profileUnsupported("empty text: expected a share link or subscription body")
 	}
@@ -200,7 +206,7 @@ func profileImportBodyPartial(text string) (profileImportPartial, error) {
 }
 
 func profileImportBodyPartialDepth(text string, depth int) (profileImportPartial, error) {
-	trimmed := strings.TrimSpace(text)
+	trimmed := profileBodyTrim(text)
 	// JSON containers are salvaged per entry so partial=true reports the skipped
 	// entries even though the non-partial lenient path would silently drop them.
 	if result, handled := profileImportJSONContainerPartial(trimmed); handled {

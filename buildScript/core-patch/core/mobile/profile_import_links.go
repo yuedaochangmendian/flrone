@@ -62,7 +62,7 @@ func profileUnsupported(reason string) error {
 // a link parser silently accepting the first line of a bundle would be a
 // correctness bug rather than a convenience.
 func profileImportOneLink(text string) (*profileImportedNode, error) {
-	link := strings.TrimSpace(text)
+	link := profileBodyTrim(text)
 	if link == "" {
 		return nil, profileUnsupported("empty text: expected one share link")
 	}
