@@ -317,7 +317,12 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       setState(() {
         for (var i = 0; i < _rules.length; i++) {
           if (ruleId(_rules[i]) == null && next < newIds.length) {
-            _rules[i] = {..._rules[i], 'id': newIds[next++]};
+            final previous = _rules[i];
+            final assigned = {...previous, 'id': newIds[next++]};
+            // The selection set holds row objects, not ids: carry a circled
+            // addition over to its stored copy or the circle silently clears.
+            if (_selected.remove(previous)) _selected.add(assigned);
+            _rules[i] = assigned;
           }
         }
         _base = RouteRulesSnapshot(
@@ -387,6 +392,8 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
       final incoming = [for (final rule in snapshot.rules) ruleFromWire(rule)];
       final draftIds = _rules.map(ruleId).whereType<int>().toSet();
       final incomingIds = incoming.map(ruleId).whereType<int>().toSet();
+      final selectedIds = _selected.map(ruleId).whereType<int>().toSet();
+      final selectedLocal = _selected.where((rule) => ruleId(rule) == null).toSet();
       setState(() {
         _rules = [
           // Keep local additions (no id yet) and every row the store still has;
@@ -398,6 +405,14 @@ class _GlobalRulesPageState extends ConsumerState<GlobalRulesPage> {
           for (final rule in incoming)
             if (!draftIds.contains(ruleId(rule))) rule,
         ];
+        // Merged rows are new map objects; keep the same circled rows by id
+        // (an unsaved addition keeps its own object).
+        _selected
+          ..clear()
+          ..addAll([
+            for (final rule in _rules)
+              if (selectedIds.contains(ruleId(rule)) || selectedLocal.contains(rule)) rule,
+          ]);
         _base = snapshot;
         _baseRules = incoming;
       });
