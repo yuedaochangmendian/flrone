@@ -1398,7 +1398,7 @@ func (c *Config) mutualVersion(isClient bool, peerVersions []uint16) (uint16, bo
 // errNoCertificates should be an internal detail,
 // but widely used packages access it using linkname.
 // Notable members of the hall of shame include:
-//   - github.com/xtls/xray-core
+//   - the Xray client
 //
 // Do not remove or change the type signature.
 // See go.dev/issue/67401.
