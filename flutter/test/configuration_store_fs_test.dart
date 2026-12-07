@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/configuration_store_support.dart';
 
 void main() {
@@ -219,25 +220,28 @@ void main() {
   });
 
   group('a refused persist (ATOM-3)', () {
-    test('a failed write leaves no phantom row in the cached document', () async {
-      final fs = _FailingWriteFs();
-      final store = ConfigurationStore(path: profilesPath, fs: fs);
-      await store.replaceAll(ProfilesDocument(groups: [groupRow(1)]));
+    test(
+      'a failed write leaves no phantom row in the cached document',
+      () async {
+        final fs = _FailingWriteFs();
+        final store = ConfigurationStore(path: profilesPath, fs: fs);
+        await store.replaceAll(ProfilesDocument(groups: [groupRow(1)]));
 
-      fs.failWrites = true;
-      await expectLater(
-        store.createNode(type: 'vmess', name: 'ghost', gid: 1),
-        throwsA(isA<FileSystemException>()),
-      );
-      expect(fs.files[profilesPath], isNot(contains('ghost')));
+        fs.failWrites = true;
+        await expectLater(
+          store.createNode(type: 'vmess', name: 'ghost', gid: 1),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(fs.files[profilesPath], isNot(contains('ghost')));
 
-      // The edit mutated the cached copy before `write` refused it. The
-      // store must not answer with a row the file never received: the next
-      // read comes from disk (the old bug left the row visible, and the next
-      // successful edit then persisted it as if the save had worked).
-      expect(await store.list(), isEmpty);
-      expect((await store.document).nextProfileId, 1);
-    });
+        // The edit mutated the cached copy before `write` refused it. The
+        // store must not answer with a row the file never received: the next
+        // read comes from disk (the old bug left the row visible, and the next
+        // successful edit then persisted it as if the save had worked).
+        expect(await store.list(), isEmpty);
+        expect((await store.document).nextProfileId, 1);
+      },
+    );
   });
 }
 
@@ -262,6 +266,7 @@ class _GatedMemoryFs implements ConfigurationStoreFs {
   final MemoryConfigurationStoreFs _inner;
   Completer<void>? gateRead;
   int readsStarted = 0;
+
   /// Completes when [read] is first entered, so a test can await the start
   /// instead of polling `readsStarted` against a wall clock.
   final Completer<void> firstReadStarted = Completer<void>();

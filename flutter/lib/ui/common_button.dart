@@ -11,12 +11,11 @@ import 'package:flrone/ui/tooltip.dart';
 import 'package:flrone/ui/typography.dart';
 
 /// Builds what stands behind a button's padded content and fills the button.
-typedef ButtonLayerBuilder =
-    Widget Function(
-      BuildContext context,
-      Set<WidgetState> states,
-      Widget? child,
-    );
+typedef ButtonLayerBuilder = Widget Function(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+);
 
 /// How a button looks: each property comes from the button's own style, then
 /// [ButtonTheme], then the defaults, as on a Material button.
@@ -385,9 +384,8 @@ abstract class _LabelButton extends StatelessWidget {
     if (icon case final icon?) {
       final scale =
           clampDouble(
-            MediaQuery.textScalerOf(
-                  context,
-                ).scale(style?.textStyle?.fontSize ?? 14) /
+            MediaQuery.textScalerOf(context)
+                    .scale(style?.textStyle?.fontSize ?? 14) /
                 14,
             1,
             2,

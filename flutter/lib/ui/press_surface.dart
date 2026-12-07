@@ -240,7 +240,8 @@ class _PressSurfaceState extends State<PressSurface>
   }
 
   bool get _sparkling =>
-      Theme.of(context).platform == TargetPlatform.android && widget.pressTint == null;
+      Theme.of(context).platform == TargetPlatform.android &&
+      widget.pressTint == null;
 
   void _fadeInInk() {
     if (_inkHeld) {
@@ -419,7 +420,10 @@ class _PressSurfaceState extends State<PressSurface>
       previousSide: previousLook.side,
       transition: transition,
       pressed: _press ?? kAlwaysDismissedAnimation,
-      hover: widget.showsHover && widget.look != PressLook.none && widget.pressTint == null
+      hover:
+          widget.showsHover &&
+              widget.look != PressLook.none &&
+              widget.pressTint == null
           ? colorScheme.onSurface.withValues(alpha: _hoverAlpha)
           : const Color(0x00000000),
       sparkles: _sparkles,

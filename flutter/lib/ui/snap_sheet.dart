@@ -15,12 +15,15 @@ import 'package:flrone/ui/surface.dart';
 import 'inherited.dart';
 import 'sheet.dart';
 import 'sheet_navigator.dart';
+
 import 'package:flrone/ui/theme_data.dart';
 
 /// Receives the sheet's own scroll controller, or null where the sheet has no
 /// detents to drag between and the content keeps its own controller.
-typedef SnapSheetBuilder =
-    Widget Function(BuildContext context, ScrollController? controller);
+typedef SnapSheetBuilder = Widget Function(
+  BuildContext context,
+  ScrollController? controller,
+);
 
 /// The heights a snap sheet rests at, as a fraction of the space it gets.
 const snapSheetDetents = [9 / 16, 0.9];

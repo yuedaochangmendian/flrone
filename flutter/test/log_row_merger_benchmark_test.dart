@@ -191,7 +191,8 @@ void main() {
     expect(
       productionMedian,
       lessThan(200000),
-      reason: 'LogRowMerger adoption lost its fast path '
+      reason:
+          'LogRowMerger adoption lost its fast path '
           '(median ${productionMedian.toStringAsFixed(0)} us/batch)',
     );
 

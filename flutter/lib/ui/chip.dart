@@ -223,4 +223,3 @@ double chipLabelWidth(BuildContext context, String label) =>
           ),
         )
         .width;
-

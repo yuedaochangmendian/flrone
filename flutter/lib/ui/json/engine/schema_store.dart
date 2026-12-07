@@ -63,12 +63,17 @@ class SchemaStore {
   }
 
   /// A list of roots becomes a oneOf union (SchemaStore.cpp:37-43); no roots means no schema.
-  static SchemaValidator? validator(SchemaDocument schema, List<String> roots) => switch (roots.length) {
+  static SchemaValidator? validator(
+    SchemaDocument schema,
+    List<String> roots,
+  ) => switch (roots.length) {
     0 => null,
     1 => SchemaValidator.create(schema, roots[0]),
     _ => SchemaValidator.createForNode(schema, {
-        'oneOf': [for (final root in roots) {r'$ref': root}],
-      }),
+      'oneOf': [
+        for (final root in roots) {r'$ref': root},
+      ],
+    }),
   };
 
   static void strip(Map<String, dynamic> root) {
@@ -91,12 +96,15 @@ class SchemaStore {
           kept.add(branch);
           continue;
         }
-        if (node.length == 1 && (node.containsKey('oneOf') || node.containsKey('anyOf'))) {
+        if (node.length == 1 &&
+            (node.containsKey('oneOf') || node.containsKey('anyOf'))) {
           removeVariants(node, types);
           kept.add(node);
           continue;
         }
-        final type = SchemaDocument.obj(SchemaDocument.obj(node['properties'])?['type']);
+        final type = SchemaDocument.obj(
+          SchemaDocument.obj(node['properties'])?['type'],
+        );
         final constant = type?['const'];
         if (constant is String && types.contains(constant)) continue;
         kept.add(node);

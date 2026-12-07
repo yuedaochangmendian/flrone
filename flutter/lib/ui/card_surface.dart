@@ -83,6 +83,7 @@ class CardSurface extends SingleChildRenderObjectWidget {
   /// Lays the child out to fill the surface, for a background behind it.
   final bool childFills;
   final bool clipsChild;
+
   /// Descendant press recognizers keep their own tap instead of the card's.
   final bool claimsChildPresses;
   final VoidCallback? onTap;
@@ -200,10 +201,10 @@ class RenderCardSurface extends RenderShiftedBox
        _interactive = interactive,
        _selected = selected,
        _childFills = childFills,
-        _claimsChildPresses = claimsChildPresses,
-        _clipsChild = clipsChild,
-        _textDirection = textDirection,
-        _tinting = look == PressLook.tint && pressed.value > 0,
+       _claimsChildPresses = claimsChildPresses,
+       _clipsChild = clipsChild,
+       _textDirection = textDirection,
+       _tinting = look == PressLook.tint && pressed.value > 0,
        super(null);
 
   // iOS 27 fades a held button to three quarters in a light scheme and mixes

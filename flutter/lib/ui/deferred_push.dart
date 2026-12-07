@@ -39,9 +39,8 @@ mixin DeferredPushRouteMixin<T> on TransitionRoute<T> {
     SchedulerBinding.instance.addPostFrameCallback((_) async {
       _takesHolds = false;
       if (holds.isNotEmpty) {
-        await Future.wait([
-          for (final hold in holds) hold.future,
-        ]).timeout(arrivalHoldLimit, onTimeout: () => const []);
+        await Future.wait([for (final hold in holds) hold.future])
+            .timeout(arrivalHoldLimit, onTimeout: () => const []);
         if (!context.mounted) {
           return;
         }

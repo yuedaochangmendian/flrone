@@ -306,8 +306,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     }
     if (_machine.ipDue &&
         !_machine.manual &&
-        (_settle != null ||
-            (!_machine.routeChanged && _cooldown != null))) {
+        (_settle != null || (!_machine.routeChanged && _cooldown != null))) {
       return;
     }
     if (_machine.ipDue) {
@@ -435,8 +434,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       if (force) {
         result['checkedAt'] = DateTime.now().millisecondsSinceEpoch;
       }
-      if (result.isNotEmpty &&
-          (remembered == null || reusedAcrossVersion)) {
+      if (result.isNotEmpty && (remembered == null || reusedAcrossVersion)) {
         // Remember only what this State accepted: the stale check above has already run, and
         // the stored copy is taken before the quality merge mutates this one. A reused answer
         // is re-stamped under the current version so the next mount is an exact hit.
@@ -680,10 +678,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final ipLoading =
         _checking ||
         _cacheWait ||
-        (_machine.routeChanged &&
-            _machine.ipDue &&
-            !transitioning &&
-            !remote);
+        (_machine.routeChanged && _machine.ipDue && !transitioning && !remote);
     // A quality answer on the card stays put while the lookup refines it; skeletons
     // stand in only while nothing is known yet.
     final qualityReady = info?['type'] != null || info?['quality'] != null;
@@ -726,396 +721,407 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
           textDirection: Directionality.of(context),
         ),
         child: BoxPanel(
-        padding: EdgeInsets.zero,
-        radius: cardRadius,
-        clipBehavior: Clip.none,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: ClipPath(
-                clipper: ShapeBorderClipper(
-                  shape: AppShape.all(cardRadius),
-                  textDirection: Directionality.of(context),
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    PositionedDirectional(
-                      end: -60,
-                      top: -66,
-                      child: TweenAnimationBuilder<double>(
-                        // The tap intent, like the button itself (FlClash's `isStart`):
-                        // core truth here made the 240dp badge spring seconds after the
-                        // 88dp button — "it moved, then hitched" — whenever the two
-                        // 450 ms timelines diverged during Starting.
-                        tween: Tween(end: runTarget ? 1 : 0),
-                        duration: context.motionDuration(
-                          const Duration(milliseconds: 450),
-                        ),
-                        curve: Curves.easeOutBack,
-                        builder: (_, progress, _) => Transform.rotate(
-                          angle: math.pi / 6 * progress,
-                          child: Transform.scale(
-                            scale: 1 + .12 * progress,
-                            child: ShapeBadge(
-                              shape: MaterialShapes.cookie12Sided,
-                              size: 240,
-                              color: Color.lerp(
-                                SurfaceLevel.block.colorOf(color),
-                                Color.alphaBlend(
-                                  color.primary.withValues(alpha: .1),
-                                  SurfaceLevel.card.colorOf(color),
-                                ),
-                                progress.clamp(0, 1),
-                              )!,
+          padding: EdgeInsets.zero,
+          radius: cardRadius,
+          clipBehavior: Clip.none,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ClipPath(
+                  clipper: ShapeBorderClipper(
+                    shape: AppShape.all(cardRadius),
+                    textDirection: Directionality.of(context),
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      PositionedDirectional(
+                        end: -60,
+                        top: -66,
+                        child: TweenAnimationBuilder<double>(
+                          // The tap intent, like the button itself (FlClash's `isStart`):
+                          // core truth here made the 240dp badge spring seconds after the
+                          // 88dp button — "it moved, then hitched" — whenever the two
+                          // 450 ms timelines diverged during Starting.
+                          tween: Tween(end: runTarget ? 1 : 0),
+                          duration: context.motionDuration(
+                            const Duration(milliseconds: 450),
+                          ),
+                          curve: Curves.easeOutBack,
+                          builder: (_, progress, _) => Transform.rotate(
+                            angle: math.pi / 6 * progress,
+                            child: Transform.scale(
+                              scale: 1 + .12 * progress,
+                              child: ShapeBadge(
+                                shape: MaterialShapes.cookie12Sided,
+                                size: 240,
+                                color: Color.lerp(
+                                  SurfaceLevel.block.colorOf(color),
+                                  Color.alphaBlend(
+                                    color.primary.withValues(alpha: .1),
+                                    SurfaceLevel.card.colorOf(color),
+                                  ),
+                                  progress.clamp(0, 1),
+                                )!,
+                              ),
                             ),
                           ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 18, 16, 18),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            height: 26 * scale,
+                            child: Row(
+                              spacing: 8,
+                              children: [
+                                GlyphIcon(
+                                  AppGlyphs.status,
+                                  size: 18,
+                                  color: color.onSurfaceVariant,
+                                ),
+                                Expanded(
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) => Row(
+                                      spacing: 8,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            context.tr('Status'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyle.subheadline.of(
+                                              context,
+                                              emphasized: true,
+                                            ),
+                                          ),
+                                        ),
+                                        ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            maxWidth: math.max(
+                                              0,
+                                              constraints.maxWidth - 8,
+                                            ),
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            child: DashboardChip(
+                                              label: context.tr(status),
+                                              tone: runTarget
+                                                  ? DashboardChipTone.ok
+                                                  : DashboardChipTone.idle,
+                                              dot: runTarget,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            spacing: 12,
+                            children: [
+                              _CountryBadge(
+                                country: info?['country'] as String?,
+                                active: runTarget,
+                                // A lookup already in flight keeps its state but
+                                // holds the spin while the button turns: the
+                                // rotation is 60 fps of re-tessellation, and the
+                                // turn owns the frame budget.
+                                checking:
+                                    (ipLoading || _qualityChecking) &&
+                                    !_turnRunning,
+                                onRefresh:
+                                    !transitioning &&
+                                        !remote &&
+                                        !_checking &&
+                                        !_qualityChecking
+                                    ? _retry
+                                    : null,
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // The IP foreground follows the run state;
+                                    // fading it beats the hard cut between
+                                    // onSurfaceVariant and onSurface.
+                                    TweenAnimationBuilder<Color?>(
+                                      tween: ColorTween(end: foreground),
+                                      duration: context.motionDuration(
+                                        const Duration(milliseconds: 200),
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (_, animatedForeground, _) {
+                                        final ipStyle = AppTextStyle.title2
+                                            .of(context, emphasized: true)
+                                            .toTabular
+                                            .copyWith(
+                                              color:
+                                                  animatedForeground ??
+                                                  foreground,
+                                              letterSpacing: 0,
+                                            );
+                                        return SizedBox(
+                                          height:
+                                              AppTextStyle.title2.leading *
+                                              scale,
+                                          child: Align(
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            child: ip != null
+                                                ? Tooltip(
+                                                    message: context.tr(
+                                                      'Outbound IP details',
+                                                    ),
+                                                    child: FocusRing(
+                                                      shape: AppShape.xs,
+                                                      standsOff: true,
+                                                      child: PressRegion(
+                                                        onTap: () => openForm(
+                                                          context,
+                                                          EgressDetails(
+                                                            info: info!,
+                                                            updates:
+                                                                _detailsRevision,
+                                                            read: () =>
+                                                                _egress ?? info,
+                                                          ),
+                                                        ),
+                                                        shape: AppShape.xs,
+                                                        child: _IpText(
+                                                          ip: ip,
+                                                          style: ipStyle,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  )
+                                                : ipLoading
+                                                ? SkeletonText(
+                                                    width: 140,
+                                                    style: ipStyle,
+                                                  )
+                                                : Text(
+                                                    _error == null
+                                                        ? '—'
+                                                        : context.tr(
+                                                            'Check failed',
+                                                          ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: ipStyle.copyWith(
+                                                      color: _error == null
+                                                          ? (animatedForeground ??
+                                                                foreground)
+                                                          : color.error,
+                                                    ),
+                                                  ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 4),
+                                    SizedBox(
+                                      height: 28,
+                                      child: ClipRect(
+                                        child: _error != null && ip == null
+                                            ? Align(
+                                                alignment: AlignmentDirectional
+                                                    .centerStart,
+                                                child: Tooltip(
+                                                  message: _error!,
+                                                  child: Text(
+                                                    context.tr(
+                                                      'Tap icon to retry',
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: _statusLabelStyle(
+                                                      context,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : Wrap(
+                                                spacing: 6,
+                                                runSpacing: 28,
+                                                children: [
+                                                  // Each chip paints as soon as
+                                                  // its own datum arrives, not
+                                                  // when the whole probe settles.
+                                                  if (info?['type'] is String)
+                                                    Tooltip(
+                                                      message:
+                                                          _qualityError == null
+                                                          ? ''
+                                                          : context.tr(
+                                                              'IP quality unavailable',
+                                                            ),
+                                                      child: DashboardChip(
+                                                        label: context.tr(
+                                                          info!['type']
+                                                              as String,
+                                                        ),
+                                                        large: true,
+                                                      ),
+                                                    )
+                                                  else if (loading ||
+                                                      _qualityChecking)
+                                                    const SkeletonPill(
+                                                      width: 48,
+                                                      height: 28,
+                                                    )
+                                                  else
+                                                    DashboardChip(
+                                                      label: context.tr(
+                                                        'Unknown type',
+                                                      ),
+                                                      large: true,
+                                                    ),
+                                                  if (info?['quality']
+                                                      is String)
+                                                    DashboardChip(
+                                                      label:
+                                                          '${context.tr('Quality')} ${context.tr(info!['quality'] as String)}',
+                                                      large: true,
+                                                      tone:
+                                                          info['quality'] ==
+                                                              'Good'
+                                                          ? DashboardChipTone.ok
+                                                          : info['quality'] ==
+                                                                'Risky'
+                                                          ? DashboardChipTone
+                                                                .warn
+                                                          : DashboardChipTone
+                                                                .idle,
+                                                    )
+                                                  else if (loading ||
+                                                      _qualityChecking)
+                                                    const SkeletonPill(
+                                                      width: 72,
+                                                      height: 28,
+                                                    ),
+                                                ],
+                                              ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            // FlClash's `_Cells` row: the clock stays narrow and
+                            // the location takes the rest, with the metric gap.
+                            spacing: cellGap,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(minWidth: 84),
+                                child: _StatusCell(
+                                  label: 'Run time',
+                                  child: _RuntimeValue(
+                                    // The service's own elapsed time is the
+                                    // authority; `startedAt` stays as the fallback
+                                    // for a control that cannot report it.
+                                    uptime: running
+                                        ? ref
+                                              .read(boxControllerProvider)
+                                              .kernel
+                                              .uptime
+                                        : null,
+                                    startedAt: running ? view.startedAt : null,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: _StatusCell(
+                                  label: context.tr('Location'),
+                                  child: region.isNotEmpty
+                                      ? Tooltip(
+                                          message: region,
+                                          child: Text(
+                                            region,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: _statusCellStyle(context),
+                                          ),
+                                        )
+                                      : loading
+                                      ? SkeletonText(
+                                          width: 96,
+                                          style: _statusCellStyle(context),
+                                        )
+                                      : Text(
+                                          '—',
+                                          maxLines: 1,
+                                          style: _statusCellStyle(context),
+                                        ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      width: 88,
+                      child: Center(
+                        // FlClash's `_StartToggle` gets `enabled: hasProfile` —
+                        // the button stays blue and pressable through the whole
+                        // transition, and the morph follows the tap intent on
+                        // the tap frame (the transition IS the feedback).
+                        child: AnimatedSwitcher(
+                          duration: context.motionDuration(
+                            const Duration(milliseconds: 200),
+                          ),
+                          child: remote
+                              ? const GlyphIcon(
+                                  AppGlyphs.proxies,
+                                  key: ValueKey('remote'),
+                                  size: 60,
+                                )
+                              : RepaintBoundary(
+                                  child: StartToggle(
+                                    key: const ValueKey('toggle'),
+                                    size: 88,
+                                    enabled:
+                                        running ||
+                                        selectedConfiguration != null,
+                                    running: runTarget,
+                                    suspended: false,
+                                    onTap: _toggle,
+                                    onTurnChanged: _onTurnChanged,
+                                  ),
+                                ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(20, 18, 16, 18),
-              child: Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          height: 26 * scale,
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              GlyphIcon(
-                                AppGlyphs.status,
-                                size: 18,
-                                color: color.onSurfaceVariant,
-                              ),
-                              Expanded(
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) => Row(
-                                    spacing: 8,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          context.tr('Status'),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppTextStyle.subheadline.of(
-                                            context,
-                                            emphasized: true,
-                                          ),
-                                        ),
-                                      ),
-                                      ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          maxWidth: math.max(
-                                            0,
-                                            constraints.maxWidth - 8,
-                                          ),
-                                        ),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment:
-                                              AlignmentDirectional.centerStart,
-                                          child: DashboardChip(
-                                            label: context.tr(status),
-                                            tone: runTarget
-                                                ? DashboardChipTone.ok
-                                                : DashboardChipTone.idle,
-                                            dot: runTarget,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          spacing: 12,
-                          children: [
-                            _CountryBadge(
-                              country: info?['country'] as String?,
-                              active: runTarget,
-                              // A lookup already in flight keeps its state but
-                              // holds the spin while the button turns: the
-                              // rotation is 60 fps of re-tessellation, and the
-                              // turn owns the frame budget.
-                              checking:
-                                  (ipLoading || _qualityChecking) &&
-                                  !_turnRunning,
-                              onRefresh:
-                                  !transitioning &&
-                                      !remote &&
-                                      !_checking &&
-                                      !_qualityChecking
-                                  ? _retry
-                                  : null,
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  // The IP foreground follows the run state;
-                                  // fading it beats the hard cut between
-                                  // onSurfaceVariant and onSurface.
-                                  TweenAnimationBuilder<Color?>(
-                                    tween: ColorTween(end: foreground),
-                                    duration: context.motionDuration(
-                                      const Duration(milliseconds: 200),
-                                    ),
-                                    curve: Curves.easeOutCubic,
-                                    builder: (_, animatedForeground, _) {
-                                      final ipStyle = AppTextStyle.title2
-                                          .of(context, emphasized: true)
-                                          .toTabular
-                                          .copyWith(
-                                            color:
-                                                animatedForeground ??
-                                                foreground,
-                                            letterSpacing: 0,
-                                          );
-                                      return SizedBox(
-                                        height:
-                                            AppTextStyle.title2.leading * scale,
-                                        child: Align(
-                                          alignment:
-                                              AlignmentDirectional.centerStart,
-                                          child: ip != null
-                                              ? Tooltip(
-                                                  message: context.tr(
-                                                    'Outbound IP details',
-                                                  ),
-                                                  child: FocusRing(
-                                                    shape: AppShape.xs,
-                                                    standsOff: true,
-                                                    child: PressRegion(
-                                                      onTap: () => openForm(
-                                                        context,
-                                                        EgressDetails(
-                                                          info: info!,
-                                                          updates:
-                                                              _detailsRevision,
-                                                          read: () =>
-                                                              _egress ?? info,
-                                                        ),
-                                                      ),
-                                                      shape: AppShape.xs,
-                                                      child: _IpText(
-                                                        ip: ip,
-                                                        style: ipStyle,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                )
-                                              : ipLoading
-                                              ? SkeletonText(
-                                                  width: 140,
-                                                  style: ipStyle,
-                                                )
-                                              : Text(
-                                                  _error == null
-                                                      ? '—'
-                                                      : context.tr(
-                                                          'Check failed',
-                                                        ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: ipStyle.copyWith(
-                                                    color: _error == null
-                                                        ? (animatedForeground ??
-                                                              foreground)
-                                                        : color.error,
-                                                  ),
-                                                ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  const SizedBox(height: 4),
-                                  SizedBox(
-                                    height: 28,
-                                    child: ClipRect(
-                                      child: _error != null && ip == null
-                                          ? Align(
-                                              alignment: AlignmentDirectional
-                                                  .centerStart,
-                                              child: Tooltip(
-                                                message: _error!,
-                                                child: Text(
-                                                  context.tr(
-                                                    'Tap icon to retry',
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: _statusLabelStyle(
-                                                    context,
-                                                  ),
-                                                ),
-                                              ),
-                                            )
-                                          : Wrap(
-                                              spacing: 6,
-                                              runSpacing: 28,
-                                              children: [
-                                                // Each chip paints as soon as
-                                                // its own datum arrives, not
-                                                // when the whole probe settles.
-                                                if (info?['type'] is String)
-                                                  Tooltip(
-                                                    message:
-                                                        _qualityError == null
-                                                        ? ''
-                                                        : context.tr(
-                                                            'IP quality unavailable',
-                                                          ),
-                                                    child: DashboardChip(
-                                                      label: context.tr(
-                                                        info!['type'] as String,
-                                                      ),
-                                                      large: true,
-                                                    ),
-                                                  )
-                                                else if (loading || _qualityChecking)
-                                                  const SkeletonPill(
-                                                    width: 48,
-                                                    height: 28,
-                                                  )
-                                                else
-                                                  DashboardChip(
-                                                    label: context.tr(
-                                                      'Unknown type',
-                                                    ),
-                                                    large: true,
-                                                  ),
-                                                if (info?['quality'] is String)
-                                                  DashboardChip(
-                                                    label:
-                                                        '${context.tr('Quality')} ${context.tr(info!['quality'] as String)}',
-                                                    large: true,
-                                                    tone: info['quality'] == 'Good'
-                                                        ? DashboardChipTone.ok
-                                                        : info['quality'] == 'Risky'
-                                                        ? DashboardChipTone.warn
-                                                        : DashboardChipTone.idle,
-                                                  )
-                                                else if (loading || _qualityChecking)
-                                                  const SkeletonPill(
-                                                    width: 72,
-                                                    height: 28,
-                                                  ),
-                                              ],
-                                            ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          // FlClash's `_Cells` row: the clock stays narrow and
-                          // the location takes the rest, with the metric gap.
-                          spacing: cellGap,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(minWidth: 84),
-                              child: _StatusCell(
-                                label: 'Run time',
-                                child: _RuntimeValue(
-                                  // The service's own elapsed time is the
-                                  // authority; `startedAt` stays as the fallback
-                                  // for a control that cannot report it.
-                                  uptime: running
-                                      ? ref
-                                            .read(boxControllerProvider)
-                                            .kernel
-                                            .uptime
-                                      : null,
-                                  startedAt: running ? view.startedAt : null,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: _StatusCell(
-                                label: context.tr('Location'),
-                                child: region.isNotEmpty
-                                    ? Tooltip(
-                                        message: region,
-                                        child: Text(
-                                          region,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: _statusCellStyle(context),
-                                        ),
-                                      )
-                                    : loading
-                                    ? SkeletonText(
-                                        width: 96,
-                                        style: _statusCellStyle(context),
-                                      )
-                                    : Text(
-                                        '—',
-                                        maxLines: 1,
-                                        style: _statusCellStyle(context),
-                                      ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: 88,
-                    child: Center(
-                      // FlClash's `_StartToggle` gets `enabled: hasProfile` —
-                      // the button stays blue and pressable through the whole
-                      // transition, and the morph follows the tap intent on
-                      // the tap frame (the transition IS the feedback).
-                      child: AnimatedSwitcher(
-                        duration: context.motionDuration(
-                          const Duration(milliseconds: 200),
-                        ),
-                        child: remote
-                            ? const GlyphIcon(
-                                AppGlyphs.proxies,
-                                key: ValueKey('remote'),
-                                size: 60,
-                              )
-                            : RepaintBoundary(
-                                child: StartToggle(
-                                  key: const ValueKey('toggle'),
-                                  size: 88,
-                                  enabled:
-                                      running || selectedConfiguration != null,
-                                  running: runTarget,
-                                  suspended: false,
-                                  onTap: _toggle,
-                                  onTurnChanged: _onTurnChanged,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
@@ -1125,8 +1131,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
 /// FlClash's `DashboardShadows.e1` for the status card. CSS blur is twice its
 /// sigma; Flutter turns blur radius r into sigma 0.577r+0.5, so convert it.
 List<BoxShadow> _statusCardShadows(BuildContext context) {
-  double blur(double cssBlur) =>
-      cssBlur <= 1 ? 0 : (cssBlur / 2 - .5) / .57735;
+  double blur(double cssBlur) => cssBlur <= 1 ? 0 : (cssBlur / 2 - .5) / .57735;
   BoxShadow shadow(int alpha, double y, double cssBlur, [double spread = 0]) =>
       BoxShadow(
         color: Color.fromARGB(alpha, 0, 0, 0),
@@ -1136,11 +1141,7 @@ List<BoxShadow> _statusCardShadows(BuildContext context) {
       );
   return context.colorScheme.brightness == Brightness.dark
       ? [shadow(0x80, 1, 2), shadow(0x8C, 10, 28, -6)]
-      : [
-          shadow(0x0D, .5, 1),
-          shadow(0x0A, 2, 6),
-          shadow(0x17, 12, 32, -6),
-        ];
+      : [shadow(0x0D, .5, 1), shadow(0x0A, 2, 6), shadow(0x17, 12, 32, -6)];
 }
 
 /// `ShapeDecoration`'s shadows double-darken beneath an opaque superellipse;
@@ -1538,9 +1539,7 @@ class EgressDetails extends StatelessWidget {
           if (info['isp'] != null) 'ISP': info['isp'],
           'ASN': info['asn'],
           'Type': context.tr(
-            info['type'] is String
-                ? info['type'] as String
-                : 'Unknown type',
+            info['type'] is String ? info['type'] as String : 'Unknown type',
           ),
           if (info['quality'] is String)
             'Quality': context.tr(info['quality'] as String),

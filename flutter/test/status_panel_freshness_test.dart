@@ -1,6 +1,5 @@
 // Probe freshness, restored order and layout. Split from status_panel_test.dart; assertions are unchanged.
 
-
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/status_panel.dart';
 import 'package:flutter_test/flutter_test.dart';

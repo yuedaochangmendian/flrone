@@ -236,7 +236,10 @@ class _NestedPagedSheetState extends State<NestedPagedSheet> {
         onGenerateInitialRoutes: (_, _) => [
           // The same path as the back key: honours onExit/onDismiss instead of
           // popping the outer navigator directly.
-          PagedSheetRoute(builder: widget.builder, onPopFirst: (_) => _handlePop()),
+          PagedSheetRoute(
+            builder: widget.builder,
+            onPopFirst: (_) => _handlePop(),
+          ),
         ],
       ),
     );

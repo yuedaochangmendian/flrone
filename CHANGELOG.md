@@ -1,3 +1,28 @@
+#### 4.20.0 (preview)
+
+This line replaces the kernel and rebuilds the configuration surfaces from it; old
+formats are intentionally not migrated.
+
+**Changes**
+
+* **Kernel: MiChongs sing-box xiaobaf14g.2 (patched).** The app now ships the patched
+  `sbextend` ref `v1.15.0-alpha.16-xiaobaf14g.2-flrone.1` (MiChongs `c9efd37`) with
+  auto-selector registration and per-outbound traffic. The old `ext` kernel, the old
+  fork pin and the external uTLS mirror are gone; uTLS source is carried in-tree and
+  the unfetchable reF1nd modules ship as `localmods`.
+* **Native routing and DNS.** The route surface is a native sing-box route object
+  (providers, native rules/actions, final/default resolver/strategy) with
+  `getRouteObject`/`saveRouteObject`; backups carry it forward-only. DNS is a full
+  kernel DNS document (all server types, rules, cache/optimistic) instead of the
+  retired DNS object.
+* **New protocol surfaces.** anyx, quicx, nowhere, smart, smart-loadbalance and
+  smart-region forms; endpoint/service/experimental rows are exposed through
+  forward-only platform JSON settings. juicity/mieru/trusttunnel and the outbound
+  forms of wireguard/masque/openvpn/openconnect are removed (those are endpoints).
+* **Future-only cleanup.** Legacy route/DNS migrations, profile merge, custom
+  full-config profiles, the old rule table/store, WARP-MASQUE and eBPF are removed;
+  no historical config is migrated.
+
 #### 4.19.0
 
 This line reworks the node editor and consolidates the release lineup.

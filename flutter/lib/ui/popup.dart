@@ -359,9 +359,8 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
               sourceColor: sourceColor,
               sourceImage: sourceImage,
               bareSource: bareSource,
-              surfaceColor: SurfaceLevel.floatingOf(
-                colorScheme,
-              ).colorOf(colorScheme),
+              surfaceColor: SurfaceLevel.floatingOf(colorScheme)
+                  .colorOf(colorScheme),
               shadows: menuShadows(colorScheme),
               glass: glass
                   ? (
@@ -2079,9 +2078,8 @@ class _PopupMenuState extends State<PopupMenu>
     // Whole rows above, not centring, keep the half row a label cut at the foot.
     final visible = _maxVisibleItems;
     final alignment = (visible ~/ 2) / (visible - 0.5);
-    Scrollable.maybeOf(
-      row,
-    )?.position.ensureVisible(row.findRenderObject()!, alignment: alignment);
+    Scrollable.maybeOf(row)?.position
+        .ensureVisible(row.findRenderObject()!, alignment: alignment);
   }
 
   double _rowExtentOf(BuildContext context) =>
@@ -2556,9 +2554,8 @@ class _PopupMenuState extends State<PopupMenu>
         EmojiText(
           detail,
           maxLines: 1,
-          style: _detailStyleOf(
-            style,
-          ).copyWith(color: enabled ? secondary : secondary.opacity30),
+          style: _detailStyleOf(style)
+              .copyWith(color: enabled ? secondary : secondary.opacity30),
         ),
       ],
     );

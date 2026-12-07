@@ -17,7 +17,6 @@ void main() {
   });
   tearDown(harness.stop);
 
-
   // The Proxies screen's node rows ride the bulk lane while it is open; every other screen
   // gets the counts-only map on the ordinary path. Both must land in the same field.
   test('encoded group rows land in groups', () async {

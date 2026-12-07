@@ -286,10 +286,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     for (final item in encoded.split('\u0000')) {
       final separator = item.indexOf('|');
       if (separator < 0) continue;
-      notes.add((
-        item.substring(0, separator),
-        item.substring(separator + 1),
-      ));
+      notes.add((item.substring(0, separator), item.substring(separator + 1)));
     }
     return notes;
   }

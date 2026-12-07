@@ -165,10 +165,13 @@ class _NotificationPermissionRowState
 
   Future<void> _load() async {
     try {
-      final state = await ref.read(boxControllerProvider).notificationPermissionState();
+      final state = await ref
+          .read(boxControllerProvider)
+          .notificationPermissionState();
       if (!mounted) return;
-      setState(() => _allowed =
-          state['granted'] == true && state['enabled'] == true);
+      setState(
+        () => _allowed = state['granted'] == true && state['enabled'] == true,
+      );
     } catch (_) {
       if (mounted) setState(() => _allowed = null);
     }
@@ -197,6 +200,7 @@ class _NotificationPermissionRowState
     );
   }
 }
+
 /// Throne's General page: connection, behaviour, and the update entry upstream keeps here.
 ///
 /// Removed here, because Throne has no equivalent: auto redirect, dynamic notification, deprecation

@@ -101,9 +101,7 @@ class DecorationListItem extends StatelessWidget {
                 contentPadding ??
                 EdgeInsetsDirectional.only(
                   start: insets.leading,
-                  end: trailing == null
-                      ? insets.leading
-                      : insets.trailing,
+                  end: trailing == null ? insets.leading : insets.trailing,
                 ),
             title: _ListRowSeparatorStart(child: title),
             subtitle: subtitle,

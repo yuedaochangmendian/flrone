@@ -21,8 +21,17 @@ class Suggestion {
   /// Value suggestions are worth asking for right after this key was inserted.
   final bool chain;
   final bool isKey;
-  const Suggestion(this.label, this.detail, this.insert, this.before, this.after,
-      this.selectStart, this.selectEnd, this.chain, this.isKey);
+  const Suggestion(
+    this.label,
+    this.detail,
+    this.insert,
+    this.before,
+    this.after,
+    this.selectStart,
+    this.selectEnd,
+    this.chain,
+    this.isKey,
+  );
 }
 
 enum _State { key, colon, value, afterValue }
@@ -37,7 +46,8 @@ class _Frame {
   final keys = <String>{};
   final scalars = <String, Object?>{};
   final values = <String>{};
-  _Frame(this.isObject, this.segment, this.parent) : state = isObject ? _State.key : _State.value;
+  _Frame(this.isObject, this.segment, this.parent)
+    : state = isObject ? _State.key : _State.value;
 }
 
 class _Capture {
@@ -48,7 +58,15 @@ class _Capture {
   final int end;
   final bool inString;
   final String prefix;
-  _Capture(this.frames, this.state, this.pendingKey, this.start, this.end, this.inString, this.prefix);
+  _Capture(
+    this.frames,
+    this.state,
+    this.pendingKey,
+    this.start,
+    this.end,
+    this.inString,
+    this.prefix,
+  );
 }
 
 class _Scan {
@@ -78,7 +96,12 @@ class SchemaCompletion {
   final List<String> roots;
   final Map<String, String> typeAliases;
   final Map<String, List<String>> builtinTags;
-  SchemaCompletion(this.doc, this.roots, {this.typeAliases = const {}, this.builtinTags = const {}});
+  SchemaCompletion(
+    this.doc,
+    this.roots, {
+    this.typeAliases = const {},
+    this.builtinTags = const {},
+  });
 
   List<Suggestion> suggest(String text, int caret) {
     if (caret < 0 || caret > text.length) return const [];
@@ -90,18 +113,31 @@ class SchemaCompletion {
     if (top == null) return const [];
     final typed = capture.inString || capture.prefix.isNotEmpty;
     List<Suggestion> suggestions;
-    if (top.isObject && (capture.state == _State.key || capture.state == _State.afterValue)) {
+    if (top.isObject &&
+        (capture.state == _State.key || capture.state == _State.afterValue)) {
       if (!typed) return const [];
       suggestions = _keySuggestions(text, capture, top);
     } else if (top.isObject && capture.state == _State.value) {
       final key = capture.pendingKey;
       if (key == null) return const [];
       final schemas = _propertySchemas(capture.frames, key);
-      suggestions = _valueSuggestions(text, capture, schemas, top.values, scan.tags);
+      suggestions = _valueSuggestions(
+        text,
+        capture,
+        schemas,
+        top.values,
+        scan.tags,
+      );
     } else if (!top.isObject && capture.state == _State.value) {
       if (!typed) return const [];
       final schemas = _elementSchemas(capture.frames);
-      suggestions = _valueSuggestions(text, capture, schemas, top.values, scan.tags);
+      suggestions = _valueSuggestions(
+        text,
+        capture,
+        schemas,
+        top.values,
+        scan.tags,
+      );
     } else {
       return const [];
     }
@@ -121,7 +157,15 @@ class SchemaCompletion {
 
     void doCapture(int start, int end, bool inString, String prefix) {
       final frame = top();
-      capture = _Capture(List.of(stack), frame?.state, frame?.pendingKey, start, end, inString, prefix);
+      capture = _Capture(
+        List.of(stack),
+        frame?.state,
+        frame?.pendingKey,
+        start,
+        end,
+        inString,
+        prefix,
+      );
       editing = start;
     }
 
@@ -170,12 +214,16 @@ class SchemaCompletion {
         while (end < n && text[end] != '\n') {
           end++;
         }
-        if (capture == null && caret >= i + 1 && caret <= end) return _Scan(null, tags);
+        if (capture == null && caret >= i + 1 && caret <= end) {
+          return _Scan(null, tags);
+        }
         i = end;
       } else if (c == '/' && i + 1 < n && text[i + 1] == '*') {
         final close = text.indexOf('*/', i + 2);
         final end = close < 0 ? n : close + 2;
-        if (capture == null && caret > i && caret < end) return _Scan(null, tags);
+        if (capture == null && caret > i && caret < end) {
+          return _Scan(null, tags);
+        }
         i = end;
       } else if (c == '"') {
         var end = i + 1;
@@ -207,14 +255,18 @@ class SchemaCompletion {
           doCapture(i, replaceEnd, true, text.substring(i + 1, caret));
         }
         final raw = text.substring(i + 1, contentEnd);
-        final decoded = !raw.contains(r'\') ? raw : (JsonTree.parse('"$raw"').root?.string ?? raw);
+        final decoded = !raw.contains(r'\')
+            ? raw
+            : (JsonTree.parse('"$raw"').root?.string ?? raw);
         onScalar(decoded, i, true, decoded);
         i = end;
       } else if (c == '{' || c == '[') {
         final parent = top();
         final segment = parent == null
             ? null
-            : parent.isObject ? (parent.pendingKey ?? '') : '${parent.index}';
+            : parent.isObject
+            ? (parent.pendingKey ?? '')
+            : '${parent.index}';
         stack.add(_Frame(c == '{', segment, parent));
         i++;
       } else if (c == '}' || c == ']') {
@@ -225,7 +277,9 @@ class SchemaCompletion {
         i++;
       } else if (c == ':') {
         final frame = top();
-        if (frame != null && frame.isObject && frame.state == _State.colon) frame.state = _State.value;
+        if (frame != null && frame.isObject && frame.state == _State.colon) {
+          frame.state = _State.value;
+        }
         i++;
       } else if (c == ',') {
         final frame = top();
@@ -244,7 +298,9 @@ class SchemaCompletion {
         while (end < n && _isWordChar(text[end])) {
           end++;
         }
-        if (capture == null && caret > i && caret <= end) doCapture(i, end, false, text.substring(i, caret));
+        if (capture == null && caret > i && caret <= end) {
+          doCapture(i, end, false, text.substring(i, caret));
+        }
         final word = text.substring(i, end);
         final Object? value = switch (word) {
           'true' => true,
@@ -268,24 +324,36 @@ class SchemaCompletion {
   // ---- schema resolution
 
   /// Every way an instance can satisfy [node]: lists of schema parts whose direct keywords apply together.
-  List<List<Map<String, dynamic>>> _alternatives(Map<String, dynamic> node, [int depth = 0]) {
+  List<List<Map<String, dynamic>>> _alternatives(
+    Map<String, dynamic> node, [
+    int depth = 0,
+  ]) {
     final n = doc.deref(node);
-    if (depth > 8) return [[n]];
-    var result = <List<Map<String, dynamic>>>[[n]];
+    if (depth > 8) {
+      return [
+        [n],
+      ];
+    }
+    var result = <List<Map<String, dynamic>>>[
+      [n],
+    ];
     for (final sub in SchemaDocument.list(n['allOf'])) {
       final own = SchemaDocument.obj(sub);
       if (own == null) continue;
       result = _product(result, _alternatives(own, depth + 1));
     }
-    final union = [...SchemaDocument.list(n['oneOf']), ...SchemaDocument.list(n['anyOf'])];
+    final union = [
+      ...SchemaDocument.list(n['oneOf']),
+      ...SchemaDocument.list(n['anyOf']),
+    ];
     if (union.isNotEmpty) {
-      result = _product(
-        result,
-        [
-          for (final it in union)
-            ..._alternatives(SchemaDocument.obj(it) ?? SchemaDocument.empty, depth + 1),
-        ],
-      );
+      result = _product(result, [
+        for (final it in union)
+          ..._alternatives(
+            SchemaDocument.obj(it) ?? SchemaDocument.empty,
+            depth + 1,
+          ),
+      ]);
     }
     return result;
   }
@@ -305,16 +373,23 @@ class SchemaCompletion {
     return out;
   }
 
-  List<List<Map<String, dynamic>>> _alternativesOf(List<Map<String, dynamic>> schemas) =>
-      [for (final schema in schemas) ..._alternatives(schema)];
+  List<List<Map<String, dynamic>>> _alternativesOf(
+    List<Map<String, dynamic>> schemas,
+  ) => [for (final schema in schemas) ..._alternatives(schema)];
 
-  Map<String, Map<String, dynamic>> _properties(List<Map<String, dynamic>> alt) {
+  Map<String, Map<String, dynamic>> _properties(
+    List<Map<String, dynamic>> alt,
+  ) {
     final out = <String, Map<String, dynamic>>{};
     for (final part in alt) {
       final props = SchemaDocument.obj(part['properties']);
       if (props == null) continue;
       props.forEach((key, rule) {
-        if (!out.containsKey(key)) out[key] = doc.deref(SchemaDocument.obj(rule) ?? SchemaDocument.empty);
+        if (!out.containsKey(key)) {
+          out[key] = doc.deref(
+            SchemaDocument.obj(rule) ?? SchemaDocument.empty,
+          );
+        }
       });
     }
     return out;
@@ -341,7 +416,11 @@ class SchemaCompletion {
   bool _isObjectShape(List<Map<String, dynamic>> alt) {
     final types = _types(alt);
     if (types.isNotEmpty) return types.contains('object');
-    return alt.any((part) => part.containsKey('properties') || part.containsKey('additionalProperties'));
+    return alt.any(
+      (part) =>
+          part.containsKey('properties') ||
+          part.containsKey('additionalProperties'),
+    );
   }
 
   bool _isArrayShape(List<Map<String, dynamic>> alt) {
@@ -371,8 +450,11 @@ class SchemaCompletion {
               return candidates.where((alt) {
                 final rule = _properties(alt)[key];
                 if (rule == null) return false;
-                return SchemaDocument.pinnedValues(rule).any((option) =>
-                    SchemaDocument.scalarText(option).isNotEmpty && _samePlain(option, given));
+                return SchemaDocument.pinnedValues(rule).any(
+                  (option) =>
+                      SchemaDocument.scalarText(option).isNotEmpty &&
+                      _samePlain(option, given),
+                );
               }).toList();
             })()
           : candidates.where((alt) => !_required(alt).contains(key)).toList();
@@ -381,9 +463,15 @@ class SchemaCompletion {
     return candidates;
   }
 
-  String? _discriminator(List<List<Map<String, dynamic>>> candidates, Set<String> tried) {
+  String? _discriminator(
+    List<List<Map<String, dynamic>>> candidates,
+    Set<String> tried,
+  ) {
     final first = _properties(candidates.first);
-    final ordered = [...preferredDiscriminators.where(first.containsKey), ...first.keys];
+    final ordered = [
+      ...preferredDiscriminators.where(first.containsKey),
+      ...first.keys,
+    ];
     for (final key in ordered) {
       if (tried.contains(key)) continue;
       if (candidates.every((alt) {
@@ -398,18 +486,25 @@ class SchemaCompletion {
 
   Object? _instanceScalar(_Frame frame, String key) {
     final value = frame.scalars[key];
-    if (frame.parent == null && key == 'type' && value is String) return typeAliases[value] ?? value;
+    if (frame.parent == null && key == 'type' && value is String) {
+      return typeAliases[value] ?? value;
+    }
     return value;
   }
 
   /// Schemas of the container [frames] ends with.
   List<Map<String, dynamic>> _containerSchemas(List<_Frame> frames) {
-    var schemas = [for (final root in roots) if (doc.lookup(root) != null) doc.lookup(root)!];
+    var schemas = [
+      for (final root in roots)
+        if (doc.lookup(root) != null) doc.lookup(root)!,
+    ];
     for (var i = 0; i < frames.length - 1; i++) {
       final frame = frames[i];
       final segment = frames[i + 1].segment;
       if (segment == null) return const [];
-      schemas = frame.isObject ? _childOfObject(schemas, frame, segment, null) : _childOfArray(schemas);
+      schemas = frame.isObject
+          ? _childOfObject(schemas, frame, segment, null)
+          : _childOfArray(schemas);
       if (schemas.isEmpty) return schemas;
     }
     return schemas;
@@ -427,6 +522,7 @@ class SchemaCompletion {
     void add(Map<String, dynamic> rule) {
       if (seen.add(rule)) out.add(rule);
     }
+
     final alts = _discriminate(_alternativesOf(schemas), frame, exclude);
     for (final alt in alts) {
       final rule = _properties(alt)[key];
@@ -455,15 +551,26 @@ class SchemaCompletion {
     return out;
   }
 
-  List<Map<String, dynamic>> _propertySchemas(List<_Frame> frames, String key) =>
-      _childOfObject(_containerSchemas(frames), frames.last, key, key);
+  List<Map<String, dynamic>> _propertySchemas(
+    List<_Frame> frames,
+    String key,
+  ) => _childOfObject(_containerSchemas(frames), frames.last, key, key);
 
-  List<Map<String, dynamic>> _elementSchemas(List<_Frame> frames) => _childOfArray(_containerSchemas(frames));
+  List<Map<String, dynamic>> _elementSchemas(List<_Frame> frames) =>
+      _childOfArray(_containerSchemas(frames));
 
   // ---- suggestions
 
-  List<Suggestion> _keySuggestions(String text, _Capture capture, _Frame frame) {
-    final alts = _discriminate(_alternativesOf(_containerSchemas(capture.frames)), frame, null);
+  List<Suggestion> _keySuggestions(
+    String text,
+    _Capture capture,
+    _Frame frame,
+  ) {
+    final alts = _discriminate(
+      _alternativesOf(_containerSchemas(capture.frames)),
+      frame,
+      null,
+    );
     if (alts.isEmpty) return const [];
 
     var keys = <String>{};
@@ -478,7 +585,11 @@ class SchemaCompletion {
     final discriminator = alts.length > 1 ? _discriminator(alts, {}) : null;
     if (discriminator != null && !frame.scalars.containsKey(discriminator)) {
       // no variant chosen yet: the discriminator first, then what every variant accepts
-      final common = keys.where((key) => alts.every((alt) => _properties(alt).containsKey(key))).toSet();
+      final common = keys
+          .where(
+            (key) => alts.every((alt) => _properties(alt).containsKey(key)),
+          )
+          .toSet();
       keys = {discriminator, ...common};
       required.add(discriminator);
     }
@@ -502,16 +613,35 @@ class SchemaCompletion {
       final quoted = JsonFormatter.quote(key);
       final detail = _describe(keyRules) + (required.contains(key) ? ' *' : '');
       if (hasColon) {
-        out.add(_suggestion(key, detail, quoted, capture, quoted.length, quoted.length, false, true));
+        out.add(
+          _suggestion(
+            key,
+            detail,
+            quoted,
+            capture,
+            quoted.length,
+            quoted.length,
+            false,
+            true,
+          ),
+        );
         continue;
       }
       final template = _template(keyRules);
       final insert = '$quoted: ${template.text}${needsComma ? ',' : ''}';
       final base = quoted.length + 2;
-      out.add(_suggestion(
-        key, detail, insert, capture,
-        base + template.selectStart, base + template.selectEnd, template.chain, true,
-      ));
+      out.add(
+        _suggestion(
+          key,
+          detail,
+          insert,
+          capture,
+          base + template.selectStart,
+          base + template.selectEnd,
+          template.chain,
+          true,
+        ),
+      );
     }
     return out;
   }
@@ -534,22 +664,44 @@ class SchemaCompletion {
       if (value is String && present.contains(value)) continue;
       final insert = choice.snippet != null
           ? choice.snippet!
-          : value is String ? JsonFormatter.quote(value) : SchemaDocument.scalarText(value);
+          : value is String
+          ? JsonFormatter.quote(value)
+          : SchemaDocument.scalarText(value);
       if (!seen.add(insert)) continue;
       final caretAt = choice.snippet != null ? 1 : insert.length;
-      out.add(_suggestion(choice.label, choice.detail, insert + comma, capture, caretAt, caretAt, false, false));
+      out.add(
+        _suggestion(
+          choice.label,
+          choice.detail,
+          insert + comma,
+          capture,
+          caretAt,
+          caretAt,
+          false,
+          false,
+        ),
+      );
     }
     return out;
   }
 
-  List<_Choice> _choices(List<Map<String, dynamic>> schemas, Map<String, List<String>> documentTags) {
+  List<_Choice> _choices(
+    List<Map<String, dynamic>> schemas,
+    Map<String, List<String>> documentTags,
+  ) {
     final out = <_Choice>[];
     var objects = false;
     var arrays = false;
     for (final alt in _alternativesOf(schemas)) {
       for (final part in alt) {
         if (part.containsKey('const')) {
-          out.add(_Choice(SchemaDocument.scalarText(part['const']), 'const', part['const']));
+          out.add(
+            _Choice(
+              SchemaDocument.scalarText(part['const']),
+              'const',
+              part['const'],
+            ),
+          );
         }
         for (final value in SchemaDocument.list(part['enum'])) {
           out.add(_Choice(SchemaDocument.scalarText(value), 'enum', value));
@@ -559,7 +711,9 @@ class SchemaCompletion {
           out.add(const _Choice('true', 'boolean', true));
           out.add(const _Choice('false', 'boolean', false));
         }
-        if (types.contains('null')) out.add(const _Choice('null', 'null', null));
+        if (types.contains('null')) {
+          out.add(const _Choice('null', 'null', null));
+        }
         if (types.contains('object')) objects = true;
         if (types.contains('array')) arrays = true;
         for (final value in SchemaDocument.list(part['examples'])) {
@@ -588,17 +742,26 @@ class SchemaCompletion {
       for (final part in alt) {
         first = switch (part) {
           {'const': Object? value} => _kindOf(value),
-          {'enum': Object? value} => SchemaDocument.list(value).isEmpty
-              ? null
-              : _kindOf(SchemaDocument.list(value).first),
-          _ => SchemaDocument.types(part['type']).isEmpty ? null : SchemaDocument.types(part['type']).first,
+          {'enum': Object? value} =>
+            SchemaDocument.list(value).isEmpty
+                ? null
+                : _kindOf(SchemaDocument.list(value).first),
+          _ =>
+            SchemaDocument.types(part['type']).isEmpty
+                ? null
+                : SchemaDocument.types(part['type']).first,
         };
         if (first != null) break;
       }
       if (first != null) break;
     }
     return switch (first) {
-      'string' => _Template('""', 1, 1, _choices(rules, const {}).any((choice) => choice.value is String)),
+      'string' => _Template(
+        '""',
+        1,
+        1,
+        _choices(rules, const {}).any((choice) => choice.value is String),
+      ),
       'integer' || 'number' => const _Template('0', 0, 1, false),
       'boolean' => const _Template('false', 0, 5, false),
       'object' => const _Template('{}', 1, 1, false),
@@ -630,14 +793,28 @@ class SchemaCompletion {
     return names.join(' | ');
   }
 
-  Suggestion _suggestion(String label, String detail, String insert, _Capture capture,
-      int selectStart, int selectEnd, bool chain, bool isKey) {
-    final caret = capture.start + (capture.inString ? 1 : 0) + capture.prefix.length;
+  Suggestion _suggestion(
+    String label,
+    String detail,
+    String insert,
+    _Capture capture,
+    int selectStart,
+    int selectEnd,
+    bool chain,
+    bool isKey,
+  ) {
+    final caret =
+        capture.start + (capture.inString ? 1 : 0) + capture.prefix.length;
     return Suggestion(
-      label, detail, insert,
+      label,
+      detail,
+      insert,
       caret - capture.start,
       capture.end - caret,
-      selectStart, selectEnd, chain, isKey,
+      selectStart,
+      selectEnd,
+      chain,
+      isKey,
     );
   }
 
@@ -645,13 +822,16 @@ class SchemaCompletion {
   List<Suggestion> _filter(List<Suggestion> items, String prefix) {
     if (prefix.isEmpty) return items.take(maxSuggestions).toList();
     final caseInsensitive = _caseInsensitive();
-    int byLabel(Suggestion a, Suggestion b) => caseInsensitive(a.label, b.label);
+    int byLabel(Suggestion a, Suggestion b) =>
+        caseInsensitive(a.label, b.label);
     bool startsWith(Suggestion item) =>
         item.label.toLowerCase().startsWith(prefix.toLowerCase());
     bool contains(Suggestion item) =>
         item.label.toLowerCase().contains(prefix.toLowerCase());
     final starts = items.where(startsWith).toList()..sort(byLabel);
-    final containsPrefix = items.where((item) => !startsWith(item) && contains(item)).toList()..sort(byLabel);
+    final containsPrefix =
+        items.where((item) => !startsWith(item) && contains(item)).toList()
+          ..sort(byLabel);
     return [...starts, ...containsPrefix].take(maxSuggestions).toList();
   }
 
@@ -668,7 +848,9 @@ class SchemaCompletion {
   bool _samePlain(Object? option, Object? given) => switch (option) {
     String() => given is String && option == given,
     bool() => given is bool && option == given,
-    num() => given is num && SchemaDocument.sameNumber(option.toDouble(), given.toDouble()),
+    num() =>
+      given is num &&
+          SchemaDocument.sameNumber(option.toDouble(), given.toDouble()),
     null => given == null,
     _ => false,
   };
@@ -678,7 +860,10 @@ class SchemaCompletion {
     return (code >= 0x30 && code <= 0x39) ||
         (code >= 0x41 && code <= 0x5a) ||
         (code >= 0x61 && code <= 0x7a) ||
-        code == 0x5f || code == 0x2d || code == 0x2b || code == 0x2e ||
+        code == 0x5f ||
+        code == 0x2d ||
+        code == 0x2b ||
+        code == 0x2e ||
         // letters beyond ASCII count too (Kotlin isLetterOrDigit)
         code > 0x7f;
   }

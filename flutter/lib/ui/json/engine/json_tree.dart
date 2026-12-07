@@ -9,8 +9,11 @@ class JsonSpan {
   const JsonSpan(this.offset, this.length);
   int get end => offset + length;
 
-  @override bool operator ==(Object other) => other is JsonSpan && other.offset == offset && other.length == length;
-  @override int get hashCode => Object.hash(offset, length);
+  @override
+  bool operator ==(Object other) =>
+      other is JsonSpan && other.offset == offset && other.length == length;
+  @override
+  int get hashCode => Object.hash(offset, length);
 }
 
 /// One parsed value with its source span; object keys keep their order and their own spans (JsonTree.h).
@@ -68,7 +71,12 @@ class JsonTree {
     var line = 1, column = 1;
     final end = offset < text.length ? offset : text.length;
     for (var i = 0; i < end; i++) {
-      if (text[i] == '\n') { line++; column = 1; } else { column++; }
+      if (text[i] == '\n') {
+        line++;
+        column = 1;
+      } else {
+        column++;
+      }
     }
     return [line, column];
   }
@@ -81,7 +89,8 @@ class JsonTree {
     JsonType.string => value.string,
     JsonType.array => [for (final element in value.elements) toPlain(element)],
     JsonType.object_ => {
-      for (var i = 0; i < value.keys.length; i++) value.keys[i]: toPlain(value.members[i]),
+      for (var i = 0; i < value.keys.length; i++)
+        value.keys[i]: toPlain(value.members[i]),
     },
   };
 
@@ -91,11 +100,17 @@ class JsonTree {
     var candidate = token;
     var value = double.tryParse(candidate);
     if (value != null) return value;
-    if (candidate.endsWith('.')) candidate = candidate.substring(0, candidate.length - 1);
+    if (candidate.endsWith('.')) {
+      candidate = candidate.substring(0, candidate.length - 1);
+    }
     while (true) {
       final last = candidate.isEmpty ? '' : candidate[candidate.length - 1];
-      if (last == 'e' || last == 'E' || ((last == '+' || last == '-') &&
-          candidate.length >= 2 && (candidate[candidate.length - 2] == 'e' || candidate[candidate.length - 2] == 'E'))) {
+      if (last == 'e' ||
+          last == 'E' ||
+          ((last == '+' || last == '-') &&
+              candidate.length >= 2 &&
+              (candidate[candidate.length - 2] == 'e' ||
+                  candidate[candidate.length - 2] == 'E'))) {
         candidate = candidate.substring(0, candidate.length - 1);
       } else {
         break;
@@ -106,7 +121,9 @@ class JsonTree {
     // ".5" and "+.5": Dart wants a digit before the dot, the JVM does not.
     final bare = token.replaceFirst(RegExp('^[+-]'), '');
     if (bare.startsWith('.')) {
-      final sign = token.length > bare.length ? (token.startsWith('-') ? '-' : '+') : '';
+      final sign = token.length > bare.length
+          ? (token.startsWith('-') ? '-' : '+')
+          : '';
       return double.tryParse('$sign 0$bare'.replaceAll(' ', ''));
     }
     return null;
@@ -133,7 +150,9 @@ class _Parser {
 
   JsonParseResult run() {
     _skipTrivia();
-    if (_atEnd()) return JsonParseResult(null, 'Empty document', JsonSpan(pos, 0));
+    if (_atEnd()) {
+      return JsonParseResult(null, 'Empty document', JsonSpan(pos, 0));
+    }
     JsonValue root;
     try {
       root = parseValue(0);
@@ -142,7 +161,11 @@ class _Parser {
     }
     _skipTrivia();
     if (!_atEnd()) {
-      return JsonParseResult(null, 'Unexpected content after the end of the document', JsonSpan(pos, 1));
+      return JsonParseResult(
+        null,
+        'Unexpected content after the end of the document',
+        JsonSpan(pos, 1),
+      );
     }
     return JsonParseResult(root, '', const JsonSpan(0, 0));
   }
@@ -168,16 +191,18 @@ class _Parser {
       }
       if (c == 0x2f /* / */ && pos + 1 < text.length) {
         final next = text.codeUnitAt(pos + 1);
-        if (next == 0x2f /* // */) {
+        if (next == 0x2f /* // */ ) {
           pos += 2;
           while (pos < text.length && text.codeUnitAt(pos) != 0x0a) {
             pos++;
           }
           continue;
         }
-        if (next == 0x2a /* block */) {
+        if (next == 0x2a /* block */ ) {
           pos += 2;
-          while (pos + 1 < text.length && !(text.codeUnitAt(pos) == 0x2a && text.codeUnitAt(pos + 1) == 0x2f)) {
+          while (pos + 1 < text.length &&
+              !(text.codeUnitAt(pos) == 0x2a &&
+                  text.codeUnitAt(pos + 1) == 0x2f)) {
             pos++;
           }
           pos = pos + 1 < text.length ? pos + 2 : text.length;
@@ -195,7 +220,9 @@ class _Parser {
   }
 
   JsonValue parseValue(int depth) {
-    if (depth > JsonTree._maxParseDepth) _fail('The document is nested too deeply', pos);
+    if (depth > JsonTree._maxParseDepth) {
+      _fail('The document is nested too deeply', pos);
+    }
     _skipTrivia();
     if (_atEnd()) _fail('Unexpected end of document', pos, 0);
     return switch (_peek) {
@@ -214,7 +241,7 @@ class _Parser {
     pos++;
     final out = JsonValue(JsonType.object_);
     _skipTrivia();
-    if (_peek == 0x7d /* } */) {
+    if (_peek == 0x7d /* } */ ) {
       pos++;
       out.span = JsonSpan(start, pos - start);
       return out;
@@ -229,7 +256,7 @@ class _Parser {
       out.keySpans.add(key.span);
       out.members.add(member);
       _skipTrivia();
-      if (_peek == 0x2c /* , */) {
+      if (_peek == 0x2c /* , */ ) {
         pos++;
         _skipTrivia();
         if (_peek == 0x7d) _fail('Trailing comma', pos - 1);
@@ -249,7 +276,7 @@ class _Parser {
     pos++;
     final out = JsonValue(JsonType.array);
     _skipTrivia();
-    if (_peek == 0x5d /* ] */) {
+    if (_peek == 0x5d /* ] */ ) {
       pos++;
       out.span = JsonSpan(start, pos - start);
       return out;
@@ -285,25 +312,37 @@ class _Parser {
           ..string = sb.toString()
           ..span = JsonSpan(start, pos - start);
       }
-      if (c == 0x5c /* \ */) {
+      if (c == 0x5c /* \ */ ) {
         if (pos + 1 >= text.length) _fail('Unterminated escape sequence', pos);
         final esc = text.codeUnitAt(pos + 1);
         pos += 2;
         switch (esc) {
-          case 0x22: sb.write('"');
-          case 0x5c: sb.write(r'\');
-          case 0x2f: sb.write('/');
-          case 0x62: sb.write('\b');
-          case 0x66: sb.write('\u000c');
-          case 0x6e: sb.write('\n');
-          case 0x72: sb.write('\r');
-          case 0x74: sb.write('\t');
+          case 0x22:
+            sb.write('"');
+          case 0x5c:
+            sb.write(r'\');
+          case 0x2f:
+            sb.write('/');
+          case 0x62:
+            sb.write('\b');
+          case 0x66:
+            sb.write('\u000c');
+          case 0x6e:
+            sb.write('\n');
+          case 0x72:
+            sb.write('\r');
+          case 0x74:
+            sb.write('\t');
           case 0x75:
-            if (pos + 4 > text.length) _fail('Incomplete unicode escape sequence', pos - 2, 2);
+            if (pos + 4 > text.length) {
+              _fail('Incomplete unicode escape sequence', pos - 2, 2);
+            }
             var code = 0;
             for (var i = pos; i < pos + 4; i++) {
               final digit = JsonTree._hexDigit(text.codeUnitAt(i));
-              if (digit < 0) _fail('Invalid unicode escape sequence', pos - 2, 6);
+              if (digit < 0) {
+                _fail('Invalid unicode escape sequence', pos - 2, 6);
+              }
               code = code * 16 + digit;
             }
             sb.writeCharCode(code);
@@ -332,7 +371,7 @@ class _Parser {
 
   JsonValue _parseNumber() {
     final start = pos;
-    if (_peek == 0x2d /* - */ || _peek == 0x2b /* + */) pos++;
+    if (_peek == 0x2d /* - */ || _peek == 0x2b /* + */ ) pos++;
     var fractional = false;
     while (!_atEnd()) {
       final c = text.codeUnitAt(pos);

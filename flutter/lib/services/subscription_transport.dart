@@ -357,7 +357,8 @@ class SubscriptionHttpTransport {
 
   List<int> _decodeBody(List<int> bytes) {
     final gzip = bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
-    final zlib = bytes.length >= 2 &&
+    final zlib =
+        bytes.length >= 2 &&
         bytes[0] == 0x78 &&
         ((bytes[0] << 8) + bytes[1]) % 31 == 0;
     // A plain body is bounded by [maxBodyBytes] already (Kotlin's MAX_BYTES); the

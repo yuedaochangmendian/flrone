@@ -1,13 +1,11 @@
 // The UI documents a backup carries.
 // Split from backup_write_test.dart; assertions and helpers are unchanged.
 
-
 import 'package:flrone/services/backup_write.dart';
 import 'package:flrone/services/boot_guard.dart' show BootGuard;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/backup_fixture.dart';
-
 
 void main() {
   group('the UI documents a backup carries', () {

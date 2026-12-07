@@ -6,7 +6,9 @@ import 'json_tree.dart';
 import 'schema_document.dart';
 
 class JsonFormatter {
-  static final _strictNumber = RegExp(r'^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$');
+  static final _strictNumber = RegExp(
+    r'^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$',
+  );
 
   static String? format(String text, [String indent = '  ']) {
     final root = JsonTree.parse(text).root;
@@ -14,13 +16,23 @@ class JsonFormatter {
     return formatValue(text, root, indent);
   }
 
-  static String formatValue(String text, JsonValue root, [String indent = '  ']) {
+  static String formatValue(
+    String text,
+    JsonValue root, [
+    String indent = '  ',
+  ]) {
     final out = StringBuffer();
     _write(text, root, indent, 0, out);
     return out.toString();
   }
 
-  static void _write(String text, JsonValue value, String indent, int depth, StringBuffer out) {
+  static void _write(
+    String text,
+    JsonValue value,
+    String indent,
+    int depth,
+    StringBuffer out,
+  ) {
     switch (value.type) {
       case JsonType.object_:
         if (value.keys.isEmpty) {
@@ -56,11 +68,15 @@ class JsonFormatter {
         out.write(']');
       case JsonType.number:
         final token = text.substring(value.span.offset, value.span.end);
-        out.write(_strictNumber.hasMatch(token)
-            ? token
-            : value.number.isFinite
-                ? SchemaDocument.formatNumber(value.number)
-                : token.startsWith('+') ? token.substring(1) : token);
+        out.write(
+          _strictNumber.hasMatch(token)
+              ? token
+              : value.number.isFinite
+              ? SchemaDocument.formatNumber(value.number)
+              : token.startsWith('+')
+              ? token.substring(1)
+              : token,
+        );
       case JsonType.string:
         out.write(text.substring(value.span.offset, value.span.end));
       case JsonType.bool_:
@@ -76,13 +92,20 @@ class JsonFormatter {
     out.write('"');
     for (final code in value.codeUnits) {
       switch (code) {
-        case 0x22: out.write(r'\"');
-        case 0x5c: out.write(r'\\');
-        case 0x0a: out.write(r'\n');
-        case 0x0d: out.write(r'\r');
-        case 0x09: out.write(r'\t');
-        case 0x08: out.write(r'\b');
-        case 0x0c: out.write(r'\f');
+        case 0x22:
+          out.write(r'\"');
+        case 0x5c:
+          out.write(r'\\');
+        case 0x0a:
+          out.write(r'\n');
+        case 0x0d:
+          out.write(r'\r');
+        case 0x09:
+          out.write(r'\t');
+        case 0x08:
+          out.write(r'\b');
+        case 0x0c:
+          out.write(r'\f');
         default:
           if (code < 0x20) {
             out.write('\\u${code.toRadixString(16).padLeft(4, '0')}');

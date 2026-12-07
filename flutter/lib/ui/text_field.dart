@@ -22,13 +22,12 @@ const _iconToInputGap = 4.0;
 const _borderDuration = Duration(milliseconds: 167);
 const _hintFade = Duration(milliseconds: 20);
 
-typedef InputCounterWidgetBuilder =
-    Widget? Function(
-      BuildContext context, {
-      required int currentLength,
-      required int? maxLength,
-      required bool isFocused,
-    });
+typedef InputCounterWidgetBuilder = Widget? Function(
+  BuildContext context, {
+  required int currentLength,
+  required int? maxLength,
+  required bool isFocused,
+});
 
 class InputDecoration {
   const InputDecoration({

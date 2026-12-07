@@ -25,7 +25,6 @@ void main() {
   });
   tearDown(harness.stop);
 
-
   test('the service dashboard never overwrites the driver\'s numbers', () {
     final driver = <String, dynamic>{
       'status': 'Started',

@@ -22,7 +22,6 @@ void main() {
   });
   tearDown(harness.stop);
 
-
   group('event bus', () {
     void wire({Object? intake}) {
       messenger.setMockMethodCallHandler(

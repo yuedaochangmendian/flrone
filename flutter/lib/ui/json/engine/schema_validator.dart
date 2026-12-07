@@ -16,7 +16,13 @@ class JsonIssue {
 
   /// Set when a union rejected the value outright: the wrong variant, not a bad field.
   final bool variantMismatch;
-  const JsonIssue(this.severity, this.message, this.pointer, this.span, {this.variantMismatch = false});
+  const JsonIssue(
+    this.severity,
+    this.message,
+    this.pointer,
+    this.span, {
+    this.variantMismatch = false,
+  });
 }
 
 class SchemaValidator {
@@ -76,7 +82,8 @@ class SchemaValidator {
     return copy;
   }
 
-  bool _relaxed(String key, JsonType type) => _extraTypes[key]?.contains(type) == true;
+  bool _relaxed(String key, JsonType type) =>
+      _extraTypes[key]?.contains(type) == true;
 
   bool _extraKey(String pointer, String key) {
     if (_extraKeys.isEmpty) return false;
@@ -85,17 +92,23 @@ class SchemaValidator {
       if (name != key || path.length != at.length) continue;
       var all = true;
       for (var i = 0; i < path.length; i++) {
-        if (path[i] != '*' && path[i] != at[i]) { all = false; break; }
+        if (path[i] != '*' && path[i] != at[i]) {
+          all = false;
+          break;
+        }
       }
       if (all) return true;
     }
     return false;
   }
 
-  JsonIssue _unknownField(String key, String pointer, JsonSpan span) => JsonIssue(
-    unknownKeysAsWarnings ? Severity.warning : Severity.error,
-    'Unknown field "$key"', pointer, span,
-  );
+  JsonIssue _unknownField(String key, String pointer, JsonSpan span) =>
+      JsonIssue(
+        unknownKeysAsWarnings ? Severity.warning : Severity.error,
+        'Unknown field "$key"',
+        pointer,
+        span,
+      );
 
   void _validate(
     Map<String, dynamic> schema,
@@ -115,17 +128,22 @@ class SchemaValidator {
     final ref = schema[r'$ref'];
     if (ref is String && ref.isNotEmpty) {
       final target = _doc.lookup(ref);
-      if (target != null) _validate(target, value, pointer, depth + 1, issues, local);
+      if (target != null) {
+        _validate(target, value, pointer, depth + 1, issues, local);
+      }
     }
 
     if (schema.containsKey('type')) {
       final types = SchemaDocument.types(schema['type']);
       if (!types.any((name) => matchesType(name, value))) {
-        issues.add(JsonIssue(
-          Severity.error,
-          'Expected ${types.join(' or ')}, got ${JsonTree.typeName(value.type)}',
-          pointer, value.span,
-        ));
+        issues.add(
+          JsonIssue(
+            Severity.error,
+            'Expected ${types.join(' or ')}, got ${JsonTree.typeName(value.type)}',
+            pointer,
+            value.span,
+          ),
+        );
         propagate();
         return;
       }
@@ -134,7 +152,14 @@ class SchemaValidator {
     if (schema.containsKey('const')) {
       final expected = schema['const'];
       if (!equalsJson(value, expected)) {
-        issues.add(JsonIssue(Severity.error, 'Expected ${SchemaDocument.scalarText(expected)} here', pointer, value.span));
+        issues.add(
+          JsonIssue(
+            Severity.error,
+            'Expected ${SchemaDocument.scalarText(expected)} here',
+            pointer,
+            value.span,
+          ),
+        );
         propagate();
         return;
       }
@@ -143,52 +168,88 @@ class SchemaValidator {
     if (schema.containsKey('enum')) {
       final allowed = SchemaDocument.list(schema['enum']);
       if (!allowed.any((entry) => equalsJson(value, entry))) {
-        issues.add(JsonIssue(
-          Severity.error,
-          '${describeValue(value)} is not valid here (expected: ${_joinScalars(allowed)})',
-          pointer, value.span,
-        ));
+        issues.add(
+          JsonIssue(
+            Severity.error,
+            '${describeValue(value)} is not valid here (expected: ${_joinScalars(allowed)})',
+            pointer,
+            value.span,
+          ),
+        );
         propagate();
         return;
       }
     }
 
     if (schema['deprecated'] == true) {
-      issues.add(JsonIssue(Severity.warning, 'This option is deprecated', pointer, value.span));
+      issues.add(
+        JsonIssue(
+          Severity.warning,
+          'This option is deprecated',
+          pointer,
+          value.span,
+        ),
+      );
     }
 
     if (value.type == JsonType.string && schema.containsKey('pattern')) {
-      final pattern = _pattern(schema['pattern'] is String ? schema['pattern'] as String : null);
+      final pattern = _pattern(
+        schema['pattern'] is String ? schema['pattern'] as String : null,
+      );
       if (pattern != null && !pattern.hasMatch(value.string)) {
-        issues.add(JsonIssue(
-          Severity.error, '"${value.string}" is not in the expected format', pointer, value.span,
-        ));
+        issues.add(
+          JsonIssue(
+            Severity.error,
+            '"${value.string}" is not in the expected format',
+            pointer,
+            value.span,
+          ),
+        );
       }
     }
 
     if (value.type == JsonType.number) {
       final minimum = (schema['minimum'] as num?)?.toDouble();
       if (minimum != null && value.number < minimum) {
-        issues.add(JsonIssue(
-          Severity.error, 'Value must be at least ${SchemaDocument.formatNumber(minimum)}', pointer, value.span,
-        ));
+        issues.add(
+          JsonIssue(
+            Severity.error,
+            'Value must be at least ${SchemaDocument.formatNumber(minimum)}',
+            pointer,
+            value.span,
+          ),
+        );
       }
       final maximum = (schema['maximum'] as num?)?.toDouble();
       if (maximum != null && value.number > maximum) {
-        issues.add(JsonIssue(
-          Severity.error, 'Value must be at most ${SchemaDocument.formatNumber(maximum)}', pointer, value.span,
-        ));
+        issues.add(
+          JsonIssue(
+            Severity.error,
+            'Value must be at most ${SchemaDocument.formatNumber(maximum)}',
+            pointer,
+            value.span,
+          ),
+        );
       }
     }
 
     if (value.type == JsonType.array && schema.containsKey('items')) {
       final items = SchemaDocument.obj(schema['items']) ?? SchemaDocument.empty;
       for (var i = 0; i < value.elements.length; i++) {
-        _validate(items, value.elements[i], '$pointer/$i', depth + 1, issues, null);
+        _validate(
+          items,
+          value.elements[i],
+          '$pointer/$i',
+          depth + 1,
+          issues,
+          null,
+        );
       }
     }
 
-    if (value.type == JsonType.object_) _validateObject(schema, value, pointer, depth, issues, local);
+    if (value.type == JsonType.object_) {
+      _validateObject(schema, value, pointer, depth, issues, local);
+    }
 
     for (final branch in SchemaDocument.list(schema['allOf'])) {
       final own = SchemaDocument.obj(branch);
@@ -196,16 +257,37 @@ class SchemaValidator {
       _validate(own, value, pointer, depth + 1, issues, local);
     }
     if (schema.containsKey('anyOf')) {
-      _validateUnion(SchemaDocument.list(schema['anyOf']), false, value, pointer, depth, issues, local);
+      _validateUnion(
+        SchemaDocument.list(schema['anyOf']),
+        false,
+        value,
+        pointer,
+        depth,
+        issues,
+        local,
+      );
     }
     if (schema.containsKey('oneOf')) {
-      _validateUnion(SchemaDocument.list(schema['oneOf']), true, value, pointer, depth, issues, local);
+      _validateUnion(
+        SchemaDocument.list(schema['oneOf']),
+        true,
+        value,
+        pointer,
+        depth,
+        issues,
+        local,
+      );
     }
 
-    if (value.type == JsonType.object_ && schema['unevaluatedProperties'] == false) {
+    if (value.type == JsonType.object_ &&
+        schema['unevaluatedProperties'] == false) {
       for (var i = 0; i < value.keys.length; i++) {
         final key = value.keys[i];
-        if (local.contains(key) || _relaxed(key, value.members[i].type) || _extraKey(pointer, key)) continue;
+        if (local.contains(key) ||
+            _relaxed(key, value.members[i].type) ||
+            _extraKey(pointer, key)) {
+          continue;
+        }
         issues.add(_unknownField(key, pointer, value.keySpans[i]));
       }
     }
@@ -221,7 +303,8 @@ class SchemaValidator {
     List<JsonIssue> issues,
     Set<String> evaluated,
   ) {
-    final properties = SchemaDocument.obj(schema['properties']) ?? SchemaDocument.empty;
+    final properties =
+        SchemaDocument.obj(schema['properties']) ?? SchemaDocument.empty;
     final additional = schema['additionalProperties'];
     final propertyNames = SchemaDocument.obj(schema['propertyNames']);
 
@@ -245,7 +328,11 @@ class SchemaValidator {
         evaluated.add(key);
         _validate(
           SchemaDocument.obj(properties[key]) ?? SchemaDocument.empty,
-          member, '$pointer/$key', depth + 1, issues, null,
+          member,
+          '$pointer/$key',
+          depth + 1,
+          issues,
+          null,
         );
         continue;
       }
@@ -253,19 +340,30 @@ class SchemaValidator {
         evaluated.add(key);
         _validate(
           SchemaDocument.obj(additional) ?? SchemaDocument.empty,
-          member, '$pointer/$key', depth + 1, issues, null,
+          member,
+          '$pointer/$key',
+          depth + 1,
+          issues,
+          null,
         );
         continue;
       }
-      if (additional == false) issues.add(_unknownField(key, pointer, value.keySpans[i]));
+      if (additional == false) {
+        issues.add(_unknownField(key, pointer, value.keySpans[i]));
+      }
     }
 
     for (final entry in SchemaDocument.list(schema['required'])) {
       if (entry is! String) continue;
       if (value.indexOfKey(entry) < 0) {
-        issues.add(JsonIssue(
-          Severity.error, 'Missing required field "$entry"', pointer, JsonSpan(value.span.offset, 1),
-        ));
+        issues.add(
+          JsonIssue(
+            Severity.error,
+            'Missing required field "$entry"',
+            pointer,
+            JsonSpan(value.span.offset, 1),
+          ),
+        );
       }
     }
   }
@@ -299,7 +397,9 @@ class SchemaValidator {
           var usable = true;
           for (final index in candidates) {
             final rule = _doc.branchProperty(resolved[index], name);
-            final pinned = rule == null ? null : SchemaDocument.pinnedValues(rule);
+            final pinned = rule == null
+                ? null
+                : SchemaDocument.pinnedValues(rule);
             if (pinned == null || pinned.isEmpty) {
               usable = false;
               break;
@@ -321,8 +421,11 @@ class SchemaValidator {
           final given = value.members[keyIndex];
           for (var n = 0; n < candidates.length; n++) {
             // the empty string marks "may be omitted", not a variant name
-            if (allowedPerBranch[n].any((option) =>
-                SchemaDocument.scalarText(option).isNotEmpty && equalsJson(given, option))) {
+            if (allowedPerBranch[n].any(
+              (option) =>
+                  SchemaDocument.scalarText(option).isNotEmpty &&
+                  equalsJson(given, option),
+            )) {
               narrowed.add(candidates[n]);
             }
           }
@@ -337,11 +440,15 @@ class SchemaValidator {
               }
             }
             evaluated.add(key);
-            issues.add(JsonIssue(
-              Severity.error,
-              'Unknown $key ${describeValue(given)} (expected: ${_joinScalars(names)})',
-              pointer, given.span, variantMismatch: true,
-            ));
+            issues.add(
+              JsonIssue(
+                Severity.error,
+                'Unknown $key ${describeValue(given)} (expected: ${_joinScalars(names)})',
+                pointer,
+                given.span,
+                variantMismatch: true,
+              ),
+            );
             return;
           }
         } else {
@@ -355,7 +462,14 @@ class SchemaValidator {
     }
 
     if (candidates.length == 1) {
-      _validate(resolved[candidates.first], value, pointer, depth + 1, issues, evaluated);
+      _validate(
+        resolved[candidates.first],
+        value,
+        pointer,
+        depth + 1,
+        issues,
+        evaluated,
+      );
       return;
     }
 
@@ -366,14 +480,25 @@ class SchemaValidator {
     for (final index in candidates) {
       final trial = <JsonIssue>[];
       final trialEvaluated = <String>{};
-      _validate(resolved[index], value, pointer, depth + 1, trial, trialEvaluated);
-      final errors = trial.where((issue) => issue.severity == Severity.error).length;
+      _validate(
+        resolved[index],
+        value,
+        pointer,
+        depth + 1,
+        trial,
+        trialEvaluated,
+      );
+      final errors = trial
+          .where((issue) => issue.severity == Severity.error)
+          .length;
       if (errors == 0) {
         evaluated.addAll(trialEvaluated);
         issues.addAll(trial);
         return;
       }
-      final score = errors + (trial.any((issue) => issue.variantMismatch) ? variantPenalty : 0);
+      final score =
+          errors +
+          (trial.any((issue) => issue.variantMismatch) ? variantPenalty : 0);
       if (bestIndex < 0 || score < bestScore) {
         bestIndex = index;
         bestScore = score;
@@ -395,12 +520,23 @@ class SchemaValidator {
       }
     }
     if (forms.isEmpty) {
-      issues.add(JsonIssue(Severity.error, 'Value does not match any accepted form', pointer, value.span));
+      issues.add(
+        JsonIssue(
+          Severity.error,
+          'Value does not match any accepted form',
+          pointer,
+          value.span,
+        ),
+      );
     } else {
-      issues.add(JsonIssue(
-        Severity.error, 'Expected ${forms.join(' or ')}, got ${JsonTree.typeName(value.type)}',
-        pointer, value.span,
-      ));
+      issues.add(
+        JsonIssue(
+          Severity.error,
+          'Expected ${forms.join(' or ')}, got ${JsonTree.typeName(value.type)}',
+          pointer,
+          value.span,
+        ),
+      );
     }
   }
 
@@ -427,8 +563,10 @@ class SchemaValidator {
     return SchemaValidator._(schema, root);
   }
 
-  static SchemaValidator createForNode(SchemaDocument schema, Map<String, dynamic> root) =>
-      SchemaValidator._(schema, root);
+  static SchemaValidator createForNode(
+    SchemaDocument schema,
+    Map<String, dynamic> root,
+  ) => SchemaValidator._(schema, root);
 
   static List<String> segments(String pointer) {
     if (pointer.isEmpty || pointer == '/') return const [];
@@ -450,7 +588,8 @@ class SchemaValidator {
   static bool equalsJson(JsonValue value, Object? json) => switch (value.type) {
     JsonType.string => json is String && json == value.string,
     JsonType.bool_ => json is bool && json == value.bool_,
-    JsonType.number => json is num && SchemaDocument.sameNumber(json.toDouble(), value.number),
+    JsonType.number =>
+      json is num && SchemaDocument.sameNumber(json.toDouble(), value.number),
     JsonType.null_ => json == null,
     _ => false,
   };

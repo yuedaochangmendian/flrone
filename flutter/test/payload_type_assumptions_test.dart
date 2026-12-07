@@ -83,19 +83,20 @@ void main() {
     final harness = _Harness()..start();
     await harness.mount(tester);
     final rootContext = tester.element(find.byType(HomePage));
-    unawaited(openForm<void>(
-      rootContext,
-      const ProtocolFormPage(
-        id: 0,
-        draft: {
-          'groupId': 1,
-          'name': 'Quoted port',
-          // A node document edited through the raw JSON page can quote the port.
-          'json':
-              '{"type":"shadowsocks","server":"example.com","server_port":"443","method":"none"}',
-        },
+    unawaited(
+      openForm<void>(
+        rootContext,
+        const ProtocolFormPage(
+          id: 0,
+          draft: {
+            'groupId': 1,
+            'name': 'Quoted port',
+            // A node document edited through the raw JSON page can quote the port.
+            'json': '{"type":"shadowsocks","server":"example.com","server_port":"443","method":"none"}',
+          },
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('443'), findsWidgets);

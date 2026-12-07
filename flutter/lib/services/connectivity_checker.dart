@@ -1477,9 +1477,8 @@ class ConnectivityChecker {
         url: 'http://91.108.56.100/',
       )).send(timeout: const Duration(seconds: 4), bodyLimit: 1);
       if (res.statusCode > 0) {
-        return const MediaUnlockResult(
-          MediaUnlockStatus.unlocked,
-        ).copyWithLatency(watch.elapsedMilliseconds);
+        return const MediaUnlockResult(MediaUnlockStatus.unlocked)
+            .copyWithLatency(watch.elapsedMilliseconds);
       }
     } catch (_) {
       // Fall through to a raw TCP connect, as the reference does when cleartext
@@ -1493,9 +1492,8 @@ class ConnectivityChecker {
       );
       final rtt = watch.elapsedMilliseconds;
       socket.destroy();
-      return const MediaUnlockResult(
-        MediaUnlockStatus.unlocked,
-      ).copyWithLatency(rtt > 0 ? rtt : 1);
+      return const MediaUnlockResult(MediaUnlockStatus.unlocked)
+          .copyWithLatency(rtt > 0 ? rtt : 1);
     } catch (_) {
       return MediaUnlockResult(
         MediaUnlockStatus.failed,

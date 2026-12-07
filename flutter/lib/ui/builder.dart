@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
-typedef WidthWidgetBuilder =
-    Widget Function(BuildContext context, double width);
+typedef WidthWidgetBuilder = Widget Function(
+  BuildContext context,
+  double width,
+);
 
 /// A bottom sheet lays its content out at each height it is dragged through,
 /// where a [LayoutBuilder] would rebuild every row below it on every frame.

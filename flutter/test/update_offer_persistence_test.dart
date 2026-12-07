@@ -59,7 +59,9 @@ Future<void> _mount(
         .setMockMethodCallHandler(channel, null),
   );
   await tester.pumpWidget(
-    BoxApp(controller: BoxController(channel: channel, events: events.stream)),
+    BoxApp(
+      controller: BoxController(channel: channel, events: events.stream),
+    ),
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));

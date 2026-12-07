@@ -308,9 +308,10 @@ void main() {
       if (!scenario.pendingIP && !scenario.failIP) {
         // The card shows the exit region as the country code plus the city.
         final country = scenario.country?.trim().toUpperCase() ?? '';
-        final region = [country, scenario.city]
-            .where((part) => part.isNotEmpty)
-            .join(' ');
+        final region = [
+          country,
+          scenario.city,
+        ].where((part) => part.isNotEmpty).join(' ');
         expect(find.text(region), findsOneWidget);
         // The organization and the ASN fallback moved to the details sheet.
         expect(find.text('Example Business'), findsNothing);

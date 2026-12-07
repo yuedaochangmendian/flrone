@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/configuration_store_support.dart';
 
 void main() {
@@ -57,7 +58,10 @@ void main() {
       );
       await store.replaceAll(doc);
       // read back through a fresh store to prove the bytes, not the cache
-      final restored = await ConfigurationStore(path: profilesPath, fs: fs).document;
+      final restored = await ConfigurationStore(
+        path: profilesPath,
+        fs: fs,
+      ).document;
       expect(restored.profiles.length, 2);
       expect(restored.groups.length, 2);
       expect(restored.nextProfileId, 9);

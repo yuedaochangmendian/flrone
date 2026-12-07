@@ -12,8 +12,9 @@ import 'support/dart_source.dart';
 void main() {
   test('every icon action carries a tooltip or a semantics label', () {
     final nameless = <String>[];
-    for (final file
-        in Directory('lib').listSync(recursive: true).whereType<File>()) {
+    for (final file in Directory(
+      'lib',
+    ).listSync(recursive: true).whereType<File>()) {
       final path = file.path.replaceAll('\\', '/');
       if (!path.endsWith('.dart') || path.contains('/generated/')) continue;
       final code = withoutComments(file.readAsStringSync());

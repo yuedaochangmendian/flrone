@@ -1,7 +1,6 @@
 // A parsed JSON Schema document (plain values of JsonTree.toPlain) with the lookups of
 // JsonSchemaValidator.cpp (Kotlin SchemaDocument.kt).
 
-
 class SchemaDocument {
   final Map<String, dynamic> root;
   SchemaDocument(this.root);
@@ -38,7 +37,11 @@ class SchemaDocument {
   }
 
   /// The property rule of [key] in a branch read through its allOf/$ref composition.
-  Map<String, dynamic>? branchProperty(Map<String, dynamic> branch, String key, [int level = 0]) {
+  Map<String, dynamic>? branchProperty(
+    Map<String, dynamic> branch,
+    String key, [
+    int level = 0,
+  ]) {
     if (level > 6) return null;
     final node = deref(branch);
     final properties = obj(node['properties']);
@@ -54,7 +57,11 @@ class SchemaDocument {
     return null;
   }
 
-  bool branchRequires(Map<String, dynamic> branch, String key, [int level = 0]) {
+  bool branchRequires(
+    Map<String, dynamic> branch,
+    String key, [
+    int level = 0,
+  ]) {
     if (level > 6) return false;
     final node = deref(branch);
     if (list(node['required']).any((entry) => entry == key)) return true;
@@ -67,7 +74,11 @@ class SchemaDocument {
   }
 
   /// Property names of a branch; [sorted] follows QJsonObject::keys() (the validator's discriminator search).
-  List<String> branchKeys(Map<String, dynamic> branch, bool sorted, [int level = 0]) {
+  List<String> branchKeys(
+    Map<String, dynamic> branch,
+    bool sorted, [
+    int level = 0,
+  ]) {
     if (level > 6) return const [];
     final node = deref(branch);
     final own = obj(node['properties'])?.keys ?? const Iterable<String>.empty();
@@ -117,6 +128,7 @@ class SchemaDocument {
       }
       resolved.add(branch);
     }
+
     for (final branch in branches) {
       final own = obj(branch);
       if (own == null) continue;
@@ -139,11 +151,14 @@ class SchemaDocument {
     return null;
   }
 
-  static List<Object?> list(Object? value) => value is List<Object?> ? value : const [];
+  static List<Object?> list(Object? value) =>
+      value is List<Object?> ? value : const [];
 
   static List<String> types(Object? type) {
     if (type is String) return [type];
-    if (type is List) return [for (final entry in type) entry is String ? entry : ''];
+    if (type is List) {
+      return [for (final entry in type) entry is String ? entry : ''];
+    }
     return const [];
   }
 

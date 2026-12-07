@@ -28,15 +28,15 @@ class _ChildEntry {
   }
 }
 
-typedef PageTransitionSwitcherLayoutBuilder =
-    Widget Function(List<Widget> entries);
+typedef PageTransitionSwitcherLayoutBuilder = Widget Function(
+  List<Widget> entries,
+);
 
-typedef PageTransitionSwitcherTransitionBuilder =
-    Widget Function(
-      Widget child,
-      Animation<double> primaryAnimation,
-      Animation<double> secondaryAnimation,
-    );
+typedef PageTransitionSwitcherTransitionBuilder = Widget Function(
+  Widget child,
+  Animation<double> primaryAnimation,
+  Animation<double> secondaryAnimation,
+);
 
 class PageTransitionSwitcher extends StatefulWidget {
   const PageTransitionSwitcher({
@@ -285,28 +285,30 @@ class _ZoomedFadeIn extends StatelessWidget {
   static final CurveTween _inCurve = CurveTween(
     curve: const Cubic(0.0, 0.0, 0.2, 1.0),
   );
-  static final TweenSequence<double> _scaleIn =
-      TweenSequence<double>(<TweenSequenceItem<double>>[
-        TweenSequenceItem<double>(
-          tween: ConstantTween<double>(0.92),
-          weight: 6 / 20,
-        ),
-        TweenSequenceItem<double>(
-          tween: Tween<double>(begin: 0.92, end: 1.0).chain(_inCurve),
-          weight: 14 / 20,
-        ),
-      ]);
-  static final TweenSequence<double> _fadeInOpacity =
-      TweenSequence<double>(<TweenSequenceItem<double>>[
-        TweenSequenceItem<double>(
-          tween: ConstantTween<double>(0.0),
-          weight: 6 / 20,
-        ),
-        TweenSequenceItem<double>(
-          tween: Tween<double>(begin: 0.0, end: 1.0).chain(_inCurve),
-          weight: 14 / 20,
-        ),
-      ]);
+  static final TweenSequence<double> _scaleIn = TweenSequence<double>(
+    <TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: ConstantTween<double>(0.92),
+        weight: 6 / 20,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.92, end: 1.0).chain(_inCurve),
+        weight: 14 / 20,
+      ),
+    ],
+  );
+  static final TweenSequence<double> _fadeInOpacity = TweenSequence<double>(
+    <TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: ConstantTween<double>(0.0),
+        weight: 6 / 20,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.0, end: 1.0).chain(_inCurve),
+        weight: 14 / 20,
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -326,17 +328,18 @@ class _FadeOut extends StatelessWidget {
   static final CurveTween _outCurve = CurveTween(
     curve: const Cubic(0.4, 0.0, 1.0, 1.0),
   );
-  static final TweenSequence<double> _fadeOutOpacity =
-      TweenSequence<double>(<TweenSequenceItem<double>>[
-        TweenSequenceItem<double>(
-          tween: Tween<double>(begin: 1.0, end: 0.0).chain(_outCurve),
-          weight: 6 / 20,
-        ),
-        TweenSequenceItem<double>(
-          tween: ConstantTween<double>(0.0),
-          weight: 14 / 20,
-        ),
-      ]);
+  static final TweenSequence<double> _fadeOutOpacity = TweenSequence<double>(
+    <TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.0, end: 0.0).chain(_outCurve),
+        weight: 6 / 20,
+      ),
+      TweenSequenceItem<double>(
+        tween: ConstantTween<double>(0.0),
+        weight: 14 / 20,
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {

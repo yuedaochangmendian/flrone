@@ -22,7 +22,6 @@ void main() {
   });
   tearDown(harness.stop);
 
-
   group('the manual resource update', () {
     /// One controller over a scripted kernel; the host channel stays silent.
     Future<(BoxController, BoxFakeKernel)> resources({

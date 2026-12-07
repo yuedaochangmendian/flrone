@@ -271,9 +271,8 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onChanged != null;
-    final size = Size(Switch.trackWidth + _inset * 2, switch (Theme.of(
-      context,
-    ).tapTargetSize) {
+    final size = Size(Switch.trackWidth + _inset * 2, switch (Theme.of(context)
+        .tapTargetSize) {
       TapTargetSize.padded => kMinInteractiveDimension,
       TapTargetSize.shrinkWrap => kMinInteractiveDimension - 8,
     });

@@ -153,8 +153,9 @@ class Card extends StatelessWidget {
   static const _minimumTapTarget = 48.0;
 
   /// The smallest a card draws, which a compact visual density shrinks.
-  static BoxConstraints minimumOf(BuildContext context) =>
-      Theme.of(context).visualDensity.effectiveConstraints(
+  static BoxConstraints minimumOf(BuildContext context) => Theme.of(context)
+      .visualDensity
+      .effectiveConstraints(
         BoxConstraints(
           minWidth: _minimumSize.width,
           minHeight: _minimumSize.height,

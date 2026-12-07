@@ -582,11 +582,9 @@ void main() {
       // Kotlin ThrBackup.MAX_ENTRIES = 4096. A 16 MiB container can declare
       // millions of zero-length entries; every key would become a Map/Set
       // entry in the Dart isolate before any restore confirmation.
-      final bytes = _container(
-        2,
-        '{}',
-        [for (var i = 0; i < 4097; i++) ('k$i', const <int>[])],
-      );
+      final bytes = _container(2, '{}', [
+        for (var i = 0; i < 4097; i++) ('k$i', const <int>[]),
+      ]);
       expect(
         () => thrnDecode(bytes),
         throwsA(
@@ -599,39 +597,35 @@ void main() {
       );
     });
 
-    test('a streamed container over the entry or key-byte caps is refused', () async {
-      final dir = await Directory.systemTemp.createTemp('thrn-s06-');
-      addTearDown(() => dir.delete(recursive: true));
-      final many = File('${dir.path}/many.thrbackup')
-        ..writeAsBytesSync(
-          _container(
-            2,
-            '{}',
-            [for (var i = 0; i < 4097; i++) ('k$i', const <int>[])],
-          ),
-          flush: true,
+    test(
+      'a streamed container over the entry or key-byte caps is refused',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('thrn-s06-');
+        addTearDown(() => dir.delete(recursive: true));
+        final many = File('${dir.path}/many.thrbackup')
+          ..writeAsBytesSync(
+            _container(2, '{}', [
+              for (var i = 0; i < 4097; i++) ('k$i', const <int>[]),
+            ]),
+            flush: true,
+          );
+        await expectLater(
+          thrnDecodeFromFile(many.path),
+          throwsA(isA<ThrnFormatException>()),
         );
-      await expectLater(
-        thrnDecodeFromFile(many.path),
-        throwsA(isA<ThrnFormatException>()),
-      );
-      // Kotlin MAX_KEY_BYTES = 512 KiB; count stays under MAX_ENTRIES.
-      final wide = File('${dir.path}/wide.thrbackup')
-        ..writeAsBytesSync(
-          _container(
-            2,
-            '{}',
-            [
-              for (var i = 0; i < 200; i++)
-                ('${'x' * 3000}$i', const <int>[]),
-            ],
-          ),
-          flush: true,
+        // Kotlin MAX_KEY_BYTES = 512 KiB; count stays under MAX_ENTRIES.
+        final wide = File('${dir.path}/wide.thrbackup')
+          ..writeAsBytesSync(
+            _container(2, '{}', [
+              for (var i = 0; i < 200; i++) ('${'x' * 3000}$i', const <int>[]),
+            ]),
+            flush: true,
+          );
+        await expectLater(
+          thrnDecodeFromFile(wide.path),
+          throwsA(isA<ThrnFormatException>()),
         );
-      await expectLater(
-        thrnDecodeFromFile(wide.path),
-        throwsA(isA<ThrnFormatException>()),
-      );
-    });
+      },
+    );
   });
 }

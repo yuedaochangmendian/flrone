@@ -4,20 +4,24 @@ import 'package:flrone/data/configuration_store.dart';
 
 const profilesPath = '/app/files/documents/profiles.json';
 
-NodeRow profileRow(int id, {int gid = 1, int order = 0, String type = 'vmess'}) =>
-    NodeRow(
-      id: id,
-      type: type,
-      name: 'node-$id',
-      gid: gid,
-      userOrder: order,
-      outboundJson: '{"tag":"node-$id","type":"$type"}',
-      latency: 120,
-      latencyAt: 1700000000,
-      dlSpeed: '10Mbps',
-      rx: 100,
-      tx: 200,
-    );
+NodeRow profileRow(
+  int id, {
+  int gid = 1,
+  int order = 0,
+  String type = 'vmess',
+}) => NodeRow(
+  id: id,
+  type: type,
+  name: 'node-$id',
+  gid: gid,
+  userOrder: order,
+  outboundJson: '{"tag":"node-$id","type":"$type"}',
+  latency: 120,
+  latencyAt: 1700000000,
+  dlSpeed: '10Mbps',
+  rx: 100,
+  tx: 200,
+);
 
 ConfigurationRow groupRow(
   int id, {

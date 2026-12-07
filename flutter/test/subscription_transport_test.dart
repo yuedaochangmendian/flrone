@@ -509,13 +509,10 @@ void main() {
       )!;
       expect(quota.expire, 1700000000);
       expect(
-        SubscriptionHttpTransport.parseMetadata(
-          const <String, String>{
-            'subscription-userinfo':
-                'upload=1; download=2; total=100; expire=1700000000000',
-          },
-          '',
-        ).expire,
+        SubscriptionHttpTransport.parseMetadata(const <String, String>{
+          'subscription-userinfo':
+              'upload=1; download=2; total=100; expire=1700000000000',
+        }, '').expire,
         1700000000,
       );
     });
@@ -530,9 +527,8 @@ void main() {
         await request.response.close();
       });
       await expectLater(
-        SubscriptionHttpTransport(allowLoopbackCleartext: true).fetch(
-          base(server),
-        ),
+        SubscriptionHttpTransport(allowLoopbackCleartext: true)
+            .fetch(base(server)),
         throwsA(
           isA<SubscriptionTransportException>().having(
             (error) => error.message,
@@ -545,8 +541,7 @@ void main() {
   });
 
   group('S-01: URL userinfo Basic auth', () {
-    String basic(String raw) =>
-        'Basic ${base64.encode(utf8.encode(raw))}';
+    String basic(String raw) => 'Basic ${base64.encode(utf8.encode(raw))}';
 
     test('a token-only userinfo is a username with an empty password', () {
       // https://token@host is the common panel form. RFC 7617 joins the two
@@ -576,7 +571,9 @@ void main() {
         basic('user:pa:ss'),
       );
       expect(
-        SubscriptionHttpTransport.basicAuthorization(Uri.parse('https://host/')),
+        SubscriptionHttpTransport.basicAuthorization(
+          Uri.parse('https://host/'),
+        ),
         isNull,
       );
     });
