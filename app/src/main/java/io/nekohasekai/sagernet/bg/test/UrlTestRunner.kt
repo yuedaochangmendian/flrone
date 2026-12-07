@@ -57,27 +57,37 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
         }
         // The last emitted result wins: the verdict comes after the failure it replaces. A start failure is not a
         // measurement, so it can never overwrite a working proxy with "Unreachable".
-        val result = AtomicReference(ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false))
-        try {
-            // Sessions never overlap, so only the stats bar's test can report this tag meanwhile.
-            TestTags.holding(listOf(TestTags.CURRENT)) {
-                session.awaitCore { done ->
-                    val handler = Handler({ profileId }, result::set, done)
-                    CoreTest.startUrlTest(request, handler::onResult, handler::onVPNStatus, handler::onDone)
+        // One retry: the live path has no warm-up request (test.go's `twice` is probe-only), so a single
+        // cold muxed handshake can time out on an exit whose traffic is fine. A second attempt inside
+        // the same session budget turns that into a real measurement instead of a spurious failure.
+        var measured = ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false)
+        var attempt = 0
+        while (attempt < 2) {
+            attempt++
+            val result = AtomicReference(ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false))
+            try {
+                // Sessions never overlap, so only the stats bar's test can report this tag meanwhile.
+                TestTags.holding(listOf(TestTags.CURRENT)) {
+                    session.awaitCore { done ->
+                        val handler = Handler({ profileId }, result::set, done)
+                        CoreTest.startUrlTest(request, handler::onResult, handler::onVPNStatus, handler::onDone)
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                result.set(ProbeResult(profileId, error = e.readableMessage, measured = false))
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            result.set(ProbeResult(profileId, error = e.readableMessage, measured = false))
+            measured = result.get()
+            if (measured.error.isEmpty() || measured.connectOnly || ProxyEntity.isTestAborted(measured.error)) break
         }
-        val measured = result.get()
-        // A failed attempt must never replace a working verdict: the single cold HTTPS GET to the
-        // test URL can time out on an exit where the user's traffic still flows, and persisting -1
-        // turned a usable node red "Unreachable". Show the failure, keep the stored latency.
-        val keepsWorking = persist && measured.error.isNotEmpty() && !measured.connectOnly &&
-            ProxyEntity.isWorking(ProfileManager.getProfile(profileId)?.latency ?: 0)
-        if (persist && measured.measured && !keepsWorking) session.reportUrl(listOf(measured)) else session.reportCurrentUrl(measured)
+        // A failed attempt must never replace a working verdict; the stats bar's show-only test stores nothing.
+        val storedLatency = { ProfileManager.getProfile(profileId)?.latency ?: 0 }
+        if (shouldPersistCurrentResult(persist, measured, storedLatency)) {
+            session.reportUrl(listOf(measured))
+        } else {
+            session.reportCurrentUrl(measured)
+        }
     }
 
     /**
@@ -116,3 +126,22 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
         const val ERROR_NOT_RUNNING = "instance is not running"
     }
 }
+
+/**
+ * Whether a live URL result replaces the profile's stored latency.
+ *
+ * The proxy page's card test asks for the result to be stored ([persist]); the stats bar's test of the running
+ * connection only shows it and keeps the original show-only behavior. A failed attempt must never replace a
+ * working verdict: the single cold HTTPS GET to the test URL can time out on an exit where the user's traffic
+ * still flows, and persisting -1 turned a usable node red "Unreachable". A result the core never measured (a
+ * start failure, a skipped profile) is not a measurement at all.
+ *
+ * [storedLatency] is read only when the result could be stored, so the show-only call does not read the profile
+ * at all.
+ */
+internal fun shouldPersistCurrentResult(
+    persist: Boolean,
+    result: ProbeResult,
+    storedLatency: () -> Int,
+): Boolean = persist && result.measured &&
+    !(result.error.isNotEmpty() && !result.connectOnly && ProxyEntity.isWorking(storedLatency()))

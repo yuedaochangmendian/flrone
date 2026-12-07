@@ -28,8 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A URL test's shortest timeout. The old 8 s floor made every failing node wait eight seconds; five seconds still
- * covers a cold muxed handshake while cutting a full sweep's worst case. A larger user setting always wins.
+ * A URL test's shortest timeout. Eight seconds covers a cold muxed handshake plus the live probe's retry; a
+ * larger user setting always wins.
  */
 internal const val URL_TEST_TIMEOUT_FLOOR_MS = 8_000
 
