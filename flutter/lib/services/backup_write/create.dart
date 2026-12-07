@@ -56,7 +56,6 @@ Future<Map<String, Object?>> createBackup({
   RoomSnapshotHost? host,
   Map<String, Object?> Function()? enrichUi,
 }) async {
-  final ui = backupUiDocument(enrichUi?.call() ?? env.uiPayload);
   final selection = BackupSelection(
     profiles: true,
     routes: scope != 'profiles',
@@ -74,7 +73,12 @@ Future<Map<String, Object?>> createBackup({
   final dir = await Directory.systemTemp.createTemp('thrn-export-');
   final snapshotPath = '${dir.path}/backup.db';
   BackupDatabase? target;
+  Completer<void>? gate;
   try {
+    // One backup write at a time (see `_beginBackupWrite`): an export that
+    // interleaved with a restore would carry documents from two states.
+    gate = await _beginBackupWrite();
+    final ui = backupUiDocument(enrichUi?.call() ?? env.uiPayload);
     // The export's own container is the only database this side opens: the
     // source tables are the documents (profiles.json, route_*.json, the host's
     // settings/markers snapshots).
@@ -132,6 +136,7 @@ Future<Map<String, Object?>> createBackup({
     } on Object {
       // best-effort cleanup
     }
+    _endBackupWrite(gate);
   }
 }
 

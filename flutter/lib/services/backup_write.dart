@@ -23,6 +23,7 @@
 // mirror the Throne desktop's R10 §8.7/§8.8. When changing any of it, change the
 // Kotlin source too (until it is deleted) and keep the two in step.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -53,6 +54,41 @@ part 'backup_write/restore.dart';
 part 'backup_write/staging.dart';
 part 'backup_write/routes.dart';
 part 'backup_write/journal.dart';
+
+// ---------------------------------------------------------------------------
+// Serialising backup writes
+
+/// The tail of the process-wide backup-write queue.
+///
+/// A restore spans profiles, routes, settings, markers and the UI documents and
+/// keeps ONE journal file; an export reads several live documents in sequence.
+/// Two of them must not interleave: the second restore's [RestoreJournal] heal
+/// cannot tell "in flight" from "crashed", so it would revert the first
+/// restore's writes while that restore is still running, and the first
+/// restore's failure path would then put back before-images taken before the
+/// second, committed restore — the user sees "Restore complete" and loses it.
+///
+/// The page's own `_locked` flag guards only the page: a `.thrbackup` shared
+/// into the app reaches `restoreBackup` through `restoreBackupFile`. The
+/// serialisation therefore lives here, next to the journal it protects.
+Future<void>? _backupWriteTail;
+
+/// Waits for the previous backup write, then takes the queue slot. The gate
+/// never completes with an error, so a failed write cannot break the chain.
+Future<Completer<void>> _beginBackupWrite() async {
+  final previous = _backupWriteTail;
+  final gate = Completer<void>();
+  _backupWriteTail = gate.future;
+  if (previous != null) await previous;
+  return gate;
+}
+
+/// Releases the slot taken by [_beginBackupWrite].
+void _endBackupWrite(Completer<void>? gate) {
+  if (gate == null) return;
+  if (!gate.isCompleted) gate.complete();
+  if (identical(_backupWriteTail, gate.future)) _backupWriteTail = null;
+}
 
 /// Resolves this process's SQLite library. Production is [Sqlite.open].
 ///

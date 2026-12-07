@@ -5,9 +5,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flrone/data/configuration_store.dart'
-    show
-        ProfilesDocument,
-        documentsDirFromDatabasePath;
+    show ProfilesDocument, documentsDirFromDatabasePath;
+import 'package:flrone/services/backup_store.dart' show thrnDecode, thrnEncode;
 import 'package:flrone/services/backup_write.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -200,7 +199,10 @@ void main() {
 
     test('BK-1: an unhealed journal makes the next restore refuse instead of '
         'overwriting its before-images', () async {
-      final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final source = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(source.dispose);
       await seedDocument(source.path, sampleDocument());
       final envelope = await createBackup(
@@ -210,7 +212,10 @@ void main() {
       );
       final bytes = base64Decode(envelope['thr'] as String);
 
-      final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(target.dispose);
       await seedDocument(target.path, oldCatalogDocument());
       RestoreJournal.start(
@@ -260,7 +265,10 @@ void main() {
     test(
       'PR-01: a refused restore leaves no staged temp directory behind',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(source.dispose);
         await seedDocument(source.path, sampleDocument());
         final envelope = await createBackup(
@@ -270,10 +278,15 @@ void main() {
         );
         final bytes = base64Decode(envelope['thr'] as String);
 
-        final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(target.dispose);
         await seedDocument(target.path, oldCatalogDocument());
-        final stagingRoot = Directory.systemTemp.createTempSync('thrn-restore-root-');
+        final stagingRoot = Directory.systemTemp.createTempSync(
+          'thrn-restore-root-',
+        );
         addTearDown(() => stagingRoot.deleteSync(recursive: true));
         // An interrupted restore whose rollback cannot run, so the next restore
         // is refused by the journal gate — after the staged container was
@@ -326,7 +339,10 @@ void main() {
     test(
       'S-07: a restore consumes a staged container file without buffering it',
       () async {
-        final source = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(source.dispose);
         await seedDocument(source.path, sampleDocument());
         seedRouteDocuments(source.path);
@@ -345,7 +361,10 @@ void main() {
         final containerFile = File('${staged.path}/download.thrbackup');
         await containerFile.writeAsBytes(containerBytes, flush: true);
 
-        final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+        final target = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
         addTearDown(target.dispose);
         await seedDocument(target.path, oldCatalogDocument());
 
@@ -371,12 +390,17 @@ void main() {
     );
 
     test('S-07: a refused containerPath restore cleans its staging file and reports', () async {
-      final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(target.dispose);
       await seedDocument(target.path, oldCatalogDocument());
       final staged = Directory.systemTemp.createTempSync('thrn-staged-');
       addTearDown(() => staged.deleteSync(recursive: true));
-      final stagingRoot = Directory.systemTemp.createTempSync('thrn-restore-root-');
+      final stagingRoot = Directory.systemTemp.createTempSync(
+        'thrn-restore-root-',
+      );
       addTearDown(() => stagingRoot.deleteSync(recursive: true));
       // Truncated after the magic: the streamed decode refuses mid-entry.
       final broken = File('${staged.path}/broken.thrbackup');
@@ -413,7 +437,10 @@ void main() {
     });
 
     test('S-07: restoreBackup requires exactly one container source', () async {
-      final target = await RoomFixture.create(openBackupSqlite(), seed: seedRoom);
+      final target = await RoomFixture.create(
+        openBackupSqlite(),
+        seed: seedRoom,
+      );
       addTearDown(target.dispose);
       await expectLater(
         restoreBackup(
@@ -425,5 +452,74 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test(
+      'BK-2: a settings-only restore journal keeps the live route document',
+      () async {
+        final databasePath = await journalTarget();
+        // A container that carries settings only: the restore plans no
+        // profile and no route write, so the journal must not carry
+        // before-images for them.
+        final source = await RoomFixture.create(
+          openBackupSqlite(),
+          seed: seedRoom,
+        );
+        addTearDown(source.dispose);
+        await seedDocument(source.path, sampleDocument());
+        seedRouteDocuments(source.path);
+        final envelope = await createBackup(
+          env: envFor(
+            source.path,
+            sink: BackupSink(settings: {'appTheme': 'dark'}),
+          ),
+          scope: 'all',
+          sqlite: openBackupSqlite(),
+        );
+        final decoded = thrnDecode(base64Decode(envelope['thr'] as String));
+        final settingsOnly = thrnEncode(
+          {
+            ...decoded.meta,
+            'parts': <String, Object?>{
+              'icons': false,
+              'otp': false,
+              'profiles': false,
+              'routes': false,
+              'settings': true,
+            },
+          },
+          {'database': decoded.database!},
+        );
+
+        // The UI write fails after settings/markers committed, which leaves
+        // the journal on disk for the next restore to heal.
+        Object? failed;
+        try {
+          await restoreBackup(
+            env: envFor(databasePath),
+            bytes: settingsOnly,
+            scope: 'all',
+            strategy: 'Override',
+            sqlite: openBackupSqlite(),
+            applyUi: (_) async => throw StateError('ui write failed'),
+          );
+        } on Object catch (error) {
+          failed = error;
+        }
+        expect(failed, isA<BackupWriteException>());
+        expect(RestoreJournal.exists(databasePath), isTrue);
+
+        // The next restore heals the journal. The route document was never
+        // written by the settings-only restore, so the kernel's rows survive.
+        final healed = await heal(databasePath);
+        expect(healed.incomplete, isFalse);
+        expect(
+          routeDocuments(databasePath)
+              .readTable('global_route_rules')
+              .single['name'],
+          'before-rule',
+        );
+        expect(RestoreJournal.exists(databasePath), isFalse);
+      },
+    );
   });
 }

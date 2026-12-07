@@ -65,6 +65,7 @@ Future<RestoreResult> restoreBackup({
   required String scope,
   required String strategy,
   Sqlite? sqlite,
+
   /// Root for the staged container. Defaults to the system temp dir; tests
   /// pass a private directory so a parallel suite cannot see each other's
   /// `thrn-restore-*` staging dirs.
@@ -90,6 +91,7 @@ Future<RestoreResult> restoreBackup({
   final effectiveHost = useHost ? host : null;
   BackupDatabase? bak;
   Directory? dir;
+  Completer<void>? gate;
   final warnings = <String>[];
   try {
     // PR-01: the staged container lives INSIDE this try, so every early throw
@@ -97,7 +99,14 @@ Future<RestoreResult> restoreBackup({
     // removes it. It used to be created before the heal, so a restore refused
     // over an unhealed journal left one `thrn-restore-*` directory holding the
     // backup database on disk on every retry.
-    dir = await (stagingRoot ?? Directory.systemTemp).createTemp('thrn-restore-');
+    // One restore at a time (see `_beginBackupWrite`): every section and the
+    // journal are shared state, so a second restore would heal this one's
+    // in-flight before-images and the next failure would then roll them back
+    // over the second restore's committed result.
+    gate = await _beginBackupWrite();
+    dir = await (stagingRoot ?? Directory.systemTemp).createTemp(
+      'thrn-restore-',
+    );
     final stagedPath = '${dir.path}/restore.db';
     final ThrnContainer container;
     if (containerPath != null) {
@@ -179,6 +188,12 @@ Future<RestoreResult> restoreBackup({
       throw const BackupWriteException('The backup database cannot be opened');
     }
     final staged = await _stage(bak, choice, warnings);
+    // The route document is only a restore target when the container carries
+    // the table and the choice asked for it; recording that here keeps the
+    // journal and the failure rollback from reverting a document this restore
+    // never writes (`choice.routes` is false for a profiles-only scope and for
+    // the "Compatible" strategy).
+    final writesRoutes = choice.routes && staged.globalRouteRules != null;
     // Capture every document that any later step may overwrite BEFORE the first
     // write. Nothing below starts committing until the snapshots exist, so a
     // failure in a snapshot read leaves every live document untouched. The
@@ -230,8 +245,11 @@ Future<RestoreResult> restoreBackup({
     // leaves it behind, and the next restore heals from its before-images.
     RestoreJournal.start(
       databasePath: env.databasePath,
+      profilesPlanned: choice.profiles,
       profilesBefore: previous == null ? null : jsonEncode(previous.toJson()),
-      routesBefore: routesBefore?.contents ?? const <String, String?>{},
+      // No route before-image when this restore does not write routes: the
+      // heal must not revert a document the restore never touched.
+      routesBefore: writesRoutes ? routesBefore?.contents : null,
     );
     try {
       // ADR 0006 stage B: the staged rows go straight into the document — the
@@ -351,7 +369,7 @@ Future<RestoreResult> restoreBackup({
       if (hostBefore != null) {
         notes.add(await _restoreHostSnapshot(effectiveHost!, hostBefore));
       }
-      if (routesBefore != null) {
+      if (writesRoutes && routesBefore != null) {
         notes.add(
           await _restoreRouteSnapshotOffUi(env.databasePath, routesBefore),
         );
@@ -384,6 +402,7 @@ Future<RestoreResult> restoreBackup({
         // best-effort cleanup
       }
     }
+    _endBackupWrite(gate);
   }
 }
 

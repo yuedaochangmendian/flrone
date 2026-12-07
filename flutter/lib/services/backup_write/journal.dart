@@ -79,10 +79,17 @@ class RestoreJournal {
   /// Starts a journal with the before-images of the documents this restore may
   /// overwrite. [profilesBefore] is the live document's JSON (null when there
   /// was no document); [routesBefore] holds the raw route documents.
+  ///
+  /// Only a document this restore PLANS to write gets a before-image: the heal
+  /// reverts by presence, so an absent key means "the restore never touched
+  /// that document" (BK-2). A settings-only restore, for example, leaves no
+  /// `routesBefore`, and the heal then cannot delete a route document it never
+  /// wrote.
   static void start({
     required String databasePath,
+    bool profilesPlanned = true,
     String? profilesBefore,
-    required Map<String, String?> routesBefore,
+    Map<String, String?>? routesBefore,
   }) {
     try {
       final file = File(_pathFor(databasePath));
@@ -90,8 +97,8 @@ class RestoreJournal {
       _write(file, <String, dynamic>{
         'version': 1,
         'phase': startedPhase,
-        'profilesBefore': profilesBefore,
-        'routesBefore': routesBefore,
+        if (profilesPlanned) 'profilesBefore': profilesBefore,
+        'routesBefore': ?routesBefore,
       });
     } on Object {
       // No journal is the pre-D-08 behaviour; never block a restore on it.
@@ -154,7 +161,9 @@ class RestoreJournal {
     }
     final notes = <String>[];
     var incomplete = false;
-    if (scope.profiles) {
+    // Presence, not nullability: an absent key is a document the interrupted
+    // restore never planned to write (the phase is only a ceiling).
+    if (scope.profiles && journal.containsKey('profilesBefore')) {
       final profilesBefore = journal['profilesBefore'];
       if (profilesBefore is String) {
         ProfilesDocument? before;
@@ -205,7 +214,11 @@ class RestoreJournal {
     }
     if (scope.routes) {
       final routesBefore = journal['routesBefore'];
-      if (routesBefore is Map) {
+      // No before-image (or an empty map from an older build) means the
+      // interrupted restore never wrote the route document. Reverting from an
+      // empty snapshot would DELETE the live document: [RouteDocuments] reads
+      // "absent in the snapshot" as "did not exist before".
+      if (routesBefore is Map && routesBefore.isNotEmpty) {
         try {
           final snapshot = RouteDocumentsSnapshot(<String, String?>{
             for (final entry in routesBefore.entries)
