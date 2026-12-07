@@ -322,11 +322,63 @@ func profileHostNormalize(raw string) (string, bool) {
 		if value, ok := profileQtParseIPv4(host); ok {
 			return profileQtFormatIPv4(value), true
 		}
+		// A numeric spelling that failed the IPv4 parse overflowed (or is otherwise
+		// invalid): Qt rejects it instead of falling back to a hostname, and so must we.
+		if profileHostNumericLike(host) {
+			return "", false
+		}
 		if ace, ok := configToACE(host); ok {
 			return ace, true
 		}
 	}
 	return "", false
+}
+
+// profileHostNumericLike reports an IPv4 spelling whose number overflows 32 bits.
+// Only such a spelling is rejected: more than four parts (1.2.3.4.5) or a plain
+// name still falls back to the hostname path, matching Qt.
+func profileHostNumericLike(host string) bool {
+	parts := strings.Split(host, ".")
+	if len(parts) > 4 {
+		return false
+	}
+	for _, part := range parts {
+		if profileCNumberOverflows(part) {
+			return true
+		}
+	}
+	return false
+}
+
+func profileCNumberOverflows(part string) bool {
+	if part == "" {
+		return false
+	}
+	digits := part
+	radix := uint64(10)
+	switch {
+	case len(part) > 2 && part[0] == '0' && (part[1] == 'x' || part[1] == 'X'):
+		digits = part[2:]
+		radix = 16
+	case len(part) > 1 && part[0] == '0':
+		digits = part[1:]
+		radix = 8
+	}
+	if digits == "" {
+		return false
+	}
+	value := uint64(0)
+	for index := 0; index < len(digits); index++ {
+		digit := profileQtDigitValue(digits[index])
+		if digit < 0 || uint64(digit) >= radix {
+			return false
+		}
+		if value > (^uint64(0)-uint64(digit))/radix {
+			return true
+		}
+		value = value*radix + uint64(digit)
+	}
+	return value > 0xFFFFFFFF
 }
 
 // profileHostValidForStored accepts the server spellings a stored document
