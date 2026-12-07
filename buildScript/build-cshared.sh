@@ -25,7 +25,11 @@ THRONE_DIR="${1:?usage: build-cshared.sh <throne-checkout> [dest]}"
 # so the flrone fork ships XHTTP without an explicit THRONE_TAGS.
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
-DEFAULT_DEST="$ROOT/deployment/android-cshared$([ "$THRONE_FLAVOR" = lite ] && echo -lite)"
+case "$THRONE_FLAVOR" in
+    full) DEFAULT_DEST="$ROOT/deployment/android-cshared" ;;
+    lite) DEFAULT_DEST="$ROOT/deployment/android-cshared-lite" ;;
+    *) echo "error: THRONE_FLAVOR must be full or lite (got $THRONE_FLAVOR)" >&2; exit 2 ;;
+esac
 # Prefer an explicit env DEST (local-inputs.sh sets it) over the positional form;
 # warn when both are given and disagree so a swapped argument order is visible.
 if [ -n "${DEST:-}" ] && [ -n "${2:-}" ] && [ "$DEST" != "$2" ]; then

@@ -116,6 +116,18 @@ case "$THRONE_KERNEL" in
         ;;
 esac
 
+# Ship the michongs uTLS fork as source inside core/ so its go.mod can replace
+# github.com/metacubex/utls with the filesystem path ./utls and the APK kernel
+# build never fetches the uTLS mirror. Keep buildScript/core-patch/utls in sync
+# with the kernel fork's third_party/utls. The ext kernel keeps upstream uTLS,
+# so remove a stale tree a previous michongs run may have left behind.
+if [ "$THRONE_KERNEL" = ext ]; then
+    rm -rf "$THONE_DIR/core/utls"
+else
+    mkdir -p "$THONE_DIR/core/utls"
+    cp -R "$HERE/core-patch/utls/." "$THONE_DIR/core/utls/"
+fi
+
 # The kernel itself: ThroneCore's pinned sing-box lacks VLESS encryption, XHTTP
 # and mKCP; the public fork carries the same Throneproj base (so the TUN/router
 # additions stay) plus those transports and REALITY authentication, built from the
@@ -157,7 +169,7 @@ SING_FORK_VERSION="${SING_FORK_VERSION:-v0.9.4-0.20261201175423-6d72dec7be91}"
 # absolute path:
 #   SINGBOX_FORK_REPO          git module path of the fork (default: public repo)
 #   SINGBOX_FORK_VERSION       published tag/commit of the fork
-#   SINGBOX_FORK_UTLS_VERSION  MiChongs/utls version the fork's own go.mod replaces (source of truth)
+#   SINGBOX_FORK_UTLS_VERSION  provenance of the uTLS source mirrored into core-patch/utls
 # For LOCAL validation of an unpublished tree, override SINGBOX_FORK_REPO with a
 # filesystem path (a path replace takes no version; the script drops it):
 #   SINGBOX_FORK_REPO=E:/hu/Temp/kernel-port/flrone-sing-box \
@@ -296,7 +308,7 @@ else
     esac
     REPLACES=(
         "github.com/sagernet/sing-box ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION}"
-        "github.com/metacubex/utls github.com/yuedaochangmendian/utls ${SINGBOX_FORK_UTLS_VERSION}"
+        "github.com/metacubex/utls ./utls"
         "github.com/sagernet/sing github.com/throneproj/sing ${SING_FORK_VERSION}"
     )
     case "$SINGBOX_FORK_REPO" in
@@ -382,7 +394,7 @@ if [ "$THRONE_KERNEL" = ext ]; then
     echo "        sing => throneproj/sing ${SING_FORK_VERSION} (the replace the fork declares for itself)"
 else
     echo "patched $THONE_DIR/core/go.mod: sing-box => ${SINGBOX_FORK_REPO} ${FORK_ENTRY_VERSION} (flrone f1 fork: MiChongs reality/xhttp/encryption);"
-    echo "        utls => yuedaochangmendian/utls ${SINGBOX_FORK_UTLS_VERSION}; sing => throneproj/sing ${SING_FORK_VERSION}"
+    echo "        utls => ./utls (source copy of ${SINGBOX_FORK_UTLS_VERSION}); sing => throneproj/sing ${SING_FORK_VERSION}"
 fi
 
 echo "patched $THONE_DIR/core/mobile: overlaid action.go, bridge_calls.go, test.go,"

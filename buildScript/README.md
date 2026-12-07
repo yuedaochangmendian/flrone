@@ -37,6 +37,24 @@ fd already fed through `throne_start_tun` (VpnService `establish()` →
 exactly the bettbox flow. The tun section for `VpnService.Builder` comes from
 `throne_getAndroidVpnOptions(configJson)`.
 
+## Vendored uTLS fork (offline kernel build)
+
+The kernel fork ships the replaced uTLS fork as source at `third_party/utls`
+(module directive `github.com/metacubex/utls`) and points `go.mod` at it with
+`replace github.com/metacubex/utls => ./third_party/utls`, so a build never
+contacts `github.com/yuedaochangmendian/utls`. The Throne checkout used by
+`build-cshared.sh` receives the same tree through the overlay at
+`buildScript/core-patch/utls/`; `apply-core-patch.sh` copies it to `core/utls/`
+and rewrites `core/go.mod` to `replace github.com/metacubex/utls => ./utls`
+for `THRONE_KERNEL=michongs` (the `ext` kernel drops it and keeps upstream
+uTLS).
+
+The copied source is the `v1.9.0-alpha.1-michongs.2` module;
+`SINGBOX_FORK_UTLS_VERSION` records provenance. Upstream uTLS dependencies
+(`brotli`, `klauspost/compress`, `x/crypto`, `x/exp`, `circl`, `x/sys`) are
+still resolved from the Go module cache or proxy; only the uTLS module itself
+is local, so a `GOPROXY=off` build succeeds when those modules are cached.
+
 ## Verification
 
 `build-cshared.sh` builds all three ABIs with the NDK; the `throne-core` CI
