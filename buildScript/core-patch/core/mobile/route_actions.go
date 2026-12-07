@@ -26,6 +26,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -124,7 +125,21 @@ func readGlobalRulesLocked() ([]row, uint64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	return readGlobalRulesIn(dir)
+	rows, revision, err := readGlobalRulesIn(dir)
+	if err != nil {
+		return nil, 0, err
+	}
+	// One-time upgrade for the pre-QUIC default table: the document already exists,
+	// so the new seed in route_defaults.go can never reach it. Only the exact old
+	// default is rewritten; any user edit leaves the table alone.
+	if upgraded := upgradeDefaultRuleTable(rows); upgraded != nil {
+		if writeErr := writeDocument(globalRulesDoc, upgraded, revision+1); writeErr != nil {
+			log.Printf("route defaults migration failed: %v", writeErr)
+		} else {
+			return upgraded, revision + 1, nil
+		}
+	}
+	return rows, revision, nil
 }
 
 // readGlobalRulesIn loads the one rule table from an explicit directory in

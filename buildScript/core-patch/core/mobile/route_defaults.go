@@ -58,3 +58,41 @@ func defaultGlobalRuleRows() []row {
 		},
 	}
 }
+
+// upgradeDefaultRuleTable rewrites the pre-QUIC default table (six rows, DNS first)
+// into the current seven-row table. It returns nil unless every row matches the old
+// default exactly, so a user-edited table is never touched. Idempotent: the result
+// has seven rows and fails the length check on the next start.
+func upgradeDefaultRuleTable(rows []row) []row {
+	if len(rows) != 6 {
+		return nil
+	}
+	expectedNames := []string{"DNS", "Private IPs", "Private domains", "Resolve", "AI", "China"}
+	expectedActions := []string{"hijack-dns", "route", "route", "resolve", "route", "route"}
+	for index := range expectedNames {
+		if rowString(rows[index], "name") != expectedNames[index] ||
+			rowString(rows[index], "action") != expectedActions[index] ||
+			rowInt(rows[index], "rule_order") != index {
+			return nil
+		}
+	}
+	if rowString(rows[1], "ip_is_private") == "" && !rowBool(rows[1], "ip_is_private") {
+		return nil
+	}
+	quic := row{
+		"id": int64(7), "name": "Block QUIC", "type": ruleTypeCustom,
+		"rule_order": 1, "action": "reject", "network": "udp",
+		"port_json": `["443"]`, "reject_method": "drop", "disabled": false,
+	}
+	upgraded := make([]row, 0, 7)
+	upgraded = append(upgraded, rows[0], quic)
+	for index := 1; index < len(rows); index++ {
+		copied := row{}
+		for key, value := range rows[index] {
+			copied[key] = value
+		}
+		copied["rule_order"] = int64(index + 1)
+		upgraded = append(upgraded, copied)
+	}
+	return upgraded
+}
