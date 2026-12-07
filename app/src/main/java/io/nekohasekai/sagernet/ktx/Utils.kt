@@ -166,15 +166,36 @@ fun Fragment.needRestart() {
     }.show()
 }
 
-fun triggerFullRestart(ctx: Context) {
+/**
+ * Stops the service and rebirths the process. Returns false when the relaunch could not be
+ * requested, in which case nothing is stopped or killed and the caller can keep the Apply
+ * badge and report the failure.
+ *
+ * The request is made synchronously, while the caller still owns the foreground window: the
+ * old version started the activity 500 ms later from an Application context after stopping
+ * the service, where Android 10+ background-activity rules can refuse it. The unconditional
+ * `killProcess` then closed the app with nothing to relaunch it (the reported crash).
+ */
+fun triggerFullRestart(ctx: Context): Boolean {
+    val restart = Intent(ctx, io.flrone.flutter.FlroneActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    val accepted = runCatching { ctx.startActivity(restart) }
+        .onFailure {
+            Logs.w("restart: could not start ${restart.component?.flattenToShortString()}: ${it.message}")
+        }
+        .isSuccess
+    if (!accepted) return false
     runOnDefaultDispatcher {
         // Service + UI share one process, and there is no binder any more: ask the running service
-        // to stop in place, then rebirth directly. SagerNet.stopService() broadcasts Action.CLOSE,
-        // which BaseService handles on the same process, so no connection handshake is needed.
+        // to stop in place, then die; the task requested above lets the system reopen it.
         SagerNet.stopService()
         delay(500)
-        restartInto(ctx, Intent(ctx, io.flrone.flutter.FlroneActivity::class.java))
+        // The request is in the activity manager by now; the short pause lets it read the task
+        // before this process (the caller) disappears.
+        android.os.SystemClock.sleep(150)
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
+    return true
 }
 
 /**

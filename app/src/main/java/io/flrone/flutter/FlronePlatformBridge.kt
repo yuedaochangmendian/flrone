@@ -762,11 +762,9 @@ class FlronePlatformBridge(
                 // service, then relaunch — not a reload. The launch posts itself off-thread, so
                 // answer before the process goes away.
                 "app.restart" -> {
-                    result.success(true)
-                    // The reply is already sent; a throwing restart must not fall
-                    // into the outer catch and submit a second result.
-                    runCatching { triggerFullRestart(app) }
-                        .onFailure { Logs.w("app.restart failed: ${it.message}") }
+                    // Answer with the launch verdict: false leaves the Apply badge set and
+                    // the dashboard reports "Restart failed" instead of losing the process.
+                    result.success(triggerFullRestart(app))
                 }
                 "mode.set" -> result.respondIo {
                     val mode = call.argument<String>("mode") ?: invalidArgument("Missing mode")
