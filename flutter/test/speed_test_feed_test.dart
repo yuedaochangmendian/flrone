@@ -552,6 +552,38 @@ void main() {
     await harness.events.close();
   });
 
+  testWidgets('a run that measured nothing does not paint a finished result', (
+    tester,
+  ) async {
+    reportFlutterErrors();
+    final harness = await _boot(tester, channelName: 'test.speed-no-measure');
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const SpeedTestPage()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The host closed the session before any probe answered: no live
+    // snapshot, a verdict and no measurement. The tiles reset, but the gauge
+    // used to claim "Complete" and a measured 0.0 Mbps for a run that never
+    // measured anything.
+    harness.events.add({
+      'type': 'testSession',
+      'value': _closed('UNREACHABLE'),
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('The core service is unreachable'), findsOneWidget);
+    expect(find.text('Complete'), findsNothing);
+    expect(find.text('0.0'), findsNothing);
+    expect(find.text('Mbps'), findsNothing);
+    expect(find.text('Test again'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await harness.events.close();
+  });
+
   testWidgets('a failed or cancelled stage writes no history', (tester) async {
     reportFlutterErrors();
     final harness = await _boot(tester, channelName: 'test.speed-failure');

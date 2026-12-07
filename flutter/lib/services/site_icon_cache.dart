@@ -227,10 +227,7 @@ class SiteIconCache {
     }
   }
 
-  Future<Uint8List?> _download(
-    Uri uri,
-    List<InternetAddress> addresses,
-  ) async {
+  Future<Uint8List?> _download(Uri uri, List<InternetAddress> addresses) async {
     final client = HttpClient()..connectionTimeout = _timeout;
     try {
       final request = await client.getUrl(uri).timeout(_timeout);
@@ -348,13 +345,44 @@ class SiteIconCache {
     if (bytes[0] == 0xff) return false;
     if ((bytes[0] & 0xfe) == 0xfc) return false; // fc00::/7
     if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) {
-      return false; // fe80::/10
+      return false; // fe80::/10 link-local
     }
-    // IPv4-mapped ::ffff:0:0/96: validate the embedded IPv4 address.
-    if (bytes.sublist(0, 10).every((byte) => byte == 0) &&
+    if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0xc0) {
+      return false; // fec0::/10 site-local (deprecated, still routes in-site)
+    }
+    if (_hasPrefix(bytes, const [0x20, 0x01, 0x0d, 0xb8])) {
+      return false; // 2001:db8::/32 documentation
+    }
+    if (bytes[0] == 0x3f && bytes[1] == 0xff && (bytes[2] & 0xf0) == 0xf0) {
+      return false; // 3fff::/20 documentation
+    }
+    if (_hasPrefix(bytes, const [0x01, 0, 0, 0, 0, 0, 0, 0])) {
+      return false; // 100::/64 discard-only
+    }
+    // IPv4-mapped ::ffff:0:0/96, IPv4-compatible ::/96 (deprecated) and the
+    // NAT64 well-known prefix 64:ff9b::/96 all carry an IPv4 address in their
+    // last four bytes. A resolver can hand any of them back from an AAAA
+    // answer, and the embedded address is what the dial actually reaches, so
+    // it has to pass the same test.
+    final mapped =
+        bytes.sublist(0, 10).every((byte) => byte == 0) &&
         bytes[10] == 0xff &&
-        bytes[11] == 0xff) {
+        bytes[11] == 0xff;
+    final compatible = bytes.sublist(0, 12).every((byte) => byte == 0);
+    final nat64 =
+        _hasPrefix(bytes, const [0x00, 0x64, 0xff, 0x9b]) &&
+        bytes.sublist(4, 12).every((byte) => byte == 0);
+    if (mapped || compatible || nat64) {
       return isPublicAddress(InternetAddress.fromRawAddress(bytes.sublist(12)));
+    }
+    return true;
+  }
+
+  /// Whether raw [bytes] start with [prefix].
+  static bool _hasPrefix(List<int> bytes, List<int> prefix) {
+    if (bytes.length < prefix.length) return false;
+    for (var i = 0; i < prefix.length; i++) {
+      if (bytes[i] != prefix[i]) return false;
     }
     return true;
   }

@@ -667,10 +667,15 @@ class _SpeedTestPageState extends ConsumerState<SpeedTestPage>
   void _failSession(Object error, {String? text, bool reset = false}) {
     _stopFollowing();
     if (!mounted) return;
+    final message = text ?? BoxController.describe(error);
     setState(() {
       _running = false;
-      if (reset) _state = const {'phase': 'done'};
-      _error = text ?? BoxController.describe(error);
+      // A reset means this run produced no snapshot at all, so it must not look
+      // measured: `done` let the gauge paint a "Complete" 0.0 Mbps for a run that
+      // never measured anything. `failed` is not a gauge stage, so the needle,
+      // dots and readout stay at rest; the state's error keeps "Test again".
+      if (reset) _state = {'phase': 'failed', 'error': message};
+      _error = message;
     });
   }
 

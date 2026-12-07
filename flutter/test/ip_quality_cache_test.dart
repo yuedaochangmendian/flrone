@@ -311,4 +311,44 @@ void main() {
       reason: 'the cache answered without a probe',
     );
   });
+
+  // The persisted record feeds the next process's three-day cache, so a
+  // superseded lookup that writes its answer there poisons the record the
+  // refresh just replaced — the same rule [_serial] applies in memory.
+  test('a superseded lookup cannot overwrite the persisted record', () async {
+    final cache = _Cache();
+    final slow = FakeIpProbe({
+      'ident.me': probeOk({
+        'ip': _ip,
+        'type': 'business',
+        'aso': 'Old Org',
+        'asn': 64500,
+      }, const Duration(milliseconds: 80)),
+    });
+    addTearDown(slow.close);
+    final older = cache.value.lookup(slow, _ip);
+    await pumpEventQueue();
+
+    final fast = FakeIpProbe({
+      'ident.me': probeOk({
+        'ip': _ip,
+        'type': 'business',
+        'aso': 'New Org',
+        'asn': 64500,
+      }),
+    });
+    addTearDown(fast.close);
+    await cache.value.lookup(fast, _ip, refresh: true);
+    await older;
+
+    // A fresh process reads what the refresh measured, not the older answer
+    // that happened to finish last.
+    final restarted = cache.create();
+    final reader = _probe();
+    expect(
+      (await restarted.lookup(reader, _ip)).quality.organization,
+      'New Org',
+    );
+    expect(reader.requested, isEmpty);
+  });
 }

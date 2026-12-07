@@ -35,6 +35,16 @@ void main() {
       '::1',
       'fc00::1',
       'fe80::1',
+      // IPv4-compatible (::/96) and NAT64 (64:ff9b::/96) answers embed an
+      // IPv4 address, and a resolver can hand either back from an AAAA
+      // record; the embedded address is the one that gets dialled.
+      '::127.0.0.1',
+      '::10.0.0.1',
+      '64:ff9b::10.0.0.1',
+      // IPv6 special-purpose blocks that are not public unicast.
+      '2001:db8::1',
+      'fec0::1',
+      '100::1',
     ]) {
       expect(
         SiteIconCache.isPublicAddress(InternetAddress(raw)),

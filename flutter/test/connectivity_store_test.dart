@@ -257,6 +257,26 @@ void main() {
     );
   });
 
+  test(
+    'a throwing probe neither wedges the store nor blocks its retry',
+    () async {
+      final checker = _ThrowOnceChecker();
+      final store = ConnectivityStore(checker: checker, autoProbe: true);
+      addTearDown(store.dispose);
+
+      // ensureFresh swallows the error by contract, but the sweep itself
+      // still has to settle: a stuck `running` disables the refresh button
+      // and a stuck testing id keeps ensureFresh from ever retrying.
+      await store.ensureFresh(ids: ['openai']);
+      expect(store.running, isFalse);
+      expect(store.testing, isEmpty);
+
+      await store.ensureFresh(ids: ['openai']);
+      expect(checker.calls, 2, reason: 'the retry must not be suppressed');
+      expect(store.results['openai']!.status, ConnectivityStatus.completed);
+    },
+  );
+
   group('shared HttpClient', () {
     test(
       'one checker exposes a single reused client and dispose renews it',
@@ -312,5 +332,17 @@ class _ThrowingChecker extends ConnectivityChecker {
   @override
   Future<MediaUnlockResult> check(String id) async {
     throw Exception('boom');
+  }
+}
+
+/// Throws on its first probe, then answers: one bad check must not leave the
+/// store's busy flag set and its testing set permanently occupied.
+class _ThrowOnceChecker extends ConnectivityChecker {
+  int calls = 0;
+  @override
+  Future<MediaUnlockResult> check(String id) async {
+    calls++;
+    if (calls == 1) throw Exception('boom');
+    return const MediaUnlockResult(MediaUnlockStatus.unlocked, latencyMs: 8);
   }
 }

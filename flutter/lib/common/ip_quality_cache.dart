@@ -112,16 +112,18 @@ class IpQualityCache {
       final quality = await lookupIpQuality(transport, ip, onAnswer: onAnswer);
       if (transport.cancelled) throw const IpProbeCancelled();
       final record = IpQualityRecord(quality, now());
-      // Only the newest request for this ip may publish. A superseded one still answers its
-      // own caller, it just does not overwrite the cache entry the refresh just replaced.
+      // Only the newest request for this ip may publish — in memory, and on the
+      // disk copy the next process reads as fresh for three days. A superseded one
+      // still answers its own caller, it just does not overwrite the cache entry
+      // the refresh just replaced (or resurrect it there by landing last).
       if (_serial[ip] == serial) {
         _records[ip] = record;
         _failures.remove(ip);
-      }
-      try {
-        await write(ip, record.toJson());
-      } catch (error) {
-        onCacheError?.call(error);
+        try {
+          await write(ip, record.toJson());
+        } catch (error) {
+          onCacheError?.call(error);
+        }
       }
       return record;
     } on IpQualityLookupException catch (error) {

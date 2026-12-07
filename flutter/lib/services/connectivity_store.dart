@@ -563,19 +563,25 @@ class ConnectivityStore extends ChangeNotifier {
       }
     }
 
-    await Future.wait([
-      for (var i = 0; i < _concurrency && i < targets.length; i++) worker(),
-    ]);
-    // A newer forced run may have superseded this one; never let a stale
-    // completion clear its testing set or summary.
-    if (requestId == _requestId) {
-      _flushTimer?.cancel();
-      _flushTimer = null;
-      _publishResults(buffer);
-      _testing.clear();
-      testedAt = DateTime.now();
-      running = false;
-      notifyListeners();
+    try {
+      await Future.wait([
+        for (var i = 0; i < _concurrency && i < targets.length; i++) worker(),
+      ]);
+    } finally {
+      // A newer forced run may have superseded this one; never let a stale
+      // completion clear its testing set or summary. A probe that throws
+      // (ensureFresh tolerates one by contract) must still settle the sweep: a
+      // stuck `running` disables the refresh button and a stuck testing id keeps
+      // ensureFresh from ever retrying it.
+      if (requestId == _requestId) {
+        _flushTimer?.cancel();
+        _flushTimer = null;
+        _publishResults(buffer);
+        _testing.clear();
+        testedAt = DateTime.now();
+        running = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -594,15 +600,22 @@ class ConnectivityStore extends ChangeNotifier {
     _testing.add(id);
     running = true;
     notifyListeners();
-    final result = await _runOne(id);
-    // We are last in the queue, so no other operation can have bumped the
-    // generation; the guard keeps the class's single-writer invariant explicit.
-    if (requestId != _requestId) return;
-    _publishResult(id, result);
-    _testing.remove(id);
-    running = _testing.isNotEmpty;
-    testedAt = DateTime.now();
-    notifyListeners();
+    try {
+      final result = await _runOne(id);
+      // We are last in the queue, so no other operation can have bumped the
+      // generation; the guard keeps the class's single-writer invariant explicit.
+      if (requestId != _requestId) return;
+      _publishResult(id, result);
+      testedAt = DateTime.now();
+    } finally {
+      // A retry that throws must still release its id and the busy flag, or the
+      // row's spinner and the disabled refresh outlive the failure.
+      if (requestId == _requestId) {
+        _testing.remove(id);
+        running = _testing.isNotEmpty;
+        notifyListeners();
+      }
+    }
   }
 
   /// Writes one result and fans it out to its own cell notifier, stamping the
