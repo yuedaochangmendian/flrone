@@ -162,6 +162,13 @@ type configBuilder struct {
 	// record before the connection they unlock, so the DNS section names them.
 	echQueryNames []string
 	echResolvers  map[string]string
+
+	// selectorProfileID / selectorMembers are set by buildAutoSelectorGroup when
+	// the generated group is emitted: the selector's profile id and the accepted
+	// members with their kernel tag indexes. buildCoreConfig copies them into the
+	// outcome.
+	selectorProfileID int64
+	selectorMembers   []configSelectorBuiltMember
 }
 
 // configBuildOutcome is one successful build: the exact coreConfig bytes and
@@ -170,6 +177,14 @@ type configBuilder struct {
 type configBuildOutcome struct {
 	coreConfig       string
 	customFullConfig bool
+	// selectorProfileID / selectorMembers describe the generated auto-selector
+	// group this build emitted: the selector's profile id and its accepted members
+	// with the plan index their kernel tag carries (`pool-<index>-0`). The
+	// production action records them for the status/pin actions, so a
+	// profiles.json reorder after the build cannot make them map the running
+	// kernel's tags to the wrong profiles. Zero / nil for any other build.
+	selectorProfileID int64
+	selectorMembers   []configSelectorBuiltMember
 }
 
 // buildSimpleCoreConfig is ConfigGenerator.build: the exact coreConfig string
@@ -333,7 +348,11 @@ func buildCoreConfig(
 	if err != nil {
 		return configBuildOutcome{}, fmt.Errorf("serialise the core config: %w", err)
 	}
-	return configBuildOutcome{coreConfig: string(encoded)}, nil
+	return configBuildOutcome{
+		coreConfig:        string(encoded),
+		selectorProfileID: builder.selectorProfileID,
+		selectorMembers:   builder.selectorMembers,
+	}, nil
 }
 
 // readProfile is RecordingProfiles.get: a row that exists enters the involved

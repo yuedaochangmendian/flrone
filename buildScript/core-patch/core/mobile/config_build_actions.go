@@ -102,6 +102,13 @@ func handleConfigBuildContext(ctx context.Context, raw json.RawMessage) (any, er
 		// pins them); wrapping them here would break that comparison.
 		return nil, err
 	}
+	// Remember the generated auto-selector's member order for the status/pin
+	// actions. profiles.json is Dart's and keeps moving (latency results reorder
+	// the plan); only this build-time record still describes what the running
+	// kernel carries. The record is in-process, like the kernel itself.
+	if outcome.selectorProfileID > 0 && len(outcome.selectorMembers) > 0 {
+		recordConfigSelectorBuild(outcome.selectorProfileID, outcome.selectorMembers)
+	}
 	deferRuleSets := buildRequest.deferRuleSets
 	if outcome.customFullConfig {
 		// BoxInstance.isCustomFullConfig clears the flag before reporting: a custom

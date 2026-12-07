@@ -1052,10 +1052,22 @@ func (builder *configBuilder) buildAutoSelectorGroup(selector configAutoSelector
 		buildIDs = append(buildIDs, id)
 	}
 
+	// The kernel tag index is the member's position in plan.build, not in the
+	// filtered list: a member the core rejected must leave a hole rather than
+	// shift every later member's `pool-<index>-0` tag. The status/pin actions map
+	// a tag back through that same plan index, so a dense list over the accepted
+	// members would silently point them at the wrong profile (pin would select a
+	// server the user did not choose).
+	planIndexes := make(map[int64]int, len(plan.build))
+	for index, id := range plan.build {
+		planIndexes[id] = index
+	}
+
 	type plannedMember struct {
-		member *configSelectorMember
-		group  *configSelectorGroup
-		hopIDs []int64
+		member    *configSelectorMember
+		group     *configSelectorGroup
+		planIndex int
+		hopIDs    []int64
 	}
 	planned := make([]plannedMember, 0, len(buildIDs))
 	for _, id := range buildIDs {
@@ -1078,21 +1090,22 @@ func (builder *configBuilder) buildAutoSelectorGroup(selector configAutoSelector
 		if group.frontProxyID > 0 {
 			hopIDs = append(hopIDs, group.frontProxyID)
 		}
-		planned = append(planned, plannedMember{member: member, group: group, hopIDs: hopIDs})
+		planned = append(planned, plannedMember{member: member, group: group, planIndex: planIndexes[id], hopIDs: hopIDs})
 	}
 
 	builtAt := builder.clock
 	warm := make([]any, 0)
 	pinnedTag := ""
 	memberTags := make([]string, 0, len(planned))
-	for index, entry := range planned {
+	acceptedMembers := make([]configSelectorBuiltMember, 0, len(planned))
+	for _, entry := range planned {
 		origin := &configHopOrigin{
 			groupName: entry.group.name,
 			landingID: entry.group.landingProxyID,
 			frontID:   entry.group.frontProxyID,
 		}
 		tag, err := configBuildChain(builder.inputs.Profiles, builder.settings, entry.hopIDs,
-			configSelectorMemberChainPrefix(index), false, true, false, 0,
+			configSelectorMemberChainPrefix(entry.planIndex), false, true, false, 0,
 			&builder.outbounds, &builder.endpoints, builder.ctx.directDomainStrategy(),
 			builder.collectECHQueryName, origin, builder.reads)
 		if err != nil {
@@ -1100,6 +1113,7 @@ func (builder *configBuilder) buildAutoSelectorGroup(selector configAutoSelector
 		}
 		memberTags = append(memberTags, tag)
 		member := entry.member
+		acceptedMembers = append(acceptedMembers, configSelectorBuiltMember{index: entry.planIndex, id: member.id})
 		if member.id == selector.pinnedID {
 			pinnedTag = tag
 		}
@@ -1118,6 +1132,8 @@ func (builder *configBuilder) buildAutoSelectorGroup(selector configAutoSelector
 	if len(memberTags) == 0 {
 		return fmt.Errorf("Auto selector produced no usable members")
 	}
+	builder.selectorProfileID = builder.request.profileID
+	builder.selectorMembers = append([]configSelectorBuiltMember(nil), acceptedMembers...)
 
 	group := map[string]any{
 		"type":                        "auto-selector",

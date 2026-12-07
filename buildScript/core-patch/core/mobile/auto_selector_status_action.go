@@ -14,6 +14,7 @@ package mobile
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -231,15 +232,21 @@ func buildAutoSelectorStatusReply(
 	// full config whose member tags the user authored. Mapping the resolved plan
 	// onto those would report another selector's profile ids as their members.
 	ownerIndex := selectorStatusPlanOwnerIndex(statuses, primaryTag, planned)
+	// The member ids of the running group's order, not the plan recomputed now:
+	// a latency test can reorder plan.build after the kernel was built, and then
+	// pool-<i>-0 would name a different profile than the one the core ranks.
+	runningMembers := selectorRuntimeMembers(plan, profile.ID)
 
 	selectorObjects := make([]map[string]any, 0, len(statuses))
 	for index, status := range statuses {
 		statusProfile := simpleConfigProfile{}
 		var statusPlan *configSelectorPlan
+		var statusMembers []configSelectorBuiltMember
 		if index == ownerIndex {
 			statusProfile, statusPlan = profile, plan
+			statusMembers = runningMembers
 		}
-		selectorObjects = append(selectorObjects, autoSelectorStatusJSON(status, statusProfile, statusPlan))
+		selectorObjects = append(selectorObjects, autoSelectorStatusJSON(status, statusProfile, statusPlan, statusMembers))
 	}
 	primary, _ := json.Marshal(selectorObjects[primaryIndex])
 	all, _ := json.Marshal(selectorObjects)
@@ -276,7 +283,7 @@ func selectorStatusPlanOwnerIndex(statuses []*AutoSelectorStatus, primaryTag str
 // this group is not the generated one the profiles document describes (custom
 // full config): selector_id, every member id and pinned_id stay -1 while `tag`
 // and `pinned_tag` carry the core's own names for diagnostics.
-func autoSelectorStatusJSON(status *AutoSelectorStatus, profile simpleConfigProfile, plan *configSelectorPlan) map[string]any {
+func autoSelectorStatusJSON(status *AutoSelectorStatus, profile simpleConfigProfile, plan *configSelectorPlan, memberMapping []configSelectorBuiltMember) map[string]any {
 	selectorID := int64(-1)
 	selectorName := status.Tag
 	if profile.ID > 0 {
@@ -286,10 +293,11 @@ func autoSelectorStatusJSON(status *AutoSelectorStatus, profile simpleConfigProf
 	members := make([]any, 0, status.Members().Len())
 	for iter := status.Members(); iter.HasNext(); {
 		member := iter.Next()
+		memberID := selectorMemberIDIn(memberMapping, member.Tag)
 		members = append(members, map[string]any{
-			"id":                selectorMemberID(plan, member.Tag),
+			"id":                memberID,
 			"tag":               member.Tag,
-			"name":              member.Tag,
+			"name":              selectorMemberDisplayName(plan, memberID, member.Tag),
 			"selected":          member.Selected,
 			"selected_udp":      member.SelectedUDP,
 			"state":             member.State,
@@ -317,7 +325,7 @@ func autoSelectorStatusJSON(status *AutoSelectorStatus, profile simpleConfigProf
 		"core_phase":         status.Phase,
 		"selected_name":      status.Selected,
 		"selected_udp":       status.SelectedUDP,
-		"pinned_id":          selectorPinnedIDFromStatus(plan, status.Pinned),
+		"pinned_id":          selectorPinnedIDFromStatus(memberMapping, status.Pinned),
 		"pinned_tag":         status.Pinned,
 		"strategy":           status.Strategy,
 		"members_total":      status.MembersTotal,
@@ -339,13 +347,13 @@ func autoSelectorStatusJSON(status *AutoSelectorStatus, profile simpleConfigProf
 }
 
 // selectorPinnedIDFromStatus maps the core's pinned member tag through the
-// running plan. An empty or non-canonical pin means automatic; the stored
-// document pin is deliberately not consulted.
-func selectorPinnedIDFromStatus(plan *configSelectorPlan, pinnedTag string) int64 {
+// running member order. An empty or non-canonical pin means automatic; the
+// stored document pin is deliberately not consulted.
+func selectorPinnedIDFromStatus(members []configSelectorBuiltMember, pinnedTag string) int64 {
 	if strings.TrimSpace(pinnedTag) == "" {
 		return -1
 	}
-	return selectorMemberID(plan, pinnedTag)
+	return selectorMemberIDIn(members, pinnedTag)
 }
 
 // selectorPlanFor remains the small helper used by focused tests. Runtime
@@ -366,16 +374,83 @@ func selectorPlanFor(selectorName string) *configSelectorPlan {
 	return plan
 }
 
-// selectorMemberID maps a canonical kernel member tag (`pool-<i>-0`) to the
-// planned profile id at that index; -1 when the tag or plan is not available.
+// selectorMemberID maps a canonical kernel member tag (`pool-<i>-0`) through
+// the plan's own order; kept for tests that describe a plan directly.
 func selectorMemberID(plan *configSelectorPlan, tag string) int64 {
 	if plan == nil {
 		return -1
 	}
-	for index := range plan.build {
-		if configSelectorMemberTag(index) == tag {
-			return plan.build[index]
+	return selectorMemberIDIn(selectorPlanMembers(plan), tag)
+}
+
+// selectorMemberIDIn maps a canonical kernel member tag through one member
+// order (the running build's, or a plan's for tests). -1 when the tag is not
+// part of that order.
+func selectorMemberIDIn(members []configSelectorBuiltMember, tag string) int64 {
+	index, ok := configSelectorTagIndex(tag)
+	if !ok {
+		return -1
+	}
+	for _, member := range members {
+		if member.index == index {
+			return member.id
 		}
 	}
 	return -1
+}
+
+// configSelectorTagIndex parses one canonical kernel member tag
+// (`pool-<index>-0`) back to its plan index.
+func configSelectorTagIndex(tag string) (int, bool) {
+	prefix := configSelectorPoolChainPrefix + "-"
+	suffix := "-0"
+	if !strings.HasPrefix(tag, prefix) || !strings.HasSuffix(tag, suffix) ||
+		len(tag) <= len(prefix)+len(suffix) {
+		return 0, false
+	}
+	middle := tag[len(prefix) : len(tag)-len(suffix)]
+	index, err := strconv.Atoi(middle)
+	if err != nil || index < 0 || configSelectorMemberTag(index) != tag {
+		return 0, false
+	}
+	return index, true
+}
+
+// selectorPlanMembers is the plan's own mapping, for the fallback path and for
+// tests that describe a plan directly.
+func selectorPlanMembers(plan *configSelectorPlan) []configSelectorBuiltMember {
+	if plan == nil {
+		return nil
+	}
+	members := make([]configSelectorBuiltMember, 0, len(plan.build))
+	for index, id := range plan.build {
+		members = append(members, configSelectorBuiltMember{index: index, id: id})
+	}
+	return members
+}
+
+// selectorRuntimeMemberIDs is the member order the running kernel carries: the
+// last successful build's record when it describes this selector, otherwise the
+// recomputed plan (an older process, or no build record yet).
+func selectorRuntimeMembers(plan *configSelectorPlan, profileID int64) []configSelectorBuiltMember {
+	if members, ok := configSelectorBuiltMembers(profileID); ok {
+		return members
+	}
+	return selectorPlanMembers(plan)
+}
+
+// selectorMemberDisplayName is the profile name behind one running member; the
+// kernel tag is only the last resort (a member deleted since the build).
+func selectorMemberDisplayName(plan *configSelectorPlan, id int64, fallback string) string {
+	if plan != nil && id > 0 {
+		if member := plan.byID[id]; member != nil {
+			if name := strings.TrimSpace(member.profile.Name); name != "" {
+				return name
+			}
+			if name := strings.TrimSpace(member.displayName()); name != "" {
+				return name
+			}
+		}
+	}
+	return fallback
 }

@@ -83,7 +83,11 @@ func handleAutoSelectorAction(raw json.RawMessage) (any, error) {
 	case "select":
 		member := ""
 		if request.MemberID >= 0 {
-			poolTag := selectorPoolTagForMember(plan, request.MemberID)
+			selectorProfileID := int64(0)
+			if resolved {
+				selectorProfileID = rowInt64(profileRow, "id")
+			}
+			poolTag := selectorPoolTagForMemberIn(selectorRuntimeMembers(plan, selectorProfileID), request.MemberID)
 			if poolTag == "" {
 				return nil, profileUnsupported("the pinned member is not in the running selector plan")
 			}
@@ -125,15 +129,24 @@ func autoSelectorActionRuntimeTag(
 	return "", nil
 }
 
-// selectorPoolTagForMember is the inverse of selectorMemberID: the kernel's
-// canonical `pool-<i>-0` tag for a planned profile id.
+// selectorPoolTagForMember maps a profile id through the plan's own order;
+// kept for tests that describe a plan directly.
 func selectorPoolTagForMember(plan *configSelectorPlan, id int64) string {
-	if plan == nil || id < 0 {
+	if plan == nil {
 		return ""
 	}
-	for index, memberID := range plan.build {
-		if memberID == id {
-			return configSelectorMemberTag(index)
+	return selectorPoolTagForMemberIn(selectorPlanMembers(plan), id)
+}
+
+// selectorPoolTagForMemberIn is the inverse of selectorMemberIDIn: the kernel's
+// canonical `pool-<i>-0` tag for a profile id in one member order.
+func selectorPoolTagForMemberIn(members []configSelectorBuiltMember, id int64) string {
+	if id < 0 {
+		return ""
+	}
+	for _, member := range members {
+		if member.id == id {
+			return configSelectorMemberTag(member.index)
 		}
 	}
 	return ""
