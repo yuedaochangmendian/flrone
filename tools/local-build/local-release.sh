@@ -112,8 +112,11 @@ if [ "$THRONE_KERNEL" = michongs ]; then
     git checkout -- "$FLUTTER_SCHEMA" 2>/dev/null || true
     trap restore_flavor_schema EXIT
 fi
-# gh does not read git's proxy configuration; reuse the build proxy.
-if [ -n "${LOCAL_BUILD_PROXY:-}" ]; then
+# gh does not read git's proxy configuration; reuse the build proxy when it is
+# actually listening. local-env defaults it to 127.0.0.1:7890, so a machine whose
+# proxy app is closed would otherwise fail every gh call (auth, tags, upload).
+if [ -n "${LOCAL_BUILD_PROXY:-}" ] && curl -s -m 2 -x "http://$LOCAL_BUILD_PROXY" \
+    -o /dev/null "https://api.github.com/zen" 2>/dev/null; then
     export HTTPS_PROXY="http://$LOCAL_BUILD_PROXY" HTTP_PROXY="http://$LOCAL_BUILD_PROXY"
 fi
 
