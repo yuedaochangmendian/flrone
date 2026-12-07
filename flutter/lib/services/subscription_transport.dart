@@ -103,7 +103,11 @@ class SubscriptionHttpTransport {
     this.readStallTimeout = defaultReadStallTimeout,
     this.hungFetchTimeout = defaultHungFetchTimeout,
     this.maxBodyBytes = 64 * 1024 * 1024,
-    this.maxDecodedBytes = 128 * 1024 * 1024,
+    // Kotlin SubscriptionCompression.MAX_DECOMPRESSED_BYTES: a subscription is
+    // text, so the inflate ceiling is 16 MiB, not 128 MiB. The compressed body
+    // itself is already bounded by [maxBodyBytes], so this cap only limits a
+    // decompression bomb's expansion.
+    this.maxDecodedBytes = 16 * 1024 * 1024,
     this.maxRedirects = 20,
     // S-01: default HTTPS only. A caller that deliberately targets a local
     // server opts in here; public cleartext and URL credentials stay refused.
@@ -356,12 +360,9 @@ class SubscriptionHttpTransport {
     final zlib = bytes.length >= 2 &&
         bytes[0] == 0x78 &&
         ((bytes[0] << 8) + bytes[1]) % 31 == 0;
-    if (!gzip && !zlib) {
-      if (bytes.length > maxDecodedBytes) {
-        throw const SubscriptionTransportException(_decodedLimitMessage);
-      }
-      return bytes;
-    }
+    // A plain body is bounded by [maxBodyBytes] already (Kotlin's MAX_BYTES); the
+    // decoded cap below applies only to what a compressed body expands into.
+    if (!gzip && !zlib) return bytes;
     // Inflate through a bounded sink. The ceiling is enforced while the
     // expansion is produced, not afterwards: `gzip.decode`/`zlib.decode`
     // materialise the whole bomb before anyone can compare its size. Small
@@ -384,7 +385,7 @@ class SubscriptionHttpTransport {
   static const int _inflateSlice = 8 * 1024;
 
   static const String _decodedLimitMessage =
-      'Subscription body is larger than the 128 MiB decoded limit';
+      'Subscription body is larger than the 16 MiB decoded limit';
 
   /// `Subscription-UserInfo` + header/body-comment metadata, ported from
   /// `SubscriptionMetadata.read` (header wins, the body fills the gaps).
@@ -491,7 +492,10 @@ class SubscriptionHttpTransport {
           total = number;
           seen = true;
         case 'expire':
-          expire = number;
+          // SubUserInfo.parseHeader: a millisecond stamp is a seconds stamp
+          // scaled down. The stored expire is formatted as `expire * 1000` by
+          // the host catalog, so an unnormalized value shows year 55840.
+          expire = number > 1000000000000 ? number ~/ 1000 : number;
           seen = true;
       }
     }

@@ -469,6 +469,31 @@ void main() {
       expect(doc.profiles.single.outboundJson, aJson);
     },
   );
+
+  test('a failure after the group allocation removes the group', () async {
+    // The group row is allocated before the node plan/apply. If planning throws
+    // (a document read failure), create must stay all-or-nothing instead of
+    // leaving an empty subscription card behind.
+    final gateway = _PlanFailingGateway();
+    final service = serviceFor(
+      gateway,
+      fetch: (_) => fetched(aJson),
+      parse: (_) =>
+          SubscriptionImportResult(nodes: [arrival(aJson, aIdentity, 'A')]),
+    );
+
+    await expectLater(
+      service.create(
+        name: 'S',
+        url: 'https://provider.example/sub',
+        subOptionsJson: '{}',
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(gateway.group, isNull, reason: 'no empty group may survive');
+    expect(gateway.rows, isEmpty);
+  });
 }
 
 /// Gateway that behaves like ConfigurationStore.applyCombined and records the
@@ -543,4 +568,11 @@ class CreateRecordingGateway implements SubscriptionDocumentGateway {
     if (group?.id == gid) group = null;
     rows.removeWhere((row) => row.gid == gid);
   }
+}
+
+/// A gateway whose document read fails after the group row was allocated.
+class _PlanFailingGateway extends CreateRecordingGateway {
+  @override
+  Future<List<NodeRow>> membersOfGroup(int gid) async =>
+      throw StateError('the document could not be read');
 }

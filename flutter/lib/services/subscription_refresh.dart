@@ -971,13 +971,18 @@ class SubscriptionRefreshService {
       subOptionsJson: subOptionsJson,
       autoUpdate: autoUpdate,
     );
-    final planned = await _planApply(
-      gid,
-      arrivals,
-      preserveStale: parsed.skipped > 0,
-    );
     final metadataJson = subscriptionMetadataJson(fetched.metadata);
+    // From here on the group row exists, so EVERY failure path must remove it:
+    // planning reads the new group's member list and can throw just like the
+    // apply can, and an all-or-nothing create must leave no empty subscription
+    // card behind either way.
+    late final _PlannedSubscriptionApply planned;
     try {
+      planned = await _planApply(
+        gid,
+        arrivals,
+        preserveStale: parsed.skipped > 0,
+      );
       await gateway.apply(
         SubscriptionGatewayApply(
           gid: gid,
@@ -995,14 +1000,12 @@ class SubscriptionRefreshService {
         ),
       );
     } catch (_) {
-      // The group row was created before the rows could reference its id; if
-      // the one node-apply edit fails, remove that empty group so create is
-      // all-or-nothing from the caller's point of view.
+      // Keep the original failure; a rollback failure is still better than
+      // masking the reason the create failed.
       try {
         await gateway.deleteSubscriptionGroup(gid);
       } catch (_) {
-        // Keep the original apply error; a rollback failure is still better
-        // than masking the reason the create failed.
+        // The rollback is best effort; the original error is rethrown below.
       }
       rethrow;
     }
@@ -1274,7 +1277,14 @@ class SubscriptionRefreshService {
     String url, {
     Map<String, String> headers = const <String, String>{},
   }) {
-    final transport = _transport ?? SubscriptionHttpTransport();
+    // SubscriptionTransportPolicy (Kotlin) admits a cleartext URL on a
+    // loopback/private-network literal; the Dart transport enforces the same
+    // rule but its default is HTTPS-only, so the production path (no injected
+    // transport) must carry the opt-in or a LAN http subscription can never
+    // refresh. Public cleartext hosts and URL credentials stay refused inside
+    // the transport itself.
+    final transport =
+        _transport ?? SubscriptionHttpTransport(allowLoopbackCleartext: true);
     return transport.fetch(url, headers: headers);
   }
 
