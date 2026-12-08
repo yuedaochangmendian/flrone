@@ -97,10 +97,18 @@ cp -R "$HERE/core-patch/script/." "$THONE_DIR/script/"
 # profile_migrate_xray.go was retired when the Xray sidecar went away and the
 # migration was replaced by profile_xray_convert.go; an incremental checkout keeps
 # the old declarations and both files collide.
+# The managed-config pipeline was retired when the tools page went back to
+# Throne's per-setting screens: leaving managed_config.go behind keeps its two
+# action handlers registered in an incremental checkout, so the built core would
+# still answer getManagedConfig/saveManagedConfig after the overlay dropped them.
 rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
       "$THONE_DIR/core/mobile/scan_actions_test.go" \
       "$THONE_DIR/core/mobile/profile_migrate_xray.go" \
-      "$THONE_DIR/core/mobile/profile_migrate_xray_test.go"
+      "$THONE_DIR/core/mobile/profile_migrate_xray_test.go" \
+      "$THONE_DIR/core/mobile/managed_config.go" \
+      "$THONE_DIR/core/mobile/managed_config_test.go" \
+      "$THONE_DIR/core/mobile/managed_template.go" \
+      "$THONE_DIR/core/mobile/managed_build_test.go"
 
 # Deletions last: the overlay above must not be able to put the sidecar back.
 rm -rf "$THONE_DIR/core/utls"
