@@ -1290,10 +1290,12 @@ func (builder *configBuilder) clashAPIObject() map[string]any {
 		"external_controller": listenHost + ":" + fmt.Sprint(settings.ClashAPIPort()),
 		"secret":              settings.CoreBoxClashAPISecret,
 	}
-	externalUI := "dashboard"
-	if externalUI != "" {
-		clashAPI["external_ui"] = externalUI
-	}
+	// No external_ui: the app bundles only the sing-box dashboard (assets
+	// sb-dashboard, served by the api service at /dashboard/), not a Clash panel.
+	// Naming a "dashboard" dir nothing creates made the core try to download the
+	// default UI from GitHub into it, which fails on a blocked network and left the
+	// Clash UI path empty. The controller serves its REST API, and a Clash panel
+	// (Zashboard, yacd, ...) connects to that instead.
 	return clashAPI
 }
 
