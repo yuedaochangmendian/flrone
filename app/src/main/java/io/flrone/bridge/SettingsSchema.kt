@@ -364,6 +364,8 @@ object Settings {
         // DNS keys above; the registry keeps the rows for backup round-trips only.
         textEntry("dnsQueryTimeout", Apply.Reload, { DataStore.dnsQueryTimeout }, { DataStore.dnsQueryTimeout = it }),
         boolEntry("dnsOptimistic", Apply.Reload, { DataStore.dnsOptimistic }, { DataStore.dnsOptimistic = it }),
+        textEntry("dnsOptimisticTimeout", Apply.Reload, { DataStore.dnsOptimisticTimeout }, { DataStore.dnsOptimisticTimeout = it }),
+        textEntry("coreBoxUnderlyingDns", Apply.Reload, { DataStore.coreBoxUnderlyingDns }, { DataStore.coreBoxUnderlyingDns = it }),
         textEntry(
             "dnsOptimisticTimeout",
             Apply.Reload,
