@@ -150,4 +150,40 @@ void main() {
     expect(find.text('Outbound'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'the rule form follows Throne\'s match group and names the rule',
+    (tester) async {
+      await mount(tester);
+      await openRouting(tester);
+      await tester.ensureVisible(find.text('Add rule'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add rule'));
+      await tester.pumpAndSettle();
+      // The name was read by the list and the builder but had no row, and the
+      // save sanitizer stripped it, so every edited rule lost its label.
+      expect(find.text('Name'), findsOneWidget);
+      // Throne's match group is these, with the rest under Advanced. The group
+      // sits below the action rows, so scroll to it first.
+      await tester.scrollUntilVisible(
+        find.text('Domain suffix'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Domain suffix'), findsOneWidget);
+      expect(find.text('IP CIDR'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Network type'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Network type'), findsOneWidget);
+      expect(find.text('Apps'), findsOneWidget);
+      // Advanced-only conditions are not in the first group.
+      expect(find.text('Domain keyword'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

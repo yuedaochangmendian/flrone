@@ -702,7 +702,11 @@ class _RouteRulePageState extends State<RouteRulePage> {
     'tls_spoof_method',
   };
   static const _rejectOptions = <String>{'method', 'no_drop'};
-  static const _sniffOptions = <String>{'sniffer', 'timeout'};
+  static const _sniffOptions = <String>{
+    'sniffer',
+    'timeout',
+    'sniff_override_dest',
+  };
   static const _resolveOptions = <String>{
     'server',
     'strategy',
@@ -739,7 +743,14 @@ class _RouteRulePageState extends State<RouteRulePage> {
     }
     final next = <String, dynamic>{};
     for (final entry in value.entries) {
-      if (entry.key == 'name' || entry.key == 'disabled') continue;
+      // The name is the rule's own label, not an action option: the list renders
+      // it and the builder reads it, so stripping it here silently renamed every
+      // edited rule to nothing.
+      if (entry.key == 'name') {
+        next[entry.key] = entry.value;
+        continue;
+      }
+      if (entry.key == 'disabled') continue;
       if (_matchKeys.contains(entry.key) || allowed.contains(entry.key)) {
         next[entry.key] = entry.value;
       }
@@ -807,6 +818,14 @@ class _RouteRulePageState extends State<RouteRulePage> {
         generateSection(
           title: context.tr('Action'),
           items: [
+            // Throne's rule screen opens with the name; it was read by the list and
+            // the builder but had no row here.
+            ListItem.input(
+              title: Text(context.tr('Name')),
+              dialogTitle: 'Name',
+              value: _value['name']?.toString() ?? '',
+              onChanged: (value) => _set('name', value),
+            ),
             ListItem(
               title: Text(context.tr('Action')),
               trailing: Text(_action, style: context.listValueStyle),
@@ -843,6 +862,17 @@ class _RouteRulePageState extends State<RouteRulePage> {
                       : route_data.routeList(_value, 'sniffer').join(', '),
                 ),
                 onTap: _pickSniffers,
+              ),
+            if (_action == 'sniff')
+              ListItem.toggle(
+                title: Text(context.tr('Override destination')),
+                subtitle: Text(
+                  context.tr(
+                    'Route by the sniffed domain instead of the address',
+                  ),
+                ),
+                value: _value['sniff_override_dest'] == true,
+                onChanged: (value) => _set('sniff_override_dest', value),
               ),
             if (_action == 'sniff')
               ListItem.input(
@@ -962,9 +992,16 @@ class _RouteRulePageState extends State<RouteRulePage> {
     sections.add(
       generateSection(
         title: context.tr('Match'),
+        // Throne's match group is these six, in this order; every other condition
+        // lives under Advanced. The catalog itself is richer than upstream's, so
+        // the split is by key, not by position in the list.
         items: [
-          for (final field in route_data.routeListConditions.take(8))
-            _linesRow(field.key, field.label, field.hint),
+          for (final key in const ['domain_suffix', 'domain', 'ip_cidr'])
+            _linesRow(
+              key,
+              _conditionField(key).label,
+              _conditionField(key).hint,
+            ),
           ListItem(
             title: Text(context.tr('Rule set')),
             subtitle: Text(
@@ -973,6 +1010,16 @@ class _RouteRulePageState extends State<RouteRulePage> {
                   : route_data.routeRuleSetUse(_value).join(', '),
             ),
             onTap: _pickRuleSets,
+          ),
+          _linesRow(
+            'package_name',
+            _conditionField('package_name').label,
+            _conditionField('package_name').hint,
+          ),
+          _linesRow(
+            'network_type',
+            _conditionField('network_type').label,
+            _conditionField('network_type').hint,
           ),
         ],
       ),
@@ -1033,7 +1080,15 @@ class _RouteRulePageState extends State<RouteRulePage> {
       sections.add(
         generateSection(
           items: [
-            for (final field in route_data.routeListConditions.skip(8))
+            for (final field in route_data.routeListConditions.where(
+              (field) => !const {
+                'domain_suffix',
+                'domain',
+                'ip_cidr',
+                'package_name',
+                'network_type',
+              }.contains(field.key),
+            ))
               _linesRow(field.key, field.label, field.hint),
             for (final entry in route_data.routeEnumConditions.entries)
               _enumRow(entry.key, entry.key, entry.value),
@@ -1507,6 +1562,23 @@ class _TagPickerPage extends StatefulWidget {
 
 class _TagPickerPageState extends State<_TagPickerPage> {
   late final Set<String> _selected = {...widget.initial};
+  String _query = '';
+
+  /// Throne's picker keeps entries the catalog does not know selected and shows
+  /// them flagged, ahead of the known ones. Rendering only the catalog hid them,
+  /// so a rule referencing a removed provider looked like it had no selection.
+  List<String> get _unknownSelected => [
+    for (final value in _selected)
+      if (!widget.values.contains(value)) value,
+  ];
+
+  List<String> get _visible {
+    final query = _query.trim().toLowerCase();
+    return [
+      for (final value in widget.values)
+        if (query.isEmpty || value.toLowerCase().contains(query)) value,
+    ];
+  }
 
   bool get _dirty {
     final initial = widget.initial.toSet();
@@ -1535,15 +1607,49 @@ class _TagPickerPageState extends State<_TagPickerPage> {
         padding: boxPagePadding(context)
             .copyWith(top: context.sectionsTopPadding),
         children: [
+          SearchField(
+            hintText: context.tr('Search'),
+            onChanged: (value) => setState(() => _query = value),
+          ),
+          generateSection(
+            items: [
+              ListItem(
+                title: Text(context.tr('Selected')),
+                trailing: Text(
+                  '${_selected.length}',
+                  style: context.listValueStyle,
+                ),
+              ),
+            ],
+          ),
+          if (_unknownSelected.isNotEmpty)
+            generateSection(
+              title: context.tr('Not in the list'),
+              items: [
+                for (final value in _unknownSelected)
+                  ListItem.checkbox(
+                    value: true,
+                    title: Text(value),
+                    subtitle: Text(
+                      context.tr('No provider with this tag is configured'),
+                    ),
+                    onChanged: (checked) => setState(() {
+                      if (checked != true) _selected.remove(value);
+                    }),
+                  ),
+              ],
+            ),
           if (widget.values.isEmpty)
             ListItem(
-              title: const Text('No entries yet'),
-              subtitle: const Text('Add a rule set first.'),
+              title: Text(context.tr('No entries yet')),
+              subtitle: Text(context.tr('Add a rule set first.')),
             )
+          else if (_visible.isEmpty)
+            ListItem(title: Text(context.tr('No match')))
           else
             generateSection(
               items: [
-                for (final value in widget.values)
+                for (final value in _visible)
                   ListItem.checkbox(
                     value: _selected.contains(value),
                     title: Text(value),
@@ -1564,6 +1670,11 @@ class _TagPickerPageState extends State<_TagPickerPage> {
 }
 
 /// A multiline value editor: one value per line, monospace.
+/// The catalog entry for one condition key. The match group names its keys
+/// explicitly, so a lookup keeps the label and hint in one place.
+route_data.RouteConditionField _conditionField(String key) =>
+    route_data.routeListConditions.firstWhere((field) => field.key == key);
+
 class _LinesDialog extends StatefulWidget {
   const _LinesDialog({
     required this.title,

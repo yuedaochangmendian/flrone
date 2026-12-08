@@ -53,6 +53,14 @@ class RouteConditionField {
 
 /// The list-valued match conditions shown on the rule form.
 const routeListConditions = <RouteConditionField>[
+  // The kernel reads network_type as a list of interface types
+  // (constant/network.go: wifi, cellular, ethernet, other). It was preserved on
+  // save but had no row, so the condition was unreachable from the editor.
+  RouteConditionField(
+    'network_type',
+    'Network type',
+    'One per line: wifi, cellular, ethernet, other.',
+  ),
   RouteConditionField(
     'domain',
     'Domain',
