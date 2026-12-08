@@ -88,19 +88,20 @@ if [ "${ALLOW_CORE_REF_MISMATCH:-0}" != "1" ] && [ -d "$THONE_DIR/.git" ]; then
     fi
 fi
 
-cp -R "$HERE/core-patch/core/." "$THONE_DIR/core/"
-cp -R "$HERE/core-patch/script/." "$THONE_DIR/script/"
+# Authoritative sync, not cp -R: a file the overlay drops must disappear from
+# the target, or an incremental checkout keeps its code (and, for an action file,
+# its registered handler) alive. The manifest records what the overlay installed,
+# so only overlay-owned paths are pruned — never the upstream checkout's files.
+"$PYTHON" "$HERE/core-patch/sync-overlay.py" \
+    "$HERE/core-patch/core" "$THONE_DIR/core" "$THONE_DIR/.flrone-overlay-core.manifest"
+"$PYTHON" "$HERE/core-patch/sync-overlay.py" \
+    "$HERE/core-patch/script" "$THONE_DIR/script" "$THONE_DIR/.flrone-overlay-script.manifest"
 
-# Files retired from the overlay. The copy above cannot delete them, so an
-# incremental checkout would keep their code (and, for an action file, its
-# registered handler) alive after the overlay dropped it.
-# profile_migrate_xray.go was retired when the Xray sidecar went away and the
-# migration was replaced by profile_xray_convert.go; an incremental checkout keeps
-# the old declarations and both files collide.
-# The managed-config pipeline was retired when the tools page went back to
-# Throne's per-setting screens: leaving managed_config.go behind keeps its two
-# action handlers registered in an incremental checkout, so the built core would
-# still answer getManagedConfig/saveManagedConfig after the overlay dropped them.
+# Pre-manifest legacy only. The sync above prunes any file the overlay drops, so
+# a NEW retirement needs no entry here. These names were installed by the older
+# `cp -R` flow, before any manifest existed, so the sync has no record of them and
+# cannot know they were overlay-owned. Keep this list until every checkout has
+# been re-applied at least once; do not add to it.
 rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
       "$THONE_DIR/core/mobile/scan_actions_test.go" \
       "$THONE_DIR/core/mobile/profile_migrate_xray.go" \
