@@ -474,7 +474,19 @@ class PresetsPage extends ConsumerWidget {
         ),
         generateSection(
           title: context.tr('TLS tricks'),
-          items: [SettingToggle('TLS tricks by default', 'tlsTricksDefaultOn')],
+          items: [
+            SettingToggle('TLS tricks by default', 'tlsTricksDefaultOn'),
+            // The kernel carries these on a rule action
+            // (option/rule_action.go: tls_spoof / tls_spoof_method).
+            SettingToggle('TLS spoof by default', 'tlsSpoofDefaultOn'),
+            SettingText('TLS spoof', 'tlsSpoof'),
+            SettingChoice<String>(
+              'TLS spoof method',
+              'tlsSpoofMethod',
+              options: tlsSpoofMethods,
+              text: _tlsSpoofMethodName,
+            ),
+          ],
         ),
         generateSection(
           title: context.tr('uTLS'),
@@ -574,3 +586,16 @@ class SubscriptionPage extends ConsumerWidget {
 
 // Update settings moved to the About page (pages/about_page.dart), beside the
 // version badge; there is no longer a separate Updates settings page.
+
+/// The kernel's tls_spoof_method enum (option/rule_action.go). Empty means the
+/// kernel's own default.
+const tlsSpoofMethods = [
+  '',
+  'wrong-sequence',
+  'wrong-checksum',
+  'wrong-ack',
+  'wrong-md5',
+  'wrong-timestamp',
+];
+
+String _tlsSpoofMethodName(String value) => value.isEmpty ? 'Default' : value;

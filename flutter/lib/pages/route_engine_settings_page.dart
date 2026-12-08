@@ -37,6 +37,7 @@ class RouteEngineSettingsPage extends ConsumerWidget {
           'domainStrategy',
           'rulesetMirror',
           'adblockEnable',
+          'routeAutoUpdate',
         ]),
       ],
       children: [
@@ -61,6 +62,14 @@ class RouteEngineSettingsPage extends ConsumerWidget {
               text: _mirrorName,
             ),
             SettingToggle('Ad blocking', 'adblockEnable', autoRestart: true),
+            // Upstream `route_auto_update`: minutes between rule-set refreshes.
+            // A negative value means "refresh on start", which is the default.
+            SettingNumber(
+              'Rule set auto update',
+              'routeAutoUpdate',
+              min: -10080,
+              max: 10080,
+            ),
           ],
           footer: context.tr('These change how the rules resolve.'),
         ),

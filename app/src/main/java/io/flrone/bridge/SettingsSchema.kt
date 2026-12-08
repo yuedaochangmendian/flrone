@@ -330,6 +330,13 @@ object Settings {
         textEntry("tlsSpoof", Apply.Reload, { DataStore.tlsSpoof }, { DataStore.tlsSpoof = it }),
         textEntry("tlsSpoofMethod", Apply.Reload, { DataStore.tlsSpoofMethod }, { DataStore.tlsSpoofMethod = it }),
         boolEntry("tlsSpoofDefaultOn", Apply.Reload, { DataStore.tlsSpoofDefaultOn }, { DataStore.tlsSpoofDefaultOn = it }),
+        listEntry("serviceCheckDisabled", Apply.Reload, { DataStore.serviceCheckDisabled }, { DataStore.serviceCheckDisabled = it }),
+        listEntry("backupParts", Apply.Reload, { DataStore.backupParts }, { DataStore.backupParts = it }),
+        boolEntry("compoundTestUrl", Apply.Reload, { DataStore.compoundTestUrl }, { DataStore.compoundTestUrl = it }),
+        boolEntry("compoundTestSpeed", Apply.Reload, { DataStore.compoundTestSpeed }, { DataStore.compoundTestSpeed = it }),
+        boolEntry("compoundTestServices", Apply.Reload, { DataStore.compoundTestServices }, { DataStore.compoundTestServices = it }),
+        boolEntry("compoundTestRemoveUnavailable", Apply.Reload, { DataStore.compoundTestRemoveUnavailable }, { DataStore.compoundTestRemoveUnavailable = it }),
+        listEntry("compoundTestServiceIds", Apply.Reload, { DataStore.compoundTestServiceIds }, { DataStore.compoundTestServiceIds = it }),
         boolEntry("enableWarp", Apply.Reload, { DataStore.enableWarp }, { DataStore.enableWarp = it }),
 
         // --- WARP ---------------------------------------------------------------------------------

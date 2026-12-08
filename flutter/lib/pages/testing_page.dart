@@ -37,6 +37,10 @@ class TestingPage extends StatelessWidget {
         'speedTestMode',
         'speedTestTimeoutMs',
         'simpleDlUrl',
+        'compoundTestUrl',
+        'compoundTestSpeed',
+        'compoundTestServices',
+        'compoundTestRemoveUnavailable',
       ]),
     ],
     children: [
@@ -93,6 +97,23 @@ class TestingPage extends StatelessWidget {
           ),
           SettingText('Simple download URL', 'simpleDlUrl'),
         ],
+      ),
+      // Upstream's compound test: which steps one run performs
+      // (`compound_test_*`, dialog_compound_test.cpp).
+      generateSection(
+        title: context.tr('Compound test'),
+        items: [
+          SettingToggle('URL test', 'compoundTestUrl'),
+          SettingToggle('Speed test', 'compoundTestSpeed'),
+          SettingToggle('Service check', 'compoundTestServices'),
+          SettingToggle(
+            'Remove unavailable nodes',
+            'compoundTestRemoveUnavailable',
+          ),
+        ],
+        footer: context.tr(
+          'The steps one compound run performs, in this order.',
+        ),
       ),
     ],
   );
