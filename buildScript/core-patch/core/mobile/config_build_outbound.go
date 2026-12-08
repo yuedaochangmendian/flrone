@@ -299,11 +299,13 @@ func configOutboundIsEndpoint(outbound configOutbound) bool {
 	return false
 }
 
-// configOutboundIsCustomFullConfig is TypeAccess.isCustomFullConfig: a full
-// config cannot be a chain hop or a route outbound.
+// configOutboundIsCustomFullConfig keeps a refused full-config row out of every
+// composition: a chain hop, a route outbound, a selector member and a test hop.
+// The build refuses such a profile by name; these guards stop it being smuggled
+// in through another profile that references it.
 func configOutboundIsCustomFullConfig(outbound configOutbound) bool {
 	params, ok := outbound.params.(configCustomParams)
-	return ok && params.isFullConfig()
+	return ok && params.subtype == configCustomFullConfig
 }
 
 // configOutboundRealmActive is Hysteria.realmActive.

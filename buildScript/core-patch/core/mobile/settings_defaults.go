@@ -97,16 +97,12 @@ var configSettingDefinitions = []configSettingDefinition{
 
 	// -------------------------------------------------------- mixed inbound
 	configStringSetting("inbound_address", "127.0.0.1", configNonBlank),
-	configIntSetting("inbound_socks_port", 7890, configPort),
+	configIntSetting("inbound_socks_port", 2080, configPort),
 	configBoolSetting("disable_mixed_inbound", false),
 	configBoolSetting("random_inbound_port", false),
 	configBoolSetting("inbound_auth", false),
 	configStringSetting("inbound_user", "", nil),
 	configStringSetting("inbound_pass", "", nil),
-	configStringSetting("custom_inbound", `{"inbounds": []}`, nil),
-	configStringSetting("custom_endpoints", `{"endpoints": []}`, nil),
-	configStringSetting("custom_services", `{"services": []}`, nil),
-	configStringSetting("custom_experimental", `{}`, nil),
 
 	// ------------------------------------------------ per-app / HTTP proxy
 	// Android-only keys (Constants.kt): the tun inbound's package lists and the
@@ -120,7 +116,7 @@ var configSettingDefinitions = []configSettingDefinition{
 	// ------------------------------------------------------------------ tun
 	// Android 9000 (decision D2; desktop 1500).
 	configIntSetting("vpn_mtu", 9000, func(value int) bool { return value >= 1000 && value <= 10000 }),
-	configBoolSetting("vpn_ipv6", true),
+	configBoolSetting("vpn_ipv6", false),
 	configStringSetting("vpn_tun_ipv4_cidr", "172.19.0.1/30", configCIDR(false)),
 	configStringSetting("vpn_tun_ipv6_cidr", "fdfe:dcba:9876::1/126", configCIDR(true)),
 	configBoolSetting("disable_private_range_bypass", false),
@@ -133,15 +129,15 @@ var configSettingDefinitions = []configSettingDefinition{
 	configBoolSetting("mux_default_on", false),
 
 	// ------------------------------------------------------------------ dns
-	configStringSetting("remote_dns", "https://dns.google/dns-query", nil),
+	configStringSetting("remote_dns", "https://8.8.8.8/dns-query", nil),
 	configBoolSetting("remote_dns_disable_ipv6", false),
-	configStringSetting("direct_dns", "https://dns.alidns.com/dns-query", nil),
+	configStringSetting("direct_dns", "localhost", nil),
 	configBoolSetting("direct_dns_disable_ipv6", false),
 	configStringSetting("core_box_underlying_dns", "", nil),
-	configStringSetting("dns_final_out", "direct", configOneOf("remote", "direct")),
+	configStringSetting("dns_final_out", "remote", configOneOf("remote", "direct")),
 	configBoolSetting("enable_dns_routing", true),
-	configBoolSetting("fakedns", true),
-	configBoolSetting("fakeip_disable_ipv6", true),
+	configBoolSetting("fakedns", false),
+	configBoolSetting("fakeip_disable_ipv6", false),
 	// A/B flag (default off): scope FakeIP to proxy-rule sites so direct DNS
 	// and site DNS rules resolve before the fake address family.
 	configBoolSetting("dns_use_hosts", false),
@@ -153,36 +149,36 @@ var configSettingDefinitions = []configSettingDefinition{
 		"8.8.8.8 dns.google",
 		"8.8.4.4 dns.google",
 	}, configPredefinedDNS),
-	configIntSetting("dns_cache_capacity", 4096, func(value int) bool { return value >= 0 }),
-	configStringSetting("dns_query_timeout", "2s", configDurationOrEmpty),
+	configIntSetting("dns_cache_capacity", 65536, func(value int) bool { return value >= 0 }),
+	configStringSetting("dns_query_timeout", "", configDurationOrEmpty),
 	configBoolSetting("dns_optimistic", false),
 	configStringSetting("dns_optimistic_timeout", "", configDurationOrEmpty),
 	configBoolSetting("dns_disable_cache", false),
 	configBoolSetting("dns_disable_expire", false),
-	configBoolSetting("dns_persist_cache", true),
+	configBoolSetting("dns_persist_cache", false),
 	configBoolSetting("dns_reverse_mapping", false),
 	// The legacy use_dns_object / dns_object rows are no longer written or purged
 	// (t13 removed the migration). Keep the retired switch off by default so a
 	// leftover row cannot revive the stale object and shadow every structured DNS
 	// setting.
 	configBoolSetting("use_dns_object", false),
-	configStringSetting("dns_object", `{"servers":[{"tag":"dns-direct","type":"https","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"dns-remote","type":"https","server":"dns.google","domain_resolver":"hosts","detour":"proxy"},{"tag":"udp-dns","type":"udp","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"local","type":"local"},{"tag":"fakeip","type":"fakeip","inet4_range":"198.18.0.0/15"},{"tag":"hosts","type":"hosts","predefined":{"dns.alidns.com":["223.5.5.5","223.6.6.6"],"dns.google":["8.8.8.8","8.8.4.4"]}}],"rules":[{"clash_mode":"Global","query_type":"AAAA","action":"predefined"},{"clash_mode":"Global","action":"route","server":"dns-remote"},{"clash_mode":"Direct","action":"route","server":"dns-direct"},{"rule_set":["geosite-private"],"action":"route","server":"local"},{"query_type":["SVCB","HTTPS"],"action":"reject"},{"domain":"lancache.steamcontent.com","domain_suffix":"market.xiaomi.com","action":"route","server":"dns-direct"},{"rule_set":["geosite-gfw","geosite-category-ai-!cn","geosite-telegram","geosite-github","geosite-twitter","geosite-youtube","geosite-google"],"query_type":["A","AAAA"],"action":"route","server":"fakeip"},{"rule_set":["geosite-cn","geosite-geolocation-cn"],"action":"route","server":"udp-dns"}],"final":"dns-direct","timeout":"2s","cache_capacity":4096,"independent_cache":true}`, nil),
+	configStringSetting("dns_object", "", nil),
 
 	// -------------------------------------------------------------- testing
 	// The auto-selector group's fallbacks: test_url when the selector has none,
 	// direct_test_url for the direct outage probe when it has no connectivity_url.
-	configStringSetting("test_url", "https://cp.cloudflare.com/", configNonBlank),
+	configStringSetting("test_url", "http://cp.cloudflare.com/", configNonBlank),
 	configStringSetting("direct_test_url", "", nil),
 
 	// ---------------------------------------------------------------- route
 	configStringSetting("outbound_domain_strategy", "", configOneOf("", "ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6")),
 	configStringSetting("domain_strategy", "", configOneOf("", "ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6")),
 	// 0 GitHub, 1 jsDelivr, 2 Gcore, 3 Quantil, 4 Fastly, 5 CDN.
-	configIntSetting("ruleset_mirror", 0, func(value int) bool { return value >= 0 && value <= 5 }),
+	configIntSetting("ruleset_mirror", 1, func(value int) bool { return value >= 0 && value <= 5 }),
 	configBoolSetting("adblock_enable", false),
 	// Rule-set auto update: minutes, negative means "on start".
 	// Which routing table in the route_object library is active.
-	configLongSetting("current_route_id", 0, nil),
+	configLongSetting("current_route_id", 1, nil),
 	configIntSetting("route_auto_update", -1440, nil),
 	configLongSetting("route_auto_update_last", 0, func(value int64) bool { return value >= 0 }),
 	// TLS spoofing: option/rule_action.go carries tls_spoof / tls_spoof_method.
@@ -230,7 +226,7 @@ var configSettingDefinitions = []configSettingDefinition{
 
 	// ------------------------------------------------------------------ api
 	// Sign-encoded (at most 0 is off); Android's dashboard default is 9091.
-	configIntSetting("core_box_api_port", 9090, func(value int) bool { return value >= -65535 && value <= 65535 }),
+	configIntSetting("core_box_api_port", 9091, func(value int) bool { return value >= -65535 && value <= 65535 }),
 	configStringSetting("core_box_api_secret", "", nil),
 	configIntSetting("core_box_clash_api", -9090, func(value int) bool { return value >= -65535 && value <= 65535 }),
 	configStringSetting("core_box_clash_listen_addr", "127.0.0.1", configNonBlank),
@@ -536,7 +532,7 @@ type simpleConfigSettings struct {
 	UseMozillaCerts bool
 
 	// mixed inbound: inbound_address, inbound_socks_port, disable_mixed_inbound,
-	// random_inbound_port, inbound_auth, inbound_user, inbound_pass, custom_inbound
+	// random_inbound_port, inbound_auth, inbound_user, inbound_pass
 	InboundAddress      string
 	InboundSocksPort    int
 	DisableMixedInbound bool
@@ -544,10 +540,6 @@ type simpleConfigSettings struct {
 	InboundAuth         bool
 	InboundUser         string
 	InboundPass         string
-	CustomInbound       string
-	CustomEndpoints     string
-	CustomServices      string
-	CustomExperimental  string
 
 	// per-app / system HTTP proxy: proxyApps, bypassMode, individual,
 	// appendHttpProxy, httpProxyBypass
@@ -620,20 +612,26 @@ type simpleConfigSettings struct {
 	// h2_keep_alive_period, h2_stream_receive_window,
 	// h2_connection_receive_window, h2_max_concurrent_streams,
 	// quic_initial_packet_size, quic_disable_path_mtu_discovery
-	MuxProtocol                 string
-	MuxMode                     string
-	MuxConcurrency              int
-	MuxMaxConnections           int
-	MuxMinStreams               int
-	MuxPadding                  bool
-	MuxBrutal                   bool
-	MuxBrutalUpMbps             int
-	MuxBrutalDownMbps           int
-	FragmentDefaultOn           bool
-	FragmentImplementation      string
-	FragmentSize                string
-	FragmentSleep               string
-	TLSTricksDefaultOn          bool
+	MuxProtocol            string
+	MuxMode                string
+	MuxConcurrency         int
+	MuxMaxConnections      int
+	MuxMinStreams          int
+	MuxPadding             bool
+	MuxBrutal              bool
+	MuxBrutalUpMbps        int
+	MuxBrutalDownMbps      int
+	FragmentDefaultOn      bool
+	FragmentImplementation string
+	FragmentSize           string
+	FragmentSleep          string
+	TLSTricksDefaultOn     bool
+	// The global TLS-spoof default: a route rule that names none inherits it.
+	TLSSpoof          string
+	TLSSpoofMethod    string
+	TLSSpoofDefaultOn bool
+	// Rule-set refresh interval in minutes; negative means "on start only".
+	RouteAutoUpdate             int
 	UtlsFingerprint             string
 	H2IdleTimeout               string
 	H2KeepAlivePeriod           string
@@ -715,10 +713,6 @@ func loadSimpleConfigSettingsFromValues(values map[string]string) simpleConfigSe
 		InboundAuth:         configSettingBoolValue(values, "inbound_auth"),
 		InboundUser:         configSettingStringValue(values, "inbound_user"),
 		InboundPass:         configSettingStringValue(values, "inbound_pass"),
-		CustomInbound:       configSettingStringValue(values, "custom_inbound"),
-		CustomEndpoints:     configSettingStringValue(values, "custom_endpoints"),
-		CustomServices:      configSettingStringValue(values, "custom_services"),
-		CustomExperimental:  configSettingStringValue(values, "custom_experimental"),
 
 		ProxyApps:       configSettingBoolValue(values, "proxyApps"),
 		PerAppBypass:    configSettingBoolValue(values, "bypassMode"),
@@ -781,6 +775,10 @@ func loadSimpleConfigSettingsFromValues(values map[string]string) simpleConfigSe
 		FragmentSize:                configSettingStringValue(values, "fragment_size"),
 		FragmentSleep:               configSettingStringValue(values, "fragment_sleep"),
 		TLSTricksDefaultOn:          configSettingBoolValue(values, "tls_tricks_default_on"),
+		TLSSpoof:                    configSettingStringValue(values, "tls_spoof"),
+		TLSSpoofMethod:              configSettingStringValue(values, "tls_spoof_method"),
+		TLSSpoofDefaultOn:           configSettingBoolValue(values, "tls_spoof_default_on"),
+		RouteAutoUpdate:             configSettingIntValue(values, "route_auto_update"),
 		UtlsFingerprint:             configSettingStringValue(values, "utlsFingerprint"),
 		H2IdleTimeout:               configSettingStringValue(values, "h2_idle_timeout"),
 		H2KeepAlivePeriod:           configSettingStringValue(values, "h2_keep_alive_period"),

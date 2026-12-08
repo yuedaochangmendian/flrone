@@ -1,5 +1,6 @@
 {
   "selectedProfileId": 1,
   "deferRuleSets": false,
-  "mode": "vpn"
+  "mode": "vpn",
+  "expectErrorText": "Custom full-config profiles are not supported; import the outbounds as profiles instead"
 }

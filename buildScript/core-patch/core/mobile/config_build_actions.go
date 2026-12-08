@@ -118,18 +118,6 @@ func handleConfigBuildContext(ctx context.Context, raw json.RawMessage) (any, er
 		recordConfigSelectorBuild(outcome.selectorProfileID, outcome.selectorMembers)
 	}
 	deferRuleSets := buildRequest.deferRuleSets
-	if outcome.customFullConfig {
-		// Legacy stored rows only: t13 removed the merge/import surface that could
-		// create a custom full config. The profile's own document is the whole core
-		// config, so the app route table is not applied — say so instead of letting
-		// the split silently not apply.
-		pump.push(LogLevelWarn, "config.build: the selected profile is a custom full config; "+
-			"its own document replaces the app route table")
-		// BoxInstance.isCustomFullConfig clears the flag before reporting: a custom
-		// full config carries its own rule-sets as written, so the post-start fetch
-		// must not run. Read-only either way: nothing is spent.
-		deferRuleSets = false
-	}
 	reply := configBuildReply{
 		CoreConfig:         outcome.coreConfig,
 		DeferRuleSets:      deferRuleSets,

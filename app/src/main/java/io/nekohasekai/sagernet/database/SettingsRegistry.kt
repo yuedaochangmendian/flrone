@@ -150,24 +150,19 @@ object SettingsRegistry {
     // ------------------------------------------------------------------------------------------------ inbound
 
     /** Android adds the per-user offset on first use (DataStore.inboundSocksPort). */
-    @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 7890, SettingValidators::isPort)
+    @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 2080, SettingValidators::isPort)
     @JvmField val INBOUND_ADDRESS = string("inbound_address", LOOPBACK_ADDRESS) { it.isNotBlank() }
     @JvmField val DISABLE_MIXED_INBOUND = bool("disable_mixed_inbound", false)
     @JvmField val RANDOM_INBOUND_PORT = bool("random_inbound_port", false)
     @JvmField val INBOUND_AUTH = bool("inbound_auth", false)
     @JvmField val INBOUND_USER = string("inbound_user", "")
     @JvmField val INBOUND_PASS = string("inbound_pass", "")
-    @JvmField val CUSTOM_INBOUND = string("custom_inbound", "{\"inbounds\": []}")
-    /** Platform JSON fallbacks: appended to the generated endpoints/services or merged into experimental. */
-    @JvmField val CUSTOM_ENDPOINTS = string("custom_endpoints", "{\"endpoints\": []}")
-    @JvmField val CUSTOM_SERVICES = string("custom_services", "{\"services\": []}")
-    @JvmField val CUSTOM_EXPERIMENTAL = string("custom_experimental", "{}")
 
     // ------------------------------------------------------------------------------------------------ tun
 
     /** Android 9000 (decision D2; desktop 1500). */
     @JvmField val VPN_MTU = int("vpn_mtu", 9000) { it in 1000..10000 }
-    @JvmField val VPN_IPV6 = bool("vpn_ipv6", true)
+    @JvmField val VPN_IPV6 = bool("vpn_ipv6", false)
     @JvmField val VPN_TUN_IPV4_CIDR = string("vpn_tun_ipv4_cidr", DEFAULT_TUN_IPV4_CIDR) {
         SettingValidators.isCidr(it, ipv6 = false)
     }
@@ -191,11 +186,11 @@ object SettingsRegistry {
      * `testingcf.jsdelivr.net`, downloading a rule-set timed out, which failed the whole start before the empty
      * initial copy existed and left the background download permanently failing afterwards.
      */
-    @JvmField val RULESET_MIRROR = int("ruleset_mirror", 0) { it in 0..5 }
+    @JvmField val RULESET_MIRROR = int("ruleset_mirror", 1) { it in 0..5 }
     @JvmField val ADBLOCK_ENABLE = bool("adblock_enable", false)
 
     /** Which routing table in the route_object library is active. */
-    @JvmField val CURRENT_ROUTE_ID = long("current_route_id", 0L)
+    @JvmField val CURRENT_ROUTE_ID = long("current_route_id", 1L)
 
     /** Rule-set auto update: minutes, negative means "on start" (upstream default -1440). */
     @JvmField val ROUTE_AUTO_UPDATE = int("route_auto_update", -1440)
@@ -228,19 +223,19 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ dns
 
-    @JvmField val REMOTE_DNS = string("remote_dns", "https://dns.google/dns-query")
+    @JvmField val REMOTE_DNS = string("remote_dns", "https://8.8.8.8/dns-query")
     @JvmField val REMOTE_DNS_DISABLE_IPV6 = bool("remote_dns_disable_ipv6", false)
-    @JvmField val DIRECT_DNS = string("direct_dns", "https://dns.alidns.com/dns-query")
+    @JvmField val DIRECT_DNS = string("direct_dns", "localhost")
     @JvmField val DIRECT_DNS_DISABLE_IPV6 = bool("direct_dns_disable_ipv6", false)
     /** Servers typed into the remote / direct DNS fields, newest first (DnsServerHistory). */
     @JvmField val REMOTE_DNS_HISTORY = stringList("remote_dns_history", emptyList())
     @JvmField val DIRECT_DNS_HISTORY = stringList("direct_dns_history", emptyList())
     @JvmField val CORE_BOX_UNDERLYING_DNS = string("core_box_underlying_dns", "")
-    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", "direct", DNS_FINAL_OUTS)
+    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", "remote", DNS_FINAL_OUTS)
     @JvmField val ENABLE_DNS_ROUTING = bool("enable_dns_routing", true)
     /** Default on: the startup route profile is the Yixuan fake-IP split. */
-    @JvmField val FAKEDNS = bool("fakedns", true)
-    @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", true)
+    @JvmField val FAKEDNS = bool("fakedns", false)
+    @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", false)
     /** A/B flag (default off): scope FakeIP to proxy-rule sites; direct/site DNS rules resolve first. */
     @JvmField val DNS_USE_HOSTS = bool("dns_use_hosts", false)
     @JvmField val DNS_PREDEFINED_ENABLE = bool("dns_predefined_enable", true)
@@ -254,18 +249,18 @@ object SettingsRegistry {
             "8.8.4.4 dns.google",
         ),
     ) { SettingValidators.isPredefinedDns(it) }
-    @JvmField val DNS_CACHE_CAPACITY = int("dns_cache_capacity", 4096) { it >= 0 }
-    @JvmField val DNS_QUERY_TIMEOUT = string("dns_query_timeout", "2s", SettingValidators::isDurationOrEmpty)
+    @JvmField val DNS_CACHE_CAPACITY = int("dns_cache_capacity", 65536) { it >= 0 }
+    @JvmField val DNS_QUERY_TIMEOUT = string("dns_query_timeout", "", SettingValidators::isDurationOrEmpty)
     @JvmField val DNS_OPTIMISTIC = bool("dns_optimistic", false)
     @JvmField val DNS_OPTIMISTIC_TIMEOUT = string("dns_optimistic_timeout", "", SettingValidators::isDurationOrEmpty)
     @JvmField val DNS_DISABLE_CACHE = bool("dns_disable_cache", false)
     @JvmField val DNS_DISABLE_EXPIRE = bool("dns_disable_expire", false)
-    @JvmField val DNS_PERSIST_CACHE = bool("dns_persist_cache", true)
+    @JvmField val DNS_PERSIST_CACHE = bool("dns_persist_cache", false)
     @JvmField val DNS_REVERSE_MAPPING = bool("dns_reverse_mapping", false)
     // Retired: the structured DNS settings are the only writer now. The key is kept in
     // the form for backup compatibility and migrated away on the next settings write.
     @JvmField val USE_DNS_OBJECT = bool("use_dns_object", false)
-    @JvmField val DNS_OBJECT = string("dns_object", """{"servers":[{"tag":"dns-direct","type":"https","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"dns-remote","type":"https","server":"dns.google","domain_resolver":"hosts","detour":"proxy"},{"tag":"udp-dns","type":"udp","server":"dns.alidns.com","domain_resolver":"hosts"},{"tag":"local","type":"local"},{"tag":"fakeip","type":"fakeip","inet4_range":"198.18.0.0/15"},{"tag":"hosts","type":"hosts","predefined":{"dns.alidns.com":["223.5.5.5","223.6.6.6"],"dns.google":["8.8.8.8","8.8.4.4"]}}],"rules":[{"clash_mode":"Global","query_type":"AAAA","action":"predefined"},{"clash_mode":"Global","action":"route","server":"dns-remote"},{"clash_mode":"Direct","action":"route","server":"dns-direct"},{"rule_set":["geosite-private"],"action":"route","server":"local"},{"query_type":["SVCB","HTTPS"],"action":"reject"},{"domain":"lancache.steamcontent.com","domain_suffix":"market.xiaomi.com","action":"route","server":"dns-direct"},{"rule_set":["geosite-gfw","geosite-category-ai-!cn","geosite-telegram","geosite-github","geosite-twitter","geosite-youtube","geosite-google"],"query_type":["A","AAAA"],"action":"route","server":"fakeip"},{"rule_set":["geosite-cn","geosite-geolocation-cn"],"action":"route","server":"udp-dns"}],"final":"dns-direct","timeout":"2s","cache_capacity":4096,"independent_cache":true}""")
+    @JvmField val DNS_OBJECT = string("dns_object", "")
 
     // ------------------------------------------------------------------------------------------------ presets
 
@@ -295,8 +290,8 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ testing
 
-    @JvmField val TEST_URL = string("test_url", "https://cp.cloudflare.com/") { it.isNotBlank() }
-    @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 3000) { it > 0 }
+    @JvmField val TEST_URL = string("test_url", "http://cp.cloudflare.com/") { it.isNotBlank() }
+    @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 5000) { it > 0 }
     @JvmField val TEST_CONCURRENT = int("test_concurrent", 10) { it > 0 }
     @JvmField val DIRECT_TEST_URL = string("direct_test_url", "")
     /** The exit country of the running connection (widget/ExitIp.kt); off never asks a lookup service on its own. */
@@ -306,7 +301,7 @@ object SettingsRegistry {
     /** 0 download + upload, 1 download, 2 upload, 3 simple download, 4 country (Const.hpp:39-49). */
     @JvmField val SPEED_TEST_MODE = int("speed_test_mode", 0) { it in 0..4 }
     @JvmField val SPEED_TEST_TIMEOUT_MS = int("speed_test_timeout_ms", 5000) { it > 0 }
-    @JvmField val SIMPLE_DL_URL = string("simple_dl_url", "https://cachefly.cachefly.net/1mb.test") {
+    @JvmField val SIMPLE_DL_URL = string("simple_dl_url", "http://cachefly.cachefly.net/5mb.test") {
         SpeedTestSettings.isValidHttpUrl(it)
     }
 
@@ -365,7 +360,7 @@ object SettingsRegistry {
      * The sing-box API / dashboard port, sign-encoded like core_box_clash_api (at most 0 is off). Android serves the
      * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091).
      */
-    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9090) { it in -65535..65535 }
+    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9091) { it in -65535..65535 }
     /** Generated on first use when empty (SettingsRepo.cpp:15-19). */
     @JvmField val CORE_BOX_API_SECRET = string("core_box_api_secret", "")
     @JvmField val CORE_DNS_IN_PORT = int("core_dns_in_port", 5533, SettingValidators::isPort)

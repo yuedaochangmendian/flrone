@@ -55,16 +55,6 @@ const _zh = <String, String>{
   'Bind interface': '绑定接口',
   'Host key': '主机密钥',
   'Client version': '客户端版本',
-  'Custom platform JSON': '自定义平台 JSON',
-  'Endpoints JSON': '端点 JSON',
-  'A JSON object with an "endpoints" array, appended to the generated endpoints':
-      '带有 "endpoints" 数组的 JSON 对象，会追加到生成的端点列表',
-  'Services JSON': '服务 JSON',
-  'A JSON object with a "services" array, appended to the generated services':
-      '带有 "services" 数组的 JSON 对象，会追加到生成的服务列表',
-  'Experimental JSON': '实验性 JSON',
-  'A JSON object merged over the generated experimental section (geox, v2ray_api, smart, ...)':
-      '合并到生成的实验性配置上的 JSON 对象（geox、v2ray_api、smart 等）',
   // S-01 cleartext policy + S-02 restore preview. Kept at the top of the table
   // so this batch's hunk stays away from the tail another PH-D task edits.
   'Allow cleartext HTTP': '允许本地网明文 HTTP',
@@ -522,12 +512,6 @@ const _zh = <String, String>{
       '请求头无效或重复（每行一个「键: 值」）',
   'Template': '模板',
   'TLS': 'TLS', 'Dial': '拨号',
-  // PH-D: the custom-inbound row renders its label through SettingJson
-  // (context.tr(title)), so the literal lives at the call site and the gate
-  // below has to collect it there.
-  'Inbound JSON': '入站 JSON',
-  'A JSON object with an "inbounds" array, merged into the generated configuration':
-      '含 "inbounds" 数组的 JSON 对象，会合并到生成的配置中',
   // The configuration editor's find bar: an icon-only action named by its tooltip.
   'Next match': '下一个匹配',
   // An example address, not prose: the same text in every locale.

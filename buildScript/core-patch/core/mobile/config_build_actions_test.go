@@ -353,7 +353,9 @@ func TestConfigBuildInvolvedProfilesAutoSelector(t *testing.T) {
 // A custom full config is the whole core config: only the selected profile is
 // read, and BoxInstance reports deferRuleSets=false even when the setting asks
 // for a deferred start.
-func TestConfigBuildActionCustomFullConfig(t *testing.T) {
+// A custom full-config row replaced the whole core config, bypassing WARP and
+// the app route table. The feature is removed: an old row is refused by name.
+func TestConfigBuildActionRefusesCustomFullConfig(t *testing.T) {
 	const profiles = `{
 	  "version": 1,
 	  "profiles": [{"id": 1, "type": "custom", "name": "Full", "gid": 0, "outbound_json":
@@ -363,23 +365,9 @@ func TestConfigBuildActionCustomFullConfig(t *testing.T) {
 	writeConfigBuildFixture(t, profiles,
 		baseSettingsJSON(t, "1", map[string]string{"startWithoutRuleSets": "1"}), `[]`)
 
-	data, code := configBuildActionWire(t, `{}`)
-	if code != actionCodeSuccess {
-		t.Fatalf("action code = %d", code)
-	}
-	coreConfig, deferRuleSets, involved := configBuildReplyDecode(t, data)
-	if deferRuleSets {
-		t.Fatal("a custom full config must report deferRuleSets=false")
-	}
-	if want := []int64{1}; !reflect.DeepEqual(involved, want) {
-		t.Fatalf("involvedProfileIds = %v, want %v", involved, want)
-	}
-	var core map[string]any
-	if err := json.Unmarshal([]byte(coreConfig), &core); err != nil {
-		t.Fatalf("coreConfig is not JSON: %v", err)
-	}
-	if log, _ := core["log"].(map[string]any); log["level"] != "warn" {
-		t.Fatalf("coreConfig is not the custom full config: %s", coreConfig)
+	_, code := configBuildActionWire(t, `{}`)
+	if code == actionCodeSuccess {
+		t.Fatal("a custom full-config profile must be refused, not built verbatim")
 	}
 }
 

@@ -180,8 +180,7 @@ type configBuilder struct {
 // whether the selected profile was a custom full config (the whole core config,
 // not a generated one — BoxInstance reports deferRuleSets=false for it).
 type configBuildOutcome struct {
-	coreConfig       string
-	customFullConfig bool
+	coreConfig string
 	// droppedRouteRules names the native route rules the build dropped because
 	// their outbound is an auto-selector: a selector is not a fixed server, so a
 	// single-hop route chain cannot carry it. The action logs each one; a
@@ -271,20 +270,13 @@ func buildCoreConfig(
 		}
 		profile = parsed
 	}
-	// A custom full config is the whole core config (ConfigGenerator.build
-	// :56-70): never wrapped in WARP, and the route table is not consulted.
-	// Legacy read path only — t13 removed the merge/import surface that created
-	// these rows; the action warns when one is selected.
-	if custom, ok := profile.params.(configCustomParams); ok && custom.isFullConfig() {
-		core := custom.buildObject()
-		if len(core) == 0 {
-			return configBuildOutcome{}, fmt.Errorf("Custom full config is not a valid JSON object")
-		}
-		encoded, err := MarshalCanonicalJSON(core)
-		if err != nil {
-			return configBuildOutcome{}, fmt.Errorf("serialise the custom full config: %w", err)
-		}
-		return configBuildOutcome{coreConfig: string(encoded), customFullConfig: true}, nil
+	// The custom full-config profile is gone. It replaced the whole core config,
+	// so WARP and the app route table were silently not applied; nothing has been
+	// able to create one since t13. An old row or backup is refused by name rather
+	// than building a config that bypasses the routing the user configured.
+	if custom, ok := profile.params.(configCustomParams); ok && custom.subtype == configCustomFullConfig {
+		return configBuildOutcome{}, fmt.Errorf(
+			"Custom full-config profiles are not supported; import the outbounds as profiles instead")
 	}
 	// The native route document is the only routing input. The retired Throne
 	// rule table and its converter are gone: readRouteObjectForBuild answers the
@@ -707,24 +699,14 @@ func (builder *configBuilder) buildInboundSection() []any {
 	if builder.vpnMode {
 		inbounds = append(inbounds, builder.buildTunInbound())
 	}
-	custom := configParseJSONObject(builder.settings.CustomInbound)
-	for _, item := range configJSONArray(custom, "inbounds") {
-		inbounds = append(inbounds, item)
-	}
 	return inbounds
 }
 
-// buildEndpointSection appends the custom endpoints JSON to the generated ones.
-// It is the JSON fallback for the endpoint types that have no bespoke form yet:
-// the kernel types (wireguard, tailscale, easytier, masque-client/server,
-// openvpn-client/server, openconnect) are all valid under `endpoints`.
+// buildEndpointSection is the endpoints the profile chain generated. The custom
+// endpoints JSON escape hatch is gone: an endpoint type without a form is not
+// reachable, rather than reachable through a hand-written config fragment.
 func (builder *configBuilder) buildEndpointSection() []any {
-	endpoints := builder.endpoints
-	custom := configParseJSONObject(builder.settings.CustomEndpoints)
-	for _, item := range configJSONArray(custom, "endpoints") {
-		endpoints = append(endpoints, item)
-	}
-	return endpoints
+	return builder.endpoints
 }
 
 // buildTunInbound is the tun inbound of :1141-1180 with the Android field set of
@@ -1283,11 +1265,6 @@ func (builder *configBuilder) buildExperimentalSection() map[string]any {
 		"store_fakeip": builder.settings.DNSPersistCache || builder.settings.FakeDNS,
 		"store_dns":    builder.settings.DNSPersistCache,
 	}
-	// The custom experimental JSON is the platform fallback (geox, v2ray_api,
-	// smart.lightgbm/collector, ...): a shallow merge over the generated keys.
-	for key, value := range configParseJSONObject(builder.settings.CustomExperimental) {
-		experimental[key] = value
-	}
 	return experimental
 }
 
@@ -1347,12 +1324,7 @@ func (builder *configBuilder) buildServicesSection() []any {
 		api["access_control_allow_origin"] = []any{"http://127.0.0.1:" + fmt.Sprint(builder.settings.CoreBoxAPIPort)}
 		api["dashboard"] = map[string]any{"enabled": true, "path": configDashboardPath}
 	}
-	services := []any{api}
-	custom := configParseJSONObject(builder.settings.CustomServices)
-	for _, item := range configJSONArray(custom, "services") {
-		services = append(services, item)
-	}
-	return services
+	return []any{api}
 }
 
 // TrafficStatsAlwaysOn mirrors GeneratorSettings.trafficStats: the enable_stats

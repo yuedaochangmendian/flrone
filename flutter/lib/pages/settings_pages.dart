@@ -38,10 +38,6 @@ class InboundPage extends ConsumerWidget {
           'inboundPass',
           'appendHttpProxy',
           'httpProxyBypass',
-          'customInbound',
-          'customEndpoints',
-          'customServices',
-          'customExperimental',
         ]),
       ],
       children: [
@@ -98,31 +94,6 @@ class InboundPage extends ConsumerWidget {
               ),
             ],
           ),
-        generateSection(
-          title: context.tr('Custom platform JSON'),
-          items: [
-            SettingJson(
-              'Inbound JSON',
-              'customInbound',
-              hint: 'A JSON object with an "inbounds" array, merged into the generated configuration',
-            ),
-            SettingJson(
-              'Endpoints JSON',
-              'customEndpoints',
-              hint: 'A JSON object with an "endpoints" array, appended to the generated endpoints',
-            ),
-            SettingJson(
-              'Services JSON',
-              'customServices',
-              hint: 'A JSON object with a "services" array, appended to the generated services',
-            ),
-            SettingJson(
-              'Experimental JSON',
-              'customExperimental',
-              hint: 'A JSON object merged over the generated experimental section (geox, v2ray_api, smart, ...)',
-            ),
-          ],
-        ),
       ],
     );
   }

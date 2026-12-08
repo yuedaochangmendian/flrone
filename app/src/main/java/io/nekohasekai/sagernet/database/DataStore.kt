@@ -158,10 +158,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var inboundAuth by SettingsRegistry.INBOUND_AUTH
     var inboundUser by SettingsRegistry.INBOUND_USER
     var inboundPass by SettingsRegistry.INBOUND_PASS
-    var customInbound by SettingsRegistry.CUSTOM_INBOUND
-    var customEndpoints by SettingsRegistry.CUSTOM_ENDPOINTS
-    var customServices by SettingsRegistry.CUSTOM_SERVICES
-    var customExperimental by SettingsRegistry.CUSTOM_EXPERIMENTAL
 
     /** disable_mixed_inbound only applies in VPN mode: the proxy-only service mode needs the mixed inbound. */
     val mixedInboundDisabled: Boolean

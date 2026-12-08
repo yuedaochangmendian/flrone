@@ -372,6 +372,7 @@ func (builder *configBuilder) prepareNativeRule(rule map[string]any, mode outbou
 		(action == "route" || action == "bypass" || action == "route-options") {
 		return nil, false
 	}
+	builder.applyTLSSpoofDefault(prepared, action)
 	if action == "logical" {
 		nested, ok := prepared["rules"].([]any)
 		if !ok {
@@ -447,4 +448,32 @@ func configDeepCopyJSON(value any) any {
 		return nil
 	}
 	return copyValue
+}
+
+// applyTLSSpoofDefault lets the global setting act as the default for a routing
+// rule that names no spoof of its own. The kernel carries tls_spoof /
+// tls_spoof_method on the rule action (option/rule_action.go), so the global
+// value is injected there rather than into a field the kernel does not have.
+// A rule that already names one keeps it: an explicit per-rule choice wins.
+func (builder *configBuilder) applyTLSSpoofDefault(rule map[string]any, action string) {
+	if action != "route" && action != "bypass" && action != "route-options" {
+		return
+	}
+	settings := builder.settings
+	// `tls_spoof` is the fake SNI the kernel presents
+	// (common/tlsspoof.NewConn(conn, method, fakeSNI)), not an on/off flag, so
+	// there is nothing to inject until a hostname is configured.
+	spoof := strings.TrimSpace(settings.TLSSpoof)
+	if !settings.TLSSpoofDefaultOn || spoof == "" {
+		return
+	}
+	if _, present := rule["tls_spoof"]; present {
+		return
+	}
+	rule["tls_spoof"] = spoof
+	if method := strings.TrimSpace(settings.TLSSpoofMethod); method != "" {
+		if _, present := rule["tls_spoof_method"]; !present {
+			rule["tls_spoof_method"] = method
+		}
+	}
 }

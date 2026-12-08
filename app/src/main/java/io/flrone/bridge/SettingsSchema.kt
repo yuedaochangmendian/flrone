@@ -296,10 +296,6 @@ object Settings {
             { DataStore.httpProxyBypass.lineSequence().filter(String::isNotBlank).toList() },
             { DataStore.httpProxyBypass = it.joinToString("\n") },
         ),
-        textEntry("customInbound", Apply.Reload, { DataStore.customInbound }, { DataStore.customInbound = it }),
-        textEntry("customEndpoints", Apply.Reload, { DataStore.customEndpoints }, { DataStore.customEndpoints = it }),
-        textEntry("customServices", Apply.Reload, { DataStore.customServices }, { DataStore.customServices = it }),
-        textEntry("customExperimental", Apply.Reload, { DataStore.customExperimental }, { DataStore.customExperimental = it }),
 
         // --- TUN ----------------------------------------------------------------------------------
         intEntry("vpnMtu", Apply.TunnelRestart, { DataStore.vpnMtu }, { DataStore.vpnMtu = it }),

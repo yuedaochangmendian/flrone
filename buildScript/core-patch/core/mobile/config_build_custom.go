@@ -5,10 +5,8 @@
 // the only shape the app creates now (`profileMerge` and the legacy Xray
 // migration were removed in t13).
 //
-// subtype "fullconfig" is a LEGACY READ PATH: old profiles.json rows (and old
-// backups) still build verbatim — ConfigGenerator.build returns the compact
-// sorted document before any section, so WARP and the app route table are not
-// consulted; the configBuild action warns about it. Nothing creates such a row.
+// The former "fullconfig" subtype is refused by name in the build: it replaced
+// the whole core config, bypassing WARP and the app route table.
 // The stored `config` member is JSON text; it is read with the same org.json
 // tolerance as JsonInput.parseObject (a non-object or unparsable text yields an
 // empty object, which is an error for a full config and an empty outbound for
@@ -40,8 +38,8 @@ func configParseCustom(object map[string]any) configCustomParams {
 	}
 }
 
-// isFullConfig is Custom.isFullConfig: a `fullconfig` replaces the whole core
-// config and cannot appear in a chain or as a route outbound.
+// isFullConfig reports the refused subtype. The build rejects such a profile by
+// name; the composition guards use this to keep it out of chains and selectors.
 func (params configCustomParams) isFullConfig() bool {
 	return params.subtype == configCustomFullConfig
 }
