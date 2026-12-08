@@ -1035,6 +1035,8 @@ const _zh = <String, String>{
   'The last routing table cannot be deleted': '最后一张路由表不可删除',
   'Delete this routing table?': '删除这张路由表？',
   'New routing table': '新建路由表',
+  'New from preset': '从预置新建',
+  'No bundled preset': '没有内置预置',
   'The active table is what the next build routes with.': '下次构建将使用当前选中的路由表。',
   'TLS spoof by default': '默认启用 TLS 伪装',
   'Compound test': '组合测试',

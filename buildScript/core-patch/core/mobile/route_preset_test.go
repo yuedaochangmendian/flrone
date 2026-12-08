@@ -4,23 +4,50 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
-// The bundled preset must produce a table the pinned kernel accepts, with a
-// provider for every tag its rules reference. The asset carries no URLs, so the
-// mirror choice is applied here exactly as for the default table.
-func TestBundledRoutePresetBuildsAValidTable(t *testing.T) {
+// The seeding logic runs on every `go test ./mobile/`: a preset's rules become a
+// table with one remote provider per referenced tag, and the pinned kernel must
+// accept it. The rules here are inline so the bare gate covers the path without
+// needing the app repo's asset directory.
+func TestRoutePresetRulesSeedProvidersAndValidate(t *testing.T) {
 	withRouteStore(t)
-	_, here, _, _ := runtime.Caller(0)
-	// core/mobile -> core -> Throne checkout root is not the app repo; the asset
-	// path is passed in so the test does not guess a relative layout.
+	catalog, err := readSimpleRuleSetCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := []any{
+		map[string]any{"action": "hijack-dns", "protocol": "dns"},
+		map[string]any{"action": "route", "outbound": "direct", "rule_set": []any{"geosite-cn"}},
+		map[string]any{"action": "route", "outbound": "direct", "rule_set": "geoip-cn"},
+		map[string]any{"action": "route", "outbound": "proxy", "rule_set": []any{"geosite-cn"}},
+	}
+	route, err := routeObjectFromPresetRules(catalog, rules)
+	if err != nil {
+		t.Fatalf("the preset must build: %v", err)
+	}
+	providers, _ := route["rule_set"].([]any)
+	// geosite-cn appears twice and geoip-cn once as a bare string: one provider each.
+	if len(providers) != 2 {
+		t.Fatalf("want one provider per distinct tag, got %#v", providers)
+	}
+	for _, item := range providers {
+		provider, _ := item.(map[string]any)
+		if provider["type"] != "remote" || provider["format"] != "binary" || provider["url"] == "" {
+			t.Fatalf("provider is not the shared remote shape: %#v", provider)
+		}
+	}
+}
+
+// The shipped asset itself, when the app repo is reachable. The bare gate above
+// covers the logic; this covers the file the app actually bundles.
+func TestBundledRoutePresetBuildsAValidTable(t *testing.T) {
 	root := os.Getenv("FLRONE_ROUTE_PRESET_DIR")
 	if root == "" {
 		t.Skip("set FLRONE_ROUTE_PRESET_DIR=<repo>/app/src/main/assets/routeprofiles/profile")
 	}
-	_ = here
+	withRouteStore(t)
 	data, err := os.ReadFile(filepath.Join(root, "Split_CN_Direct.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -39,18 +66,7 @@ func TestBundledRoutePresetBuildsAValidTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, err := routeObjectFromPresetRules(catalog, preset.Rules)
-	if err != nil {
+	if _, err := routeObjectFromPresetRules(catalog, preset.Rules); err != nil {
 		t.Fatalf("the bundled preset must build: %v", err)
-	}
-	providers, _ := route["rule_set"].([]any)
-	if len(providers) == 0 {
-		t.Fatal("the preset references rule sets but produced no provider")
-	}
-	for _, item := range providers {
-		provider, _ := item.(map[string]any)
-		if provider["url"] == "" {
-			t.Fatalf("provider without a url: %#v", provider)
-		}
 	}
 }

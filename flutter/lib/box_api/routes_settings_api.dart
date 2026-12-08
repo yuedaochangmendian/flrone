@@ -163,13 +163,37 @@ extension SettingsApi on BoxController {
     await (await _routeKernel()).invoke<Object?>(ActionMethod.getRouteProfiles),
   );
 
+  /// The bundled routing-table presets, each with the native rules it carries.
+  /// The host reads the asset; the kernel derives the rule-set providers when the
+  /// table is created, so the mirror setting applies as it does for the default.
+  Future<List<RoutePreset>> routePresets() async {
+    final reply = json(await call('route.presets'));
+    return [
+      for (final item in (reply['presets'] as List? ?? const []))
+        if (item is Map)
+          RoutePreset(
+            item['name']?.toString() ?? '',
+            item['json']?.toString() ?? '',
+          ),
+    ];
+  }
+
   /// Creates a table (id null) or renames one. A new table starts from the
-  /// bundled default, so it is immediately startable.
-  Future<int> routeProfileSave({int? id, required String name}) async {
+  /// bundled default, or from [rules] when a preset supplies them, so it is
+  /// immediately startable either way.
+  Future<int> routeProfileSave({
+    int? id,
+    required String name,
+    List<Object?>? rules,
+  }) async {
     final reply = json(
       await (await _routeKernel()).invoke<Object?>(
         ActionMethod.saveRouteProfile,
-        data: <String, dynamic>{'id': id ?? 0, 'name': name},
+        data: <String, dynamic>{
+          'id': id ?? 0,
+          'name': name,
+          if (rules != null && rules.isNotEmpty) 'rules': rules,
+        },
       ),
     );
     return (reply['id'] as num?)?.toInt() ?? 0;
@@ -222,13 +246,39 @@ class RouteProfileList {
 }
 
 /// One named routing table.
+/// One bundled routing-table preset: its display name and the asset text. The
+/// text holds `{name, rules}` in the kernel's own rule format; [rules] is what
+/// the create action seeds a table with.
+class RoutePreset {
+  const RoutePreset(this.name, this.text);
+
+  final String name;
+  final String text;
+
+  /// The preset's rules, or an empty list when the asset is unreadable. The
+  /// kernel validates them on create, so a bad preset fails there by name.
+  List<Object?> get rules {
+    try {
+      final decoded = json(jsonDecode(text));
+      return (decoded['rules'] as List? ?? const []).cast<Object?>();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// The name the asset declares, falling back to the file name.
+  String get label {
+    try {
+      final declared = json(jsonDecode(text))['name']?.toString() ?? '';
+      return declared.isEmpty ? name : declared;
+    } catch (_) {
+      return name;
+    }
+  }
+}
+
 class RouteProfile {
-  const RouteProfile(
-    this.id,
-    this.name, {
-    this.rules = 0,
-    this.ruleSets = 0,
-  });
+  const RouteProfile(this.id, this.name, {this.rules = 0, this.ruleSets = 0});
   final int id;
   final String name;
 

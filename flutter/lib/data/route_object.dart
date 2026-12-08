@@ -52,6 +52,17 @@ class RouteConditionField {
 }
 
 /// The list-valued match conditions shown on the rule form.
+/// The conditions Throne's rule screen shows in its Match group, in its order.
+/// Everything else in the catalogs belongs under Advanced. One list drives both
+/// sides, so adding a condition to the group is a single edit.
+const routeMatchConditionKeys = <String>[
+  'domain_suffix',
+  'domain',
+  'ip_cidr',
+  'package_name',
+  'network_type',
+];
+
 const routeListConditions = <RouteConditionField>[
   // The kernel reads network_type as a list of interface types
   // (constant/network.go: wifi, cellular, ethernet, other). It was preserved on

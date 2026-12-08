@@ -969,6 +969,15 @@ class FlronePlatformBridge(
                 // when the store is not mounted is the same contract the old
                 // service arm had: a missing directory fact must fail the write,
                 // never hand out a wrong path.
+                // The bundled routing-table presets. The asset holds native kernel
+                // rules only; saveRouteProfile derives the providers, so the picker
+                // never needs a URL or the rule-set mirror.
+                "route.presets" -> result.respondIo {
+                    mapOf(
+                        "presets" to io.nekohasekai.sagernet.database.RouteRepo.presets()
+                            .map { (name, text) -> mapOf("name" to name, "json" to text) },
+                    )
+                }
                 "document.path" -> result.respond {
                     val dir = DartProfileStore.directory
                         ?: throw IllegalStateException("documents directory is not mounted")

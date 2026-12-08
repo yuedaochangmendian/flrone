@@ -322,6 +322,17 @@ func formatUint(value uint64) string {
 // screen used to seed through the Throne table, expressed as native rules and
 // providers. Provider URLs come from the installed srslist.h catalog; a name
 // the catalog does not carry falls back to the pinned bett-rules URL layout.
+// remoteRuleSetProvider is the one remote provider shape. The default table and
+// a preset-seeded table both use it, so the mirror choice is applied in one place.
+func remoteRuleSetProvider(catalog simpleRuleSetCatalog, tag string) map[string]any {
+	return map[string]any{
+		"type":   "remote",
+		"tag":    tag,
+		"format": "binary",
+		"url":    defaultRuleSetURL(catalog, tag),
+	}
+}
+
 func defaultRouteObject(catalog simpleRuleSetCatalog) map[string]any {
 	providers := make([]any, 0, 8)
 	for _, tag := range []string{
@@ -331,12 +342,7 @@ func defaultRouteObject(catalog simpleRuleSetCatalog) map[string]any {
 		"geoip-cn",
 		"geosite-category-ai-!cn",
 	} {
-		providers = append(providers, map[string]any{
-			"type":   "remote",
-			"tag":    tag,
-			"format": "binary",
-			"url":    defaultRuleSetURL(catalog, tag),
-		})
+		providers = append(providers, remoteRuleSetProvider(catalog, tag))
 	}
 	rules := []any{
 		map[string]any{"action": "sniff"},
@@ -834,12 +840,7 @@ func routeObjectFromPresetRules(catalog simpleRuleSetCatalog, rules []any) (map[
 	collect(rules)
 	providers := make([]any, 0, len(tags))
 	for _, tag := range tags {
-		providers = append(providers, map[string]any{
-			"type":   "remote",
-			"tag":    tag,
-			"format": "binary",
-			"url":    defaultRuleSetURL(catalog, tag),
-		})
+		providers = append(providers, remoteRuleSetProvider(catalog, tag))
 	}
 	route := map[string]any{
 		"rules":    rules,

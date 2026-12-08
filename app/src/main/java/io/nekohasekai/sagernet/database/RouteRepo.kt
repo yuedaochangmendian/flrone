@@ -30,6 +30,23 @@ object RouteRepo {
     }
 
     /**
+     * The bundled routing-table presets (the JSON files under
+     * `assets/routeprofiles/profile`),
+     * each as its file name and raw JSON text. The preset carries only native
+     * kernel rules; the Go side derives a provider per referenced tag through the
+     * same catalog the default table uses, so the mirror choice still applies and
+     * no URL is baked into the asset.
+     */
+    fun presets(): List<Pair<String, String>> = try {
+        app.assets.list("$DIR/profile").orEmpty().sorted().mapNotNull { name ->
+            if (!name.endsWith(".json")) return@mapNotNull null
+            readAsset("profile/$name")?.let { name.removeSuffix(".json") to it }
+        }
+    } catch (e: IOException) {
+        emptyList()
+    }
+
+    /**
      * Makes the APK's bundled catalog authoritative at [srsListFile].
      *
      * The pure-Dart rule-set picker reads only the runtime copy (ADR 0005 phase 3),

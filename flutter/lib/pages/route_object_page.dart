@@ -822,7 +822,7 @@ class _RouteRulePageState extends State<RouteRulePage> {
             // the builder but had no row here.
             ListItem.input(
               title: Text(context.tr('Name')),
-              dialogTitle: 'Name',
+              dialogTitle: context.tr('Name'),
               value: _value['name']?.toString() ?? '',
               onChanged: (value) => _set('name', value),
             ),
@@ -992,35 +992,27 @@ class _RouteRulePageState extends State<RouteRulePage> {
     sections.add(
       generateSection(
         title: context.tr('Match'),
-        // Throne's match group is these six, in this order; every other condition
-        // lives under Advanced. The catalog itself is richer than upstream's, so
-        // the split is by key, not by position in the list.
+        // One ordered list drives this group and the Advanced exclusion, so a
+        // condition moves between them with a single edit. The rule-set picker
+        // sits where Throne puts it, after the IP condition.
         items: [
-          for (final key in const ['domain_suffix', 'domain', 'ip_cidr'])
+          for (final key in route_data.routeMatchConditionKeys) ...[
             _linesRow(
               key,
               _conditionField(key).label,
               _conditionField(key).hint,
             ),
-          ListItem(
-            title: Text(context.tr('Rule set')),
-            subtitle: Text(
-              route_data.routeRuleSetUse(_value).isEmpty
-                  ? context.tr('Not set')
-                  : route_data.routeRuleSetUse(_value).join(', '),
-            ),
-            onTap: _pickRuleSets,
-          ),
-          _linesRow(
-            'package_name',
-            _conditionField('package_name').label,
-            _conditionField('package_name').hint,
-          ),
-          _linesRow(
-            'network_type',
-            _conditionField('network_type').label,
-            _conditionField('network_type').hint,
-          ),
+            if (key == 'ip_cidr')
+              ListItem(
+                title: Text(context.tr('Rule set')),
+                subtitle: Text(
+                  route_data.routeRuleSetUse(_value).isEmpty
+                      ? context.tr('Not set')
+                      : route_data.routeRuleSetUse(_value).join(', '),
+                ),
+                onTap: _pickRuleSets,
+              ),
+          ],
         ],
       ),
     );
@@ -1081,13 +1073,8 @@ class _RouteRulePageState extends State<RouteRulePage> {
         generateSection(
           items: [
             for (final field in route_data.routeListConditions.where(
-              (field) => !const {
-                'domain_suffix',
-                'domain',
-                'ip_cidr',
-                'package_name',
-                'network_type',
-              }.contains(field.key),
+              (field) =>
+                  !route_data.routeMatchConditionKeys.contains(field.key),
             ))
               _linesRow(field.key, field.label, field.hint),
             for (final entry in route_data.routeEnumConditions.entries)
@@ -1569,16 +1556,21 @@ class _TagPickerPageState extends State<_TagPickerPage> {
   /// so a rule referencing a removed provider looked like it had no selection.
   List<String> get _unknownSelected => [
     for (final value in _selected)
-      if (!widget.values.contains(value)) value,
+      if (!widget.values.contains(value) && _matches(value)) value,
   ];
 
-  List<String> get _visible {
+  /// The search filters every row, including the selected tags the catalog does
+  /// not know: Throne filters those too, so a query never leaves stale rows on
+  /// screen while the known ones narrow.
+  bool _matches(String value) {
     final query = _query.trim().toLowerCase();
-    return [
-      for (final value in widget.values)
-        if (query.isEmpty || value.toLowerCase().contains(query)) value,
-    ];
+    return query.isEmpty || value.toLowerCase().contains(query);
   }
+
+  List<String> get _visible => [
+    for (final value in widget.values)
+      if (_matches(value)) value,
+  ];
 
   bool get _dirty {
     final initial = widget.initial.toSet();
@@ -1611,16 +1603,11 @@ class _TagPickerPageState extends State<_TagPickerPage> {
             hintText: context.tr('Search'),
             onChanged: (value) => setState(() => _query = value),
           ),
+          // The count belongs to the header, not to a row of its own: a row that
+          // only carries a number reads like a setting the reader can change.
           generateSection(
-            items: [
-              ListItem(
-                title: Text(context.tr('Selected')),
-                trailing: Text(
-                  '${_selected.length}',
-                  style: context.listValueStyle,
-                ),
-              ),
-            ],
+            title: '${context.tr('Selected')} · ${_selected.length}',
+            items: const [],
           ),
           if (_unknownSelected.isNotEmpty)
             generateSection(

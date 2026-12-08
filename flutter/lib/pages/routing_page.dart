@@ -90,6 +90,41 @@ class _RoutingPageState extends ConsumerState<RoutingPage> {
     await _mutate((box) => box.routeProfileSave(name: name.trim()));
   }
 
+  /// Creates a table from a bundled preset. The host lists the assets, the
+  /// kernel seeds the rules and derives a provider per referenced tag, so the
+  /// rule-set mirror applies exactly as it does for the default table.
+  Future<void> _createFromPreset() async {
+    if (_busy) return;
+    final box = ref.read(boxControllerProvider);
+    final List<RoutePreset> presets;
+    try {
+      presets = await box.routePresets();
+    } catch (error) {
+      box.report(error);
+      return;
+    }
+    if (!mounted) return;
+    if (presets.isEmpty) {
+      showAppBanner(context, context.tr('No bundled preset'));
+      return;
+    }
+    final picked = await showOptionSheet<String>(
+      context: context,
+      title: context.tr('New from preset'),
+      options: [for (final preset in presets) (preset.name, preset.label)],
+    );
+    if (picked == null || !mounted) return;
+    final preset = presets.firstWhere((p) => p.name == picked);
+    final name = await _askName(
+      title: 'New from preset',
+      initial: preset.label,
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    await _mutate(
+      (box) => box.routeProfileSave(name: name.trim(), rules: preset.rules),
+    );
+  }
+
   Future<void> _rename(RouteProfile profile) async {
     final name = await _askName(title: 'Rename', initial: profile.name);
     if (name == null || name.trim().isEmpty || !mounted) return;
@@ -188,6 +223,11 @@ class _RoutingPageState extends ConsumerState<RoutingPage> {
           glyph: AppGlyphs.add,
           tooltip: context.tr('New routing table'),
           onPressed: _busy ? null : _create,
+        ),
+        IconButtonData(
+          glyph: AppGlyphs.importFile,
+          tooltip: context.tr('New from preset'),
+          onPressed: _busy ? null : _createFromPreset,
         ),
         IconButtonData(
           glyph: AppGlyphs.settings,

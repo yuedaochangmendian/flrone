@@ -271,6 +271,20 @@ class AppSection extends StatelessWidget {
   /// An empty section renders nothing, so it is not the body's visual first.
   final bool isEmpty;
 
+  /// True when the first thing a page body renders is a section caption. The
+  /// answer depends only on the sections themselves, so it lives here rather
+  /// than in every shell that has to ask.
+  static bool opensOnCaption(List<Widget> children) {
+    for (final child in children) {
+      if (child is AppSection) {
+        if (child.isEmpty) continue;
+        return child.title != null;
+      }
+      return false;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) => child;
 }
