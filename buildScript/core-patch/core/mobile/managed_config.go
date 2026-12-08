@@ -159,7 +159,80 @@ func managedTemplateSections(policy managedPolicy) (map[string]any, map[string]a
 		merged = append(merged, existing...)
 		route["rules"] = merged
 	}
+	applyManagedOptions(policy, dns, route)
 	return dns, route, nil
+}
+
+// applyManagedOptions turns the policy switches into template edits. Each switch
+// is off unless the document sets it, so an absent options map leaves the
+// bundled template exactly as written.
+func applyManagedOptions(policy managedPolicy, dns, route map[string]any) {
+	if policy.Options["adblock"] {
+		// The bundled template already rejects the ads rule set in DNS; the
+		// route half needs the matching reject so a direct connection to an ad
+		// host is refused too.
+		managedPrependRouteRule(route, map[string]any{
+			"rule_set": []any{"ads"},
+			"action":   "reject",
+		})
+	}
+	if policy.Options["blockQuic"] {
+		managedPrependRouteRule(route, map[string]any{
+			"network": "udp",
+			"port":    []any{443},
+			"action":  "reject",
+		})
+	}
+	if policy.Options["ipv6Prefer"] {
+		dns["strategy"] = "prefer_ipv6"
+	} else if _, present := dns["strategy"]; !present {
+		dns["strategy"] = "prefer_ipv4"
+	}
+	if len(policy.Removed) > 0 {
+		removed := make(map[string]bool, len(policy.Removed))
+		for _, tag := range policy.Removed {
+			removed[tag] = true
+		}
+		if rules, ok := route["rules"].([]any); ok {
+			kept := make([]any, 0, len(rules))
+			for _, item := range rules {
+				rule, _ := item.(map[string]any)
+				if rule != nil && managedRuleTargetsRemoved(rule, removed) {
+					continue
+				}
+				kept = append(kept, item)
+			}
+			route["rules"] = kept
+		}
+	}
+}
+
+// managedPrependRouteRule puts one rule ahead of the template's own rules, after
+// the DNS hijack so a policy reject can never swallow the resolver's traffic.
+func managedPrependRouteRule(route map[string]any, rule map[string]any) {
+	existing, _ := route["rules"].([]any)
+	merged := make([]any, 0, len(existing)+1)
+	inserted := false
+	for _, item := range existing {
+		merged = append(merged, item)
+		if inserted {
+			continue
+		}
+		if current, ok := item.(map[string]any); ok && current["action"] == "hijack-dns" {
+			merged = append(merged, rule)
+			inserted = true
+		}
+	}
+	if !inserted {
+		merged = append([]any{rule}, merged...)
+	}
+	route["rules"] = merged
+}
+
+// managedRuleTargetsRemoved reports whether a rule routes to a hidden group.
+func managedRuleTargetsRemoved(rule map[string]any, removed map[string]bool) bool {
+	outbound, _ := rule["outbound"].(string)
+	return outbound != "" && removed[outbound]
 }
 
 // writeManagedConfig replaces the policy document atomically with the same

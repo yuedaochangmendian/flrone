@@ -111,3 +111,85 @@ func TestManagedBuildReplacesDNSAndRoute(t *testing.T) {
 		t.Fatal("managed dns must carry the fakeip server")
 	}
 }
+
+func TestManagedOptionsBlockQuicAndAdblock(t *testing.T) {
+	_, route, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		Options: map[string]bool{"blockQuic": true, "adblock": true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, _ := route["rules"].([]any)
+	var quic, ads bool
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule == nil || rule["action"] != "reject" {
+			continue
+		}
+		if rule["network"] == "udp" {
+			quic = true
+		}
+		if sets, ok := rule["rule_set"].([]any); ok && len(sets) == 1 && sets[0] == "ads" {
+			ads = true
+		}
+	}
+	if !quic || !ads {
+		t.Fatalf("quic=%v ads=%v, both rejects must be present", quic, ads)
+	}
+	// The DNS hijack must stay ahead of every policy reject.
+	first, _ := rules[0].(map[string]any)
+	if first["action"] != "hijack-dns" {
+		t.Fatalf("first rule = %v, want the DNS hijack", first)
+	}
+}
+
+func TestManagedOptionsIPv6Prefer(t *testing.T) {
+	dns, _, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		Options: map[string]bool{"ipv6Prefer": true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dns["strategy"] != "prefer_ipv6" {
+		t.Fatalf("strategy = %v", dns["strategy"])
+	}
+}
+
+func TestManagedOptionsAbsentLeaveTemplateAlone(t *testing.T) {
+	dns, route, err := managedTemplateSections(managedPolicy{Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dns["strategy"] != "prefer_ipv4" {
+		t.Fatalf("strategy = %v", dns["strategy"])
+	}
+	rules, _ := route["rules"].([]any)
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule != nil && rule["network"] == "udp" {
+			t.Fatal("an off blockQuic switch must not add a reject")
+		}
+	}
+}
+
+func TestManagedRemovedDropsRulesForHiddenGroups(t *testing.T) {
+	_, route, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		Removed: []string{tagDirect},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, _ := route["rules"].([]any)
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule != nil && rule["outbound"] == tagDirect {
+			t.Fatal("a removed group must lose its rules")
+		}
+	}
+	if len(rules) == 0 {
+		t.Fatal("the proxy rules must survive")
+	}
+}

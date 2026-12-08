@@ -44,7 +44,10 @@ func defaultManagedTemplate() map[string]any {
 					},
 				},
 				map[string]any{"tag": "dns_local", "type": "local"},
-				map[string]any{"tag": "dns_alidns", "type": "quic", "server": "dns.alidns.com", "domain_resolver": "hosts"},
+				// tls, not quic: the lite/full tag lists both carry with_utls but a
+				// host or CI build may omit with_quic, and the template must start
+				// in every flavor.
+				map[string]any{"tag": "dns_alidns", "type": "tls", "server": "dns.alidns.com", "domain_resolver": "hosts"},
 				map[string]any{"tag": "dns_dnspod", "type": "https", "server": "doh.pub", "domain_resolver": "hosts"},
 				map[string]any{"tag": "dns_google", "type": "https", "server": "dns.google", "domain_resolver": "hosts", "detour": tagProxy},
 				map[string]any{"tag": "dns_cloudflare", "type": "https", "server": "cloudflare-dns.com", "domain_resolver": "hosts", "detour": tagProxy},
