@@ -556,6 +556,9 @@ class _LogsPageState extends ConsumerState<LogsPage>
   Widget build(BuildContext context) {
     // The controller is read from the injected provider; no Riverpod write, no second source.
     final box = ref.watch(boxControllerProvider);
+    // The capture preference is a UI preference, read through the same provider
+    // the settings switch uses.
+    final capturing = ref.watch(preferencesProvider)['openLogs'] == true;
     // Both tails are followed with listeners, not watched: a batch rebuilds the rows when it
     // is applied, so several arriving during one route transition cost one repaint, after it.
     ref.listen<List<Json>>(logsProvider, (_, _) => _tailsChanged());
@@ -580,6 +583,16 @@ class _LogsPageState extends ConsumerState<LogsPage>
           // Availability follows the export work, not the tails: the diagnostics
           // bundle is useful before either ring has recorded anything.
           onPressed: _exporting ? null : _showExportMenu,
+        ),
+        // The capture preference lives on this screen now: it used to sit on a
+        // page the tools list no longer reaches, which hid the Logs entry with
+        // no way to turn it back on.
+        IconButtonData(
+          glyph: AppGlyphs.logs,
+          tooltip: capturing
+              ? context.tr('Log capture')
+              : context.tr('Start log capture'),
+          onPressed: () => box.setPreference('openLogs', !capturing),
         ),
       ],
       // The body is built below the scaffold's own insets: while the chip strip is shown

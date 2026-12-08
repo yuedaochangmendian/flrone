@@ -384,6 +384,7 @@ func buildCoreConfig(
 		if err != nil {
 			return configBuildOutcome{}, err
 		}
+		applyManagedMode(builder.inputs.OutboundMode, managedDNS, managedRoute)
 		core["dns"] = managedDNS
 		core["route"] = managedRoute
 	}

@@ -55,13 +55,16 @@ func defaultManagedTemplate() map[string]any {
 				map[string]any{"tag": "dns_proxy", "type": "group", "servers": []any{"dns_google", "dns_cloudflare"}},
 				map[string]any{"tag": "dns_fakeip", "type": "fakeip", "inet4_range": "198.18.0.0/15", "inet6_range": "2001:2::/64"},
 			},
+			// DNS rules must not name route rule sets: the kernel builds the DNS
+			// router (box.go dns.NewRouter) before it initializes the route rule
+			// sets, so a `rule_set` here fails the start with "rule-set not found".
+			// Domain conditions carry the same intent and resolve at construction.
 			"rules": []any{
 				map[string]any{"preferred_by": []any{"hosts"}, "server": "hosts"},
-				map[string]any{"rule_set": []any{"private"}, "server": "dns_local"},
-				map[string]any{"rule_set": []any{"ads"}, "action": "reject"},
-				map[string]any{"rule_set": []any{"microsoft-cn", "apple-cn", "google-cn", "games-cn"}, "server": "dns_direct"},
-				map[string]any{"rule_set": []any{"networktest", "games", "ai", "proxy"}, "query_type": []any{"A", "AAAA"}, "server": "dns_fakeip"},
-				map[string]any{"rule_set": []any{"cn"}, "server": "dns_direct"},
+				map[string]any{"domain_suffix": []any{"lan", "local", "localhost", "home.arpa", "in-addr.arpa", "ip6.arpa"}, "server": "dns_local"},
+				map[string]any{"domain_suffix": managedDirectDNSSuffixes, "server": "dns_direct"},
+				map[string]any{"domain_keyword": managedProxyDNSKeywords, "query_type": []any{"A", "AAAA"}, "server": "dns_fakeip"},
+				map[string]any{"domain_suffix": []any{"cn"}, "server": "dns_direct"},
 			},
 			"final":             "dns_direct",
 			"strategy":          "prefer_ipv4",
@@ -95,4 +98,21 @@ func defaultManagedTemplate() map[string]any {
 			"auto_detect_interface": true,
 		},
 	}
+}
+
+// managedDirectDNSSuffixes are the domestic services whose names must resolve
+// through the domestic resolvers. They mirror the microsoft-cn / apple-cn /
+// google-cn / games-cn route sets without depending on a downloaded rule set.
+var managedDirectDNSSuffixes = []any{
+	"microsoft.com", "windows.com", "office.com", "live.com", "msn.com",
+	"apple.com", "icloud.com", "mzstatic.com",
+	"googleapis.cn", "gstatic.cn", "google.cn",
+	"steamcontent.com", "steampowered.cn", "qq.com", "weixin.qq.com",
+}
+
+// managedProxyDNSKeywords are the services that must resolve through FakeIP so
+// the tunnel, not the local resolver, decides the address.
+var managedProxyDNSKeywords = []any{
+	"google", "youtube", "github", "openai", "chatgpt", "anthropic", "claude",
+	"telegram", "twitter", "facebook", "instagram", "netflix", "cloudflare",
 }

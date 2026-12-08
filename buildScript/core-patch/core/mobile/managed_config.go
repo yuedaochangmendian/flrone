@@ -169,6 +169,57 @@ func managedTemplateSections(policy managedPolicy) (map[string]any, map[string]a
 	return dns, route, nil
 }
 
+// applyManagedMode makes Global/Direct mean the same thing on the managed
+// template as on the generated route: the routing rules stop deciding and the
+// final outbound carries every connection. Sniff/hijack/reject stay, so DNS
+// still resolves and the block rules still apply.
+func applyManagedMode(mode outboundMode, dns, route map[string]any) {
+	if mode != outboundModeGlobal && mode != outboundModeDirect {
+		return
+	}
+	final := tagProxy
+	if mode == outboundModeDirect {
+		final = tagDirect
+	}
+	route["final"] = final
+	if rules, ok := route["rules"].([]any); ok {
+		kept := make([]any, 0, len(rules))
+		for _, item := range rules {
+			rule, _ := item.(map[string]any)
+			if rule == nil {
+				continue
+			}
+			switch nativeRuleAction(rule) {
+			case "route", "bypass", "route-options":
+				continue
+			}
+			kept = append(kept, item)
+		}
+		route["rules"] = kept
+	}
+	// Direct mode resolves through the system resolver too: a proxy-only DoH
+	// server would keep leaking queries through a tunnel the user turned off.
+	if mode == outboundModeDirect {
+		dns["final"] = "dns_local"
+		if rules, ok := dns["rules"].([]any); ok {
+			kept := make([]any, 0, len(rules))
+			for _, item := range rules {
+				rule, _ := item.(map[string]any)
+				if rule == nil {
+					continue
+				}
+				// FakeIP answers are only meaningful while the tunnel routes
+				// them; in direct mode they would hand out unroutable addresses.
+				if rule["server"] == "dns_fakeip" {
+					continue
+				}
+				kept = append(kept, item)
+			}
+			dns["rules"] = kept
+		}
+	}
+}
+
 // applyManagedOptions turns the policy switches into template edits. Each switch
 // is off unless the document sets it, so an absent options map leaves the
 // bundled template exactly as written.

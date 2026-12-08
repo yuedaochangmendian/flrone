@@ -19,9 +19,9 @@ class ToolsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final caps = ref.watch(capabilitiesProvider);
-    // FlClash's `openLogs`: the entry is hidden until log capture is enabled,
-    // and no tail is sampled while it is off.
-    final logsEnabled = ref.watch(preferencesProvider)['openLogs'] == true;
+    // The Logs entry is always reachable when the host answers the channel: it
+    // carries the capture switch itself, so hiding it behind a preference the
+    // user could no longer reach left logging with no way in.
     return BoxPage(
       title: 'Tools',
       children: [
@@ -35,7 +35,7 @@ class ToolsPage extends ConsumerWidget {
               title: context.tr('Requests'),
               page: const ConnectionsPage(),
             ),
-          if (caps.of('logs') && logsEnabled)
+          if (caps.of('logs'))
             ToolEntry(
               glyph: AppGlyphs.logs,
               color: ToolColors.teal,
