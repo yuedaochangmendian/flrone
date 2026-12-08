@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "name": "route_object",
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct",
+      "strategy": ""
+    },
+    "final": "proxy",
+    "find_process": true,
+    "rule_set": [
+      {
+        "format": "binary",
+        "initial_path": "empty-rule-set.srs",
+        "tag": "ads-srs-73ca1fc7",
+        "type": "remote",
+        "url": "https://raw.githubusercontent.com/example/rules/main/ads.srs"
+      },
+      {
+        "format": "binary",
+        "initial_path": "empty-rule-set.srs",
+        "tag": "throne-adblocksingbox",
+        "type": "remote",
+        "url": "https://raw.githubusercontent.com/appshubcc/bett-rules/6c94c585ffd997c9748508fad991c39377c6e333/geo/geosite/category-ads-all.srs"
+      }
+    ],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "action": "resolve",
+        "inbound": [
+          "mixed-in",
+          "tun-in"
+        ],
+        "strategy": "prefer_ipv4"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "reject",
+        "inbound": "dns-in"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "reject",
+        "rule_set": [
+          "throne-adblocksingbox"
+        ]
+      },
+      {
+        "action": "route",
+        "domain_suffix": [
+          "example.cn"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "action": "reject",
+        "rule_set": [
+          "ads-srs-73ca1fc7"
+        ]
+      }
+    ]
+  },
+  "revision": 1
+}

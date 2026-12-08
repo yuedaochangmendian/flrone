@@ -14,13 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 )
-
-// legacyRulesFixtureName is the retired Throne table's fixture file name. The
-// golden corpus still ships those rows; the production build reads the native
-// document, so this reader exists only for the fixture/buildTest seam.
-const legacyRulesFixtureName = "global_route_rules"
 
 // configFixtureBuildFile is build.json: the call arguments the Kotlin oracle
 // passes to ConfigGenerator.build, plus the fixture's own determinism inputs.
@@ -99,16 +93,9 @@ func loadConfigBuildFixture(caseDir string) (*simpleConfigInputs, configBuildReq
 		return nil, configBuildRequest{}, err
 	}
 
-	routeRows, _, err := readDocumentAt(caseDir, legacyRulesFixtureName)
+	routeObject, _, err := readRouteObjectAt(caseDir)
 	if err != nil {
-		return nil, configBuildRequest{}, fmt.Errorf("read %s.json: %w", legacyRulesFixtureName, err)
-	}
-	sort.SliceStable(routeRows, func(i, j int) bool {
-		return rowInt(routeRows[i], "rule_order") < rowInt(routeRows[j], "rule_order")
-	})
-	routeRules := make([]simpleConfigRouteRule, 0, len(routeRows))
-	for _, ruleRow := range routeRows {
-		routeRules = append(routeRules, simpleConfigRouteRuleFromRow(ruleRow))
+		return nil, configBuildRequest{}, fmt.Errorf("read %s.json: %w", routeObjectDocumentName, err)
 	}
 	catalog, err := readSimpleRuleSetCatalogFile(filepath.Join(caseDir, routeProfilesDirName, srsListFileName))
 	if err != nil {
@@ -162,7 +149,7 @@ func loadConfigBuildFixture(caseDir string) (*simpleConfigInputs, configBuildReq
 		Mode:           mode,
 		OutboundMode:   outbound,
 		DeferRuleSets:  buildFile.DeferRuleSets,
-		RouteRules:     routeRules,
+		RouteObject:    routeObject,
 		RuleSetCatalog: catalog,
 	}
 	return inputs, request, nil

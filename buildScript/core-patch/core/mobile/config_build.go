@@ -904,6 +904,24 @@ func (builder *configBuilder) buildOutboundsSection(profile configOutbound, rout
 			&builder.endpoints, builder.ctx.directDomainStrategy(), builder.collectECHQueryName, nil, builder.reads); err != nil {
 			return err
 		}
+		if builder.nativeRoute != nil && len(group) == 1 {
+			// A native document names its route outbounds by the stable
+			// `route-<profile id>` tag, while the chain builder numbers them by
+			// position. Rename the single-hop outbound to the id the document's
+			// rules reference; multi-hop groups keep the positional tags (no
+			// native rule can address an individual hop).
+			oldTag := configHopTag(tagRouteChainPrefix, routeSuffix)
+			newTag := configHopTag(tagRouteChainPrefix, int(group[0]))
+			for _, outbound := range builder.outbounds {
+				item, ok := outbound.(map[string]any)
+				if !ok {
+					continue
+				}
+				if tag, _ := item["tag"].(string); tag == oldTag {
+					item["tag"] = newTag
+				}
+			}
+		}
 		routeSuffix += len(group)
 	}
 	builder.outbounds = append(builder.outbounds, map[string]any{"type": "direct", "tag": tagDirect})

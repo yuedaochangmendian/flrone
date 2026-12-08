@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "name": "route_object",
+  "route": {
+    "default_domain_resolver": {
+      "server": "dns-direct",
+      "strategy": "ipv4_only"
+    },
+    "final": "proxy",
+    "find_process": true,
+    "rule_set": [],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "reject",
+        "inbound": "dns-in"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "route",
+        "domain_suffix": [
+          "direct.example"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "action": "route",
+        "domain": [
+          "proxy.example"
+        ],
+        "outbound": "proxy"
+      }
+    ]
+  },
+  "revision": 1
+}

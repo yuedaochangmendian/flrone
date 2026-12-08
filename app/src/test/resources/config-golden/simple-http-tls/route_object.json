@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "name": "route_object",
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct",
+      "strategy": ""
+    },
+    "final": "proxy",
+    "find_process": true,
+    "rule_set": [
+      {
+        "format": "binary",
+        "initial_path": "empty-rule-set.srs",
+        "tag": "http-block-srs-89dd9255",
+        "type": "remote",
+        "url": "https://raw.githubusercontent.com/example/rules/main/http-block.srs"
+      }
+    ],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "action": "resolve",
+        "inbound": [
+          "mixed-in",
+          "tun-in"
+        ],
+        "strategy": "ipv4_only"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "reject",
+        "inbound": "dns-in"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "route",
+        "domain": [
+          "full.example.com"
+        ],
+        "domain_suffix": [
+          "golden-http.test"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "action": "reject",
+        "rule_set": [
+          "http-block-srs-89dd9255"
+        ]
+      }
+    ]
+  },
+  "revision": 1
+}

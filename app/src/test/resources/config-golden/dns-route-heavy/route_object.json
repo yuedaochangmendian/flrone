@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "name": "route_object",
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct",
+      "strategy": "ipv4_only"
+    },
+    "final": "proxy",
+    "find_process": true,
+    "rule_set": [
+      {
+        "format": "binary",
+        "initial_path": "empty-rule-set.srs",
+        "tag": "heavy-block-srs-c6eb4702",
+        "type": "remote",
+        "url": "https://testingcf.jsdelivr.net/gh/example/rules@main/heavy-block.srs"
+      },
+      {
+        "format": "binary",
+        "initial_path": "empty-rule-set.srs",
+        "tag": "throne-adblocksingbox",
+        "type": "remote",
+        "url": "https://testingcf.jsdelivr.net/gh/appshubcc/bett-rules@6c94c585ffd997c9748508fad991c39377c6e333/geo/geosite/category-ads-all.srs"
+      }
+    ],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "action": "resolve",
+        "inbound": [
+          "mixed-in",
+          "tun-in"
+        ],
+        "strategy": "ipv6_only"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "reject",
+        "inbound": "dns-in"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "reject",
+        "rule_set": [
+          "throne-adblocksingbox"
+        ]
+      },
+      {
+        "action": "route",
+        "domain_suffix": [
+          "example.cn"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "action": "route",
+        "domain_suffix": [
+          "example.net",
+          "example.io"
+        ],
+        "outbound": "proxy"
+      },
+      {
+        "action": "route",
+        "domain_suffix": [
+          "intranet.example"
+        ],
+        "network_type": [
+          "wifi"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "action": "reject",
+        "ip_is_private": true,
+        "method": "default",
+        "no_drop": true
+      },
+      {
+        "action": "reject",
+        "rule_set": [
+          "heavy-block-srs-c6eb4702"
+        ]
+      },
+      {
+        "action": "route",
+        "ip_cidr": [
+          "203.0.113.0/24"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "action": "route-options",
+        "domain_keyword": [
+          "fragment-me"
+        ],
+        "tls_fragment": true,
+        "tls_fragment_fallback_delay": "1s"
+      },
+      {
+        "action": "sniff",
+        "ip_version": 4,
+        "override_destination": true,
+        "protocol": "tls",
+        "sniffer": [
+          "tls"
+        ]
+      },
+      {
+        "action": "route",
+        "domain_regex": [
+          "^ads[0-9]+\\.example\\.net$"
+        ],
+        "outbound": "proxy",
+        "port": [
+          8080
+        ]
+      }
+    ]
+  },
+  "revision": 1
+}

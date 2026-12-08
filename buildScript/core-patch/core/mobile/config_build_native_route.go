@@ -35,6 +35,10 @@ func nativeRouteOutboundID(tag string, profiles []simpleConfigProfile) (int64, s
 		return outboundIDProxy, ""
 	case tagDirect:
 		return outboundIDDirect, ""
+	case tagWarpBypass:
+		// The WARP bypass outbound is a build-time tag like proxy/direct, not a
+		// stored profile; a rule may name it directly.
+		return outboundIDWarpBypass, ""
 	case "":
 		return 0, "has no outbound"
 	}
@@ -137,8 +141,10 @@ func nativeRouteProfile(
 		}
 		// Nested logical rules only contribute their outbound ids; their
 		// conditions are not expressible as one simple rule and are not needed
-		// for the DNS derivation.
-		if action == "route" || action == "bypass" {
+		// for the DNS derivation. Reject rules matter to it (their ip_is_private
+		// / ip_cidr conditions move CIDRs out of the direct bypass), so they are
+		// appended alongside the route decisions.
+		if action == "route" || action == "bypass" || action == "reject" {
 			routeRule := simpleConfigRouteRule{
 				Name:       name,
 				Type:       configRuleTypeCustom,
@@ -283,10 +289,11 @@ func (builder *configBuilder) buildNativeRouteSection() (map[string]any, error) 
 			rules = append(rules, prepared)
 		}
 	}
-	if builder.settings.AdblockEnable {
+	if builder.settings.AdblockEnable && !nativeRulesDeclareAdblockReject(rules) {
 		// The setting stays a first-match reject ahead of every user rule; the
 		// provider is appended by nativeRuleSetProviders when the document does
-		// not define it.
+		// not define it. A document that already declares the reject is left
+		// untouched so a build of its own output stays byte-identical.
 		rules = append([]any{map[string]any{"action": "reject", "rule_set": []any{configAdblockTag}}}, rules...)
 	}
 	providers, err := builder.nativeRuleSetProviders()
@@ -326,6 +333,24 @@ func (builder *configBuilder) buildNativeRouteSection() (map[string]any, error) 
 		routeObject["auto_detect_interface"] = true
 	}
 	return routeObject, nil
+}
+
+// nativeRulesDeclareAdblockReject reports whether one of the already-filtered
+// rules is the first-match adblock reject. The build re-adds that rule from the
+// setting; duplicating it would change the config a document produces.
+func nativeRulesDeclareAdblockReject(rules []any) bool {
+	for _, item := range rules {
+		rule, ok := item.(map[string]any)
+		if !ok || nativeRuleAction(rule) != "reject" {
+			continue
+		}
+		for _, tag := range nativeStringList(rule["rule_set"]) {
+			if tag == configAdblockTag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // prepareNativeRule applies mode filtering and the outbound-reference check to

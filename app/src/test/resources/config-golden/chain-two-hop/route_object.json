@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "name": "route_object",
+  "route": {
+    "default_domain_resolver": {
+      "server": "dns-direct",
+      "strategy": ""
+    },
+    "final": "proxy",
+    "find_process": true,
+    "rule_set": [
+      {
+        "format": "binary",
+        "http_client": {
+          "detour": "proxy"
+        },
+        "initial_path": "empty-rule-set.srs",
+        "tag": "chain-block-srs-56a43262",
+        "type": "remote",
+        "url": "https://raw.githubusercontent.com/example/rules/main/chain-block.srs"
+      }
+    ],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "action": "resolve",
+        "inbound": [
+          "mixed-in"
+        ],
+        "strategy": "ipv4_only"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "reject",
+        "inbound": "dns-in"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "action": "route",
+        "domain_suffix": [
+          "example.org"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "action": "reject",
+        "rule_set": [
+          "chain-block-srs-56a43262"
+        ]
+      }
+    ]
+  },
+  "revision": 1
+}

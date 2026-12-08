@@ -16,7 +16,7 @@ import (
 //	app/src/test/resources/config-golden/<case>/
 //	    profiles.json           Dart-owned profile document
 //	    settings.json           Kotlin-owned settings document
-//	    global_route_rules.json Go-owned global rule table
+//	    route_object.json       native sing-box route document (Go-owned fixture input)
 //	    build.json              build call overrides (selectedProfileId / mode / clock / expectError)
 //	    expected.json           exact coreConfig string produced by ConfigGeneratorGoldenTest
 //
@@ -31,7 +31,7 @@ import (
 //	FLRONE_CONFIG_GOLDEN_DIR=<repo>/app/src/test/resources/config-golden go test ./core/mobile -run TestConfigBuildGoldenFixtures
 
 // goCoreConfigBuilder is the Stage-3 entry point. It must read the case directory's
-// profiles.json / settings.json / global_route_rules.json / build.json and return the exact
+// profiles.json / settings.json / route_object.json / build.json and return the exact
 // coreConfig string the Go builder produces. Nil until the builder exists.
 var goCoreConfigBuilder func(caseDir string) (string, error)
 
@@ -96,7 +96,7 @@ func TestConfigBuildGoldenFixtures(t *testing.T) {
 		)
 	}
 
-	required := []string{"profiles.json", "settings.json", "global_route_rules.json", "build.json", "expected.json"}
+	required := []string{"profiles.json", "settings.json", "route_object.json", "build.json", "expected.json"}
 	cases := 0
 	for _, entry := range entries {
 		if !entry.IsDir() {
