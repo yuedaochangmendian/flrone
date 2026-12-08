@@ -117,6 +117,12 @@ rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
 rm -rf "$THONE_DIR/core/utls"
 "$PYTHON" "$HERE/core-patch/remove-xray.py" "$THONE_DIR"
 
+# The speedtest server list is fetched through the box's dialer; upstream's 8s
+# allowance expires on a proxied fetch and reports a closed connection instead of
+# a timeout. One constant in a Throne-owned file, patched in place so the file is
+# not shadowed wholesale.
+"$PYTHON" "$HERE/core-patch/tune-probe-timeout.py" "$THONE_DIR"
+
 # The kernel: github.com/yuedaochangmendian/sbextend, the MiChongs xiaoba fork of
 # throneproj/sing-box (alpha.16 base) with MiChongs REALITY / XHTTP /
 # VLESS-encryption and the v2ray/mKCP transport, plus the flrone patch this app
