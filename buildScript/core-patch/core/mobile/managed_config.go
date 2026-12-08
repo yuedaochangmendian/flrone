@@ -1,0 +1,316 @@
+// Managed configuration policy (Bettbox-style managed pipeline).
+//
+// The managed surface is one document the app owns:
+//
+//   documents/managed_config.json = {version, name, managed, revision}
+//
+// `managed` carries the policy switches and an optional native template:
+//
+//   enabled      bool     — the managed pipeline generates dns/route
+//   options      map      — named policy switches (region groups, adblock, ...)
+//   regions      []string — enabled region keys for generated selector groups
+//   order        []string — group ordering override
+//   removed      []string — groups the policy hides
+//   rules        []any    — extra native route rules prepended to the template
+//   template     object   — {dns, route} native sing-box sections; absent means
+//                           the bundled DustinWin-style default template
+//
+// When enabled, the builder emits the template's dns/route verbatim (after the
+// policy's rule prepend) instead of the per-setting DNS/route generators. The
+// node/profile outbounds are untouched: single nodes and subscriptions keep
+// working exactly as before.
+package mobile
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+const managedConfigDocumentName = "managed_config"
+
+// managedConfigMaxBytes bounds one saved document; a template with inline
+// rule sets stays well under this.
+const managedConfigMaxBytes = 512 * 1024
+
+type managedConfigDocument struct {
+	Version  int                    `json:"version"`
+	Name     string                 `json:"name"`
+	Managed  map[string]any         `json:"managed"`
+	Revision uint64                 `json:"revision"`
+}
+
+// managedPolicy is the decoded policy the builder consumes.
+type managedPolicy struct {
+	Enabled  bool
+	Options  map[string]bool
+	Regions  []string
+	Order    []string
+	Removed  []string
+	Rules    []any
+	Template map[string]any
+}
+
+func managedConfigPath(dir string) string {
+	return filepath.Join(dir, managedConfigDocumentName+".json")
+}
+
+// readManagedConfigAt loads the policy document. A missing file answers nil at
+// revision 0: the managed pipeline is off until the app enables it.
+func readManagedConfigAt(dir string) (map[string]any, uint64, error) {
+	data, err := os.ReadFile(managedConfigPath(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(data) > managedConfigMaxBytes {
+		return nil, 0, fmt.Errorf("%s.json is larger than %d bytes", managedConfigDocumentName, managedConfigMaxBytes)
+	}
+	var doc managedConfigDocument
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, 0, fmt.Errorf("read %s.json: %w", managedConfigDocumentName, err)
+	}
+	if doc.Version > 1 {
+		return nil, 0, fmt.Errorf("%s.json has version %d, newer than this build", managedConfigDocumentName, doc.Version)
+	}
+	if doc.Managed == nil {
+		doc.Managed = map[string]any{}
+	}
+	return doc.Managed, doc.Revision, nil
+}
+
+func readManagedConfig() (map[string]any, uint64, error) {
+	dir, err := documentsDir()
+	if err != nil {
+		return nil, 0, err
+	}
+	return readManagedConfigAt(dir)
+}
+
+// decodeManagedPolicy turns the raw document into the typed policy. Unknown
+// keys are ignored so a newer app can add switches without breaking this build.
+func decodeManagedPolicy(raw map[string]any) managedPolicy {
+	policy := managedPolicy{Options: map[string]bool{}}
+	if raw == nil {
+		return policy
+	}
+	if value, ok := raw["enabled"].(bool); ok {
+		policy.Enabled = value
+	}
+	if options, ok := raw["options"].(map[string]any); ok {
+		for key, value := range options {
+			if flag, ok := value.(bool); ok {
+				policy.Options[key] = flag
+			}
+		}
+	}
+	policy.Regions = managedStringList(raw["regions"])
+	policy.Order = managedStringList(raw["order"])
+	policy.Removed = managedStringList(raw["removed"])
+	if rules, ok := raw["rules"].([]any); ok {
+		policy.Rules = rules
+	}
+	if template, ok := raw["template"].(map[string]any); ok {
+		policy.Template = template
+	}
+	return policy
+}
+
+func managedStringList(value any) []string {
+	items, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if text, ok := item.(string); ok && text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// managedTemplateSections resolves the dns/route sections the managed build
+// emits: the saved template when present, otherwise the bundled default.
+// The policy's extra rules are prepended to the route rules.
+func managedTemplateSections(policy managedPolicy) (map[string]any, map[string]any, error) {
+	source := policy.Template
+	if len(source) == 0 {
+		source = defaultManagedTemplate()
+	}
+	dns, _ := configDeepCopyJSON(source["dns"]).(map[string]any)
+	route, _ := configDeepCopyJSON(source["route"]).(map[string]any)
+	if dns == nil || route == nil {
+		return nil, nil, fmt.Errorf("the managed template needs both dns and route objects")
+	}
+	if len(policy.Rules) > 0 {
+		existing, _ := route["rules"].([]any)
+		merged := make([]any, 0, len(policy.Rules)+len(existing))
+		for _, rule := range policy.Rules {
+			merged = append(merged, configDeepCopyJSON(rule))
+		}
+		merged = append(merged, existing...)
+		route["rules"] = merged
+	}
+	return dns, route, nil
+}
+
+// writeManagedConfig replaces the policy document atomically with the same
+// durability order as writeRouteObject.
+func writeManagedConfig(managed map[string]any, revision uint64) error {
+	dir, err := documentsDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	payload, err := MarshalCanonicalJSON(map[string]any{
+		"version":  1,
+		"name":     managedConfigDocumentName,
+		"managed":  managed,
+		"revision": revision,
+	})
+	if err != nil {
+		return err
+	}
+	if len(payload) > managedConfigMaxBytes {
+		return fmt.Errorf("%s.json is larger than %d bytes", managedConfigDocumentName, managedConfigMaxBytes)
+	}
+	path := managedConfigPath(dir)
+	temp, err := os.CreateTemp(dir, managedConfigDocumentName+".json.*.tmp")
+	if err != nil {
+		return err
+	}
+	tempName := temp.Name()
+	if _, err := temp.Write(payload); err != nil {
+		temp.Close()
+		os.Remove(tempName)
+		return err
+	}
+	if err := syncDocumentFile(temp); err != nil {
+		temp.Close()
+		os.Remove(tempName)
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		os.Remove(tempName)
+		return err
+	}
+	if err := renameDocument(tempName, path); err != nil {
+		os.Remove(tempName)
+		return err
+	}
+	_ = syncDocumentDir(dir)
+	return nil
+}
+
+func lockManagedConfigDocument() func() {
+	dir, err := documentsDir()
+	if err != nil {
+		return func() {}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return func() {}
+	}
+	release, locked := acquireDocumentLock(managedConfigPath(dir) + ".lock")
+	if !locked {
+		return func() {}
+	}
+	return release
+}
+
+func managedConfigETag(managed map[string]any) string {
+	encoded, err := MarshalCanonicalJSON(managed)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
+}
+
+func managedConfigPayload(managed map[string]any, revision uint64) map[string]any {
+	return map[string]any{
+		"managed": managed,
+		"version": revision,
+		"etag":    managedConfigETag(managed),
+	}
+}
+
+// ---- actions ---------------------------------------------------------------
+
+const (
+	getManagedConfigMethod  Method = "getManagedConfig"
+	saveManagedConfigMethod Method = "saveManagedConfig"
+)
+
+func init() {
+	register(getManagedConfigMethod, handleGetManagedConfig)
+	register(saveManagedConfigMethod, handleSaveManagedConfig)
+}
+
+var managedStoreMu sync.Mutex
+
+// handleGetManagedConfig answers the policy document; a missing document is the
+// disabled default, not an error.
+func handleGetManagedConfig(_ json.RawMessage) (any, error) {
+	managedStoreMu.Lock()
+	defer managedStoreMu.Unlock()
+	managed, revision, err := readManagedConfig()
+	if err != nil {
+		return nil, err
+	}
+	if managed == nil {
+		managed = map[string]any{"enabled": false}
+	}
+	return managedConfigPayload(managed, revision), nil
+}
+
+// handleSaveManagedConfig replaces the policy under a revision guard. An
+// enabled policy must resolve to a complete dns/route template before it is
+// written, so a broken template can never reach a start build.
+func handleSaveManagedConfig(data json.RawMessage) (any, error) {
+	var payload struct {
+		Managed     map[string]any `json:"managed"`
+		BaseVersion *uint64        `json:"baseVersion"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return nil, err
+	}
+	if payload.Managed == nil {
+		return nil, errors.New("saveManagedConfig: the payload has no \"managed\" field")
+	}
+	if payload.BaseVersion == nil {
+		return nil, errors.New("saveManagedConfig: the payload has no \"baseVersion\" field")
+	}
+	if policy := decodeManagedPolicy(payload.Managed); policy.Enabled {
+		if _, _, err := managedTemplateSections(policy); err != nil {
+			return nil, err
+		}
+	}
+	defer lockManagedConfigDocument()()
+	managedStoreMu.Lock()
+	defer managedStoreMu.Unlock()
+	current, revision, err := readManagedConfig()
+	if err != nil {
+		return nil, err
+	}
+	if *payload.BaseVersion != revision {
+		etag := ""
+		if current != nil {
+			etag = managedConfigETag(current)
+		}
+		return nil, &staleRouteObjectError{baseVersion: *payload.BaseVersion, current: revision, etag: etag}
+	}
+	if err := writeManagedConfig(payload.Managed, revision+1); err != nil {
+		return nil, err
+	}
+	return managedConfigPayload(payload.Managed, revision+1), nil
+}

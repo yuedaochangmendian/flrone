@@ -58,6 +58,40 @@ extension RoutesApi on BoxController {
     }
   }
 
+  /// The managed-configuration policy (`managed_config.json`): the switches and
+  /// optional template the managed pipeline emits dns/route from. Go owns the
+  /// document; a missing one reads as the disabled default.
+  Future<ManagedConfigSnapshot> managedConfigSnapshot() async =>
+      ManagedConfigSnapshot.fromWire(
+        await (await _routeKernel()).invoke<Object?>(
+          ActionMethod.getManagedConfig,
+        ),
+      );
+
+  /// Replaces the managed policy under a revision guard, with the same typed
+  /// stale refusal the route document uses.
+  Future<ManagedConfigSnapshot> managedConfigSave(
+    Json managed, {
+    required int baseVersion,
+  }) async {
+    final kernel = await _routeKernel();
+    try {
+      return ManagedConfigSnapshot.fromWire(
+        await kernel.invoke<Object?>(
+          ActionMethod.saveManagedConfig,
+          data: <String, dynamic>{
+            'managed': managed,
+            'baseVersion': baseVersion,
+          },
+        ),
+      );
+    } on KernelProxyException catch (error) {
+      final stale = RouteObjectStale.fromError(error);
+      if (stale != null) throw stale;
+      rethrow;
+    }
+  }
+
   /// The rule-set catalog search. This is not route data: it reads the
   /// installed `srslist.h` file through [DataApi.dataPath]'s directory fact
   /// (ADR 0005 phase 3), so the `routes.ruleSets` channel arm is gone. No FFI
@@ -167,3 +201,28 @@ extension SettingsApi on BoxController {
 /// The one channel call the data plane still needs: the host answers with the
 /// Room file's path and the schema version it actually opened at. Everything
 /// after that is a `dart:ffi` read — see `lib/data/route_profiles_source.dart`.
+
+/// The managed policy as one consistent snapshot: the policy object plus the
+/// revision and digest Go stamped on it.
+class ManagedConfigSnapshot {
+  const ManagedConfigSnapshot(this.managed, this.version, this.etag);
+
+  final Json managed;
+  final int version;
+  final String etag;
+
+  /// Whether the managed pipeline generates dns/route for this container.
+  bool get enabled => managed['enabled'] == true;
+
+  factory ManagedConfigSnapshot.fromWire(Object? wire) {
+    final answer = json(wire);
+    final managed = answer['managed'];
+    return ManagedConfigSnapshot(
+      managed is Map
+          ? Json.from(managed.cast<String, dynamic>())
+          : <String, dynamic>{},
+      (answer['version'] as num?)?.toInt() ?? 0,
+      answer['etag']?.toString() ?? '',
+    );
+  }
+}

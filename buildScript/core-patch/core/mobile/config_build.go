@@ -377,6 +377,16 @@ func buildCoreConfig(
 		return configBuildOutcome{}, err
 	}
 	core["route"] = routeObject
+	// The managed pipeline owns dns/route when enabled: the template replaces
+	// both sections wholesale, while the outbound set built above stays intact.
+	if policy := decodeManagedPolicy(builder.inputs.Managed); policy.Enabled {
+		managedDNS, managedRoute, err := managedTemplateSections(policy)
+		if err != nil {
+			return configBuildOutcome{}, err
+		}
+		core["dns"] = managedDNS
+		core["route"] = managedRoute
+	}
 	core["experimental"] = builder.buildExperimentalSection()
 	if services := builder.buildServicesSection(); services != nil {
 		core["services"] = services
