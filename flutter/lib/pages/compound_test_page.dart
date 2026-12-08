@@ -81,7 +81,16 @@ class _CompoundTestPageState extends ConsumerState<CompoundTestPage> {
               'speedMode': (settings['speedTestMode'] as num?)?.toInt() ?? 0,
             });
           case 'Service check':
-            await ref.read(connectivityStoreProvider).runAll();
+            // `compound_test_service_ids` scopes which services the step probes;
+            // an empty selection means the store's own current set.
+            final ids = [
+              for (final id
+                  in (settings['compoundTestServiceIds'] as List? ?? const []))
+                if (id is String && id.isNotEmpty) id,
+            ];
+            await ref
+                .read(connectivityStoreProvider)
+                .runAll(ids: ids.isEmpty ? null : ids);
           case 'Remove unavailable nodes':
             final session = ref.read(testSessionProvider);
             final removed = (session['removed'] as List? ?? const []);
