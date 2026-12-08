@@ -1,8 +1,8 @@
 import 'dart:async';
-// The notification customisation rows on their own settings page: the switches and
-// the two templates write through settings.set with no restart badge (the service
-// applies them on its next update), and the button picker saves the host's fixed
-// order no matter the order the checkboxes were touched in.
+// The notification rows upstream groups under Appearance: the switches write
+// through settings.set with no restart badge (the service applies them on its
+// next update), and the button picker saves the host's fixed order no matter the
+// order the checkboxes were touched in.
 
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/settings.dart';
@@ -48,109 +48,71 @@ Future<(BoxController, List<Json>, StreamController<dynamic>)> _openGeneral(
   await tester.pumpWidget(BoxApp(controller: box));
   await tester.pumpAndSettle();
   unawaited(
-    openPage(tester.element(find.byType(HomePage)), const NotificationPage()),
+    openPage(tester.element(find.byType(HomePage)), const AppearancePage()),
   );
   await tester.pumpAndSettle();
   return (box, edits, events);
 }
 
-Future<void> _scrollTo(WidgetTester tester, String text) =>
-    tester.scrollUntilVisible(
-      find.text(text),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+/// The page's list builds its children lazily, so a row below the fold does not
+/// exist until the list scrolls to it.
+Future<void> _scrollTo(WidgetTester tester, String text) async {
+  await tester.scrollUntilVisible(
+    find.text(text),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  // The list builds lazily, so the row must be scrolled into existence first;
+  // ensureVisible then positions it fully inside the viewport (the scroll alone
+  // can leave it at an edge, or past it, where a tap misses).
+  await tester.ensureVisible(find.text(text));
+  await tester.pumpAndSettle();
+}
 
 void main() {
-  testWidgets('the speed switches write through without a restart badge', (
-    tester,
-  ) async {
-    final (box, edits, events) = await _openGeneral(
-      tester,
-      'test.notification-toggles',
-      {'showProxySpeed': true, 'showTrafficTotal': true},
-    );
-
-    await _scrollTo(tester, 'Show proxy speed');
-    await tester.tap(find.text('Show proxy speed'));
-    await tester.pumpAndSettle();
-    expect(edits.last, {'key': 'showProxySpeed', 'value': false});
-
-    await _scrollTo(tester, 'Show traffic total');
-    await tester.tap(find.text('Show traffic total'));
-    await tester.pumpAndSettle();
-    expect(edits.last, {'key': 'showTrafficTotal', 'value': false});
-    // A notification text is applied by the host on its next update: no restart badge.
-    expect(box.applyRequired, null);
-    await tester.pumpWidget(const SizedBox());
-    await events.close();
-  });
-
   testWidgets(
-    'the title template saves the typed text without a restart badge',
+    'the notification switches write through without a restart badge',
     (tester) async {
       final (box, edits, events) = await _openGeneral(
         tester,
-        'test.notification-title-template',
-        {'notificationTitleTemplate': ''},
+        'test.notification-toggles',
+        {'showGroupInNotification': true, 'showDirectSpeed': true},
       );
 
-      await _scrollTo(tester, 'Notification title template');
-      // The hint stands in while nothing is configured.
-      expect(
-        find.text('Use {title} for the profile name, for example 🚀 {title}'),
-        findsOneWidget,
+      await _scrollTo(tester, 'Show group name in the notification');
+      await tester.tap(
+        find.widgetWithText(ListItem, 'Show group name in the notification'),
       );
-      await tester.tap(find.text('Notification title template'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find
-            .descendant(
-              of: find.byType(InputDialog),
-              matching: find.byType(EditableText),
-            )
-            .first,
-        '🚀 {title}',
-      );
-      await tester.tap(find.text('Submit'));
+      expect(edits.last, {'key': 'showGroupInNotification', 'value': false});
+
+      await _scrollTo(tester, 'Show direct speed');
+      await tester.tap(find.widgetWithText(ListItem, 'Show direct speed'));
       await tester.pumpAndSettle();
-      expect(edits.last, {
-        'key': 'notificationTitleTemplate',
-        'value': '🚀 {title}',
-      });
+      expect(edits.last, {'key': 'showDirectSpeed', 'value': false});
       expect(box.applyRequired, null);
       await tester.pumpWidget(const SizedBox());
       await events.close();
     },
   );
 
-  testWidgets('the content template saves placeholders and literal text', (
-    tester,
-  ) async {
+  testWidgets('the rows upstream dropped are absent', (tester) async {
     final (box, edits, events) = await _openGeneral(
       tester,
-      'test.notification-content-template',
-      {'notificationContentTemplate': ''},
+      'test.notification-pruned',
+      <String, dynamic>{},
     );
-
-    await _scrollTo(tester, 'Notification content template');
-    await tester.tap(find.text('Notification content template'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find
-          .descendant(
-            of: find.byType(InputDialog),
-            matching: find.byType(EditableText),
-          )
-          .first,
-      '{title} ↑{up} ↓{down}',
-    );
-    await tester.tap(find.text('Submit'));
-    await tester.pumpAndSettle();
-    expect(edits.last, {
-      'key': 'notificationContentTemplate',
-      'value': '{title} ↑{up} ↓{down}',
-    });
+    // Upstream's appearance screen has no proxy-speed / traffic-total switches
+    // and no notification text templates.
+    for (final label in [
+      'Show proxy speed',
+      'Show traffic total',
+      'Notification title template',
+      'Notification content template',
+    ]) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
+    expect(edits, isEmpty);
     expect(box.applyRequired, null);
     await tester.pumpWidget(const SizedBox());
     await events.close();
@@ -178,8 +140,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      // The save keeps the host's fixed order (stop, previous, next, switch, reset), not the
-      // order the checkboxes were touched in, and drops the unticked Stop.
+      // The save keeps the host's fixed order, not the touch order, and drops
+      // the unticked Stop.
       expect(edits.last, {
         'key': 'notificationActions',
         'value': ['next', 'switch', 'reset'],

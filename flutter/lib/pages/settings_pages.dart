@@ -3,6 +3,8 @@ import '../widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
+import '../common/log_level.dart';
+import 'access_page.dart';
 
 export 'dns_page.dart';
 
@@ -184,6 +186,24 @@ class TunPage extends ConsumerWidget {
             ),
           ],
         ),
+        // Upstream's `apps` category: the per-app list is a screen of its own.
+        generateSection(
+          title: context.tr('Apps'),
+          items: [
+            ListItem.open(
+              leading: const GlyphIcon(AppGlyphs.appsList),
+              title: Text(context.tr('Proxied apps')),
+              widget: const AccessPage(),
+            ),
+          ],
+        ),
+        generateSection(
+          title: context.tr('TUN address'),
+          items: [
+            SettingText('TUN IPv4 CIDR', 'vpnTunIpv4Cidr'),
+            SettingText('TUN IPv6 CIDR', 'vpnTunIpv6Cidr'),
+          ],
+        ),
       ],
     );
   }
@@ -231,6 +251,19 @@ class CorePage extends ConsumerWidget {
         // The log level is owned by General → Logs now (the log page's own
         // recording-level picker is gone); the log buffer keeps the host default.
         // The categories and their order are otherwise Throne's settings_core.
+        generateSection(
+          title: context.tr('Logging'),
+          items: [
+            // Upstream keeps the recording level on Core (`settings_core.xml`).
+            SettingChoice<String>(
+              'Log level',
+              'logLevel',
+              options: coreLogLevels,
+              text: (value) => value,
+              autoRestart: true,
+            ),
+          ],
+        ),
         generateSection(
           title: context.tr('Version'),
           items: [
@@ -305,29 +338,6 @@ class CorePage extends ConsumerWidget {
           items: [
             SettingToggle('Enable NTP', 'enableNtp', autoRestart: true),
             SettingText('NTP server', 'ntpServerAddress'),
-          ],
-        ),
-        // Inbound ports, node templates and subscription profiles used to hide
-        // behind an Advanced settings shell page; they belong with the core's
-        // other low-level configuration.
-        generateSection(
-          title: context.tr('Advanced settings'),
-          items: [
-            ListItem.open(
-              leading: const GlyphIcon(AppGlyphs.devices),
-              title: Text(context.tr('Inbound')),
-              widget: const InboundPage(),
-            ),
-            ListItem.open(
-              leading: const GlyphIcon(AppGlyphs.sliders),
-              title: Text(context.tr('Node presets')),
-              widget: const PresetsPage(),
-            ),
-            ListItem.open(
-              leading: const GlyphIcon(AppGlyphs.profiles),
-              title: Text(context.tr('Subscriptions')),
-              widget: const SubscriptionPage(),
-            ),
           ],
         ),
       ],

@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../capabilities.dart';
 import '../providers/box_providers.dart';
 import '../components/tool_icon.dart';
-import '../common/log_level.dart';
 import '../widgets.dart';
-import 'access_page.dart';
 import 'appearance.dart';
 import 'backup_page.dart';
+import 'diagnostics_page.dart';
+import 'routing_page.dart';
+import 'settings_pages.dart';
+import 'testing_page.dart';
 
 export 'appearance.dart';
 export 'access_page.dart';
@@ -29,8 +31,8 @@ List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
     ToolEntry(
       glyph: AppGlyphs.status,
       color: ToolColors.orange,
-      title: context.tr('Notification'),
-      page: const NotificationPage(),
+      title: context.tr('General'),
+      page: const GeneralPage(),
     ),
     ToolEntry(
       glyph: AppGlyphs.paintbrush,
@@ -38,13 +40,60 @@ List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
       title: context.tr('Appearance'),
       page: const AppearancePage(),
     ),
-    if (caps.of('perApp'))
-      ToolEntry(
-        glyph: AppGlyphs.appsList,
-        color: ToolColors.indigo,
-        title: context.tr('Access control'),
-        page: const AccessPage(),
-      ),
+    ToolEntry(
+      glyph: AppGlyphs.swap,
+      color: ToolColors.cyan,
+      title: context.tr('Inbound'),
+      page: const InboundPage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.vpn,
+      color: ToolColors.teal,
+      title: context.tr('TUN'),
+      page: const TunPage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.rules,
+      color: ToolColors.indigo,
+      title: context.tr('Routing'),
+      page: const RoutingPage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.dns,
+      color: ToolColors.blue,
+      title: context.tr('DNS'),
+      page: const DnsPage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.rulePresets,
+      color: ToolColors.purple,
+      title: context.tr('Presets'),
+      page: const PresetsPage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.speed,
+      color: ToolColors.green,
+      title: context.tr('Testing'),
+      page: const TestingPage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.cloudDownload,
+      color: ToolColors.blueDeep,
+      title: context.tr('Subscriptions'),
+      page: const SubscriptionPage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.cpu,
+      color: ToolColors.burntOrange,
+      title: context.tr('Core'),
+      page: const CorePage(),
+    ),
+    ToolEntry(
+      glyph: AppGlyphs.wrench,
+      color: ToolColors.orchid,
+      title: context.tr('Diagnostics'),
+      page: const DiagnosticsPage(),
+    ),
     if (caps.of('backup'))
       ToolEntry(
         glyph: AppGlyphs.cloudSync,
@@ -53,63 +102,6 @@ List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
         page: const BackupPage(),
       ),
   ];
-}
-
-/// The service notification's rows, one tap from the settings list. They used to
-/// live on the General page, where they outgrew the section they were squeezed into.
-/// Riverpod pilot: watches [settingsProvider] so the page rebuilds through the
-/// one-way bridge when notification settings change. The shared controls still
-/// write through `context.box.setSetting()`; Riverpod is never a second writer.
-class NotificationPage extends ConsumerWidget {
-  const NotificationPage({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsProvider);
-    return BoxPage(
-      title: 'Notification',
-      children: [
-        generateSection(
-          items: [
-            const NotificationPermissionRow(),
-            // Both are read by the host on its next update, so they need no core restart.
-            const SettingToggle(
-              'Show group name in the notification',
-              'showGroupInNotification',
-              restart: false,
-            ),
-            const SettingToggle(
-              'Show proxy speed',
-              'showProxySpeed',
-              restart: false,
-            ),
-            const SettingToggle(
-              'Show direct speed',
-              'showDirectSpeed',
-              restart: false,
-            ),
-            const SettingToggle(
-              'Show traffic total',
-              'showTrafficTotal',
-              restart: false,
-            ),
-            const SettingText(
-              'Notification title template',
-              'notificationTitleTemplate',
-              hint: 'Use {title} for the profile name, for example 🚀 {title}',
-              restart: false,
-            ),
-            const SettingText(
-              'Notification content template',
-              'notificationContentTemplate',
-              hint: 'Leave empty for the built-in speed line; {up} {down} {totalUp} {totalDown}',
-              restart: false,
-            ),
-            const NotificationActionsSetting(),
-          ],
-        ),
-      ],
-    );
-  }
 }
 
 /// A permission-aware row: shows whether the OS allows notifications and opens the
@@ -248,10 +240,10 @@ class GeneralPage extends ConsumerWidget {
               'skipDeleteConfirmation',
               restart: false,
             ),
-            // A failed rule-set download normally blocks a start; this lets the core come up anyway.
+            // Upstream keeps "allow bypass" here; the per-app list itself is under TUN.
             const SettingToggle(
-              'Start without rule sets',
-              'startWithoutRuleSets',
+              'Allow bypass',
+              'allowBypass',
               restart: false,
             ),
             ListItem(
@@ -265,52 +257,31 @@ class GeneralPage extends ConsumerWidget {
               ),
               onTap: () => box.batteryOpen(),
             ),
-          ],
-        ),
-        generateSection(
-          title: context.tr('Logs'),
-          items: [
-            const _LogCaptureToggle(),
-            // One recording level for both tails: the core's log level is also
-            // logcat's filter spec, applied the next time the log screen opens.
-            SettingChoice<String>(
-              'Log level',
-              'logLevel',
-              options: coreLogLevels,
-              text: (value) => value,
-              autoRestart: true,
+            ListItem(
+              title: Text(context.tr('Background restrictions')),
+              subtitle: Text(
+                context.tr('Open the vendor autostart settings'),
+              ),
+              onTap: () => box.appsChina(),
             ),
           ],
         ),
-        // Update preferences moved to the About page, beside the version badge
-        // that runs the check. No duplicate entry here.
+        generateSection(
+          title: context.tr('Updates'),
+          items: [
+            const SettingToggle(
+              'Allow beta updates',
+              'allowBetaUpdate',
+              restart: false,
+            ),
+            const SettingToggle(
+              'Check for updates automatically',
+              'updateCheckAuto',
+              restart: false,
+            ),
+          ],
+        ),
       ],
-    );
-  }
-}
-
-/// FlClash's "Logcat" switch: off by default, it hides the Logs entry. Sources
-/// are only sampled while a log screen is open, so this also means nothing is
-/// recorded while the entry is hidden.
-class _LogCaptureToggle extends ConsumerWidget {
-  const _LogCaptureToggle();
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref.watch(preferencesProvider)['openLogs'] == true;
-    // The page disables its switches while a service restart is in flight; this
-    // preference does not touch the service, but staying consistent avoids a
-    // write racing the restart's preference document.
-    final changing = ref.watch(serviceSettingsChangingProvider);
-    final box = ref.read(boxControllerProvider);
-    return ListItem.toggle(
-      title: Text(context.tr('Log capture')),
-      subtitle: Text(
-        context.tr('Record kernel and app logs; off hides the Logs entry'),
-      ),
-      value: enabled,
-      onChanged: changing
-          ? null
-          : (value) => box.setPreference('openLogs', value),
     );
   }
 }

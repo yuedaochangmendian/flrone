@@ -351,35 +351,19 @@ func buildCoreConfig(
 	}
 	core["endpoints"] = builder.buildEndpointSection()
 	core["outbounds"] = builder.outbounds
-	// The managed pipeline owns dns/route when enabled. Building the per-setting
-	// sections first and overwriting them wasted the whole DNS/route generation on
-	// every start, so the managed branch emits its own pair and skips them.
-	if policy := decodeManagedPolicy(builder.inputs.Managed); policy.Enabled {
-		managedDNS, managedRoute, err := managedTemplateSections(policy)
-		if err != nil {
-			return configBuildOutcome{}, err
-		}
-		applyManagedMode(builder.inputs.OutboundMode, managedDNS, managedRoute)
-		core["dns"] = managedDNS
-		core["route"] = managedRoute
-		// Region groups are extra outbounds over the members the selector built;
-		// they never replace the proxy tag the route rules already reference.
-		if grouped := managedRegionGroups(policy, builder.outbounds, builder.selectorMembers, builder.inputs.Profiles); len(grouped) != len(builder.outbounds) {
-			builder.outbounds = grouped
-			core["outbounds"] = grouped
-		}
-	} else {
-		dns, err := builder.buildDNSSection(true)
-		if err != nil {
-			return configBuildOutcome{}, err
-		}
-		core["dns"] = dns
-		routeObject, err := builder.buildNativeRouteSection()
-		if err != nil {
-			return configBuildOutcome{}, err
-		}
-		core["route"] = routeObject
+	// The per-setting generators are the only dns/route path: DNS comes from the
+	// settings (or the saved DNS object) and the route from the native route
+	// document, exactly as Throne's settings screens edit them.
+	dns, err := builder.buildDNSSection(true)
+	if err != nil {
+		return configBuildOutcome{}, err
 	}
+	core["dns"] = dns
+	routeObject, err := builder.buildNativeRouteSection()
+	if err != nil {
+		return configBuildOutcome{}, err
+	}
+	core["route"] = routeObject
 	core["experimental"] = builder.buildExperimentalSection()
 	if services := builder.buildServicesSection(); services != nil {
 		core["services"] = services

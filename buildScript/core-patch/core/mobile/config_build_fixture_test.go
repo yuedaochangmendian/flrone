@@ -151,10 +151,6 @@ func loadConfigBuildFixture(caseDir string) (*simpleConfigInputs, configBuildReq
 		DeferRuleSets:  buildFile.DeferRuleSets,
 		RouteObject:    routeObject,
 		RuleSetCatalog: catalog,
-		// The golden corpus pins the per-setting dns/route generators, so every
-		// case opts out of the managed template explicitly. Production defaults
-		// the managed pipeline on; these fixtures document the fallback path.
-		Managed: map[string]any{"enabled": false},
 	}
 	return inputs, request, nil
 }

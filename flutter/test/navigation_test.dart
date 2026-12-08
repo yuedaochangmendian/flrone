@@ -9,6 +9,9 @@ import 'package:flrone/pages/connections_page.dart';
 import 'package:flrone/pages/logs_page.dart';
 import 'package:flrone/pages/settings.dart';
 import 'package:flrone/pages/settings_pages.dart';
+import 'package:flrone/pages/routing_page.dart';
+import 'package:flrone/pages/testing_page.dart';
+import 'package:flrone/pages/diagnostics_page.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,16 +262,24 @@ void main() {
           ('Appearance', const AppearancePage()),
           ('Access', const AccessPage()),
           ('General', const GeneralPage()),
+          ('Inbound', const InboundPage()),
+          ('TUN', const TunPage()),
+          ('Routing', const RoutingPage()),
+          ('DNS', const DnsPage()),
+          ('Presets', const PresetsPage()),
+          ('Testing', const TestingPage()),
+          ('Subscriptions', const SubscriptionPage()),
           ('Core', const CorePage()),
+          ('Diagnostics', const DiagnosticsPage()),
           ('Backup', const BackupPage()),
           ('About', const AboutPage()),
         ]) {
           final closed = openPage(rootContext, page);
-          await tester.pumpAndSettle();
+          await _settle(tester);
           expect(tester.takeException(), isNull, reason: label);
           await capture(label);
           tester.element(find.byWidget(page)).safeNestedPop();
-          await tester.pumpAndSettle();
+          await _settle(tester);
           await closed;
           expect(
             find.byWidget(page),
@@ -324,5 +335,21 @@ void main() {
         await events.close();
       },
     );
+  }
+}
+
+/// Settles a route transition. A page that mounts a text field (the DNS editor's
+/// schema fields, say) keeps a cursor timer scheduling frames, so a plain
+/// pumpAndSettle never returns; the route itself is already mounted by then.
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  try {
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 50),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
+  } on Object {
+    // Expected for a mounted editor whose cursor keeps asking for frames.
   }
 }

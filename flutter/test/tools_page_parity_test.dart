@@ -1,0 +1,94 @@
+// The Tools page must carry upstream Throne's settings root, in its own order.
+// Source of truth: ThroneForAndroid `app/src/main/res/xml/global_preferences.xml`.
+
+import 'dart:async';
+
+import 'package:flrone/app.dart';
+import 'package:flrone/pages/tools_page.dart';
+import 'package:flrone/widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/errors.dart';
+
+void main() {
+  Future<void> openTools(WidgetTester tester, String channelName) async {
+    reportFlutterErrors();
+    tester.view.physicalSize = const Size(420, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    final events = StreamController<dynamic>.broadcast();
+    addTearDown(events.close);
+    final channel = MethodChannel(channelName);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ready') {
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          'dashboard': {'status': 'Stopped'},
+          'settings': <String, dynamic>{},
+          'preferences': {'locale': 'en'},
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      BoxApp(
+        controller: BoxController(channel: channel, events: events.stream),
+      ),
+    );
+    await tester.pumpAndSettle();
+    unawaited(
+      openPage(tester.element(find.byType(HomePage)), const ToolsPage()),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the settings entries follow the upstream order', (tester) async {
+    await openTools(tester, 'test.tools-parity-order');
+    const upstream = [
+      'General',
+      'Appearance',
+      'Inbound',
+      'TUN',
+      'Routing',
+      'DNS',
+      'Presets',
+      'Testing',
+      'Subscriptions',
+      'Core',
+      'Diagnostics',
+      'Backup and restore',
+    ];
+    final rows = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data)
+        .whereType<String>()
+        .toList();
+    final present = rows.where(upstream.contains).toList();
+    expect(present, upstream);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the entries with no host counterpart are gone', (tester) async {
+    await openTools(tester, 'test.tools-parity-pruned');
+    for (final label in [
+      'Managed configuration',
+      'Network toolbox',
+      'Notification',
+      'Access control',
+      'Requests',
+    ]) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
+    // Upstream's misc group and the drawer's about entry survive.
+    expect(find.text('Reset settings'), findsOneWidget);
+    expect(find.text('About'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

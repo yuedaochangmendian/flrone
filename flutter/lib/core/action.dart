@@ -33,11 +33,6 @@ enum ActionMethod {
   // the Go side to exactly this set.
   restoreRouteObject,
 
-  // The managed-configuration policy (managed_config.go): the switches and
-  // optional native template the managed pipeline emits dns/route from.
-  getManagedConfig,
-  saveManagedConfig,
-
   // ADR 0005 final stage: the profile data surface left the action bus. Go no
   // longer reads Room's profile/group tables (they stopped being written when
   // Dart became the authority), and the model-bound operations are platform

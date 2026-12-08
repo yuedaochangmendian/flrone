@@ -60,15 +60,21 @@ void main() {
 
       // The toolbox and settings rows share the widget; each entry owns a Bettbox palette
       // colour, and only the leading glyph wears it.
+      // Upstream's settings root, then the drawer's misc/about entries.
       const expected = {
-        'Requests': ToolColors.purple,
-        'Logs': ToolColors.teal,
-        'Managed configuration': ToolColors.indigo,
-        'Notification': ToolColors.orange,
+        'General': ToolColors.orange,
         'Appearance': ToolColors.pink,
-        'Network toolbox': ToolColors.cyan,
-        'Access control': ToolColors.indigo,
+        'Inbound': ToolColors.cyan,
+        'TUN': ToolColors.teal,
+        'Routing': ToolColors.indigo,
+        'DNS': ToolColors.blue,
+        'Presets': ToolColors.purple,
+        'Testing': ToolColors.green,
+        'Subscriptions': ToolColors.blueDeep,
+        'Core': ToolColors.burntOrange,
+        'Diagnostics': ToolColors.orchid,
         'Backup and restore': ToolColors.blueDeep,
+        'Logs': ToolColors.teal,
         'About': ToolColors.indigo,
       };
       for (final entry in expected.entries) {

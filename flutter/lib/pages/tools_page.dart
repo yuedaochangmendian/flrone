@@ -2,11 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../widgets.dart';
 import '../providers/box_providers.dart';
+import '../services/ui_overlay.dart';
 import '../components/tool_icon.dart';
-import 'connections_page.dart';
 import 'logs_page.dart';
-import 'managed_config_page.dart';
-import 'network_toolbox.dart';
 import 'settings.dart';
 
 /// Connections and logs are gated the same way the rest of the navigation is: the host advertises
@@ -25,16 +23,22 @@ class ToolsPage extends ConsumerWidget {
     return BoxPage(
       title: 'Tools',
       children: [
+        // Upstream's settings root, in its own order.
+        _section(settingsEntries(context, caps), title: context.tr('Settings')),
+        // Upstream's `cag_misc`: a destructive action, not a page.
         _section(<Widget>[
-          // The dashboard card is still titled Connections (it is a live count),
-          // but the full page is Requests after the FlClash v0.9.5 redesign.
-          if (caps.of('connections'))
-            ToolEntry(
-              glyph: AppGlyphs.connections,
-              color: ToolColors.purple,
-              title: context.tr('Requests'),
-              page: const ConnectionsPage(),
+          ListItem(
+            leading: const GlyphIcon(AppGlyphs.reset),
+            title: Text(context.tr('Reset settings')),
+            subtitle: Text(
+              context.tr('Restore every service setting to its default'),
             ),
+            onTap: () => _resetSettings(context, ref),
+          ),
+        ], title: context.tr('Misc')),
+        // Upstream reaches these from its drawer; this app has no drawer, so the
+        // Tools page carries them. Requests stays on the dashboard's own panel.
+        _section(<Widget>[
           if (caps.of('logs'))
             ToolEntry(
               glyph: AppGlyphs.logs,
@@ -42,26 +46,6 @@ class ToolsPage extends ConsumerWidget {
               title: context.tr('Logs'),
               page: const LogsPage(),
             ),
-          // The three network tools and every parameter behind them are one page: a test screen
-          // and the numbers it uses stay together, and the traffic ledger's switches sit beside
-          // the page that reads them.
-          ToolEntry(
-            glyph: AppGlyphs.speed,
-            color: ToolColors.cyan,
-            title: context.tr('Network toolbox'),
-            page: const NetworkToolboxPage(),
-          ),
-          ToolEntry(
-            glyph: AppGlyphs.sliders,
-            color: ToolColors.indigo,
-            title: context.tr('Managed configuration'),
-            subtitle: context.tr('Profiles, node library and managed policy.'),
-            page: const ManagedConfigPage(),
-          ),
-        ]),
-        // The settings entries sit on this page, in Throne's order: no Settings page in between.
-        _section(settingsEntries(context, caps), title: context.tr('Settings')),
-        _section(<Widget>[
           ToolEntry(
             glyph: AppGlyphs.info,
             color: ToolColors.indigo,
@@ -74,6 +58,26 @@ class ToolsPage extends ConsumerWidget {
   }
 }
 
+/// Upstream's `resetSettings`. Only the host-authoritative keys are reset: the
+/// Dart-owned UI preferences (theme, language, layout) are the user's own and
+/// must survive a service-settings reset.
+Future<void> _resetSettings(BuildContext context, WidgetRef ref) async {
+  if (!await confirm(
+    context,
+    'Reset every service setting to its default?',
+    action: 'Reset',
+  )) {
+    return;
+  }
+  final box = ref.read(boxControllerProvider);
+  final keys = box.settings.keys
+      .where((key) => !uiOnlyKeys.contains(key))
+      .toList();
+  if (keys.isEmpty) return;
+  final ok = await box.resetSettings(keys);
+  if (!context.mounted) return;
+  showAppBanner(context, context.tr(ok ? 'Done' : 'Reset failed'));
+}
 /// Sections whose every entry was pruned must not leave an empty card behind.
 Widget _section(List<Widget> items, {String? title}) => items.isEmpty
     ? const SizedBox.shrink()

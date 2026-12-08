@@ -7,6 +7,7 @@ import '../widgets.dart';
 import '../theme_settings.dart';
 import '../components/theme_preview.dart';
 import '../components/palette.dart';
+import 'settings.dart';
 
 /// FlClash's Android appearance controls, driven by B-box preferences.
 ///
@@ -191,6 +192,26 @@ class AppearancePage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           const _TextScaleControl(),
+          const SizedBox(height: 16),
+          // Upstream groups the notification rows under Appearance
+          // (`settings_appearance.xml`), not on a page of their own.
+          generateSection(
+            title: context.tr('Notification'),
+            items: [
+              const NotificationPermissionRow(),
+              const SettingToggle(
+                'Show group name in the notification',
+                'showGroupInNotification',
+                restart: false,
+              ),
+              const SettingToggle(
+                'Show direct speed',
+                'showDirectSpeed',
+                restart: false,
+              ),
+              const NotificationActionsSetting(),
+            ],
+          ),
         ],
       ),
     );

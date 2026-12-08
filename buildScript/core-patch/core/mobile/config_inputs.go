@@ -227,10 +227,6 @@ type simpleConfigInputs struct {
 	OutboundMode   outboundMode
 	DeferRuleSets bool
 	RouteObject    map[string]any
-	// Managed is the managed-configuration policy document. When its Enabled
-	// flag is set the builder emits the managed template's dns/route instead of
-	// the per-setting generators; outbounds are unaffected.
-	Managed        map[string]any
 	RuleSetCatalog simpleRuleSetCatalog
 	// MemberCheck is RoutingInput.memberCheck: the core's verdict on one built
 	// auto-selector member (an empty string means accepted). Nil skips the core
@@ -329,11 +325,6 @@ func loadSimpleConfigInputsInternal(now time.Time, requireSelection bool, source
 	if err != nil {
 		return nil, fmt.Errorf("read %s.json: %w", routeObjectDocumentName, err)
 	}
-	managed, _, err := readManagedConfig()
-	if err != nil {
-		return nil, fmt.Errorf("read %s.json: %w", managedConfigDocumentName, err)
-	}
-
 	mode := serviceMode(configSettingStringValue(settingsValues, "serviceMode"))
 	if mode != serviceModeVPN && mode != serviceModeProxy {
 		mode = serviceModeVPN
@@ -352,7 +343,6 @@ func loadSimpleConfigInputsInternal(now time.Time, requireSelection bool, source
 		OutboundMode:   outbound,
 		DeferRuleSets:  deferRuleSetsFromSetting(configSettingLongValue(settingsValues, "startWithoutRuleSets"), now),
 		RouteObject:   routeObject,
-		Managed:       managed,
 		RuleSetCatalog: catalog,
 	}, nil
 }
