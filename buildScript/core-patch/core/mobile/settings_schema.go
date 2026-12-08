@@ -68,7 +68,6 @@ var settingSpecs = []settingSpec{
 	{bridgeKey: "dnsCacheCapacity", kind: kindInt, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"dns_cache_capacity"}},
 	{bridgeKey: "dnsDisableCache", kind: kindBool, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"dns_disable_cache"}},
 	{bridgeKey: "dnsDisableExpire", kind: kindBool, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"dns_disable_expire"}},
-	{bridgeKey: "dnsFakeipScoped", kind: kindBool, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"dns_fakeip_scoped"}},
 	{bridgeKey: "dnsFinalOut", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"dns_final_out"}},
 	{bridgeKey: "dnsOptimistic", kind: kindBool, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"dns_optimistic"}},
 	{bridgeKey: "dnsOptimisticTimeout", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"dns_optimistic_timeout"}},

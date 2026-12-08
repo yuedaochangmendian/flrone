@@ -271,7 +271,10 @@ func configRuleJSON(rule simpleConfigRouteRule, outboundTag string) map[string]a
 		// core's default sniffers in place, so only a non-empty selection is emitted.
 		configPutStrings(object, "sniffer", rule.Sniffers)
 		if rule.SniffOverrideDest {
-			object["override_destination"] = true
+			// The kernel spells this as its own action, not a boolean on `sniff`:
+			// option/rule_action.go has no override_destination field, and
+			// constant.RuleActionTypeSniffOverrideDestination is the form it reads.
+			object["action"] = "sniff-override-destination"
 		}
 	}
 	if action == "resolve" && strings.TrimSpace(rule.Strategy) != "" {

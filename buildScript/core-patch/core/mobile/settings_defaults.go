@@ -144,7 +144,6 @@ var configSettingDefinitions = []configSettingDefinition{
 	configBoolSetting("fakeip_disable_ipv6", true),
 	// A/B flag (default off): scope FakeIP to proxy-rule sites so direct DNS
 	// and site DNS rules resolve before the fake address family.
-	configBoolSetting("dns_fakeip_scoped", true),
 	configBoolSetting("dns_use_hosts", false),
 	configBoolSetting("dns_predefined_enable", true),
 	configStringListSetting("dns_predefined_rules", []string{
@@ -588,7 +587,6 @@ type simpleConfigSettings struct {
 	EnableDNSRouting     bool
 	FakeDNS              bool
 	FakeIPDisableIPv6    bool
-	DNSFakeIPScoped      bool
 	DNSUseHosts          bool
 	DNSPredefinedEnable  bool
 	DNSPredefinedRules   []string
@@ -747,7 +745,6 @@ func loadSimpleConfigSettingsFromValues(values map[string]string) simpleConfigSe
 		EnableDNSRouting:     configSettingBoolValue(values, "enable_dns_routing"),
 		FakeDNS:              configSettingBoolValue(values, "fakedns"),
 		FakeIPDisableIPv6:    configSettingBoolValue(values, "fakeip_disable_ipv6"),
-		DNSFakeIPScoped:      configSettingBoolValue(values, "dns_fakeip_scoped"),
 		DNSUseHosts:          configSettingBoolValue(values, "dns_use_hosts"),
 		DNSPredefinedEnable:  configSettingBoolValue(values, "dns_predefined_enable"),
 		DNSPredefinedRules:   configSettingStringListValue(values, "dns_predefined_rules"),

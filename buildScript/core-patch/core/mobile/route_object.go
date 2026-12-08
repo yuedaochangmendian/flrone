@@ -50,14 +50,18 @@ var routeObjectKeys = map[string]bool{
 	"default_domain_match_strategy": true,
 }
 
-// routeLegacyKeys are the legacy geo conditions. They exist in the core only
-// for migration and are not emitted by anything here; refusing them keeps a
-// hand-written document from relying on a surface that will disappear.
+// routeLegacyKeys are the keys a hand-written document must not rely on: the
+// legacy geo conditions the core keeps only for migration, and fields the pinned
+// kernel does not have at all. Refusing them here keeps a document from producing
+// a config the kernel will not decode.
 var routeLegacyKeys = map[string]bool{
 	"geoip":                        true,
 	"geosite":                      true,
 	"source_geoip":                 true,
 	"rule_set_ipcidr_match_source": true,
+	// The kernel spells this as the `sniff-override-destination` action; there is
+	// no override_destination field on a rule action.
+	"override_destination": true,
 }
 
 // routeProfile is one named routing table. Upstream keeps several and selects

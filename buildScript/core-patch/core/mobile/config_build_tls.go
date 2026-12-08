@@ -456,9 +456,9 @@ func configTLSBuild(tls configTLSParams, settings simpleConfigSettings, customFr
 	if tls.recordFragment {
 		object["record_fragment"] = true
 	}
-	if tls.tlsTricksEffectivelyOn(settings) {
-		object["tls_tricks"] = map[string]any{"mixedcase_sni": true}
-	}
+	// `tls_tricks` is not a field of the pinned kernel's TLS options: emitting it
+	// made the kernel refuse the whole outbound. The mixed-case-SNI trick has no
+	// equivalent here, so nothing is written for it.
 	ech, err := configECHBuild(tls.ech)
 	if err != nil {
 		return nil, err

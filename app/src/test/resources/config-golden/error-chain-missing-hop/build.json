@@ -2,5 +2,5 @@
   "selectedProfileId": 1,
   "deferRuleSets": true,
   "mode": "proxy",
-  "expectError": true
+  "expectError": "Chain \"Golden chain\" has a hop (profile id 9) that no longer exists, edit the chain to remove it"
 }

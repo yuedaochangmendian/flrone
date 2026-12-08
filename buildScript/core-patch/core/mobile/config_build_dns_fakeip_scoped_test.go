@@ -9,12 +9,11 @@ import (
 // today's unconditional A/AAAA -> dns-fake rule; the scoped mode must let direct
 // and proxy DNS routing rules win before FakeIP and fall through to dns_final_out.
 
-func fakeipScopedTestRules(t *testing.T, scoped bool, finalOut string) []map[string]any {
+func fakeipScopedTestRules(t *testing.T, finalOut string) []map[string]any {
 	t.Helper()
 	builder := &configBuilder{
 		settings: loadSimpleConfigSettingsFromValues(map[string]string{
 			"fakedns":               "true",
-			"dns_fakeip_scoped":     strconv.FormatBool(scoped),
 			"dns_final_out":         finalOut,
 			"enable_dns_routing":    "true",
 			"dns_predefined_enable": "false",
@@ -69,28 +68,10 @@ func fakeipScopedIsGlobalRule(rule map[string]any) bool {
 	return len(queryTypes) == 2 && queryTypes[0] == "A" && queryTypes[1] == "AAAA"
 }
 
-func TestConfigBuildDNSFakeIPLegacyKeepsGlobalRule(t *testing.T) {
-	rules := fakeipScopedTestRules(t, false, "direct")
-	global := -1
-	for index, rule := range rules {
-		if fakeipScopedIsGlobalRule(rule) {
-			global = index
-			break
-		}
-	}
-	if global < 0 {
-		t.Fatalf("legacy mode lost the global A/AAAA FakeIP rule: %#v", rules)
-	}
-	direct := fakeipScopedDomainIndex(rules, "direct.example")
-	if direct < 0 || global > direct {
-		t.Fatalf("legacy global FakeIP rule must shadow direct DNS rule: global=%d direct=%d", global, direct)
-	}
-}
-
 func TestConfigBuildDNSFakeIPScoped(t *testing.T) {
 	for _, finalOut := range []string{"direct", "remote"} {
 		t.Run(finalOut, func(t *testing.T) {
-			rules := fakeipScopedTestRules(t, true, finalOut)
+			rules := fakeipScopedTestRules(t, finalOut)
 			for index, rule := range rules {
 				if fakeipScopedIsGlobalRule(rule) {
 					t.Fatalf("scoped mode must not emit a global A/AAAA FakeIP rule (index %d)", index)

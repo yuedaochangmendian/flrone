@@ -204,23 +204,23 @@ func configApplyCustomFragment(object map[string]any, profileType, transportType
 	return configApplyFragmentBlock(object, settings)
 }
 
-// configApplyFragmentBlock writes the tls_fragment object Outbound.baseBuild
-// adds on a TCP dial with the custom implementation, dropping the tcp_fast_open
-// the core refuses next to it.
+// configApplyFragmentBlock enables TLS fragment on the outbound's own `tls`
+// object, which is where the pinned kernel keeps it (option/tls.go: fragment,
+// fragment_fallback_delay, record_fragment). The top-level `tls_fragment`
+// object with size/sleep that Throne's baseBuild wrote is not a field this
+// kernel accepts — it rejected the whole outbound — and the kernel has no
+// fragment size/sleep knob at all, so those presets are not emitted.
 func configApplyFragmentBlock(object map[string]any, settings simpleConfigSettings) error {
 	if err := configFragmentSettingsError(settings); err != nil {
 		return err
 	}
 	delete(object, "tcp_fast_open")
-	size := strings.TrimSpace(settings.FragmentSize)
-	if size == "" {
-		size = "10-100"
+	tls, _ := object["tls"].(map[string]any)
+	if tls == nil {
+		tls = map[string]any{"enabled": true}
+		object["tls"] = tls
 	}
-	sleep := strings.TrimSpace(settings.FragmentSleep)
-	if sleep == "" {
-		sleep = "2-5"
-	}
-	object["tls_fragment"] = map[string]any{"enabled": true, "size": size, "sleep": sleep}
+	tls["fragment"] = true
 	return nil
 }
 

@@ -963,15 +963,6 @@ func (builder *configBuilder) buildDNSSection(useDNSObject bool) (map[string]any
 			fakeServer["inet6_range"] = "2001:db8::/32"
 		}
 		servers = append(servers, fakeServer)
-		if !settings.DNSFakeIPScoped {
-			// Legacy A/B mode: the unconditional family rule shadows every DNS
-			// routing rule below. Kept byte-identical for the frozen goldens.
-			rules = append(rules, map[string]any{
-				"query_type": []any{"A", "AAAA"},
-				"action":     "route",
-				"server":     tagDNSFake,
-			})
-		}
 		independentCache = true
 	}
 
@@ -988,18 +979,18 @@ func (builder *configBuilder) buildDNSSection(useDNSObject bool) (map[string]any
 	if builder.pre.needDirectDNSRules {
 		builder.appendDNSRoutingRules(&rules, builder.pre.directDNS, tagDNSDirect, builder.ctx.directDNSDisableIPv6, nil)
 	}
-	// Scoped A/B mode: the direct and site-specific DNS rules above win first;
-	// only proxy-rule sites resolve through FakeIP, and everything else falls
-	// through to dns_final_out below.
-	if settings.FakeDNS && settings.DNSFakeIPScoped && !builder.forTest && builder.pre.needProxyDNSRules {
+	// FakeIP is always scoped: the direct and site-specific DNS rules above win
+	// first, only proxy-rule sites resolve through FakeIP, and everything else
+	// falls through to dns_final_out below. The unconditional family rule that
+	// used to shadow them existed only for the frozen goldens and is gone.
+	if settings.FakeDNS && !builder.forTest && builder.pre.needProxyDNSRules {
 		builder.appendDNSRoutingRules(&rules, builder.pre.proxyDNS, tagDNSFake, false,
 			map[string]any{"query_type": []any{"A", "AAAA"}})
 	}
 	// A test box has no dns-remote, so its fall-through always goes out direct
 	// (:771-775).
 	useDirectFinalDNS := builder.forTest || settings.DNSFinalOut == "direct"
-	if !builder.forTest && builder.pre.needProxyDNSRules && useDirectFinalDNS &&
-		!(settings.FakeDNS && settings.DNSFakeIPScoped) {
+	if !builder.forTest && builder.pre.needProxyDNSRules && useDirectFinalDNS && !settings.FakeDNS {
 		builder.appendDNSRoutingRules(&rules, builder.pre.proxyDNS, tagDNSRemote, settings.RemoteDNSDisableIPv6, nil)
 	}
 	finalServer := tagDNSRemote

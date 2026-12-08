@@ -5,5 +5,5 @@
   "landingProxyId": -1,
   "frontProxyId": 9,
   "groupName": "Golden Group",
-  "expectError": true
+  "expectError": "Group \"Golden Group\" has a front proxy that has been deleted."
 }

@@ -358,7 +358,6 @@ object Settings {
         boolEntry("enableDnsRouting", Apply.Reload, { DataStore.enableDnsRouting }, { DataStore.enableDnsRouting = it }),
         boolEntry("fakeDns", Apply.Reload, true, { DataStore.fakedns }, { DataStore.fakedns = it }),
         boolEntry("fakeipDisableIpv6", Apply.Reload, { DataStore.fakeipDisableIpv6 }, { DataStore.fakeipDisableIpv6 = it }),
-        boolEntry("dnsFakeipScoped", Apply.Reload, { DataStore.dnsFakeipScoped }, { DataStore.dnsFakeipScoped = it }),
         boolEntry("dnsUseHosts", Apply.Reload, { DataStore.dnsUseHosts }, { DataStore.dnsUseHosts = it }),
         boolEntry("dnsPredefinedEnable", Apply.Reload, { DataStore.dnsPredefinedEnable }, { DataStore.dnsPredefinedEnable = it }),
         listEntry("dnsPredefinedRules", Apply.Reload, { DataStore.dnsPredefinedRules }, { DataStore.dnsPredefinedRules = it }),
