@@ -361,12 +361,13 @@ class PresetsPage extends ConsumerWidget {
   const PresetsPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (muxMode, fragmentImplementation, fingerprint) = ref.watch(
+    final (muxMode, fragmentImplementation, fingerprint, muxBrutal) = ref.watch(
       settingsProvider.select(
         (settings) => (
           settings['muxMode']?.toString() ?? 'max_streams',
           settings['fragmentImplementation'],
           settings['utlsFingerprint']?.toString() ?? '',
+          settings['muxBrutal'] == true,
         ),
       ),
     );
@@ -385,6 +386,16 @@ class PresetsPage extends ConsumerWidget {
           'muxMinStreams',
           'muxPadding',
           'muxDefaultOn',
+          'muxBrutal',
+          'muxBrutalUpMbps',
+          'muxBrutalDownMbps',
+          'h2IdleTimeout',
+          'h2KeepAlivePeriod',
+          'h2StreamReceiveWindow',
+          'h2ConnectionReceiveWindow',
+          'h2MaxConcurrentStreams',
+          'quicInitialPacketSize',
+          'quicDisablePathMtuDiscovery',
           'fragmentDefaultOn',
           'fragmentImplementation',
           'fragmentSize',
@@ -417,6 +428,42 @@ class PresetsPage extends ConsumerWidget {
               SettingNumber('Mux min streams', 'muxMinStreams', min: 0),
             SettingToggle('Mux padding', 'muxPadding'),
             SettingToggle('Enable Mux by default', 'muxDefaultOn'),
+            SettingToggle('Brutal congestion', 'muxBrutal'),
+            if (muxBrutal) ...[
+              SettingNumber('Brutal upload', 'muxBrutalUpMbps', min: 0),
+              SettingNumber('Brutal download', 'muxBrutalDownMbps', min: 0),
+            ],
+          ],
+        ),
+        // Throne keeps these on the preset screen as the importer's defaults.
+        // The receive windows are size strings, not integers, so they are text.
+        generateSection(
+          // One group, as Throne names it: these h2_* values are the QUIC dialer's
+          // fallbacks in this kernel (config_build_quic.go), so separate "HTTP/2"
+          // and "QUIC" sections would misdescribe what they do.
+          title: context.tr('HTTP/2 and QUIC'),
+          items: [
+            SettingText('Idle timeout', 'h2IdleTimeout'),
+            SettingText('Keep-alive period', 'h2KeepAlivePeriod'),
+            SettingText('Stream receive window', 'h2StreamReceiveWindow'),
+            SettingText(
+              'Connection receive window',
+              'h2ConnectionReceiveWindow',
+            ),
+            SettingNumber(
+              'Max concurrent streams',
+              'h2MaxConcurrentStreams',
+              min: 0,
+            ),
+            SettingNumber(
+              'Initial packet size',
+              'quicInitialPacketSize',
+              min: 0,
+            ),
+            SettingToggle(
+              'Disable path MTU discovery',
+              'quicDisablePathMtuDiscovery',
+            ),
           ],
         ),
         generateSection(

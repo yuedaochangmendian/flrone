@@ -1,6 +1,7 @@
 package io.flrone.bridge
 
 import io.flrone.core.CoreHost
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +62,32 @@ internal object NativeRuleSetUpdate {
                     "nativeRuleSets: $updated downloaded; failures: " +
                         failures.ifEmpty { "none" },
                 )
-                if (failures.isEmpty()) return@launch
+                if (failures.isEmpty()) break
+            }
+            // Upstream `route_auto_update`: keep refreshing every N minutes while
+            // this handle stays the owner's running core. Negative or zero means
+            // "on start only", which the ladder above already did.
+            val minutes = DataStore.routeAutoUpdate
+            if (minutes <= 0) return@launch
+            val intervalMs = minutes.toLong() * 60_000L
+            while (true) {
+                delay(intervalMs)
+                val owner = NativeCoreOwner.process()
+                if (!owned(handle, owner.nativeHandle, owner.isRunning)) return@launch
+                val update = try {
+                    CoreHost.call(
+                        "instance_update_rule_sets",
+                        JSONObject().put("handle", handle),
+                    ) as? JSONObject
+                } catch (error: Throwable) {
+                    Logs.w("nativeRuleSets: periodic refresh stopped: ${error.javaClass.simpleName}")
+                    return@launch
+                }
+                if (update == null) return@launch
+                Logs.i(
+                    "nativeRuleSets: periodic refresh, ${update.optInt("updated")} updated; " +
+                        "failures: ${update.optString("error").ifEmpty { "none" }}",
+                )
             }
         }
     }

@@ -869,6 +869,10 @@ class KernelService implements KernelControl, ActionInvoker {
       context: 'config.prepare',
     );
     await selectionProjector.project(prepared, prepareStartedAt);
+    // Prepare read the settings, so the refresh interval comes from its answer
+    // rather than a second document read here.
+    _routeAutoUpdateMinutes =
+        (prepared['routeAutoUpdateMinutes'] as num?)?.toInt() ?? -1440;
     final reply = await invoke<dynamic>(
       ActionMethod.configBuild,
       data: <String, dynamic>{
@@ -895,6 +899,10 @@ class KernelService implements KernelControl, ActionInvoker {
     });
   }
 
+  /// Upstream `route_auto_update` in minutes, taken from config.prepare's answer.
+  /// Negative or zero means "refresh on start only"; the default is -1440.
+  int _routeAutoUpdateMinutes = -1440;
+
   /// DeferredRuleSets' retry schedule (15 s, 60 s, 300 s): every set starts
   /// empty, and the core's updater only retries on its 24 h interval after a
   /// failed first fetch. Runs until one round succeeds or the instance changes.
@@ -916,6 +924,7 @@ class KernelService implements KernelControl, ActionInvoker {
         _emitRuleSets(updated, failures);
         if (failures.isEmpty) {
           note('rule-sets: $updated downloaded and cached');
+          await _refreshRuleSetsPeriodically(worker, startedHandle);
           return;
         }
         note('rule-sets: $updated fetched; failed: $failures');
@@ -923,6 +932,40 @@ class KernelService implements KernelControl, ActionInvoker {
         _emitRuleSets(0, '$error');
         note('rule-sets: update stopped: $error');
         return;
+      }
+    }
+    await _refreshRuleSetsPeriodically(worker, startedHandle);
+  }
+
+  /// Upstream `route_auto_update`: after the start retry settles, refresh the
+  /// rule-sets every N minutes while this instance stays current. A negative or
+  /// zero interval means "on start only", so nothing is scheduled — that is the
+  /// default (-1440), and the ladder above already covered the start.
+  Future<void> _refreshRuleSetsPeriodically(
+    KernelWorker worker,
+    Object? startedHandle,
+  ) async {
+    final minutes = _routeAutoUpdateMinutes;
+    if (minutes <= 0) return;
+    final interval = Duration(minutes: minutes);
+    while (_instanceHandle == startedHandle && startedHandle != null) {
+      await Future<void>.delayed(interval);
+      if (_instanceHandle != startedHandle) return;
+      try {
+        final result = await worker.updateRuleSets();
+        if (result == null) return;
+        final updated = (result['updated'] as num?)?.toInt() ?? 0;
+        final failures = '${result['error'] ?? ''}';
+        _emitRuleSets(updated, failures);
+        note(
+          failures.isEmpty
+              ? 'rule-sets: periodic refresh, $updated updated'
+              : 'rule-sets: periodic refresh, failed: $failures',
+        );
+      } catch (error) {
+        // A failed round does not end the schedule: the next interval retries,
+        // and a stopped instance ends it above.
+        note('rule-sets: periodic refresh stopped this round: $error');
       }
     }
   }

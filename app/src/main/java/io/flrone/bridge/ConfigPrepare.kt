@@ -84,6 +84,11 @@ object ConfigPrepare {
             "documentsDir" to (DartProfileStore.directory?.path
                 ?: error("The profiles document directory is not set")),
             "deferRuleSets" to deferRuleSets,
+            // Upstream `route_auto_update`: minutes between rule-set refreshes.
+            // Negative means "on start only", which the retry ladder already does.
+            // Prepare has the settings open, so the driver takes the interval from
+            // here instead of reading the document again.
+            "routeAutoUpdateMinutes" to DataStore.routeAutoUpdate,
         )
     }
 
