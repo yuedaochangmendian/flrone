@@ -111,14 +111,28 @@ class _RoutingPageState extends ConsumerState<RoutingPage> {
     if (list == null) return;
     // The editor reads the current table, so switch to the source first.
     await _mutate((box) async {
-      if (profile.id != list.current) {
+      final originalCurrent = list.current;
+      if (profile.id != originalCurrent) {
         await box.setSetting('currentRouteId', profile.id);
       }
       final source = await box.routeObjectSnapshot();
       final id = await box.routeProfileSave(name: name.trim());
-      await box.setSetting('currentRouteId', id);
-      final created = await box.routeObjectSnapshot();
-      await box.routeObjectSave(source.route, baseVersion: created.version);
+      try {
+        await box.setSetting('currentRouteId', id);
+        final created = await box.routeObjectSnapshot();
+        await box.routeObjectSave(source.route, baseVersion: created.version);
+      } catch (_) {
+        // The table exists but its rules were never written. Leaving it would
+        // strand an empty table the user did not ask for, so drop it and put the
+        // selection back. A rollback failure must not mask the original error.
+        try {
+          await box.setSetting('currentRouteId', originalCurrent);
+          await box.routeProfileDelete(id);
+        } catch (rollback) {
+          box.report(rollback);
+        }
+        rethrow;
+      }
     });
   }
 

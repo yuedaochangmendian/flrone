@@ -4,6 +4,7 @@
 
 import '../widgets.dart';
 import '../components/tool_icon.dart';
+import 'compound_test_page.dart';
 import 'connectivity/connectivity_page.dart';
 import 'settings_pages.dart';
 import 'speed_test_page.dart';
@@ -58,6 +59,12 @@ class TestingPage extends StatelessWidget {
             color: ToolColors.cyan,
             title: context.tr('Connectivity test'),
             page: const ConnectivityPage(),
+          ),
+          ToolEntry(
+            glyph: AppGlyphs.bolt,
+            color: ToolColors.purple,
+            title: context.tr('Compound test'),
+            page: const CompoundTestPage(),
           ),
         ],
       ),
