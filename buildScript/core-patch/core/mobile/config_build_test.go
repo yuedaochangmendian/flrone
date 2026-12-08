@@ -165,63 +165,6 @@ func TestBuildTestSkipsAutoSelectorAndKeepsOrder(t *testing.T) {
 	}
 }
 
-func TestConfigBuildRouteProfileAppliesOutboundMode(t *testing.T) {
-	rows := []simpleConfigRouteRule{
-		{Name: "lan-bypass", Type: configRuleTypeSimpleAddrBypass, DomainSuffix: []string{"lan.example"}, Action: "bypass", OutboundID: outboundIDDirect},
-		{Name: "proxy-all", Type: configRuleTypeCustom, DomainSuffix: []string{"example.net"}, Action: "route", OutboundID: outboundIDProxy},
-		{Name: "dns-rule", Type: configRuleTypeCustom, Action: "hijack-dns"},
-		{Name: "disabled-dns-rule", Type: configRuleTypeCustom, Action: "hijack-dns", Disabled: true},
-	}
-
-	rule := configBuildRouteProfile(rows, outboundModeRule)
-	if rule.defaultOutboundID != outboundIDProxy {
-		t.Fatalf("rule mode final = %d, want proxy", rule.defaultOutboundID)
-	}
-	// The default Route DNS rule survives every mode; rule mode keeps the whole table.
-	if len(rule.rules) != 4 {
-		t.Fatalf("rule mode kept %d rules, want 4: %#v", len(rule.rules), rule.rules)
-	}
-	if rule.rules[1].Action != "route" {
-		t.Fatalf("rule mode did not rewrite bypass to route: %#v", rule.rules[1])
-	}
-
-	for _, test := range []struct {
-		mode     outboundMode
-		final    int64
-		finalTag string
-	}{
-		{outboundModeGlobal, outboundIDProxy, "proxy"},
-		{outboundModeDirect, outboundIDDirect, "direct"},
-	} {
-		profile := configBuildRouteProfile(rows, test.mode)
-		if profile.defaultOutboundID != test.final {
-			t.Fatalf("%s mode final = %d, want %d", test.mode, profile.defaultOutboundID, test.final)
-		}
-		if got := configOutboundName(profile.defaultOutboundID); got != test.finalTag {
-			t.Fatalf("%s mode final name = %q, want %q", test.mode, got, test.finalTag)
-		}
-		// Only the two enabled hijack-dns rules survive; the disabled one is
-		// removed by the build filter that follows the mode rewrite.
-		if len(profile.rules) != 2 {
-			t.Fatalf("%s mode kept %d rules, want 2: %#v", test.mode, len(profile.rules), profile.rules)
-		}
-		for _, kept := range profile.rules {
-			if kept.Action != "hijack-dns" {
-				t.Fatalf("%s mode kept a non-hijack rule: %#v", test.mode, kept)
-			}
-		}
-	}
-
-	// An unknown stored value already fell back to rule before this function is
-	// called (FlroneMode.Mode.of / loadSimpleConfigInputs), so the rewrite treats
-	// anything that is not global/direct as rule rather than inventing a mode.
-	unknown := configBuildRouteProfile(rows, "auto")
-	if unknown.defaultOutboundID != outboundIDProxy || len(unknown.rules) != 4 {
-		t.Fatalf("unknown mode did not fall back to rule: final=%d rules=%#v",
-			unknown.defaultOutboundID, unknown.rules)
-	}
-}
-
 func TestConfigToACEHostMatchesKotlinPunycode(t *testing.T) {
 	tests := []struct {
 		host string

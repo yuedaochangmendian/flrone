@@ -32,6 +32,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -218,6 +219,69 @@ func applyManagedMode(mode outboundMode, dns, route map[string]any) {
 			dns["rules"] = kept
 		}
 	}
+}
+
+// managedRegionGroups adds one urltest group per region when the policy asks for
+// them, over the members the auto-selector already built. A region with no member
+// gets no group, and the proxy tag stays the route's default: the switch never
+// invents an outbound the kernel cannot dial.
+func managedRegionGroups(policy managedPolicy, outbounds []any, members []configSelectorBuiltMember, profiles []simpleConfigProfile) []any {
+	if !policy.Options["regionGroups"] || len(members) == 0 {
+		return outbounds
+	}
+	buckets := map[string][]any{}
+	order := make([]string, 0, len(managedRegionPatterns))
+	for _, member := range members {
+		profile := configFindProfile(profiles, member.id)
+		if profile == nil {
+			continue
+		}
+		name := strings.ToLower(profile.Name)
+		for _, region := range managedRegionPatterns {
+			if !region.matches(name) {
+				continue
+			}
+			if _, seen := buckets[region.tag]; !seen {
+				order = append(order, region.tag)
+			}
+			buckets[region.tag] = append(buckets[region.tag], configSelectorMemberTag(member.index))
+			break
+		}
+	}
+	for _, tag := range order {
+		outbounds = append(outbounds, map[string]any{
+			"type":      "urltest",
+			"tag":       "region-" + tag,
+			"outbounds": buckets[tag],
+		})
+	}
+	return outbounds
+}
+
+// managedRegionPattern is one region's name match. The patterns are substring
+// tests on the lowercased node name, the same shape a subscription's own region
+// naming uses.
+type managedRegionPattern struct {
+	tag      string
+	keywords []string
+}
+
+func (region managedRegionPattern) matches(lowerName string) bool {
+	for _, keyword := range region.keywords {
+		if strings.Contains(lowerName, keyword) {
+			return true
+		}
+	}
+	return false
+}
+
+var managedRegionPatterns = []managedRegionPattern{
+	{tag: "hk", keywords: []string{"hk", "hong kong", "hongkong", "香港", "港"}},
+	{tag: "tw", keywords: []string{"tw", "taiwan", "台灣", "台湾", "台"}},
+	{tag: "jp", keywords: []string{"jp", "japan", "日本", "东京", "東京"}},
+	{tag: "sg", keywords: []string{"sg", "singapore", "新加坡", "狮城"}},
+	{tag: "us", keywords: []string{"us", "united states", "america", "美国", "美國"}},
+	{tag: "kr", keywords: []string{"kr", "korea", "韩国", "韓國"}},
 }
 
 // applyManagedOptions turns the policy switches into template edits. Each switch

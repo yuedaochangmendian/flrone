@@ -226,10 +226,6 @@ type simpleConfigInputs struct {
 	Mode           serviceMode
 	OutboundMode   outboundMode
 	DeferRuleSets bool
-	// RouteRules is the retired Throne rule table. It is populated only by the
-	// fixture/golden builders that construct inputs directly; production loads
-	// RouteObject, the native sing-box route object.
-	RouteRules     []simpleConfigRouteRule
 	RouteObject    map[string]any
 	// Managed is the managed-configuration policy document. When its Enabled
 	// flag is set the builder emits the managed template's dns/route instead of

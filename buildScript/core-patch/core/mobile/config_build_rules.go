@@ -1,6 +1,6 @@
 // Route rules, rule-set tags and URL fencing for the config builder.
 //
-// The rule JSON is ConfigGenerator.getRouteRules plus RouteRule.toConfigJson
+// The rule JSON helpers the native route profile and the DNS generator share
 // (get_rule_json): the same key presence, trimming, type ids, effective action
 // and app-condition rewriting the Kotlin writer performs. RuleSets.tagFor /
 // mirrorLink and RuleSets.tagFor's CRC32 tag are reproduced so a rule and its
@@ -384,90 +384,6 @@ func configDefaultRouteRule() simpleConfigRouteRule {
 		Protocol:   "dns",
 		OutboundID: outboundIDDirect,
 	}
-}
-
-// configDropStaleOutboundRules is RouteManager.dropStaleOutbounds: a rule naming
-// an outbound that no longer exists cannot be part of a build, so it is dropped
-// instead of failing the start with a missing tag.
-func configDropStaleOutboundRules(rows []simpleConfigRouteRule, profiles []simpleConfigProfile) []simpleConfigRouteRule {
-	out := make([]simpleConfigRouteRule, 0, len(rows))
-	for _, rule := range rows {
-		if rule.OutboundID <= 0 || configFindProfile(profiles, rule.OutboundID) != nil {
-			out = append(out, rule)
-		}
-	}
-	return out
-}
-
-// configDropSelectorRouteRules drops global-table rules whose outbound names an
-// auto-selector profile. A route outbound is a single-hop chain, so the selector
-// is not a valid target ("An auto selector cannot be used as a hop; it is not a
-// fixed server"); the rule-outbound picker used to list selector profiles as
-// servers, and one such rule used to fail the WHOLE config build. Dropping the
-// rule keeps the rest of the table working; the action reports each dropped rule
-// by name (`droppedRouteRules`).
-func configDropSelectorRouteRules(rows []simpleConfigRouteRule, profiles []simpleConfigProfile) ([]simpleConfigRouteRule, []string) {
-	kept := make([]simpleConfigRouteRule, 0, len(rows))
-	var dropped []string
-	for index, rule := range rows {
-		action := configEffectiveAction(rule)
-		if rule.OutboundID > 0 && (action == "route" || action == "bypass") {
-			if target := configFindProfile(profiles, rule.OutboundID); target != nil &&
-				strings.TrimSpace(target.Type) == "autoselector" {
-				dropped = append(dropped, fmt.Sprintf("%q (outbound profile %d)",
-					configRuleDisplayName(rule, index), rule.OutboundID))
-				continue
-			}
-		}
-		kept = append(kept, rule)
-	}
-	return kept, dropped
-}
-
-// configBuildRouteProfile joins RouteManager.current() (the built-in Default rule
-// list) with the global table, then applies FlroneMode's rewrite and the build
-// filters in the Kotlin order: mode first, then the disabled / bypass passes.
-// An unknown mode already fell back to rule when the settings document was read
-// (FlroneMode.Mode.of), so only rule/global/direct reach this function.
-func configBuildRouteProfile(rows []simpleConfigRouteRule, mode outboundMode) configRouteProfile {
-	rules := make([]simpleConfigRouteRule, 0, len(rows)+1)
-	rules = append(rules, configDefaultRouteRule())
-	for _, rule := range rows {
-		// The bundled table seeds a DNS hijack identical to the implicit Route
-		// DNS rule; keep a conditional hijack rule but drop that duplicate.
-		if configDuplicatesDefaultDNSHijack(rule) {
-			continue
-		}
-		rules = append(rules, rule)
-	}
-	defaultOutboundID := outboundIDProxy
-	if mode == outboundModeGlobal || mode == outboundModeDirect {
-		// FlroneMode.applyTo: Global/Direct replace the rule table with one
-		// outbound. DNS hijacks (the core resolver queries) and the Block
-		// QUIC udp/443 policy drop must still apply.
-		kept := make([]simpleConfigRouteRule, 0, len(rules))
-		for _, rule := range rules {
-			action := configEffectiveAction(rule)
-			if rule.Action == "hijack-dns" || configKeptGlobalPolicyReject(rule, action) {
-				kept = append(kept, rule)
-			}
-		}
-		rules = kept
-		if mode == outboundModeDirect {
-			defaultOutboundID = outboundIDDirect
-		}
-	}
-	filtered := make([]simpleConfigRouteRule, 0, len(rules))
-	for _, rule := range rules {
-		if rule.Disabled {
-			continue
-		}
-		if rule.Action == "bypass" {
-			rule.Action = "route"
-		}
-		filtered = append(filtered, rule)
-	}
-	return configRouteProfile{name: "Default", defaultOutboundID: defaultOutboundID, rules: filtered}
 }
 
 // configDuplicatesDefaultDNSHijack reports whether a stored row adds nothing to

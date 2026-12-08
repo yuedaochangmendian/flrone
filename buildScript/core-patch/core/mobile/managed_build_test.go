@@ -26,6 +26,9 @@ func managedBuildInputs() *simpleConfigInputs {
 		},
 		Mode:         serviceModeVPN,
 		OutboundMode: outboundModeRule,
+		// Production always loads a route object (the bundled default when the
+		// file is absent); the fixture mirrors that.
+		RouteObject: map[string]any{"rules": []any{}, "final": tagProxy},
 	}
 }
 

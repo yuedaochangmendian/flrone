@@ -135,7 +135,6 @@ func loadConfigTestFixture(caseDir string) (*simpleConfigInputs, []configTestCan
 		Mode:           mode,
 		OutboundMode:   outbound,
 		DeferRuleSets:  false,
-		RouteRules:     []simpleConfigRouteRule{},
 		RuleSetCatalog: simpleRuleSetCatalog{Entries: []simpleRuleSetEntry{}, index: map[string]string{}},
 	}
 	return inputs, candidates, nil

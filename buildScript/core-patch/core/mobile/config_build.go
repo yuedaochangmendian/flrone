@@ -182,7 +182,7 @@ type configBuilder struct {
 type configBuildOutcome struct {
 	coreConfig       string
 	customFullConfig bool
-	// droppedRouteRules names the global-table rules the build dropped because
+	// droppedRouteRules names the native route rules the build dropped because
 	// their outbound is an auto-selector: a selector is not a fixed server, so a
 	// single-hop route chain cannot carry it. The action logs each one; a
 	// selector-target rule must never fail the whole build (t6/t12).
@@ -286,29 +286,18 @@ func buildCoreConfig(
 		}
 		return configBuildOutcome{coreConfig: string(encoded), customFullConfig: true}, nil
 	}
+	// The native route document is the only routing input. The retired Throne
+	// rule table and its converter are gone: readRouteObjectForBuild answers the
+	// bundled default when the file is absent, so a build always has an object.
 	nativeRoute := inputs.RouteObject
-	var route configRouteProfile
-	var droppedRouteRules []string
-	if nativeRoute != nil {
-		// The native route is the production path: its rules reference the built
-		// outbound tags (proxy / direct / route-<profile id>), so the profile set
-		// the build has to emit comes from the object itself, and a rule naming a
-		// deleted profile or an auto-selector is dropped and reported.
-		route, droppedRouteRules = nativeRouteProfile(
-			nativeRoute,
-			inputs.Profiles,
-			inputs.OutboundMode,
-		)
-	} else {
-		routeRules := configDropStaleOutboundRules(inputs.RouteRules, inputs.Profiles)
-		// A rule whose outbound names an auto-selector cannot be built: a route
-		// outbound is a single-hop chain and a selector is not a fixed server, so the
-		// rule is dropped and reported instead of failing the whole build.
-		routeRules, droppedRouteRules = configDropSelectorRouteRules(routeRules, inputs.Profiles)
-		// The production seam applies FlroneMode to the routing input before the
-		// generator sees it (CoreConfigs.buildMain); the builder mirrors that here.
-		route = configBuildRouteProfile(routeRules, inputs.OutboundMode)
+	if nativeRoute == nil {
+		return configBuildOutcome{}, fmt.Errorf("the build has no route object")
 	}
+	route, droppedRouteRules := nativeRouteProfile(
+		nativeRoute,
+		inputs.Profiles,
+		inputs.OutboundMode,
+	)
 	warpBypassTag := tagProxy
 	if inputs.Settings.EnableWarp {
 		warpBypassTag = tagWarpBypass
@@ -362,23 +351,9 @@ func buildCoreConfig(
 	}
 	core["endpoints"] = builder.buildEndpointSection()
 	core["outbounds"] = builder.outbounds
-	dns, err := builder.buildDNSSection(true)
-	if err != nil {
-		return configBuildOutcome{}, err
-	}
-	core["dns"] = dns
-	var routeObject map[string]any
-	if builder.nativeRoute != nil {
-		routeObject, err = builder.buildNativeRouteSection()
-	} else {
-		routeObject, err = builder.buildRouteSection(route)
-	}
-	if err != nil {
-		return configBuildOutcome{}, err
-	}
-	core["route"] = routeObject
-	// The managed pipeline owns dns/route when enabled: the template replaces
-	// both sections wholesale, while the outbound set built above stays intact.
+	// The managed pipeline owns dns/route when enabled. Building the per-setting
+	// sections first and overwriting them wasted the whole DNS/route generation on
+	// every start, so the managed branch emits its own pair and skips them.
 	if policy := decodeManagedPolicy(builder.inputs.Managed); policy.Enabled {
 		managedDNS, managedRoute, err := managedTemplateSections(policy)
 		if err != nil {
@@ -387,6 +362,23 @@ func buildCoreConfig(
 		applyManagedMode(builder.inputs.OutboundMode, managedDNS, managedRoute)
 		core["dns"] = managedDNS
 		core["route"] = managedRoute
+		// Region groups are extra outbounds over the members the selector built;
+		// they never replace the proxy tag the route rules already reference.
+		if grouped := managedRegionGroups(policy, builder.outbounds, builder.selectorMembers, builder.inputs.Profiles); len(grouped) != len(builder.outbounds) {
+			builder.outbounds = grouped
+			core["outbounds"] = grouped
+		}
+	} else {
+		dns, err := builder.buildDNSSection(true)
+		if err != nil {
+			return configBuildOutcome{}, err
+		}
+		core["dns"] = dns
+		routeObject, err := builder.buildNativeRouteSection()
+		if err != nil {
+			return configBuildOutcome{}, err
+		}
+		core["route"] = routeObject
 	}
 	core["experimental"] = builder.buildExperimentalSection()
 	if services := builder.buildServicesSection(); services != nil {
@@ -472,11 +464,7 @@ func (builder *configBuilder) calculatePrerequisites(profile configOutbound, rou
 		}
 	}
 
-	if builder.nativeRoute != nil {
-		if err := builder.collectNativeRuleSets(); err != nil {
-			return err
-		}
-	} else if err := builder.collectRuleSets(route); err != nil {
+	if err := builder.collectNativeRuleSets(); err != nil {
 		return err
 	}
 
@@ -548,35 +536,6 @@ func configParseDomainSelectors(items []string, sink *configDomainSelectors) {
 			sink.regexes = append(sink.regexes, value)
 		}
 	})
-}
-
-// collectRuleSets is get_used_rule_sets / buildRuleSetArray (:1916-1936): an
-// .srs URL downloads verbatim under its hashed tag, a srslist name through the
-// ruleset_mirror. Unknown names fail here instead of at core start.
-func (builder *configBuilder) collectRuleSets(route configRouteProfile) error {
-	for index, rule := range route.rules {
-		if configRuleType(rule.Type) == configRuleTypeEndpointPref {
-			continue
-		}
-		where := fmt.Sprintf("rule %q of routing profile %q", configRuleDisplayName(rule, index), route.name)
-		for _, raw := range rule.RuleSet {
-			if err := builder.addRuleSet(raw, where); err != nil {
-				return err
-			}
-		}
-	}
-	// A DNS object rule may reference a rule-set the route table does not, so
-	// its tags need definitions too; otherwise the core start fails on an
-	// undefined rule_set that only the DNS object names.
-	if builder.settings.UseDNSObject && !builder.deferRuleSets {
-		where := fmt.Sprintf("the DNS object of routing profile %q", route.name)
-		for _, raw := range configJSONRuleSetTags(builder.settings.DNSObject) {
-			if err := builder.addRuleSet(raw, where); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func (builder *configBuilder) addRuleSet(raw, where string) error {
@@ -1258,62 +1217,6 @@ func (builder *configBuilder) configAppInboundTags() []string {
 	return tags
 }
 
-// buildRouteSection is buildRouteSection (:1957-2146) for the global table.
-func (builder *configBuilder) buildRouteSection(route configRouteProfile) (map[string]any, error) {
-	profileRules, err := builder.getRouteRules(route)
-	if err != nil {
-		return nil, err
-	}
-	rules := []any{}
-	rules = append(rules, map[string]any{"action": "sniff"})
-	if builder.settings.DomainStrategy != "" {
-		resolve := map[string]any{
-			"action":   "resolve",
-			"strategy": builder.settings.DomainStrategy,
-		}
-		if tags := builder.configAppInboundTags(); len(tags) > 0 {
-			resolve["inbound"] = configStringsToAny(tags)
-		}
-		rules = append(rules, resolve)
-	}
-	rules = append(rules, map[string]any{"protocol": "dns", "action": "hijack-dns"})
-	rules = append(rules, map[string]any{"inbound": tagDNSIn, "action": "reject"})
-	rules = append(rules, profileRules...)
-
-	defaultOutbound := route.defaultOutboundID
-	if defaultOutbound == outboundIDBlock {
-		rules = append(rules, map[string]any{"action": "reject"})
-	}
-	ruleSetArray, err := builder.buildRuleSetArray()
-	if err != nil {
-		return nil, err
-	}
-	final := configOutboundName(defaultOutbound)
-	switch defaultOutbound {
-	case outboundIDBlock:
-		final = tagDirect
-	case outboundIDWarpBypass:
-		if builder.settings.EnableWarp {
-			final = tagWarpBypass
-		} else {
-			final = tagProxy
-		}
-	}
-	routeObject := map[string]any{
-		"rules":                   rules,
-		"rule_set":                ruleSetArray,
-		"final":                   final,
-		"default_domain_resolver": builder.directDomainResolver(),
-	}
-	if builder.settings.TrafficStatsAlwaysOn() {
-		routeObject["find_process"] = true
-	}
-	if builder.vpnMode {
-		routeObject["auto_detect_interface"] = true
-	}
-	return routeObject, nil
-}
-
 // configOutboundName is OutboundIds.toName.
 func configOutboundName(id int64) string {
 	switch id {
@@ -1335,57 +1238,6 @@ func (builder *configBuilder) directDomainResolver() map[string]any {
 		"server":   tagDNSDirect,
 		"strategy": builder.ctx.directDomainStrategy(),
 	}
-}
-
-// getRouteRules is getRouteRules(false, outboundMap) with get_rule_json: simple
-// rules without a condition are skipped and the adblock reject goes in front of
-// the first `route` rule, else last.
-func (builder *configBuilder) getRouteRules(route configRouteProfile) ([]any, error) {
-	out := []any{}
-	addedAdblock := false
-	for _, rule := range route.rules {
-		ruleType := configRuleType(rule.Type)
-		if ruleType == configRuleTypeEndpointPref {
-			continue
-		}
-		if ruleType != configRuleTypeCustom && configRuleIsEmpty(rule) {
-			continue
-		}
-		ruleJSON, err := configRuleConfigJSON(rule, builder.pre.outboundMap[rule.OutboundID])
-		if err != nil {
-			return nil, err
-		}
-		if len(ruleJSON) == 0 {
-			return nil, fmt.Errorf("Aborted generating routing section, an error has occurred")
-		}
-		// The pinned kernel (option.RuleAction) carries tls_spoof/tls_spoof_method on
-		// route actions, so the builder emits them instead of stripping them here.
-		stripped := false
-		if fallback, present := ruleJSON["tls_fragment_fallback_delay"].(string); present &&
-			configValidDuration(fallback) == "" {
-			delete(ruleJSON, "tls_fragment_fallback_delay")
-			stripped = true
-		}
-		if ruleJSON["action"] == "route-options" {
-			if _, fragment := ruleJSON["tls_fragment"]; fragment {
-				if _, record := ruleJSON["tls_record_fragment"]; record {
-					delete(ruleJSON, "tls_record_fragment")
-				}
-			}
-		}
-		if stripped && ruleJSON["action"] == "route-options" && !configHasRouteOption(ruleJSON) {
-			continue
-		}
-		if !addedAdblock && builder.settings.AdblockEnable && ruleJSON["action"] == "route" {
-			out = append(out, builder.adblockRule())
-			addedAdblock = true
-		}
-		out = append(out, ruleJSON)
-	}
-	if !addedAdblock && builder.settings.AdblockEnable {
-		out = append(out, builder.adblockRule())
-	}
-	return out, nil
 }
 
 func configHasRouteOption(ruleJSON map[string]any) bool {

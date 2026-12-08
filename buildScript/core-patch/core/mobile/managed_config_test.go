@@ -269,3 +269,58 @@ func TestManagedOrderRanksRulesAndKeepsHijackFirst(t *testing.T) {
 		t.Fatalf("ai=%d cn=%d, the policy order must rank ai ahead of cn", aiIndex, cnIndex)
 	}
 }
+
+func TestManagedRegionGroupsBucketSelectorMembers(t *testing.T) {
+	profiles := []simpleConfigProfile{
+		{ID: 1, Name: "HK 01"},
+		{ID: 2, Name: "Hong Kong 02"},
+		{ID: 3, Name: "Japan Tokyo"},
+		{ID: 4, Name: "Unlabelled"},
+	}
+	members := []configSelectorBuiltMember{
+		{index: 0, id: 1}, {index: 1, id: 2}, {index: 2, id: 3}, {index: 3, id: 4},
+	}
+	policy := managedPolicy{Enabled: true, Options: map[string]bool{"regionGroups": true}}
+	base := []any{map[string]any{"type": "direct", "tag": tagDirect}}
+	got := managedRegionGroups(policy, base, members, profiles)
+	if len(got) != 3 {
+		t.Fatalf("outbounds = %d, want the base plus hk and jp", len(got))
+	}
+	byTag := map[string][]any{}
+	for _, item := range got[1:] {
+		group, _ := item.(map[string]any)
+		if group["type"] != "urltest" {
+			t.Fatalf("group type = %v, want urltest", group["type"])
+		}
+		tag, _ := group["tag"].(string)
+		list, _ := group["outbounds"].([]any)
+		byTag[tag] = list
+	}
+	if len(byTag["region-hk"]) != 2 {
+		t.Fatalf("hk members = %v, want both HK nodes", byTag["region-hk"])
+	}
+	if len(byTag["region-jp"]) != 1 {
+		t.Fatalf("jp members = %v", byTag["region-jp"])
+	}
+	if _, present := byTag["region-us"]; present {
+		t.Fatal("a region with no member must not get a group")
+	}
+}
+
+func TestManagedRegionGroupsOffLeavesOutboundsAlone(t *testing.T) {
+	base := []any{map[string]any{"type": "direct", "tag": tagDirect}}
+	members := []configSelectorBuiltMember{{index: 0, id: 1}}
+	profiles := []simpleConfigProfile{{ID: 1, Name: "HK 01"}}
+	got := managedRegionGroups(managedPolicy{Enabled: true}, base, members, profiles)
+	if len(got) != 1 {
+		t.Fatalf("an off switch added %d outbounds", len(got)-1)
+	}
+	// No selector members means nothing to group, even with the switch on.
+	got = managedRegionGroups(
+		managedPolicy{Enabled: true, Options: map[string]bool{"regionGroups": true}},
+		base, nil, profiles,
+	)
+	if len(got) != 1 {
+		t.Fatalf("a build without a selector added %d outbounds", len(got)-1)
+	}
+}
