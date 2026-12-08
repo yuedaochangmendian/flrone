@@ -88,6 +88,11 @@ const blockBottomGap = 12.0;
 
 /// A page's own scrolling body: the list insets on the sides, the caller's top
 /// and the bottom inset plus a card's breathing room below.
+/// What a page body's foot clears: the card's breathing room plus whatever
+/// floats over the bottom. One expression, so a page drawing its own list and the
+/// shared shell cannot drift apart.
+double pageBottomGapOf(BuildContext context) => 24 + context.bottomInset;
+
 EdgeInsets pageBodyPaddingOf(
   BuildContext context, {
   double top = 0,
