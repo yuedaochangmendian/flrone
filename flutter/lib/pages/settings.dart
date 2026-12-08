@@ -8,8 +8,6 @@ import '../widgets.dart';
 import 'access_page.dart';
 import 'appearance.dart';
 import 'backup_page.dart';
-import 'routing_page.dart';
-import 'settings_pages.dart';
 
 export 'appearance.dart';
 export 'access_page.dart';
@@ -29,12 +27,6 @@ export 'backup_page.dart';
 List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
   return [
     ToolEntry(
-      glyph: AppGlyphs.settings,
-      color: ToolColors.blue,
-      title: context.tr('General'),
-      page: const GeneralPage(),
-    ),
-    ToolEntry(
       glyph: AppGlyphs.status,
       color: ToolColors.orange,
       title: context.tr('Notification'),
@@ -45,30 +37,6 @@ List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
       color: ToolColors.pink,
       title: context.tr('Appearance'),
       page: const AppearancePage(),
-    ),
-    ToolEntry(
-      glyph: AppGlyphs.split,
-      color: ToolColors.purple,
-      title: context.tr('TUN'),
-      page: const TunPage(),
-    ),
-    ToolEntry(
-      glyph: AppGlyphs.rules,
-      color: ToolColors.teal,
-      title: context.tr('Routing'),
-      page: const RoutingPage(),
-    ),
-    ToolEntry(
-      glyph: AppGlyphs.dns,
-      color: ToolColors.green,
-      title: context.tr('DNS'),
-      page: const DnsPage(),
-    ),
-    ToolEntry(
-      glyph: AppGlyphs.cpu,
-      color: ToolColors.burntOrange,
-      title: context.tr('Core'),
-      page: const CorePage(),
     ),
     if (caps.of('perApp'))
       ToolEntry(

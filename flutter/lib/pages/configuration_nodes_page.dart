@@ -1,8 +1,6 @@
 import '../widgets.dart';
 import 'configuration_editor.dart';
 import 'configuration_node_store.dart';
-import 'routing_page.dart';
-import 'settings_pages.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -153,29 +151,6 @@ class _ConfigurationNodesPageState
               ],
               footer: context.tr(
                 'This configuration carries only its node list; membership is edited on the Proxies screen.',
-              ),
-            ),
-            generateSection(
-              title: context.tr('App settings'),
-              items: [
-                ListItem.open(
-                  leading: const GlyphIcon(AppGlyphs.dns),
-                  title: Text(context.tr('DNS')),
-                  widget: const DnsPage(),
-                ),
-                ListItem.open(
-                  leading: const GlyphIcon(AppGlyphs.rules),
-                  title: Text(context.tr('Routing')),
-                  widget: const RoutingPage(),
-                ),
-                ListItem.open(
-                  leading: const GlyphIcon(AppGlyphs.customize),
-                  title: Text(context.tr('Core')),
-                  widget: const CorePage(),
-                ),
-              ],
-              footer: context.tr(
-                'DNS, routing rules and log settings are app settings, as in Throne.',
               ),
             ),
             generateSection(

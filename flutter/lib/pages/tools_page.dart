@@ -5,6 +5,7 @@ import '../providers/box_providers.dart';
 import '../components/tool_icon.dart';
 import 'connections_page.dart';
 import 'logs_page.dart';
+import 'managed_config_page.dart';
 import 'network_toolbox.dart';
 import 'settings.dart';
 
@@ -49,6 +50,13 @@ class ToolsPage extends ConsumerWidget {
             color: ToolColors.cyan,
             title: context.tr('Network toolbox'),
             page: const NetworkToolboxPage(),
+          ),
+          ToolEntry(
+            glyph: AppGlyphs.sliders,
+            color: ToolColors.indigo,
+            title: context.tr('Managed configuration'),
+            subtitle: context.tr('Profiles, node library and managed policy.'),
+            page: const ManagedConfigPage(),
           ),
         ]),
         // The settings entries sit on this page, in Throne's order: no Settings page in between.

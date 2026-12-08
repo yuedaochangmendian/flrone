@@ -197,10 +197,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('node-a'), findsOneWidget);
-      // DNS and routing are app settings the page only points at.
-      expect(find.text('DNS'), findsWidgets);
-      expect(find.text('Routing'), findsWidgets);
-      expect(find.text('Core'), findsWidgets);
+      // DNS and routing moved to the managed- configuration hub; this page no longer links them.
+      expect(find.text('DNS'), findsNothing);
+      expect(find.text('Routing'), findsNothing);
+      expect(find.text('Core'), findsNothing);
       // the per-group editors that never persisted are gone.
       expect(find.text('DNS servers'), findsNothing);
       expect(find.text('Routing rules'), findsNothing);
