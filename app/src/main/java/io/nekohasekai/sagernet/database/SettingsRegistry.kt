@@ -112,6 +112,10 @@ object SettingsRegistry {
     @JvmField
     val DNS_FINAL_OUTS = listOf("remote", "direct")
 
+    /** TLS.h:9. The kernel's rule action carries these (option/rule_action.go). */
+    @JvmField
+    val TLS_SPOOF_METHODS = listOf("", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")
+
     @JvmField
     val NTP_OUTBOUNDS = listOf("direct", "proxy")
 
@@ -189,6 +193,35 @@ object SettingsRegistry {
      */
     @JvmField val RULESET_MIRROR = int("ruleset_mirror", 0) { it in 0..5 }
     @JvmField val ADBLOCK_ENABLE = bool("adblock_enable", false)
+
+    /** Rule-set auto update: minutes, negative means "on start" (upstream default -1440). */
+    @JvmField val ROUTE_AUTO_UPDATE = int("route_auto_update", -1440)
+
+    @JvmField val ROUTE_AUTO_UPDATE_LAST = long("route_auto_update_last", 0L) { it >= 0 }
+
+    /** TLS spoofing: the kernel exposes tls_spoof / tls_spoof_method on a rule action. */
+    @JvmField val TLS_SPOOF = string("tls_spoof", "")
+
+    @JvmField val TLS_SPOOF_METHOD = oneOf("tls_spoof_method", "", TLS_SPOOF_METHODS)
+
+    @JvmField val TLS_SPOOF_DEFAULT_ON = bool("tls_spoof_default_on", false)
+
+    /** The Service Check ids turned off; ids no definitions list are kept. */
+    @JvmField val SERVICE_CHECK_DISABLED = stringList("service_check_disabled", emptyList())
+
+    /** Which parts a backup carries; empty means all. */
+    @JvmField val BACKUP_PARTS = stringList("backup_parts", emptyList())
+
+    /** The compound test's steps as last started. */
+    @JvmField val COMPOUND_TEST_URL = bool("compound_test_url", true)
+
+    @JvmField val COMPOUND_TEST_REMOVE_UNAVAILABLE = bool("compound_test_remove_unavailable", false)
+
+    @JvmField val COMPOUND_TEST_SERVICES = bool("compound_test_services", false)
+
+    @JvmField val COMPOUND_TEST_SPEED = bool("compound_test_speed", true)
+
+    @JvmField val COMPOUND_TEST_SERVICE_IDS = stringList("compound_test_service_ids", emptyList())
 
     // ------------------------------------------------------------------------------------------------ dns
 

@@ -181,6 +181,13 @@ var configSettingDefinitions = []configSettingDefinition{
 	// 0 GitHub, 1 jsDelivr, 2 Gcore, 3 Quantil, 4 Fastly, 5 CDN.
 	configIntSetting("ruleset_mirror", 0, func(value int) bool { return value >= 0 && value <= 5 }),
 	configBoolSetting("adblock_enable", false),
+	// Rule-set auto update: minutes, negative means "on start".
+	configIntSetting("route_auto_update", -1440, nil),
+	configLongSetting("route_auto_update_last", 0, func(value int64) bool { return value >= 0 }),
+	// TLS spoofing: option/rule_action.go carries tls_spoof / tls_spoof_method.
+	configStringSetting("tls_spoof", "", nil),
+	configStringSetting("tls_spoof_method", "", configOneOf("", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")),
+	configBoolSetting("tls_spoof_default_on", false),
 
 	// --------------------------------------------------------------- presets
 	// SettingsRegistry "presets": the sing-box multiplex preset, the TLS

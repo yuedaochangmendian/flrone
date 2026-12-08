@@ -191,6 +191,22 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var domainStrategy by SettingsRegistry.DOMAIN_STRATEGY
     var rulesetMirror by SettingsRegistry.RULESET_MIRROR
     var adblockEnable by SettingsRegistry.ADBLOCK_ENABLE
+    var routeAutoUpdate by SettingsRegistry.ROUTE_AUTO_UPDATE
+    var routeAutoUpdateLast by SettingsRegistry.ROUTE_AUTO_UPDATE_LAST
+
+    // tls spoofing (the kernel's rule action carries it)
+    var tlsSpoof by SettingsRegistry.TLS_SPOOF
+    var tlsSpoofMethod by SettingsRegistry.TLS_SPOOF_METHOD
+    var tlsSpoofDefaultOn by SettingsRegistry.TLS_SPOOF_DEFAULT_ON
+
+    // service check / backup / compound test
+    var serviceCheckDisabled by SettingsRegistry.SERVICE_CHECK_DISABLED
+    var backupParts by SettingsRegistry.BACKUP_PARTS
+    var compoundTestUrl by SettingsRegistry.COMPOUND_TEST_URL
+    var compoundTestRemoveUnavailable by SettingsRegistry.COMPOUND_TEST_REMOVE_UNAVAILABLE
+    var compoundTestServices by SettingsRegistry.COMPOUND_TEST_SERVICES
+    var compoundTestSpeed by SettingsRegistry.COMPOUND_TEST_SPEED
+    var compoundTestServiceIds by SettingsRegistry.COMPOUND_TEST_SERVICE_IDS
 
     // dns
     var remoteDns by SettingsRegistry.REMOTE_DNS
