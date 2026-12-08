@@ -67,3 +67,18 @@ func TestProfileImportJSONLinkRefusals(t *testing.T) {
 		})
 	}
 }
+
+// The Xray runtime and its share-link converter are gone. An Xray-shaped payload
+// must be refused by name so the user knows to convert the link, not that the
+// base64 was corrupt.
+func TestProfileImportJSONLinkRefusesXrayShape(t *testing.T) {
+	xray := `{"protocol":"vless","settings":{"vnext":[]}}`
+	link := "json://#" + profileBase64Encode([]byte(xray), true, false)
+	_, err := profileImportBody(link)
+	if err == nil {
+		t.Fatal("an Xray share link must not import")
+	}
+	if !strings.Contains(err.Error(), "Xray share links are not supported") {
+		t.Fatalf("the refusal must name the shape, got %v", err)
+	}
+}

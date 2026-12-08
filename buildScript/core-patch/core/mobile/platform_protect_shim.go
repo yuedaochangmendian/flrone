@@ -1,9 +1,9 @@
 package mobile
 
-// Xray-free compatibility shim for upstream Throne bdc8be00's new mobile/scan.go
-// and mobile/warp.go. Upstream took these from mobile/xray.go, which the fork
-// deletes with the Xray sidecar. Reimplement just the surface the new files use
-// on top of PlatformInterface (VpnService.protect), with no Xray dependency.
+// The socket protector upstream Throne's mobile/scan.go and mobile/warp.go reach
+// for. Upstream defined it in mobile/xray.go; this fork has no Xray runtime, so
+// the surface those files use is implemented directly on PlatformInterface
+// (VpnService.protect). It is load-bearing for every start, not a compat layer.
 
 import (
 	"sync/atomic"

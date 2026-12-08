@@ -46,15 +46,11 @@ func profileImportJSONLink(link string, throneAdd bool) (*profileImportedNode, e
 	if !ok {
 		return nil, profileUnsupported("the JSON link payload is not a JSON object")
 	}
-	if _, legacy := object["protocol"]; legacy {
-		conversion := profileXrayConvertOutbound(object)
-		if conversion.node != nil {
-			return conversion.node, nil
-		}
-		if conversion.reason != "" {
-			return nil, profileUnsupported(conversion.reason)
-		}
-		return nil, profileUnsupported("the legacy Xray document could not be converted")
+	if _, xray := object["protocol"]; xray {
+		// The Xray runtime and its share-link converter are gone: this app builds
+		// sing-box outbounds only. Name the shape so the user knows to convert the
+		// link rather than thinking the payload was corrupt.
+		return nil, profileUnsupported("Xray share links are not supported; convert the link to a sing-box outbound first")
 	}
 	answer, err := handleProfileNormalizeStored(documents)
 	if err != nil {

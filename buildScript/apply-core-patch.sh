@@ -108,7 +108,9 @@ rm -f "$THONE_DIR/core/mobile/scan_actions.go" \
       "$THONE_DIR/core/mobile/managed_config.go" \
       "$THONE_DIR/core/mobile/managed_config_test.go" \
       "$THONE_DIR/core/mobile/managed_template.go" \
-      "$THONE_DIR/core/mobile/managed_build_test.go"
+      "$THONE_DIR/core/mobile/managed_build_test.go" \
+      "$THONE_DIR/core/mobile/profile_xray_convert.go" \
+      "$THONE_DIR/core/mobile/xray_compat_shim.go"
 
 # Deletions last: the overlay above must not be able to put the sidecar back.
 rm -rf "$THONE_DIR/core/utls"
