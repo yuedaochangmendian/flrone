@@ -475,7 +475,8 @@ class PresetsPage extends ConsumerWidget {
         generateSection(
           title: context.tr('TLS tricks'),
           items: [
-            SettingToggle('TLS tricks by default', 'tlsTricksDefaultOn'),
+            // "TLS tricks by default" is gone: the pinned kernel has no tls_tricks
+            // field, so the switch promised a change that could never happen.
             // The kernel carries these on a rule action
             // (option/rule_action.go: tls_spoof / tls_spoof_method).
             SettingToggle('TLS spoof by default', 'tlsSpoofDefaultOn'),

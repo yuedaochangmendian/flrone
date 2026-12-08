@@ -1,5 +1,6 @@
 {
   "selectedProfileId": 1,
   "deferRuleSets": false,
-  "mode": "proxy"
+  "mode": "proxy",
+  "expectErrorText": "AmneziaWG obfuscation is not supported by this kernel; use plain WireGuard"
 }

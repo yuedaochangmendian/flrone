@@ -5,10 +5,20 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
-// Stage 0 of the config.build migration: the Go side of the golden harness.
+// The config-golden gate: every fixture must build, and the pinned kernel must
+// accept the result. Run it with the shipped feature tags so the validation
+// covers what the APK carries:
+//
+//	go test ./mobile/ -tags with_clash_api,with_quic,with_utls,with_wireguard,with_dhcp
+//
+// Without them the kernel cannot initialize those protocols and the affected
+// cases skip with a named reason (naive always skips on a Windows host: cronet-go
+// excludes its files there). The former byte comparison against the Kotlin
+// oracle is gone — that oracle no longer exists in the repo.
 //
 // The fixtures are owned by the Kotlin oracle:
 //
@@ -132,7 +142,11 @@ func TestConfigBuildGoldenFixtures(t *testing.T) {
 			var buildMeta struct {
 				GoStage     int      `json:"goStage"`
 				Requires    []string `json:"requires"`
-				ExpectError string   `json:"expectError"`
+				ExpectError string   `json:"expectErrorText"`
+				// KernelValidate defaults to true; a fixture whose purpose is parser
+				// normalization rather than a startable config sets it false with a reason.
+				KernelValidate       *bool  `json:"kernelValidate"`
+				KernelValidateReason string `json:"kernelValidateReason"`
 			}
 			if raw, err := os.ReadFile(filepath.Join(caseDir, "build.json")); err == nil {
 				if err := json.Unmarshal(raw, &buildMeta); err != nil {
@@ -164,7 +178,18 @@ func TestConfigBuildGoldenFixtures(t *testing.T) {
 			if buildErr != nil {
 				t.Fatalf("Go config builder failed: %v", buildErr)
 			}
-			if err := CheckConfig(actual); err != nil {
+			if buildMeta.KernelValidate != nil && !*buildMeta.KernelValidate {
+				if buildMeta.KernelValidateReason == "" {
+					t.Fatalf("fixture opts out of kernel validation without a reason")
+				}
+				t.Logf("kernel validation skipped: %s", buildMeta.KernelValidateReason)
+			} else if err := CheckConfig(actual); err != nil {
+				// A protocol the host test binary was not built with is a build-tag
+				// gap, not a config defect: the shipped APK carries it. Name it and
+				// skip rather than reporting a false defect.
+				if strings.Contains(err.Error(), "not included in this build") {
+					t.Skipf("the host test binary lacks this protocol: %v", err)
+				}
 				t.Fatalf("the pinned kernel rejected the built config: %v", err)
 			}
 			var core map[string]any

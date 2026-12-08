@@ -25,8 +25,11 @@ const (
 	tagDNSRemote = "dns-remote"
 	tagDNSDirect = "dns-direct"
 	tagDNSLocal  = "dns-local"
-	tagDNSFake   = "dns-fake"
-	tagDNSHosts  = "dns-hosts"
+	// tagDNSBootstrap is the plain system resolver underneath a name-addressed
+	// bootstrap server; nothing resolves it, so it must be an OS lookup.
+	tagDNSBootstrap = "dns-bootstrap"
+	tagDNSFake      = "dns-fake"
+	tagDNSHosts     = "dns-hosts"
 
 	tagDNSEchPrefix = "dns-ech"
 
@@ -542,7 +545,9 @@ func configBuildChain(
 		if collectECH != nil {
 			collectECH(outbound)
 		}
-		if configOutboundRealmActive(outbound) {
+		// A user DNS object owns its servers, so dns-direct does not exist then;
+		// naming it left a dangling resolver the kernel refused.
+		if configOutboundRealmActive(outbound) && !settings.UseDNSObject {
 			object["domain_resolver"] = map[string]any{"server": tagDNSDirect}
 		}
 		if nextTag != "" && link {
@@ -553,7 +558,7 @@ func configBuildChain(
 		}
 		_, hasResolver := object["domain_resolver"]
 		if nextTag != "" && link && !configOutboundIsEndpoint(outbound) && !hasResolver &&
-			configOutboundResolvesViaDNSRules(resolved[index+1]) {
+			!settings.UseDNSObject && configOutboundResolvesViaDNSRules(resolved[index+1]) {
 			object["domain_resolver"] = map[string]any{"server": tagDNSDirect, "strategy": directStrategy}
 		}
 		if configOutboundIsEndpoint(outbound) {

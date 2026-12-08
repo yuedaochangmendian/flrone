@@ -3,5 +3,5 @@
   "deferRuleSets": false,
   "mode": "vpn",
   "clockUnixSeconds": 1800000000,
-  "expectError": "Auto selector has no usable members"
+  "expectErrorText": "Auto selector has no usable members"
 }

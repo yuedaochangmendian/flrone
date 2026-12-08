@@ -146,26 +146,26 @@ func nativeRouteProfile(
 		// appended alongside the route decisions.
 		if action == "route" || action == "bypass" || action == "reject" {
 			routeRule := simpleConfigRouteRule{
-				Name:       name,
-				Type:       configRuleTypeCustom,
-				Action:     action,
-				OutboundID: outboundID,
-				Domain:     nativeStringList(raw["domain"]),
-				DomainSuffix: nativeStringList(raw["domain_suffix"]),
-				DomainKeyword: nativeStringList(raw["domain_keyword"]),
-				DomainRegex:  nativeStringList(raw["domain_regex"]),
-				IPCIDR:       nativeStringList(raw["ip_cidr"]),
-				SourceIPCIDR: nativeStringList(raw["source_ip_cidr"]),
-				IPIsPrivate:  boolOf(raw["ip_is_private"]),
-				RuleSet:      nativeStringList(raw["rule_set"]),
-				Invert:       boolOf(raw["invert"]),
-				Network:      nativeFirstString(raw["network"]),
-				PackageName:  nativeStringList(raw["package_name"]),
-				PackageNameRegex: nativeStringList(raw["package_name_regex"]),
-				NetworkType:       nativeStringList(raw["network_type"]),
+				Name:               name,
+				Type:               configRuleTypeCustom,
+				Action:             action,
+				OutboundID:         outboundID,
+				Domain:             nativeStringList(raw["domain"]),
+				DomainSuffix:       nativeStringList(raw["domain_suffix"]),
+				DomainKeyword:      nativeStringList(raw["domain_keyword"]),
+				DomainRegex:        nativeStringList(raw["domain_regex"]),
+				IPCIDR:             nativeStringList(raw["ip_cidr"]),
+				SourceIPCIDR:       nativeStringList(raw["source_ip_cidr"]),
+				IPIsPrivate:        boolOf(raw["ip_is_private"]),
+				RuleSet:            nativeStringList(raw["rule_set"]),
+				Invert:             boolOf(raw["invert"]),
+				Network:            nativeFirstString(raw["network"]),
+				PackageName:        nativeStringList(raw["package_name"]),
+				PackageNameRegex:   nativeStringList(raw["package_name_regex"]),
+				NetworkType:        nativeStringList(raw["network_type"]),
 				NetworkIsExpensive: boolOf(raw["network_is_expensive"]),
-				WifiSSID:          nativeStringList(raw["wifi_ssid"]),
-				WifiBSSID:         nativeStringList(raw["wifi_bssid"]),
+				WifiSSID:           nativeStringList(raw["wifi_ssid"]),
+				WifiBSSID:          nativeStringList(raw["wifi_bssid"]),
 			}
 			rules = append(rules, routeRule)
 		}
@@ -317,11 +317,18 @@ func (builder *configBuilder) buildNativeRouteSection() (map[string]any, error) 
 	if value, present := builder.nativeRoute["default_domain_resolver"]; present && value != nil {
 		resolver = value
 	}
+	// A user DNS object owns its servers: neither the computed dns-direct nor a
+	// document naming it exists then, and the kernel refuses a dangling resolver.
+	if builder.settings.UseDNSObject {
+		resolver = nil
+	}
 	routeObject := map[string]any{
-		"rules":                   rules,
-		"rule_set":                providers,
-		"final":                   final,
-		"default_domain_resolver": resolver,
+		"rules":    rules,
+		"rule_set": providers,
+		"final":    final,
+	}
+	if resolver != nil {
+		routeObject["default_domain_resolver"] = resolver
 	}
 	if strategy := strings.TrimSpace(stringValue(builder.nativeRoute["default_domain_match_strategy"])); strategy != "" {
 		routeObject["default_domain_match_strategy"] = strategy

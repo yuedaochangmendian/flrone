@@ -1,5 +1,7 @@
 {
   "selectedProfileId": 1,
   "deferRuleSets": false,
-  "mode": "vpn"
+  "mode": "vpn",
+  "kernelValidate": false,
+  "kernelValidateReason": "list-form parser fixture: private_key/host_key carry junk lines on purpose, so the config is not startable"
 }

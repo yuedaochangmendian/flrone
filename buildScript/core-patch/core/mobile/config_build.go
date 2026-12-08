@@ -1007,6 +1007,14 @@ func (builder *configBuilder) buildDNSSection(useDNSObject bool) (map[string]any
 	}
 	localDNS := configBuildDNSObj(underlying)
 	localDNS["tag"] = tagDNSLocal
+	// The bootstrap resolver is itself addressed by name when the user configures
+	// a DoH/DoT URL for it. The kernel refuses a domain-addressed server without a
+	// domain_resolver, and nothing else can resolve it (every other server points
+	// here), so a plain system resolver is added underneath it.
+	if address, _ := localDNS["server"].(string); address != "" && !configHostsIsIPAddress(address) {
+		servers = append(servers, map[string]any{"tag": tagDNSBootstrap, "type": "local"})
+		localDNS["domain_resolver"] = tagDNSBootstrap
+	}
 	servers = append(servers, localDNS)
 
 	// Each ECH resolver's rule is prepended to the head rules in turn, so the
@@ -1209,6 +1217,11 @@ func configOutboundName(id int64) string {
 }
 
 func (builder *configBuilder) directDomainResolver() map[string]any {
+	// A user DNS object owns its own servers: dns-direct is not emitted then, and
+	// naming it left a dangling reference the kernel refused to start with.
+	if builder.settings.UseDNSObject {
+		return nil
+	}
 	return map[string]any{
 		"server":   tagDNSDirect,
 		"strategy": builder.ctx.directDomainStrategy(),

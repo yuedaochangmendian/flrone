@@ -1498,8 +1498,11 @@ func configBuildWireGuard(out configOutbound, params configWireGuardParams, sett
 	if params.udpTimeout != "" {
 		object["udp_timeout"] = params.udpTimeout
 	}
-	if amnezia := configWireGuardAmneziaBuild(params.amnezia); len(amnezia) > 0 {
-		object["amnezia_wg"] = amnezia
+	if params.amnezia.enabled {
+		// The pinned kernel's WireGuard options have no amnezia fields at all, so
+		// emitting the block made it refuse the whole endpoint. Dropping it silently
+		// would turn an obfuscated tunnel into a plain one, so refuse by name.
+		return nil, fmt.Errorf("AmneziaWG obfuscation is not supported by this kernel; use plain WireGuard")
 	}
 	object["peers"] = []any{configBuildWireGuardPeer(params.peer)}
 	return object, nil
