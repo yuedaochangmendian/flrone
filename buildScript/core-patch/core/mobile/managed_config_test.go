@@ -193,3 +193,75 @@ func TestManagedRemovedDropsRulesForHiddenGroups(t *testing.T) {
 		t.Fatal("the proxy rules must survive")
 	}
 }
+
+func TestManagedRegionsPruneRuleSets(t *testing.T) {
+	_, route, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		Regions: []string{"ai", "games"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets, _ := route["rule_set"].([]any)
+	seen := map[string]bool{}
+	for _, item := range sets {
+		set, _ := item.(map[string]any)
+		if tag, ok := set["tag"].(string); ok {
+			seen[tag] = true
+		}
+	}
+	for _, tag := range []string{"ai", "games", "private", "cn", "cnip", "ads"} {
+		if !seen[tag] {
+			t.Fatalf("region selection dropped the required set %q", tag)
+		}
+	}
+	if seen["telegramip"] {
+		t.Fatal("an unselected region set must be pruned")
+	}
+	// A rule naming only a pruned set must go with it.
+	rules, _ := route["rules"].([]any)
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		if sets, ok := rule["rule_set"].([]any); ok && len(sets) == 1 && sets[0] == "telegramip" {
+			t.Fatal("a rule for a pruned set survived")
+		}
+	}
+}
+
+func TestManagedOrderRanksRulesAndKeepsHijackFirst(t *testing.T) {
+	_, route, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		Order:   []string{"ai", "cn"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, _ := route["rules"].([]any)
+	first, _ := rules[0].(map[string]any)
+	if first["action"] != "hijack-dns" {
+		t.Fatalf("first = %v, the DNS hijack must stay first", first)
+	}
+	var aiIndex, cnIndex = -1, -1
+	for index, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		sets, _ := rule["rule_set"].([]any)
+		if len(sets) == 0 {
+			continue
+		}
+		if sets[0] == "ai" && aiIndex < 0 {
+			aiIndex = index
+		}
+		if sets[0] == "cn" && cnIndex < 0 {
+			cnIndex = index
+		}
+	}
+	if aiIndex < 0 || cnIndex < 0 || aiIndex >= cnIndex {
+		t.Fatalf("ai=%d cn=%d, the policy order must rank ai ahead of cn", aiIndex, cnIndex)
+	}
+}

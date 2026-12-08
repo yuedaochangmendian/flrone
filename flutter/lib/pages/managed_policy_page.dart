@@ -75,6 +75,40 @@ class _ManagedPolicyPageState extends ConsumerState<ManagedPolicyPage> {
     }
   }
 
+  /// The rule-set tags the bundled template declares. A custom template may
+  /// declare others; the kernel ignores a region tag it does not know.
+  static const _ruleSetTags = <String>[
+    'ads',
+    'private',
+    'applications',
+    'microsoft-cn',
+    'apple-cn',
+    'google-cn',
+    'games-cn',
+    'games',
+    'ai',
+    'networktest',
+    'proxy',
+    'cn',
+    'cnip',
+    'telegramip',
+  ];
+
+  List<String> get _regions {
+    final raw = _managed['regions'];
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (item is String) item,
+    ];
+  }
+
+  /// With no selection every set is used, so each row reads as on.
+  bool _regionEnabled(String tag) {
+    final regions = _regions;
+    return regions.isEmpty || regions.contains(tag);
+  }
+
   Json get _options {
     final raw = _managed['options'];
     return raw is Map
@@ -187,6 +221,40 @@ class _ManagedPolicyPageState extends ConsumerState<ManagedPolicyPage> {
           ],
           footer: context.tr(
             'Switches apply to the managed template on the next build.',
+          ),
+        ),
+        generateSection(
+          title: context.tr('Rule sets'),
+          items: [
+            for (final tag in _ruleSetTags)
+              ListItem.toggle(
+                title: Text(tag),
+                value: _regionEnabled(tag),
+                onChanged: _loading || !enabled
+                    ? null
+                    : (value) => _edit((managed) {
+                        // No selection means "every set", so turning one off
+                        // starts from the full list, not from the one tag.
+                        final current = _regions.isEmpty
+                            ? _ruleSetTags
+                            : _regions;
+                        final next = <String>[
+                          for (final item in current)
+                            if (item != tag) item,
+                        ];
+                        if (value) next.add(tag);
+                        // An empty selection means "every set": the kernel only
+                        // prunes when the list is non-empty.
+                        if (next.length == _ruleSetTags.length) {
+                          managed.remove('regions');
+                        } else {
+                          managed['regions'] = next;
+                        }
+                      }),
+              ),
+          ],
+          footer: context.tr(
+            'All sets are used until you narrow the selection.',
           ),
         ),
       ],

@@ -114,6 +114,17 @@ func acquireDocumentLock(lockPath string) (release func(), locked bool) {
 		// lock still held: the writers above all survive unlocked.
 		info, statErr := os.Stat(lockPath)
 		contended := errors.Is(err, os.ErrExist) || (statErr == nil && !info.IsDir())
+		if !contended && errors.Is(err, os.ErrPermission) {
+			// Windows reports ERROR_ACCESS_DENIED, not ERROR_FILE_EXISTS, for a
+			// name another writer is mid-delete: the create fails with a sharing
+			// error and the stat can already miss the name. That is contention,
+			// not a read-only directory, so retry until the deadline instead of
+			// degrading — the same fallback Dart's withExclusiveLock takes for an
+			// unclassified error while the lock is present. A genuinely
+			// unwritable directory keeps failing and still degrades at the
+			// deadline, so the degrade path is preserved, only later.
+			contended = true
+		}
 		if !contended {
 			// No lock name left and the error is not "exists": a real
 			// environment failure (read-only directory, a directory squatting

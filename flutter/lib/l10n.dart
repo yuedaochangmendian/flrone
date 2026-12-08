@@ -1039,6 +1039,7 @@ const _zh = <String, String>{
   'Nodes and subscriptions keep their own outbounds either way.':
       '无论是否启用，节点与订阅都保留自己的出站。',
   'Policy switches': '策略开关',
+  'All sets are used until you narrow the selection.': '未收窄选择时使用全部规则集。',
   'Generate region groups': '生成地区分组',
   'Prefer IPv6 nodes': '优先 IPv6 节点',
   'Block QUIC traffic': '屏蔽 QUIC 流量',

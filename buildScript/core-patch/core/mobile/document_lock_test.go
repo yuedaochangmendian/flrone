@@ -331,6 +331,36 @@ func TestDocumentLockDegradesAfterTheDeadline(t *testing.T) {
 	}
 }
 
+// TestDocumentLockRetriesASharingError pins the Windows window this protocol
+// hit in practice: creating a name another writer is mid-delete answers
+// ERROR_ACCESS_DENIED rather than ERROR_FILE_EXISTS, and the stat can already
+// miss the name. That is contention, so the acquire must keep retrying and take
+// the lock once the delete lands instead of degrading to an unlocked write.
+func TestDocumentLockRetriesASharingError(t *testing.T) {
+	restoreLockSeams(t)
+	target := lockTarget(t)
+	path := lockPathOf(target)
+	release, locked := acquireDocumentLock(path)
+	if !locked {
+		t.Fatal("a free lock must be acquirable")
+	}
+	steps := 0
+	documentLockSleep = func(time.Duration) {
+		steps++
+		if steps == 3 {
+			release()
+		}
+	}
+	gotRelease, gotLocked := acquireDocumentLock(path)
+	if !gotLocked {
+		t.Fatal("the waiter must take the lock once the holder releases")
+	}
+	gotRelease()
+	if steps < 3 {
+		t.Fatalf("the waiter degraded after %d steps instead of retrying", steps)
+	}
+}
+
 // --- route handler integration -------------------------------------------------
 
 // The route handler runs its whole read-modify-write under the route document

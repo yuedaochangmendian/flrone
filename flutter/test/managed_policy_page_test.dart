@@ -115,4 +115,24 @@ void main() {
     expect(saved['enabled'], isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('narrowing the rule sets saves a region selection', (
+    tester,
+  ) async {
+    await mount(tester);
+    stored = <String, dynamic>{'enabled': true};
+    await openPolicy(tester);
+    expect(find.text('telegramip'), findsOneWidget);
+    await tester.ensureVisible(find.text('telegramip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('telegramip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    final regions = saved['regions'];
+    expect(regions, isA<List<dynamic>>());
+    expect((regions as List).contains('telegramip'), isFalse);
+    expect(regions.contains('ai'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

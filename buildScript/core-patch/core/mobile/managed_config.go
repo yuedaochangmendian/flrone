@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 )
 
@@ -187,6 +188,50 @@ func applyManagedOptions(policy managedPolicy, dns, route map[string]any) {
 		dns["strategy"] = "prefer_ipv6"
 	} else if _, present := dns["strategy"]; !present {
 		dns["strategy"] = "prefer_ipv4"
+	}
+	if len(policy.Regions) > 0 {
+		// A region selection narrows the rule sets the template downloads: only
+		// the named tags plus the ones every rule needs stay.
+		keep := make(map[string]bool, len(policy.Regions))
+		for _, tag := range policy.Regions {
+			keep[tag] = true
+		}
+		for _, tag := range managedRequiredRuleSetTags {
+			keep[tag] = true
+		}
+		if sets, ok := route["rule_set"].([]any); ok {
+			kept := make([]any, 0, len(sets))
+			for _, item := range sets {
+				set, _ := item.(map[string]any)
+				tag, _ := set["tag"].(string)
+				if tag == "" || keep[tag] {
+					kept = append(kept, item)
+				}
+			}
+			route["rule_set"] = kept
+		}
+		if rules, ok := route["rules"].([]any); ok {
+			kept := make([]any, 0, len(rules))
+			for _, item := range rules {
+				rule, _ := item.(map[string]any)
+				if rule != nil && managedRuleUsesDroppedSet(rule, keep) {
+					continue
+				}
+				kept = append(kept, item)
+			}
+			route["rules"] = kept
+		}
+	}
+	if len(policy.Order) > 0 {
+		// Order names rule-set tags in priority order; a rule whose first set is
+		// named moves to that position, unranked rules keep their order behind.
+		rank := make(map[string]int, len(policy.Order))
+		for index, tag := range policy.Order {
+			rank[tag] = index
+		}
+		if rules, ok := route["rules"].([]any); ok {
+			route["rules"] = managedReorderRules(rules, rank)
+		}
 	}
 	if len(policy.Removed) > 0 {
 		removed := make(map[string]bool, len(policy.Removed))
@@ -386,4 +431,60 @@ func handleSaveManagedConfig(data json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return managedConfigPayload(payload.Managed, revision+1), nil
+}
+
+// managedRequiredRuleSetTags are the sets the template's own DNS and private
+// bypass rules need; a region selection never drops them.
+var managedRequiredRuleSetTags = []string{"private", "cn", "cnip", "ads"}
+
+// managedRuleUsesDroppedSet reports whether every set a rule names was dropped.
+func managedRuleUsesDroppedSet(rule map[string]any, keep map[string]bool) bool {
+	sets, ok := rule["rule_set"].([]any)
+	if !ok || len(sets) == 0 {
+		return false
+	}
+	for _, item := range sets {
+		if tag, ok := item.(string); ok && keep[tag] {
+			return false
+		}
+	}
+	return true
+}
+
+// managedReorderRules sorts rules by the policy's tag order, keeping the DNS
+// hijack first and preserving the relative order of unranked rules.
+func managedReorderRules(rules []any, rank map[string]int) []any {
+	type entry struct {
+		rule  any
+		rank  int
+		index int
+	}
+	entries := make([]entry, 0, len(rules))
+	for index, item := range rules {
+		rule, _ := item.(map[string]any)
+		position := len(rank) + index
+		if rule != nil {
+			if rule["action"] == "hijack-dns" {
+				position = -1
+			} else if sets, ok := rule["rule_set"].([]any); ok && len(sets) > 0 {
+				if tag, ok := sets[0].(string); ok {
+					if found, present := rank[tag]; present {
+						position = found
+					}
+				}
+			}
+		}
+		entries = append(entries, entry{rule: item, rank: position, index: index})
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		if entries[i].rank != entries[j].rank {
+			return entries[i].rank < entries[j].rank
+		}
+		return entries[i].index < entries[j].index
+	})
+	out := make([]any, 0, len(entries))
+	for _, item := range entries {
+		out = append(out, item.rule)
+	}
+	return out
 }
