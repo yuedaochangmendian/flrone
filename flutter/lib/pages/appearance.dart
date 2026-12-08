@@ -267,7 +267,7 @@ class _AccentColors extends ConsumerWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: listCaptionPaddingOf(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
@@ -413,7 +413,7 @@ class _TextScaleControlState extends ConsumerState<_TextScaleControl> {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: listCaptionPaddingOf(context),
           child: Column(
             spacing: 8,
             children: [

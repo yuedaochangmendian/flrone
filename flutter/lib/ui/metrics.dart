@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
+import 'package:flrone/ui/context.dart';
 import 'package:flrone/ui/view_scope.dart';
 
 extension AdaptiveSizeExt on num {
@@ -72,6 +73,31 @@ class ListInsets {
 }
 
 const listSectionGap = 35.0;
+
+/// A caption set under a list's last section: the same side insets as the rows
+/// above it, so a wide view does not leave the text hanging inside the card.
+EdgeInsets listCaptionPaddingOf(BuildContext context) => EdgeInsets.fromLTRB(
+  ListInsets.of(context).margin,
+  8,
+  ListInsets.of(context).margin,
+  0,
+);
+
+/// The gap a self-drawn block leaves below itself before the next section.
+const blockBottomGap = 12.0;
+
+/// A page's own scrolling body: the list insets on the sides, the caller's top
+/// and the bottom inset plus a card's breathing room below.
+EdgeInsets pageBodyPaddingOf(
+  BuildContext context, {
+  double top = 0,
+  double extraBottom = 24,
+}) => EdgeInsets.fromLTRB(
+  ListInsets.of(context).margin,
+  top,
+  ListInsets.of(context).margin,
+  extraBottom + context.bottomInset,
+);
 
 EdgeInsets listHeaderPaddingOf(BuildContext context) {
   final leading = ListInsets.of(context).leading;

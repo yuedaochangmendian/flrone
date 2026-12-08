@@ -65,12 +65,7 @@ class NetworkToolboxPage extends StatelessWidget {
     return BoxPage(
       title: 'Network toolbox',
       body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          context.contentTopPadding,
-          16,
-          24 + context.bottomInset,
-        ),
+        padding: pageBodyPaddingOf(context, top: context.contentTopPadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

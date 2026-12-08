@@ -91,7 +91,7 @@ class _RuleSetsStatus extends ConsumerWidget {
         ? '${context.tr('Rule sets updated')} · $updated · $time'
         : '${context.tr('Rule sets')}: $updated · $error';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: listCaptionPaddingOf(context),
       child: Text(caption, style: context.listCaptionStyle),
     );
   }

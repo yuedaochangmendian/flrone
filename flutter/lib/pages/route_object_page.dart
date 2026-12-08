@@ -399,7 +399,7 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: listCaptionPaddingOf(context),
           child: Text(
             context.tr(
               'The rule table is the one the kernel emits; nothing is generated around it.',
