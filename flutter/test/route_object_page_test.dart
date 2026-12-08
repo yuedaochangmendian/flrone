@@ -105,7 +105,8 @@ void main() {
 
   Future<void> openRouting(WidgetTester tester) async {
     unawaited(
-      openPage(tester.element(find.byType(HomePage)), const RoutingPage()),
+      // RoutingPage is now Throne's table list; the rule editor is its own page.
+      openPage(tester.element(find.byType(HomePage)), const RouteObjectPage()),
     );
     await tester.pumpAndSettle();
     expect(find.byType(RouteObjectPage), findsOneWidget);

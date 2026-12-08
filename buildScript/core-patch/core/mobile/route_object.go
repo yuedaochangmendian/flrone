@@ -695,7 +695,17 @@ func handleGetRouteProfiles(_ json.RawMessage) (any, error) {
 	current := routeCurrentID()
 	rows := make([]any, 0, len(profiles))
 	for _, profile := range profiles {
-		rows = append(rows, map[string]any{"id": profile.ID, "name": profile.Name})
+		// Throne's profile card shows a summary under the name; the counts are what
+		// this document actually carries, so the list is informative without opening
+		// each table.
+		rules, _ := profile.Route["rules"].([]any)
+		sets, _ := profile.Route["rule_set"].([]any)
+		rows = append(rows, map[string]any{
+			"id":       profile.ID,
+			"name":     profile.Name,
+			"rules":    len(rules),
+			"ruleSets": len(sets),
+		})
 	}
 	return map[string]any{"profiles": rows, "current": current, "version": revision}, nil
 }

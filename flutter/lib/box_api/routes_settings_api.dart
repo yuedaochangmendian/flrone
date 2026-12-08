@@ -211,6 +211,8 @@ class RouteProfileList {
             RouteProfile(
               (item['id'] as num?)?.toInt() ?? 0,
               item['name']?.toString() ?? '',
+              rules: (item['rules'] as num?)?.toInt() ?? 0,
+              ruleSets: (item['ruleSets'] as num?)?.toInt() ?? 0,
             ),
       ],
       (answer['current'] as num?)?.toInt() ?? 0,
@@ -221,7 +223,16 @@ class RouteProfileList {
 
 /// One named routing table.
 class RouteProfile {
-  const RouteProfile(this.id, this.name);
+  const RouteProfile(
+    this.id,
+    this.name, {
+    this.rules = 0,
+    this.ruleSets = 0,
+  });
   final int id;
   final String name;
+
+  /// What the table carries, for the card's summary line.
+  final int rules;
+  final int ruleSets;
 }
