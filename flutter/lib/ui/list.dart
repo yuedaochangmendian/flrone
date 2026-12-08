@@ -254,7 +254,50 @@ Widget generateGroup(Iterable<Widget> items) {
   );
 }
 
+/// One grouped section. It carries its title so a page shell can tell whether the
+/// body opens on a caption: a caption brings its own top gap, and the shell has to
+/// subtract that once so every page's first caption lands at the same place.
+class AppSection extends StatelessWidget {
+  const AppSection({
+    super.key,
+    required this.title,
+    required this.child,
+    this.isEmpty = false,
+  });
+
+  final String? title;
+  final Widget child;
+
+  /// An empty section renders nothing, so it is not the body's visual first.
+  final bool isEmpty;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 Widget generateSection({
+  String? title,
+  required Iterable<Widget> items,
+  List<IconButtonData> actions = const [],
+  String? footer,
+  bool atTop = false,
+  bool last = false,
+}) {
+  return AppSection(
+    title: title,
+    isEmpty: items.isEmpty,
+    child: _sectionBody(
+      title: title,
+      items: items,
+      actions: actions,
+      footer: footer,
+      atTop: atTop,
+      last: last,
+    ),
+  );
+}
+
+Widget _sectionBody({
   String? title,
   required Iterable<Widget> items,
   List<IconButtonData> actions = const [],

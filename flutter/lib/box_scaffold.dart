@@ -15,6 +15,19 @@ EdgeInsets boxPagePadding(BuildContext context) => EdgeInsets.fromLTRB(
   24 + context.bottomInset,
 );
 
+/// True when the first thing a page body renders is a section caption. An empty
+/// section renders nothing, so it is skipped rather than counted.
+bool _opensOnCaption(List<Widget> children) {
+  for (final child in children) {
+    if (child is AppSection) {
+      if (child.isEmpty) continue;
+      return child.title != null;
+    }
+    return false;
+  }
+  return false;
+}
+
 /// The one page shell: title bar, optional validation line, and a scrolling
 /// body. Forms, settings screens and plain lists all use it.
 class BoxPage extends StatelessWidget {
@@ -63,7 +76,15 @@ class BoxPage extends StatelessWidget {
       child:
           body ??
           ListView(
-            padding: boxPagePadding(context),
+            // A body that opens on a caption must not pay the caption's own top
+            // gap twice: the shell subtracts it once, so the first caption sits
+            // where every other page's content starts. Pages drawing their own
+            // list do the same with context.sectionsTopPadding.
+            padding: boxPagePadding(context).copyWith(
+              top: error == null && _opensOnCaption(children)
+                  ? context.sectionsTopPadding
+                  : context.contentTopPadding,
+            ),
             children: [
               if (error != null)
                 Padding(

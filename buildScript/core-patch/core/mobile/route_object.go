@@ -736,6 +736,10 @@ func handleSaveRouteProfile(data json.RawMessage) (any, error) {
 	var payload struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
+		// A bundled preset's rules. Providers are derived from the tags they
+		// reference through the same catalog the default table uses, so the
+		// rule-set mirror setting still applies and no URL is hard-coded.
+		Rules []any `json:"rules"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return nil, err
@@ -773,13 +777,79 @@ func handleSaveRouteProfile(data json.RawMessage) (any, error) {
 				next = profile.ID + 1
 			}
 		}
-		profiles = append(profiles, routeProfile{ID: next, Name: name, Route: defaultRouteObject(catalog)})
+		route := defaultRouteObject(catalog)
+		if len(payload.Rules) > 0 {
+			seeded, err := routeObjectFromPresetRules(catalog, payload.Rules)
+			if err != nil {
+				return nil, err
+			}
+			route = seeded
+		}
+		profiles = append(profiles, routeProfile{ID: next, Name: name, Route: route})
 		payload.ID = next
 	}
 	if err := writeRouteLibrary(profiles, revision+1); err != nil {
 		return nil, err
 	}
 	return map[string]any{"id": payload.ID, "version": revision + 1}, nil
+}
+
+// routeObjectFromPresetRules builds a startable table from a preset's rules: the
+// rules verbatim, a remote provider for every rule-set tag they reference, and
+// the same final the default table uses. A preset carries no URLs, so the mirror
+// choice is honoured exactly as it is for the bundled default.
+func routeObjectFromPresetRules(catalog simpleRuleSetCatalog, rules []any) (map[string]any, error) {
+	seen := map[string]bool{}
+	tags := make([]string, 0, 8)
+	var collect func(value any)
+	collect = func(value any) {
+		switch typed := value.(type) {
+		case map[string]any:
+			for key, item := range typed {
+				if key == "rule_set" {
+					switch list := item.(type) {
+					case []any:
+						for _, entry := range list {
+							if tag, ok := entry.(string); ok && !seen[tag] {
+								seen[tag] = true
+								tags = append(tags, tag)
+							}
+						}
+					case string:
+						if !seen[list] {
+							seen[list] = true
+							tags = append(tags, list)
+						}
+					}
+					continue
+				}
+				collect(item)
+			}
+		case []any:
+			for _, item := range typed {
+				collect(item)
+			}
+		}
+	}
+	collect(rules)
+	providers := make([]any, 0, len(tags))
+	for _, tag := range tags {
+		providers = append(providers, map[string]any{
+			"type":   "remote",
+			"tag":    tag,
+			"format": "binary",
+			"url":    defaultRuleSetURL(catalog, tag),
+		})
+	}
+	route := map[string]any{
+		"rules":    rules,
+		"rule_set": providers,
+		"final":    "proxy",
+	}
+	if err := normalizeRouteObject(route); err != nil {
+		return nil, fmt.Errorf("the preset is not a valid routing table: %w", err)
+	}
+	return route, nil
 }
 
 // handleDeleteRouteProfile drops one table. The last table cannot be deleted: a
