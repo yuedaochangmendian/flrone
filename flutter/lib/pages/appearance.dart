@@ -7,7 +7,7 @@ import '../widgets.dart';
 import '../theme_settings.dart';
 import '../components/theme_preview.dart';
 import '../components/palette.dart';
-import 'settings.dart';
+import 'notification_rows.dart';
 
 /// FlClash's Android appearance controls, driven by B-box preferences.
 ///
@@ -195,6 +195,17 @@ class AppearancePage extends ConsumerWidget {
           const SizedBox(height: 16),
           // Upstream groups the notification rows under Appearance
           // (`settings_appearance.xml`), not on a page of their own.
+          generateSection(
+            title: context.tr('Profiles'),
+            items: [
+              const SettingToggle(
+                'Always show the address',
+                'alwaysShowAddress',
+                restart: false,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           generateSection(
             title: context.tr('Notification'),
             items: [

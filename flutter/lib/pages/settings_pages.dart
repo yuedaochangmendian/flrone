@@ -186,17 +186,19 @@ class TunPage extends ConsumerWidget {
             ),
           ],
         ),
-        // Upstream's `apps` category: the per-app list is a screen of its own.
-        generateSection(
-          title: context.tr('Apps'),
-          items: [
-            ListItem.open(
-              leading: const GlyphIcon(AppGlyphs.appsList),
-              title: Text(context.tr('Proxied apps')),
-              widget: const AccessPage(),
-            ),
-          ],
-        ),
+        // Upstream's `apps` category. The host manifest still decides whether the
+        // per-app screen exists at all.
+        if (ref.watch(capabilitiesProvider).of('perApp'))
+          generateSection(
+            title: context.tr('Apps'),
+            items: [
+              ListItem.open(
+                leading: const GlyphIcon(AppGlyphs.appsList),
+                title: Text(context.tr('Proxied apps')),
+                widget: const AccessPage(),
+              ),
+            ],
+          ),
         generateSection(
           title: context.tr('TUN address'),
           items: [

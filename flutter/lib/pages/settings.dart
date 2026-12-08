@@ -12,6 +12,7 @@ import 'settings_pages.dart';
 import 'testing_page.dart';
 
 export 'appearance.dart';
+export 'notification_rows.dart';
 export 'access_page.dart';
 export 'about_page.dart';
 export 'backup_page.dart';
@@ -104,63 +105,6 @@ List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
   ];
 }
 
-/// A permission-aware row: shows whether the OS allows notifications and opens the
-/// system notification settings when the user needs to re-enable them.
-class NotificationPermissionRow extends ConsumerStatefulWidget {
-  const NotificationPermissionRow({super.key});
-  @override
-  ConsumerState<NotificationPermissionRow> createState() =>
-      _NotificationPermissionRowState();
-}
-
-class _NotificationPermissionRowState
-    extends ConsumerState<NotificationPermissionRow> {
-  bool? _allowed;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final state = await ref
-          .read(boxControllerProvider)
-          .notificationPermissionState();
-      if (!mounted) return;
-      setState(
-        () => _allowed = state['granted'] == true && state['enabled'] == true,
-      );
-    } catch (_) {
-      if (mounted) setState(() => _allowed = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final allowed = _allowed;
-    final subtitle = allowed == null
-        ? context.tr('Unavailable')
-        : allowed
-        ? context.tr('Allowed')
-        : context.tr('Blocked — turn on in system settings');
-    return ListItem(
-      leading: const GlyphIcon(AppGlyphs.status),
-      title: Text(context.tr('Notification permission')),
-      subtitle: Text(subtitle),
-      trailing: IconButton(
-        icon: const GlyphIcon(AppGlyphs.openExternal),
-        tooltip: context.tr('Open system settings'),
-        onPressed: () async {
-          await ref.read(boxControllerProvider).openNotificationSettings();
-          await _load();
-        },
-      ),
-    );
-  }
-}
-
 /// Throne's General page: connection, behaviour, and the update entry upstream keeps here.
 ///
 /// Removed here, because Throne has no equivalent: auto redirect, dynamic notification, deprecation
@@ -240,12 +184,9 @@ class GeneralPage extends ConsumerWidget {
               'skipDeleteConfirmation',
               restart: false,
             ),
-            // Upstream keeps "allow bypass" here; the per-app list itself is under TUN.
-            const SettingToggle(
-              'Allow bypass',
-              'allowBypass',
-              restart: false,
-            ),
+            // `allowBypass` is TUN's "Bypass private ranges" row: this host has one
+            // key for it (upstream splits it in two), so a second row here would
+            // silently hide TUN's private-range list.
             ListItem(
               title: Text(context.tr('Battery optimization')),
               subtitle: Text(
@@ -257,11 +198,16 @@ class GeneralPage extends ConsumerWidget {
               ),
               onTap: () => box.batteryOpen(),
             ),
+            // No upstream counterpart, but it is the only self-rescue when a
+            // rule-set download fails and blocks the start.
+            const SettingToggle(
+              'Start without rule sets',
+              'startWithoutRuleSets',
+              restart: false,
+            ),
             ListItem(
               title: Text(context.tr('Background restrictions')),
-              subtitle: Text(
-                context.tr('Open the vendor autostart settings'),
-              ),
+              subtitle: Text(context.tr('Open the vendor autostart settings')),
               onTap: () => box.appsChina(),
             ),
           ],
@@ -284,128 +230,4 @@ class GeneralPage extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// The service notification's buttons. The host keeps a fixed order (stop, previous, next,
-/// switch, reset) and shows the first three enabled ones, so the picker is a checkbox list
-/// and whatever it saves is re-ordered and truncated by `ServiceNotification` itself.
-///
-/// An empty selection is valid and means "no buttons"; a missing key (older host) renders as
-/// the built-in default set.
-class NotificationActionsSetting extends ConsumerWidget {
-  const NotificationActionsSetting({super.key});
-
-  /// The host's button ids in its `ACTION_ORDER`, with the label the dialog shows.
-  static const actions = <(String, String)>[
-    ('stop', 'Stop'),
-    ('previous', 'Previous'),
-    ('next', 'Next'),
-    ('switch', 'Switch…'),
-    ('reset', 'Reset connections'),
-  ];
-
-  static const defaults = <String>['stop', 'next', 'switch'];
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // The box is only used inside the tap callback; `read` is enough there, and
-    // watching the whole state bridge rebuilt this row on unrelated changes.
-    final box = ref.read(boxControllerProvider);
-    final raw = ref.watch(
-      settingsProvider.select((s) => s['notificationActions']),
-    );
-    final selected = raw is List ? raw.whereType<String>().toList() : defaults;
-    return ListItem(
-      title: Text(context.tr('Notification buttons')),
-      subtitle: Text(
-        _summary(context, selected),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      onTap: () async {
-        final saved = await showAppDialog<List<String>>(
-          context,
-          child: _NotificationActionsEditor(initial: selected),
-        );
-        if (saved != null) {
-          await box.setSetting('notificationActions', saved, restart: false);
-        }
-      },
-    );
-  }
-
-  String _summary(BuildContext context, List<String> selected) {
-    if (selected.isEmpty) return context.tr('None');
-    final names = selected.map((id) => _label(context, id));
-    return names.join(', ');
-  }
-
-  String _label(BuildContext context, String id) => context.tr(
-    actions.firstWhere((action) => action.$1 == id, orElse: () => (id, id)).$2,
-  );
-}
-
-class _NotificationActionsEditor extends StatefulWidget {
-  const _NotificationActionsEditor({required this.initial});
-
-  final List<String> initial;
-
-  @override
-  State<_NotificationActionsEditor> createState() =>
-      _NotificationActionsEditorState();
-}
-
-class _NotificationActionsEditorState
-    extends State<_NotificationActionsEditor> {
-  late final Set<String> _selected = {...widget.initial};
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: context.tr('Notification buttons'),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('Cancel')),
-      ),
-      TextButton(
-        // Keep the host's order, not the dialog's: the save is what the service reads.
-        onPressed: () => Navigator.pop(
-          context,
-          NotificationActionsSetting.actions
-              .map((a) => a.$1)
-              .where(_selected.contains)
-              .toList(),
-        ),
-        child: Text(context.tr('Save')),
-      ),
-    ],
-    // Prism's own checkbox row, consistent with the app's ListItem primitives.
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            context.tr(
-              'The first three of the enabled ones show, in a fixed order',
-            ),
-            style: AppTextStyle.caption1.of(context),
-          ),
-        ),
-        for (final (id, label) in NotificationActionsSetting.actions)
-          ListItem.checkbox(
-            value: _selected.contains(id),
-            title: Text(context.tr(label)),
-            onChanged: (value) => setState(() {
-              if (value == true) {
-                _selected.add(id);
-              } else {
-                _selected.remove(id);
-              }
-            }),
-          ),
-      ],
-    ),
-  );
 }

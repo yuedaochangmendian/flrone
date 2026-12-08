@@ -1030,6 +1030,7 @@ const _zh = <String, String>{
   'Speed test timeout': '测速超时',
   'Simple download URL': '简单下载 URL',
   'Reset settings': '重置设置',
+  'Start without rule sets': '无规则集也启动',
   'Restore every service setting to its default': '将每项服务设置恢复为默认值',
   'Misc': '其他',
   'Reset failed': '重置失败',

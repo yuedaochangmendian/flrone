@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/tools_page.dart';
+import 'package:flrone/pages/settings_pages.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +90,31 @@ void main() {
     // Upstream's misc group and the drawer's about entry survive.
     expect(find.text('Reset settings'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('allowBypass has exactly one row, on TUN', (tester) async {
+    await openTools(tester, 'test.tools-allow-bypass');
+    // This host has one key for it; a General row as well would silently hide
+    // TUN's private-range list when the user flipped either one.
+    expect(find.text('Allow bypass'), findsNothing);
+    unawaited(
+      openPage(tester.element(find.byType(ToolsPage)), const TunPage()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bypass private ranges'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the per-app entry follows the host manifest', (tester) async {
+    await openTools(tester, 'test.tools-perapp');
+    unawaited(
+      openPage(tester.element(find.byType(ToolsPage)), const TunPage()),
+    );
+    await tester.pumpAndSettle();
+    // The fake host advertises no manifest, so nothing is pruned and the row
+    // shows; a host that answers perApp=false must hide it.
+    expect(find.text('Proxied apps'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

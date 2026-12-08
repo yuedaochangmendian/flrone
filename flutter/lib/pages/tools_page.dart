@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../widgets.dart';
 import '../providers/box_providers.dart';
-import '../services/ui_overlay.dart';
 import '../components/tool_icon.dart';
 import 'logs_page.dart';
 import 'settings.dart';
@@ -70,14 +69,14 @@ Future<void> _resetSettings(BuildContext context, WidgetRef ref) async {
     return;
   }
   final box = ref.read(boxControllerProvider);
-  final keys = box.settings.keys
-      .where((key) => !uiOnlyKeys.contains(key))
-      .toList();
-  if (keys.isEmpty) return;
-  final ok = await box.resetSettings(keys);
+  // An empty list already means "every Throne setting": resetSettings splits the
+  // Dart-owned overlay out itself, and the host resets keys the current map does
+  // not happen to carry. Hand-picking from box.settings would miss those.
+  final ok = await box.resetSettings(const []);
   if (!context.mounted) return;
   showAppBanner(context, context.tr(ok ? 'Done' : 'Reset failed'));
 }
+
 /// Sections whose every entry was pruned must not leave an empty card behind.
 Widget _section(List<Widget> items, {String? title}) => items.isEmpty
     ? const SizedBox.shrink()

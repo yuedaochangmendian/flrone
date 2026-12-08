@@ -27,7 +27,16 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
     setState(() => _exporting = true);
     showAppBanner(context, context.tr('Preparing diagnostics…'));
     try {
-      final bundle = await DiagnosticsBundleBuilder(box: box).build();
+      // The row promises logs, so the bundle must carry them: the builder takes
+      // the tail as text and keeps only what fits its budget.
+      final tail = box.logs
+          .map((row) => row['message']?.toString() ?? '')
+          .where((message) => message.isNotEmpty)
+          .join('\n');
+      final bundle = await DiagnosticsBundleBuilder(
+        box: box,
+        logTail: tail,
+      ).build();
       final saved = await box.documentSave(
         DiagnosticsBundleBuilder.fileName(DateTime.now()),
         bundle,
@@ -56,11 +65,11 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
             leading: const GlyphIcon(AppGlyphs.export),
             title: Text(context.tr('Export diagnostics')),
             subtitle: Text(
-              context.tr('Settings, logs and core state, with secrets redacted'),
+              context.tr(
+                'Settings, logs and core state, with secrets redacted',
+              ),
             ),
-            trailing: _exporting
-                ? const ActivityIndicator(size: 18)
-                : null,
+            trailing: _exporting ? const ActivityIndicator(size: 18) : null,
             onTap: _exporting ? null : _export,
           ),
         ],
