@@ -373,6 +373,16 @@ func (builder *configBuilder) prepareNativeRule(rule map[string]any, mode outbou
 		return nil, false
 	}
 	builder.applyTLSSpoofDefault(prepared, action)
+	// The editor stores the override as a row flag, but the kernel spells it as
+	// its own action and that action takes no fields (option/rule_action.go
+	// registers it bare). Forwarding the flag made the kernel refuse the whole
+	// route object with "unknown field sniff_override_dest".
+	if action == "sniff" && boolOf(prepared["sniff_override_dest"]) {
+		delete(prepared, "sniff_override_dest")
+		delete(prepared, "sniffer")
+		delete(prepared, "timeout")
+		prepared["action"] = "sniff-override-destination"
+	}
 	if action == "logical" {
 		nested, ok := prepared["rules"].([]any)
 		if !ok {
