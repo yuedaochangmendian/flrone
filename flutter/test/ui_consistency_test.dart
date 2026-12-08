@@ -46,8 +46,12 @@ void main() {
         ),
       ),
     );
-    expect(padding.left, 16);
-    expect(padding.right, 16);
+    // FlClash's pages use context.listInsets.page(): the gutter is the list
+    // margin (16 compact, 20 on a wider view), not a fixed 16. A fixed 16 left the
+    // page gutter narrower than the cards inside it once the view widened.
+    final insets = ListInsets.of(tester.element(find.byType(SizedBox)));
+    expect(padding.left, insets.margin);
+    expect(padding.right, insets.margin);
     expect(padding.top, greaterThan(0));
     expect(padding.bottom, greaterThanOrEqualTo(24));
   });

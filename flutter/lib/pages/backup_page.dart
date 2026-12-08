@@ -420,11 +420,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             // This body opens on a grouped section, so it keeps
             // sectionsTopPadding (the section header brings its own gap);
             // the horizontal gutters and foot match boxPagePadding.
-            padding: EdgeInsets.fromLTRB(
-              16,
-              context.sectionsTopPadding,
-              16,
-              24 + context.bottomInset,
+            padding: context.listInsets.page(
+              top: context.sectionsTopPadding,
+              bottom: 24 + context.bottomInset,
             ),
             children: [
               generateSection(

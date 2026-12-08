@@ -8,12 +8,9 @@ import 'ui/ui.dart';
 import 'ui/icons/icons.dart';
 
 /// The ordinary page's gutters and its clearance above and below the chrome.
-EdgeInsets boxPagePadding(BuildContext context) => EdgeInsets.fromLTRB(
-  16,
-  context.contentTopPadding,
-  16,
-  24 + context.bottomInset,
-);
+EdgeInsets boxPagePadding(BuildContext context) =>
+    ListInsets.of(context)
+        .page(top: context.contentTopPadding, bottom: 24 + context.bottomInset);
 
 /// True when the first thing a page body renders is a section caption. An empty
 /// section renders nothing, so it is skipped rather than counted.
