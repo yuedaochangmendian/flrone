@@ -198,29 +198,6 @@ func TestManagedDirectModeStaysOffTheTunnel(t *testing.T) {
 	}
 }
 
-// TestManagedDNSRulesNeedNoRouteRuleSets pins the device start failure this
-// template hit: the kernel builds the DNS router before it initializes the route
-// rule sets, so a DNS rule naming a route-only set fails the start with
-// "rule-set not found". No DNS rule may reference a rule_set.
-func TestManagedDNSRulesNeedNoRouteRuleSets(t *testing.T) {
-	dns, _, err := managedTemplateSections(decodeManagedPolicy(nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rules, _ := dns["rules"].([]any)
-	if len(rules) == 0 {
-		t.Fatal("the managed dns must keep its rules")
-	}
-	for index, item := range rules {
-		rule, _ := item.(map[string]any)
-		if rule == nil {
-			continue
-		}
-		if _, present := rule["rule_set"]; present {
-			t.Fatalf("dns rule[%d] names a rule_set; the DNS router cannot see route sets: %v", index, rule)
-		}
-	}
-}
 
 // TestManagedDNSStartsWithAMissingRouteSet is the device start failure this
 // template hit: "initialize dns router: dns rule[N]: rule-set not found:
@@ -272,5 +249,67 @@ func TestManagedDNSStartsWithAMissingRouteSet(t *testing.T) {
 	}
 	if err := CheckConfig(string(encoded)); err != nil {
 		t.Fatalf("a missing route set must not block the managed start: %v", err)
+	}
+}
+// TestManagedRegionPruningKeepsDNSRuleSets is the device start failure:
+// "initialize dns router: dns rule[3]: rule-set not found: microsoft-cn".
+// The DNS rules name rule sets, and narrowing `regions` prunes the provider
+// list — so a pruned set a DNS rule still references takes the start down.
+// Every set the DNS half references must survive any region selection.
+func TestManagedRegionPruningKeepsDNSRuleSets(t *testing.T) {
+	dns, route, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		Regions: []string{"ai"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := map[string]bool{}
+	for _, item := range route["rule_set"].([]any) {
+		if set, ok := item.(map[string]any); ok {
+			if tag, ok := set["tag"].(string); ok {
+				declared[tag] = true
+			}
+		}
+	}
+	for _, rule := range dns["rules"].([]any) {
+		item, _ := rule.(map[string]any)
+		if item == nil {
+			continue
+		}
+		tags, _ := item["rule_set"].([]any)
+		for _, tag := range tags {
+			name, _ := tag.(string)
+			if name != "" && !declared[name] {
+				t.Fatalf("a narrowed selection dropped %q while a DNS rule names it; that is the start failure", name)
+			}
+		}
+	}
+}
+
+// TestManagedRuleSetsAreCachedAndDetoured pins the delivery of the sets: a
+// path keeps them on disk, and download_detour fetches them through the tunnel
+// because GitHub is unreachable directly on the networks this template targets.
+func TestManagedRuleSetsAreCachedAndDetoured(t *testing.T) {
+	_, route, err := managedTemplateSections(decodeManagedPolicy(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := route["rule_set"].([]any)
+	if len(sets) == 0 {
+		t.Fatal("the template must declare its rule sets")
+	}
+	for _, item := range sets {
+		set, _ := item.(map[string]any)
+		if set == nil {
+			continue
+		}
+		tag, _ := set["tag"].(string)
+		if set["path"] == "" || set["path"] == nil {
+			t.Fatalf("rule set %q has no cache path", tag)
+		}
+		if set["download_detour"] != tagProxy {
+			t.Fatalf("rule set %q must download through the tunnel, got %v", tag, set["download_detour"])
+		}
 	}
 }

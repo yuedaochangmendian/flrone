@@ -1,18 +1,27 @@
-// The bundled managed template: a DustinWin-style sing-box dns/route pair.
+// The bundled managed template: DustinWin's sing-box dns/route pair.
 //
-// It is the fallback the managed pipeline emits when the policy carries no
-// saved template. Rule sets come from the DustinWin ruleset_geodata release;
-// DNS keeps domestic domains on domestic resolvers and everything else on
-// FakeIP, with the proxy resolvers reached through the selected outbound.
+// Source of truth: the upstream ruleset tutorials
+//   dns:   _posts/2024-08-22-dnsbypass-singboxr-ruleset.md
+//   route: _posts/2024-08-22-link-singboxr-ruleset.md
+// The rule sets are his ruleset_geodata release. Two deliberate differences:
+// dns_alidns is tls rather than quic (a build may omit with_quic), and the
+// selector outbounds upstream names with emoji are this app's proxy/direct tags.
 package mobile
 
 // managedRuleSetBaseURL is the DustinWin rule-set release the template reads.
 const managedRuleSetBaseURL = "https://github.com/DustinWin/ruleset_geodata/releases/download/sing-box-ruleset/"
 
+// managedRuleSetCachePath keeps every downloaded set on disk. Without it the
+// first start has to fetch all of them from GitHub before the tunnel is up,
+// which fails on a network that needs the proxy to reach GitHub at all — and a
+// set that did not load takes the whole start down when a DNS rule names it.
+const managedRuleSetCachePath = "ruleset/{tag}.srs"
+
 // managedRuleSetTags are the rule sets the default template declares.
 var managedRuleSetTags = []string{
-	"ads", "private", "applications", "microsoft-cn", "apple-cn", "google-cn",
-	"games-cn", "games", "ai", "networktest", "proxy", "cn", "cnip", "telegramip",
+	"ads", "private", "privateip", "applications", "microsoft-cn", "apple-cn",
+	"google-cn", "games-cn", "games", "media", "ai", "networktest", "proxy",
+	"cn", "cnip", "telegramip", "fakeip-filter",
 }
 
 func managedRuleSetProvider(tag string) map[string]any {
@@ -21,6 +30,10 @@ func managedRuleSetProvider(tag string) map[string]any {
 		"type":   "remote",
 		"format": "binary",
 		"url":    managedRuleSetBaseURL + tag + ".srs",
+		"path":   managedRuleSetCachePath,
+		// Fetch through the selected outbound: GitHub is unreachable directly on
+		// the networks this template is for.
+		"download_detour": tagProxy,
 	}
 }
 
@@ -37,16 +50,15 @@ func defaultManagedTemplate() map[string]any {
 					"tag":  "hosts",
 					"type": "hosts",
 					"predefined": map[string]any{
-						"dns.alidns.com":      []any{"223.5.5.5", "223.6.6.6"},
-						"doh.pub":             []any{"1.12.12.12", "120.53.53.53"},
-						"dns.google":          []any{"8.8.8.8", "8.8.4.4"},
-						"cloudflare-dns.com":  []any{"1.1.1.1", "1.0.0.1"},
+						"dns.alidns.com":     []any{"223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1"},
+						"doh.pub":            []any{"1.12.12.12", "120.53.53.53"},
+						"dns.google":         []any{"8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"},
+						"cloudflare-dns.com": []any{"1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"},
 					},
 				},
 				map[string]any{"tag": "dns_local", "type": "local"},
-				// tls, not quic: the lite/full tag lists both carry with_utls but a
-				// host or CI build may omit with_quic, and the template must start
-				// in every flavor.
+				// tls, not quic: a host or CI build may omit with_quic, and the
+				// template must start in every flavor.
 				map[string]any{"tag": "dns_alidns", "type": "tls", "server": "dns.alidns.com", "domain_resolver": "hosts"},
 				map[string]any{"tag": "dns_dnspod", "type": "https", "server": "doh.pub", "domain_resolver": "hosts"},
 				map[string]any{"tag": "dns_google", "type": "https", "server": "dns.google", "domain_resolver": "hosts", "detour": tagProxy},
@@ -55,64 +67,62 @@ func defaultManagedTemplate() map[string]any {
 				map[string]any{"tag": "dns_proxy", "type": "group", "servers": []any{"dns_google", "dns_cloudflare"}},
 				map[string]any{"tag": "dns_fakeip", "type": "fakeip", "inet4_range": "198.18.0.0/15", "inet6_range": "2001:2::/64"},
 			},
-			// DNS rules must not name route rule sets: the kernel builds the DNS
-			// router (box.go dns.NewRouter) before it initializes the route rule
-			// sets, so a `rule_set` here fails the start with "rule-set not found".
-			// Domain conditions carry the same intent and resolve at construction.
+			// Upstream's seven rules, in order. fakeip-filter is the exclusion list
+			// (domestic CDNs, NTP, STUN, ...): those names must get a real address.
+			// The last two are the leak-free tail: an unknown name is evaluated on
+			// the domestic resolver, and a response whose IP is domestic is answered
+			// directly instead of falling through to the proxy resolver.
 			"rules": []any{
-				map[string]any{"preferred_by": []any{"hosts"}, "server": "hosts"},
-				map[string]any{"domain_suffix": []any{"lan", "local", "localhost", "home.arpa", "in-addr.arpa", "ip6.arpa"}, "server": "dns_local"},
-				map[string]any{"domain_suffix": managedDirectDNSSuffixes, "server": "dns_direct"},
-				map[string]any{"domain_keyword": managedProxyDNSKeywords, "query_type": []any{"A", "AAAA"}, "server": "dns_fakeip"},
-				map[string]any{"domain_suffix": []any{"cn"}, "server": "dns_direct"},
+				map[string]any{"clash_mode": []any{"Direct"}, "server": "dns_direct"},
+				map[string]any{"clash_mode": []any{"Global"}, "server": "dns_proxy"},
+				map[string]any{"rule_set": []any{"fakeip-filter"}, "server": "dns_direct"},
+				map[string]any{"rule_set": []any{"proxy"}, "query_type": []any{"A", "AAAA"}, "server": "dns_fakeip"},
+				map[string]any{"rule_set": []any{"cn"}, "server": "dns_direct"},
+				map[string]any{"action": "evaluate", "server": "dns_direct"},
+				map[string]any{"match_response": true, "rule_set": []any{"cnip"}, "action": "respond"},
 			},
-			"final":             "dns_direct",
-			"strategy":          "prefer_ipv4",
-			"optimistic":        true,
-			"reverse_mapping":   true,
+			// Unknown names go to the proxy resolver, not the domestic one: a
+			// domestic answer for a foreign name is the leak this template avoids.
+			"final":           "dns_proxy",
+			"strategy":        "prefer_ipv4",
+			"optimistic":      true,
+			"reverse_mapping": true,
 		},
 		"route": map[string]any{
 			"default_domain_resolver": "dns_direct",
 			"rules": []any{
+				map[string]any{"action": "sniff"},
 				map[string]any{"type": "logical", "mode": "or", "rules": []any{
 					map[string]any{"protocol": []any{"dns"}},
 					map[string]any{"port": []any{53}},
 				}, "action": "hijack-dns"},
+				map[string]any{"clash_mode": []any{"Direct"}, "outbound": tagDirect},
+				map[string]any{"clash_mode": []any{"Global"}, "outbound": tagProxy},
 				map[string]any{"rule_set": []any{"private"}, "outbound": tagDirect},
+				map[string]any{"rule_set": []any{"ads"}, "action": "reject"},
+				// BitTorrent listens here; upstream keeps it off the tunnel.
+				map[string]any{"port_range": []any{"6881:6889"}, "outbound": tagDirect},
 				map[string]any{"rule_set": []any{"applications"}, "outbound": tagDirect},
 				map[string]any{"rule_set": []any{"microsoft-cn"}, "outbound": tagDirect},
 				map[string]any{"rule_set": []any{"apple-cn"}, "outbound": tagDirect},
 				map[string]any{"rule_set": []any{"google-cn"}, "outbound": tagDirect},
 				map[string]any{"rule_set": []any{"games-cn"}, "outbound": tagDirect},
 				map[string]any{"rule_set": []any{"games"}, "outbound": tagProxy},
+				map[string]any{"rule_set": []any{"media"}, "outbound": tagProxy},
 				map[string]any{"rule_set": []any{"ai"}, "outbound": tagProxy},
 				map[string]any{"rule_set": []any{"networktest"}, "outbound": tagProxy},
 				map[string]any{"rule_set": []any{"proxy"}, "outbound": tagProxy},
 				map[string]any{"rule_set": []any{"cn"}, "outbound": tagDirect},
-				map[string]any{"ip_is_private": true, "outbound": tagDirect},
-				map[string]any{"rule_set": []any{"cnip"}, "outbound": tagDirect},
+				map[string]any{"rule_set": []any{"privateip"}, "outbound": tagDirect},
 				map[string]any{"rule_set": []any{"telegramip"}, "outbound": tagProxy},
+				// Resolve the name before the IP tables: without it cnip only ever
+				// matches a connection that already carries an address.
+				map[string]any{"action": "resolve", "match_only": true},
+				map[string]any{"rule_set": []any{"cnip"}, "outbound": tagDirect},
 			},
 			"rule_set":              ruleSets,
 			"final":                 tagProxy,
 			"auto_detect_interface": true,
 		},
 	}
-}
-
-// managedDirectDNSSuffixes are the domestic services whose names must resolve
-// through the domestic resolvers. They mirror the microsoft-cn / apple-cn /
-// google-cn / games-cn route sets without depending on a downloaded rule set.
-var managedDirectDNSSuffixes = []any{
-	"microsoft.com", "windows.com", "office.com", "live.com", "msn.com",
-	"apple.com", "icloud.com", "mzstatic.com",
-	"googleapis.cn", "gstatic.cn", "google.cn",
-	"steamcontent.com", "steampowered.cn", "qq.com", "weixin.qq.com",
-}
-
-// managedProxyDNSKeywords are the services that must resolve through FakeIP so
-// the tunnel, not the local resolver, decides the address.
-var managedProxyDNSKeywords = []any{
-	"google", "youtube", "github", "openai", "chatgpt", "anthropic", "claude",
-	"telegram", "twitter", "facebook", "instagram", "netflix", "cloudflare",
 }

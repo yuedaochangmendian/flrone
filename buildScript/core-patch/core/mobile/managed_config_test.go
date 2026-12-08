@@ -28,8 +28,10 @@ func TestManagedTemplateSectionsDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default template: %v", err)
 	}
-	if dns["final"] != "dns_direct" {
-		t.Fatalf("dns final = %v", dns["final"])
+	// Upstream sends an unknown name to the proxy resolver: a domestic answer
+	// for a foreign name is the leak the template exists to avoid.
+	if dns["final"] != "dns_proxy" {
+		t.Fatalf("dns final = %v, want dns_proxy", dns["final"])
 	}
 	if route["final"] != tagProxy {
 		t.Fatalf("route final = %v", route["final"])
@@ -141,10 +143,31 @@ func TestManagedOptionsBlockQuicAndAdblock(t *testing.T) {
 	if !quic || !ads {
 		t.Fatalf("quic=%v ads=%v, both rejects must be present", quic, ads)
 	}
-	// The DNS hijack must stay ahead of every policy reject.
+	// Upstream leads with sniff, then the DNS hijack; every policy reject must
+	// come after the hijack so DNS traffic is never rejected.
 	first, _ := rules[0].(map[string]any)
-	if first["action"] != "hijack-dns" {
-		t.Fatalf("first rule = %v, want the DNS hijack", first)
+	if first["action"] != "sniff" {
+		t.Fatalf("first rule = %v, want sniff", first)
+	}
+	hijackAt, firstRejectAt := -1, -1
+	for index, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		switch rule["action"] {
+		case "hijack-dns":
+			if hijackAt < 0 {
+				hijackAt = index
+			}
+		case "reject":
+			if firstRejectAt < 0 {
+				firstRejectAt = index
+			}
+		}
+	}
+	if hijackAt < 0 || firstRejectAt < 0 || hijackAt > firstRejectAt {
+		t.Fatalf("hijack=%d firstReject=%d, the hijack must precede every reject", hijackAt, firstRejectAt)
 	}
 }
 
@@ -322,5 +345,93 @@ func TestManagedRegionGroupsOffLeavesOutboundsAlone(t *testing.T) {
 	)
 	if len(got) != 1 {
 		t.Fatalf("a build without a selector added %d outbounds", len(got)-1)
+	}
+}
+
+func TestManagedRouteListMarksEditableRules(t *testing.T) {
+	rows := managedRouteList(map[string]any{})
+	if len(rows) == 0 {
+		t.Fatal("the editor needs a routing table to render")
+	}
+	var sawSet, sawAction bool
+	for _, item := range rows {
+		row, _ := item.(map[string]any)
+		if row["key"] == "" || row["key"] == nil {
+			t.Fatalf("a row has no key: %v", row)
+		}
+		if row["editable"] == true {
+			sawSet = true
+			if row["outbound"] == "" || row["outbound"] == nil {
+				t.Fatalf("an editable row must carry its outbound: %v", row)
+			}
+		} else {
+			sawAction = true
+		}
+	}
+	if !sawSet || !sawAction {
+		t.Fatalf("editable=%v actionOnly=%v, the table has both kinds", sawSet, sawAction)
+	}
+}
+
+func TestManagedRouteOutboundOverrideAppliesAndCanReject(t *testing.T) {
+	_, route, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		RouteOutbounds: map[string]string{
+			"ai":  tagDirect,
+			"cn":  "reject",
+			"nosuchkey": tagProxy,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var aiOutbound, cnAction string
+	for _, item := range route["rules"].([]any) {
+		rule, _ := item.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		switch managedRouteKey(rule) {
+		case "ai":
+			aiOutbound, _ = rule["outbound"].(string)
+		case "cn":
+			cnAction, _ = rule["action"].(string)
+			if _, still := rule["outbound"]; still {
+				t.Fatal("a rejected rule must not keep an outbound")
+			}
+		}
+	}
+	if aiOutbound != tagDirect {
+		t.Fatalf("ai outbound = %q, want the saved direct choice", aiOutbound)
+	}
+	if cnAction != "reject" {
+		t.Fatalf("cn action = %q, want reject", cnAction)
+	}
+}
+
+// The pipeline's own steps must never be retargeted by a saved choice.
+func TestManagedRouteOutboundCannotRetargetPipelineSteps(t *testing.T) {
+	_, route, err := managedTemplateSections(managedPolicy{
+		Enabled: true,
+		RouteOutbounds: map[string]string{
+			"action:sniff":       tagDirect,
+			"action:hijack-dns":  tagDirect,
+			"action:resolve":     tagDirect,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range route["rules"].([]any) {
+		rule, _ := item.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		switch rule["action"] {
+		case "sniff", "hijack-dns", "resolve":
+			if _, present := rule["outbound"]; present {
+				t.Fatalf("a pipeline step was retargeted: %v", rule)
+			}
+		}
 	}
 }

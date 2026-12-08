@@ -51,13 +51,16 @@ type managedConfigDocument struct {
 
 // managedPolicy is the decoded policy the builder consumes.
 type managedPolicy struct {
-	Enabled  bool
-	Options  map[string]bool
-	Regions  []string
-	Order    []string
-	Removed  []string
-	Rules    []any
-	Template map[string]any
+	Enabled bool
+	Options map[string]bool
+	Regions []string
+	Order   []string
+	Removed []string
+	Rules   []any
+	// RouteOutbounds is the per-rule outbound choice the editor saves, keyed by
+	// managedRouteKey. "reject" blocks that rule instead of routing it.
+	RouteOutbounds map[string]string
+	Template       map[string]any
 }
 
 func managedConfigPath(dir string) string {
@@ -124,6 +127,14 @@ func decodeManagedPolicy(raw map[string]any) managedPolicy {
 	if rules, ok := raw["rules"].([]any); ok {
 		policy.Rules = rules
 	}
+	if choices, ok := raw["routeOutbounds"].(map[string]any); ok {
+		policy.RouteOutbounds = make(map[string]string, len(choices))
+		for key, value := range choices {
+			if target, ok := value.(string); ok && target != "" {
+				policy.RouteOutbounds[key] = target
+			}
+		}
+	}
 	if template, ok := raw["template"].(map[string]any); ok {
 		policy.Template = template
 	}
@@ -167,6 +178,7 @@ func managedTemplateSections(policy managedPolicy) (map[string]any, map[string]a
 		route["rules"] = merged
 	}
 	applyManagedOptions(policy, dns, route)
+	applyManagedRouteOutbounds(policy, route)
 	return dns, route, nil
 }
 
@@ -479,6 +491,95 @@ func managedConfigPayload(managed map[string]any, revision uint64) map[string]an
 		"managed": managed,
 		"version": revision,
 		"etag":    managedConfigETag(managed),
+		"rules":   managedRouteList(managed),
+	}
+}
+
+// managedRouteKey identifies one template rule for a per-rule outbound override.
+// A rule_set rule is keyed by its first tag; the action rules upstream puts around
+// the table are keyed by their action so they can be listed but not retargeted.
+func managedRouteKey(rule map[string]any) string {
+	if tags, ok := rule["rule_set"].([]any); ok && len(tags) > 0 {
+		if tag, ok := tags[0].(string); ok {
+			return tag
+		}
+	}
+	if action, ok := rule["action"].(string); ok {
+		return "action:" + action
+	}
+	if port, ok := rule["port_range"]; ok {
+		return "port_range:" + fmt.Sprint(port)
+	}
+	if mode, ok := rule["clash_mode"]; ok {
+		return "clash_mode:" + fmt.Sprint(mode)
+	}
+	return ""
+}
+
+// managedRouteList answers the routing table the editor renders: one row per
+// rule with its key, whether its outbound can be changed, and the outbound in
+// effect after the saved overrides.
+func managedRouteList(managed map[string]any) []any {
+	policy := decodeManagedPolicy(managed)
+	_, route, err := managedTemplateSections(policy)
+	if err != nil {
+		return []any{}
+	}
+	rules, _ := route["rules"].([]any)
+	out := make([]any, 0, len(rules))
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		key := managedRouteKey(rule)
+		if key == "" {
+			continue
+		}
+		outbound, _ := rule["outbound"].(string)
+		action, _ := rule["action"].(string)
+		// Only a rule that routes can be retargeted: sniff / hijack / resolve
+		// are the pipeline's own steps, and a reject is a block, not a path.
+		editable := outbound != "" && action == ""
+		row := map[string]any{
+			"key":      key,
+			"outbound": outbound,
+			"action":   action,
+			"editable": editable,
+		}
+		if tags, ok := rule["rule_set"].([]any); ok {
+			row["rule_set"] = tags
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// applyManagedRouteOutbounds applies the saved per-rule outbound choices. An
+// unknown key is ignored, and a value that is not an outbound this build emits
+// is refused by the template validation before the document is written.
+func applyManagedRouteOutbounds(policy managedPolicy, route map[string]any) {
+	if len(policy.RouteOutbounds) == 0 {
+		return
+	}
+	rules, _ := route["rules"].([]any)
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		if _, hasAction := rule["action"]; hasAction {
+			continue
+		}
+		key := managedRouteKey(rule)
+		if target, ok := policy.RouteOutbounds[key]; ok && target != "" {
+			if target == "reject" {
+				delete(rule, "outbound")
+				rule["action"] = "reject"
+			} else {
+				rule["outbound"] = target
+			}
+		}
 	}
 }
 
@@ -553,9 +654,12 @@ func handleSaveManagedConfig(data json.RawMessage) (any, error) {
 	return managedConfigPayload(payload.Managed, revision+1), nil
 }
 
-// managedRequiredRuleSetTags are the sets the template's own DNS and private
-// bypass rules need; a region selection never drops them.
-var managedRequiredRuleSetTags = []string{"private", "cn", "cnip", "ads"}
+// managedRequiredRuleSetTags are the sets the template's own DNS rules and
+// private bypass need; a region selection never drops them. Dropping one of the
+// DNS sets would fail the start, not just change the routing.
+var managedRequiredRuleSetTags = []string{
+	"private", "privateip", "cn", "cnip", "ads", "fakeip-filter", "proxy",
+}
 
 // managedRuleUsesDroppedSet reports whether every set a rule names was dropped.
 func managedRuleUsesDroppedSet(rule map[string]any, keep map[string]bool) bool {

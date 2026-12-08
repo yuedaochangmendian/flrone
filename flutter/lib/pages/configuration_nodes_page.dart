@@ -35,6 +35,27 @@ class _ConfigurationNodesPageState
   ConfigurationNodeStore? _store;
   int _boundProfileId = 0;
 
+  /// The node whose selection is in flight. Both modes reload the same way
+  /// (mirror → selection document → core rebuild), so the row is disabled while
+  /// that runs instead of letting a second tap race it.
+  int _switching = 0;
+
+  /// Selects a single node. This is the node-library half of the same switch the
+  /// profile cards perform: `configurationSelectProfile` takes a member id and
+  /// resolves its own group (0 for a library node), then the shared tail mirrors
+  /// the ids and lets the running core rebuild.
+  Future<void> _select(int nodeId) async {
+    if (_switching != 0 || nodeId <= 0) return;
+    final box = ref.read(boxControllerProvider);
+    if (box.remote) return;
+    setState(() => _switching = nodeId);
+    try {
+      await box.configurationSelectProfile(nodeId);
+    } finally {
+      if (mounted) setState(() => _switching = 0);
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -49,6 +70,17 @@ class _ConfigurationNodesPageState
     // A reused instance (a nested page rebuilt with another profile) must not
     // keep showing the previous profile's nodes.
     if (oldId != newId) _bind();
+  }
+
+  /// The row's trailing widget: a spinner while its own selection is in flight,
+  /// a check when it is the selected member, else its last measured delay.
+  Widget? _nodeTrailing(Json node, int selectedId) {
+    final id = (node['id'] as num?)?.toInt() ?? 0;
+    // id 0 means the row carries no id; it must not match the idle _switching.
+    if (id > 0 && _switching == id) return const ActivityIndicator(size: 18);
+    if (id > 0 && id == selectedId) return const GlyphIcon(AppGlyphs.check);
+    final delay = (node['delay'] as num?)?.toInt() ?? 0;
+    return delay > 0 ? Text('${delay}ms') : null;
   }
 
   /// Points the store at the current profile, dropping and rebuilding it when the
@@ -113,6 +145,7 @@ class _ConfigurationNodesPageState
           );
         }
         final nodes = store.entries(const ['nodes']);
+        final selectedId = ref.watch(boxControllerProvider).selectedMemberId;
         return BoxPage(
           title: 'Advanced configuration',
           actions: [
@@ -144,9 +177,10 @@ class _ConfigurationNodesPageState
                     ListItem(
                       title: Text(node['tag']?.toString() ?? ''),
                       subtitle: Text(node['type']?.toString() ?? ''),
-                      trailing: ((node['delay'] as num?)?.toInt() ?? 0) > 0
-                          ? Text('${node['delay']}ms')
-                          : null,
+                      trailing: _nodeTrailing(node, selectedId),
+                      onTap: _switching != 0
+                          ? null
+                          : () => _select((node['id'] as num?)?.toInt() ?? 0),
                     ),
               ],
               footer: context.tr(

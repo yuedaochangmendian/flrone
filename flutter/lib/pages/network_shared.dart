@@ -25,42 +25,66 @@ const exitLookupProviders = [
 String exitLookupProviderName(String value) =>
     value == 'ip-api' ? 'Lookup provider cleartext' : value;
 
-enum _TileSize { small, wide, tall }
-
 class NetworkToolboxPage extends StatelessWidget {
   const NetworkToolboxPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Three real tools plus one entry for all their parameters. The card
-    // widgets own their press feedback; the settings rows write through the
-    // shared controls.
+    // FlClash's tools grid: equal cards, a centred glyph over the title, two
+    // per row. The general/core/log screens are cards here rather than rows
+    // buried inside Tool settings.
     final cards = <Widget>[
       _ToolCard(
         title: 'Speed test',
-        description: 'Measure download, upload speed and latency',
         glyph: AppGlyphs.speed,
         color: ToolColors.blue,
-        size: _TileSize.wide,
         onTap: () => openPage(context, const SpeedTestPage()),
       ),
       _ToolCard(
         title: 'Connectivity test',
-        description: 'Check whether common services are reachable',
         glyph: AppGlyphs.link,
         color: ToolColors.cyan,
-        size: _TileSize.tall,
         onTap: () => openPage(context, const ConnectivityPage()),
       ),
       _ToolCard(
         title: 'Tool settings',
-        description: 'Test parameters and exit lookup',
         glyph: AppGlyphs.sliders,
         color: ToolColors.purple,
-        size: _TileSize.tall,
         onTap: () => openPage(context, const ToolSettingsPage()),
       ),
+      _ToolCard(
+        title: 'General',
+        glyph: AppGlyphs.settings,
+        color: ToolColors.indigo,
+        onTap: () => openPage(context, const GeneralPage()),
+      ),
+      _ToolCard(
+        title: 'Core',
+        glyph: AppGlyphs.cpu,
+        color: ToolColors.burntOrange,
+        onTap: () => openPage(context, const CorePage()),
+      ),
+      _ToolCard(
+        title: 'Logs',
+        glyph: AppGlyphs.logs,
+        color: ToolColors.teal,
+        onTap: () => openPage(context, const LogsPage()),
+      ),
     ];
+
+    final rows = <Widget>[];
+    for (var index = 0; index < cards.length; index += 2) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: _spacing));
+      rows.add(
+        _gridRow(_unitHeight, [
+          cards[index],
+          if (index + 1 < cards.length)
+            cards[index + 1]
+          else
+            const SizedBox.shrink(),
+        ]),
+      );
+    }
 
     return BoxPage(
       title: 'Network toolbox',
@@ -68,22 +92,7 @@ class NetworkToolboxPage extends StatelessWidget {
         padding: pageBodyPaddingOf(context, top: context.contentTopPadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _gridRow(_unitHeight, [cards[0]]),
-            const SizedBox(height: _spacing),
-            // Two tall cards share the second row: connectivity and its parameters.
-            SizedBox(
-              height: _unitHeight * 2 + _spacing,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: cards[1]),
-                  const SizedBox(width: _spacing),
-                  Expanded(child: cards[2]),
-                ],
-              ),
-            ),
-          ],
+          children: rows,
         ),
       ),
       actions: [
@@ -97,10 +106,8 @@ class NetworkToolboxPage extends StatelessWidget {
     );
   }
 }
-
-/// One page for the parameter groups the toolbox keeps: node tests, speed
-/// test mode and exit detection, plus the general/core screens that used to sit
-/// on the tools list. Traffic statistics was removed with the feature.
+/// One page for the toolbox's own parameters: node tests, speed test mode and
+/// exit detection. The general/core/log screens are cards on the toolbox itself.
 class ToolSettingsPage extends StatelessWidget {
   const ToolSettingsPage({super.key});
 
@@ -146,41 +153,13 @@ class ToolSettingsPage extends StatelessWidget {
             ),
           ],
         ),
-        // The service, connection, behaviour, log and core settings live here
-        // now: the tools list keeps only the tools themselves.
-        generateSection(
-          title: context.tr('App settings'),
-          items: [
-            ToolEntry(
-              glyph: AppGlyphs.settings,
-              color: ToolColors.blue,
-              title: context.tr('General'),
-              subtitle: context.tr('Service mode, connections and behaviour'),
-              page: const GeneralPage(),
-            ),
-            ToolEntry(
-              glyph: AppGlyphs.cpu,
-              color: ToolColors.burntOrange,
-              title: context.tr('Core'),
-              subtitle: context.tr('Version, Clash API, certificates and NTP'),
-              page: const CorePage(),
-            ),
-            ToolEntry(
-              glyph: AppGlyphs.logs,
-              color: ToolColors.teal,
-              title: context.tr('Logs'),
-              subtitle: context.tr('Kernel and app logs'),
-              page: const LogsPage(),
-            ),
-          ],
-        ),
       ],
     );
   }
 }
 
-/// A grid row of `_unitHeight`-tall cells with Bettbox's 8dp gutter. The two
-/// columns share the remaining width equally; a wide card takes the row alone.
+/// A grid row of `_unitHeight`-tall cells with FlClash's gutter. The two
+/// columns share the remaining width equally.
 const _unitHeight = 92.0;
 const _spacing = 8.0;
 
@@ -197,24 +176,21 @@ Widget _gridRow(double height, List<Widget> children) => SizedBox(
   ),
 );
 
-/// A single Bettbox-layout toolbox card. Small and wide cards occupy one unit,
-/// tall cards two. The glyph is a bare FlClash-style line icon; pressing or
-/// hovering eases it to the entry's colour, and the card itself stays unwashed.
+/// One FlClash-style toolbox card: a centred line glyph over the title, no
+/// description and no background watermark. Pressing or hovering eases the
+/// glyph and title to the entry's colour; the card itself stays unwashed.
 class _ToolCard extends StatefulWidget {
   const _ToolCard({
     required this.title,
-    required this.description,
     required this.glyph,
     required this.color,
     required this.onTap,
-    this.size = _TileSize.small,
   });
 
-  final String title, description;
+  final String title;
   final Glyph glyph;
   final ToolColor color;
   final VoidCallback onTap;
-  final _TileSize size;
 
   @override
   State<_ToolCard> createState() => _ToolCardState();
@@ -236,19 +212,8 @@ class _ToolCardState extends State<_ToolCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    final tall = widget.size == _TileSize.tall;
-    final wide = widget.size == _TileSize.wide;
     final resolved = widget.color.resolve(scheme.brightness);
-    final watermarkSize = switch (widget.size) {
-      _TileSize.wide => 68.0,
-      _TileSize.tall => 84.0,
-      _TileSize.small => 52.0,
-    };
-
-    // Three surfaces answer the press: the bare tool glyph, the oversized
-    // background watermark mapped from the same glyph, and the title. Each
-    // eases between an idle and a pressed tone over Bettbox's 180 ms. The
-    // colour is computed inside the listenable builder: the card's own
+    // The colour is computed inside the listenable builder: the card's own
     // ListenableBuilder only rebuilds the Card, so a colour captured in build()
     // would never see the press state.
     Widget animatedColor(
@@ -264,147 +229,11 @@ class _ToolCardState extends State<_ToolCard> {
         builder: (_, color, _) => builder(color ?? idle),
       ),
     );
-    Widget glyphIcon(double size) => animatedColor(
-      scheme.onSurfaceVariant,
-      resolved,
-      (color) => GlyphIcon(widget.glyph, size: size, color: color),
-    );
-    Widget titleText(TextStyle style) => animatedColor(
-      scheme.onSurface,
-      resolved,
-      (color) => Text(
-        context.tr(widget.title),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style.copyWith(color: color),
-      ),
-    );
 
-    final titleStyle =
-        (wide || tall ? AppTextStyle.subheadline : AppTextStyle.body)
-            .of(context, emphasized: true)
-            .copyWith(color: scheme.onSurface);
-    final descStyle =
-        (wide || tall ? AppTextStyle.footnote : AppTextStyle.caption1)
-            .of(context)
-            .copyWith(color: scheme.onSurfaceVariant, height: 1.3);
+    final titleStyle = AppTextStyle.body
+        .of(context, emphasized: true)
+        .copyWith(color: scheme.onSurface);
 
-    Widget content;
-    if (wide) {
-      content = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            glyphIcon(28),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  titleText(titleStyle),
-                  const SizedBox(height: 4),
-                  Text(
-                    context.tr(widget.description),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: descStyle,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 24),
-          ],
-        ),
-      );
-    } else if (tall) {
-      content = Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            glyphIcon(26),
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.bottomStart,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    titleText(titleStyle),
-                    const SizedBox(height: 6),
-                    Text(
-                      context.tr(widget.description),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: descStyle,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    } else {
-      content = Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                glyphIcon(20),
-                const SizedBox(width: 10),
-                Expanded(child: titleText(titleStyle)),
-              ],
-            ),
-            const Spacer(),
-            Text(
-              context.tr(widget.description),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: descStyle,
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Bettbox's watermark: the tool's own glyph, oversized and hung off the
-    // bottom-end corner behind the text. It is decorative, so it stays out of
-    // semantics and pointer routing; the card's rounded shape clips it.
-    final layered = ClipRRect(
-      borderRadius: AppRadius.lg,
-      child: Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.hardEdge,
-        children: [
-          PositionedDirectional(
-            end: -10,
-            bottom: -14,
-            child: ExcludeSemantics(
-              child: IgnorePointer(
-                child: animatedColor(
-                  resolved.withValues(alpha: 0.10),
-                  resolved.withValues(alpha: 0.24),
-                  (color) => GlyphIcon(
-                    widget.glyph,
-                    size: watermarkSize,
-                    color: color,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          content,
-        ],
-      ),
-    );
-
-    // Pointer/focus feedback is published to a private controller; the card
-    // paints no wash or band of its own, so press tint stays on the glyphs and
-    // the title.
     return Listener(
       onPointerDown: (_) => _states.update(WidgetState.pressed, true),
       onPointerUp: (_) => _states.update(WidgetState.pressed, false),
@@ -420,7 +249,33 @@ class _ToolCardState extends State<_ToolCard> {
             pressTint: const Color(0x00000000),
             statesController: _states,
             padding: EdgeInsets.zero,
-            child: SizedBox.expand(child: layered),
+            child: SizedBox.expand(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  animatedColor(
+                    scheme.onSurfaceVariant,
+                    resolved,
+                    (color) => GlyphIcon(widget.glyph, size: 28, color: color),
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: animatedColor(
+                      scheme.onSurface,
+                      resolved,
+                      (color) => Text(
+                        context.tr(widget.title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: titleStyle.copyWith(color: color),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

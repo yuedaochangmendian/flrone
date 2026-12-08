@@ -19,6 +19,7 @@ void main() {
   late Map<String, dynamic> stored;
   late Map<String, dynamic> saved;
   late int savedBaseVersion;
+  late List<Map<String, dynamic>> rules;
 
   Object? handler(ActionMethod method, Object? data) {
     switch (method) {
@@ -27,6 +28,7 @@ void main() {
           'managed': stored,
           'version': 4,
           'etag': 'a' * 64,
+          'rules': rules,
         };
       case ActionMethod.saveManagedConfig:
         final payload = data is Map ? data : const <String, dynamic>{};
@@ -36,6 +38,7 @@ void main() {
           'managed': saved,
           'version': 5,
           'etag': 'b' * 64,
+          'rules': rules,
         };
       default:
         return null;
@@ -55,6 +58,16 @@ void main() {
     stored = <String, dynamic>{};
     saved = <String, dynamic>{};
     savedBaseVersion = -1;
+    rules = [
+      {
+        'key': 'action:sniff',
+        'outbound': '',
+        'action': 'sniff',
+        'editable': false,
+      },
+      {'key': 'ai', 'outbound': 'proxy', 'action': '', 'editable': true},
+      {'key': 'cn', 'outbound': 'direct', 'action': '', 'editable': true},
+    ];
 
     const channel = MethodChannel('test.managed-policy-page');
     events = StreamController<dynamic>.broadcast();
@@ -93,14 +106,16 @@ void main() {
     expect(find.byType(ManagedPolicyPage), findsOneWidget);
   }
 
-  testWidgets('the policy renders its pipeline toggle and switches', (
-    tester,
-  ) async {
+  testWidgets('the page is the switch and the routing table', (tester) async {
     await mount(tester);
     await openPolicy(tester);
     expect(find.text('Generate DNS and routing'), findsOneWidget);
-    expect(find.text('Generate region groups'), findsOneWidget);
-    expect(find.text('Block QUIC traffic'), findsOneWidget);
+    expect(find.text('Routing rules'), findsOneWidget);
+    expect(find.text('ai'), findsOneWidget);
+    expect(find.text('cn'), findsOneWidget);
+    // The retired switch and rule-set sections are gone.
+    expect(find.text('Policy switches'), findsNothing);
+    expect(find.text('Rule sets'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -109,7 +124,6 @@ void main() {
   ) async {
     await mount(tester);
     await openPolicy(tester);
-    // No document means the managed template is already on.
     await tester.tap(find.text('Generate DNS and routing'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Save'));
@@ -119,27 +133,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('narrowing the rule sets saves a region selection', (
+  testWidgets('tapping a rule chooses its outbound and saves the choice', (
     tester,
   ) async {
     await mount(tester);
-    stored = <String, dynamic>{};
     await openPolicy(tester);
-    expect(find.text('telegramip'), findsOneWidget);
-    await tester.ensureVisible(find.text('telegramip'));
+    await tester.tap(find.text('ai'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('telegramip'));
+    // The chooser lists the targets; picking Direct retargets that rule.
+    await tester.tap(find.text('Direct'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Save'));
     await tester.pumpAndSettle();
-    final regions = saved['regions'];
-    expect(regions, isA<List<dynamic>>());
-    expect((regions as List).contains('telegramip'), isFalse);
-    expect(regions.contains('ai'), isTrue);
+    final choices = saved['routeOutbounds'];
+    expect(choices, isA<Map<String, dynamic>>());
+    expect((choices as Map)['ai'], 'direct');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the managed hub shows the config items without another tap', (
+  testWidgets('choosing the template outbound clears the override', (
+    tester,
+  ) async {
+    await mount(tester);
+    stored = <String, dynamic>{
+      'routeOutbounds': {'ai': 'direct'},
+    };
+    await openPolicy(tester);
+    await tester.tap(find.text('ai'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Proxy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(saved.containsKey('routeOutbounds'), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a pipeline step is listed but cannot be retargeted', (
+    tester,
+  ) async {
+    await mount(tester);
+    await openPolicy(tester);
+    expect(find.text('sniff'), findsOneWidget);
+    await tester.tap(find.text('sniff'));
+    await tester.pumpAndSettle();
+    // No chooser opened: the row has no outbound to pick.
+    expect(find.text('Block'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the managed page shows the routing table without another tap', (
     tester,
   ) async {
     await mount(tester);
@@ -151,11 +194,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(ManagedConfigPage), findsOneWidget);
-    // The policy switches are on this page, not behind an entry.
-    expect(find.text('Generate DNS and routing'), findsOneWidget);
-    expect(find.text('Ad blocking'), findsOneWidget);
-    expect(find.text('Block QUIC traffic'), findsOneWidget);
-    // The profile and node rows moved out: this page is the policy itself.
+    expect(find.text('Routing rules'), findsOneWidget);
     expect(find.text('Profiles'), findsNothing);
     expect(find.text('Node library'), findsNothing);
     expect(tester.takeException(), isNull);

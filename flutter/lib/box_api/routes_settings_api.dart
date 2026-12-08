@@ -205,11 +205,20 @@ extension SettingsApi on BoxController {
 /// The managed policy as one consistent snapshot: the policy object plus the
 /// revision and digest Go stamped on it.
 class ManagedConfigSnapshot {
-  const ManagedConfigSnapshot(this.managed, this.version, this.etag);
+  const ManagedConfigSnapshot(
+    this.managed,
+    this.version,
+    this.etag, [
+    this.rules = const [],
+  ]);
 
   final Json managed;
   final int version;
   final String etag;
+
+  /// The routing table Go resolved for this policy: one row per rule with its
+  /// key, its outbound, and whether that outbound can be changed.
+  final List<ManagedRouteRule> rules;
 
   /// Whether the managed pipeline generates dns/route for this container.
   /// Absent means on: the managed template is the default surface, and only an
@@ -225,6 +234,42 @@ class ManagedConfigSnapshot {
           : <String, dynamic>{},
       (answer['version'] as num?)?.toInt() ?? 0,
       answer['etag']?.toString() ?? '',
+      [
+        for (final item in (answer['rules'] as List? ?? const []))
+          if (item is Map)
+            ManagedRouteRule.fromWire(Json.from(item.cast<String, dynamic>())),
+      ],
     );
   }
+}
+
+/// One row of the managed routing table.
+class ManagedRouteRule {
+  const ManagedRouteRule({
+    required this.key,
+    required this.outbound,
+    required this.action,
+    required this.editable,
+  });
+
+  /// The rule's identity for a saved outbound choice (its first rule-set tag,
+  /// or `action:<name>` for the pipeline's own steps).
+  final String key;
+  final String outbound;
+  final String action;
+
+  /// Only a rule that routes can be retargeted; sniff / hijack / resolve cannot.
+  final bool editable;
+
+  /// The label the list shows: a rule-set tag reads as itself, an action row
+  /// reads as its action.
+  String get label =>
+      key.startsWith('action:') ? key.substring('action:'.length) : key;
+
+  factory ManagedRouteRule.fromWire(Json wire) => ManagedRouteRule(
+    key: wire['key']?.toString() ?? '',
+    outbound: wire['outbound']?.toString() ?? '',
+    action: wire['action']?.toString() ?? '',
+    editable: wire['editable'] == true,
+  );
 }

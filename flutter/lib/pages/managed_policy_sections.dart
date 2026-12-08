@@ -5,17 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../widgets.dart';
 import '../providers/box_providers.dart';
 
-/// The managed policy as inline sections, so a host page can show the config
-/// items directly instead of hiding them behind another entry.
+/// The managed policy as the routing table itself.
 ///
-/// Go owns `managed_config.json`; this widget reads it with its revision and
-/// writes it back under that revision. The managed template is the default
-/// surface: turning the pipeline off opts back into the per-setting generators.
+/// The page is one switch and the rule list: tapping a rule chooses the outbound
+/// that rule uses. Go owns `managed_config.json`; this widget reads it with its
+/// revision and writes the choices back under that revision.
 class ManagedPolicySections extends ConsumerStatefulWidget {
   const ManagedPolicySections({super.key, this.onStateChanged});
 
-  /// Reports the load/save state so a host page can put Reload/Save in its own
-  /// toolbar. A null callback means the widget renders its own action rows.
+  /// Reports the load/save state so the host page can put Reload/Save in its own
+  /// toolbar.
   final void Function(ManagedPolicyState state)? onStateChanged;
 
   @override
@@ -42,6 +41,7 @@ class ManagedPolicyState {
 
 class _ManagedPolicySectionsState extends ConsumerState<ManagedPolicySections> {
   Json _managed = <String, dynamic>{};
+  List<ManagedRouteRule> _rules = const [];
   int _version = 0;
   bool _loading = true;
   bool _saving = false;
@@ -49,29 +49,9 @@ class _ManagedPolicySectionsState extends ConsumerState<ManagedPolicySections> {
   String? _error;
   int _generation = 0;
 
-  static const switches = <(String, String)>[
-    ('regionGroups', 'Generate region groups'),
-    ('adblock', 'Ad blocking'),
-    ('ipv6Prefer', 'Prefer IPv6 nodes'),
-    ('blockQuic', 'Block QUIC traffic'),
-  ];
-
-  static const ruleSetTags = <String>[
-    'ads',
-    'private',
-    'applications',
-    'microsoft-cn',
-    'apple-cn',
-    'google-cn',
-    'games-cn',
-    'games',
-    'ai',
-    'networktest',
-    'proxy',
-    'cn',
-    'cnip',
-    'telegramip',
-  ];
+  /// The outbounds a rule may be pointed at. `reject` blocks the traffic instead
+  /// of routing it; the kernel turns that into a reject action on the rule.
+  static const _targets = <String>['proxy', 'direct', 'reject'];
 
   @override
   void initState() {
@@ -117,6 +97,7 @@ class _ManagedPolicySectionsState extends ConsumerState<ManagedPolicySections> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _managed = snapshot.managed;
+        _rules = snapshot.rules;
         _version = snapshot.version;
         _loading = false;
         _dirty = false;
@@ -131,34 +112,60 @@ class _ManagedPolicySectionsState extends ConsumerState<ManagedPolicySections> {
     _report();
   }
 
-  List<String> get _regions {
-    final raw = _managed['regions'];
-    if (raw is! List) return const [];
-    return [
-      for (final item in raw)
-        if (item is String) item,
-    ];
-  }
-
-  bool _regionEnabled(String tag) {
-    final regions = _regions;
-    return regions.isEmpty || regions.contains(tag);
-  }
-
-  Json get _options {
-    final raw = _managed['options'];
+  Json get _choices {
+    final raw = _managed['routeOutbounds'];
     return raw is Map
         ? Json.from(raw.cast<String, dynamic>())
         : <String, dynamic>{};
   }
 
-  void _edit(void Function(Json managed) mutate) {
+  /// The outbound in effect for one row: the saved choice, else the template's.
+  String _effective(ManagedRouteRule rule) {
+    final saved = _choices[rule.key];
+    if (saved is String && saved.isNotEmpty) return saved;
+    return rule.outbound;
+  }
+
+  /// A pipeline step (sniff / hijack-dns / resolve) has no outbound, so it gets
+  /// no subtitle rather than a misleading one.
+  String? _rowSubtitle(ManagedRouteRule rule) =>
+      rule.editable ? _targetLabel(_effective(rule)) : null;
+
+  Future<void> _choose(ManagedRouteRule rule) async {
+    final picked = await openPage<String>(
+      context,
+      _OutboundPickerPage(
+        title: rule.label,
+        targets: _targets,
+        selected: _effective(rule),
+        label: _targetLabel,
+      ),
+    );
+    if (picked == null || !mounted) return;
     setState(() {
-      mutate(_managed);
+      final next = Map<String, dynamic>.from(_choices);
+      // Choosing the template's own outbound clears the override, so the
+      // document only carries real departures from the bundled table.
+      if (picked == rule.outbound) {
+        next.remove(rule.key);
+      } else {
+        next[rule.key] = picked;
+      }
+      if (next.isEmpty) {
+        _managed.remove('routeOutbounds');
+      } else {
+        _managed['routeOutbounds'] = next;
+      }
       _dirty = true;
     });
     _report();
   }
+
+  static String _targetLabel(String target) => switch (target) {
+    'proxy' => 'Proxy',
+    'direct' => 'Direct',
+    _ => 'Block',
+  };
 
   Future<void> _save() async {
     if (_saving || _loading) return;
@@ -174,6 +181,7 @@ class _ManagedPolicySectionsState extends ConsumerState<ManagedPolicySections> {
       if (!mounted) return;
       setState(() {
         _managed = result.managed;
+        _rules = result.rules;
         _version = result.version;
         _saving = false;
         _dirty = false;
@@ -198,82 +206,85 @@ class _ManagedPolicySectionsState extends ConsumerState<ManagedPolicySections> {
     _report();
   }
 
-  /// The sections a host page appends to its own children.
-  List<Widget> sections(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final enabled = _managed['enabled'] != false;
-    final options = _options;
-    return [
-      if (_error != null)
-        generateSection(items: [ListItem(title: Text(_error!))]),
-      generateSection(
-        title: context.tr('Managed pipeline'),
-        items: [
-          ListItem.toggle(
-            title: Text(context.tr('Generate DNS and routing')),
-            subtitle: Text(
-              context.tr(
-                'The managed template replaces the DNS and route sections.',
+    return Column(
+      children: [
+        if (_error != null)
+          generateSection(items: [ListItem(title: Text(_error!))]),
+        generateSection(
+          title: context.tr('Managed pipeline'),
+          items: [
+            ListItem.toggle(
+              title: Text(context.tr('Generate DNS and routing')),
+              value: enabled,
+              onChanged: _loading
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _managed['enabled'] = value;
+                        _dirty = true;
+                      });
+                      _report();
+                    },
+            ),
+          ],
+        ),
+        generateSection(
+          title: context.tr('Routing rules'),
+          items: [
+            for (final rule in _rules)
+              ListItem(
+                title: Text(rule.label),
+                subtitle: switch (_rowSubtitle(rule)) {
+                  final String text => Text(context.tr(text)),
+                  null => null,
+                },
+                // A pipeline step (sniff / hijack / resolve) has no outbound to
+                // choose, so its row is not tappable.
+                onTap: _loading || !enabled || !rule.editable
+                    ? null
+                    : () => _choose(rule),
               ),
-            ),
-            value: enabled,
-            onChanged: _loading
-                ? null
-                : (value) => _edit((managed) => managed['enabled'] = value),
-          ),
-        ],
-        footer: context.tr(
-          'Nodes and subscriptions keep their own outbounds either way.',
+          ],
+          footer: context.tr('Tap a rule to choose the outbound it uses.'),
         ),
-      ),
-      generateSection(
-        title: context.tr('Policy switches'),
-        items: [
-          for (final (key, label) in switches)
-            ListItem.toggle(
-              title: Text(context.tr(label)),
-              value: options[key] == true,
-              onChanged: _loading || !enabled
-                  ? null
-                  : (value) => _edit((managed) {
-                      final next = Map<String, dynamic>.from(_options);
-                      next[key] = value;
-                      managed['options'] = next;
-                    }),
-            ),
-        ],
-        footer: context.tr(
-          'Switches apply to the managed template on the next build.',
-        ),
-      ),
-      generateSection(
-        title: context.tr('Rule sets'),
-        items: [
-          for (final tag in ruleSetTags)
-            ListItem.toggle(
-              title: Text(tag),
-              value: _regionEnabled(tag),
-              onChanged: _loading || !enabled
-                  ? null
-                  : (value) => _edit((managed) {
-                      final current = _regions.isEmpty ? ruleSetTags : _regions;
-                      final next = <String>[
-                        for (final item in current)
-                          if (item != tag) item,
-                      ];
-                      if (value) next.add(tag);
-                      if (next.length == ruleSetTags.length) {
-                        managed.remove('regions');
-                      } else {
-                        managed['regions'] = next;
-                      }
-                    }),
-            ),
-        ],
-        footer: context.tr('All sets are used until you narrow the selection.'),
-      ),
-    ];
+      ],
+    );
   }
+}
+
+/// The outbound chooser: one row per target, the current one checked.
+class _OutboundPickerPage extends StatelessWidget {
+  const _OutboundPickerPage({
+    required this.title,
+    required this.targets,
+    required this.selected,
+    required this.label,
+  });
+
+  final String title;
+  final List<String> targets;
+  final String selected;
+  final String Function(String) label;
 
   @override
-  Widget build(BuildContext context) => Column(children: sections(context));
+  Widget build(BuildContext context) => BoxPage(
+    title: title,
+    children: [
+      generateSection(
+        items: [
+          for (final target in targets)
+            ListItem(
+              title: Text(context.tr(label(target))),
+              trailing: target == selected
+                  ? const GlyphIcon(AppGlyphs.check)
+                  : null,
+              onTap: () => Navigator.pop(context, target),
+            ),
+        ],
+      ),
+    ],
+  );
 }

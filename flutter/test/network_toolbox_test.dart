@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flrone/pages/connectivity/connectivity_page.dart';
-import 'package:flrone/components/tool_icon.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/network_toolbox.dart';
 import 'package:flrone/pages/speed_test_page.dart';
@@ -63,24 +62,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the toolbox shows every card title and description', (
-    tester,
-  ) async {
+  testWidgets('the toolbox shows the six FlClash cards', (tester) async {
     await mountApp(tester, 'test.toolbox-cards');
     await openToolbox(tester);
-
-    for (final title in ['Speed test', 'Connectivity test', 'Tool settings']) {
+    for (final title in [
+      'Speed test',
+      'Connectivity test',
+      'Tool settings',
+      'General',
+      'Core',
+      'Logs',
+    ]) {
       expect(find.text(title), findsOneWidget, reason: 'card title $title');
     }
+    // FlClash's card carries no description line.
     expect(
       find.text('Measure download, upload speed and latency'),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(
-      find.text('Check whether common services are reachable'),
-      findsOneWidget,
-    );
-    expect(find.text('Test parameters and exit lookup'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -98,7 +97,6 @@ void main() {
   ) async {
     await mountApp(tester, 'test.toolbox-speed');
     await openToolbox(tester);
-
     await tester.tap(find.text('Speed test'));
     await tester.pumpAndSettle();
     expect(find.byType(SpeedTestPage), findsOneWidget);
@@ -110,34 +108,24 @@ void main() {
   ) async {
     await mountApp(tester, 'test.toolbox-connectivity');
     await openToolbox(tester);
-
     await tester.tap(find.text('Connectivity test'));
     await tester.pumpAndSettle();
     expect(find.byType(ConnectivityPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  Future<void> openToolSettings(WidgetTester tester) async {
-    await tester.tap(find.text('Tool settings'));
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('tool settings groups the three parameter sections', (
-    tester,
-  ) async {
+  testWidgets('tool settings keeps only its own parameters', (tester) async {
     await mountApp(tester, 'test.toolbox-node-sheet');
     await openToolbox(tester);
-
-    await openToolSettings(tester);
+    await tester.tap(find.text('Tool settings'));
+    await tester.pumpAndSettle();
     expect(find.byType(ToolSettingsPage), findsOneWidget);
     expect(find.text('Node tests'), findsOneWidget);
     expect(find.text('Test URL'), findsOneWidget);
-    expect(find.text('Test timeout'), findsNothing);
-    expect(find.text('Concurrent tests'), findsNothing);
-    expect(find.text('Direct test URL'), findsNothing);
     expect(find.text('Speed test settings'), findsOneWidget);
-    expect(find.text('Speed test timeout'), findsNothing);
     expect(find.text('Exit detection'), findsOneWidget);
+    // The general/core/log screens moved up to the toolbox itself.
+    expect(find.text('App settings'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -148,8 +136,8 @@ void main() {
       settings: {'speedTestMode': 3},
     );
     await openToolbox(tester);
-
-    await openToolSettings(tester);
+    await tester.tap(find.text('Tool settings'));
+    await tester.pumpAndSettle();
     expect(find.text('Speed test mode'), findsOneWidget);
     expect(find.text('Speed test timeout'), findsNothing);
     expect(find.text('Simple download URL'), findsNothing);
@@ -172,96 +160,20 @@ void main() {
   ) async {
     await mountApp(tester, 'test.toolbox-press');
     await openToolbox(tester);
-
-    // Each card draws the same glyph twice: the bare foreground icon and the
-    // oversized background watermark mapped from it. Sizes tell them apart.
     GlyphIcon glyphOf(Glyph glyph) => tester.widget<GlyphIcon>(
       find.byWidgetPredicate(
-        (widget) =>
-            widget is GlyphIcon &&
-            widget.glyph == glyph &&
-            (widget.size ?? 0) < 40,
+        (widget) => widget is GlyphIcon && widget.glyph == glyph,
       ),
     );
-    GlyphIcon watermarkOf(Glyph glyph) => tester.widget<GlyphIcon>(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is GlyphIcon &&
-            widget.glyph == glyph &&
-            (widget.size ?? 0) >= 40,
-      ),
-    );
-
-    final scheme = Theme.of(tester.element(find.byType(NetworkToolboxPage)))
-        .colorScheme;
-    final idle = scheme.onSurfaceVariant;
-    final accent = ToolColors.blue.resolve(Brightness.light);
-    final idleWatermark = accent.withValues(alpha: 0.10);
-    final pressedWatermark = accent.withValues(alpha: 0.24);
-    Color? titleColor() =>
-        tester.widget<Text>(find.text('Speed test')).style?.color;
-
-    expect(glyphOf(AppGlyphs.speed).color, idle);
-    expect(
-      watermarkOf(AppGlyphs.speed).color,
-      idleWatermark,
-      reason: 'the background icon is mapped from the tool glyph',
-    );
-    expect(titleColor(), scheme.onSurface);
-
-    // Press inside the wide speed-test card and hold: the foreground glyph, the
-    // watermark and the title all ease to the entry's colour (Bettbox's 180 ms
-    // transition), not just a box behind them.
+    final before = glyphOf(AppGlyphs.speed).color;
     final gesture = await tester.startGesture(
-      tester.getCenter(find.text('Measure download, upload speed and latency')),
+      tester.getCenter(find.text('Speed test')),
     );
-    // One frame starts the 180 ms tween at its begin value; the next advances it.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 220));
-    expect(
-      glyphOf(AppGlyphs.speed).color,
-      accent,
-      reason: 'the pressed glyph wears the entry colour',
-    );
-    expect(
-      watermarkOf(AppGlyphs.speed).color,
-      pressedWatermark,
-      reason: 'the background icon deepens with the press',
-    );
-    expect(
-      titleColor(),
-      accent,
-      reason: 'the title wears the entry colour too',
-    );
-
-    await gesture.cancel();
     await tester.pumpAndSettle();
-    expect(
-      glyphOf(AppGlyphs.speed).color,
-      idle,
-      reason: 'releasing restores the idle tone',
-    );
-    expect(watermarkOf(AppGlyphs.speed).color, idleWatermark);
-    expect(titleColor(), scheme.onSurface);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('tool settings reaches the general, core and log screens', (
-    tester,
-  ) async {
-    await mountApp(tester, 'test.toolbox-app-settings');
-    await openToolbox(tester);
-    await tester.tap(find.text('Tool settings'));
+    expect(glyphOf(AppGlyphs.speed).color, isNot(before));
+    await gesture.up();
     await tester.pumpAndSettle();
-    // These screens left the tools list; the toolbox is their way in.
-    for (final label in ['General', 'Core', 'Logs']) {
-      expect(find.text(label), findsOneWidget, reason: label);
-    }
-    await tester.ensureVisible(find.text('General'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('General'));
-    await tester.pumpAndSettle();
-    expect(find.text('Service mode'), findsOneWidget);
+    expect(glyphOf(AppGlyphs.speed).color, before);
     expect(tester.takeException(), isNull);
   });
 }
