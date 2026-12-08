@@ -14,7 +14,6 @@ import 'dart:async';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/data/traffic_history.dart';
-import 'package:flrone/services/traffic_stats.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -216,44 +215,6 @@ void main() {
       expect(recorded, 300);
       expect(box.dashboard['uploadTotal'], 300);
     });
-
-    test(
-      'the ledger store holds rebuilds while hidden and catches up once',
-      () async {
-        final (box, events) = await makeBox();
-        final store = TrafficStatsStore.instance;
-        addTearDown(() => store.enabled = false);
-        store.attach(box);
-        store.enabled = true;
-        var notified = 0;
-        void listener() => notified++;
-        store.addListener(listener);
-        addTearDown(() => store.removeListener(listener));
-        await Future<void>.delayed(Duration.zero);
-        notified = 0;
-
-        box.suspendRefreshes();
-        events.add({
-          'type': 'trafficDeltas',
-          'value': {'proxyUp': 10, 'proxyDown': 20},
-        });
-        // The bus is asynchronous: two turns deliver the event to the store.
-        await Future<void>.delayed(Duration.zero);
-        await Future<void>.delayed(Duration.zero);
-        // The attribution landed as data, but the hidden page is not rebuilt.
-        expect(
-          store.ledger.days.values.fold<int>(
-            0,
-            (sum, day) => sum + day.proxyUp,
-          ),
-          10,
-        );
-        expect(notified, 0);
-
-        box.resumeRefreshes();
-        expect(notified, 1);
-      },
-    );
   });
 
   group('dashboard speed tile', () {

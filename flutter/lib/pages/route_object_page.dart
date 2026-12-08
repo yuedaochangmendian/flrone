@@ -16,6 +16,7 @@ import '../data/route_object.dart' as route_data;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
+import 'route_engine_settings_page.dart';
 
 /// Signals that the editor's delete action was chosen instead of a value.
 class _RouteDeleted {
@@ -405,6 +406,20 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
             ),
             style: context.listCaptionStyle,
           ),
+        ),
+        generateSection(
+          items: [
+            ListItem(
+              leading: const GlyphIcon(AppGlyphs.settings),
+              title: Text(context.tr('Routing settings')),
+              subtitle: Text(
+                context.tr(
+                  'Domain strategies, rule-set mirror and ad blocking.',
+                ),
+              ),
+              onTap: () => openPage(context, const RouteEngineSettingsPage()),
+            ),
+          ],
         ),
       ],
     );

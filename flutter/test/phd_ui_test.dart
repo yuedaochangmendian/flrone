@@ -5,13 +5,11 @@
 // flags, painted sizes, animation durations — instead of matching on the
 // widgets' own types, so a refactor that keeps the behaviour keeps the test.
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flrone/components/speed_gauge.dart';
 import 'package:flrone/pages/vpn_auth.dart';
 import 'package:flrone/providers/box_providers.dart';
-import 'package:flrone/services/traffic_stats.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -224,39 +222,6 @@ void main() {
 
     test('a message challenge shows its details', () {
       expect(label(_challenge(kind: 'message')), 'Details');
-    });
-  });
-
-  group('F-UI-04: the ledger revision only moves with the data', () {
-    test('a zero delta and a read do not bump the revision', () {
-      final ledger = TrafficLedger(clock: () => DateTime(2026, 12, 3, 10));
-      final start = ledger.revision;
-
-      ledger.record(0, 0);
-      expect(ledger.revision, start, reason: 'nothing was recorded');
-
-      ledger.record(10, 20);
-      expect(ledger.revision, greaterThan(start));
-
-      final recorded = ledger.revision;
-      ledger.day(DateTime(2026, 12, 3));
-      ledger.totalBetween(DateTime(2026, 12, 1), DateTime(2026, 12, 31));
-      expect(ledger.revision, recorded, reason: 'reads are not changes');
-    });
-
-    test('attribution merges and loads bump the revision', () {
-      final ledger = TrafficLedger(clock: () => DateTime(2026, 12, 3, 10));
-      final start = ledger.revision;
-      ledger.mergeAttribution({
-        'hosts': [
-          {'host': 'example.test', 'up': 1, 'down': 2},
-        ],
-      });
-      expect(ledger.revision, greaterThan(start));
-
-      final merged = ledger.revision;
-      ledger.load(jsonDecode(jsonEncode(ledger.toJson())) as Json);
-      expect(ledger.revision, greaterThan(merged));
     });
   });
 

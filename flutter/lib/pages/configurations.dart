@@ -1546,7 +1546,16 @@ class _ConfigurationFormState extends ConsumerState<ConfigurationForm> {
       // form switches to its node page so the import ends where the node is visible. Switch before the
       // pop: the callback belongs to the page under this sheet, and popping first can unmount it.
       if (imported == 1 && !_remote) widget.onNodeImported?.call();
+      if (!mounted) return;
+      // Clear the guard before closing: BoxEditGuard.busy vetoes a pop while a
+      // save is in flight, so popping first left the subscription sheet open.
+      setState(() {
+        _saving = false;
+        _dirty = false;
+      });
+      await Future<void>.delayed(Duration.zero);
       if (mounted) context.safeNestedPop();
+      return;
     } catch (error) {
       // A subscription is downloaded and validated before its row exists, so a failure comes back here with the
       // reason (an HTTP status, an empty body, a blocked web page) and leaves no group behind. Keep the sheet open

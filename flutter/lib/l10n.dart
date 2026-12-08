@@ -657,24 +657,10 @@ const _zh = <String, String>{
   'IPv6 only': '仅 IPv6',
   'Prefer IPv4': '优先 IPv4',
   'Prefer IPv6': '优先 IPv6',
-  'Traffic statistics': '流量统计',
-  'Traffic statistics is off': '流量统计已关闭',
-  'Open network toolbox': '打开网络工具箱',
   'Tunnel is not running': '隧道未运行',
   'Start the tunnel to see connections': '启动隧道后才会显示连接',
   'Enable': '启用',
-  'Enable traffic statistics': '启用流量统计',
-  'Off by default; recording starts when enabled and stays on this device':
-      '默认关闭，开启后开始记录，数据只保存在本机',
-  'This week': '本周', 'This month': '本月', 'Rule hits': '规则命中',
-  'No data': '暂无数据', 'Node': '节点', 'Record details': '记录明细',
-  'Record the destination, app, node and rule of the traffic; off records totals only':
-      '记录域名、进程、节点和规则的去向，关闭后只记录总量',
-  'Show website icons': '显示网站图标',
-  'Fetch the site icon first, fall back to the Google icon service and cache it locally':
-      '优先从对应网站获取图标，网站没有清晰图标时改用 Google 图标服务，并缓存到本地',
-  'Data retention': '数据保留', 'days': '天', 'Clear data': '清除数据',
-  'Today': '今天', 'Skip certificate verification': '跳过证书校验',
+  'Skip certificate verification': '跳过证书校验',
   'Clash API': 'Clash API',
   'Enable Clash API': '启用 Clash API',
   'Listen address': '监听地址',
@@ -689,12 +675,12 @@ const _zh = <String, String>{
   'Speed test mode': '测速模式',
   'Network toolbox': '网络工具箱',
   'Tool settings': '工具设置',
-  'Test parameters, traffic retention and exit lookup': '测试参数、流量保留与出口检测',
+  'Test parameters and exit lookup': '测试参数与出口检测',
+  'Used by node latency tests and the toolbox.': '用于节点延迟测试和工具箱。',
+  'Controls how download and upload are measured.': '控制下载与上传的测量方式。',
   'Node tests': '节点测试',
   'Measure download, upload speed and latency': '测量下载、上传速度与延迟',
   'Check whether common services are reachable': '检查常用服务是否可达',
-  'View traffic by day, week or month': '按日、周或月查看流量',
-  'Traffic statistics settings': '流量统计设置',
   'Security': '安全',
   'API dashboard': 'API 仪表盘',
   'Exit detection': '出口检测',
@@ -961,6 +947,8 @@ const _zh = <String, String>{
   'New': '新建',
 
   'Routing settings': '路由设置',
+
+  'Domain strategies, rule-set mirror and ad blocking.': '域名策略、规则集镜像与广告拦截。',
 
   'Update resources': '更新资源',
 

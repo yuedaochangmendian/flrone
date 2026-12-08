@@ -17,7 +17,7 @@ class SchemaStore {
   static const rule = r'#/$defs/Rule';
   static const dnsRule = r'#/$defs/DNSRule';
 
-  static const asset = 'schema/sing-box.json';
+  static const asset = 'assets/schema/sing-box.json';
 
   // The core's stub files register these without the build tags, but the Android core cannot run them.
   static const _unsupported = <String, Set<String>>{

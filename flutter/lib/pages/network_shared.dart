@@ -1,619 +1,13 @@
-// Shared implementation for the traffic statistics and network toolbox pages.
+// Shared implementation for the network toolbox page.
 //
-// The two pages navigate to each other: the statistics page's settings action
-// opens the toolbox, and the toolbox's traffic card opens the statistics page.
-// Keeping both implementations in this one neutral library (with the original
-// page libraries re-exporting it) turns that mutual import into a one-way
-// dependency on this file and removes the import cycle. No widget code is
-// duplicated; the public import paths and symbols are unchanged.
+// The toolbox owns the three network tools and the parameter page behind them.
+// Traffic statistics was removed from the product; its ledger no longer exists.
 
-import 'dart:io';
-import 'dart:math' as math;
-
-import '../components/speed_gauge.dart';
 import '../components/tool_icon.dart';
-import '../services/site_icon_cache.dart';
-import '../services/traffic_stats.dart';
 import '../widgets.dart';
 import 'connectivity/connectivity_page.dart';
 import 'settings_pages.dart';
 import 'speed_test_page.dart';
-
-enum _Period { day, week, month }
-
-/// Traffic statistics: the enable switch, day/week/month periods with date navigation, the
-/// total ring with upload/download and the proxy/direct split, rule hits and the domain/node
-/// ranking. The ledger is sampled from the core's totals and the host's attribution poller.
-class TrafficStatsPage extends StatefulWidget {
-  const TrafficStatsPage({super.key, this.ledger});
-
-  /// Test seam; the app uses the store's live ledger.
-  final TrafficLedger? ledger;
-
-  @override
-  State<TrafficStatsPage> createState() => _TrafficStatsPageState();
-}
-
-class _TrafficStatsPageState extends State<TrafficStatsPage> {
-  _Period _period = _Period.day;
-  DateTime _anchor = DateTime.now();
-  bool _rankingNodes = false;
-
-  TrafficStatsStore get _store => TrafficStatsStore.instance;
-  TrafficLedger get _ledger => widget.ledger ?? _store.ledger;
-
-  DateTime get _today {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
-  }
-
-  (DateTime, DateTime) get _range {
-    final anchor = DateTime(_anchor.year, _anchor.month, _anchor.day);
-    return switch (_period) {
-      _Period.day => (anchor, anchor),
-      _Period.week => (
-        anchor.subtract(Duration(days: anchor.weekday - 1)),
-        anchor.add(Duration(days: 7 - anchor.weekday)),
-      ),
-      _Period.month => (
-        DateTime(anchor.year, anchor.month, 1),
-        DateTime(anchor.year, anchor.month + 1, 0),
-      ),
-    };
-  }
-
-  String get _title => switch (_period) {
-    _Period.day =>
-      '${_anchor.year}-${_two(_anchor.month)}-${_two(_anchor.day)}',
-    _Period.week =>
-      '${_two(_range.$1.month)}-${_two(_range.$1.day)} ~ ${_two(_range.$2.month)}-${_two(_range.$2.day)}',
-    _Period.month => '${_anchor.year}-${_two(_anchor.month)}',
-  };
-
-  static String _two(int value) => value.toString().padLeft(2, '0');
-
-  bool get _canGoForward => _range.$2.isBefore(_today);
-
-  void _move(int direction) {
-    setState(() {
-      _anchor = switch (_period) {
-        _Period.day => _anchor.add(Duration(days: direction)),
-        _Period.week => _anchor.add(Duration(days: 7 * direction)),
-        _Period.month => DateTime(_anchor.year, _anchor.month + direction, 1),
-      };
-    });
-  }
-
-  /// F-UI-04: `_totals()` walks every day of the visible period and merges four
-  /// maps, then the page sorts three of them. The store notifies at ~1 Hz while
-  /// the tunnel carries traffic, so the result is memoised on the ledger's
-  /// revision plus the visible range: a tick that carried no new data (or a
-  /// settings-only notify) costs neither the merge nor the sorts.
-  ({int revision, DateTime from, DateTime to})? _totalsKey;
-  _Totals? _totalsCache;
-
-  _Totals _totals() {
-    final (from, to) = _range;
-    final key = (revision: _ledger.revision, from: from, to: to);
-    final cached = _totalsCache;
-    if (cached != null && _totalsKey == key) return cached;
-    final totals = _Totals();
-    for (
-      var day = from;
-      !day.isAfter(to);
-      day = day.add(const Duration(days: 1))
-    ) {
-      final traffic = _ledger.day(day);
-      if (traffic == null) continue;
-      totals
-        ..up += traffic.up
-        ..down += traffic.down
-        ..proxyUp += traffic.proxyUp
-        ..proxyDown += traffic.proxyDown
-        ..directUp += traffic.directUp
-        ..directDown += traffic.directDown;
-      totals.merge(totals.hosts, traffic.hosts);
-      totals.merge(totals.nodes, traffic.nodes);
-      totals.merge(totals.rules, traffic.rules);
-    }
-    _totalsKey = key;
-    return _totalsCache = totals;
-  }
-
-  /// The ledger's switches moved to the network toolbox; the action opens them there.
-  void _openToolbox() => openPage(context, const NetworkToolboxPage());
-
-  @override
-  Widget build(BuildContext context) {
-    return BoxPage(
-      title: 'Traffic statistics',
-      actions: [
-        IconButtonData(
-          glyph: AppGlyphs.settings,
-          tooltip: context.tr('Settings'),
-          onPressed: _openToolbox,
-        ),
-      ],
-      children: [
-        const SizedBox(height: 8),
-        // F-UI-04: only the widgets that draw ledger state listen to it. The
-        // page chrome (toolbar, period switch, date navigation) is built once
-        // per state change instead of once per 1 Hz sample.
-        ListenableBuilder(
-          listenable: _store,
-          builder: (context, _) => _store.enabled
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: _DisabledCard(onOpen: _openToolbox),
-                ),
-        ),
-        SegmentedControl<_Period>(
-          segments: [
-            (_Period.day, context.tr('Today')),
-            (_Period.week, context.tr('This week')),
-            (_Period.month, context.tr('This month')),
-          ],
-          value: _period,
-          onChanged: (value) => setState(() {
-            _period = value;
-            _anchor = DateTime.now();
-          }),
-        ),
-        const SizedBox(height: 12),
-        _DateNav(
-          title: _title,
-          onPrevious: () => _move(-1),
-          onNext: _canGoForward ? () => _move(1) : null,
-        ),
-        const SizedBox(height: 12),
-        ListenableBuilder(
-          listenable: _store,
-          builder: (context, _) {
-            final totals = _totals();
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SummaryCard(totals: totals),
-                const SizedBox(height: 20),
-                Text(context.tr('Rule hits'), style: context.listTitleStyle),
-                const SizedBox(height: 8),
-                _RankingCard(
-                  entries: totals.sorted(totals.rules),
-                  empty: context.tr('No data'),
-                  icon: (_) => GlyphIcon(
-                    AppGlyphs.rules,
-                    size: 22,
-                    color: context.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(context.tr('Ranking'), style: context.listTitleStyle),
-                const SizedBox(height: 8),
-                SegmentedControl<bool>(
-                  segments: [
-                    (false, context.tr('Domain')),
-                    (true, context.tr('Node')),
-                  ],
-                  value: _rankingNodes,
-                  onChanged: (value) => setState(() => _rankingNodes = value),
-                ),
-                const SizedBox(height: 8),
-                _RankingCard(
-                  entries: totals.sorted(
-                    _rankingNodes ? totals.nodes : totals.hosts,
-                  ),
-                  empty: context.tr('No data'),
-                  icon: (name) => _rankingNodes
-                      ? GlyphIcon(
-                          AppGlyphs.proxies,
-                          size: 22,
-                          color: context.colorScheme.onSurfaceVariant,
-                        )
-                      : _DomainIcon(domain: name, enabled: _store.webIcons),
-                ),
-              ],
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _Totals {
-  int up = 0;
-  int down = 0;
-  int proxyUp = 0;
-  int proxyDown = 0;
-  int directUp = 0;
-  int directDown = 0;
-  final Map<String, TrafficSlice> hosts = {};
-  final Map<String, TrafficSlice> nodes = {};
-  final Map<String, TrafficSlice> rules = {};
-
-  int get total => up + down;
-  int get proxy => proxyUp + proxyDown;
-  int get direct => directUp + directDown;
-
-  void merge(
-    Map<String, TrafficSlice> target,
-    Map<String, TrafficSlice> source,
-  ) {
-    for (final entry in source.entries) {
-      target
-          .putIfAbsent(entry.key, TrafficSlice.new)
-          .add(entry.value.up, entry.value.down);
-    }
-  }
-
-  /// Sorted ranking rows, memoised per source map. The page used to re-sort
-  /// three maps on every 1 Hz store notification even though the memoised
-  /// [_Totals] had not moved; one sort per map per totals snapshot is enough.
-  final Map<Map<String, TrafficSlice>, List<MapEntry<String, TrafficSlice>>>
-  _sorted = {};
-
-  List<MapEntry<String, TrafficSlice>> sorted(Map<String, TrafficSlice> map) =>
-      _sorted.putIfAbsent(
-        map,
-        () =>
-            map.entries.toList()
-              ..sort((a, b) => b.value.total.compareTo(a.value.total)),
-      );
-}
-
-/// Recording is off: there is nothing to chart yet, and the switch that turns it on (with the
-/// rest of the ledger's settings) is on the network toolbox now.
-class _DisabledCard extends StatelessWidget {
-  const _DisabledCard({required this.onOpen});
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) => BoxPanel(
-    child: ListItem(
-      leading: const GlyphIcon(AppGlyphs.dataUsage, size: 22),
-      title: Text(context.tr('Traffic statistics is off')),
-      subtitle: Text(
-        context.tr(
-          'Off by default; recording starts when enabled and stays on this device',
-        ),
-      ),
-      trailing: Text(
-        context.tr('Open network toolbox'),
-        style: AppTextStyle.footnote
-            .of(context)
-            .copyWith(color: context.colorScheme.primary),
-      ),
-      onTap: onOpen,
-    ),
-  );
-}
-
-class _DateNav extends StatelessWidget {
-  const _DateNav({
-    required this.title,
-    required this.onPrevious,
-    required this.onNext,
-  });
-  final String title;
-  final VoidCallback onPrevious;
-  final VoidCallback? onNext;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      IconButton(
-        tooltip: context.tr('Previous'),
-        icon: const GlyphIcon(AppGlyphs.chevronBack, size: 20),
-        onPressed: onPrevious,
-      ),
-      Expanded(
-        child: Text(
-          title,
-          textAlign: TextAlign.center,
-          style: AppTextStyle.headline.of(context, emphasized: true).toTabular,
-        ),
-      ),
-      IconButton(
-        tooltip: context.tr('Next'),
-        icon: const GlyphIcon(AppGlyphs.chevronForward, size: 20),
-        onPressed: onNext,
-      ),
-    ],
-  );
-}
-
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.totals});
-  final _Totals totals;
-
-  @override
-  Widget build(BuildContext context) {
-    return BoxPanel(
-      child: Row(
-        children: [
-          _TotalRing(proxy: totals.proxy, direct: totals.direct),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SummaryRow(
-                  label: context.tr('Upload'),
-                  value: totals.up,
-                  color: secondSeriesColor(context),
-                ),
-                const SizedBox(height: 10),
-                _SummaryRow(
-                  label: context.tr('Download'),
-                  value: totals.down,
-                  color: context.colorScheme.primary,
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  '${context.tr('Proxy')} ${bytes(totals.proxy)} · ${context.tr('Direct')} ${bytes(totals.direct)}',
-                  style: context.listCaptionStyle,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-  final String label;
-  final int value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      DecoratedBox(
-        decoration: ShapeDecoration(color: color, shape: AppShape.circle),
-        child: const SizedBox.square(dimension: 8),
-      ),
-      const SizedBox(width: 8),
-      Expanded(child: Text(label, style: context.listSubtitleStyle)),
-      Text(
-        bytes(value),
-        style: AppTextStyle.footnote.of(context, emphasized: true).toTabular,
-      ),
-    ],
-  );
-}
-
-class _TotalRing extends StatelessWidget {
-  const _TotalRing({required this.proxy, required this.direct});
-  final int proxy;
-  final int direct;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = proxy + direct;
-    final value = bytes(total).split(' ');
-    final size = 132.0;
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          CustomPaint(
-            size: Size.square(size),
-            painter: _RingPainter(
-              track: SurfaceLevel.inset.colorOf(context.colorScheme),
-              primary: context.colorScheme.primary,
-              secondary: secondSeriesColor(context),
-              proxyFraction: total == 0 ? 0 : proxy / total,
-              directFraction: total == 0 ? 0 : direct / total,
-            ),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                value.first,
-                style: AppTextStyle.title1
-                    .of(context, emphasized: true)
-                    .toTabular,
-              ),
-              Text(
-                value.last,
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: context.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  const _RingPainter({
-    required this.track,
-    required this.primary,
-    required this.secondary,
-    required this.proxyFraction,
-    required this.directFraction,
-  });
-
-  final Color track;
-  final Color primary;
-  final Color secondary;
-  final double proxyFraction;
-  final double directFraction;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = size.width / 16;
-    final center = Offset(size.width / 2, size.height / 2);
-    final rect = Rect.fromCircle(
-      center: center,
-      radius: size.width / 2 - stroke / 2,
-    );
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round
-      ..color = track;
-    canvas.drawArc(rect, 0, math.pi * 2, false, paint);
-    if (proxyFraction <= 0 && directFraction <= 0) return;
-    const start = -math.pi / 2;
-    final proxySweep = math.pi * 2 * proxyFraction;
-    final directSweep = math.pi * 2 * directFraction;
-    canvas.drawArc(rect, start, proxySweep, false, paint..color = primary);
-    canvas.drawArc(
-      rect,
-      start + proxySweep,
-      directSweep,
-      false,
-      paint..color = secondary,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.proxyFraction != proxyFraction ||
-      old.directFraction != directFraction ||
-      old.track != track ||
-      old.primary != primary ||
-      old.secondary != secondary;
-}
-
-class _RankingCard extends StatelessWidget {
-  const _RankingCard({
-    required this.entries,
-    required this.empty,
-    required this.icon,
-  });
-  final List<MapEntry<String, TrafficSlice>> entries;
-  final String empty;
-  final Widget Function(String name) icon;
-
-  @override
-  Widget build(BuildContext context) {
-    if (entries.isEmpty) {
-      return BoxPanel(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: Center(child: Text(empty, style: context.listCaptionStyle)),
-        ),
-      );
-    }
-    return generateSection(
-      items: [
-        for (final entry in entries.take(10))
-          ListItem(
-            leading: icon(entry.key),
-            title: Text(
-              entry.key,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Text(
-              bytes(entry.value.total),
-              style: context.listValueStyle.toTabular,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _DomainIcon extends StatefulWidget {
-  const _DomainIcon({required this.domain, required this.enabled});
-  final String domain;
-  final bool enabled;
-
-  @override
-  State<_DomainIcon> createState() => _DomainIconState();
-}
-
-class _DomainIconState extends State<_DomainIcon> {
-  File? _file;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void didUpdateWidget(_DomainIcon oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.domain != widget.domain ||
-        oldWidget.enabled != widget.enabled) {
-      _load();
-    }
-  }
-
-  void _load() {
-    final domain = widget.domain;
-    _file = SiteIconCache.instance.peek(domain);
-    if (!widget.enabled || !domain.contains('.')) return;
-    SiteIconCache.instance.get(domain).then((file) {
-      if (!mounted || widget.domain != domain) return;
-      setState(() => _file = file);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // 6dp on a 24px favicon sits between AppCorner.xs/sm; kept so the icon and its
-    // fallback stay visually matched, not an intended new token.
-    final fallback = ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: ColoredBox(
-        color: SurfaceLevel.inset.colorOf(context.colorScheme),
-        child: SizedBox.square(
-          dimension: 24,
-          child: Center(
-            child: Text(
-              widget.domain.isEmpty
-                  ? '?'
-                  : widget.domain.characters.first.toUpperCase(),
-              style: context.listCaptionStyle,
-            ),
-          ),
-        ),
-      ),
-    );
-    final file = _file;
-    if (!widget.enabled || file == null) return fallback;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: Image.file(
-        file,
-        width: 24,
-        height: 24,
-        cacheWidth: 48,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
-      ),
-    );
-  }
-}
-
-// The network tools and their parameters, in one page. The cards keep Bettbox's
-// toolbox grid (a fixed 92dp unit, an 8dp gutter and small/wide/tall tiles, with
-// each tool's knobs behind a sheet), while the foreground glyphs follow
-// FlClash's toolbox look: bare line icons. Each card also carries Bettbox's
-// oversized background icon, mapped from the same tool glyph, and on press the
-// watermark, the foreground glyph and the title all ease to the entry's colour
-// over 180 ms. The card paints no wash of its own.
-//
-// The speed-test modes belong to the control built here; test_panel_page.dart reaches
-// them through widgets.dart -> settings_pages.dart.
 
 const exitLookupProviders = [
   'auto',
@@ -636,25 +30,9 @@ class NetworkToolboxPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The tool parameters live on their own page; this page has no per-build
-    // setting reads, so no broad state watch is needed.
-    final store = TrafficStatsStore.instance;
-
-    void openRetention() => showAppDialog<void>(
-      context,
-      child: Builder(
-        builder: (dialogContext) => _RetentionDialog(store: store),
-      ),
-    );
-
-    void openTrafficSettings() => openForm<void>(
-      context,
-      _TrafficSettingsSheet(store: store, openRetention: openRetention),
-    );
-
     // Three real tools plus one entry for all their parameters. The card
     // widgets own their press feedback; the settings rows write through the
-    // shared controls and the traffic store.
+    // shared controls.
     final cards = <Widget>[
       _ToolCard(
         title: 'Speed test',
@@ -673,21 +51,12 @@ class NetworkToolboxPage extends StatelessWidget {
         onTap: () => openPage(context, const ConnectivityPage()),
       ),
       _ToolCard(
-        title: 'Traffic statistics',
-        description: 'View traffic by day, week or month',
-        glyph: AppGlyphs.dataUsage,
-        color: ToolColors.green,
-        onTap: () => openPage(context, const TrafficStatsPage()),
-      ),
-      _ToolCard(
         title: 'Tool settings',
-        description: 'Test parameters, traffic retention and exit lookup',
+        description: 'Test parameters and exit lookup',
         glyph: AppGlyphs.sliders,
         color: ToolColors.purple,
-        onTap: () => openPage(
-          context,
-          ToolSettingsPage(openTrafficSettings: openTrafficSettings),
-        ),
+        size: _TileSize.tall,
+        onTap: () => openPage(context, const ToolSettingsPage()),
       ),
     ];
 
@@ -703,10 +72,9 @@ class NetworkToolboxPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Full-width speed test.
             _gridRow(_unitHeight, [cards[0]]),
             const SizedBox(height: _spacing),
-            // Tall connectivity card on the left, two small cards stacked right.
+            // Two tall cards share the second row: connectivity and its parameters.
             SizedBox(
               height: _unitHeight * 2 + _spacing,
               child: Row(
@@ -714,15 +82,7 @@ class NetworkToolboxPage extends StatelessWidget {
                 children: [
                   Expanded(child: cards[1]),
                   const SizedBox(width: _spacing),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        SizedBox(height: _unitHeight, child: cards[2]),
-                        const SizedBox(height: _spacing),
-                        SizedBox(height: _unitHeight, child: cards[3]),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: cards[2]),
                 ],
               ),
             ),
@@ -741,19 +101,14 @@ class NetworkToolboxPage extends StatelessWidget {
   }
 }
 
-/// One page for the four parameter groups that used to be separate toolbox
-/// cards/sheets. Keeping them together makes the toolbox a grid of tools again
-/// while every knob stays one tap away.
+/// One page for the parameter groups the toolbox keeps: node tests, speed
+/// test mode and exit detection. Traffic statistics and its retention sheet
+/// were removed with the feature.
 class ToolSettingsPage extends StatelessWidget {
-  const ToolSettingsPage({super.key, required this.openTrafficSettings});
-
-  final VoidCallback openTrafficSettings;
+  const ToolSettingsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Every row here watches its own setting through `settingsProvider.select`
-    // (see `Setting*` controls), so a broad state watch only rebuilt the static
-    // rows on unrelated state changes.
     return BoxPage(
       title: 'Tool settings',
       actions: [
@@ -768,6 +123,7 @@ class ToolSettingsPage extends StatelessWidget {
         generateSection(
           title: context.tr('Node tests'),
           items: [SettingText('Test URL', 'testUrl')],
+          footer: context.tr('Used by node latency tests and the toolbox.'),
         ),
         generateSection(
           title: context.tr('Speed test settings'),
@@ -779,17 +135,7 @@ class ToolSettingsPage extends StatelessWidget {
               text: speedTestModeName,
             ),
           ],
-        ),
-        generateSection(
-          title: context.tr('Traffic statistics settings'),
-          items: [
-            ListItem(
-              leading: const GlyphIcon(AppGlyphs.sliders),
-              title: Text(context.tr('Traffic statistics settings')),
-              trailing: const GlyphIcon(AppGlyphs.chevronForward, size: 18),
-              onTap: openTrafficSettings,
-            ),
-          ],
+          footer: context.tr('Controls how download and upload are measured.'),
         ),
         generateSection(
           title: context.tr('Exit detection'),
@@ -806,85 +152,6 @@ class ToolSettingsPage extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The traffic sheet rebuilds its rows from the store so the details switch
-/// follows the recording switch immediately. Building the toggles inside the
-/// builder keeps each onChanged bound to the store's current state.
-class _TrafficSettingsSheet extends StatelessWidget {
-  const _TrafficSettingsSheet({
-    required this.store,
-    required this.openRetention,
-  });
-  final TrafficStatsStore store;
-  final VoidCallback openRetention;
-
-  @override
-  Widget build(BuildContext context) => BoxPage(
-    title: 'Traffic statistics settings',
-    children: [
-      AnimatedBuilder(
-        animation: store,
-        builder: (sheetContext, _) => generateSection(
-          items: [
-            ListItem.toggle(
-              title: Text(sheetContext.tr('Enable traffic statistics')),
-              subtitle: Text(
-                sheetContext.tr(
-                  'Off by default; recording starts when enabled and stays on this device',
-                ),
-              ),
-              value: store.enabled,
-              onChanged: store.setEnabled,
-            ),
-            ListItem.toggle(
-              title: Text(sheetContext.tr('Record details')),
-              subtitle: Text(
-                sheetContext.tr(
-                  'Record the destination, app, node and rule of the traffic; off records totals only',
-                ),
-              ),
-              value: store.details,
-              onChanged: store.enabled ? store.setDetails : null,
-            ),
-            ListItem.toggle(
-              title: Text(sheetContext.tr('Show website icons')),
-              subtitle: Text(
-                sheetContext.tr(
-                  'Fetch the site icon first, fall back to the Google icon service and cache it locally',
-                ),
-              ),
-              value: store.webIcons,
-              onChanged: store.setWebIcons,
-            ),
-            ListItem(
-              title: Text(sheetContext.tr('Data retention')),
-              subtitle: Text(
-                '${store.retentionDays} ${sheetContext.tr('days')}',
-              ),
-              onTap: openRetention,
-            ),
-            ListItem(
-              title: Text(
-                sheetContext.tr('Clear data'),
-                style: TextStyle(color: sheetContext.colorScheme.error),
-              ),
-              onTap: () async {
-                if (await confirm(
-                      sheetContext,
-                      'Clear all traffic statistics?',
-                      action: 'Clear',
-                    ) &&
-                    sheetContext.mounted) {
-                  await store.clear();
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
 }
 
 /// A grid row of `_unitHeight`-tall cells with Bettbox's 8dp gutter. The two
@@ -1134,30 +401,4 @@ class _ToolCardState extends State<_ToolCard> {
       ),
     );
   }
-}
-
-class _RetentionDialog extends StatelessWidget {
-  const _RetentionDialog({required this.store});
-  final TrafficStatsStore store;
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: context.tr('Data retention'),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final days in [7, 30, 90])
-          ListItem(
-            title: Text('$days ${context.tr('days')}'),
-            trailing: store.retentionDays == days
-                ? const GlyphIcon(AppGlyphs.check, size: 18)
-                : null,
-            onTap: () {
-              store.setRetention(days);
-              Navigator.pop(context);
-            },
-          ),
-      ],
-    ),
-  );
 }

@@ -26,7 +26,6 @@ import 'theme_settings.dart';
 import 'components/page_switcher.dart';
 import 'services/boot_guard.dart';
 import 'services/missed_subscription_check.dart';
-import 'services/traffic_stats.dart';
 
 /// The process owner of the app's [BoxController].
 ///
@@ -264,9 +263,6 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     assert(identical(_owner.controller, widget.controller));
     _owner.attachUi(_releaseVpnAuthHost);
     WidgetsBinding.instance.addObserver(this);
-    // The traffic ledger samples the core's cumulative totals; attaching before the controller
-    // is ready is safe (it starts once `ready` flips) and keeps the first session covered.
-    TrafficStatsStore.instance.attach(widget.controller);
     _messages = widget.controller.messageEvents.listen((message) {
       _banner.currentState?.show(
         message.text,
@@ -488,8 +484,6 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     _syncBackgroundMemoryTrim(state);
     if (suspended) {
       widget.controller.suspendRefreshes();
-      // The app may not come back (a swipe from recents); write the ledger now.
-      unawaited(TrafficStatsStore.instance.flush(force: true));
     } else {
       widget.controller.resumeRefreshes();
     }

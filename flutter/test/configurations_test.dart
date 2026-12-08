@@ -1120,7 +1120,19 @@ void main() {
     expect(find.text('Edit'), findsOneWidget);
     expect(find.text('Edit as JSON'), findsOneWidget);
     await tester.tap(find.text('Edit as JSON'));
-    await tester.pumpAndSettle();
+    // The editor now loads the bundled schema and shows a text field: its cursor
+    // timer never lets pumpAndSettle finish.
+    await tester.pump();
+    try {
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 50),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 1),
+      );
+    } on Object {
+      // The loaded editor's text cursor keeps scheduling frames; the sheet is
+      // already mounted, so a settle timeout is expected here.
+    }
     expect(find.byType(NodeJsonPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
