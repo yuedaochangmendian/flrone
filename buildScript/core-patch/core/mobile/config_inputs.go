@@ -225,7 +225,7 @@ type simpleConfigInputs struct {
 	Settings       simpleConfigSettings
 	Mode           serviceMode
 	OutboundMode   outboundMode
-	DeferRuleSets bool
+	DeferRuleSets  bool
 	RouteObject    map[string]any
 	RuleSetCatalog simpleRuleSetCatalog
 	// MemberCheck is RoutingInput.memberCheck: the core's verdict on one built
@@ -321,7 +321,7 @@ func loadSimpleConfigInputsInternal(now time.Time, requireSelection bool, source
 	if err != nil {
 		return nil, err
 	}
-	routeObject, err := readRouteObjectForBuild(catalog)
+	routeObject, err := readRouteObjectForBuild(catalog, settings.CurrentRouteID)
 	if err != nil {
 		return nil, fmt.Errorf("read %s.json: %w", routeObjectDocumentName, err)
 	}
@@ -342,7 +342,7 @@ func loadSimpleConfigInputsInternal(now time.Time, requireSelection bool, source
 		Mode:           mode,
 		OutboundMode:   outbound,
 		DeferRuleSets:  deferRuleSetsFromSetting(configSettingLongValue(settingsValues, "startWithoutRuleSets"), now),
-		RouteObject:   routeObject,
+		RouteObject:    routeObject,
 		RuleSetCatalog: catalog,
 	}, nil
 }

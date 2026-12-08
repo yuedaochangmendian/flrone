@@ -631,7 +631,10 @@ type simpleConfigSettings struct {
 	TLSSpoofMethod    string
 	TLSSpoofDefaultOn bool
 	// Rule-set refresh interval in minutes; negative means "on start only".
-	RouteAutoUpdate             int
+	RouteAutoUpdate int
+	// Which routing table the build selects; carried so the route read does not
+	// re-read the settings document.
+	CurrentRouteID              int64
 	UtlsFingerprint             string
 	H2IdleTimeout               string
 	H2KeepAlivePeriod           string
@@ -779,6 +782,7 @@ func loadSimpleConfigSettingsFromValues(values map[string]string) simpleConfigSe
 		TLSSpoofMethod:              configSettingStringValue(values, "tls_spoof_method"),
 		TLSSpoofDefaultOn:           configSettingBoolValue(values, "tls_spoof_default_on"),
 		RouteAutoUpdate:             configSettingIntValue(values, "route_auto_update"),
+		CurrentRouteID:              configSettingLongValue(values, "current_route_id"),
 		UtlsFingerprint:             configSettingStringValue(values, "utlsFingerprint"),
 		H2IdleTimeout:               configSettingStringValue(values, "h2_idle_timeout"),
 		H2KeepAlivePeriod:           configSettingStringValue(values, "h2_keep_alive_period"),

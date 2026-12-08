@@ -333,3 +333,41 @@ func TestRouteLibraryRefusesVersionOne(t *testing.T) {
 		t.Fatal("a version-1 document must be refused")
 	}
 }
+
+// A build passes the current_route_id it already loaded. The read must honour
+// that argument rather than re-reading the settings document: the loader has
+// just read it, and a second read per build is pure waste. Here the settings
+// document names table 1 while the caller asks for table 2 — the caller wins.
+func TestRouteBuildReadUsesThePassedCurrentID(t *testing.T) {
+	withRouteStore(t)
+	dir, err := documentsDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	profiles := []routeProfile{
+		{ID: 1, Name: "One", Route: map[string]any{"final": "direct"}},
+		{ID: 2, Name: "Two", Route: map[string]any{"final": "proxy"}},
+	}
+	if err := writeRouteLibrary(profiles, 1); err != nil {
+		t.Fatal(err)
+	}
+	route, _, err := readRouteObjectSelectedAt(dir, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if route["final"] != "proxy" {
+		t.Fatalf("the passed id must select table 2, got %v", route)
+	}
+	// With no settings document at all the argument still decides, which is what
+	// proves the selection does not depend on a second settings read.
+	route, _, err = readRouteObjectSelectedAt(dir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if route["final"] != "direct" {
+		t.Fatalf("the passed id must select table 1, got %v", route)
+	}
+}

@@ -206,6 +206,7 @@ func TestSimpleConfigSettingsDefaultsStruct(t *testing.T) {
 		CoreBoxClashAPISecret:     "",
 		CoreDNSInPort:             5533,
 		RouteAutoUpdate:           -1440,
+		CurrentRouteID:            1,
 	}
 	got := loadSimpleConfigSettings(nil)
 	if !reflect.DeepEqual(got, want) {
@@ -477,6 +478,7 @@ func TestValidSettingsRowsOverrideDefaults(t *testing.T) {
 		CoreBoxClashAPISecret:     "clash-secret",
 		CoreDNSInPort:             5353,
 		RouteAutoUpdate:           -1440,
+		CurrentRouteID:            1,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("valid rows:\n got %#v\nwant %#v", got, want)

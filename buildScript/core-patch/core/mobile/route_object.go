@@ -136,11 +136,18 @@ func routeObjectPath(dir string) string {
 // readRouteObjectAt loads the native route document. A missing file answers
 // nil at revision 0; the caller decides whether defaults apply.
 func readRouteObjectAt(dir string) (map[string]any, uint64, error) {
+	return readRouteObjectSelectedAt(dir, routeCurrentID())
+}
+
+// readRouteObjectSelectedAt selects with an id the caller already holds. A build
+// has just loaded the settings document, so re-reading it here to learn
+// current_route_id would read the same file twice per build.
+func readRouteObjectSelectedAt(dir string, current int64) (map[string]any, uint64, error) {
 	profiles, revision, err := readRouteLibraryAt(dir)
 	if err != nil {
 		return nil, 0, err
 	}
-	route := selectRouteProfile(profiles, routeCurrentID())
+	route := selectRouteProfile(profiles, current)
 	if route == nil {
 		return nil, revision, nil
 	}
@@ -373,8 +380,12 @@ func defaultRuleSetURL(catalog simpleRuleSetCatalog, tag string) string {
 // readRouteObjectForBuild loads the document a config build must use. A missing
 // document is the default native route; the old global_route_rules table is
 // deliberately not consulted.
-func readRouteObjectForBuild(catalog simpleRuleSetCatalog) (map[string]any, error) {
-	route, _, err := readRouteObject()
+func readRouteObjectForBuild(catalog simpleRuleSetCatalog, current int64) (map[string]any, error) {
+	dir, err := documentsDir()
+	if err != nil {
+		return nil, err
+	}
+	route, _, err := readRouteObjectSelectedAt(dir, current)
 	if err != nil {
 		return nil, err
 	}
