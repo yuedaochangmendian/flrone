@@ -50,7 +50,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    stored = <String, dynamic>{'enabled': false};
+    // A fresh container has no policy document: the managed template is on.
+    stored = <String, dynamic>{};
     saved = <String, dynamic>{};
     savedBaseVersion = -1;
 
@@ -102,17 +103,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('enabling the pipeline saves under the loaded revision', (
+  testWidgets('turning the pipeline off saves under the loaded revision', (
     tester,
   ) async {
     await mount(tester);
     await openPolicy(tester);
+    // No document means the managed template is already on.
     await tester.tap(find.text('Generate DNS and routing'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Save'));
     await tester.pumpAndSettle();
     expect(savedBaseVersion, 4);
-    expect(saved['enabled'], isTrue);
+    expect(saved['enabled'], isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -120,7 +122,7 @@ void main() {
     tester,
   ) async {
     await mount(tester);
-    stored = <String, dynamic>{'enabled': true};
+    stored = <String, dynamic>{};
     await openPolicy(tester);
     expect(find.text('telegramip'), findsOneWidget);
     await tester.ensureVisible(find.text('telegramip'));

@@ -8,14 +8,18 @@ import (
 	"testing"
 )
 
-func TestManagedPolicyDecodeDefaultsOff(t *testing.T) {
-	policy := decodeManagedPolicy(nil)
-	if policy.Enabled {
-		t.Fatal("a missing document must leave the managed pipeline off")
+func TestManagedPolicyDecodeDefaultsOn(t *testing.T) {
+	// The managed template is the default surface: no document, or a document
+	// that only carries switches, still runs the managed pipeline.
+	if !decodeManagedPolicy(nil).Enabled {
+		t.Fatal("a missing document must default the managed pipeline on")
 	}
-	policy = decodeManagedPolicy(map[string]any{"options": map[string]any{"ai": true}})
-	if policy.Enabled {
-		t.Fatal("options alone must not enable the pipeline")
+	if !decodeManagedPolicy(map[string]any{"options": map[string]any{"ai": true}}).Enabled {
+		t.Fatal("a switches-only document must stay on")
+	}
+	// Only an explicit false opts back into the per-setting generators.
+	if decodeManagedPolicy(map[string]any{"enabled": false}).Enabled {
+		t.Fatal("an explicit false must turn the pipeline off")
 	}
 }
 

@@ -95,6 +95,10 @@ func writeConfigBuildFixture(t *testing.T, profiles string, settings map[string]
 	// exercises the real path (t10).
 	writeRouteObjectFixture(t, base, routeObjectFromLegacyRules(t, rules))
 	writeSrsListFixture(t, base, "")
+	// These fixtures pin the per-setting dns/route generators, so they opt out
+	// of the managed template explicitly; production defaults it on.
+	writeDocumentFixture(t, base, managedConfigDocumentName+".json",
+		`{"version":1,"name":"managed_config","managed":{"enabled":false},"revision":1}`)
 	return base
 }
 

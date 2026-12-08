@@ -6,7 +6,9 @@
 //
 // `managed` carries the policy switches and an optional native template:
 //
-//   enabled      bool     — the managed pipeline generates dns/route
+//   enabled      bool     — the managed pipeline generates dns/route; absent
+//                           means ON (the managed template is the default), an
+//                           explicit false opts back into the per-setting generators
 //   options      map      — named policy switches (region groups, adblock, ...)
 //   regions      []string — enabled region keys for generated selector groups
 //   order        []string — group ordering override
@@ -98,7 +100,10 @@ func readManagedConfig() (map[string]any, uint64, error) {
 // decodeManagedPolicy turns the raw document into the typed policy. Unknown
 // keys are ignored so a newer app can add switches without breaking this build.
 func decodeManagedPolicy(raw map[string]any) managedPolicy {
-	policy := managedPolicy{Options: map[string]bool{}}
+	// The managed template is the default surface: a container with no policy
+	// document still gets the managed dns/route. Only an explicit false opts
+	// back into the retired per-setting generators.
+	policy := managedPolicy{Enabled: true, Options: map[string]bool{}}
 	if raw == nil {
 		return policy
 	}
@@ -376,8 +381,8 @@ func init() {
 
 var managedStoreMu sync.Mutex
 
-// handleGetManagedConfig answers the policy document; a missing document is the
-// disabled default, not an error.
+// handleGetManagedConfig answers the policy document; a missing document reads
+// as the enabled default, not an error.
 func handleGetManagedConfig(_ json.RawMessage) (any, error) {
 	managedStoreMu.Lock()
 	defer managedStoreMu.Unlock()
@@ -386,7 +391,7 @@ func handleGetManagedConfig(_ json.RawMessage) (any, error) {
 		return nil, err
 	}
 	if managed == nil {
-		managed = map[string]any{"enabled": false}
+		managed = map[string]any{"enabled": true}
 	}
 	return managedConfigPayload(managed, revision), nil
 }

@@ -8,9 +8,9 @@ import '../providers/box_providers.dart';
 /// The managed-policy editor: the switches the managed pipeline reads.
 ///
 /// Go owns `managed_config.json`; this page reads it with its revision and
-/// writes it back under that revision. Enabling the pipeline makes the build
-/// emit the managed template's dns/route instead of the per-setting generators;
-/// the node and subscription outbounds are untouched.
+/// writes it back under that revision. The managed template is the default
+/// surface: turning the pipeline off opts back into the retired per-setting
+/// generators. The node and subscription outbounds are untouched either way.
 class ManagedPolicyPage extends ConsumerStatefulWidget {
   const ManagedPolicyPage({super.key});
 
@@ -161,7 +161,8 @@ class _ManagedPolicyPageState extends ConsumerState<ManagedPolicyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = _managed['enabled'] == true;
+    // Absent means on: a fresh container runs the managed template.
+    final enabled = _managed['enabled'] != false;
     final options = _options;
     return BoxPage(
       title: 'Managed policy',

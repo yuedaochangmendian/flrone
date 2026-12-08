@@ -66,10 +66,11 @@ func TestManagedBuildPassesKernelCheck(t *testing.T) {
 	}
 }
 
-// TestManagedDisabledKeepsGeneratedSections proves the switch is opt-in: with
-// the policy absent the build keeps its own dns/route generators.
+// TestManagedDisabledKeepsGeneratedSections proves the opt-out still works: an
+// explicit false keeps the per-setting dns/route generators.
 func TestManagedDisabledKeepsGeneratedSections(t *testing.T) {
 	inputs := managedBuildInputs()
+	inputs.Managed = map[string]any{"enabled": false}
 	core, err := buildSimpleCoreConfig(inputs, configBuildRequest{profileID: 1})
 	if err != nil {
 		t.Fatalf("plain build: %v", err)
@@ -86,5 +87,37 @@ func TestManagedDisabledKeepsGeneratedSections(t *testing.T) {
 				t.Fatal("the managed template leaked into a disabled build")
 			}
 		}
+	}
+}
+
+// TestManagedDefaultOnForFreshContainer is the default-surface proof: a container
+// with no policy document at all gets the managed template, and the pinned core
+// accepts that config.
+func TestManagedDefaultOnForFreshContainer(t *testing.T) {
+	inputs := managedBuildInputs()
+	if inputs.Managed != nil {
+		t.Fatal("the fixture must start with no policy document")
+	}
+	core, err := buildSimpleCoreConfig(inputs, configBuildRequest{profileID: 1})
+	if err != nil {
+		t.Fatalf("default build: %v", err)
+	}
+	var object map[string]any
+	if err := json.Unmarshal([]byte(core), &object); err != nil {
+		t.Fatal(err)
+	}
+	route, _ := object["route"].(map[string]any)
+	sets, _ := route["rule_set"].([]any)
+	found := false
+	for _, item := range sets {
+		if set, ok := item.(map[string]any); ok && set["tag"] == "telegramip" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("a fresh container must get the managed template by default")
+	}
+	if err := CheckConfig(core); err != nil {
+		t.Fatalf("the pinned core rejected the default managed config: %v", err)
 	}
 }

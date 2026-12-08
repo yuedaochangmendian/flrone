@@ -212,7 +212,9 @@ class ManagedConfigSnapshot {
   final String etag;
 
   /// Whether the managed pipeline generates dns/route for this container.
-  bool get enabled => managed['enabled'] == true;
+  /// Absent means on: the managed template is the default surface, and only an
+  /// explicit false opts back into the per-setting generators.
+  bool get enabled => managed['enabled'] != false;
 
   factory ManagedConfigSnapshot.fromWire(Object? wire) {
     final answer = json(wire);
