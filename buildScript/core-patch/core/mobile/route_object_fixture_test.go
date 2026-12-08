@@ -24,9 +24,9 @@ func jsonObjectFixture(t *testing.T, text string) map[string]any {
 func writeRouteObjectFixture(t *testing.T, base string, route map[string]any) string {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{
-		"version":  1,
+		"version":  routeObjectVersion,
 		"name":     routeObjectDocumentName,
-		"route":    route,
+		"profiles": []any{map[string]any{"id": 0, "name": "Default", "route": route}},
 		"revision": 0,
 	})
 	if err != nil {

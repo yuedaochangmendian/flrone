@@ -191,6 +191,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var domainStrategy by SettingsRegistry.DOMAIN_STRATEGY
     var rulesetMirror by SettingsRegistry.RULESET_MIRROR
     var adblockEnable by SettingsRegistry.ADBLOCK_ENABLE
+    var currentRouteId by SettingsRegistry.CURRENT_ROUTE_ID
     var routeAutoUpdate by SettingsRegistry.ROUTE_AUTO_UPDATE
     var routeAutoUpdateLast by SettingsRegistry.ROUTE_AUTO_UPDATE_LAST
 

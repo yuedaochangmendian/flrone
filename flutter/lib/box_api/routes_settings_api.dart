@@ -58,7 +58,6 @@ extension RoutesApi on BoxController {
     }
   }
 
-
   /// The rule-set catalog search. This is not route data: it reads the
   /// installed `srslist.h` file through [DataApi.dataPath]'s directory fact
   /// (ADR 0005 phase 3), so the `routes.ruleSets` channel arm is gone. No FFI
@@ -158,6 +157,32 @@ extension SettingsApi on BoxController {
     bool restart = false,
   }) => call('settings.patch', {'value': values, if (restart) 'restart': true});
 
+  /// The routing tables the library holds, with the active id. Upstream keeps
+  /// several tables and selects one with `current_route_id`.
+  Future<RouteProfileList> routeProfiles() async => RouteProfileList.fromWire(
+    await (await _routeKernel()).invoke<Object?>(ActionMethod.getRouteProfiles),
+  );
+
+  /// Creates a table (id null) or renames one. A new table starts from the
+  /// bundled default, so it is immediately startable.
+  Future<int> routeProfileSave({int? id, required String name}) async {
+    final reply = json(
+      await (await _routeKernel()).invoke<Object?>(
+        ActionMethod.saveRouteProfile,
+        data: <String, dynamic>{'id': id ?? 0, 'name': name},
+      ),
+    );
+    return (reply['id'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Drops one table. The kernel refuses to delete the last one.
+  Future<void> routeProfileDelete(int id) async {
+    await (await _routeKernel()).invoke<Object?>(
+      ActionMethod.deleteRouteProfile,
+      data: <String, dynamic>{'id': id},
+    );
+  }
+
   Future<dynamic> settingsReset(List<String> keys) =>
       call('settings.reset', {'keys': keys});
 
@@ -169,3 +194,34 @@ extension SettingsApi on BoxController {
 /// Room file's path and the schema version it actually opened at. Everything
 /// after that is a `dart:ffi` read — see `lib/data/route_profiles_source.dart`.
 
+/// The routing-table library as one snapshot.
+class RouteProfileList {
+  const RouteProfileList(this.profiles, this.current, this.version);
+
+  final List<RouteProfile> profiles;
+  final int current;
+  final int version;
+
+  factory RouteProfileList.fromWire(Object? wire) {
+    final answer = json(wire);
+    return RouteProfileList(
+      [
+        for (final item in (answer['profiles'] as List? ?? const []))
+          if (item is Map)
+            RouteProfile(
+              (item['id'] as num?)?.toInt() ?? 0,
+              item['name']?.toString() ?? '',
+            ),
+      ],
+      (answer['current'] as num?)?.toInt() ?? 0,
+      (answer['version'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// One named routing table.
+class RouteProfile {
+  const RouteProfile(this.id, this.name);
+  final int id;
+  final String name;
+}

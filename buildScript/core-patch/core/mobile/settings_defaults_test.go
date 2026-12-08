@@ -75,6 +75,7 @@ var handCheckedSettingDefaults = map[string]string{
 	"domain_strategy":                 "",
 	"ruleset_mirror":                  "0",
 	"adblock_enable":                  "false",
+	"current_route_id":                "0",
 	"route_auto_update":               "-1440",
 	"route_auto_update_last":          "0",
 	"tls_spoof":                       "",

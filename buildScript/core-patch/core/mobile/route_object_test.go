@@ -4,6 +4,7 @@ package mobile
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,8 +25,8 @@ func testNativeRouteObject() map[string]any {
 			map[string]any{"action": "route", "outbound": "direct", "ip_is_private": true},
 			map[string]any{"action": "route", "outbound": "proxy", "rule_set": []any{"geoip-cn", "inline-domains"}},
 		},
-		"final": "proxy",
-		"default_domain_resolver": map[string]any{"server": "dns-direct"},
+		"final":                         "proxy",
+		"default_domain_resolver":       map[string]any{"server": "dns-direct"},
 		"default_domain_match_strategy": "prefer_fqdn",
 	}
 }
@@ -45,7 +46,7 @@ func TestDefaultRouteObjectIsValid(t *testing.T) {
 		}
 	}
 
-if err := routeObjectCheckRuleSets(route["rules"], providers); err != nil {
+	if err := routeObjectCheckRuleSets(route["rules"], providers); err != nil {
 		t.Fatalf("default rules reference undefined providers: %v", err)
 	}
 }
@@ -296,5 +297,39 @@ func TestNativeRouteSectionDropsStaleOutboundRules(t *testing.T) {
 	rule, _ := rules[0].(map[string]any)
 	if rule["outbound"] != "proxy" {
 		t.Fatalf("remaining rule = %#v", rule)
+	}
+}
+
+// The library holds several tables and `current_route_id` picks one. Switching
+// must not disturb the others, and an unknown id falls back to the first table.
+func TestRouteLibrarySelectsByCurrentID(t *testing.T) {
+	profiles := []routeProfile{
+		{ID: 1, Name: "Home", Route: map[string]any{"final": "direct"}},
+		{ID: 2, Name: "Away", Route: map[string]any{"final": "proxy"}},
+	}
+	if got := selectRouteProfile(profiles, 2); got["final"] != "proxy" {
+		t.Fatalf("id 2 selected %v", got)
+	}
+	if got := selectRouteProfile(profiles, 1); got["final"] != "direct" {
+		t.Fatalf("id 1 selected %v", got)
+	}
+	if got := selectRouteProfile(profiles, 99); got["final"] != "direct" {
+		t.Fatalf("an unknown id must fall back to the first table, got %v", got)
+	}
+	if got := selectRouteProfile(nil, 0); got != nil {
+		t.Fatalf("an empty library must answer nil so defaults apply, got %v", got)
+	}
+}
+
+// A version-1 document is refused, not migrated: this build reads only the
+// version-2 library.
+func TestRouteLibraryRefusesVersionOne(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(routeObjectPath(dir),
+		[]byte(`{"version":1,"name":"route_object","route":{},"revision":3}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readRouteLibraryAt(dir); err == nil {
+		t.Fatal("a version-1 document must be refused")
 	}
 }

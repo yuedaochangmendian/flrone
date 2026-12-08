@@ -2,7 +2,7 @@
 //
 // The routing surface is one sing-box `route` object, owned by the kernel:
 //
-//   documents/route_object.json = {version, name, route, revision}
+//	documents/route_object.json = {version, name, route, revision}
 //
 // `route` is the native sing-box route object — rule_set providers (inline /
 // local / remote), native rules with every route action and condition, `final`,
@@ -54,27 +54,59 @@ var routeObjectKeys = map[string]bool{
 // for migration and are not emitted by anything here; refusing them keeps a
 // hand-written document from relying on a surface that will disappear.
 var routeLegacyKeys = map[string]bool{
-	"geoip":                       true,
-	"geosite":                     true,
-	"source_geoip":                true,
+	"geoip":                        true,
+	"geosite":                      true,
+	"source_geoip":                 true,
 	"rule_set_ipcidr_match_source": true,
 }
 
+// routeProfile is one named routing table. Upstream keeps several and selects
+// with `current_route_id`; the library is the single source of truth, so the
+// active table is never duplicated into a second document.
+type routeProfile struct {
+	ID    int64          `json:"id"`
+	Name  string         `json:"name"`
+	Route map[string]any `json:"route"`
+}
+
+// routeObjectDocument is the version-2 library. Version 1 held one bare `route`;
+// that format is not read or migrated — a v1 file is replaced by the default.
 type routeObjectDocument struct {
 	Version  int            `json:"version"`
 	Name     string         `json:"name"`
-	Route    map[string]any `json:"route"`
+	Profiles []routeProfile `json:"profiles"`
 	Revision uint64         `json:"revision"`
 }
 
-// routeObjectPath is `<documents>/route_object.json`.
-func routeObjectPath(dir string) string {
-	return filepath.Join(dir, routeObjectDocumentName+".json")
+const routeObjectVersion = 2
+
+// routeCurrentID reads `current_route_id`. A missing settings document answers 0,
+// which selects the first profile.
+func routeCurrentID() int64 {
+	rows, _, err := readDocument(settingsDocumentName)
+	if err != nil {
+		return 0
+	}
+	return configSettingLongValue(settingsRowsByKey(rows), "current_route_id")
 }
 
-// readRouteObjectAt loads the native route document. A missing file answers
-// nil at revision 0; the caller decides whether defaults apply.
-func readRouteObjectAt(dir string) (map[string]any, uint64, error) {
+// selectRouteProfile picks the profile the setting names, else the first one.
+// An empty library answers a nil route so the caller applies defaults.
+func selectRouteProfile(profiles []routeProfile, current int64) map[string]any {
+	if len(profiles) == 0 {
+		return nil
+	}
+	for _, profile := range profiles {
+		if profile.ID == current {
+			return profile.Route
+		}
+	}
+	return profiles[0].Route
+}
+
+// readRouteLibraryAt loads every profile. A missing file answers an empty library
+// at revision 0; a version this build does not know is refused, not migrated.
+func readRouteLibraryAt(dir string) ([]routeProfile, uint64, error) {
 	data, err := os.ReadFile(routeObjectPath(dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, 0, nil
@@ -86,13 +118,29 @@ func readRouteObjectAt(dir string) (map[string]any, uint64, error) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, 0, fmt.Errorf("read %s.json: %w", routeObjectDocumentName, err)
 	}
-	if doc.Version > 1 {
-		return nil, 0, fmt.Errorf("%s.json has version %d, newer than this build", routeObjectDocumentName, doc.Version)
+	if doc.Version != routeObjectVersion {
+		return nil, 0, fmt.Errorf("%s.json has version %d, this build reads %d", routeObjectDocumentName, doc.Version, routeObjectVersion)
 	}
-	if doc.Route == nil {
-		doc.Route = map[string]any{}
+	return doc.Profiles, doc.Revision, nil
+}
+
+// routeObjectPath is `<documents>/route_object.json`.
+func routeObjectPath(dir string) string {
+	return filepath.Join(dir, routeObjectDocumentName+".json")
+}
+
+// readRouteObjectAt loads the native route document. A missing file answers
+// nil at revision 0; the caller decides whether defaults apply.
+func readRouteObjectAt(dir string) (map[string]any, uint64, error) {
+	profiles, revision, err := readRouteLibraryAt(dir)
+	if err != nil {
+		return nil, 0, err
 	}
-	return doc.Route, doc.Revision, nil
+	route := selectRouteProfile(profiles, routeCurrentID())
+	if route == nil {
+		return nil, revision, nil
+	}
+	return route, revision, nil
 }
 
 func readRouteObject() (map[string]any, uint64, error) {
@@ -114,10 +162,55 @@ func writeRouteObject(route map[string]any, revision uint64) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	// Replace only the selected profile: the other tables in the library are
+	// untouched, so switching back finds them exactly as they were saved.
+	profiles, _, err := readRouteLibraryAt(dir)
+	if err != nil {
+		return err
+	}
+	current := routeCurrentID()
+	if len(profiles) == 0 {
+		profiles = []routeProfile{{ID: current, Name: "Default", Route: route}}
+	} else {
+		index := 0
+		for i, profile := range profiles {
+			if profile.ID == current {
+				index = i
+				break
+			}
+		}
+		profiles[index].Route = route
+	}
+	return writeRouteLibraryAt(dir, profiles, revision)
+}
+
+// writeRouteLibrary replaces the whole library from the live documents directory.
+func writeRouteLibrary(profiles []routeProfile, revision uint64) error {
+	dir, err := documentsDir()
+	if err != nil {
+		return err
+	}
+	return writeRouteLibraryAt(dir, profiles, revision)
+}
+
+// writeRouteLibraryAt is the one atomic writer: fsync the bytes, rename, then a
+// best-effort directory fsync, the same durability order as writeDocument.
+func writeRouteLibraryAt(dir string, profiles []routeProfile, revision uint64) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	encodedProfiles := make([]any, 0, len(profiles))
+	for _, profile := range profiles {
+		encodedProfiles = append(encodedProfiles, map[string]any{
+			"id":    profile.ID,
+			"name":  profile.Name,
+			"route": profile.Route,
+		})
+	}
 	payload, err := MarshalCanonicalJSON(map[string]any{
-		"version":  1,
+		"version":  routeObjectVersion,
 		"name":     routeObjectDocumentName,
-		"route":    route,
+		"profiles": encodedProfiles,
 		"revision": revision,
 	})
 	if err != nil {
@@ -479,12 +572,18 @@ const (
 	getRouteObjectMethod     Method = "getRouteObject"
 	saveRouteObjectMethod    Method = "saveRouteObject"
 	restoreRouteObjectMethod Method = "restoreRouteObject"
+	getRouteProfilesMethod   Method = "getRouteProfiles"
+	saveRouteProfileMethod   Method = "saveRouteProfile"
+	deleteRouteProfileMethod Method = "deleteRouteProfile"
 )
 
 func init() {
 	register(getRouteObjectMethod, handleGetRouteObject)
 	register(saveRouteObjectMethod, handleSaveRouteObject)
 	register(restoreRouteObjectMethod, handleRestoreRouteObject)
+	register(getRouteProfilesMethod, handleGetRouteProfiles)
+	register(saveRouteProfileMethod, handleSaveRouteProfile)
+	register(deleteRouteProfileMethod, handleDeleteRouteProfile)
 }
 
 // handleGetRouteObject answers the native route document (the defaults before
@@ -576,4 +675,117 @@ func handleSaveRouteObject(data json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return routeObjectPayload(payload.Route, revision+1), nil
+}
+
+// ---- routing tables --------------------------------------------------------
+
+// handleGetRouteProfiles lists the library's tables and the active id. The route
+// bodies stay out of the reply: the editor loads one through getRouteObject.
+func handleGetRouteProfiles(_ json.RawMessage) (any, error) {
+	routeStoreMu.Lock()
+	defer routeStoreMu.Unlock()
+	profiles, revision, err := readRouteObjectAt2()
+	if err != nil {
+		return nil, err
+	}
+	current := routeCurrentID()
+	rows := make([]any, 0, len(profiles))
+	for _, profile := range profiles {
+		rows = append(rows, map[string]any{"id": profile.ID, "name": profile.Name})
+	}
+	return map[string]any{"profiles": rows, "current": current, "version": revision}, nil
+}
+
+// readRouteObjectAt2 loads the library from the live documents directory.
+func readRouteObjectAt2() ([]routeProfile, uint64, error) {
+	dir, err := documentsDir()
+	if err != nil {
+		return nil, 0, err
+	}
+	return readRouteLibraryAt(dir)
+}
+
+// handleSaveRouteProfile creates a table (id absent or 0) or renames one. A new
+// table starts from the bundled default so it is immediately startable.
+func handleSaveRouteProfile(data json.RawMessage) (any, error) {
+	var payload struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(payload.Name)
+	if name == "" {
+		return nil, errors.New("saveRouteProfile: the table needs a name")
+	}
+	routeStoreMu.Lock()
+	defer routeStoreMu.Unlock()
+	profiles, revision, err := readRouteObjectAt2()
+	if err != nil {
+		return nil, err
+	}
+	if payload.ID != 0 {
+		found := false
+		for i := range profiles {
+			if profiles[i].ID == payload.ID {
+				profiles[i].Name = name
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("saveRouteProfile: table %d does not exist", payload.ID)
+		}
+	} else {
+		catalog, err := readSimpleRuleSetCatalog()
+		if err != nil {
+			return nil, err
+		}
+		var next int64 = 1
+		for _, profile := range profiles {
+			if profile.ID >= next {
+				next = profile.ID + 1
+			}
+		}
+		profiles = append(profiles, routeProfile{ID: next, Name: name, Route: defaultRouteObject(catalog)})
+		payload.ID = next
+	}
+	if err := writeRouteLibrary(profiles, revision+1); err != nil {
+		return nil, err
+	}
+	return map[string]any{"id": payload.ID, "version": revision + 1}, nil
+}
+
+// handleDeleteRouteProfile drops one table. The last table cannot be deleted: a
+// build always needs a routing table.
+func handleDeleteRouteProfile(data json.RawMessage) (any, error) {
+	var payload struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return nil, err
+	}
+	routeStoreMu.Lock()
+	defer routeStoreMu.Unlock()
+	profiles, revision, err := readRouteObjectAt2()
+	if err != nil {
+		return nil, err
+	}
+	if len(profiles) <= 1 {
+		return nil, errors.New("deleteRouteProfile: the last routing table cannot be deleted")
+	}
+	kept := make([]routeProfile, 0, len(profiles))
+	for _, profile := range profiles {
+		if profile.ID != payload.ID {
+			kept = append(kept, profile)
+		}
+	}
+	if len(kept) == len(profiles) {
+		return nil, fmt.Errorf("deleteRouteProfile: table %d does not exist", payload.ID)
+	}
+	if err := writeRouteLibrary(kept, revision+1); err != nil {
+		return nil, err
+	}
+	return map[string]any{"version": revision + 1}, nil
 }

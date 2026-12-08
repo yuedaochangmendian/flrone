@@ -398,7 +398,7 @@ func TestRouteHandlersHoldTheRouteDocumentLock(t *testing.T) {
 	// The foreign writer publishes its whole-set replace (revision 7) and
 	// releases; the waiting restore then proceeds on top of those bytes.
 	if err := os.WriteFile(docPath,
-		[]byte(`{"version":1,"name":"route_object","route":{"rules":[],"final":"proxy"},"revision":7}`), 0o644); err != nil {
+		[]byte(`{"version":2,"name":"route_object","profiles":[{"id":0,"name":"Default","route":{"rules":[],"final":"proxy"}}],"revision":7}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	release()

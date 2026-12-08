@@ -194,6 +194,9 @@ object SettingsRegistry {
     @JvmField val RULESET_MIRROR = int("ruleset_mirror", 0) { it in 0..5 }
     @JvmField val ADBLOCK_ENABLE = bool("adblock_enable", false)
 
+    /** Which routing table in the route_object library is active. */
+    @JvmField val CURRENT_ROUTE_ID = long("current_route_id", 0L)
+
     /** Rule-set auto update: minutes, negative means "on start" (upstream default -1440). */
     @JvmField val ROUTE_AUTO_UPDATE = int("route_auto_update", -1440)
 

@@ -1,6 +1,1 @@
-{
-  "version": 1,
-  "name": "route_object",
-  "route": {},
-  "revision": 1
-}
+{"version":2,"name":"route_object","profiles":[{"id":0,"name":"Default","route":{}}],"revision":1}

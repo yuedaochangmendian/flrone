@@ -25,6 +25,9 @@ enum ActionMethod {
   // Throne rule table and its get/save/patch/delete/restore actions are gone.
   getRouteObject,
   saveRouteObject,
+  getRouteProfiles,
+  saveRouteProfile,
+  deleteRouteProfile,
 
   // The backup restore's privileged whole-set route replace (t25): the
   // container's native route object is validated through the pinned core and

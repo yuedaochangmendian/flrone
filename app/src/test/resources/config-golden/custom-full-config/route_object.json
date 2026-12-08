@@ -1,17 +1,1 @@
-{
-  "version": 1,
-  "name": "route_object",
-  "route": {
-    "auto_detect_interface": true,
-    "final": "egress",
-    "rules": [
-      {
-        "domain_suffix": [
-          "intranet.example"
-        ],
-        "outbound": "direct"
-      }
-    ]
-  },
-  "revision": 1
-}
+{"version":2,"name":"route_object","profiles":[{"id":0,"name":"Default","route":{"auto_detect_interface":true,"final":"egress","rules":[{"domain_suffix":["intranet.example"],"outbound":"direct"}]}}],"revision":1}

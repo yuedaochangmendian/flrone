@@ -327,6 +327,7 @@ object Settings {
         intEntry("rulesetMirror", Apply.Reload, { DataStore.rulesetMirror }, { DataStore.rulesetMirror = it }),
         boolEntry("adblockEnable", Apply.Reload, true, { DataStore.adblockEnable }, { DataStore.adblockEnable = it }),
         intEntry("routeAutoUpdate", Apply.Reload, { DataStore.routeAutoUpdate }, { DataStore.routeAutoUpdate = it }),
+        intEntry("currentRouteId", Apply.Reload, { DataStore.currentRouteId.toInt() }, { DataStore.currentRouteId = it.toLong() }),
         textEntry("tlsSpoof", Apply.Reload, { DataStore.tlsSpoof }, { DataStore.tlsSpoof = it }),
         textEntry("tlsSpoofMethod", Apply.Reload, { DataStore.tlsSpoofMethod }, { DataStore.tlsSpoofMethod = it }),
         boolEntry("tlsSpoofDefaultOn", Apply.Reload, { DataStore.tlsSpoofDefaultOn }, { DataStore.tlsSpoofDefaultOn = it }),

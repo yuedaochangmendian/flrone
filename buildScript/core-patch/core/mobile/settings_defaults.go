@@ -182,6 +182,8 @@ var configSettingDefinitions = []configSettingDefinition{
 	configIntSetting("ruleset_mirror", 0, func(value int) bool { return value >= 0 && value <= 5 }),
 	configBoolSetting("adblock_enable", false),
 	// Rule-set auto update: minutes, negative means "on start".
+	// Which routing table in the route_object library is active.
+	configLongSetting("current_route_id", 0, nil),
 	configIntSetting("route_auto_update", -1440, nil),
 	configLongSetting("route_auto_update_last", 0, func(value int64) bool { return value >= 0 }),
 	// TLS spoofing: option/rule_action.go carries tls_spoof / tls_spoof_method.
