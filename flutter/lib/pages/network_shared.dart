@@ -6,6 +6,8 @@
 import '../components/tool_icon.dart';
 import '../widgets.dart';
 import 'connectivity/connectivity_page.dart';
+import 'logs_page.dart';
+import 'settings.dart';
 import 'settings_pages.dart';
 import 'speed_test_page.dart';
 
@@ -102,8 +104,8 @@ class NetworkToolboxPage extends StatelessWidget {
 }
 
 /// One page for the parameter groups the toolbox keeps: node tests, speed
-/// test mode and exit detection. Traffic statistics and its retention sheet
-/// were removed with the feature.
+/// test mode and exit detection, plus the general/core screens that used to sit
+/// on the tools list. Traffic statistics was removed with the feature.
 class ToolSettingsPage extends StatelessWidget {
   const ToolSettingsPage({super.key});
 
@@ -146,6 +148,34 @@ class ToolSettingsPage extends StatelessWidget {
               'exitLookupProvider',
               options: exitLookupProviders,
               text: exitLookupProviderName,
+            ),
+          ],
+        ),
+        // The service, connection, behaviour, log and core settings live here
+        // now: the tools list keeps only the tools themselves.
+        generateSection(
+          title: context.tr('App settings'),
+          items: [
+            ToolEntry(
+              glyph: AppGlyphs.settings,
+              color: ToolColors.blue,
+              title: context.tr('General'),
+              subtitle: context.tr('Service mode, connections and behaviour'),
+              page: const GeneralPage(),
+            ),
+            ToolEntry(
+              glyph: AppGlyphs.cpu,
+              color: ToolColors.burntOrange,
+              title: context.tr('Core'),
+              subtitle: context.tr('Version, Clash API, certificates and NTP'),
+              page: const CorePage(),
+            ),
+            ToolEntry(
+              glyph: AppGlyphs.logs,
+              color: ToolColors.teal,
+              title: context.tr('Logs'),
+              subtitle: context.tr('Kernel and app logs'),
+              page: const LogsPage(),
             ),
           ],
         ),

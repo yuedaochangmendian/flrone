@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flrone/app.dart';
 import 'package:flrone/app_exports.dart';
 import 'package:flrone/core/action.dart';
+import 'package:flrone/pages/managed_config_page.dart';
 import 'package:flrone/pages/managed_policy_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -135,6 +136,28 @@ void main() {
     expect(regions, isA<List<dynamic>>());
     expect((regions as List).contains('telegramip'), isFalse);
     expect(regions.contains('ai'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the managed hub shows the config items without another tap', (
+    tester,
+  ) async {
+    await mount(tester);
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const ManagedConfigPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ManagedConfigPage), findsOneWidget);
+    // The policy switches are on this page, not behind an entry.
+    expect(find.text('Generate DNS and routing'), findsOneWidget);
+    expect(find.text('Ad blocking'), findsOneWidget);
+    expect(find.text('Block QUIC traffic'), findsOneWidget);
+    // The profile and node rows moved out: this page is the policy itself.
+    expect(find.text('Profiles'), findsNothing);
+    expect(find.text('Node library'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -245,4 +245,23 @@ void main() {
     expect(titleColor(), scheme.onSurface);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('tool settings reaches the general, core and log screens', (
+    tester,
+  ) async {
+    await mountApp(tester, 'test.toolbox-app-settings');
+    await openToolbox(tester);
+    await tester.tap(find.text('Tool settings'));
+    await tester.pumpAndSettle();
+    // These screens left the tools list; the toolbox is their way in.
+    for (final label in ['General', 'Core', 'Logs']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    await tester.ensureVisible(find.text('General'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('General'));
+    await tester.pumpAndSettle();
+    expect(find.text('Service mode'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
