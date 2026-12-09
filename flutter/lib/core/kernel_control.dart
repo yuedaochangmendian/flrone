@@ -22,7 +22,18 @@ const String kernelNotRunningText = 'instance is not running';
 /// because there is one kernel per process, and a static keeps it off the
 /// [ThroneKernel] surface that every test double implements.
 abstract final class KernelSwapWindow {
-  static bool active = false;
+  // A depth, not a bool: a start run inside a reload must not clear the outer
+  // window when it finishes. Every enter is paired with a leave in a finally.
+  static int _depth = 0;
+
+  /// Whether the running box may be unavailable right now.
+  static bool get active => _depth > 0;
+
+  static void enter() => _depth++;
+
+  static void leave() {
+    if (_depth > 0) _depth--;
+  }
 }
 
 /// A readable failure for a kernel call.

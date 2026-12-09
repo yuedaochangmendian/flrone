@@ -681,7 +681,17 @@ class KernelService implements KernelControl, ActionInvoker {
     note('start: user asked for the tunnel');
     // A start the user asked for is a fresh incident, whatever the last one cost.
     _recoveryAttempts = 0;
-    await _enqueue(() => _startCore(bringUpService: true));
+    // The whole start is a window where no box is up yet. An action the UI fires
+    // while the tunnel comes up used to be refused with "instance is not running"
+    // and raised as an error dialog, for a tunnel that was still arriving.
+    await _enqueue(() async {
+      KernelSwapWindow.enter();
+      try {
+        await _startCore(bringUpService: true);
+      } finally {
+        KernelSwapWindow.leave();
+      }
+    });
   }
 
   /// A start whose driver failed to attach: nothing will open a core.
@@ -787,50 +797,50 @@ class KernelService implements KernelControl, ActionInvoker {
       // What the last accepted start applied, before the core goes down: a fresh build that
       // cannot come up falls back to it exactly once (see below).
       final previous = _lastAcceptedBuild;
-      // The swap window: from the old box going down to the new one answering.
-      // A not-running refusal inside it describes the swap, so the boundary
-      // answers it as transitional instead of raising it at the user. The flag
-      // is cleared even when the start throws, or a later genuine refusal would
-      // be swallowed for the rest of the session.
-      KernelSwapWindow.active = true;
-      final bool started;
+      // The swap window covers the WHOLE swap, including the fallback restore
+      // below: the box is unavailable from the stop until whichever start finally
+      // answers. Closing it before the fallback left that restore unprotected, and
+      // a refusal there still raised a dialog. Every enter is paired with a leave
+      // in a finally, so a throwing start cannot leave the window open and swallow
+      // later genuine refusals.
+      KernelSwapWindow.enter();
       try {
         await _stopCore(clearRunning: false);
         // The retry is for a *rebuild* only (never a user stop, never a first start): a reload
         // whose new config is refused by the core leaves nothing running, and the config that
         // was working a moment ago is still in hand. The service is kept up for that attempt —
         // taking it down would remove the VpnService the retried core needs.
-        started = await _startCore(
+        final started = await _startCore(
           prebuilt: built,
           fingerprint: fingerprint,
           stopServiceOnFailure: previous == null,
         );
-      } finally {
-        KernelSwapWindow.active = false;
-      }
-      if (started) return;
-      if (previous == null) return;
-      note(
-        'reload: the rebuilt config did not start; restoring the previous one',
-      );
-      if (await _startCore(prebuilt: previous)) {
-        report(
-          'The new config did not start. The previously applied config was restored.',
+        if (started) return;
+        if (previous == null) return;
+        note(
+          'reload: the rebuilt config did not start; restoring the previous one',
         );
-        // The fallback keeps a tunnel up, so the caller sees a completed reload while the
-        // change it asked for is still unapplied. Say so on the event pipe: the UI raises
-        // the manual apply badge again (the auto-apply path would otherwise leave the
-        // running config silently stale).
-        _emitEvent({
-          'type': 'applyFailed',
-          'value': {
-            'reason':
-                'the new config did not start; the previous one was restored',
-          },
-        });
+        if (await _startCore(prebuilt: previous)) {
+          report(
+            'The new config did not start. The previously applied config was restored.',
+          );
+          // The fallback keeps a tunnel up, so the caller sees a completed reload while the
+          // change it asked for is still unapplied. Say so on the event pipe: the UI raises
+          // the manual apply badge again (the auto-apply path would otherwise leave the
+          // running config silently stale).
+          _emitEvent({
+            'type': 'applyFailed',
+            'value': {
+              'reason':
+                  'the new config did not start; the previous one was restored',
+            },
+          });
+        }
+        // A restore that fails too leaves the start-failure behaviour in place: the service is
+        // down, the last error was reported, and the dashboard says Stopped.
+      } finally {
+        KernelSwapWindow.leave();
       }
-      // A restore that fails too leaves the start-failure behaviour in place: the service is
-      // down, the last error was reported, and the dashboard says Stopped.
     });
   }
 

@@ -60,6 +60,27 @@ void main() {
         expect(error.refused, isTrue);
       });
 
+      test(
+        'the window is re-entrant: an inner start must not close the outer',
+        () {
+          KernelSwapWindow.enter();
+          KernelSwapWindow.enter();
+          KernelSwapWindow.leave();
+          expect(KernelSwapWindow.active, isTrue);
+          KernelSwapWindow.leave();
+          expect(KernelSwapWindow.active, isFalse);
+        },
+      );
+
+      test('an unbalanced leave cannot drive the depth negative', () {
+        KernelSwapWindow.leave();
+        KernelSwapWindow.leave();
+        expect(KernelSwapWindow.active, isFalse);
+        KernelSwapWindow.enter();
+        expect(KernelSwapWindow.active, isTrue);
+        KernelSwapWindow.leave();
+        expect(KernelSwapWindow.active, isFalse);
+      });
       test('the window is closed by default', () {
         // A leaked flag would swallow every later genuine refusal.
         expect(KernelSwapWindow.active, isFalse);

@@ -15,6 +15,7 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:flrone/box.dart';
 import 'package:flrone/core/action.dart';
+import 'package:flrone/core/kernel_control.dart';
 import 'package:flrone/core/kernel_service.dart';
 import 'package:flrone/core/kernel_worker.dart';
 import 'package:flrone/core/native_core_bridge.dart';
@@ -199,6 +200,33 @@ void main() {
       },
     );
 
+    // The whole start is a window where no box is up: an action the UI fires
+    // while the tunnel arrives must be answered as transitional, not raised as
+    // an error dialog. The seam runs inside that window, so it can observe it.
+    test(
+      'the start runs inside the swap window and closes it afterwards',
+      () async {
+        final windowDuringStart = <bool>[];
+        final service = KernelService(
+          host.box,
+          nativeStart: (config, identity) async {
+            windowDuringStart.add(KernelSwapWindow.active);
+            return const NativeStartOutcome(handle: 31, alreadyRunning: false);
+          },
+        );
+        addTearDown(service.dispose);
+        service.debugAttach(
+          FakeKernel(() => build('{"a":1}')),
+          await KernelWorker.spawn(ffiFactory: _fakeFfi),
+        );
+
+        expect(KernelSwapWindow.active, isFalse);
+        await service.startService();
+
+        expect(windowDuringStart, [true]);
+        expect(KernelSwapWindow.active, isFalse);
+      },
+    );
     test('AlreadyRunning adopts the existing handle without starting again', () async {
       _aliveHandle = 0; // the owner's core answers alive on the adopted handle
       final service = KernelService(

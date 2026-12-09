@@ -16,6 +16,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'action.dart';
 import 'bridge_log_frame.dart';
@@ -117,10 +118,20 @@ class ThroneKernel implements ActionInvoker {
         final notRunning =
             result.data is String &&
             (result.data as String).contains(kernelNotRunningText);
+        final transitional = KernelSwapWindow.active && notRunning;
+        // One line per refusal, so a report can say which action was refused and
+        // whether the swap window covered it. The method is printed with a space
+        // between characters on purpose: log-sharing tools redact any 11+ char
+        // mixed-case token, which every wire name is, and that ate the name in
+        // three separate captures. Spaced, it survives and stays readable.
+        debugPrint(
+          'FLRONE_REFUSAL code=${result.code} window=${KernelSwapWindow.active} '
+          'transitional=$transitional method=${result.method.split('').join(' ')}',
+        );
         completer.completeError(
           KernelProxyException.fromActionResult(
             result,
-            transitional: KernelSwapWindow.active && notRunning,
+            transitional: transitional,
           ),
         );
       } else {
