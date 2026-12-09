@@ -512,7 +512,19 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
       if (widget.nodes && remembered != 1) {
         unawaited(box.setPreference(_modeKey, 1));
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _enterNodeMode(box));
+      // Only an explicit nodes open re-applies the selection, the way a mode
+      // switch does. Restoring the remembered view must not: the host already
+      // persists the selection, and the container's group id is never the id the
+      // dashboard reports for a subscription, so the guard inside _enterNodeMode
+      // always passed and every open of this page rebuilt the core — two tunnel
+      // restarts for one look at the list, and an action landing in the swap
+      // window was refused with "instance is not running". The node page loads
+      // its own rows on first build, so skipping the call loses nothing.
+      if (widget.nodes) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _enterNodeMode(box),
+        );
+      }
     }
     _pages = PageController(initialPage: _page);
     _appliedPage = _page;

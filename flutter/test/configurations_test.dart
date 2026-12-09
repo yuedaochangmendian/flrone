@@ -757,6 +757,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Opening this page used to rebuild the core: the restored node view called
+  // _enterNodeMode, whose guard compares the container's group id against the
+  // dashboard's subscription id — never equal — so every open re-selected and
+  // restarted the tunnel. An action landing in that swap window was refused
+  // with "instance is not running (core_-1)".
+  testWidgets('restoring the remembered node view does not re-select', (
+    tester,
+  ) async {
+    final ops = <String>[];
+    String? selected;
+    final store = _memoryStore();
+    await store.replaceAll(
+      ProfilesDocument(
+        nextProfileId: 13,
+        nextGroupId: 4,
+        groups: [
+          const ConfigurationRow(id: 1, name: 'Remote A', displayOrder: 0),
+          const ConfigurationRow(
+            id: 3,
+            name: 'Single nodes',
+            displayOrder: 1,
+            single: true,
+          ),
+        ],
+        profiles: [
+          NodeRow(
+            id: 1,
+            type: 'direct',
+            name: 'Remote A',
+            gid: 1,
+            userOrder: 0,
+          ),
+          NodeRow(
+            id: 11,
+            type: 'vmess',
+            name: 'Node A',
+            gid: 3,
+            userOrder: 0,
+            latency: 42,
+          ),
+        ],
+      ),
+    );
+    await _mount(
+      tester,
+      profileStore: store,
+      preferences: const {'profilesMode': 1},
+      profiles: const [
+        _remote,
+        {'id': 3, 'name': 'Single nodes', 'remote': false, 'single': true},
+      ],
+      handler: (call) async {
+        final op = dutyOp(call);
+        if (op != null) ops.add(op);
+        if (op == 'selection.mirror') {
+          selected = dutyPayload(call)['profileId']?.toString();
+        }
+        return null;
+      },
+    );
+    await _profiles(tester);
+    // The remembered view is restored and its rows are loaded...
+    expect(find.text('Node A'), findsOneWidget);
+    // ...without touching the selection, so no core rebuild rides along.
+    expect(selected, isNull);
+    expect(ops, isNot(contains('selection.mirror')));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('the bar button switches mode and configuration together', (
     tester,
   ) async {
