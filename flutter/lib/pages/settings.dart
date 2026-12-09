@@ -4,6 +4,7 @@ import '../capabilities.dart';
 import '../providers/box_providers.dart';
 import '../components/tool_icon.dart';
 import '../widgets.dart';
+import 'access_page.dart';
 import 'appearance.dart';
 import 'backup_page.dart';
 import 'diagnostics_page.dart';
@@ -41,6 +42,22 @@ List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
       title: context.tr('Appearance'),
       page: const AppearancePage(),
     ),
+    // The notification rows used to sit inside Appearance, and the per-app list
+    // inside TUN. Both configure something other than the page that held them, so
+    // they are entries here rather than a section two taps down.
+    ToolEntry(
+      glyph: AppGlyphs.dataUsage,
+      color: ToolColors.pink,
+      title: context.tr('Notification'),
+      page: const NotificationPage(),
+    ),
+    if (caps.of('perApp'))
+      ToolEntry(
+        glyph: AppGlyphs.appsList,
+        color: ToolColors.teal,
+        title: context.tr('Proxied apps'),
+        page: const AccessPage(),
+      ),
     ToolEntry(
       glyph: AppGlyphs.swap,
       color: ToolColors.cyan,

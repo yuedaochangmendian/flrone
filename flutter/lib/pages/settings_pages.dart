@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
 import '../common/log_level.dart';
-import 'access_page.dart';
+import 'notification_rows.dart';
 
 export 'dns_page.dart';
 
@@ -157,24 +157,46 @@ class TunPage extends ConsumerWidget {
             ),
           ],
         ),
-        // Upstream's `apps` category. The host manifest still decides whether the
-        // per-app screen exists at all.
-        if (ref.watch(capabilitiesProvider).of('perApp'))
-          generateSection(
-            title: context.tr('Apps'),
-            items: [
-              ListItem.open(
-                leading: const GlyphIcon(AppGlyphs.appsList),
-                title: Text(context.tr('Proxied apps')),
-                widget: const AccessPage(),
-              ),
-            ],
-          ),
         generateSection(
           title: context.tr('TUN address'),
           items: [
             SettingText('TUN IPv4 CIDR', 'vpnTunIpv4Cidr'),
             SettingText('TUN IPv6 CIDR', 'vpnTunIpv6Cidr'),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// --------------------------------------------------------------------------------------- notification
+
+/// The notification's own page. These rows sat under Appearance because upstream
+/// groups them there (`settings_appearance.xml`), but what they configure is the
+/// service notification, not how the app looks — so they stand at the same level
+/// as the other settings pages.
+class NotificationPage extends StatelessWidget {
+  const NotificationPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BoxPage(
+      title: 'Notification',
+      children: [
+        generateSection(
+          items: [
+            const NotificationPermissionRow(),
+            const SettingToggle(
+              'Show group name in the notification',
+              'showGroupInNotification',
+              restart: false,
+            ),
+            const SettingToggle(
+              'Show direct speed',
+              'showDirectSpeed',
+              restart: false,
+            ),
+            const NotificationActionsSetting(),
           ],
         ),
       ],

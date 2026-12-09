@@ -5,7 +5,7 @@ import 'dart:async';
 // order the checkboxes were touched in.
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/settings.dart';
+import 'package:flrone/pages/settings_pages.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,7 +48,7 @@ Future<(BoxController, List<Json>, StreamController<dynamic>)> _openGeneral(
   await tester.pumpWidget(BoxApp(controller: box));
   await tester.pumpAndSettle();
   unawaited(
-    openPage(tester.element(find.byType(HomePage)), const AppearancePage()),
+    openPage(tester.element(find.byType(HomePage)), const NotificationPage()),
   );
   await tester.pumpAndSettle();
   return (box, edits, events);

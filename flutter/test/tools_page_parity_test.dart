@@ -81,7 +81,6 @@ void main() {
     for (final label in [
       'Managed configuration',
       'Network toolbox',
-      'Notification',
       'Access control',
       'Requests',
     ]) {
@@ -106,12 +105,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'notification and proxied apps stand on the Tools list, not inside a page',
+    (tester) async {
+      await openTools(tester, 'test.tools-promoted');
+      expect(find.text('Notification'), findsOneWidget);
+      expect(find.text('Proxied apps'), findsOneWidget);
+      // Neither is a section of the page that used to hold it.
+      unawaited(
+        openPage(tester.element(find.byType(ToolsPage)), const TunPage()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Proxied apps'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('the per-app entry follows the host manifest', (tester) async {
     await openTools(tester, 'test.tools-perapp');
-    unawaited(
-      openPage(tester.element(find.byType(ToolsPage)), const TunPage()),
-    );
-    await tester.pumpAndSettle();
+    // The entry stands on the Tools list now, not inside TUN: what it configures
+    // is which apps use the tunnel, not the tunnel's own parameters.
     // The fake host advertises no manifest, so nothing is pruned and the row
     // shows; a host that answers perApp=false must hide it.
     expect(find.text('Proxied apps'), findsOneWidget);
