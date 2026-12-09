@@ -72,7 +72,6 @@ var handCheckedSettingDefaults = map[string]string{
 	"adblock_enable":                  "false",
 	"current_route_id":                "1",
 	"route_auto_update":               "-1440",
-	"route_auto_update_last":          "0",
 	"tls_spoof":                       "",
 	"tls_spoof_method":                "",
 	"tls_spoof_default_on":            "false",

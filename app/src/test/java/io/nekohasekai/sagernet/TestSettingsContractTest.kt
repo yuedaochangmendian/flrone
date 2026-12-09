@@ -9,14 +9,20 @@ import org.junit.Test
 
 class TestSettingsContractTest {
 
+    /**
+     * The shipped defaults, pinned. The registry is the authority: it was aligned to
+     * Throne in a49a702c and this baseline was left a month behind, so three pins
+     * here disagreed with what the app actually ships. When the defaults move, move
+     * these with them in the same commit.
+     */
     @Test
     fun freshInstallDefaultsMatchThroneBaseline() {
-        assertEquals("https://cp.cloudflare.com/", SettingsRegistry.TEST_URL.default)
+        assertEquals("http://cp.cloudflare.com/", SettingsRegistry.TEST_URL.default)
         assertEquals(10, SettingsRegistry.TEST_CONCURRENT.default)
-        assertEquals(3000, SettingsRegistry.URL_TEST_TIMEOUT_MS.default)
+        assertEquals(5000, SettingsRegistry.URL_TEST_TIMEOUT_MS.default)
         assertEquals(SpeedTestSettings.FULL, SettingsRegistry.SPEED_TEST_MODE.default)
         assertEquals(5000, SettingsRegistry.SPEED_TEST_TIMEOUT_MS.default)
-        assertEquals("https://cachefly.cachefly.net/1mb.test", SettingsRegistry.SIMPLE_DL_URL.default)
+        assertEquals("http://cachefly.cachefly.net/5mb.test", SettingsRegistry.SIMPLE_DL_URL.default)
     }
 
     @Test

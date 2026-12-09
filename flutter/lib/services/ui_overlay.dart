@@ -37,9 +37,6 @@ const Set<String> uiOnlyKeys = {
   'tabAnimation',
   'appLanguage',
   'proxySort',
-  'groupLayoutMode',
-  'compactProfileRows',
-  'compactGroupCards',
   'restoreStrategy',
 };
 

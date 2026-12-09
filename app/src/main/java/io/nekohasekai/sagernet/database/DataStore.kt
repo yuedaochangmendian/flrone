@@ -58,10 +58,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     /** The profile id to restart once after an in-app update, 0 = none. */
     var resumeAfterUpdate by configurationStore.long(Key.RESUME_AFTER_UPDATE)
     var batteryPromptShown by configurationStore.boolean(Key.BATTERY_PROMPT_SHOWN)
-    var logExportRedact by configurationStore.boolean(Key.LOG_EXPORT_REDACT) { true }
     /** The generated HWID used when ANDROID_ID is unavailable. */
     var hwidFallback by configurationStore.string(Key.HWID_FALLBACK)
-    var wifiPermissionAsked by configurationStore.boolean(Key.WIFI_PERMISSION_ASKED)
     /** Why the last start failed, until the next start or until the user dismisses it. */
     var serviceError by configurationStore.string(Key.SERVICE_ERROR)
     /** [serviceError] asks for a working Direct DNS, so it offers the DNS settings instead of the logs. */
@@ -72,7 +70,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var serviceErrorRuleSets by configurationStore.boolean(Key.SERVICE_ERROR_RULE_SETS)
     /** When (epoch ms) the user agreed to start without those rule-sets; the next start spends it, 0 = none. */
     var startWithoutRuleSets by configurationStore.long(Key.START_WITHOUT_RULE_SETS)
-    var groupLayoutMode by configurationStore.stringToInt(Key.GROUP_LAYOUT_MODE) { 0 }
 
     var networkChangeResetConnections by configurationStore.boolean(Key.NETWORK_CHANGE_RESET_CONNECTIONS) { true }
     var wakeResetConnections by configurationStore.boolean(Key.WAKE_RESET_CONNECTIONS) { true }
@@ -96,13 +93,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var notificationTitleTemplate by configurationStore.string(Key.NOTIFICATION_TITLE_TEMPLATE) { "" }
     // Empty keeps the built-in rate/detail lines; otherwise `{up}` etc. are filled from the stats.
     var notificationContentTemplate by configurationStore.string(Key.NOTIFICATION_CONTENT_TEMPLATE) { "" }
-    var compactProfileRows by configurationStore.boolean(Key.COMPACT_PROFILE_ROWS)
-    var compactGroupCards by configurationStore.boolean(Key.COMPACT_GROUP_CARDS)
 
     var logBufSize by configurationStore.int(Key.LOG_BUF_SIZE) { 0 }
     var hideFromRecentApps by configurationStore.boolean(Key.HIDE_FROM_RECENT_APPS)
     // The preview version whose hint was dismissed; the hint stays hidden for that version only
-    var previewHintDismissedVersion by configurationStore.string(Key.PREVIEW_HINT_DISMISSED_VERSION) { "" }
 
     var meteredNetwork by configurationStore.boolean(Key.METERED_NETWORK)
     var allowBypass by configurationStore.boolean(Key.ALLOW_BYPASS)
@@ -189,7 +183,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var adblockEnable by SettingsRegistry.ADBLOCK_ENABLE
     var currentRouteId by SettingsRegistry.CURRENT_ROUTE_ID
     var routeAutoUpdate by SettingsRegistry.ROUTE_AUTO_UPDATE
-    var routeAutoUpdateLast by SettingsRegistry.ROUTE_AUTO_UPDATE_LAST
 
     // tls spoofing (the kernel's rule action carries it)
     var tlsSpoof by SettingsRegistry.TLS_SPOOF
@@ -197,8 +190,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var tlsSpoofDefaultOn by SettingsRegistry.TLS_SPOOF_DEFAULT_ON
 
     // service check / backup / compound test
-    var serviceCheckDisabled by SettingsRegistry.SERVICE_CHECK_DISABLED
-    var backupParts by SettingsRegistry.BACKUP_PARTS
     var compoundTestUrl by SettingsRegistry.COMPOUND_TEST_URL
     var compoundTestRemoveUnavailable by SettingsRegistry.COMPOUND_TEST_REMOVE_UNAVAILABLE
     var compoundTestServices by SettingsRegistry.COMPOUND_TEST_SERVICES
@@ -272,8 +263,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var netUseProxy by SettingsRegistry.NET_USE_PROXY
     var netInsecure by SettingsRegistry.NET_INSECURE
     var subAutoUpdate by SettingsRegistry.SUB_AUTO_UPDATE
-    var subClear by SettingsRegistry.SUB_CLEAR
-    var subShowChangePopup by SettingsRegistry.SUB_SHOW_CHANGE_POPUP
     var subSendHwid by SettingsRegistry.SUB_SEND_HWID
     var subCustomHwidParams by SettingsRegistry.SUB_CUSTOM_HWID_PARAMS
     var allowStoppingActiveProfile by SettingsRegistry.ALLOW_STOPPING_ACTIVE_PROFILE

@@ -180,7 +180,6 @@ var configSettingDefinitions = []configSettingDefinition{
 	// Which routing table in the route_object library is active.
 	configLongSetting("current_route_id", 1, nil),
 	configIntSetting("route_auto_update", -1440, nil),
-	configLongSetting("route_auto_update_last", 0, func(value int64) bool { return value >= 0 }),
 	// TLS spoofing: option/rule_action.go carries tls_spoof / tls_spoof_method.
 	configStringSetting("tls_spoof", "", nil),
 	configStringSetting("tls_spoof_method", "", configOneOf("", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")),

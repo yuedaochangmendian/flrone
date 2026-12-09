@@ -596,7 +596,7 @@ object FlroneRoomSnapshot {
     private val DEVICE_LOCAL_SETTINGS: Set<String> = setOf(
         "webdavServer", "webdavUsername", "webdavPassword", "webdavPath",
         "deviceId", "deviceName", "batteryPromptShown", "hwidFallback",
-        "resumeAfterUpdate", "updateSkippedVersionCode", "wifiPermissionAsked",
+        "resumeAfterUpdate", "updateSkippedVersionCode",
         "serviceError", "serviceErrorDns", "serviceErrorGeo", "serviceErrorRuleSets",
         "startWithoutRuleSets", "runningProfiles", "runningRoute", "core_box_api_port",
     )
@@ -631,13 +631,12 @@ object FlroneRoomSnapshot {
         "showGroupInNotification", "notificationActions", "notificationTitlePrefix",
         "notificationTitleTemplate", "notificationContentTemplate", "showTrafficTotal",
         "useSystemTheme", "appTheme", "nightTheme", "amoledTheme", "appLanguage",
-        "groupLayoutMode", "compactProfileRows", "compactGroupCards",
         "hideFromRecentApps", "logBufSize", "logFontSize", "appTLSVersion",
         "webdavServer", "webdavUsername", "webdavPassword", "webdavPath",
         "deviceId", "deviceName", "profileCurrent", "runningProfiles", "runningRoute",
-        "profileId", "previewHintDismissedVersion", "updateCheckAuto",
+        "profileId", "updateCheckAuto",
         "updateSkippedVersionCode", "resumeAfterUpdate", "batteryPromptShown",
-        "logExportRedact", "hwidFallback", "wifiPermissionAsked", "serviceError",
+        "hwidFallback", "serviceError",
         "serviceErrorDns", "serviceErrorGeo", "serviceErrorRuleSets",
         "startWithoutRuleSets",
     )

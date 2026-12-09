@@ -129,9 +129,6 @@ val UI_ONLY_KEYS: Set<String> = setOf(
     "appLanguage",
     // List / card presentation.
     "proxySort",
-    "groupLayoutMode",
-    "compactProfileRows",
-    "compactGroupCards",
     // Backup restore policy.
     "restoreStrategy",
 )
@@ -327,8 +324,6 @@ object Settings {
         textEntry("tlsSpoof", Apply.Reload, { DataStore.tlsSpoof }, { DataStore.tlsSpoof = it }),
         textEntry("tlsSpoofMethod", Apply.Reload, { DataStore.tlsSpoofMethod }, { DataStore.tlsSpoofMethod = it }),
         boolEntry("tlsSpoofDefaultOn", Apply.Reload, { DataStore.tlsSpoofDefaultOn }, { DataStore.tlsSpoofDefaultOn = it }),
-        listEntry("serviceCheckDisabled", Apply.Reload, { DataStore.serviceCheckDisabled }, { DataStore.serviceCheckDisabled = it }),
-        listEntry("backupParts", Apply.Reload, { DataStore.backupParts }, { DataStore.backupParts = it }),
         boolEntry("compoundTestUrl", Apply.Reload, { DataStore.compoundTestUrl }, { DataStore.compoundTestUrl = it }),
         boolEntry("compoundTestSpeed", Apply.Reload, { DataStore.compoundTestSpeed }, { DataStore.compoundTestSpeed = it }),
         boolEntry("compoundTestServices", Apply.Reload, { DataStore.compoundTestServices }, { DataStore.compoundTestServices = it }),
@@ -487,8 +482,6 @@ object Settings {
         textEntry("subCustomHwidParams", { DataStore.subCustomHwidParams }, { DataStore.subCustomHwidParams = it }),
         boolEntry("netUseProxy", { DataStore.netUseProxy }, { DataStore.netUseProxy = it }),
         boolEntry("netInsecure", { DataStore.netInsecure }, { DataStore.netInsecure = it }),
-        boolEntry("subClear", { DataStore.subClear }, { DataStore.subClear = it }),
-        boolEntry("subShowChangePopup", { DataStore.subShowChangePopup }, { DataStore.subShowChangePopup = it }),
         boolEntry("subSendHwid", { DataStore.subSendHwid }, { DataStore.subSendHwid = it }),
         intEntry("subTlsVersion", { DataStore.subTlsVersion }, { DataStore.subTlsVersion = it }),
         intEntry("subHttpVersion", { DataStore.subHttpVersion }, { DataStore.subHttpVersion = it }),

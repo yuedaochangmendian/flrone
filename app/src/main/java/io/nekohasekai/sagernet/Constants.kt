@@ -41,10 +41,6 @@ object Key {
     const val LOG_BUF_SIZE = "logBufSize"
 
     const val HIDE_FROM_RECENT_APPS = "hideFromRecentApps"
-    const val PREVIEW_HINT_DISMISSED_VERSION = "previewHintDismissedVersion"
-    const val GROUP_LAYOUT_MODE = "groupLayoutMode"
-    const val COMPACT_PROFILE_ROWS = "compactProfileRows"
-    const val COMPACT_GROUP_CARDS = "compactGroupCards"
 
     const val PROFILE_DIRTY = "profileDirty"
     const val PROFILE_ID = "profileId"
@@ -67,10 +63,8 @@ object Key {
     const val UPDATE_SKIPPED_VERSION_CODE = "updateSkippedVersionCode"
     const val RESUME_AFTER_UPDATE = "resumeAfterUpdate"
     const val BATTERY_PROMPT_SHOWN = "batteryPromptShown"
-    const val LOG_EXPORT_REDACT = "logExportRedact"
     const val LOG_FONT_SIZE = "logFontSize"
     const val HWID_FALLBACK = "hwidFallback"
-    const val WIFI_PERMISSION_ASKED = "wifiPermissionAsked"
     const val SERVICE_ERROR = "serviceError"
     const val SERVICE_ERROR_DNS = "serviceErrorDns"
     const val SERVICE_ERROR_GEO = "serviceErrorGeo"

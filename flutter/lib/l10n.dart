@@ -646,8 +646,6 @@ const _zh = <String, String>{
   'Update subscriptions': '更新订阅',
   'Respect the server interval': '遵循服务端间隔',
   'Updating': '更新中',
-  'Clear on failure': '失败时清空',
-  'Show the change report': '显示变更报告',
   'Allow stopping the running profile': '允许停止正在使用的配置',
   'Service mode': '服务模式',
   'VPN': 'VPN',

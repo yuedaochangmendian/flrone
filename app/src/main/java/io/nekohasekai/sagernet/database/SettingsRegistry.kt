@@ -195,7 +195,6 @@ object SettingsRegistry {
     /** Rule-set auto update: minutes, negative means "on start" (upstream default -1440). */
     @JvmField val ROUTE_AUTO_UPDATE = int("route_auto_update", -1440)
 
-    @JvmField val ROUTE_AUTO_UPDATE_LAST = long("route_auto_update_last", 0L) { it >= 0 }
 
     /** TLS spoofing: the kernel exposes tls_spoof / tls_spoof_method on a rule action. */
     @JvmField val TLS_SPOOF = string("tls_spoof", "")
@@ -204,11 +203,6 @@ object SettingsRegistry {
 
     @JvmField val TLS_SPOOF_DEFAULT_ON = bool("tls_spoof_default_on", false)
 
-    /** The Service Check ids turned off; ids no definitions list are kept. */
-    @JvmField val SERVICE_CHECK_DISABLED = stringList("service_check_disabled", emptyList())
-
-    /** Which parts a backup carries; empty means all. */
-    @JvmField val BACKUP_PARTS = stringList("backup_parts", emptyList())
 
     /** The compound test's steps as last started. */
     @JvmField val COMPOUND_TEST_URL = bool("compound_test_url", true)
@@ -315,8 +309,6 @@ object SettingsRegistry {
     @JvmField val SUB_AUTO_UPDATE = int("sub_auto_update", -30)
     /** Epoch seconds. */
     @JvmField val SUB_AUTO_UPDATE_LAST = long("sub_auto_update_last", 0L) { it >= 0 }
-    @JvmField val SUB_CLEAR = bool("sub_clear", false)
-    @JvmField val SUB_SHOW_CHANGE_POPUP = bool("sub_show_change_popup", true)
     @JvmField val SUB_SEND_HWID = bool("sub_send_hwid", false)
     /** `key=value` pairs separated by commas. */
     @JvmField val SUB_CUSTOM_HWID_PARAMS = string("sub_custom_hwid_params", "")
@@ -399,12 +391,11 @@ object SettingsRegistry {
         Key.NOTIFICATION_TITLE_PREFIX, Key.NOTIFICATION_TITLE_TEMPLATE, Key.NOTIFICATION_CONTENT_TEMPLATE,
         Key.SHOW_TRAFFIC_TOTAL,
         Key.USE_SYSTEM_THEME, Key.APP_THEME, Key.NIGHT_THEME, Key.AMOLED_THEME, Key.APP_LANGUAGE,
-        Key.GROUP_LAYOUT_MODE, Key.COMPACT_PROFILE_ROWS, Key.COMPACT_GROUP_CARDS,
         Key.HIDE_FROM_RECENT_APPS, Key.LOG_BUF_SIZE, Key.LOG_FONT_SIZE, Key.APP_TLS_VERSION,
         Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
-        Key.PROFILE_CURRENT, Key.RUNNING_PROFILES, LEGACY_RUNNING_ROUTE, Key.PROFILE_ID, Key.PREVIEW_HINT_DISMISSED_VERSION,
+        Key.PROFILE_CURRENT, Key.RUNNING_PROFILES, LEGACY_RUNNING_ROUTE, Key.PROFILE_ID,
         Key.UPDATE_CHECK_AUTO, Key.UPDATE_SKIPPED_VERSION_CODE, Key.RESUME_AFTER_UPDATE, Key.BATTERY_PROMPT_SHOWN,
-        Key.LOG_EXPORT_REDACT, Key.HWID_FALLBACK, Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR,
+        Key.HWID_FALLBACK, Key.SERVICE_ERROR,
         Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO, Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS,
     )
 
@@ -420,7 +411,7 @@ object SettingsRegistry {
     val DEVICE_LOCAL_KEYS: Set<String> = setOf(
         Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
         Key.BATTERY_PROMPT_SHOWN, Key.HWID_FALLBACK, Key.RESUME_AFTER_UPDATE, Key.UPDATE_SKIPPED_VERSION_CODE,
-        Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR, Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO,
+        Key.SERVICE_ERROR, Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO,
         Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS, Key.RUNNING_PROFILES, LEGACY_RUNNING_ROUTE,
         CORE_BOX_API_PORT.key,
     )

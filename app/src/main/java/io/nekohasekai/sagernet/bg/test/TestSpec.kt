@@ -9,7 +9,7 @@ import kotlinx.parcelize.Parcelize
  * a unit test): one documented fallback instead of each session path inventing
  * its own. FlClash's `generate_204` string was only reachable in one path.
  */
-internal const val DEFAULT_TEST_URL = "https://cp.cloudflare.com/"
+internal const val DEFAULT_TEST_URL = "http://cp.cloudflare.com/"
 
 /** The URL a latency probe dials: the configured `test_url`, or [DEFAULT_TEST_URL]. */
 internal fun effectiveTestUrl(configured: String): String =

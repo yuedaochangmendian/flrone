@@ -21,7 +21,7 @@ class TestUrlResolutionTest {
 
     @Test
     fun `effective url trims and falls back to the documented default`() {
-        assertEquals("https://cp.cloudflare.com/", DEFAULT_TEST_URL)
+        assertEquals("http://cp.cloudflare.com/", DEFAULT_TEST_URL)
         assertEquals(DEFAULT_TEST_URL, effectiveTestUrl(""))
         assertEquals(DEFAULT_TEST_URL, effectiveTestUrl("   "))
         assertEquals("https://my.example/probe", effectiveTestUrl("  https://my.example/probe  "))

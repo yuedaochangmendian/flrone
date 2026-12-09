@@ -551,8 +551,6 @@ class SubscriptionPage extends ConsumerWidget {
           'subAutoUpdateEnabled',
           'subAutoUpdateMinutes',
           'subRespectServerInterval',
-          'subClear',
-          'subShowChangePopup',
           'allowStoppingActiveProfile',
         ]),
       ],
@@ -590,8 +588,6 @@ class SubscriptionPage extends ConsumerWidget {
         generateSection(
           title: context.tr('Updating'),
           items: [
-            SettingToggle('Clear on failure', 'subClear'),
-            SettingToggle('Show the change report', 'subShowChangePopup'),
             SettingToggle(
               'Allow stopping the running profile',
               'allowStoppingActiveProfile',
