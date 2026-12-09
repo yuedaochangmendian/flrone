@@ -1841,8 +1841,7 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     title: context.tr('Scan QR code'),
-    body: Padding(
-      padding: EdgeInsets.only(top: context.appBarInset),
+    body: AppBarClearance(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),

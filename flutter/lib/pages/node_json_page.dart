@@ -284,8 +284,7 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
           : BoxEditGuard(
               dirty: _dirty,
               busy: _saving,
-              child: Padding(
-                padding: EdgeInsets.only(top: context.appBarInset),
+              child: AppBarClearance(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

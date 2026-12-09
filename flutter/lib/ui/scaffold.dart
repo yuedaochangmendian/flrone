@@ -272,6 +272,28 @@ class ScaffoldBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// Lifts a body clear of the app bar once. The padding is only half the job:
+/// the top inset is also removed from the media query and the floating-bar
+/// scope zeroed, so a descendant that asks where the bar ends does not count it
+/// a second time.
+class AppBarClearance extends StatelessWidget {
+  const AppBarClearance({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: context.appBarInset),
+      child: MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        child: FloatingBarScope(inset: 0, child: child),
+      ),
+    );
+  }
+}
+
 /// Keeps rebuilds in the body to its own layer (.agents/architecture.md).
 class _BodyScope extends StatelessWidget {
   const _BodyScope({required this.child});
