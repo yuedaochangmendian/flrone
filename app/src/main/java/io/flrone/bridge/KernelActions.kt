@@ -60,6 +60,7 @@ object KernelActions {
      * Android clock is not mocked and throws. It excludes deep sleep, which does
      * not matter here because no stamp is compared against an outside clock.
      */
+    @Volatile
     internal var resetClock: () -> Long = { System.nanoTime() }
 
     /**
@@ -167,10 +168,5 @@ object KernelActions {
         dispatchSink = null
         coreStartedAt = 0L
         lastNetworkResetAt = 0L
-    }
-
-    /** Test seam: stamp the start as if a core had just come up. */
-    internal fun markCoreStartedForTesting(at: Long) {
-        coreStartedAt = at
     }
 }

@@ -467,6 +467,10 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
   /// that have no table to read providers from — offers the same list.
   Set<String> _catalogTags = const {};
 
+  /// Larger than any bundled catalog, so one page carries all of it. The picker
+  /// filters in memory rather than asking the source per keystroke.
+  static const int _catalogPageLimit = 1 << 20;
+
   @override
   void initState() {
     super.initState();
@@ -475,9 +479,8 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
 
   Future<void> _loadCatalog() async {
     try {
-      final answer = await ref
-          .read(boxControllerProvider)
-          .routeRuleSets('', 1 << 20);
+      final box = ref.read(boxControllerProvider);
+      final answer = await box.routeRuleSets('', _catalogPageLimit);
       if (!mounted || answer is! Map) return;
       final entries = answer['entries'];
       if (entries is! List) return;
@@ -487,8 +490,12 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
             if (entry is Map && entry['name'] != null) entry['name'].toString(),
         };
       });
-    } catch (_) {
-      // No runtime catalog yet: the picker still offers the declared providers.
+    } catch (error) {
+      // An absent runtime catalog is expected before the host materializes it, and
+      // the picker still offers the declared providers. Any other failure is a real
+      // fault the reader should see, so it is reported like the sibling loads.
+      if (!mounted) return;
+      ref.read(boxControllerProvider).report(error);
     }
   }
 
