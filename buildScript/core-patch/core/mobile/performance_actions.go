@@ -57,14 +57,17 @@ var dozeMode atomic.Bool
 // device-paused the OS may rotate the default network, change DNS servers or
 // reclaim sockets; waking only lifts the pause-manager gate, so stale
 // resolver/interface state survived doze until the tunnel was restarted
-// (Bettbox's SuspendModule pairs dozeSuspend(false) with an explicit network
-// refresh for the same reason). The resume therefore also runs the same
-// network reset the Clash API's connectionsCloseAll and sing-box's own
-// default-interface-change path run — a no-op for a live box when nothing
-// changed, and a no-op without an instance. Closing idle outbounds on resume
-// (Bettbox's closeIdleOutbounds) has no sing-box equivalent in this core and
-// the reset's per-outbound InterfaceUpdated already re-reads the dialer state,
-// so nothing else is forced here.
+// (Bettbox 1.20.3's SuspendModule.resume pairs Core.dozeSuspend(false) with
+// VpnPlugin.onUpdateNetwork() for the same reason). That refresh is narrower
+// than this one: it re-reads DNS and calls setDns only when the answer changed,
+// so an interface index that moved while DNS stayed put goes unnoticed. The
+// resume here therefore runs the fuller network reset the Clash API's
+// connectionsCloseAll and sing-box's own default-interface-change path run —
+// a no-op for a live box when nothing changed, and a no-op without an instance.
+// Closing idle outbounds on resume (Bettbox's closeIdleOutbounds, core/suspend.go,
+// over the outbound.IdleCloser adapters) has no sing-box equivalent in this core,
+// and the reset's per-outbound InterfaceUpdated already re-reads the dialer
+// state, so nothing else is forced here.
 var applyDozePause = func(enabled bool) {
 	instance, err := currentInstance()
 	if err != nil || instance == nil {
