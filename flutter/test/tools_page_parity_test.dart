@@ -13,12 +13,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/errors.dart';
 
 void main() {
-  Future<void> openTools(WidgetTester tester, String channelName) async {
+  Future<void> openTools(
+    WidgetTester tester,
+    String channelName, {
+    String locale = 'en',
+  }) async {
     reportFlutterErrors();
     tester.view.physicalSize = const Size(420, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
+    tester.binding.platformDispatcher.localesTestValue = [Locale(locale)];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     final events = StreamController<dynamic>.broadcast();
     addTearDown(events.close);
@@ -32,7 +36,7 @@ void main() {
           'coreVersion': 'test',
           'dashboard': {'status': 'Stopped'},
           'settings': <String, dynamic>{},
-          'preferences': {'locale': 'en'},
+          'preferences': {'locale': locale},
         };
       }
       return null;
@@ -49,6 +53,18 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  // Two upstream groups translated to the same caption, so the Chinese UI showed
+  // two adjacent sections named 其他. An English run cannot catch it: the source
+  // keys are Misc and Other, which differ.
+  testWidgets('no two sections share a caption in Chinese', (tester) async {
+    await openTools(tester, 'test.tools-zh-captions', locale: 'zh');
+    expect(find.text('其他'), findsOneWidget);
+    expect(find.text('重置设置'), findsOneWidget);
+    expect(find.text('日志'), findsOneWidget);
+    expect(find.text('关于'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('the settings entries follow the upstream order', (tester) async {
     await openTools(tester, 'test.tools-parity-order');

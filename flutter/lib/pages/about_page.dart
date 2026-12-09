@@ -23,9 +23,97 @@ Future<void> showUpdateDialog(
   child: _UpdateDialog(result: result, box: box, downloader: downloader),
 );
 
+/// One external row, shared by the page and the licence alert. It reads the
+/// controller from the context so a plain dialog can build the same row.
+Widget _aboutLink(
+  BuildContext context,
+  Glyph glyph,
+  String title,
+  String label,
+  String url,
+) => ListItem(
+  leading: _LinkBadge(glyph: glyph),
+  title: Text(context.tr(title)),
+  subtitle: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+  trailing: const GlyphIcon(AppGlyphs.openExternal),
+  onTap: () => context.box.openUrl(url),
+);
+
+/// The legal, support and kernel-licence rows the GPL badge opens. They lived as
+/// two more sections on the page; behind the badge they are one place a reader
+/// looks for exactly this, and the page keeps only what identifies the build.
+List<Widget> _legalAndLicenceLinks(BuildContext context) => [
+  _aboutLink(
+    context,
+    AppGlyphs.code,
+    'Privacy policy',
+    'No account, no analytics; local data only',
+    '$repositoryUrl/blob/main/docs/privacy.md',
+  ),
+  _aboutLink(
+    context,
+    AppGlyphs.code,
+    'Terms of service',
+    'GPL-3.0 app; usage terms',
+    '$repositoryUrl/blob/main/docs/terms.md',
+  ),
+  _aboutLink(
+    context,
+    AppGlyphs.settings,
+    'Support / feedback',
+    'Open an issue with app version, OS and device',
+    '$repositoryUrl/issues/new',
+  ),
+  _aboutLink(
+    context,
+    AppGlyphs.star,
+    'Rate the app',
+    'Open the Play Store listing',
+    'https://play.google.com/store/apps/details?id=com.throneflclash',
+  ),
+  // Kernel third-party licence sources, kept in step with the repository-root
+  // NOTICE: the embedded libthrone.so is built from these upstreams.
+  _aboutLink(
+    context,
+    AppGlyphs.star,
+    'Kernel: sbextend fork',
+    'yuedaochangmendian/sbextend · GPL-3.0 + name/association term',
+    'https://github.com/yuedaochangmendian/sbextend',
+  ),
+  _aboutLink(
+    context,
+    AppGlyphs.star,
+    'Ported from MiChongs/sing-box',
+    'MiChongs/sing-box · GPL-3.0 · REALITY / XHTTP / VLESS-encryption',
+    'https://github.com/MiChongs/sing-box',
+  ),
+  _aboutLink(
+    context,
+    AppGlyphs.star,
+    'Throne base (alpha.16)',
+    'throneproj/Throne · throneproj/sing-box · GPL-3.0',
+    'https://github.com/throneproj/Throne',
+  ),
+  _aboutLink(
+    context,
+    AppGlyphs.star,
+    'sing-box upstream',
+    'SagerNet/sing-box · GPL-3.0',
+    'https://github.com/SagerNet/sing-box',
+  ),
+  _aboutLink(
+    context,
+    AppGlyphs.code,
+    'Full licence text & NOTICE',
+    'GPL-3.0 + kernel additional term',
+    '$repositoryUrl/blob/main/NOTICE',
+  ),
+];
+
 /// The open-source licences the app ships, gathered from the registry
 /// [main] fills and shown in a Prism alert in place of Material's licence
-/// page. Reading the registry up front keeps the dialog a plain widget.
+/// page, with the legal and attribution rows above them. Reading the registry up
+/// front keeps the dialog a plain widget.
 Future<void> showLicensesDialog(BuildContext context) async {
   final licenses = <String>[];
   await for (final entry in LicenseRegistry.licenses) {
@@ -40,6 +128,7 @@ Future<void> showLicensesDialog(BuildContext context) async {
     context,
     child: AlertDialog(
       title: context.tr('Licenses'),
+      hasFields: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
         child: SingleChildScrollView(
@@ -47,6 +136,7 @@ Future<void> showLicensesDialog(BuildContext context) async {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 16,
             children: [
+              ..._legalAndLicenceLinks(context),
               for (final license in licenses)
                 Text(
                   license,
@@ -436,13 +526,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     }
   }
 
-  Widget _link(Glyph glyph, String title, String label, String url) => ListItem(
-    leading: _LinkBadge(glyph: glyph),
-    title: Text(context.tr(title)),
-    subtitle: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-    trailing: const GlyphIcon(AppGlyphs.openExternal),
-    onTap: () => ref.read(boxControllerProvider).openUrl(url),
-  );
+  Widget _link(Glyph glyph, String title, String label, String url) =>
+      _aboutLink(context, glyph, title, label, url);
 
   @override
   Widget build(BuildContext context) {
@@ -561,72 +646,9 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               'appshubcc/Bettbox',
               'https://github.com/appshubcc/Bettbox',
             ),
-          ],
-        ),
-        generateSection(
-          title: context.tr('Legal & support'),
-          items: [
-            _link(
-              AppGlyphs.code,
-              'Privacy policy',
-              'No account, no analytics; local data only',
-              '$repositoryUrl/blob/main/docs/privacy.md',
-            ),
-            _link(
-              AppGlyphs.code,
-              'Terms of service',
-              'GPL-3.0 app; usage terms',
-              '$repositoryUrl/blob/main/docs/terms.md',
-            ),
-            _link(
-              AppGlyphs.settings,
-              'Support / feedback',
-              'Open an issue with app version, OS and device',
-              '$repositoryUrl/issues/new',
-            ),
-            _link(
-              AppGlyphs.star,
-              'Rate the app',
-              'Open the Play Store listing',
-              'https://play.google.com/store/apps/details?id=com.throneflclash',
-            ),
-          ],
-        ),
-        // Kernel third-party licence sources, kept in step with the repository-root
-        // NOTICE: the embedded libthrone.so is built from these upstreams.
-        generateSection(
-          title: context.tr('Kernel & third-party licenses'),
-          items: [
-            _link(
-              AppGlyphs.star,
-              'Kernel: sbextend fork',
-              'yuedaochangmendian/sbextend · GPL-3.0 + name/association term',
-              'https://github.com/yuedaochangmendian/sbextend',
-            ),
-            _link(
-              AppGlyphs.star,
-              'Ported from MiChongs/sing-box',
-              'MiChongs/sing-box · GPL-3.0 · REALITY / XHTTP / VLESS-encryption',
-              'https://github.com/MiChongs/sing-box',
-            ),
-            _link(
-              AppGlyphs.star,
-              'Throne base (alpha.16)',
-              'throneproj/Throne · throneproj/sing-box · GPL-3.0',
-              'https://github.com/throneproj/Throne',
-            ),
-            _link(
-              AppGlyphs.star,
-              'sing-box upstream',
-              'SagerNet/sing-box · GPL-3.0',
-              'https://github.com/SagerNet/sing-box',
-            ),
-            _link(
-              AppGlyphs.code,
-              'Full licence text & NOTICE',
-              'GPL-3.0 + kernel additional term',
-              'https://github.com/yuedaochangmendian/flrone/blob/main/NOTICE',
-            ),
+            // The legal, support and kernel-attribution rows are behind the GPL-3.0
+            // badge above, beside the licence texts they belong with. What stays here
+            // is what identifies this build and the work it follows.
           ],
         ),
       ],

@@ -170,7 +170,6 @@ const _zh = <String, String>{
   'City': '城市',
   'Region': '地区',
   'Location': '位置',
-  'Kernel & third-party licenses': '内核与第三方许可',
   'ISP': 'ISP',
   'Last checked': '上次检测',
   'App': '应用', 'Process RSS': '进程常驻内存',
@@ -213,7 +212,7 @@ const _zh = <String, String>{
   'Scan QR code': '扫描二维码',
   'Name': '名称', 'Save': '保存', 'Cancel': '取消', 'Back': '返回', 'Close': '关闭',
   'Delete': '删除', 'Edit': '编辑', 'Update': '更新', 'Update all': '全部更新',
-  'Licenses': '许可证', 'Legal & support': '法律与支持',
+  'Licenses': '许可证',
   'Notification permission': '通知权限', 'Allowed': '已允许',
   'Blocked — turn on in system settings': '已阻止 — 请在系统设置中开启',
   'Open system settings': '打开系统设置',
@@ -1041,7 +1040,6 @@ const _zh = <String, String>{
   'Remove unavailable nodes': '移除不可用节点',
   'The steps one compound run performs, in this order.': '一次组合测试按此顺序执行的步骤。',
   'Restore every service setting to its default': '将每项服务设置恢复为默认值',
-  'Misc': '其他',
   'Reset failed': '重置失败',
 };
 

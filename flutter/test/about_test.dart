@@ -76,6 +76,31 @@ void main() {
         );
         // The core's own version plus the short pin, so a build's core is identifiable.
         expect(find.text('sing-box 1.15 (48273be)'), findsOneWidget);
+        // One group, one caption. The legal and attribution rows are behind the
+        // GPL badge now, so the page carries only what identifies the build.
+        expect(find.text('More'), findsOneWidget);
+        expect(find.text('Legal & support'), findsNothing);
+        expect(find.text('Kernel & third-party licenses'), findsNothing);
+        const obligations = [
+          'Privacy policy',
+          'Terms of service',
+          'Full licence text & NOTICE',
+          'Kernel: sbextend fork',
+          'sing-box upstream',
+        ];
+        for (final label in obligations) {
+          expect(find.text(label), findsNothing, reason: label);
+        }
+        // Moving them must not drop them: the badge opens the same alert as before,
+        // now carrying the rows above the licence texts.
+        await tester.tap(find.text('GPL-3.0'));
+        await tester.pumpAndSettle();
+        for (final label in obligations) {
+          await tester.ensureVisible(find.text(label));
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        Navigator.of(tester.element(find.text('Licenses'))).pop();
+        await tester.pumpAndSettle();
         // The version badge is the update entry; the licence badge opens the licences.
         expect(find.text('GPL-3.0'), findsOneWidget);
         final check = find.text('v1.0');

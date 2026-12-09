@@ -24,7 +24,11 @@ class ToolsPage extends ConsumerWidget {
       children: [
         // Upstream's settings root, in its own order.
         _section(settingsEntries(context, caps), title: context.tr('Settings')),
-        // Upstream's `cag_misc`: a destructive action, not a page.
+        // One group for everything that is not a settings page. Upstream splits
+        // these — `cag_misc` holds the destructive reset, the drawer holds Logs
+        // and About — but both captions translate to 其他, so the split showed two
+        // adjacent sections with the same name. The reset keeps its own confirm
+        // dialog, so sitting beside a navigation row does not make it easy to fire.
         _section(<Widget>[
           ListItem(
             leading: const GlyphIcon(AppGlyphs.reset),
@@ -34,10 +38,6 @@ class ToolsPage extends ConsumerWidget {
             ),
             onTap: () => _resetSettings(context, ref),
           ),
-        ], title: context.tr('Misc')),
-        // Upstream reaches these from its drawer; this app has no drawer, so the
-        // Tools page carries them. Requests stays on the dashboard's own panel.
-        _section(<Widget>[
           if (caps.of('logs'))
             ToolEntry(
               glyph: AppGlyphs.logs,
