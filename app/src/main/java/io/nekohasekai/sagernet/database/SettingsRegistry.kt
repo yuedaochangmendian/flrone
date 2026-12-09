@@ -273,7 +273,7 @@ object SettingsRegistry {
     @JvmField val FRAGMENT_SIZE = string("fragment_size", "10-100", SettingValidators::isRangeOrEmpty)
     @JvmField val FRAGMENT_SLEEP = string("fragment_sleep", "2-5", SettingValidators::isRangeOrEmpty)
     @JvmField val TLS_TRICKS_DEFAULT_ON = bool("tls_tricks_default_on", false)
-    @JvmField val UTLS_FINGERPRINT = string("utlsFingerprint", "")
+    @JvmField val UTLS_FINGERPRINT = string("utls_fingerprint", "")
     @JvmField val H2_IDLE_TIMEOUT = string("h2_idle_timeout", "", SettingValidators::isDurationOrEmpty)
     @JvmField val H2_KEEP_ALIVE_PERIOD = string("h2_keep_alive_period", "", SettingValidators::isDurationOrEmpty)
     @JvmField val H2_STREAM_RECEIVE_WINDOW = string("h2_stream_receive_window", "")

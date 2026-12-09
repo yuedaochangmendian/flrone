@@ -29,6 +29,28 @@ Domain words (`Configuration*`, `Node*`, `Subscription*`, `Proxy*`, `Route*`,
 | `Outbound` | The protocol payload of one node (sing-box `outbound`). Owned by the kernel model. | — | — |
 | `RouteProfile` | A routing document profile. Unrelated to a configuration. | 路由配置 | — |
 
+## Settings key spelling: two layers, two conventions
+
+A settings row has two names, and they are spelled differently on purpose:
+
+| Name | Declared in | Spelling | Example |
+| --- | --- | --- | --- |
+| **Bridge key** (Dart-facing) | `SettingsSchema.kt`, Go `settingSpecs.bridgeKey` | camelCase | `utlsFingerprint` |
+| **Row key** (persisted column) | `SettingsRegistry.kt`, Go `configXSetting` | snake_case | `utls_fingerprint` |
+| **Host row key** | `Constants.kt` (`configurationStore`) | camelCase | `proxyApps`, `serviceMode` |
+
+The Go settings document carries both kinds, so it legitimately mixes spellings.
+Host-owned rows are Android-only (`SettingsRegistry.ANDROID_KEYS`) and a backup
+filters them out; registry rows are the shared Throne columns.
+
+**An audit must classify by declaring layer, not by spelling alone.** Reading the
+Go field map — which spans both layers — as if it were the registry reports the
+host keys as violations. They are not: `Constants.kt` is uniformly camelCase.
+
+`tools/gen_settings_schema.py` resolves a bridge key to its row name against the
+registry first, then `Constants.kt`, so a row always points at the column the
+Kotlin readers use.
+
 ## Boundaries that keep their names
 
 These are contracts, not app vocabulary. Renaming them is a wire/format break,

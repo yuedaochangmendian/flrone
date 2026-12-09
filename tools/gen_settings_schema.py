@@ -32,7 +32,7 @@ HELPER_TYPE = re.compile(r'(boolEntry|intEntry|textEntry|listEntry)\(\s*"([A-Za-
 APPLY_LEVEL = re.compile(r'Apply\.(None|Reload|TunnelRestart|AppRestart)')
 KEY_CONST = re.compile(r'const val ([A-Z0-9_]+) = "([A-Za-z0-9_]+)"')
 # Room settings column names as SettingsRegistry declares them, e.g.
-# string("utlsFingerprint", "") or bool("adblock_enable", false). The literal is the
+# string("utls_fingerprint", "") or bool("adblock_enable", false). The literal is the
 # exact column name, so it is authoritative; Constants.kt only names some of them.
 STORE_CALL = re.compile(r'(?:bool|int|long|string|oneOf|stringList)\(\s*"([A-Za-z0-9_]+)"')
 
@@ -189,10 +189,11 @@ def parse_entries(schema_text: str) -> list[dict]:
 def row_name_for(key: str, constants: dict[str, str], store_keys: set[str]) -> str:
     """Determine the Room row name for a bridge key.
 
-    SettingsRegistry.kt is the source of truth for the `settings` column name. Most rows
-    are snake_case aliases of the bridge key, but a few keep the camelCase spelling
-    (utlsFingerprint); resolving against the registry, not camelToSnake alone, keeps those
-    rows pointed at the column the Kotlin readers actually use.
+    SettingsRegistry.kt is the source of truth for the `settings` column name. Its
+    rows are snake_case aliases of the camelCase bridge key; the host-owned rows it
+    does not declare come from Constants.kt, whose keys are camelCase. Resolving
+    against the registry first, rather than camelToSnake alone, keeps a row pointed
+    at the column the Kotlin readers actually use.
     """
     snake = camel_to_snake(key)
     # The registry's exact column name wins: the snake_case alias, then the raw bridge key.
