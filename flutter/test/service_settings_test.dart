@@ -16,7 +16,6 @@ void main() {
       const channel = MethodChannel('test.service-settings');
       final events = StreamController<dynamic>.broadcast();
       final settings = <String, dynamic>{
-        'alwaysShowAddress': false,
         'showGroupInNotification': false,
         'showDirectSpeed': false,
       };
@@ -103,11 +102,7 @@ void main() {
             'version': 'test',
             'coreVersion': 'test',
             'dashboard': {'status': 'Started'},
-            'settings': {
-              'alwaysShowAddress': false,
-              'showDirectSpeed': false,
-              'meteredNetwork': false,
-            },
+            'settings': {'showDirectSpeed': false, 'meteredNetwork': false},
           };
         }
         if (call.method == 'settings.set') {
@@ -158,11 +153,7 @@ void main() {
         true,
       );
       expect(edits.length, 1);
-      reply.complete({
-        'meteredNetwork': true,
-        'alwaysShowAddress': false,
-        'showDirectSpeed': false,
-      });
+      reply.complete({'meteredNetwork': true, 'showDirectSpeed': false});
       await tester.pumpAndSettle();
       expect(box.serviceSettingsChanging, false);
       expect(

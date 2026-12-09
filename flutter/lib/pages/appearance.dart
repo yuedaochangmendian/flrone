@@ -196,17 +196,6 @@ class AppearancePage extends ConsumerWidget {
           // Upstream groups the notification rows under Appearance
           // (`settings_appearance.xml`), not on a page of their own.
           generateSection(
-            title: context.tr('Profiles'),
-            items: [
-              const SettingToggle(
-                'Always show the address',
-                'alwaysShowAddress',
-                restart: false,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          generateSection(
             title: context.tr('Notification'),
             items: [
               const NotificationPermissionRow(),

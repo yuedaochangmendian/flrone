@@ -681,7 +681,6 @@ const _zh = <String, String>{
   'Endpoint': '端点',
   'Private key': '私钥',
   'Built-in defaults': '内置默认值',
-  'Always show the address': '总是显示地址',
   'Notification buttons': '通知按钮',
   'The first three of the enabled ones show, in a fixed order': '按固定顺序显示启用的前三项',
   'Previous': '上一台',
