@@ -202,10 +202,11 @@ class DiagnosticsBundleBuilder {
       tail = _tail(logTail, budget);
       bundle = await _assemble(at, tail);
     }
-    // Every free-text section and the log tail was scrubbed as it was
-    // assembled; keeping the [settings] exemption there is what stops a log
-    // line from toggling it. The native save-time redactor still runs over
-    // the whole file as the last layer.
+    // Every free-text section went through the host's own redactor as it was
+    // assembled, so the caller saves with `redact: false`. A blanket pass at save
+    // time would redact [settings] too, and its long camelCase keys are exactly
+    // what the BASE64 rule turns into <key> — the section that names the setting
+    // behind a failure was the one it destroyed.
     return bundle;
   }
 
@@ -216,15 +217,20 @@ class DiagnosticsBundleBuilder {
     // auth/pass/token heuristic. A final pass that scans the joined text for a
     // `[settings]` line would let log content switch the exemption instead.
     final logs = tail.split('\n').map(scrubDiagnosticsLine).join('\n');
+    // The host redactor covers what the Dart scrub does not: bare public IPs,
+    // domains, UUIDs and base64 blobs. It runs per free-text section, never over
+    // the joined text, so the exemption stays a property of this list's order.
+    Future<String> host(String name, Future<String> Function() body) async =>
+        box.textRedact(await _section(name, body));
     return [
       _header(at),
-      await _section('app', _appSection),
-      await _section('device', _deviceSection),
-      await _section('config', _configSection),
-      await _section('memory', _memorySection),
-      await _section('crash', _crashSection),
+      await host('app', _appSection),
+      await host('device', _deviceSection),
+      await host('config', _configSection),
+      await host('memory', _memorySection),
+      await host('crash', _crashSection),
       await _section('settings', _settingsSection, scrub: false),
-      '[logs]\n$logs\n',
+      '[logs]\n${await box.textRedact(logs)}\n',
     ].join('\n');
   }
 

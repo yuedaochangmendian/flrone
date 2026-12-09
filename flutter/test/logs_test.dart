@@ -560,7 +560,7 @@ void main() {
   );
 
   testWidgets(
-    'export diagnostics saves the bundle through the redacting path',
+    'export diagnostics redacts per section and saves without a second pass',
     (tester) async {
       await mount(tester);
       await emit(tester, kernel: _kernel, logcat: _logcat);
@@ -570,8 +570,12 @@ void main() {
           .toList();
       expect(saves, hasLength(1));
       final arguments = json(saves.single.arguments);
-      // The bundle rides the same redaction path as the plain log export.
-      expect(arguments['redact'], true);
+      // The bundle redacted its own free-text sections through the host redactor
+      // before assembly, so the save must NOT ask for a second blanket pass: that
+      // pass would also redact [settings], whose long camelCase keys the BASE64
+      // rule turns into <key>. The plain log export still saves with redact: true.
+      expect(arguments['redact'], isNot(true));
+      expect(calls.where((call) => call.method == 'text.redact'), isNotEmpty);
       expect(
         arguments['name'],
         matches(RegExp(r'^Flrone-diagnostics-\d{8}-\d{6}\.log$')),

@@ -1276,6 +1276,20 @@ class FlronePlatformBridge(
                         saveDocument(name, text)
                     }
                 }
+                // The same redactor the save path uses, offered on its own so a caller
+                // that assembles a document from parts can redact the untrusted parts
+                // and keep a section it has already made safe. The diagnostics bundle
+                // needs exactly that: its [settings] keys are allow-listed, and a
+                // blanket pass at save time turned every long camelCase key into <key>.
+                "text.redact" -> {
+                    val content = call.argument<String>("content").orEmpty()
+                    result.respond {
+                        withContext(Dispatchers.IO) {
+                            val redactor = LogRedactor(hideDestinations = true)
+                            content.lineSequence().joinToString("\n", transform = redactor::redact)
+                        }
+                    }
+                }
                 "share.text" -> {
                     val content = call.argument<String>("content").orEmpty()
                     result.respond { shareText(content) }

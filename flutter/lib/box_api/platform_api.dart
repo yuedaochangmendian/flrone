@@ -26,6 +26,12 @@ extension PermissionsApi on BoxController {
 }
 
 extension DocumentApi on BoxController {
+  /// The host's log redactor on its own. A caller assembling a document from
+  /// parts redacts the free-text parts here and saves with `redact: false`, so a
+  /// section it already made safe is not redacted a second time.
+  Future<String> textRedact(String content) async =>
+      await call('text.redact', {'content': content}) as String? ?? content;
+
   Future<dynamic> documentSave(
     String name,
     String content, {

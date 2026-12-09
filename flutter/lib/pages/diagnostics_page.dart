@@ -40,7 +40,10 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
       final saved = await box.documentSave(
         DiagnosticsBundleBuilder.fileName(DateTime.now()),
         bundle,
-        redact: true,
+        // The bundle redacted its own free-text sections through the host redactor
+        // as it assembled them. A second blanket pass here would also redact
+        // [settings], whose long camelCase keys the BASE64 rule turns into <key>.
+        redact: false,
       );
       if (mounted && saved != null) {
         box.showMessage(
