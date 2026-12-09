@@ -675,6 +675,9 @@ func handleSaveRouteObject(data json.RawMessage) (any, error) {
 	if payload.BaseVersion == nil {
 		return nil, errors.New("saveRouteObject: the payload has no \"baseVersion\" field")
 	}
+	if err := routeObjectDeriveCatalogProviders(payload.Route); err != nil {
+		return nil, err
+	}
 	if err := normalizeRouteObject(payload.Route); err != nil {
 		return nil, err
 	}
@@ -800,11 +803,9 @@ func handleSaveRouteProfile(data json.RawMessage) (any, error) {
 	return map[string]any{"id": payload.ID, "version": revision + 1}, nil
 }
 
-// routeObjectFromPresetRules builds a startable table from a preset's rules: the
-// rules verbatim, a remote provider for every rule-set tag they reference, and
-// the same final the default table uses. A preset carries no URLs, so the mirror
-// choice is honoured exactly as it is for the bundled default.
-func routeObjectFromPresetRules(catalog simpleRuleSetCatalog, rules []any) (map[string]any, error) {
+// routeObjectReferencedTags walks a rule tree and returns every rule_set tag it
+// names, once each, in first-seen order. A tag may be a bare string or a list.
+func routeObjectReferencedTags(value any) []string {
 	seen := map[string]bool{}
 	tags := make([]string, 0, 8)
 	var collect func(value any)
@@ -837,7 +838,64 @@ func routeObjectFromPresetRules(catalog simpleRuleSetCatalog, rules []any) (map[
 			}
 		}
 	}
-	collect(rules)
+	collect(value)
+	return tags
+}
+
+// routeObjectDeriveCatalogProviders gives a rule the provider it references when
+// the bundled catalog knows that name. The editor's picker offers the whole
+// bett-rules catalog, so a picked tag has no provider yet; deriving it here keeps
+// one place responsible for the URL and the mirror choice. A name the catalog does
+// not know is left alone, so validation still refuses a typo.
+func routeObjectDeriveCatalogProviders(route map[string]any) error {
+	missing, err := routeObjectUndeclaredTags(route)
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	catalog, err := readSimpleRuleSetCatalog()
+	if err != nil {
+		return err
+	}
+	routeObjectAddCatalogProviders(route, missing, catalog)
+	return nil
+}
+
+// routeObjectUndeclaredTags lists the rule_set tags the rules name that the
+// document has no provider for, in first-seen order.
+func routeObjectUndeclaredTags(route map[string]any) ([]string, error) {
+	declared, err := routeObjectProviderTags(route)
+	if err != nil {
+		return nil, err
+	}
+	missing := make([]string, 0, 4)
+	for _, tag := range routeObjectReferencedTags(route["rules"]) {
+		if !declared[tag] {
+			missing = append(missing, tag)
+		}
+	}
+	return missing, nil
+}
+
+// routeObjectAddCatalogProviders appends a remote provider for each name the
+// catalog knows. A name it does not know is left undeclared, so validation still
+// refuses a typo. Declared providers are never rewritten.
+func routeObjectAddCatalogProviders(route map[string]any, tags []string, catalog simpleRuleSetCatalog) {
+	sets, _ := route["rule_set"].([]any)
+	for _, tag := range tags {
+		if url, ok := catalog.URLOf(tag); !ok || strings.TrimSpace(url) == "" {
+			continue
+		}
+		sets = append(sets, remoteRuleSetProvider(catalog, tag))
+	}
+	route["rule_set"] = sets
+}
+
+// routeObjectFromPresetRules builds a startable table from a preset's rules: the
+// rules verbatim, a remote provider for every rule-set tag they reference, and
+// the same final the default table uses. A preset carries no URLs, so the mirror
+// choice is honoured exactly as it is for the bundled default.
+func routeObjectFromPresetRules(catalog simpleRuleSetCatalog, rules []any) (map[string]any, error) {
+	tags := routeObjectReferencedTags(rules)
 	providers := make([]any, 0, len(tags))
 	for _, tag := range tags {
 		providers = append(providers, remoteRuleSetProvider(catalog, tag))

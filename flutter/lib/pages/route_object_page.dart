@@ -435,7 +435,7 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
 
 /// The rule form. Native sing-box rules only: `headless` edits a nested or
 /// inline rule (no action), the default form edits one route rule.
-class RouteRulePage extends StatefulWidget {
+class RouteRulePage extends ConsumerStatefulWidget {
   const RouteRulePage({
     super.key,
     required this.initial,
@@ -450,14 +450,47 @@ class RouteRulePage extends StatefulWidget {
   final bool headless;
 
   @override
-  State<RouteRulePage> createState() => _RouteRulePageState();
+  ConsumerState<RouteRulePage> createState() => _RouteRulePageState();
 }
 
-class _RouteRulePageState extends State<RouteRulePage> {
+class _RouteRulePageState extends ConsumerState<RouteRulePage> {
   late final Json _value = Json.from(widget.initial);
   late final String _initial = jsonEncode(widget.initial);
   bool _advanced = false;
   String? _error;
+
+  /// The bett-rules catalog the picker offers. A rule may reference any name the
+  /// bundled `srslist.h` carries, not only the providers this table already
+  /// declares: the save path derives a provider for a catalog name, so limiting
+  /// the picker to the declared tags hid the whole catalog. Loaded here rather
+  /// than passed in, so every caller — including the inline and nested rule forms
+  /// that have no table to read providers from — offers the same list.
+  Set<String> _catalogTags = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCatalog();
+  }
+
+  Future<void> _loadCatalog() async {
+    try {
+      final answer = await ref
+          .read(boxControllerProvider)
+          .routeRuleSets('', 1 << 20);
+      if (!mounted || answer is! Map) return;
+      final entries = answer['entries'];
+      if (entries is! List) return;
+      setState(() {
+        _catalogTags = {
+          for (final entry in entries)
+            if (entry is Map && entry['name'] != null) entry['name'].toString(),
+        };
+      });
+    } catch (_) {
+      // No runtime catalog yet: the picker still offers the declared providers.
+    }
+  }
 
   bool get _dirty => _error != null || jsonEncode(_value) != _initial;
   bool get _logical => _value['type']?.toString() == 'logical';
@@ -559,13 +592,17 @@ class _RouteRulePageState extends State<RouteRulePage> {
   }
 
   Future<void> _pickRuleSets() async {
+    final selected = route_data.routeRuleSetUse(_value);
+    // Declared providers first, then the catalog, then anything already chosen
+    // that neither knows — so a rule never looks like it has no selection.
+    final values = route_data.routeRuleSetPickerValues(
+      declared: widget.providerTags,
+      catalog: _catalogTags,
+      selected: selected,
+    );
     final picked = await openForm<List<String>>(
       context,
-      _TagPickerPage(
-        title: 'Rule set',
-        values: widget.providerTags,
-        initial: route_data.routeRuleSetUse(_value),
-      ),
+      _TagPickerPage(title: 'Rule set', values: values, initial: selected),
     );
     if (picked == null || !mounted) return;
     _setList('rule_set', picked);
@@ -772,11 +809,10 @@ class _RouteRulePageState extends State<RouteRulePage> {
 
   void _save() {
     final prepared = _sanitized(_value, _action, headless: widget.headless);
-    final problem = route_data.validateRule(
-      prepared,
-      widget.providerTags.toSet(),
-      0,
-    );
+    final problem = route_data.validateRule(prepared, {
+      ...widget.providerTags,
+      ..._catalogTags,
+    }, 0);
     if (problem != null) {
       setState(() => _error = problem);
       return;

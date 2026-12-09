@@ -543,6 +543,27 @@ String? validateProvider(Json provider, int index) {
   return null;
 }
 
+/// The tags the rule-set picker offers: the table's own providers first, then
+/// the whole bett-rules catalog, then anything already chosen that neither knows.
+/// Offering only the declared providers hid the catalog; dropping the unknown
+/// selected ones made a rule look like it had no selection.
+List<String> routeRuleSetPickerValues({
+  required List<String> declared,
+  required Set<String> catalog,
+  required List<String> selected,
+}) {
+  final seen = <String>{};
+  final values = <String>[];
+  void add(String tag) {
+    if (tag.isNotEmpty && seen.add(tag)) values.add(tag);
+  }
+
+  declared.forEach(add);
+  catalog.forEach(add);
+  selected.forEach(add);
+  return values;
+}
+
 String? validateRule(
   Json rule,
   Set<String> providers,
