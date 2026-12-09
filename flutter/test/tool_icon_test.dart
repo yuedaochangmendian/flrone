@@ -72,7 +72,6 @@ void main() {
         'Testing': ToolColors.green,
         'Subscriptions': ToolColors.blueDeep,
         'Core': ToolColors.burntOrange,
-        'Diagnostics': ToolColors.orchid,
         'Backup and restore': ToolColors.blueDeep,
         'Logs': ToolColors.teal,
         'About': ToolColors.indigo,

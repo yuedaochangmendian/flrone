@@ -79,7 +79,6 @@ void main() {
       'Testing',
       'Subscriptions',
       'Core',
-      'Diagnostics',
       'Backup and restore',
     ];
     final rows = tester

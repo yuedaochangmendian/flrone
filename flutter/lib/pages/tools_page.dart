@@ -33,9 +33,6 @@ class ToolsPage extends ConsumerWidget {
           ListItem(
             leading: const GlyphIcon(AppGlyphs.reset),
             title: Text(context.tr('Reset settings')),
-            subtitle: Text(
-              context.tr('Restore every service setting to its default'),
-            ),
             onTap: () => _resetSettings(context, ref),
           ),
           if (caps.of('logs'))

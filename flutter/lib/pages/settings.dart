@@ -7,7 +7,6 @@ import '../widgets.dart';
 import 'access_page.dart';
 import 'appearance.dart';
 import 'backup_page.dart';
-import 'diagnostics_page.dart';
 import 'routing_page.dart';
 import 'settings_pages.dart';
 import 'testing_page.dart';
@@ -105,12 +104,6 @@ List<Widget> settingsEntries(BuildContext context, BoxCapabilities caps) {
       color: ToolColors.burntOrange,
       title: context.tr('Core'),
       page: const CorePage(),
-    ),
-    ToolEntry(
-      glyph: AppGlyphs.wrench,
-      color: ToolColors.orchid,
-      title: context.tr('Diagnostics'),
-      page: const DiagnosticsPage(),
     ),
     if (caps.of('backup'))
       ToolEntry(

@@ -963,9 +963,6 @@ const _zh = <String, String>{
   'bypass': '绕过',
   'Security': '安全',
   'API dashboard': 'API 仪表盘',
-  'Diagnostics bundle': '诊断包',
-  'Settings, logs and core state, with secrets redacted': '设置、日志与内核状态，密钥已脱敏',
-  'Diagnostics': '诊断',
   'Presets': '预设',
   'Background restrictions': '后台限制',
   'Open the vendor autostart settings': '打开厂商自启动设置',
@@ -1039,7 +1036,6 @@ const _zh = <String, String>{
   'Service check': '服务检查',
   'Remove unavailable nodes': '移除不可用节点',
   'The steps one compound run performs, in this order.': '一次组合测试按此顺序执行的步骤。',
-  'Restore every service setting to its default': '将每项服务设置恢复为默认值',
   'Reset failed': '重置失败',
 };
 

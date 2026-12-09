@@ -11,7 +11,6 @@ import 'package:flrone/pages/settings.dart';
 import 'package:flrone/pages/settings_pages.dart';
 import 'package:flrone/pages/routing_page.dart';
 import 'package:flrone/pages/testing_page.dart';
-import 'package:flrone/pages/diagnostics_page.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -270,7 +269,6 @@ void main() {
           ('Testing', const TestingPage()),
           ('Subscriptions', const SubscriptionPage()),
           ('Core', const CorePage()),
-          ('Diagnostics', const DiagnosticsPage()),
           ('Backup', const BackupPage()),
           ('About', const AboutPage()),
         ]) {
