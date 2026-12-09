@@ -4,6 +4,13 @@
 // Each spec maps a bridge key to its Room row name(s), type, apply level
 // and codec. The codec handles split/computed encodings (signed pairs,
 // inverted flags, alias rows, etc.).
+//
+// This table has no runtime role in Go: the host resolves a bridge key to
+// its rows before anything crosses, and the builder reads the resolved rows
+// through configSettingDefinitionsByKey. It is kept as the checked mirror of
+// the Kotlin schema, so the two languages cannot drift apart unnoticed.
+// Two gates read it: settings_schema_mirror_test.go here, and
+// tools/diagnostics/settings_defaults_contract.py against the registry.
 package mobile
 
 type settingKind uint8

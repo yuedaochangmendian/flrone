@@ -51,6 +51,24 @@ host keys as violations. They are not: `Constants.kt` is uniformly camelCase.
 registry first, then `Constants.kt`, so a row always points at the column the
 Kotlin readers use.
 
+### The Go mirror is a checked contract, not a runtime table
+
+`settings_schema.go`'s `settingSpecs` mirrors `SettingsSchema.kt`. **Nothing in Go
+reads it at runtime**: the host resolves a bridge key to its rows before anything
+crosses, and the builder reads the resolved rows through
+`configSettingDefinitionsByKey`. Go has no settings action at all.
+
+It is kept because the two languages must not drift apart unnoticed, and it is
+kept honest by two readers rather than by hope:
+
+- `settings_schema_mirror_test.go` — unique bridge keys, an apply level in 0..3,
+  one row per direct codec, and a direct row's width equal to its stored column's.
+- `tools/diagnostics/settings_defaults_contract.py` — the same rows against
+  `SettingsRegistry.kt`.
+
+A reader that only runs in CI is still a reader; a table with none is dead weight.
+Do not add a Go consumer for it — there is no bridge-key path in Go to serve.
+
 ## Boundaries that keep their names
 
 These are contracts, not app vocabulary. Renaming them is a wire/format break,
