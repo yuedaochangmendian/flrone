@@ -324,11 +324,14 @@ object Settings {
         textEntry("tlsSpoof", Apply.Reload, { DataStore.tlsSpoof }, { DataStore.tlsSpoof = it }),
         textEntry("tlsSpoofMethod", Apply.Reload, { DataStore.tlsSpoofMethod }, { DataStore.tlsSpoofMethod = it }),
         boolEntry("tlsSpoofDefaultOn", Apply.Reload, { DataStore.tlsSpoofDefaultOn }, { DataStore.tlsSpoofDefaultOn = it }),
-        boolEntry("compoundTestUrl", Apply.Reload, { DataStore.compoundTestUrl }, { DataStore.compoundTestUrl = it }),
-        boolEntry("compoundTestSpeed", Apply.Reload, { DataStore.compoundTestSpeed }, { DataStore.compoundTestSpeed = it }),
-        boolEntry("compoundTestServices", Apply.Reload, { DataStore.compoundTestServices }, { DataStore.compoundTestServices = it }),
-        boolEntry("compoundTestRemoveUnavailable", Apply.Reload, { DataStore.compoundTestRemoveUnavailable }, { DataStore.compoundTestRemoveUnavailable = it }),
-        listEntry("compoundTestServiceIds", Apply.Reload, { DataStore.compoundTestServiceIds }, { DataStore.compoundTestServiceIds = it }),
+        // Which steps the compound test runs is a UI choice: the orchestrator reads
+        // it when the test starts. Reloading the core on a checkbox would restart
+        // the tunnel for a preference the running config never reads.
+        boolEntry("compoundTestUrl", { DataStore.compoundTestUrl }, { DataStore.compoundTestUrl = it }),
+        boolEntry("compoundTestSpeed", { DataStore.compoundTestSpeed }, { DataStore.compoundTestSpeed = it }),
+        boolEntry("compoundTestServices", { DataStore.compoundTestServices }, { DataStore.compoundTestServices = it }),
+        boolEntry("compoundTestRemoveUnavailable", { DataStore.compoundTestRemoveUnavailable }, { DataStore.compoundTestRemoveUnavailable = it }),
+        listEntry("compoundTestServiceIds", Apply.None, { DataStore.compoundTestServiceIds }, { DataStore.compoundTestServiceIds = it }),
         boolEntry("enableWarp", Apply.Reload, { DataStore.enableWarp }, { DataStore.enableWarp = it }),
 
         // --- WARP ---------------------------------------------------------------------------------

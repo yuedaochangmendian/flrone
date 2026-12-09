@@ -5,8 +5,8 @@ Two suites share one gate, selected with ``--suite main|test`` (default ``main``
 
   * ``main`` — a started config. Fixtures live in
     ``app/src/test/resources/config-golden/<case>/`` with
-    ``profiles.json`` / ``settings.json`` / ``global_route_rules.json`` /
-    ``build.json`` and the frozen ``expected.json``. ``build.json`` may pin
+    ``profiles.json`` / ``settings.json`` / ``route_object.json`` /
+    ``build.json``. ``build.json`` may pin
     ``outboundMode`` (rule/global/direct), ``clockUnixSeconds`` (auto-selector
     freshness / warm ages) and ``expectError`` (the build must fail with the
     pinned ``error`` text).
@@ -16,13 +16,14 @@ Two suites share one gate, selected with ``--suite main|test`` (default ``main``
     ``fullConfigs`` / ``skipped`` arrays, ``tunIPv4Cidr``,
     ``involvedProfileIds`` and ``error``.
 
-``expected.json`` was produced by the Kotlin oracle before the C7 cutover. That
-oracle (``ConfigGeneratorGoldenTest`` / ``ConfigTestGoldenTest``) was deleted
-with ConfigGenerator, so the files are frozen: the Go harness
-(``config_build_golden_test.go`` / ``config_test_golden_test.go``) is the
-byte-for-byte comparison. This script validates the fixture documents, the
-envelope and its SHA-256; ``--update`` and ``--run-jvm`` fail with an
-explanation.
+Only the ``test`` suite still carries ``expected.json``. The Kotlin oracle
+(``ConfigGeneratorGoldenTest`` / ``ConfigTestGoldenTest``) was deleted with
+ConfigGenerator, so those files are frozen and ``config_test_golden_test.go``
+compares them byte for byte. The main suite has no expectation left:
+``config_build_golden_test.go`` gates on the shipped path instead — the pinned
+kernel must accept the built config, and the DNS half must carry the scoped
+FakeIP shape. This script validates the input documents for both suites and the
+test envelope's SHA-256; ``--update`` and ``--run-jvm`` fail with an explanation.
 
 Usage (from the repository root)::
 
@@ -60,7 +61,7 @@ SUITES: dict[str, Suite] = {
     "main": Suite(
         name="main",
         fixtures=ROOT / "app" / "src" / "test" / "resources" / "config-golden",
-        input_files=("profiles.json", "settings.json", "global_route_rules.json", "build.json"),
+        input_files=("profiles.json", "settings.json", "route_object.json", "build.json"),
         generated_by="ConfigGeneratorGoldenTest",
     ),
     "test": Suite(
@@ -195,26 +196,27 @@ def validate_main_case(case: Path, require_expected: bool = True) -> None:
 
     validate_settings_document(case)
 
-    route = load_json(case / "global_route_rules.json")
-    if not isinstance(route, dict) or route.get("version") != 1 or not isinstance(route.get("rows"), list):
-        raise FixtureError(f"{case.name}: global_route_rules.json must be a version-1 document with rows")
-    rule_ids: set[int] = set()
-    rule_orders: set[int] = set()
-    for index, rule in enumerate(route["rows"]):
-        if not isinstance(rule, dict):
-            raise FixtureError(f"{case.name}: global_route_rules.json rows[{index}] must be an object")
-        rule_id = rule.get("id")
-        order = rule.get("rule_order")
-        if not isinstance(rule_id, int) or isinstance(rule_id, bool) or rule_id <= 0:
-            raise FixtureError(f"{case.name}: rows[{index}].id must be a positive integer")
-        if not isinstance(order, int) or isinstance(order, bool) or order < 0:
-            raise FixtureError(f"{case.name}: rows[{index}].rule_order must be a non-negative integer")
-        if rule_id in rule_ids:
-            raise FixtureError(f"{case.name}: duplicate route rule id {rule_id}")
-        if order in rule_orders:
-            raise FixtureError(f"{case.name}: duplicate route rule_order {order} (the build order would be ambiguous)")
-        rule_ids.add(rule_id)
-        rule_orders.add(order)
+    # The routing document is a library of tables, not a flat rule list: version 2
+    # carries profiles[], and the build selects one. A version-1 document is refused
+    # by the kernel rather than migrated, so a fixture must not carry one either.
+    route = load_json(case / "route_object.json")
+    if not isinstance(route, dict) or route.get("version") != 2:
+        raise FixtureError(f"{case.name}: route_object.json must be a version-2 route library")
+    tables = route.get("profiles")
+    if not isinstance(tables, list) or not tables:
+        raise FixtureError(f"{case.name}: route_object.json needs a non-empty profiles array")
+    table_ids: set[int] = set()
+    for index, table in enumerate(tables):
+        if not isinstance(table, dict):
+            raise FixtureError(f"{case.name}: route_object.json profiles[{index}] must be an object")
+        table_id = table.get("id")
+        if not isinstance(table_id, int) or isinstance(table_id, bool) or table_id < 0:
+            raise FixtureError(f"{case.name}: profiles[{index}].id must be a non-negative integer")
+        if table_id in table_ids:
+            raise FixtureError(f"{case.name}: duplicate route table id {table_id}")
+        if not isinstance(table.get("route"), dict):
+            raise FixtureError(f"{case.name}: profiles[{index}].route must be an object")
+        table_ids.add(table_id)
 
     build = load_json(case / "build.json")
     if not isinstance(build, dict):
@@ -507,7 +509,11 @@ def validate_case(suite: Suite, case: Path, require_expected: bool = True) -> No
     if suite.name == "test":
         validate_test_case(case, require_expected)
     else:
-        validate_main_case(case, require_expected)
+        # The main suite has no frozen expectation. The Kotlin oracle that produced
+        # expected.json was deleted with ConfigGenerator, and config_build_golden_test
+        # now gates on the shipped path instead: the pinned kernel must accept the
+        # built config. Requiring the artifact here demanded a file no fixture carries.
+        validate_main_case(case, False)
 
 
 def requested_test_ids(case: Path) -> list[int]:
@@ -520,26 +526,26 @@ def requested_test_ids(case: Path) -> list[int]:
 
 
 def check_cases(suite: Suite, cases: list[Path]) -> int:
-    """Validate every fixture and its frozen expectation.
+    """Validate every fixture, and the frozen expectation where one exists.
 
-    The byte comparison itself runs in the Go harness
-    (``config_build_golden_test.go`` / ``config_test_golden_test.go``), which
-    reads the same ``expected.json``. This script keeps the fixture contract:
-    the expected envelope is well formed, its SHA-256 matches, and an
-    ``expectError`` case carries an error. The Kotlin oracle that produced these
-    files was deleted with ConfigGenerator, so ``expected.json`` is frozen.
+    Only the ``test`` suite still carries ``expected.json``; its byte comparison
+    runs in ``config_test_golden_test.go``. The main suite's oracle was deleted
+    with ConfigGenerator and ``config_build_golden_test.go`` gates on the shipped
+    path instead — the pinned kernel must accept the built config — so a main
+    fixture has no expectation to check here. This script keeps the input
+    contract for both, plus the test envelope's shape and SHA-256.
     """
     failed = 0
     for case in cases:
         try:
             validate_case(suite, case)
+            if suite.name != "test":
+                print(f"[ OK ] {case.name}: fixture contract (kernel acceptance runs in Go)")
+                continue
             expected = load_json(case / "expected.json")
-            if suite.name == "test":
-                core = validate_test_envelope(
-                    case.name, expected, "expected.json", requested_test_ids(case)
-                )
-            else:
-                core = validate_oracle_document(suite, case.name, expected, "expected.json")
+            core = validate_test_envelope(
+                case.name, expected, "expected.json", requested_test_ids(case)
+            )
         except FixtureError as error:
             print(f"[FAIL] {error}")
             failed += 1

@@ -13,6 +13,9 @@ const (
 	kindInt
 	kindText
 	kindList
+	// A 64-bit column. The bridge may narrow it (currentRouteId crosses as
+	// an Int), but the stored row is a Long and the table says so.
+	kindLong
 )
 
 type settingCodec uint8
@@ -55,8 +58,14 @@ var settingSpecs = []settingSpec{
 	{bridgeKey: "clashApiListenAddr", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"core_box_clash_listen_addr"}},
 	{bridgeKey: "clashApiPort", kind: kindInt, apply: 1, autoRestartable: false, codec: codecSignedPair, rowKeys: []string{"core_box_clash_api"}},
 	{bridgeKey: "clashApiSecret", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"core_box_clash_api_secret"}},
+	{bridgeKey: "compoundTestRemoveUnavailable", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"compound_test_remove_unavailable"}},
+	{bridgeKey: "compoundTestServiceIds", kind: kindList, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"compound_test_service_ids"}},
+	{bridgeKey: "compoundTestServices", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"compound_test_services"}},
+	{bridgeKey: "compoundTestSpeed", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"compound_test_speed"}},
+	{bridgeKey: "compoundTestUrl", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"compound_test_url"}},
 	{bridgeKey: "coreBoxUnderlyingDns", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"core_box_underlying_dns"}},
 	{bridgeKey: "coreDnsInPort", kind: kindInt, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"core_dns_in_port"}},
+	{bridgeKey: "currentRouteId", kind: kindLong, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"current_route_id"}},
 	{bridgeKey: "directDns", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"direct_dns"}},
 	{bridgeKey: "directDnsDisableIpv6", kind: kindBool, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"direct_dns_disable_ipv6"}},
 	{bridgeKey: "directTestUrl", kind: kindText, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"direct_test_url"}},
@@ -130,6 +139,7 @@ var settingSpecs = []settingSpec{
 	{bridgeKey: "rememberEnable", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"remember_enable"}},
 	{bridgeKey: "remoteDns", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"remote_dns"}},
 	{bridgeKey: "remoteDnsDisableIpv6", kind: kindBool, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"remote_dns_disable_ipv6"}},
+	{bridgeKey: "routeAutoUpdate", kind: kindInt, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"route_auto_update"}},
 	{bridgeKey: "rulesetMirror", kind: kindInt, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"ruleset_mirror"}},
 	{bridgeKey: "serviceMode", kind: kindText, apply: 1, autoRestartable: true, codec: codecDirect, rowKeys: []string{"serviceMode"}},
 	{bridgeKey: "showDirectSpeed", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"showDirectSpeed"}},
@@ -151,6 +161,9 @@ var settingSpecs = []settingSpec{
 	{bridgeKey: "subTlsVersion", kind: kindInt, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"sub_tls_version"}},
 	{bridgeKey: "testConcurrent", kind: kindInt, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"test_concurrent"}},
 	{bridgeKey: "testUrl", kind: kindText, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"test_url"}},
+	{bridgeKey: "tlsSpoof", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"tls_spoof"}},
+	{bridgeKey: "tlsSpoofDefaultOn", kind: kindBool, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"tls_spoof_default_on"}},
+	{bridgeKey: "tlsSpoofMethod", kind: kindText, apply: 1, autoRestartable: false, codec: codecDirect, rowKeys: []string{"tls_spoof_method"}},
 	{bridgeKey: "tlsTricksDefaultOn", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"tls_tricks_default_on"}},
 	{bridgeKey: "updateCheckAuto", kind: kindBool, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"updateCheckAuto"}},
 	{bridgeKey: "urlTestTimeoutMs", kind: kindInt, apply: 0, autoRestartable: false, codec: codecDirect, rowKeys: []string{"url_test_timeout_ms"}},

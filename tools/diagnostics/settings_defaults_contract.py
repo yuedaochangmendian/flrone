@@ -54,6 +54,7 @@ KIND_TO_GO = {
 }
 SCHEMA_KIND_TO_GO = {
     "Bool": "Bool", "Int": "Int", "Text": "String", "List": "StringList",
+    "Long": "Long",
 }
 
 
