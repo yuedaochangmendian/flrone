@@ -35,6 +35,42 @@ void main() {
       expect(isUnansweredCoreError(error), isFalse);
     });
 
+    // A not-running refusal that lands while the service is swapping the box
+    // describes the swap, not an answer the user can act on. Answering it as a
+    // refusal raised an error dialog for a tunnel that was coming straight back up.
+    group('the box-swap window', () {
+      test('a not-running refusal inside it is transitional, not refused', () {
+        final error = KernelProxyException.fromActionResult(
+          _result(-1, kernelNotRunningText),
+          transitional: true,
+        );
+
+        expect(error.code, 'core_-1');
+        expect(error.unanswered, isTrue);
+        expect(error.refused, isFalse);
+        expect(isUnansweredCoreError(error), isTrue);
+      });
+
+      test('the same refusal outside it stays a real answer', () {
+        final error = KernelProxyException.fromActionResult(
+          _result(-1, kernelNotRunningText),
+        );
+
+        expect(error.unanswered, isFalse);
+        expect(error.refused, isTrue);
+      });
+
+      test('the window is closed by default', () {
+        // A leaked flag would swallow every later genuine refusal.
+        expect(KernelSwapWindow.active, isFalse);
+      });
+
+      test('the text is the kernel contract, not a guess', () {
+        // mobile/action.go errInstanceNotRunning; Kotlin pins the same string in
+        // UrlTestRunner.ERROR_NOT_RUNNING.
+        expect(kernelNotRunningText, 'instance is not running');
+      });
+    });
     test('takes the message from a structured payload', () {
       final payload = {
         'message': 'the profile document is unreadable',

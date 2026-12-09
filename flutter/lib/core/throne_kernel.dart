@@ -108,7 +108,21 @@ class ThroneKernel implements ActionInvoker {
         // One error shape for the whole boundary: the refusal carries the
         // kernel's code (`core_<n>`) and its payload, so a caller can tell a
         // refused action from a silent transport exactly as it can across IPC.
-        completer.completeError(KernelProxyException.fromActionResult(result));
+        //
+        // A not-running refusal that lands inside a box swap describes the swap,
+        // not an answer: the old instance is already closed and the new one is
+        // not registered yet. Answering it as a refusal raised an error dialog
+        // for a tunnel that was coming straight back up, so it is transitional
+        // there and a real refusal everywhere else.
+        final notRunning =
+            result.data is String &&
+            (result.data as String).contains(kernelNotRunningText);
+        completer.completeError(
+          KernelProxyException.fromActionResult(
+            result,
+            transitional: KernelSwapWindow.active && notRunning,
+          ),
+        );
       } else {
         completer.complete(result.data);
       }

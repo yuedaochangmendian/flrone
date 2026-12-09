@@ -787,16 +787,27 @@ class KernelService implements KernelControl, ActionInvoker {
       // What the last accepted start applied, before the core goes down: a fresh build that
       // cannot come up falls back to it exactly once (see below).
       final previous = _lastAcceptedBuild;
-      await _stopCore(clearRunning: false);
-      // The retry is for a *rebuild* only (never a user stop, never a first start): a reload
-      // whose new config is refused by the core leaves nothing running, and the config that
-      // was working a moment ago is still in hand. The service is kept up for that attempt —
-      // taking it down would remove the VpnService the retried core needs.
-      final started = await _startCore(
-        prebuilt: built,
-        fingerprint: fingerprint,
-        stopServiceOnFailure: previous == null,
-      );
+      // The swap window: from the old box going down to the new one answering.
+      // A not-running refusal inside it describes the swap, so the boundary
+      // answers it as transitional instead of raising it at the user. The flag
+      // is cleared even when the start throws, or a later genuine refusal would
+      // be swallowed for the rest of the session.
+      KernelSwapWindow.active = true;
+      final bool started;
+      try {
+        await _stopCore(clearRunning: false);
+        // The retry is for a *rebuild* only (never a user stop, never a first start): a reload
+        // whose new config is refused by the core leaves nothing running, and the config that
+        // was working a moment ago is still in hand. The service is kept up for that attempt —
+        // taking it down would remove the VpnService the retried core needs.
+        started = await _startCore(
+          prebuilt: built,
+          fingerprint: fingerprint,
+          stopServiceOnFailure: previous == null,
+        );
+      } finally {
+        KernelSwapWindow.active = false;
+      }
       if (started) return;
       if (previous == null) return;
       note(

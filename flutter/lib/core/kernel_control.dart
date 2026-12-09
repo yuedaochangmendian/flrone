@@ -10,6 +10,21 @@ import 'dart:async';
 
 import 'action.dart';
 
+/// The kernel's own text for a call that arrived with no running box
+/// (`errInstanceNotRunning`, mobile/action.go). Kotlin pins the same string
+/// (`UrlTestRunner.ERROR_NOT_RUNNING`); it is a contract, not a message to parse
+/// for meaning beyond this one question.
+const String kernelNotRunningText = 'instance is not running';
+
+/// The box-swap window: true from the old instance going down to the new one
+/// answering. [KernelService.reloadService] owns it; the kernel boundary reads it
+/// where a refusal becomes an exception. Process-wide like [BridgeMetrics.enabled]
+/// because there is one kernel per process, and a static keeps it off the
+/// [ThroneKernel] surface that every test double implements.
+abstract final class KernelSwapWindow {
+  static bool active = false;
+}
+
 /// A readable failure for a kernel call.
 ///
 /// One shape for both kinds of failure on purpose; they are not interchangeable:
@@ -33,7 +48,12 @@ class KernelProxyException implements Exception {
   /// The code keeps the kernel's own error number, so a report can be matched
   /// to the Go handler; the message prefers the handler's text over a generic
   /// one, and the whole payload rides along for a diagnostic surface.
-  factory KernelProxyException.fromActionResult(ActionResult result) {
+  /// [transitional] marks a refusal that describes a box swap rather than an
+  /// answer the user can act on: see [ThroneKernel.rebuildInFlight].
+  factory KernelProxyException.fromActionResult(
+    ActionResult result, {
+    bool transitional = false,
+  }) {
     final data = result.data;
     final message = switch (data) {
       String text when text.isNotEmpty => text,
@@ -46,6 +66,7 @@ class KernelProxyException implements Exception {
       message,
       code: 'core_${result.code}',
       details: data,
+      unanswered: transitional,
     );
   }
 
