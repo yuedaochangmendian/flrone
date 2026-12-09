@@ -35,6 +35,34 @@ object KernelActions {
     private var dozeWanted: Boolean? = null
 
     /**
+     * Whether the core is asked to be device-paused. The notification reads it to
+     * stop claiming a special foreground-service type while the box is suspended,
+     * as Bettbox does (`useSpecialType = !isSuspended`).
+     */
+    val isDozeSuspended: Boolean get() = dozeWanted == true
+
+    /**
+     * When the running core started, on [resetClock]. Recorded at the post-start
+     * seam so a network change that predates the tunnel is not answered. Zero until
+     * a core has started in this process.
+     */
+    @Volatile
+    private var coreStartedAt: Long = 0L
+
+    /** When the last network-change reset was dispatched, same clock. */
+    @Volatile
+    private var lastNetworkResetAt: Long = 0L
+
+    /**
+     * The clock all three stamps share. `System.nanoTime` rather than
+     * `SystemClock.elapsedRealtime`: the guard only needs one monotonic source used
+     * by every stamp, and nanoTime is available to a JVM unit test, where the
+     * Android clock is not mocked and throws. It excludes deep sleep, which does
+     * not matter here because no stamp is compared against an outside clock.
+     */
+    internal var resetClock: () -> Long = { System.nanoTime() }
+
+    /**
      * Test seam: when set, [dispatch] delivers the action JSON here instead of
      * spawning a worker thread, so JVM tests can observe doze dispatches
      * without loading libcore.
@@ -55,6 +83,9 @@ object KernelActions {
 
     /** Re-apply a doze hint that arrived before the native core existed. */
     fun applyDozeAfterStart() {
+        // The start seam, whether or not a doze hint is pending: the timing guard
+        // needs the stamp even when nothing is replayed.
+        coreStartedAt = resetClock()
         val wanted = dozeWanted ?: return
         dispatch("setDoze", JSONObject().put("enabled", wanted))
     }
@@ -73,6 +104,35 @@ object KernelActions {
     fun resetConnections() {
         if (!NativeCoreOwner.hasProcessCore()) return
         dispatch("connectionsCloseAll", JSONObject())
+    }
+
+    /**
+     * The network-change path, under the timing guard. Returns whether a reset was
+     * dispatched, so a caller can log the decision. [changedAt] is when the listener
+     * saw the transition, on the same monotonic clock as the two stamps here.
+     */
+    fun resetConnectionsForNetworkChange(
+        enabled: Boolean,
+        previous: Any?,
+        next: Any?,
+        changedAt: Long,
+    ): Boolean {
+        if (!NativeCoreOwner.hasProcessCore()) return false
+        if (
+            !ConnectionResetPolicy.shouldResetOnNetworkChange(
+                enabled,
+                previous,
+                next,
+                changedAt,
+                coreStartedAt,
+                lastNetworkResetAt,
+            )
+        ) {
+            return false
+        }
+        lastNetworkResetAt = changedAt
+        dispatch("connectionsCloseAll", JSONObject())
+        return true
     }
 
     fun forceGc(full: Boolean) {
@@ -105,5 +165,12 @@ object KernelActions {
     internal fun resetForTesting() {
         dozeWanted = null
         dispatchSink = null
+        coreStartedAt = 0L
+        lastNetworkResetAt = 0L
+    }
+
+    /** Test seam: stamp the start as if a core had just come up. */
+    internal fun markCoreStartedForTesting(at: Long) {
+        coreStartedAt = at
     }
 }

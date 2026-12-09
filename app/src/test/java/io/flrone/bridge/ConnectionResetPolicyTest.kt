@@ -33,4 +33,69 @@ class ConnectionResetPolicyTest {
     fun `a real transition is ignored while the setting is off`() {
         assertFalse(ConnectionResetPolicy.shouldResetOnNetworkChange(false, "wifi", "cell"))
     }
+
+    // The timing guard, ported from Bettbox's handleQuickResponse: the change must
+    // postdate both the running tunnel and the last answer.
+
+    @Test
+    fun `a change after the tunnel started resets`() {
+        assertTrue(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, "wifi", "cell", changedAt = 200, tunnelStartedAt = 100, lastResetAt = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `a change older than the tunnel is not answered`() {
+        // The listener can report a transition that predates the start; resetting
+        // for it would tear down what the new tunnel just built.
+        assertFalse(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, "wifi", "cell", changedAt = 50, tunnelStartedAt = 100, lastResetAt = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `a change already answered is not answered twice`() {
+        assertFalse(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, "wifi", "cell", changedAt = 200, tunnelStartedAt = 100, lastResetAt = 200,
+            ),
+        )
+    }
+
+    @Test
+    fun `a later change after an answer resets again`() {
+        assertTrue(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, "cell", "wifi", changedAt = 300, tunnelStartedAt = 100, lastResetAt = 200,
+            ),
+        )
+    }
+
+    @Test
+    fun `no tunnel means no reset even for a real transition`() {
+        assertFalse(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, "wifi", "cell", changedAt = 200, tunnelStartedAt = 0, lastResetAt = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `the timing guard does not revive a refused transition`() {
+        // Same network, and the setting off: the stamps must not override either.
+        assertFalse(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, "wifi", "wifi", changedAt = 200, tunnelStartedAt = 100, lastResetAt = 0,
+            ),
+        )
+        assertFalse(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                false, "wifi", "cell", changedAt = 200, tunnelStartedAt = 100, lastResetAt = 0,
+            ),
+        )
+    }
 }

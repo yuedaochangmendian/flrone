@@ -23,4 +23,29 @@ object ConnectionResetPolicy {
         previous: Any?,
         next: Any?,
     ): Boolean = enabled && previous != null && previous != next
+
+    /**
+     * The transition rule plus Bettbox's timing guard (VpnPlugin.handleQuickResponse:
+     * `defaultNetworkChangedAt <= maxOf(tunStartedAt, quickResponseAt)` returns).
+     *
+     * Two things it refuses that the transition rule alone accepts: a change older
+     * than the running tunnel — the listener can report one that predates the start,
+     * and resetting for it would tear down connections the new tunnel just made —
+     * and a second reset for a change already answered.
+     *
+     * [tunnelStartedAt] must be positive: with no tunnel there is nothing to reset.
+     * All three stamps are on the same monotonic clock (SystemClock.elapsedRealtime).
+     */
+    @JvmStatic
+    fun shouldResetOnNetworkChange(
+        enabled: Boolean,
+        previous: Any?,
+        next: Any?,
+        changedAt: Long,
+        tunnelStartedAt: Long,
+        lastResetAt: Long,
+    ): Boolean =
+        shouldResetOnNetworkChange(enabled, previous, next) &&
+            tunnelStartedAt > 0L &&
+            changedAt > maxOf(tunnelStartedAt, lastResetAt)
 }

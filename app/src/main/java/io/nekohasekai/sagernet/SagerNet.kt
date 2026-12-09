@@ -187,15 +187,15 @@ class SagerNet : Application(),
                     // the setting names.
                     val previous = underlyingNetwork
                     underlyingNetwork = it
-                    if (
-                        io.flrone.bridge.ConnectionResetPolicy.shouldResetOnNetworkChange(
-                            DataStore.networkChangeResetConnections,
-                            previous,
-                            it,
-                        )
-                    ) {
-                        io.flrone.bridge.KernelActions.resetConnections()
-                    }
+                    // The timing guard lives with the stamps it reads: a change
+                    // older than the running tunnel, or one already answered, is
+                    // not reset for.
+                    io.flrone.bridge.KernelActions.resetConnectionsForNetworkChange(
+                        DataStore.networkChangeResetConnections,
+                        previous,
+                        it,
+                        io.flrone.bridge.KernelActions.resetClock(),
+                    )
                 }
             }
             // The icon pack of the removed custom icon feature; a no-op once it is gone.

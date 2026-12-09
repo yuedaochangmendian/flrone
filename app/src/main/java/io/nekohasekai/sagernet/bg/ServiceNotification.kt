@@ -359,12 +359,27 @@ class ServiceNotification(
         val posted = ForegroundPost.attempt(
             post = {
                 useBuilder { builder ->
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        (service as Service).startForeground(
-                            notificationId,
-                            builder.build(),
-                            FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
-                        )
+                    // A suspended box is not doing the exempted work the type
+                    // claims, so it stops asserting it — Bettbox drops its special
+                    // type the same way while suspended. The manifest still declares
+                    // systemExempted, so the untyped call keeps the service legal.
+                    val assertType = Build.VERSION.SDK_INT >= 34 &&
+                        !io.flrone.bridge.KernelActions.isDozeSuspended
+                    if (assertType) {
+                        try {
+                            (service as Service).startForeground(
+                                notificationId,
+                                builder.build(),
+                                FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
+                            )
+                        } catch (e: Exception) {
+                            // The typed call can be refused for a type the platform
+                            // will not grant right now. Falling back untyped keeps the
+                            // service alive inside the start window instead of failing
+                            // it; Bettbox does the same after a typed failure.
+                            Logs.w("notification: typed startForeground refused, retrying untyped", e)
+                            (service as Service).startForeground(notificationId, builder.build())
+                        }
                     } else {
                         (service as Service).startForeground(notificationId, builder.build())
                     }
