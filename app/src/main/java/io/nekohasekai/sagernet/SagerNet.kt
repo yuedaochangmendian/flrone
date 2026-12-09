@@ -180,7 +180,22 @@ class SagerNet : Application(),
             UpdateManager.onAppStart(this)
             runOnDefaultDispatcher {
                 DefaultNetworkListener.start(this) {
+                    // A real transition, not the first answer and not a
+                    // capabilities refresh of the same network. The kernel's own
+                    // interface monitor already resets on an interface change; this
+                    // covers the rest (a new Wi-Fi, a new cell) and is the behaviour
+                    // the setting names.
+                    val previous = underlyingNetwork
                     underlyingNetwork = it
+                    if (
+                        io.flrone.bridge.ConnectionResetPolicy.shouldResetOnNetworkChange(
+                            DataStore.networkChangeResetConnections,
+                            previous,
+                            it,
+                        )
+                    ) {
+                        io.flrone.bridge.KernelActions.resetConnections()
+                    }
                 }
             }
             // The icon pack of the removed custom icon feature; a no-op once it is gone.

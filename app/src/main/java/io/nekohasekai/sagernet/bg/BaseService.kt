@@ -131,10 +131,15 @@ class BaseService {
                 Action.REFRESH_WIFI_STATE -> afterStart { io.flrone.bridge.FlroneKernel.onWifiChanged?.invoke() }
                 Action.AUTO_SELECTOR_AUTOMATIC -> AutoSelectorRuntime.releasePin(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
 
-                // The running core belongs to Dart now; there is no host box whose connections can be reset.
+                // The running core belongs to Dart, so the reset goes through the
+                // process-wide action bus. This used to only collapse the shade and
+                // toast "done" without resetting anything, so the button reported a
+                // success it never performed. The dispatch is fire-and-forget, so the
+                // text says the reset was asked for, not that it finished.
                 Action.RESET_UPSTREAM_CONNECTIONS -> runOnMainDispatcher {
                     Util.collapseStatusBar(ctx)
-                    Toast.makeText(ctx, "Reset upstream connections done", Toast.LENGTH_SHORT).show()
+                    io.flrone.bridge.KernelActions.resetConnections()
+                    Toast.makeText(ctx, R.string.reset_connections, Toast.LENGTH_SHORT).show()
                 }
             }
         }

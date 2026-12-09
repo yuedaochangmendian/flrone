@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 
 /** Process-lifetime doze watcher; registered once from [SagerNet.onCreate]. */
@@ -53,6 +54,15 @@ object DozeModule {
                         // wake the instance without waiting for the debounce.
                         handler.removeCallbacks(enterDoze)
                         KernelActions.setDoze(false)
+                        // The resume above is edge-triggered on the doze state, and
+                        // entering doze needs the screen off AND the device idle. A
+                        // plain screen-off never reaches that, so waking from it
+                        // resumed nothing and reset nothing. This is the wake reset
+                        // the setting names: force the same close-all + network
+                        // reset the connections page runs.
+                        if (ConnectionResetPolicy.shouldResetOnWake(DataStore.wakeResetConnections)) {
+                            KernelActions.resetConnections()
+                        }
                     }
                     else -> evaluate()
                 }

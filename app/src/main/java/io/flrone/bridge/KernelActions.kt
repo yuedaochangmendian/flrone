@@ -59,6 +59,22 @@ object KernelActions {
         dispatch("setDoze", JSONObject().put("enabled", wanted))
     }
 
+    /**
+     * Closes every tracked connection and resets the network stack, the same pair
+     * the connections page's "close all" runs. The core belongs to the Dart
+     * driver, so a host surface (the notification action, a wake or network
+     * broadcast) reaches it through this bus rather than a host-side box.
+     *
+     * Fire-and-forget like the other hints: the caller is a broadcast on the main
+     * thread and must not wait on JNI. With no process core there is nothing to
+     * reset, so the request is dropped rather than queued — a reset only means
+     * something for the instance running now.
+     */
+    fun resetConnections() {
+        if (!NativeCoreOwner.hasProcessCore()) return
+        dispatch("connectionsCloseAll", JSONObject())
+    }
+
     fun forceGc(full: Boolean) {
         dispatch("forceGC", JSONObject().put("full", full))
     }
