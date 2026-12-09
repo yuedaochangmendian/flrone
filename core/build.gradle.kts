@@ -23,6 +23,12 @@ val copyNativeLibs by tasks.register<CachedCopyTask>("copyNativeLibs") {
     description = "Stages $throneKernelDir/<abi>/libthrone.so for packaging and the CMake link."
     from(rootProject.file(throneKernelDir)) {
         include("*/libthrone.so")
+        // The full flavour links cronet (C++), whose operator delete/new are left
+        // undefined in libthrone.so and resolved at load time by libc++_shared.so.
+        // build-cshared.sh stages it beside the kernel; without carrying it here the
+        // APK would omit it and dlopen would fail on _ZdlPv. lite stages no such file,
+        // so the pattern simply matches nothing there.
+        include("*/libc++_shared.so")
     }
     into(throneJniLibsDir)
 }

@@ -92,6 +92,17 @@ fi
 # the allowlist is harmless there.
 export CGO_LDFLAGS_ALLOW="${CGO_LDFLAGS_ALLOW:-.*-l:libcronet\.a.*}"
 
+# cronet is C++. Linking libcronet.a leaves `operator delete` (_ZdlPv) and friends
+# undefined in libthrone.so, to be satisfied at load time by libc++_shared.so.
+# Without that library beside the kernel, dlopen fails with "cannot locate symbol
+# _ZdlPv", Core.<clinit> dies, setup never runs, and the start reports the kernel
+# base path unset — four layers away from the real cause. So the runtime is staged
+# with the kernel whenever cronet is linked, and its absence is a build error.
+case "$TAGS" in
+    *with_naive_outbound*) LINKS_CRONET=1 ;;
+    *) LINKS_CRONET=0 ;;
+esac
+
 cd "$THRONE_DIR/core"
 VERSION_SINGBOX="$("$GO" list -m -f '{{.Version}}' github.com/sagernet/sing-box 2>/dev/null || true)"
 # A filesystem replace (the documented michongs local-validation flow) reports no
@@ -148,6 +159,29 @@ build_abi() {
         "$GO" build -buildmode=c-shared -trimpath -tags "$TAGS" -ldflags "$ldflags" \
         "${PGO_FLAGS[@]}" \
         -o "$out/libthrone.so" ./cgoentry
+    stage_libcpp "$abi" "$out"
+}
+
+# The C++ runtime cronet needs, one copy per ABI beside the kernel it serves.
+# TOOLCHAIN already resolved the prebuilt platform, so its sysroot is one step up.
+stage_libcpp() {
+    local abi="$1" out="$2"
+    [ "$LINKS_CRONET" = 1 ] || return 0
+    local triple
+    case "$abi" in
+        arm64-v8a) triple=aarch64-linux-android ;;
+        armeabi-v7a) triple=arm-linux-androideabi ;;
+        x86_64) triple=x86_64-linux-android ;;
+        *) echo "error: no libc++ triple for ABI $abi" >&2; return 2 ;;
+    esac
+    local libcpp="${TOOLCHAIN%/bin}/sysroot/usr/lib/$triple/libc++_shared.so"
+    if [ ! -f "$libcpp" ]; then
+        echo "error: cronet is linked (with_naive_outbound) but $libcpp is missing;" >&2
+        echo "       the kernel would fail dlopen on _ZdlPv at startup" >&2
+        return 2
+    fi
+    cp "$libcpp" "$out/libc++_shared.so"
+    echo "staged libc++_shared.so for $abi (cronet)"
 }
 
 ABIS="${ABIS:-arm64-v8a}"
