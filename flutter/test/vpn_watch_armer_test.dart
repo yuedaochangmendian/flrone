@@ -5,9 +5,36 @@ import 'dart:async';
 // rules with an injected arm/sleep, without an engine or a Flutter binding.
 
 import 'package:flrone/common/vpn_watch_armer.dart';
+import 'package:flrone/core/kernel_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  // The armer retries every failed arm. Surfacing an unanswered one as well
+  // raised an error dialog for a watch that was simply arriving with the new
+  // core: the device log showed window=true transitional=true and the popup
+  // anyway, which put the defect at the report sink rather than the window.
+  group('which arm failures reach the user', () {
+    test('an unanswered refusal is retried, not reported', () {
+      const error = KernelProxyException(
+        'instance is not running',
+        unanswered: true,
+        code: 'core_-1',
+      );
+      expect(vpnWatchErrorIsReportable(error), isFalse);
+    });
+
+    test('a refusal the kernel really answered is still reported', () {
+      const error = KernelProxyException(
+        'the running box exposes no outbound manager',
+        code: 'core_3',
+      );
+      expect(vpnWatchErrorIsReportable(error), isTrue);
+    });
+
+    test('an unrelated failure is still reported', () {
+      expect(vpnWatchErrorIsReportable(Exception('boom')), isTrue);
+    });
+  });
   test('one arm per run key; a stop clears the latch', () async {
     String? key = '100';
     final arms = <String>[];

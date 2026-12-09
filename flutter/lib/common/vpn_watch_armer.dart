@@ -11,6 +11,8 @@
 // are all injected so the policy can be tested without a kernel. The caller
 // feeds it every state change and drops it on dispose.
 
+import '../core/kernel_control.dart' show isUnansweredCoreError;
+
 /// Decides when to install the per-run VPN status watcher.
 ///
 /// [runKey] identifies one core run (and its config): null while stopped, a
@@ -23,6 +25,15 @@
 /// considered settled: ordinary 1 Hz state ticks do not spin on a core with no
 /// endpoint. A different key always gets a fresh budget (that is how a config
 /// change can add an endpoint), and a stop clears every bit of state.
+/// Whether a failed arm should reach the user's report sink.
+///
+/// The armer retries every failure, so an unanswered one — a transport silence,
+/// or a refusal the kernel answered while the box was swapping — is not a failure
+/// the user can act on. Reporting it as well raised an error dialog for a watch
+/// that was simply arriving with the new core. Anything the kernel actually
+/// refused outside a swap still reaches the sink.
+bool vpnWatchErrorIsReportable(Object error) => !isUnansweredCoreError(error);
+
 Future<void> _realDelay(Duration delay) => Future<void>.delayed(delay);
 void _reportNothing(Object error) {}
 

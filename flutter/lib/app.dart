@@ -108,7 +108,15 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
   late final VpnWatchArmer _vpnWatchArmer = VpnWatchArmer(
     runKey: _vpnWatchRunKey,
     arm: () => widget.controller.vpnWatchStatus(),
-    onError: (error) => widget.controller.report(error),
+    // The armer already retries a failed arm; surfacing it as well raised an
+    // error dialog for a watch that was simply arriving with the new core. A
+    // refusal the kernel answered while the box was swapping is classified
+    // unanswered, and an unanswered call is not a failure the user can act on —
+    // the retry owns it. Anything else still reaches the report sink.
+    onError: (error) {
+      if (!vpnWatchErrorIsReportable(error)) return;
+      widget.controller.report(error);
+    },
   );
 
   /// Bettbox's missed-update catch-up: the subscriptions that became due while
