@@ -250,7 +250,7 @@ void main() {
         addTearDown(source.dispose);
         await seedDocument(source.path, sampleDocument());
         final env = BackupEnvironment(
-          databasePath: source.path,
+          documentsDir: documentsDirFromDatabasePath(source.path),
           appVersion: 'test',
           deviceId: 'test-device',
           deviceName: 'Test',
@@ -307,7 +307,7 @@ void main() {
           failed = error;
         }
         expect(failed, isA<BackupWriteException>());
-        expect(RestoreJournal.exists(target.path), isTrue);
+        expect(RestoreJournal.exists(documentsDirFromDatabasePath(target.path)), isTrue);
         // The synchronous rollback already put the old catalog back.
         final rolledBack = await documentStore(target.path).readFresh();
         expect(rolledBack.profiles.single.name, contains('old'));
@@ -325,7 +325,7 @@ void main() {
           result.warnings.join(' '),
           contains('previous restore was interrupted'),
         );
-        expect(RestoreJournal.exists(target.path), isFalse);
+        expect(RestoreJournal.exists(documentsDirFromDatabasePath(target.path)), isFalse);
         final doc = await documentStore(target.path).readFresh();
         expect(doc.groups.map((g) => g.name), ['Default', 'Sub']);
       },

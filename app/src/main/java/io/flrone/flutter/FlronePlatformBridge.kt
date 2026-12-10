@@ -1291,11 +1291,10 @@ class FlronePlatformBridge(
                 // data plane is the kernel's single table, with no legacy import.
                 "data.path" -> {
                     // ADR 0006 stage C2c2b2: nothing here opens a database — the live data
-                    // plane is documents. `path` stays in the answer because Dart derives the
-                    // documents directory from it; the old `version` key (Room's schema number)
-                    // is gone with Room itself.
+                    // plane is documents. The answer names the real directories directly
+                    // (`filesDir`, `documentsDir`); deriving them from a dead Room database
+                    // path was a coupling that would break the day Key.DB_PROFILE was cleaned up.
                     result.respondIo {
-                        val file = activity.getDatabasePath(Key.DB_PROFILE)
                         // ADR 0002 phase 3c: the kernel owns the route documents and writes
                         // them under its base path, which the host sets to filesDir in
                         // CoreRuntime.setup. This side only reads, so the two must name the
@@ -1322,7 +1321,8 @@ class FlronePlatformBridge(
                         // the envelope embeds). Read-only; the `data.applyBackupUi` handler is
                         // the only writer, and the WebDAV credential is stripped by the caller.
                         mapOf(
-                            "path" to file.absolutePath,
+                            "filesDir" to activity.filesDir.absolutePath,
+                            "documentsDir" to documentsDir.absolutePath,
                             "appVersion" to BuildConfig.VERSION_NAME,
                             "deviceId" to DataStore.deviceId,
                             "deviceName" to DataStore.effectiveDeviceName(),

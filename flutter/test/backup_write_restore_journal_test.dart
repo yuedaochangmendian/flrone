@@ -57,7 +57,7 @@ void main() {
       String databasePath, {
       Future<void> Function(ProfilesDocument doc)? applyProfiles,
     }) => RestoreJournal.rollBackIfPending(
-      databasePath: databasePath,
+      documentsDir: documentsDirFromDatabasePath(databasePath),
       applyProfiles:
           applyProfiles ?? (doc) => documentStore(databasePath).replaceAll(doc),
     );
@@ -77,7 +77,7 @@ void main() {
           '$profilesRolledBack routes=$routesRolledBack', () async {
         final databasePath = await journalTarget();
         RestoreJournal.start(
-          databasePath: databasePath,
+          documentsDir: documentsDirFromDatabasePath(databasePath),
           profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
           routesBefore: routeDocuments(databasePath).snapshot().contents,
         );
@@ -86,7 +86,7 @@ void main() {
         // route write must leave them alone.
         await seedDocument(databasePath, sampleDocument());
         seedRouteDocuments(databasePath, route: routeWith('later-rule'));
-        RestoreJournal.advance(databasePath, phase);
+        RestoreJournal.advance(documentsDirFromDatabasePath(databasePath), phase);
 
         final healed = await heal(databasePath);
 
@@ -105,7 +105,7 @@ void main() {
           <String>[routesRolledBack ? 'before-rule' : 'later-rule'],
           reason: 'phase "$phase"',
         );
-        expect(RestoreJournal.exists(databasePath), isFalse);
+        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
         if (profilesRolledBack || routesRolledBack) {
           expect(healed.note, contains('previous restore was interrupted'));
         } else {
@@ -123,12 +123,12 @@ void main() {
       () async {
         final databasePath = await journalTarget();
         RestoreJournal.start(
-          databasePath: databasePath,
+          documentsDir: documentsDirFromDatabasePath(databasePath),
           profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
           routesBefore: routeDocuments(databasePath).snapshot().contents,
         );
         await seedDocument(databasePath, sampleDocument());
-        RestoreJournal.advance(databasePath, RestoreJournal.profilesPhase);
+        RestoreJournal.advance(documentsDirFromDatabasePath(databasePath), RestoreJournal.profilesPhase);
 
         var attempts = 0;
         final failed = await heal(
@@ -143,7 +143,7 @@ void main() {
         expect(failed.incomplete, isTrue);
         expect(failed.note, contains('could not be rolled back'));
         expect(
-          RestoreJournal.exists(databasePath),
+          RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)),
           isTrue,
           reason: 'the before-images are the only copy of the old state',
         );
@@ -160,7 +160,7 @@ void main() {
           (await documentStore(databasePath).readFresh()).profiles.single.name,
           'old-node',
         );
-        expect(RestoreJournal.exists(databasePath), isFalse);
+        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
       },
     );
 
@@ -178,23 +178,23 @@ void main() {
       Directory(routePath).createSync(recursive: true);
 
       RestoreJournal.start(
-        databasePath: databasePath,
+        documentsDir: documentsDirFromDatabasePath(databasePath),
         profilesBefore: jsonEncode(sampleDocument().toJson()),
         routesBefore: {'route_object': raw},
       );
-      RestoreJournal.advance(databasePath, RestoreJournal.routesPhase);
+      RestoreJournal.advance(documentsDirFromDatabasePath(databasePath), RestoreJournal.routesPhase);
 
       final failed = await heal(databasePath);
       expect(failed.incomplete, isTrue);
       expect(failed.note, contains('route documents could not be rolled back'));
-      expect(RestoreJournal.exists(databasePath), isTrue);
+      expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isTrue);
 
       // The blocker clears: the retry puts the document back and drops the
       // journal.
       Directory(routePath).deleteSync(recursive: true);
       final healed = await heal(databasePath);
       expect(healed.incomplete, isFalse);
-      expect(RestoreJournal.exists(databasePath), isFalse);
+      expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
       expect(
         ((jsonDecode(
                   routeDocuments(databasePath)
@@ -234,12 +234,12 @@ void main() {
       addTearDown(target.dispose);
       await seedDocument(target.path, oldCatalogDocument());
       RestoreJournal.start(
-        databasePath: target.path,
+        documentsDir: documentsDirFromDatabasePath(target.path),
         profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
         routesBefore: routeDocuments(target.path).snapshot().contents,
       );
       await seedDocument(target.path, sampleDocument());
-      RestoreJournal.advance(target.path, RestoreJournal.profilesPhase);
+      RestoreJournal.advance(documentsDirFromDatabasePath(target.path), RestoreJournal.profilesPhase);
 
       Object? failed;
       try {
@@ -261,7 +261,7 @@ void main() {
       expect(failed, isA<BackupWriteException>());
       expect('$failed', contains('was not started'));
       expect(
-        RestoreJournal.exists(target.path),
+        RestoreJournal.exists(documentsDirFromDatabasePath(target.path)),
         isTrue,
         reason: 'starting would overwrite the only copy of the before-images',
       );
@@ -307,12 +307,12 @@ void main() {
         // is refused by the journal gate — after the staged container was
         // written and before any document is touched.
         RestoreJournal.start(
-          databasePath: target.path,
+          documentsDir: documentsDirFromDatabasePath(target.path),
           profilesBefore: jsonEncode(oldCatalogDocument().toJson()),
           routesBefore: routeDocuments(target.path).snapshot().contents,
         );
         await seedDocument(target.path, sampleDocument());
-        RestoreJournal.advance(target.path, RestoreJournal.profilesPhase);
+        RestoreJournal.advance(documentsDirFromDatabasePath(target.path), RestoreJournal.profilesPhase);
 
         Set<String> stagedDirs() => {
           for (final entity in stagingRoot.listSync())
@@ -521,7 +521,7 @@ void main() {
           failed = error;
         }
         expect(failed, isA<BackupWriteException>());
-        expect(RestoreJournal.exists(databasePath), isTrue);
+        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isTrue);
 
         // The next restore heals the journal. The route document was never
         // written by the settings-only restore, so the kernel's rows survive.
@@ -542,7 +542,7 @@ void main() {
             <String>['before-rule'],
           ),
         );
-        expect(RestoreJournal.exists(databasePath), isFalse);
+        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
       },
     );
   });

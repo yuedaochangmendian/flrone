@@ -139,7 +139,7 @@ BackupEnvironment hostEnv(
   RoomSnapshotHost host, {
   void Function(ProfilesDocument doc)? onRestored,
 }) => BackupEnvironment(
-  databasePath: path,
+  documentsDir: documentsDirFromDatabasePath(path),
   appVersion: 'test',
   deviceId: 'test-device',
   deviceName: 'Test',

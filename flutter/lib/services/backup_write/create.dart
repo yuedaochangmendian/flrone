@@ -302,7 +302,7 @@ Future<_Snapshot> _snapshot(
   ].reduce((a, b) => a > b ? a : b);
 
   if (selection.routes) {
-    final routeRows = await _readRouteObjectRowsOffUi(env.databasePath);
+    final routeRows = await _readRouteObjectRowsOffUi(env.documentsDir);
     // A fresh install has no document yet: the kernel defaults apply, and
     // omitting the table keeps that live route untouched on restore.
     if (routeRows.isNotEmpty) {

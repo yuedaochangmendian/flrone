@@ -419,7 +419,7 @@ BackupEnvironment envFor(
 }) {
   final documents = sink ?? BackupSink();
   return BackupEnvironment(
-    databasePath: path,
+    documentsDir: documentsDirFromDatabasePath(path),
     appVersion: 'test',
     deviceId: 'test-device',
     deviceName: 'Test',

@@ -32,11 +32,7 @@ import '../data/sqlite.dart' show Sqlite, SqliteDatabase, SqlRow;
 import 'room_snapshot_host.dart'
     show HostDocumentsSnapshot, HostSqlHandle, RoomSnapshotHost;
 import '../data/configuration_store.dart'
-    show
-        ConfigurationRow,
-        NodeRow,
-        ProfilesDocument,
-        documentsDirFromDatabasePath;
+    show ConfigurationRow, NodeRow, ProfilesDocument;
 import 'route_documents.dart';
 import 'backup_store.dart'
     show
@@ -105,7 +101,7 @@ Sqlite? Function() resolveBackupSqlite = Sqlite.open;
 /// function to fail the route write after settings/markers were applied and
 /// assert that every section rolls back.
 Future<void> Function(
-  String databasePath,
+  String documentsDir,
   List<Map<String, Object?>> routeObject,
 )?
 restoreRouteObjectOverride;
@@ -230,11 +226,12 @@ const int _noProfileId = -1919;
 const String _tunPrivateRangesIpv6 = 'migration.tun_private_ranges_ipv6';
 
 /// Host facts and document I/O a backup needs but Dart cannot derive on a
-/// stock device: app version, device id/name, the document directory (through
-/// [databasePath]) and the four settings/markers seams.
+/// stock device: app version, device id/name, the documents directory
+/// ([documentsDir], named directly by `data.path`) and the four
+/// settings/markers seams.
 class BackupEnvironment {
   const BackupEnvironment({
-    required this.databasePath,
+    required this.documentsDir,
     required this.appVersion,
     required this.deviceId,
     required this.deviceName,
@@ -251,7 +248,7 @@ class BackupEnvironment {
     this.restoreRouteObject,
   });
 
-  final String databasePath;
+  final String documentsDir;
   final String appVersion;
   final String deviceId;
   final String deviceName;

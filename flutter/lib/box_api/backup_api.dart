@@ -13,7 +13,7 @@ extension DataApi on BoxController {
         ui[key] is Map ? json(ui[key]) : <String, Object>{};
 
     return BackupEnvironment(
-      databasePath: '${reply['path']}',
+      documentsDir: documentsDirFromReply(reply),
       appVersion: '${reply['appVersion'] ?? version}',
       deviceId: '${reply['deviceId'] ?? ''}',
       deviceName: '${reply['deviceName'] ?? ''}',

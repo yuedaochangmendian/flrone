@@ -4,7 +4,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flrone/data/configuration_store.dart' show ProfilesDocument;
+import 'package:flrone/data/configuration_store.dart'
+    show ProfilesDocument, documentsDirFromDatabasePath;
 import 'package:flrone/data/sqlite.dart' show Sqlite;
 import 'package:flrone/services/backup_store.dart' show thrnDecode;
 import 'package:flrone/services/backup_write.dart';
@@ -212,7 +213,7 @@ void main() {
         // The route replace is the last data write: settings and markers have
         // already been applied when this fails.
         final env = BackupEnvironment(
-          databasePath: target.path,
+          documentsDir: documentsDirFromDatabasePath(target.path),
           appVersion: 'test',
           deviceId: 'd',
           deviceName: 'D',
@@ -476,7 +477,7 @@ void main() {
       final host = fake.toHost();
       await seedDocument(target.path, oldCatalogDocument());
       final env = BackupEnvironment(
-        databasePath: target.path,
+        documentsDir: documentsDirFromDatabasePath(target.path),
         appVersion: 'test',
         deviceId: 'd',
         deviceName: 'D',
@@ -583,7 +584,7 @@ void main() {
         final fake = FakeBackupHost(openBackupSqlite(), sink: sink);
         final host = fake.toHost();
         final env = BackupEnvironment(
-          databasePath: target.path,
+          documentsDir: documentsDirFromDatabasePath(target.path),
           appVersion: 'test',
           deviceId: 'd',
           deviceName: 'D',
@@ -638,7 +639,7 @@ void main() {
       final fake = FakeBackupHost(openBackupSqlite());
       final host = fake.toHost();
       final env = BackupEnvironment(
-        databasePath: target.path,
+        documentsDir: documentsDirFromDatabasePath(target.path),
         appVersion: 'test',
         deviceId: 'd',
         deviceName: 'D',

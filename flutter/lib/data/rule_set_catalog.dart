@@ -15,7 +15,8 @@
 
 import 'dart:io';
 
-import 'configuration_store_source.dart' show databaseLocationPath;
+import 'configuration_store_source.dart'
+    show databaseLocationPath, filesLocationDir;
 
 /// One `srslist.h` entry: a rule-set name and its `.srs` URL.
 class RuleSetEntry {
@@ -115,18 +116,24 @@ class RuleSetCatalogSource {
 }
 
 /// The production reader: `srslist.h` under the app's `routeprofiles/`
-/// directory, located from the database path the host publishes through
-/// `data.path`. The path's parent is the `databases` dir; one above that is
-/// the app dir, whose `files/routeprofiles/srslist.h` is `RouteRepo.srsListFile()`.
+/// directory. The host names `filesDir` directly; a reply that predates the
+/// key falls back to deriving it from the legacy database path.
 Future<String?> readRuleSetCatalogText(
   Future<dynamic> Function() resolvePath,
 ) async {
-  final path = databaseLocationPath(await resolvePath());
-  if (path == null) return null;
-  final appDir = File(path).parent.parent;
+  final reply = await resolvePath();
+  final filesDir = filesLocationDir(reply);
+  final String base;
+  if (filesDir != null) {
+    base = filesDir;
+  } else {
+    final path = databaseLocationPath(reply);
+    if (path == null) return null;
+    base = '${File(path).parent.parent.path}${Platform.pathSeparator}files';
+  }
   final file = File(
-    '${appDir.path}${Platform.pathSeparator}files'
-    '${Platform.pathSeparator}routeprofiles${Platform.pathSeparator}srslist.h',
+    '$base${Platform.pathSeparator}routeprofiles'
+    '${Platform.pathSeparator}srslist.h',
   );
   try {
     return await file.readAsString();

@@ -8,63 +8,63 @@ part of '../backup_write.dart';
 // isolate boundary. Here the scope is exactly the primitive parameters.
 
 Future<List<Map<String, Object?>>> _readRouteObjectRowsOffUi(
-  String databasePath,
+  String documentsDir,
 ) =>
     // The timeout fallback is what widget tests ride (their fake clock cannot
     // complete a real isolate future) and what a wedged isolate degrades to.
-    Isolate.run(() => _readRouteObjectRows(databasePath)).timeout(
+    Isolate.run(() => _readRouteObjectRows(documentsDir)).timeout(
       const Duration(seconds: 2),
-      onTimeout: () => _readRouteObjectRows(databasePath),
+      onTimeout: () => _readRouteObjectRows(documentsDir),
     );
 
 /// The native route document as one row; a missing document is an empty set.
-List<Map<String, Object?>> _readRouteObjectRows(String databasePath) {
+List<Map<String, Object?>> _readRouteObjectRows(String documentsDir) {
   final docs = RouteDocuments(
-    Directory(documentsDirFromDatabasePath(databasePath)),
+    Directory(documentsDir),
   );
   return docs.readTable(routeObjectDocumentTable);
 }
 
 Future<void> _restoreRouteObjectOffUi(
-  String databasePath,
+  String documentsDir,
   List<Map<String, Object?>> routeObject,
-) => Isolate.run(() => _restoreRouteObject(databasePath, routeObject)).timeout(
+) => Isolate.run(() => _restoreRouteObject(documentsDir, routeObject)).timeout(
   const Duration(seconds: 2),
-  onTimeout: () => _restoreRouteObject(databasePath, routeObject),
+  onTimeout: () => _restoreRouteObject(documentsDir, routeObject),
 );
 
 void _restoreRouteObject(
-  String databasePath,
+  String documentsDir,
   List<Map<String, Object?>> routeObject,
 ) {
-  RouteDocuments(Directory(documentsDirFromDatabasePath(databasePath)))
+  RouteDocuments(Directory(documentsDir))
       .restore(routeObject: routeObject);
 }
 
-RouteDocuments _routeDocumentsAt(String databasePath) =>
-    RouteDocuments(Directory(documentsDirFromDatabasePath(databasePath)));
+RouteDocuments _routeDocumentsAt(String documentsDir) =>
+    RouteDocuments(Directory(documentsDir));
 
 Future<RouteDocumentsSnapshot> _snapshotRouteDocumentsOffUi(
-  String databasePath,
-) => Isolate.run(() => _routeDocumentsAt(databasePath).snapshot()).timeout(
+  String documentsDir,
+) => Isolate.run(() => _routeDocumentsAt(documentsDir).snapshot()).timeout(
   const Duration(seconds: 2),
-  onTimeout: () => _routeDocumentsAt(databasePath).snapshot(),
+  onTimeout: () => _routeDocumentsAt(documentsDir).snapshot(),
 );
 
 /// Puts a captured route document back; the note it returns rides the
 /// restore's error text. Never throws: a rollback failure is reported, because
 /// the original failure is the one the user must read first.
 Future<String> _restoreRouteSnapshotOffUi(
-  String databasePath,
+  String documentsDir,
   RouteDocumentsSnapshot snapshot,
 ) async {
   try {
     return await Isolate.run(
-      () => _routeDocumentsAt(databasePath).restoreSnapshot(snapshot),
+      () => _routeDocumentsAt(documentsDir).restoreSnapshot(snapshot),
     ).timeout(
       const Duration(seconds: 2),
       onTimeout: () =>
-          _routeDocumentsAt(databasePath).restoreSnapshot(snapshot),
+          _routeDocumentsAt(documentsDir).restoreSnapshot(snapshot),
     );
   } on Object catch (error) {
     return 'The previous route document could not be restored ($error); the '

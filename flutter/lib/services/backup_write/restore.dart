@@ -168,7 +168,7 @@ Future<RestoreResult> restoreBackup({
     // overwrite the only copy of the before-images with the current (still
     // mixed) state, so the retry the journal exists for would be lost.
     final healed = await RestoreJournal.rollBackIfPending(
-      databasePath: env.databasePath,
+      documentsDir: env.documentsDir,
       applyProfiles: env.applyRestoredProfiles,
     );
     if (healed.note != null) warnings.add(healed.note!);
@@ -217,7 +217,7 @@ Future<RestoreResult> restoreBackup({
     RouteDocumentsSnapshot? routesBefore;
     if (choice.routes || choice.profiles) {
       try {
-        routesBefore = await _snapshotRouteDocumentsOffUi(env.databasePath);
+        routesBefore = await _snapshotRouteDocumentsOffUi(env.documentsDir);
       } on Object catch (error) {
         throw BackupWriteException(
           'The current route documents could not be read, so nothing was '
@@ -247,7 +247,7 @@ Future<RestoreResult> restoreBackup({
     // off only after every section committed. A process kill between sections
     // leaves it behind, and the next restore heals from its before-images.
     RestoreJournal.start(
-      databasePath: env.databasePath,
+      documentsDir: env.documentsDir,
       profilesPlanned: choice.profiles,
       profilesBefore: previous == null ? null : jsonEncode(previous.toJson()),
       // No route before-image when this restore does not write routes: the
@@ -269,7 +269,7 @@ Future<RestoreResult> restoreBackup({
             'restored: $error',
           );
         }
-        RestoreJournal.advance(env.databasePath, RestoreJournal.profilesPhase);
+        RestoreJournal.advance(env.documentsDir, RestoreJournal.profilesPhase);
       }
       // ADR 0006 stage C2c2a: settings and markers leave through the host's
       // document writers, one call each. The selection repair rides
@@ -308,7 +308,7 @@ Future<RestoreResult> restoreBackup({
         }
         await restoreMarkers(_tableToMaps(staged.markers));
       }
-      RestoreJournal.advance(env.databasePath, RestoreJournal.settingsPhase);
+      RestoreJournal.advance(env.documentsDir, RestoreJournal.settingsPhase);
 
       // ADR 0002 phase 3c: the store the app reads after a restore is the
       // kernel's global route document, not a database table. The document
@@ -323,7 +323,7 @@ Future<RestoreResult> restoreBackup({
         if (override != null) {
           // Test seam: fail the route write after settings/markers were
           // applied so the four-document rollback is reachable.
-          await override(env.databasePath, routeObject);
+          await override(env.documentsDir, routeObject);
         } else if (env.restoreRouteObject != null) {
           // The kernel path: Go's validator normalises the object, serialises
           // against concurrent saves under routeStoreMu and bumps the
@@ -342,7 +342,7 @@ Future<RestoreResult> restoreBackup({
               'The kernel action bus was unavailable; the route document '
               'was written directly.',
             );
-            await _restoreRouteObjectOffUi(env.databasePath, routeObject);
+            await _restoreRouteObjectOffUi(env.documentsDir, routeObject);
           }
         } else {
           // No kernel bus (desktop/CI harness, test fixture): the direct
@@ -351,19 +351,19 @@ Future<RestoreResult> restoreBackup({
           // against a running kernel's saves, which is why the kernel path
           // is preferred wherever a bus exists. This fallback is deliberate
           // and stays: the harness has no libthrone to invoke.
-          await _restoreRouteObjectOffUi(env.databasePath, routeObject);
+          await _restoreRouteObjectOffUi(env.documentsDir, routeObject);
         }
       }
 
       // BK-2: the route write is the last document write before the UI
       // documents, so recording it is what lets a later heal tell "the routes
       // are restore-written" from "the routes were never touched".
-      RestoreJournal.advance(env.databasePath, RestoreJournal.routesPhase);
+      RestoreJournal.advance(env.documentsDir, RestoreJournal.routesPhase);
 
       if (scope == 'all' && applyUi != null) {
         await applyUi(ui);
       }
-      RestoreJournal.advance(env.databasePath, RestoreJournal.uiPhase);
+      RestoreJournal.advance(env.documentsDir, RestoreJournal.uiPhase);
     } on Object catch (error) {
       // Symmetric rollback: every section written above is put back here, so a
       // failure can never leave new settings/markers over old profiles/routes
@@ -375,7 +375,7 @@ Future<RestoreResult> restoreBackup({
       }
       if (writesRoutes && routesBefore != null) {
         notes.add(
-          await _restoreRouteSnapshotOffUi(env.databasePath, routesBefore),
+          await _restoreRouteSnapshotOffUi(env.documentsDir, routesBefore),
         );
       }
       if (choice.profiles) {
@@ -387,11 +387,11 @@ Future<RestoreResult> restoreBackup({
         // (or export) re-applies the before-images and heals anything the
         // catch could not roll back — including a process kill inside this
         // rollback.
-        '${RestoreJournal.exists(env.databasePath) ? ' The restore journal will heal any remaining inconsistency on the next restore.' : ''}',
+        '${RestoreJournal.exists(env.documentsDir) ? ' The restore journal will heal any remaining inconsistency on the next restore.' : ''}',
       );
     }
     // The restore committed: the journal's job is done.
-    RestoreJournal.finish(env.databasePath);
+    RestoreJournal.finish(env.documentsDir);
     // A refresh is a UI notification, not a data step: a listener failure must
     // not undo a committed restore.
     refresh?.call();

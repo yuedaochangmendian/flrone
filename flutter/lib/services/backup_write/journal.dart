@@ -68,9 +68,9 @@ class RestoreJournal {
 
   /// Whether an interrupted restore left a journal behind. Read-only probe for
   /// callers (the restore itself heals via [rollBackIfPending]).
-  static bool exists(String databasePath) {
+  static bool exists(String documentsDir) {
     try {
-      return File(_pathFor(databasePath)).existsSync();
+      return File(_pathFor(documentsDir)).existsSync();
     } on Object {
       return false;
     }
@@ -86,13 +86,13 @@ class RestoreJournal {
   /// `routesBefore`, and the heal then cannot delete a route document it never
   /// wrote.
   static void start({
-    required String databasePath,
+    required String documentsDir,
     bool profilesPlanned = true,
     String? profilesBefore,
     Map<String, String?>? routesBefore,
   }) {
     try {
-      final file = File(_pathFor(databasePath));
+      final file = File(_pathFor(documentsDir));
       if (!file.parent.existsSync()) return;
       _write(file, <String, dynamic>{
         'version': 1,
@@ -107,9 +107,9 @@ class RestoreJournal {
 
   /// Records that [phase] committed, so a reader can tell which sections are
   /// new when the process died.
-  static void advance(String databasePath, String phase) {
+  static void advance(String documentsDir, String phase) {
     try {
-      final file = File(_pathFor(databasePath));
+      final file = File(_pathFor(documentsDir));
       if (!file.existsSync()) return;
       final decoded = jsonDecode(file.readAsStringSync());
       if (decoded is! Map) return;
@@ -121,9 +121,9 @@ class RestoreJournal {
   }
 
   /// The restore completed: the journal's job is done.
-  static void finish(String databasePath) {
+  static void finish(String documentsDir) {
     try {
-      final file = File(_pathFor(databasePath));
+      final file = File(_pathFor(documentsDir));
       if (file.existsSync()) file.deleteSync();
     } on Object {
       // A leftover journal only costs one rollback on the next restore.
@@ -135,12 +135,12 @@ class RestoreJournal {
   /// restore could have written. Returns the user-facing note (null when there
   /// was nothing pending) and whether a retry is still needed.
   static Future<RestoreJournalHeal> rollBackIfPending({
-    required String databasePath,
+    required String documentsDir,
     Future<void> Function(ProfilesDocument doc)? applyProfiles,
   }) async {
     Map<String, dynamic>? journal;
     try {
-      final file = File(_pathFor(databasePath));
+      final file = File(_pathFor(documentsDir));
       if (!file.existsSync()) return const RestoreJournalHeal(null);
       final decoded = jsonDecode(file.readAsStringSync());
       if (decoded is! Map) {
@@ -156,7 +156,7 @@ class RestoreJournal {
     if (!scope.profiles && !scope.routes) {
       // [uiPhase]: every document is on disk, the restore had committed and
       // only the delete is missing. Dropping the journal is the whole heal.
-      finish(databasePath);
+      finish(documentsDir);
       return const RestoreJournalHeal(null);
     }
     final notes = <String>[];
@@ -227,7 +227,7 @@ class RestoreJournal {
                   : null,
           });
           final note = RouteDocuments(
-            Directory(documentsDirFromDatabasePath(databasePath)),
+            Directory(documentsDir),
           ).restoreSnapshotOrThrow(snapshot);
           if (note.isNotEmpty) notes.add(note);
         } on Object catch (error) {
@@ -248,7 +248,7 @@ class RestoreJournal {
         incomplete: true,
       );
     }
-    finish(databasePath);
+    finish(documentsDir);
     if (notes.isEmpty) return const RestoreJournalHeal(null);
     return RestoreJournalHeal(
       'A previous restore was interrupted before it finished;$detail',
@@ -290,8 +290,8 @@ class RestoreJournal {
     }
   }
 
-  static String _pathFor(String databasePath) =>
-      '${Directory(documentsDirFromDatabasePath(databasePath)).path}'
+  static String _pathFor(String documentsDir) =>
+      '${Directory(documentsDir).path}'
       '${Platform.pathSeparator}$_fileName';
 
   static void _write(File file, Map<String, dynamic> payload) {

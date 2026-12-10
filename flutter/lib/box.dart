@@ -40,7 +40,8 @@ import 'data/traffic_history.dart' show TrafficHistory;
 import 'data/visibility_owners.dart' show VisibilityOwners;
 import 'data/rule_set_catalog.dart'
     show RuleSetCatalogSource, readRuleSetCatalogText;
-import 'data/configuration_store.dart' show profilesFileName;
+import 'data/configuration_store.dart'
+    show profilesFileName, documentsDirFromReply;
 import 'data/configuration_store_source.dart' show ConfigurationStoreSource;
 import 'data/loopback_document_relay.dart' show buildLoopbackDocumentRelay;
 import 'data/configuration_document_status.dart'

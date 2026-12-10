@@ -128,6 +128,23 @@ String? databaseLocationPath(Object? reply) {
   return path is String && path.isNotEmpty ? path : null;
 }
 
+/// The documents directory the host names directly (`data.path`'s
+/// `documentsDir`). Null on a reply that predates the key; callers fall back
+/// to [documentsDirFromDatabasePath] over the legacy `path` fact.
+String? documentsLocationDir(Object? reply) {
+  if (reply is! Map) return null;
+  final dir = reply['documentsDir'];
+  return dir is String && dir.isNotEmpty ? dir : null;
+}
+
+/// The app's files directory the host names directly (`data.path`'s
+/// `filesDir`). Null on a reply that predates the key.
+String? filesLocationDir(Object? reply) {
+  if (reply is! Map) return null;
+  final dir = reply['filesDir'];
+  return dir is String && dir.isNotEmpty ? dir : null;
+}
+
 /// Owns the [ConfigurationStore]. [resolvePath] asks the host once for
 /// `data.path`; everything else is local file IO and the `applyDocument` flow.
 class ConfigurationStoreSource {
@@ -170,11 +187,13 @@ class ConfigurationStoreSource {
 
   Future<ConfigurationStore> _resolveStore() async {
     final reply = await resolvePath();
-    final location = databaseLocationPath(reply);
-    if (location == null) {
+    final dir = documentsLocationDir(reply) ??
+        (databaseLocationPath(reply) == null
+            ? null
+            : documentsDirFromDatabasePath(databaseLocationPath(reply)!));
+    if (dir == null) {
       throw StateError('profiles store needs data.path from the host');
     }
-    final dir = documentsDirFromDatabasePath(location);
     final created =
         _store ??
         ConfigurationStore(path: '$dir/$profilesFileName', readOnly: readOnly);

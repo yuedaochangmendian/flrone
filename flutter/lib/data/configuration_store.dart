@@ -871,6 +871,15 @@ String documentsDirFromDatabasePath(String databasePath) {
       '${Platform.pathSeparator}documents';
 }
 
+/// The documents directory a `data.path` reply names: the host's direct
+/// `documentsDir` key when present, otherwise the legacy derivation from the
+/// dead Room database path. One rule, every consumer.
+String documentsDirFromReply(Map reply) {
+  final direct = reply['documentsDir'];
+  if (direct is String && direct.isNotEmpty) return direct;
+  return documentsDirFromDatabasePath('${reply['path']}');
+}
+
 /// In-memory filesystem for tests.
 class MemoryConfigurationStoreFs implements ConfigurationStoreFs {
   final Map<String, String> files = {};
