@@ -102,11 +102,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   Map<String, Widget> _cards(List<String> modes, {required bool systemProxy}) {
     final prefs = ref.read(preferencesProvider),
         caps = ref.read(capabilitiesProvider);
-    // "Service status" used to be a second exit-IP card here, and it ran its own
-    // RoutedIpProbe.egress() + ipQualities.lookup alongside StatusPanel's — two
-    // probe sessions and duplicate lookups for the same data on every dashboard
-    // build. StatusPanel already shows the address, region and quality, so the
-    // duplicate card is gone rather than made to share state.
+    // "Service status" used to be a second exit-IP card here, running its own
+    // probe alongside StatusPanel's — two requests for the same data on every
+    // dashboard build. StatusPanel already shows the address and region, so
+    // the duplicate card is gone rather than made to share state.
     return <String, Widget>{
       'Status': const StatusPanel(),
       'Session': const SessionPanel(),

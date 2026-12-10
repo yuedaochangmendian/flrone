@@ -146,10 +146,6 @@ void main() {
             'settings': <Object?, Object?>{},
             'capabilities': <Object?, Object?>{},
             'preferences': <Object?, Object?>{},
-            'diagnostics': <Object?, Object?>{
-              'stun': <Object?, Object?>{},
-              'quality': <Object?, Object?>{},
-            },
           };
         }
         return null;

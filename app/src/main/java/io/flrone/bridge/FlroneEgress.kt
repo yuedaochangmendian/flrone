@@ -288,10 +288,10 @@ object FlroneEgress {
     private var directClient: OkHttpClient? = null
 
     /**
-     * Serializes the per-route client cache. `dashboard.probe.open` can arrive on a
-     * different thread than the card's egress probe, and two callers that both saw an
-     * empty cache would each build a client and leak one; the lock keeps exactly one
-     * shared client per route no matter which path asks first.
+     * Serializes the per-route client cache. The egress probe and its prewarm can
+     * arrive on different threads, and two callers that both saw an empty cache
+     * would each build a client and leak one; the lock keeps exactly one shared
+     * client per route no matter which path asks first.
      */
     private val clientLock = Any()
 
@@ -509,29 +509,6 @@ object FlroneEgress {
             // A cancelled continuation is already finished; a genuine failure reaches the fetch catch.
             if (continuation.isActive) continuation.resumeWith(Result.failure(e))
         }
-    }
-
-    /**
-     * The shared OkHttp client a quality/egress probe session should run on for the current
-     * route, or null when a connected service has no reachable mixed inbound.
-     *
-     * Quality probe sessions used to build a private `OkHttpClient` per `dashboard.probe.open`,
-     * so every session spawned a dispatcher and a connection pool and no connection, DNS or
-     * TLS handshake could be reused. This returns the same per-route client [clientFor] already
-     * caches. A session still narrows its own call timeout with `newBuilder().callTimeout(...)`,
-     * which shares this client's dispatcher and connection pool without owning them — so closing
-     * one session never shuts the pool down for another. The route choice matches the egress
-     * probe exactly: the mixed inbound while the core answers it, the device network otherwise;
-     * a connected session without a mixed inbound gets null so it refuses rather than grade the
-     * phone's own uplink as the tunnel exit.
-     */
-    internal fun probeClient(): OkHttpClient? {
-        val route = if (DataStore.serviceState.connected) {
-            tunnelRoute() ?: return null
-        } else {
-            null
-        }
-        return clientFor(route == null, route)
     }
 
     /** The client for one route; a direct probe runs on the device network, a tunnel probe only over the mixed inbound. */

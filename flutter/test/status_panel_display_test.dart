@@ -10,7 +10,6 @@
 //     `systemProxy` change must not rebuild it, while a real field change must.
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flrone/components/status_panel.dart';
 import 'package:flrone/providers/box_providers.dart';
@@ -73,10 +72,6 @@ class _Harness {
   /// test can hand the card a partial or mistyped payload.
   Map<String, Object?> egressExtra = const {};
 
-  /// When set, a quality probe waits for this before answering, so the test can
-  /// observe the card with an IP/country but no quality yet.
-  Completer<void>? qualityGate;
-
   late BoxController box;
 
   Map<String, Object?> _ipInfo() => {
@@ -98,18 +93,6 @@ class _Harness {
     'routeVersion': routeVersion,
   };
 
-  /// An ident.me-shaped answer the quality parser accepts (declared type, so it
-  /// completes the lookup instead of landing as an inferred fallback).
-  Map<String, Object?> _qualityAnswer() => {
-    'status': 200,
-    'body': jsonEncode({
-      'ip': ip,
-      'type': 'business',
-      'aso': 'Example Business',
-      'asn': 64500,
-    }),
-  };
-
   Future<void> mount(WidgetTester tester, {required bool active}) async {
     reportFlutterErrors();
     tester.view.physicalSize = const Size(360, 800);
@@ -119,20 +102,10 @@ class _Harness {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      final args = json(call.arguments);
       switch (call.method) {
         case 'dashboard.egress':
-          egressIds.add(args['id'] as String? ?? '');
+          egressIds.add('egress-${egressIds.length}');
           return _ipInfo();
-        case 'dashboard.probe.get':
-          if (qualityGate != null) await qualityGate!.future;
-          return _qualityAnswer();
-        case 'dashboard.qualityCache.get':
-          // No cache: force the async quality lookup the card paints over.
-          return null;
-        case 'dashboard.probe.open':
-        case 'dashboard.probe.close':
-          return null;
       }
       return null;
     });
@@ -282,62 +255,31 @@ void main() {
     );
   });
 
-  testWidgets('IP and country paint before the quality chip resolves', (
-    tester,
-  ) async {
-    final harness = _Harness()..qualityGate = Completer<void>();
+  testWidgets('IP and country paint with the delay capsule', (tester) async {
+    final harness = _Harness();
     await harness.mount(tester, active: true);
-
-    // The egress answer landed; the quality lookup is still gated.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('203.0.113.9'), findsOneWidget);
     // The exit region (country + city) paints from the egress answer.
     expect(find.text('GB London'), findsOneWidget);
-    expect(find.text('Business'), findsNothing);
-    expect(
-      find.byType(SkeletonPill),
-      findsWidgets,
-      reason: 'the quality chips stand in as skeletons until quality arrives',
-    );
-
-    // Quality resolves: the skeleton chips are replaced asynchronously.
-    harness.qualityGate!.complete();
-    await tester.pump();
-    await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(find.text('GB London'), findsOneWidget);
-    expect(find.text('Business'), findsOneWidget);
-    expect(find.byType(SkeletonPill), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   group('partial egress payloads', () {
-    // An older or partial host answer can carry a numeric `type`/`quality`;
-    // the chips used to throw on the cast while the card was building.
-    testWidgets('a mistyped type and quality fall back instead of throwing', (
+    // An older or partial host answer can carry a numeric `type`; the chip
+    // used to throw on the cast while the card was building.
+    testWidgets('a mistyped type falls back instead of throwing', (
       tester,
     ) async {
-      final harness = _Harness()
-        ..qualityGate = Completer<void>()
-        ..egressExtra = {'type': 42, 'quality': 7};
+      final harness = _Harness()..egressExtra = {'type': 42};
       await harness.mount(tester, active: true);
-
-      // The egress answer landed with numeric fields and quality is still in
-      // flight: the chips must stand in, not throw.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.takeException(), isNull);
-      expect(find.byType(SkeletonPill), findsWidgets);
-
-      // A real answer replaces the mistyped fields with strings.
-      harness.qualityGate!.complete();
-      await tester.pump();
-      await tester.pump();
       await tester.pumpAndSettle();
-      expect(find.text('Business'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      expect(find.text('Unknown type'), findsOneWidget);
     });
   });
 

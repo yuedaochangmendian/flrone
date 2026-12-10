@@ -57,7 +57,6 @@ void main() {
           'kernel_applied_options': 'planted-core-config',
         },
         'settings': <String, Object?>{},
-        'quality': <String, Object?>{},
       };
       final hostileBytes = thrnEncode(meta, {'database': decoded.database!});
 
@@ -258,7 +257,6 @@ void main() {
           defaultGroupName: 'Default',
           preferences: const <String, Object?>{'theme': 'system'},
           settingsDocument: const <String, Object?>{},
-          qualityDocument: const <String, Object?>{},
           // No settingsSnapshot: the environment has no settings document.
         );
 

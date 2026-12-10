@@ -1,6 +1,6 @@
 import '../widgets.dart';
 
-enum DashboardChipTone { idle, ok, warn }
+enum DashboardChipTone { idle, ok, warn, error }
 
 class DashboardChip extends StatelessWidget {
   const DashboardChip({
@@ -31,6 +31,10 @@ class DashboardChip extends StatelessWidget {
       DashboardChipTone.warn => (
         colorScheme.warningContainer,
         colorScheme.onWarningContainer,
+      ),
+      DashboardChipTone.error => (
+        colorScheme.errorContainer,
+        colorScheme.onErrorContainer,
       ),
     };
     // Tone changes (Starting grey -> Running green) fade instead of jumping;

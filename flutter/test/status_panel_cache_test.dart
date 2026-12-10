@@ -91,7 +91,7 @@ class _Harness {
       final args = json(call.arguments);
       switch (call.method) {
         case 'dashboard.egress':
-          egressIds.add(args['id'] as String? ?? '');
+          egressIds.add('egress-${egressIds.length}');
           forces.add(args['force'] == true);
           if (failIP) {
             throw PlatformException(
@@ -100,21 +100,7 @@ class _Harness {
             );
           }
           if (egressGate != null) await egressGate!.future;
-          return _ipInfo(args['id'] as String? ?? '');
-        case 'dashboard.qualityCache.get':
-          return {
-            'quality': {
-              'ip': args['ip'],
-              'source': 'identMe',
-              'type': 'business',
-              'organization': 'Example Business',
-              'asn': 64500,
-            },
-            'checkedAt': DateTime.now().millisecondsSinceEpoch,
-          };
-        case 'dashboard.probe.close':
-        case 'dashboard.probe.open':
-          return null;
+          return _ipInfo('');
       }
       return null;
     });

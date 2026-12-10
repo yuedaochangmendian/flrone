@@ -104,13 +104,13 @@ class FlroneUiStoreTest {
     fun `updateMap serialises concurrent merges of one document`() {
         val documents = SlowDocumentStore()
         val store = FlroneUiStore(documents)
-        store.writeMap(FlroneUiStore.QUALITY_KEY, mapOf("n" to 0))
+        store.writeMap(FlroneUiStore.SETTINGS_KEY, mapOf("n" to 0))
 
         val threads = 6
         val perThread = 5
         val failures = concurrently(threads) {
             repeat(perThread) {
-                store.updateMap(FlroneUiStore.QUALITY_KEY) { merged ->
+                store.updateMap(FlroneUiStore.SETTINGS_KEY) { merged ->
                     merged["n"] = ((merged["n"] as? Number)?.toInt() ?: 0) + 1
                 }
             }
@@ -120,7 +120,7 @@ class FlroneUiStoreTest {
         assertEquals(
             "a concurrent read-modify-write lost an increment",
             threads * perThread,
-            (store.readMap(FlroneUiStore.QUALITY_KEY)["n"] as? Number)?.toInt(),
+            (store.readMap(FlroneUiStore.SETTINGS_KEY)["n"] as? Number)?.toInt(),
         )
         assertEquals(1, documents.maxInFlight)
     }
@@ -136,7 +136,7 @@ class FlroneUiStoreTest {
     }
 
     @Test
-    fun `the restore rollback writes the three documents in one transaction`() {
+    fun `the restore rollback writes both documents in one transaction`() {
         val documents = object : UiDocumentStore {
             val stored = ConcurrentHashMap<String, String>()
             var transactions = 0
@@ -146,7 +146,7 @@ class FlroneUiStoreTest {
             override fun apply(edits: Map<String, String?>, synchronous: Boolean): Boolean {
                 transactions++
                 assertTrue("the rollback must be synchronous", synchronous)
-                assertEquals("all three documents belong to one transaction", 3, edits.size)
+                assertEquals("both documents belong to one transaction", 2, edits.size)
                 edits.forEach { (key, value) -> if (value == null) stored.remove(key) else stored[key] = value }
                 return true
             }
@@ -155,18 +155,17 @@ class FlroneUiStoreTest {
         val result = store.restoreUiDocSet(
             mapOf(
                 "uiPreferences" to """{"theme":"dark"}""",
-                "uiSettings" to """{"a":1}""",
-                "uiQuality" to null,
+                "uiSettings" to null,
             ),
         )
 
         assertEquals(1, documents.transactions)
         assertEquals("The previous UI documents were restored.", result.note)
         assertEquals(mapOf("theme" to "dark"), result.restored)
-        // The null argument removes the quality document; the other two carry
-        // their restored text.
+        // The null argument removes the settings document; the preferences
+        // carry their restored text.
         assertEquals(
-            setOf(FlroneUiStore.PREFERENCES_KEY, FlroneUiStore.SETTINGS_KEY),
+            setOf(FlroneUiStore.PREFERENCES_KEY),
             documents.stored.keys,
         )
     }

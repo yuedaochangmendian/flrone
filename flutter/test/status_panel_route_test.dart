@@ -1,4 +1,4 @@
-// Route changes, retries and throttling. Split from status_panel_test.dart; assertions are unchanged.
+// Route changes, retries and throttling. Split from status_panel_test.dart.
 
 import 'package:flrone/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,11 +15,13 @@ void main() {
       await dashboard.mount(tester);
       final old = dashboard.ids.single;
       dashboard.ip = '198.51.100.2';
-      dashboard.autoQuality = true;
       dashboard.changeRoute();
       await pumpStatusPanel(tester);
       expect(dashboard.ids, hasLength(2));
-      expect(dashboard.closed, contains(old));
+      // The old request's late answer must not paint under the new route.
+      dashboard.pendingIP[old]!.complete(dashboard.ipInfo(old));
+      await pumpStatusPanel(tester);
+      expect(find.text('203.0.113.9'), findsNothing);
       final current = dashboard.ids.last;
       dashboard.pendingIP[current]!.complete(dashboard.ipInfo(current));
       await tester.pumpAndSettle();
@@ -31,45 +33,26 @@ void main() {
   );
 
   for (final change in ['mode', 'network', 'stopped network']) {
-    testWidgets(
-      '$change changes cancel quality requests and ignore stale quality',
-      (tester) async {
-        final dashboard = DashboardHarness()
-          ..lateOnClose = true
-          ..status = change == 'stopped network' ? 'Stopped' : 'Started';
-        await dashboard.mount(tester);
-        final old = dashboard.ids.single;
-        dashboard.ip = '198.51.100.2';
-        dashboard.autoQuality = true;
-        dashboard.changeRoute(network: change != 'mode');
-        await tester.pumpAndSettle();
-        expect(dashboard.closed, contains(old));
-        expect(find.text('198.51.100.2'), findsOneWidget);
-        expect(find.text('203.0.113.9'), findsNothing);
-        expect(find.text('Business'), findsOneWidget);
-        expect(find.text('Data center'), findsNothing);
-        final writes = dashboard.calls.where(
-          (call) => call.method == 'dashboard.qualityCache.put',
-        );
-        expect(writes, hasLength(1));
-        expect((writes.single.arguments as Map)['ip'], '198.51.100.2');
-        expect(tester.takeException(), isNull);
-      },
-    );
+    testWidgets('$change changes refresh the exit address', (tester) async {
+      final dashboard = DashboardHarness()
+        ..status = change == 'stopped network' ? 'Stopped' : 'Started';
+      await dashboard.mount(tester);
+      dashboard.ip = '198.51.100.2';
+      dashboard.changeRoute(network: change != 'mode');
+      await tester.pumpAndSettle();
+      expect(find.text('198.51.100.2'), findsOneWidget);
+      expect(find.text('203.0.113.9'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final status in ['Stopped', 'Started']) {
     testWidgets(
-      'returning with an unchanged route keeps the successful IP and quality: $status',
+      'returning with an unchanged route keeps the successful IP: $status',
       (tester) async {
-        final dashboard = DashboardHarness()
-          ..status = status
-          ..autoQuality = true;
+        final dashboard = DashboardHarness()..status = status;
         await dashboard.mount(tester);
         await tester.pumpAndSettle();
-        final qualityCalls = dashboard.calls
-            .where((call) => call.method == 'dashboard.probe.get')
-            .length;
         addTearDown(
           () => tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.resumed,
@@ -102,12 +85,6 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(dashboard.ids, hasLength(1));
-          expect(
-            dashboard.calls.where(
-              (call) => call.method == 'dashboard.probe.get',
-            ),
-            hasLength(qualityCalls),
-          );
           expect(find.text('203.0.113.9'), findsOneWidget);
           expect(find.textContaining('London'), findsOneWidget);
         }
@@ -128,7 +105,7 @@ void main() {
       (tester) async {
         final dashboard = DashboardHarness()..status = status;
         await dashboard.mount(tester);
-        final old = dashboard.ids.single;
+        await tester.pumpAndSettle();
         addTearDown(
           () => tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.resumed,
@@ -136,12 +113,10 @@ void main() {
         );
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
-        expect(dashboard.closed, isNot(contains(old)));
         dashboard.ip = '198.51.100.2';
-        dashboard.autoQuality = true;
         dashboard.changeRoute(network: true);
         await pumpStatusPanel(tester);
-        expect(dashboard.closed, contains(old));
+        // The paused card does not start the catch-up probe yet.
         expect(dashboard.ids, hasLength(1));
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
@@ -155,56 +130,41 @@ void main() {
     );
   }
 
-  for (final phase in ['IP', 'quality']) {
-    for (final finishHidden in [false, true]) {
-      testWidgets(
-        'in-flight $phase is reused on return: completes in background=$finishHidden',
-        (tester) async {
-          final dashboard = DashboardHarness()
-            ..holdIP = phase == 'IP'
-            ..autoQuality = phase == 'IP';
-          await dashboard.mount(tester);
-          final id = dashboard.ids.single;
-          addTearDown(
-            () => tester.binding.handleAppLifecycleStateChanged(
-              AppLifecycleState.resumed,
-            ),
-          );
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.paused,
-          );
-          await tester.pump();
-          expect(dashboard.closed, isEmpty);
-          void answer() {
-            if (phase == 'IP') {
-              dashboard.pendingIP[id]!.complete(dashboard.ipInfo(id));
-            } else {
-              dashboard.answerQuality(id);
-            }
-          }
-
-          if (finishHidden) {
-            answer();
-            await tester.pump();
-          }
-          tester.binding.handleAppLifecycleStateChanged(
+  for (final finishHidden in [false, true]) {
+    testWidgets(
+      'an in-flight IP probe is reused on return: completes in background=$finishHidden',
+      (tester) async {
+        final dashboard = DashboardHarness()..holdIP = true;
+        await dashboard.mount(tester);
+        final id = dashboard.ids.single;
+        addTearDown(
+          () => tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.resumed,
-          );
-          await pumpStatusPanel(tester);
-          expect(dashboard.ids, hasLength(1));
-          if (!finishHidden) {
-            expect(dashboard.closed, isEmpty);
-            answer();
-          }
-          await tester.pumpAndSettle();
-          expect(dashboard.ids, hasLength(1));
-          expect(find.text('203.0.113.9'), findsOneWidget);
-          expect(find.textContaining('London'), findsOneWidget);
-          expect(find.text('Business'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
+          ),
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.paused,
+        );
+        await tester.pump();
+        if (finishHidden) {
+          dashboard.pendingIP[id]!.complete(dashboard.ipInfo(id));
+          await tester.pump();
+        }
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await pumpStatusPanel(tester);
+        expect(dashboard.ids, hasLength(1));
+        if (!finishHidden) {
+          dashboard.pendingIP[id]!.complete(dashboard.ipInfo(id));
+        }
+        await tester.pumpAndSettle();
+        expect(dashboard.ids, hasLength(1));
+        expect(find.text('203.0.113.9'), findsOneWidget);
+        expect(find.textContaining('London'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('failed IP checks retry on return with a five-second throttle', (
@@ -240,7 +200,6 @@ void main() {
     await tester.pump();
     expect(dashboard.ids, hasLength(3));
     dashboard.failIP = false;
-    dashboard.autoQuality = true;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -279,7 +238,6 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
       expect(dashboard.ids, hasLength(2));
       dashboard.failIP = false;
-      dashboard.autoQuality = true;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(dashboard.ids, hasLength(3));
@@ -289,98 +247,4 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets(
-    'a quality failure does not invalidate the successful IP on return',
-    (tester) async {
-      final dashboard = DashboardHarness()..failQuality = true;
-      await dashboard.mount(tester);
-      await tester.pumpAndSettle();
-      final qualityCalls = dashboard.calls
-          .where((call) => call.method == 'dashboard.probe.get')
-          .length;
-      addTearDown(
-        () => tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        ),
-      );
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump(const Duration(seconds: 6));
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(dashboard.ids, hasLength(1));
-      expect(
-        dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
-        hasLength(qualityCalls),
-      );
-      expect(find.text('203.0.113.9'), findsOneWidget);
-      expect(find.text('Unknown type'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('expired quality stays until a manual refresh', (tester) async {
-    final dashboard = DashboardHarness()
-      ..status = 'Stopped'
-      ..autoQuality = true
-      ..cachedQualityAt = DateTime.now()
-          .subtract(const Duration(days: 3))
-          .add(const Duration(seconds: 10));
-    await dashboard.mount(tester);
-    await tester.pump();
-    // The cached quality is still painted (its type chip); only its age expired.
-    expect(find.text('Business'), findsOneWidget);
-    expect(
-      dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
-      isEmpty,
-    );
-    addTearDown(
-      () => tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      ),
-    );
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pump(const Duration(seconds: 20));
-    expect(dashboard.opened, isEmpty);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    // The cache age has passed, but an unchanged IP is not re-graded
-    // automatically: the card keeps the last quality until the user asks.
-    expect(dashboard.ids, hasLength(1));
-    expect(dashboard.opened, isEmpty);
-    await tester.tap(find.byTooltip('Retry'));
-    await tester.pumpAndSettle();
-    expect(dashboard.ids, hasLength(2));
-    expect(dashboard.opened, hasLength(1));
-    expect(dashboard.closed, contains(dashboard.opened.single));
-    expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(find.textContaining('London'), findsOneWidget);
-    expect(find.text('Business'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a route change that keeps the IP does not regrade quality', (
-    tester,
-  ) async {
-    final dashboard = DashboardHarness()..autoQuality = true;
-    await dashboard.mount(tester);
-    await tester.pumpAndSettle();
-    final qualityCalls = dashboard.calls
-        .where((call) => call.method == 'dashboard.probe.get')
-        .length;
-    expect(qualityCalls, greaterThan(0));
-
-    dashboard.changeRoute();
-    await tester.pumpAndSettle();
-
-    expect(dashboard.ids, hasLength(2));
-    expect(
-      dashboard.calls.where((call) => call.method == 'dashboard.probe.get'),
-      hasLength(qualityCalls),
-      reason: 'the same exit address keeps its measured quality',
-    );
-    expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(find.text('Quality Good'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 }

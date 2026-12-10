@@ -219,7 +219,6 @@ void main() {
           defaultGroupName: 'Default',
           preferences: const <String, Object?>{},
           settingsDocument: const <String, Object?>{},
-          qualityDocument: const <String, Object?>{},
           profileDocument: () async => documentStore(target.path).readFresh(),
           applyRestoredProfiles: (d) =>
               documentStore(target.path).replaceAll(d),
@@ -313,10 +312,9 @@ void main() {
           ],
           uiDocuments: {
             'uiPreferences': '{"theme":"light"}',
-            'uiSettings': '{"language":"en"}',
-            // The quality document did not exist before: the rollback removes
+            // The settings document did not exist before: the rollback removes
             // the key the restore created.
-            'uiQuality': null,
+            'uiSettings': null,
           },
         );
         final fake = FakeBackupHost(openBackupSqlite(), sink: sink);
@@ -332,7 +330,7 @@ void main() {
             applyUi: (ui) async {
               // The native writer commits some keys before it fails.
               sink.uiDocuments['uiPreferences'] = '{"theme":"dark"}';
-              sink.uiDocuments['uiQuality'] = '{"score":9}';
+              sink.uiDocuments['uiSettings'] = '{"language":"fr"}';
               throw StateError('ui rejected');
             },
           );
@@ -352,9 +350,8 @@ void main() {
           'old-node',
         );
         expect(sink.uiDocuments['uiPreferences'], '{"theme":"light"}');
-        expect(sink.uiDocuments['uiSettings'], '{"language":"en"}');
         expect(
-          sink.uiDocuments.containsKey('uiQuality'),
+          sink.uiDocuments.containsKey('uiSettings'),
           isFalse,
           reason: 'an absent-before UI document is removed again',
         );
@@ -486,7 +483,6 @@ void main() {
         defaultGroupName: 'Default',
         preferences: const <String, Object?>{},
         settingsDocument: const <String, Object?>{},
-        qualityDocument: const <String, Object?>{},
         profileDocument: () async {
           final store = documentStore(target.path);
           return await store.exists() ? await store.readFresh() : null;
@@ -594,7 +590,6 @@ void main() {
           defaultGroupName: 'Default',
           preferences: const <String, Object?>{},
           settingsDocument: const <String, Object?>{},
-          qualityDocument: const <String, Object?>{},
           settingsSnapshot: () => host.settingsSnapshot(),
           markersSnapshot: () => host.markersSnapshot(),
           restoreSettings: (r) => host.restoreSettings(
@@ -650,7 +645,6 @@ void main() {
         defaultGroupName: 'Default',
         preferences: const <String, Object?>{},
         settingsDocument: const <String, Object?>{},
-        qualityDocument: const <String, Object?>{},
         profileDocument: () async => documentStore(target.path).readFresh(),
         applyRestoredProfiles: (d) async =>
             documentStore(target.path).replaceAll(d),

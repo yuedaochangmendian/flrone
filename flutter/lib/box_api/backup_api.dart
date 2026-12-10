@@ -24,7 +24,6 @@ extension DataApi on BoxController {
                 : <String, Object?>{...preferences}
             ..remove('webdavAccount'),
       settingsDocument: doc('settings'),
-      qualityDocument: doc('quality'),
       // ADR 0005: profiles/groups are Dart-owned; backups must export the
       // document, not the unwritten Room tables. ADR 0006 stage B: a restore
       // replaces the document directly (the staged rows' only sink), so the UI

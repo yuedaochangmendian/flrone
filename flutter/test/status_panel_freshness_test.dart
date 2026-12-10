@@ -1,7 +1,7 @@
-// Probe freshness, restored order and layout. Split from status_panel_test.dart; assertions are unchanged.
+// Probe freshness, restored order and layout. Split from status_panel_test.dart.
 
 import 'package:flrone/widgets.dart';
-import 'package:flrone/components/status_panel.dart';
+import 'package:flrone/common/status_probe_machine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/status_panel_harness.dart';
@@ -14,7 +14,6 @@ void main() {
       await dashboard.mount(tester);
       await tester.pumpAndSettle();
       dashboard.failIP = false;
-      dashboard.autoQuality = true;
       dashboard.changeRoute();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -40,7 +39,7 @@ void main() {
   testWidgets(
     'restored group order and delays keep the IP but a different selection refreshes it',
     (tester) async {
-      final dashboard = DashboardHarness()..autoQuality = true;
+      final dashboard = DashboardHarness();
       await dashboard.mount(tester);
       dashboard.events.add({
         'type': 'groups',
@@ -152,9 +151,7 @@ void main() {
   testWidgets(
     'an answer stamped with a newer route version is discarded and re-probed',
     (tester) async {
-      final dashboard = DashboardHarness()
-        ..holdIP = true
-        ..autoQuality = true;
+      final dashboard = DashboardHarness()..holdIP = true;
       await dashboard.mount(tester);
       final old = dashboard.ids.single;
       dashboard.ip = '198.51.100.2';
@@ -182,7 +179,7 @@ void main() {
   testWidgets(
     'a route-version push re-probes with no other route field changed',
     (tester) async {
-      final dashboard = DashboardHarness()..autoQuality = true;
+      final dashboard = DashboardHarness();
       await dashboard.mount(tester);
       await tester.pumpAndSettle();
       expect(dashboard.ids, hasLength(1));
@@ -215,7 +212,6 @@ void main() {
       expect(find.text('Check failed'), findsOneWidget);
       // A success replaces the painted failure immediately.
       dashboard.failIP = false;
-      dashboard.autoQuality = true;
       await tester.tap(find.byTooltip('Retry'));
       await tester.pumpAndSettle();
       expect(find.text('Check failed'), findsNothing);

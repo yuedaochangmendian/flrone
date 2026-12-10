@@ -16,8 +16,6 @@ import 'start_toggle.dart';
 import 'shape_badge.dart';
 import 'dashboard_chip.dart';
 import '../common/egress_cache.dart';
-import '../common/ip_quality.dart';
-import '../common/routed_ip_probe.dart';
 import '../common/status_probe_machine.dart';
 
 export '../common/status_probe_machine.dart';
@@ -47,14 +45,15 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   // Long enough to swallow the burst of state changes a connect or a profile switch emits, short
   // enough that the card is not visibly waiting: the probe starts as soon as the route is settled.
   static const _moveSettleDuration = Duration(milliseconds: 120);
-  bool _checking = false, _qualityChecking = false;
+  bool _checking = false;
+  // The delay capsule's own run: a `groups.test` for the selected node.
+  bool _testingDelay = false;
   // A probe for this route started inside the cache's throttle (possibly by the State this
   // one replaced): the card is waiting for that window to lapse, not probing.
   bool _cacheWait = false;
   Json? _egress;
-  String? _error, _qualityError;
+  String? _error;
   BoxController? _box;
-  RoutedIpProbe? _probe;
   Timer? _cooldown, _settle;
   Timer? _routeSync;
 
@@ -197,8 +196,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       keepOlder: change.selectionMoved,
     );
     _generation++;
-    _probe?.cancel();
-    _probe = null;
     // The route moved: an unconfirmed failure belonged to the old one.
     _failureRetry?.cancel();
     _failureRetry = null;
@@ -217,11 +214,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
           status == 'Starting' ||
           status == 'Stopping') {
         _egress = null;
-        _qualityError = null;
       }
       _error = null;
       _checking = false;
-      _qualityChecking = false;
       _cacheWait = false;
     });
     if (changed && _settle == null) {
@@ -280,7 +275,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   }
 
   void _retry() {
-    if (_checking || _qualityChecking) return;
+    if (_checking) return;
     _machine.requestManualRetry();
     _scheduleRefresh();
   }
@@ -298,7 +293,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     if (!_foreground ||
         !_pageActive ||
         _checking ||
-        _qualityChecking ||
         box.transitioning ||
         _tapIntent != null ||
         box.remote) {
@@ -352,7 +346,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
           setState(() {
             _egress = null;
             _checking = false;
-            _qualityChecking = false;
             _error = message;
           });
           return;
@@ -391,15 +384,10 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       });
     }
     final generation = ++_generation;
-    final probe = RoutedIpProbe(box);
-    _probe?.cancel();
-    _probe = probe;
     setState(() {
       _cacheWait = false;
       _checking = remembered == null;
-      _qualityChecking = false;
       _error = null;
-      _qualityError = null;
     });
     try {
       final Json result;
@@ -407,7 +395,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         result = remembered;
       } else {
         box.egressCache.noteAttempt(key);
-        result = await probe.egress(force: force);
+        // One channel call: the host owns the probe's route, caching and
+        // cancellation (FlroneEgress), so there is no Dart-side session.
+        result = json(await box.dashboardEgress(force: force));
       }
       if (!mounted || generation != _generation) return;
       // The host stamps the answer with the version it was built under; a route that moved
@@ -422,106 +412,20 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         return;
       }
       _machine.success();
-      final ip = result['ip'] as String?;
-      // A direct answer is this device's own address: the quality sources would grade the phone's uplink
-      // rather than an exit, so the card keeps the address, region and carrier and skips the check.
-      // The wire's `direct` is the host's verdict (it probes over the device network while the service is
-      // stopped); an answer that *is* one of this device's own LAN addresses is the same situation even if
-      // the flag says otherwise, and grading it would report the phone's uplink as the exit's quality.
-      final direct =
-          result['direct'] == true ||
-          (ip != null && box.lanAddresses.contains(ip));
       if (force) {
         result['checkedAt'] = DateTime.now().millisecondsSinceEpoch;
       }
       if (result.isNotEmpty && (remembered == null || reusedAcrossVersion)) {
         // Remember only what this State accepted: the stale check above has already run, and
-        // the stored copy is taken before the quality merge mutates this one. A reused answer
-        // is re-stamped under the current version so the next mount is an exact hit.
+        // a reused answer is re-stamped under the current version so the next mount is an
+        // exact hit.
         box.egressCache.store(key, result);
       }
-      final previous = _egress;
-      final previousIp = previous?['ip'] as String?;
-      // The exit did not move: its location and quality are already measured.
-      // Only a manual refresh looks them up again; an automatic route/foreground
-      // event reuses the previous quality instead of grading the same address.
-      final sameIp = previousIp != null && previousIp == ip;
-      if (sameIp) {
-        for (final field in const [
-          'organization',
-          'asn',
-          'type',
-          'quality',
-          'source',
-          'qualityCheckedAt',
-          'isProxy',
-          'isVpn',
-          'isTor',
-          'isAbuser',
-          'qualityError',
-          'qualityFailures',
-        ]) {
-          if (!result.containsKey(field) && previous!.containsKey(field)) {
-            result[field] = previous[field];
-          }
-        }
-      }
-      final qualityNeeded = !sameIp || manual;
       setState(() {
         _egress = result.isEmpty ? null : result;
         _checking = false;
-        _qualityChecking = ip != null && !direct && qualityNeeded;
-        _qualityError = result['qualityError'] as String?;
       });
       _detailsRevision.value++;
-      if (ip == null || direct || !qualityNeeded) return;
-      try {
-        // The transport opens its native session on first get, so the lookup works on both the
-        // fresh-IP path (no session opened yet) and the quality-only path. Each answer the lookup
-        // would deliver lands on the card as it arrives — an inferred one first, then the precise
-        // one that replaces it — instead of the card waiting for the chain to converge.
-        final record = await box.ipQualities.lookup(
-          probe,
-          ip,
-          refresh: manual,
-          onAnswer: (quality) {
-            if (!mounted || generation != _generation) return;
-            setState(() {
-              result.remove('qualityError');
-              result.remove('qualityFailures');
-              result.addAll(quality.toDashboard(DateTime.now()));
-            });
-            _detailsRevision.value++;
-          },
-        );
-        if (!mounted || generation != _generation) return;
-        setState(() {
-          result.remove('qualityError');
-          result.remove('qualityFailures');
-          result.addAll(record.quality.toDashboard(record.checkedAt));
-          _qualityChecking = false;
-          _qualityError = null;
-        });
-        _detailsRevision.value++;
-      } catch (error) {
-        if (mounted && generation == _generation) {
-          setState(() {
-            _qualityChecking = false;
-            _qualityError = BoxController.describe(error);
-            result['qualityError'] = _qualityError;
-            if (error is IpQualityLookupException) {
-              result['qualityFailures'] = [
-                for (final failure in error.failures)
-                  {
-                    'source': failure.source.label,
-                    'status': failure.status.name,
-                  },
-              ];
-            }
-          });
-          _detailsRevision.value++;
-        }
-      }
     } catch (error) {
       if (!mounted || generation != _generation) return;
       final currentVersion = box.routeVersion;
@@ -560,13 +464,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         _error = message;
       });
     } finally {
-      await probe.close();
       if (mounted && generation == _generation) {
-        setState(() {
-          _checking = false;
-          _qualityChecking = false;
-          _probe = null;
-        });
+        setState(() => _checking = false);
         if (_machine.ipDue) _scheduleRefresh();
       }
     }
@@ -577,7 +476,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     WidgetsBinding.instance.removeObserver(this);
     _box?.stateChanges.removeListener(_scheduleRouteSync);
     _generation++;
-    _probe?.cancel();
     _cooldown?.cancel();
     _settle?.cancel();
     _routeSync?.cancel();
@@ -641,6 +539,58 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     }
   }
 
+  /// The delay capsule's text: the selected node's last measurement, or a dash
+  /// before the first test. -2 is connect-only (a working tunnel whose egress
+  /// probe failed) and <= 0 is unreachable, exactly as the Proxies cards read it.
+  String _latencyLabel(BuildContext context, NodeLatency latency) {
+    if (latency.testedAt <= 0) return '—';
+    if (latency.delay == -2) return context.tr('Connect OK');
+    if (latency.delay <= 0) return context.tr('Unreachable');
+    return '${latency.delay} ms';
+  }
+
+  /// Green under 300 ms, amber under 800, red beyond; the first two are the
+  /// bands the proxy cards use, the third is the card's only red band.
+  DashboardChipTone _latencyTone(NodeLatency latency) {
+    if (latency.testedAt <= 0) return DashboardChipTone.idle;
+    if (latency.delay == -2) return DashboardChipTone.ok;
+    if (latency.delay <= 0) return DashboardChipTone.error;
+    if (latency.delay < 300) return DashboardChipTone.ok;
+    if (latency.delay < 800) return DashboardChipTone.warn;
+    return DashboardChipTone.error;
+  }
+
+  /// Re-measures the selected node through the ordinary delay test, so the chip
+  /// and the Proxies screen show the same number. The host refreshes the
+  /// catalog when the run ends, and the next dashboard push updates the chip.
+  Future<void> _refreshDelay() async {
+    if (_testingDelay) return;
+    final latency = ref.read(selectedNodeLatencyProvider);
+    final memberId = ref.read(selectedMemberIdProvider);
+    if (latency == null || memberId <= 0) return;
+    final box = ref.read(boxControllerProvider);
+    setState(() => _testingDelay = true);
+    // The host's single-node budget has a 45 s floor (FlroneCommands
+    // .sessionBudgetMs); wait past it so a slow-but-finishing run is not
+    // reported as unfinished while the host still completes it.
+    const budget = Duration(seconds: 60);
+    try {
+      final ran = await box
+          .groupTest(
+            latency.tag.isEmpty ? 'node' : latency.tag,
+            profileIds: [memberId],
+          )
+          .timeout(budget);
+      if (!ran && mounted) {
+        box.showMessage(context.tr('The test did not finish'));
+      }
+    } catch (error) {
+      if (mounted) box.report(error);
+    } finally {
+      if (mounted) setState(() => _testingDelay = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // The old `context.box` subscribed to every state aspect. Watch the exact
@@ -679,14 +629,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         _checking ||
         _cacheWait ||
         (_machine.routeChanged && _machine.ipDue && !transitioning && !remote);
-    // A quality answer on the card stays put while the lookup refines it; skeletons
-    // stand in only while nothing is known yet.
-    final qualityReady = info?['type'] != null || info?['quality'] != null;
-    // FlClash v0.9.6's purity score (0-100) beside the band label.
-    final qualityScore = (info?['score'] as num?)?.toInt();
-    final qualityBand = info?['quality'];
-    final loading =
-        (ipLoading && ip == null) || (_qualityChecking && !qualityReady);
+    final loading = ipLoading && ip == null;
+    // The selected node's last measured latency, for the delay capsule.
+    final latency = ref.watch(selectedNodeLatencyProvider);
     // The card shows the exit region (country + city) instead of the ISP/org.
     // Abbreviate the country to its code (US/JP/…) so the cell never ellipsizes
     // a long name like "United States"; fall back to the full name only if the
@@ -848,14 +793,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                 // holds the spin while the button turns: the
                                 // rotation is 60 fps of re-tessellation, and the
                                 // turn owns the frame budget.
-                                checking:
-                                    (ipLoading || _qualityChecking) &&
-                                    !_turnRunning,
+                                checking: ipLoading && !_turnRunning,
                                 onRefresh:
-                                    !transitioning &&
-                                        !remote &&
-                                        !_checking &&
-                                        !_qualityChecking
+                                    !transitioning && !remote && !_checking
                                     ? _retry
                                     : null,
                               ),
@@ -944,93 +884,108 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                     const SizedBox(height: 4),
                                     SizedBox(
                                       height: 28,
-                                      child: ClipRect(
-                                        child: _error != null && ip == null
-                                            ? Align(
-                                                alignment: AlignmentDirectional
-                                                    .centerStart,
-                                                child: Tooltip(
-                                                  message: _error!,
-                                                  child: Text(
-                                                    context.tr(
-                                                      'Tap icon to retry',
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: _statusLabelStyle(
-                                                      context,
-                                                    ),
+                                      child: _error != null && ip == null
+                                          ? Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: Tooltip(
+                                                message: _error!,
+                                                child: Text(
+                                                  context.tr(
+                                                    'Tap icon to retry',
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: _statusLabelStyle(
+                                                    context,
                                                   ),
                                                 ),
-                                              )
-                                            : Wrap(
-                                                spacing: 6,
-                                                runSpacing: 28,
-                                                children: [
-                                                  // Each chip paints as soon as
-                                                  // its own datum arrives, not
-                                                  // when the whole probe settles.
-                                                  if (info?['type'] is String)
-                                                    Tooltip(
-                                                      message:
-                                                          _qualityError == null
-                                                          ? ''
-                                                          : context.tr(
-                                                              'IP quality unavailable',
-                                                            ),
-                                                      child: DashboardChip(
-                                                        label: context.tr(
-                                                          info!['type']
-                                                              as String,
-                                                        ),
-                                                        large: true,
-                                                      ),
-                                                    )
-                                                  else if (loading ||
-                                                      _qualityChecking)
-                                                    const SkeletonPill(
-                                                      width: 48,
-                                                      height: 28,
-                                                    )
-                                                  else
-                                                    DashboardChip(
-                                                      label: context.tr(
-                                                        'Unknown type',
-                                                      ),
-                                                      large: true,
-                                                    ),
-                                                  if (qualityBand is String)
-                                                    DashboardChip(
-                                                      // FlClash v0.9.6 shows a purity score beside the
-                                                      // band; the card's chip is the compact form of it.
-                                                      // A host that predates the score still
-                                                      // answers the band alone.
-                                                      label:
-                                                          qualityScore == null
-                                                          ? '${context.tr('Quality')} ${context.tr(qualityBand)}'
-                                                          : '${context.tr('Quality')} $qualityScore · ${context.tr(qualityBand)}',
-                                                      large: true,
-                                                      tone: qualityScore == null
-                                                          ? DashboardChipTone
-                                                                .idle
-                                                          : qualityScore >= 80
-                                                          ? DashboardChipTone.ok
-                                                          : qualityScore >= 50
-                                                          ? DashboardChipTone
-                                                                .idle
-                                                          : DashboardChipTone
-                                                                .warn,
-                                                    )
-                                                  else if (loading ||
-                                                      _qualityChecking)
-                                                    const SkeletonPill(
-                                                      width: 72,
-                                                      height: 28,
-                                                    ),
-                                                ],
                                               ),
-                                      ),
+                                            )
+                                          // One 28 dp line, never a Wrap: the
+                                          // type chip ellipsizes so the delay
+                                          // capsule keeps its place (and its
+                                          // tap target) at any text scale.
+                                          : Row(
+                                              spacing: 6,
+                                              children: [
+                                                // Each chip paints as soon as
+                                                // its own datum arrives, not
+                                                // when the whole probe settles.
+                                                // Both chips flex: a long label
+                                                // ("Unreachable") ellipsizes
+                                                // inside its share instead of
+                                                // overflowing the row.
+                                                Flexible(
+                                                  child: Align(
+                                                    alignment:
+                                                        AlignmentDirectional
+                                                            .centerStart,
+                                                    child:
+                                                        info?['type']
+                                                            is String
+                                                        ? DashboardChip(
+                                                            label: context.tr(
+                                                              info!['type']
+                                                                  as String,
+                                                            ),
+                                                            large: true,
+                                                          )
+                                                        : loading
+                                                        ? const SkeletonPill(
+                                                            width: 48,
+                                                            height: 28,
+                                                          )
+                                                        : DashboardChip(
+                                                            label: context.tr(
+                                                              'Unknown type',
+                                                            ),
+                                                            large: true,
+                                                          ),
+                                                  ),
+                                                ),
+                                                // FlClash's outbound card shows the exit's
+                                                // latency; a tap re-measures the selected
+                                                // node through the ordinary delay test.
+                                                if (latency != null)
+                                                  Flexible(
+                                                    child: Align(
+                                                      alignment:
+                                                          AlignmentDirectional
+                                                              .centerStart,
+                                                      child: Tooltip(
+                                                        message: context.tr(
+                                                          'Tap to test latency',
+                                                        ),
+                                                        child: PressRegion(
+                                                          onTap: _testingDelay
+                                                              ? null
+                                                              : _refreshDelay,
+                                                          shape: AppShape.full,
+                                                          child: _testingDelay
+                                                              ? const SkeletonPill(
+                                                                  width: 64,
+                                                                  height: 28,
+                                                                )
+                                                              : DashboardChip(
+                                                                  label:
+                                                                      _latencyLabel(
+                                                                        context,
+                                                                        latency,
+                                                                      ),
+                                                                  large: true,
+                                                                  tone:
+                                                                      _latencyTone(
+                                                                        latency,
+                                                                      ),
+                                                                ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
                                     ),
                                   ],
                                 ),
@@ -1512,8 +1467,8 @@ class EgressDetails extends StatelessWidget {
   final ValueListenable<int>? updates;
 
   /// Reads the panel's *current* egress. `info` is only the open-time
-  /// snapshot; the [updates] notifier fires when a quality answer refines it,
-  /// and without this the rebuilt page kept showing the stale copy.
+  /// snapshot; the [updates] notifier fires when a refreshed answer replaces
+  /// it, and without this the rebuilt page kept showing the stale copy.
   final Json Function()? read;
   @override
   Widget build(BuildContext context) => updates == null
@@ -1549,49 +1504,13 @@ class EgressDetails extends StatelessWidget {
           'Type': context.tr(
             info['type'] is String ? info['type'] as String : 'Unknown type',
           ),
-          if (info['quality'] is String)
-            'Quality': context.tr(info['quality'] as String),
-          if (info['score'] is num)
-            'Score': '${(info['score'] as num).toInt()} / 100',
-          // One row, not two: show the source that actually answered (the quality lookup
-          // when it ran, otherwise the egress probe), never both side by side.
-          'IP source': info['source'] ?? info['ipSource'],
+          'IP source': info['ipSource'],
           'Last checked': localDate(_latestCheckTimestamp(info)),
         }),
-        if (info['qualityError'] != null)
-          generateSection(
-            title: context.tr('IP quality unavailable'),
-            items: [
-              for (final failure in rows(info['qualityFailures']))
-                ListItem(
-                  title: Text(failure['source'].toString()),
-                  trailing: Text(
-                    context.tr(
-                      {
-                            'noType': 'No type data',
-                            'timeout': 'Timeout',
-                            'rateLimited': 'Rate limited',
-                            'failed': 'Unavailable',
-                            'ipMismatch': 'IP mismatch',
-                          }[failure['status']] ??
-                          'Unavailable',
-                    ),
-                    style: context.listValueStyle,
-                  ),
-                ),
-            ],
-          ),
       ],
     );
   }
 }
 
-/// The IP probe refreshes more often than the quality cache; "last checked" is
-/// whichever answer reached this card most recently, not an older quality hit.
-num? _latestCheckTimestamp(Json info) {
-  final quality = info['qualityCheckedAt'] as num?;
-  final checked = info['checkedAt'] as num?;
-  if (quality == null) return checked;
-  if (checked == null) return quality;
-  return quality > checked ? quality : checked;
-}
+/// The egress probe's own stamp for the details sheet's "last checked" row.
+num? _latestCheckTimestamp(Json info) => info['checkedAt'] as num?;

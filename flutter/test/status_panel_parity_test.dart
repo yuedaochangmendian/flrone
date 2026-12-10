@@ -25,42 +25,21 @@ class _Scenario {
     this.ip = '203.0.113.9',
     this.country = 'GB',
     this.city = 'London',
-    this.type = reference.IpType.business,
-    this.level = reference.IpQualityLevel.good,
-    this.organization = 'Example Business',
-    this.asn = 64500,
     this.pendingIP = false,
-    this.pendingQuality = false,
     this.failIP = false,
-    this.failQuality = false,
     this.running = true,
     this.hasProfile = true,
+    this.delay,
   });
 
   final String name, locale, ip;
-  final bool dark,
-      pendingIP,
-      pendingQuality,
-      failIP,
-      failQuality,
-      running,
-      hasProfile;
+  final bool dark, pendingIP, failIP, running, hasProfile;
   final double scale, width;
-  final String? country, organization;
+  final String? country;
   final String city;
-  final int? asn;
-  final reference.IpType type;
-  final reference.IpQualityLevel level;
 
-  reference.IpQuality? get quality =>
-      pendingIP || pendingQuality || failIP || failQuality
-      ? null
-      : reference.IpQuality(
-          type: type,
-          level: level,
-          organization: organization,
-          asn: asn,
-        );
+  /// The selected node's last measured delay; null hides the capsule.
+  final int? delay;
 }
 
 Widget _frame(
@@ -184,22 +163,9 @@ void main() {
       country: null,
     ),
     _Scenario('ip-pending', pendingIP: true),
-    _Scenario('quality-pending', pendingQuality: true, locale: 'en'),
     _Scenario('ip-failed', failIP: true),
-    _Scenario('quality-failed', failQuality: true),
-    _Scenario(
-      'asn-fallback',
-      type: reference.IpType.hosting,
-      level: reference.IpQualityLevel.normal,
-      organization: null,
-      asn: 64501,
-    ),
-    _Scenario(
-      'residential-risky',
-      type: reference.IpType.residential,
-      level: reference.IpQualityLevel.risky,
-      width: 414,
-    ),
+    _Scenario('delay-fast', delay: 120),
+    _Scenario('delay-slow', delay: 950, width: 414),
     _Scenario('stopped', running: false),
     _Scenario(
       'stopped-no-profile',
@@ -221,7 +187,7 @@ void main() {
       final channel = MethodChannel('test.status-parity.${scenario.name}');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final ipReply = Completer<Object?>(), qualityReply = Completer<Object?>();
+      final ipReply = Completer<Object?>();
       messenger.setMockMethodCallHandler(channel, (call) async {
         switch (call.method) {
           case 'dashboard.egress':
@@ -239,38 +205,6 @@ void main() {
               'isp': 'Example ISP',
               'ipSource': 'www.cloudflare.com',
             };
-          case 'dashboard.qualityCache.get':
-            if (scenario.pendingQuality || scenario.failQuality) return null;
-            return {
-              'quality': {
-                'ip': scenario.ip,
-                'source': 'identMe',
-                'type': scenario.type.name,
-                'organization': scenario.organization,
-                'asn': scenario.asn,
-                'isTor': scenario.level == reference.IpQualityLevel.risky,
-              },
-              'checkedAt': DateTime.now().millisecondsSinceEpoch,
-            };
-          case 'dashboard.probe.get':
-            if (scenario.pendingQuality &&
-                Uri.parse(json(call.arguments)['url'] as String).host ==
-                    'ident.me') {
-              return qualityReply.future;
-            }
-            return {'status': 503, 'body': ''};
-          case 'dashboard.probe.close':
-            final error = PlatformException(
-              code: 'cancelled',
-              message: 'Operation cancelled',
-            );
-            if (scenario.pendingIP && !ipReply.isCompleted) {
-              ipReply.completeError(error);
-            }
-            if (scenario.pendingQuality && !qualityReply.isCompleted) {
-              qualityReply.completeError(error);
-            }
-            return null;
         }
         return null;
       });
@@ -279,6 +213,10 @@ void main() {
           'status': scenario.running ? 'Started' : 'Stopped',
           'selectedProfileId': scenario.hasProfile ? 1 : -1,
           'startedAt': DateTime.now().millisecondsSinceEpoch - 330000,
+          if (scenario.delay != null) 'selectedDelay': scenario.delay,
+          if (scenario.delay != null)
+            'selectedDelayTestedAt': DateTime.now().millisecondsSinceEpoch,
+          if (scenario.delay != null) 'selectedTag': 'node-a',
         }
         ..configurations = scenario.hasProfile
             ? [
@@ -301,12 +239,8 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      if (scenario.name == 'zh-light-business') {
-        // The chip cross-fades through its AnimatedSwitcher as the quality
-        // refines, so the paragraph is not always the hit-test target; its
-        // presence in the card is the contract.
-        expect(find.text('质量 90 · 优'), findsOneWidget);
-        expect(find.text('商业').hitTestable(), findsOneWidget);
+      if (scenario.delay != null) {
+        expect(find.text('${scenario.delay} ms'), findsOneWidget);
       }
       if (!scenario.pendingIP && !scenario.failIP) {
         // The card shows the exit region as the country code plus the city.
@@ -316,11 +250,7 @@ void main() {
           scenario.city,
         ].where((part) => part.isNotEmpty).join(' ');
         expect(find.text(region), findsOneWidget);
-        // The organization and the ASN fallback moved to the details sheet.
-        expect(find.text('Example Business'), findsNothing);
-        if (scenario.asn != null) {
-          expect(find.text('AS${scenario.asn}'), findsNothing);
-        }
+        // The ISP moved to the details sheet.
         expect(find.text('Example ISP'), findsNothing);
       }
       if (scenario.name == 'ipv6') {

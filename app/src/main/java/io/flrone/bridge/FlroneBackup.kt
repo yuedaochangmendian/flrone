@@ -157,7 +157,7 @@ object FlroneBackup {
     private fun uiFromMeta(meta: io.nekohasekai.sagernet.document.json.JsonObject): Map<String, Any?> {
         var ui = meta.obj("flrone_ui")
         // Backups written by the first version of this branch nested the UI object twice.
-        if (ui.contains("flrone_ui") && !ui.contains("preferences") && !ui.contains("settings") && !ui.contains("quality")) {
+        if (ui.contains("flrone_ui") && !ui.contains("preferences") && !ui.contains("settings")) {
             ui = ui.obj("flrone_ui")
         }
         return ui.associate { (key, value) -> key to metaToWire(value) }

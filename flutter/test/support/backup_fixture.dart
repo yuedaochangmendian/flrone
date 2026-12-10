@@ -252,9 +252,9 @@ class BackupSink {
   Map<String, String> settings;
   List<Map<String, Object?>> markers;
 
-  /// The bridge's three UI documents (`uiPreferences`/`uiSettings`/
-  /// `uiQuality`), as the raw JSON strings the host stores. A null value is an
-  /// absent key; the rollback must remove it again.
+  /// The bridge's two UI documents (`uiPreferences`/`uiSettings`), as the raw
+  /// JSON strings the host stores. A null value is an absent key; the rollback
+  /// must remove it again.
   Map<String, String?> uiDocuments;
   int settingsRestores = 0;
   int markerRestores = 0;
@@ -392,7 +392,7 @@ class BackupSink {
       for (final row in decode('settings')) '${row['key']}': '${row['value']}',
     };
     markers = decode('markers');
-    for (final key in const ['uiPreferences', 'uiSettings', 'uiQuality']) {
+    for (final key in const ['uiPreferences', 'uiSettings']) {
       final raw = args[key];
       if (raw == null) {
         uiDocuments.remove(key);
@@ -436,7 +436,6 @@ BackupEnvironment envFor(
               '{"stage":"starting","startedAt":1,"failureCount":0}',
         },
     settingsDocument: const <String, Object?>{'fontSize': 14},
-    qualityDocument: const <String, Object?>{},
     // ADR 0006 stage B: the document is a restore's only profiles sink, so
     // the fixture writes the real file (the atomic temp+rename writer).
     profileDocument: () async {

@@ -1,4 +1,4 @@
-// Start toggle, morph and focus ring. Split from status_panel_test.dart; assertions are unchanged.
+// Start toggle, morph and focus ring. Split from status_panel_test.dart.
 
 import 'dart:ui' as ui;
 
@@ -78,9 +78,7 @@ void main() {
   testWidgets('the IP probe starts during the start morph, not after it', (
     tester,
   ) async {
-    final dashboard = DashboardHarness()
-      ..status = 'Stopped'
-      ..autoQuality = true;
+    final dashboard = DashboardHarness()..status = 'Stopped';
     await dashboard.mount(tester);
     await tester.pumpAndSettle();
     dashboard.calls.clear();
@@ -116,9 +114,7 @@ void main() {
   testWidgets('start is disabled until a usable profile is selected', (
     tester,
   ) async {
-    final dashboard = DashboardHarness()
-      ..status = 'Stopped'
-      ..autoQuality = true;
+    final dashboard = DashboardHarness()..status = 'Stopped';
     await dashboard.mount(tester);
     await tester.pumpAndSettle();
     final toggle = find.byTooltip('Start');
@@ -132,8 +128,7 @@ void main() {
     expect(find.text('203.0.113.9'), findsOneWidget);
     expect(find.byKey(const Key('country-badge-flag')), findsOneWidget);
     expect(find.textContaining('London'), findsOneWidget);
-    expect(find.text('Business'), findsOneWidget);
-    expect(find.text('Quality 90 · Good'), findsOneWidget);
+    expect(find.text('120 ms'), findsOneWidget);
     expect(find.text('Not running'), findsOneWidget);
     dashboard.events.add({
       'type': 'profiles',
@@ -171,9 +166,7 @@ void main() {
       // on the tap frame (`_setLocalRunning`): the morph is the feedback and the
       // button never greys out. The old card locked the button for the whole
       // transition and morphed only after the event arrived.
-      final dashboard = DashboardHarness()
-        ..status = 'Started'
-        ..autoQuality = true;
+      final dashboard = DashboardHarness()..status = 'Started';
       await dashboard.mount(tester);
       dashboard.events.add({
         'type': 'profiles',

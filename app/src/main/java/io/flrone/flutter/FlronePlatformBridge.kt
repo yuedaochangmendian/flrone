@@ -56,7 +56,6 @@ import io.flrone.bridge.FlroneLogcat
 import io.flrone.bridge.FlroneLogs
 import io.flrone.bridge.FlroneMemory
 import io.flrone.bridge.FlroneMode
-import io.flrone.bridge.FlroneProbeSession
 import io.flrone.bridge.FlroneProfileWire
 import io.flrone.bridge.FlroneProfileDuty
 import io.flrone.bridge.FlroneProfiles
@@ -87,7 +86,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import java.io.Closeable
 import java.net.NetworkInterface
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The two halves of the dashboard push key (D2).
@@ -291,9 +289,6 @@ class FlronePlatformBridge(
     @Volatile
     private var lastTestSession: Map<String, Any?>? = null
 
-    /** Probe sessions: one HTTP client per id, tunneled through the running service. */
-    private val probes = ConcurrentHashMap<String, FlroneProbeSession>()
-
     /**
      * The URI the app was opened with, handed to the UI once.
      *
@@ -406,8 +401,6 @@ class FlronePlatformBridge(
         memoryJob?.cancel()
         testSessionJob?.cancel()
         testSessionJob = null
-        probes.keys.forEach { closeProbe(it) }
-        probes.clear()
         FlroneLogs.stop()
         FlroneLogcat.stop()
         channel.setMethodCallHandler(null)
@@ -1176,32 +1169,8 @@ class FlronePlatformBridge(
                 // queue handler), and UI-originated refreshes call the local
                 // runtime directly. No arm here on purpose.
 
-                // --- diagnostics and the status card's probes
+                // --- the status card's exit-IP probe
                 "dashboard.egress" -> result.respond { egressWire(force = call.argument<Boolean>("force") == true) }
-                // The shared probe client is reused per route (one dispatcher/pool), not
-                // rebuilt per session; building it reads DataStore, so it stays off the
-                // channel thread like every other probe call.
-                "dashboard.probe.open" -> result.respond {
-                    probes.computeIfAbsent(call.argument<String>("id").orEmpty()) {
-                        FlroneProbeSession(
-                            FlroneEgress.probeClient() ?: error(FlroneEgress.NO_TUNNEL_ROUTE),
-                        )
-                    }
-                    null
-                }
-                "dashboard.probe.get" -> result.respond { probeGet(call) }
-                "dashboard.probe.close" -> {
-                    closeProbe(call.argument<String>("id").orEmpty())
-                    result.success(null)
-                }
-                "dashboard.qualityCache.get" -> result.respondIo { qualityCache(call.argument<String>("ip").orEmpty()) }
-                "dashboard.qualityCache.put" -> result.respondIo {
-                    val ip = call.argument<String>("ip").orEmpty()
-                    @Suppress("UNCHECKED_CAST")
-                    val value = call.argument<Any>("value")
-                    writeQualityCache(ip, value)
-                    null
-                }
 
                 // --- LAN access to the running proxy
                 "dashboard.lan.refresh" -> result.respondIo { lanWire() }
@@ -1260,7 +1229,6 @@ class FlronePlatformBridge(
                     val ui = call.argument<Map<String, Any?>>("ui") ?: emptyMap<String, Any?>()
                     (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferencesSync(it.mapKeys { (key, _) -> key.toString() }) }
                     (ui["settings"] as? Map<*, *>)?.let { uiStore.writeMapSync(FlroneUiStore.SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["quality"] as? Map<*, *>)?.let { uiStore.writeMapSync(FlroneUiStore.QUALITY_KEY, it.mapKeys { (key, _) -> key.toString() }) }
                     // State lane: a restore replaces both documents wholesale and nothing
                     // re-reads them afterwards, so a lost push leaves the screens on the
                     // pre-restore values until the app is restarted.
@@ -1362,7 +1330,6 @@ class FlronePlatformBridge(
                             "backupUi" to mapOf(
                                 "preferences" to uiStore.readPreferencesForBackup(),
                                 "settings" to uiStore.readMap(FlroneUiStore.SETTINGS_KEY),
-                                "quality" to uiStore.readMap(FlroneUiStore.QUALITY_KEY),
                             ),
                         )
                     }
@@ -1741,20 +1708,7 @@ class FlronePlatformBridge(
         )
     }
 
-    // -------------------------------------------------------------------------------------------- probes and egress
-
-    private suspend fun probeGet(call: MethodCall): Map<String, Any?> {
-        // Capture the session before dispatching; a late request must never reopen a closed one.
-        val session = probes[call.argument<String>("id").orEmpty()]
-            ?: throw CancellationException("IP probe session closed")
-        val url = call.argument<String>("url").orEmpty()
-        val timeout = call.argument<Int>("timeoutMillis") ?: 8000
-        return withContext(Dispatchers.IO) { session.get(url, timeout.toLong()) }
-    }
-
-    private fun closeProbe(id: String) {
-        probes.remove(id)?.close()
-    }
+    // -------------------------------------------------------------------------------------------- egress
 
     private suspend fun egressWire(force: Boolean = false): Map<String, Any?> = withContext(Dispatchers.IO) {
         // The probe reaches the internet through the mixed inbound, which nothing answers until the core is up. Rather
@@ -1819,29 +1773,6 @@ class FlronePlatformBridge(
             "checkedAt" to (reportedAt.takeIf { it > 0 } ?: System.currentTimeMillis()),
             "routeVersion" to routeVersion,
         )
-    }
-
-    private fun qualityCache(ip: String): Map<String, Any?>? {
-        if (ip.isBlank()) return null
-        val stored = uiStore.readMap(FlroneUiStore.QUALITY_KEY)
-        @Suppress("UNCHECKED_CAST")
-        return stored[ip] as? Map<String, Any?>
-    }
-
-    private fun writeQualityCache(ip: String, value: Any?) {
-        if (ip.isBlank()) return
-        // KB-09: this is a read-merge-write of the quality document, which the
-        // 1 Hz probe and any other UI writer share. FlroneUiStore.updateMap runs
-        // the merge under the store's in-process lock so neither side's entry is
-        // dropped by a concurrent read of the old map.
-        uiStore.updateMap(FlroneUiStore.QUALITY_KEY) { merged ->
-            if (value == null) merged.remove(ip) else merged[ip] = value
-            // Bounded: an entry per IP the user has ever connected through would grow without limit.
-            if (merged.size > 512) {
-                val oldest = merged.keys.take(merged.size - 512)
-                oldest.forEach { merged.remove(it) }
-            }
-        }
     }
 
     // ------------------------------------------------------------------------------------------------ LAN access
@@ -2265,10 +2196,6 @@ class FlronePlatformBridge(
         "preferences" to uiStore.readPreferences(),
         "lan" to lanWire(),
         "tools" to emptyMap<String, Any?>(),
-        "diagnostics" to mapOf(
-            "stun" to emptyMap<String, Any?>(),
-            "quality" to emptyMap<String, Any?>(),
-        ),
         "intent" to takeIntent(),
         // A low-RAM device gets a smaller decoded-image budget than the 50 MiB the UI assumes.
         "lowRam" to LowRamDevice.of(app),
@@ -2304,10 +2231,20 @@ class FlronePlatformBridge(
                 startedAt = dashboard.status.startedAt,
                 groups = dashboard.groups,
             )
+            // The selected node's last latency, for the status card's delay
+            // capsule: the groups wire only ships node items while the Proxies
+            // screen holds a lease, so the dashboard carries the one row it
+            // paints. A test run refreshes the catalog, and the next push
+            // carries the new number.
+            val selectedGroup = dashboard.groups.firstOrNull { it.id == selectedProfileId.toLong() }
+            val selectedNode = selectedGroup?.nodes?.firstOrNull { it.id == selectedGroup.selectedId }
             mapOf(
                 "status" to status,
                 "selectedProfileId" to selectedProfileId,
                 "selectedProfileName" to (dashboard.profile?.name ?: ""),
+                "selectedDelay" to selectedNode?.delay,
+                "selectedDelayTestedAt" to selectedNode?.testedAt,
+                "selectedTag" to selectedNode?.tag,
                 "modes" to dashboard.modes,
                 // Read the store instead of the cached copy: the cached mode only changes on a
                 // catalog refresh, and between the switch tap and that refresh the dashboard would

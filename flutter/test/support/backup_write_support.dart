@@ -146,7 +146,6 @@ BackupEnvironment hostEnv(
   defaultGroupName: 'Default',
   preferences: const <String, Object?>{'theme': 'system'},
   settingsDocument: const <String, Object?>{},
-  qualityDocument: const <String, Object?>{},
   profileDocument: () async {
     final store = documentStore(path);
     return await store.exists() ? await store.readFresh() : null;

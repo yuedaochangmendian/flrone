@@ -150,8 +150,7 @@ class ThrnContainer {
     Map<String, Object?> ui = _objectOrEmpty(meta['flrone_ui']);
     if (ui.containsKey('flrone_ui') &&
         !ui.containsKey('preferences') &&
-        !ui.containsKey('settings') &&
-        !ui.containsKey('quality')) {
+        !ui.containsKey('settings')) {
       ui = _objectOrEmpty(ui['flrone_ui']);
     }
     return ui;

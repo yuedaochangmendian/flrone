@@ -521,6 +521,29 @@ final selectedMemberIdProvider = Provider<int>(
   (ref) => ref.watch(selectionProvider).memberId,
 );
 
+/// The selected node's last latency measurement, for the status card's delay
+/// capsule. The dashboard wire carries the one selected row (`selectedDelay` /
+/// `selectedDelayTestedAt` / `selectedTag`); the groups wire only ships node
+/// items while the Proxies screen holds a lease, so reading it there would come
+/// up empty on the dashboard. A test run refreshes the catalog, and the next
+/// dashboard push carries the new number.
+///
+/// `delay` is milliseconds; `<= 0` after a test means unreachable (-2 is
+/// connect-only, a working tunnel whose egress probe failed). Null when no node
+/// is selected or the wire has no row for it yet.
+typedef NodeLatency = ({int delay, int testedAt, String tag});
+final selectedNodeLatencyProvider = Provider<NodeLatency?>((ref) {
+  final dashboard = ref.watch(dashboardProvider);
+  final delay = (dashboard['selectedDelay'] as num?)?.toInt();
+  final testedAt = (dashboard['selectedDelayTestedAt'] as num?)?.toInt();
+  if (delay == null && testedAt == null) return null;
+  return (
+    delay: delay ?? 0,
+    testedAt: testedAt ?? 0,
+    tag: dashboard['selectedTag']?.toString() ?? '',
+  );
+});
+
 /// The selected profile row, derived from the fresh profiles + dashboard.
 final selectedProfileProvider = Provider<Json?>(
   (ref) => _readStateField(ref, (b) => b.selectedConfiguration),

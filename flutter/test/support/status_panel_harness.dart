@@ -1,7 +1,6 @@
 // The dashboard MethodChannel harness and pumps shared by the status_panel_* suites.
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
@@ -15,16 +14,23 @@ class DashboardHarness {
   final events = StreamController<dynamic>.broadcast();
   final calls = <MethodCall>[];
   final ids = <String>[];
-  final opened = <String>[];
-  final closed = <String>[];
   final addresses = <String, String>{};
   final pendingIP = <String, Completer<Object?>>{};
-  final pendingQuality = <String, Completer<Object?>>{};
   String ip = '203.0.113.9';
   String? country = 'GB';
   String? countryName;
   String status = 'Started';
-  DateTime? cachedQualityAt;
+
+  /// The selected group id the dashboard reports; -1 is "nothing selected"
+  /// (the start button's disabled state). The ready catalog always carries
+  /// group 1 / member 11 so a selection resolves once the id arrives.
+  int selectedProfileId = -1;
+
+  /// The selected node's last latency, as the dashboard wire carries it.
+  /// Null hides the delay capsule (no node selected / no row yet).
+  int? delay = 120;
+  int? delayTestedAt;
+  String delayTag = 'node-a';
 
   /// S7: the host's route version, stamped into the dashboard and every egress answer. A
   /// probe records the value at its start and discards an answer stamped with a newer one.
@@ -32,11 +38,13 @@ class DashboardHarness {
   String failIPMessage = 'IP check failed';
   bool holdIP = false,
       failIP = false,
-      failQuality = false,
-      autoQuality = false,
       lateOnClose = false,
       remote = false,
       direct = false;
+
+  /// When set, `groups.test` waits for this before answering, so a test can
+  /// observe the capsule's skeleton while the run is in flight.
+  Completer<bool>? testGate;
 
   Map<String, Object?> ipInfo(String id) => {
     'ip': addresses[id],
@@ -50,18 +58,19 @@ class DashboardHarness {
     // request was in flight answers with a newer version than the probe started under.
     'routeVersion': routeVersion,
   };
-  Map<String, Object?> quality(
-    String id, {
-    String organization = 'Example Business',
-    String type = 'business',
-  }) => {
-    'status': 200,
-    'body': jsonEncode({
-      'ip': addresses[id],
-      'type': type,
-      'aso': organization,
-      'asn': 64500,
-    }),
+
+  Map<String, Object?> _dashboard() => {
+    'status': status,
+    'mode': 'rule',
+    'routeVersion': routeVersion,
+    'selectedProfileId': selectedProfileId,
+    if (delay != null) 'selectedDelay': delay,
+    if (delay != null)
+      'selectedDelayTestedAt':
+          delayTestedAt ?? DateTime.now().millisecondsSinceEpoch,
+    if (delay != null) 'selectedTag': delayTag,
+    if (remote) 'remote': 'Remote server',
+    if (remote) 'remoteConnected': true,
   };
 
   Future<void> mount(
@@ -80,8 +89,6 @@ class DashboardHarness {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
-      final args = json(call.arguments);
-      final id = args['id'] as String?;
       switch (call.method) {
         case 'ready':
           return {
@@ -98,16 +105,19 @@ class DashboardHarness {
                 'Intranet IP',
               ],
             },
-            'dashboard': {
-              'status': status,
-              'mode': 'rule',
-              'routeVersion': routeVersion,
-              if (remote) 'remote': 'Remote server',
-              if (remote) 'remoteConnected': true,
-            },
+            'dashboard': _dashboard(),
+            'groups': [
+              {'id': 1, 'tag': 'group', 'selectedId': 11, 'selected': 11},
+            ],
+            'profiles': [
+              {'id': 1, 'name': 'Profile'},
+            ],
           };
         case 'dashboard.egress':
-          ids.add(id!);
+          // The wire carries no session id any more; one synthetic id per
+          // call keeps the pending/late-answer bookkeeping below.
+          final id = 'egress-${ids.length}';
+          ids.add(id);
           addresses[id] = ip;
           if (failIP) {
             throw PlatformException(
@@ -117,66 +127,9 @@ class DashboardHarness {
           }
           if (holdIP) return (pendingIP[id] = Completer<Object?>()).future;
           return ipInfo(id);
-        case 'dashboard.probe.open':
-          opened.add(id!);
-          addresses[id] = ip;
-          return null;
-        case 'dashboard.qualityCache.get':
-          if (cachedQualityAt == null) return null;
-          return {
-            'quality': {
-              'ip': args['ip'],
-              'source': 'identMe',
-              'type': 'business',
-              'organization': 'Cached Business',
-              'asn': 64500,
-            },
-            'checkedAt': cachedQualityAt!.millisecondsSinceEpoch,
-          };
-        case 'dashboard.probe.get':
-          if (failQuality ||
-              Uri.parse(args['url'] as String).host != 'ident.me') {
-            return {'status': 503, 'body': ''};
-          }
-          if (autoQuality) return quality(id!);
-          return (pendingQuality[id!] = Completer<Object?>()).future;
-        case 'dashboard.probe.close':
-          closed.add(id!);
-          final ipReply = pendingIP[id];
-          if (ipReply != null && !ipReply.isCompleted) {
-            if (lateOnClose) {
-              ipReply.complete(ipInfo(id));
-            } else {
-              ipReply.completeError(
-                PlatformException(
-                  code: 'cancelled',
-                  message: 'Operation cancelled',
-                ),
-              );
-            }
-          }
-          final qualityReply = pendingQuality[id];
-          if (qualityReply != null && !qualityReply.isCompleted) {
-            if (lateOnClose) {
-              qualityReply.complete(
-                quality(
-                  id,
-                  organization: 'Stale Organization',
-                  // The card no longer prints the organization, so a cancelled
-                  // answer must be recognizable by its type chip instead.
-                  type: 'hosting',
-                ),
-              );
-            } else {
-              qualityReply.completeError(
-                PlatformException(
-                  code: 'cancelled',
-                  message: 'Operation cancelled',
-                ),
-              );
-            }
-          }
-          return null;
+        case 'groups.test':
+          if (testGate != null) return testGate!.future;
+          return true;
       }
       return null;
     });
@@ -211,7 +164,25 @@ class DashboardHarness {
             'value': {'status': 'Started', 'mode': 'global'},
           },
   );
-  void answerQuality(String id) => pendingQuality[id]!.complete(quality(id));
+
+  /// A dashboard push carrying the current latency fields (the host pushes
+  /// after a test run refreshes the catalog).
+  void pushLatency() => events.add({'type': 'dashboard', 'value': _dashboard()});
+
+  /// Completes every held egress call, either with its answer (a probe that
+  /// finished after its route moved) or with a cancellation.
+  void settleHeldIP() {
+    for (final entry in pendingIP.entries) {
+      if (entry.value.isCompleted) continue;
+      if (lateOnClose) {
+        entry.value.complete(ipInfo(entry.key));
+      } else {
+        entry.value.completeError(
+          PlatformException(code: 'cancelled', message: 'Operation cancelled'),
+        );
+      }
+    }
+  }
 }
 
 Future<void> pumpStatusPanel(WidgetTester tester) async {

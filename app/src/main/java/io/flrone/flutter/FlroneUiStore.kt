@@ -146,12 +146,11 @@ internal class FlroneUiStore(
     fun readPreferencesForBackup(): Map<String, Any?> =
         readPreferences().filterKeys { it != WEBDAV_ACCOUNT_KEY }
 
-    /** The raw JSON strings behind the three documents a full-scope restore rewrites. */
+    /** The raw JSON strings behind the two documents a full-scope restore rewrites. */
     fun uiDocSnapshot(): Map<String, String?> = synchronized(documentLock) {
         mapOf(
             "uiPreferences" to documents.get(PREFERENCES_KEY),
             "uiSettings" to documents.get(SETTINGS_KEY),
-            "uiQuality" to documents.get(QUALITY_KEY),
         )
     }
 
@@ -163,7 +162,7 @@ internal class FlroneUiStore(
     data class RestoreResult(val note: String, val restored: Map<String, Any?>?)
 
     /**
-     * Puts the three UI documents back after a later restore step failed, then
+     * Puts the two UI documents back after a later restore step failed, then
      * re-runs the mirrors `writePreferences` maintains (the boot marker and
      * the night theme are derived from these documents). A commit (not apply)
      * makes the rollback synchronous, so the note the caller appends describes
@@ -174,7 +173,6 @@ internal class FlroneUiStore(
         val documentsByArgument = listOf(
             "uiPreferences" to PREFERENCES_KEY,
             "uiSettings" to SETTINGS_KEY,
-            "uiQuality" to QUALITY_KEY,
         )
         if (documentsByArgument.none { args.containsKey(it.first) }) {
             // A caller that predates the UI capture: leave the UI documents
@@ -193,7 +191,7 @@ internal class FlroneUiStore(
                 )
             }
         }
-        // KB-09: one editor transaction for all three documents: a concurrent
+        // KB-09: one editor transaction for both documents: a concurrent
         // write cannot interleave with a half-applied rollback.
         if (!documents.apply(edits, synchronous = true)) {
             return@synchronized RestoreResult(
@@ -272,7 +270,6 @@ internal class FlroneUiStore(
     companion object {
         const val PREFERENCES_KEY = "value"
         const val SETTINGS_KEY = "settings"
-        const val QUALITY_KEY = "ipQuality"
         // The WebDAV account lives under this key in the preferences document;
         // it is device-local and never goes into a backup. Dart is its only writer.
         const val WEBDAV_ACCOUNT_KEY = "webdavAccount"

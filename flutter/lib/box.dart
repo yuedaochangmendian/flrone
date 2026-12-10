@@ -17,7 +17,6 @@ import 'common/async_gate.dart';
 import 'common/build_flavor.dart';
 import 'common/byte_text.dart';
 import 'common/egress_cache.dart';
-import 'common/ip_quality_cache.dart';
 import 'common/refresh_gate.dart';
 import 'core/action.dart';
 import 'core/kernel_control.dart';
@@ -866,17 +865,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
     readText: () => readRuleSetCatalogText(() => dataPath()),
   );
 
-  late final ipQualities = IpQualityCache(
-    read: (ip) => call('dashboard.qualityCache.get', {'ip': ip}),
-    write: (ip, record) async {
-      await call('dashboard.qualityCache.put', {'ip': ip, 'value': record});
-    },
-    onCacheError: (error) => debugPrint('IP quality cache: ${describe(error)}'),
-  );
-
   /// FlClash's routed probe answer, kept for the controller's lifetime so the status card can
-  /// remount without re-probing a route that has not moved. Unlike [ipQualities] this is not
-  /// persisted: an exit address is only trusted inside one session's route stamp.
+  /// remount without re-probing a route that has not moved. Not persisted: an exit address is
+  /// only trusted inside one session's route stamp.
   final egressCache = EgressCache();
 
   /// Bettbox's `maxLogLength`: the log tail keeps a fixed window, so a long-running

@@ -10,21 +10,11 @@ extension DashboardApi on BoxController {
   /// for bridge compatibility.
   Future<bool> dashboardTrimArtMemory() => act('dashboard.releaseMemory');
 
-  Future<dynamic> dashboardProbeOpen(dynamic id) =>
-      call('dashboard.probe.open', {'id': id});
-  Future<dynamic> dashboardProbeGet(
-    dynamic id,
-    String url,
-    int timeoutMillis,
-  ) => call('dashboard.probe.get', {
-    'id': id,
-    'url': url,
-    'timeoutMillis': timeoutMillis,
-  });
-  Future<dynamic> dashboardProbeClose(dynamic id) =>
-      call('dashboard.probe.close', {'id': id});
-  Future<dynamic> dashboardEgress(dynamic id, {bool force = false}) =>
-      call('dashboard.egress', {'id': id, if (force) 'force': true});
+  /// The status card's exit-IP probe. The host owns the probe's route, caching
+  /// and force-join (FlroneEgress); staleness is decided by the answer's
+  /// `routeVersion` against the dashboard's.
+  Future<dynamic> dashboardEgress({bool force = false}) =>
+      call('dashboard.egress', {if (force) 'force': true});
 }
 
 extension BackupApi on BoxController {
