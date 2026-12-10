@@ -96,6 +96,11 @@ class ListItem<T> extends StatelessWidget {
   final double? minTileHeight;
   final void Function()? onTap;
 
+  /// Focus/disabled states for the row's own press surface, as [ListItem.open]
+  /// passes them for the closed tile. A plain action row whose leading icon
+  /// listens (the toolbox reset) needs the same publication the open rows get.
+  final WidgetStatesController? statesController;
+
   const ListItem({
     super.key,
     required this.title,
@@ -106,6 +111,7 @@ class ListItem<T> extends StatelessWidget {
     this.trailing,
     this.horizontalTitleGap,
     this.onTap,
+    this.statesController,
     this.minTileHeight,
     this.minVerticalPadding = listRowVerticalPadding,
     this.alignment = ListRowAlignment.center,
@@ -122,7 +128,7 @@ class ListItem<T> extends StatelessWidget {
     required Widget widget,
     ValueChanged<dynamic>? onChanged,
     bool forceFull = true,
-    WidgetStatesController? statesController,
+    this.statesController,
     this.horizontalTitleGap,
     this.minTileHeight,
     this.minVerticalPadding = listRowVerticalPadding,
@@ -157,7 +163,8 @@ class ListItem<T> extends StatelessWidget {
          onChanged: onChanged,
        ),
        trailing = null,
-       onTap = null;
+       onTap = null,
+       statesController = null;
 
   ListItem.input({
     super.key,
@@ -191,7 +198,8 @@ class ListItem<T> extends StatelessWidget {
          keyboardType: keyboardType,
          resetValue: resetValue,
        ),
-       onTap = null;
+       onTap = null,
+       statesController = null;
 
   ListItem.checkbox({
     super.key,
@@ -208,7 +216,8 @@ class ListItem<T> extends StatelessWidget {
     this.alignment = ListRowAlignment.center,
   }) : _action = _CheckboxAction(value: value, onChanged: onChanged),
        trailing = null,
-       onTap = null;
+       onTap = null,
+       statesController = null;
 
   ListItem.toggle({
     super.key,
@@ -225,7 +234,8 @@ class ListItem<T> extends StatelessWidget {
     this.alignment = ListRowAlignment.center,
   }) : _action = _ToggleAction(value: value, onChanged: onChanged),
        trailing = null,
-       onTap = null;
+       onTap = null,
+       statesController = null;
 
   Widget _buildRow(
     BuildContext context, {
@@ -422,7 +432,12 @@ class ListItem<T> extends StatelessWidget {
           ),
         );
       case _DefaultAction():
-        return _buildRow(context, position: position, onTap: onTap);
+        return _buildRow(
+          context,
+          position: position,
+          onTap: onTap,
+          statesController: statesController,
+        );
     }
   }
 }

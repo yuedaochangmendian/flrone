@@ -67,7 +67,20 @@ class ToolEntry extends StatefulWidget {
     required this.title,
     this.subtitle,
     required this.page,
-  });
+  }) : onTap = null;
+
+  /// A row that runs an action instead of opening a page — the destructive
+  /// reset beside the navigation entries. It wears the same press feedback and
+  /// the same trailing chevron as its neighbours, so the group reads as one
+  /// list; only the tap's destination differs.
+  const ToolEntry.action({
+    super.key,
+    required this.glyph,
+    required this.color,
+    required this.title,
+    this.subtitle,
+    required VoidCallback this.onTap,
+  }) : page = null;
 
   final Glyph glyph;
 
@@ -75,7 +88,8 @@ class ToolEntry extends StatefulWidget {
   final ToolColor color;
   final String title;
   final String? subtitle;
-  final Widget page;
+  final Widget? page;
+  final VoidCallback? onTap;
 
   @override
   State<ToolEntry> createState() => _ToolEntryState();
@@ -95,6 +109,31 @@ class _ToolEntryState extends State<ToolEntry> {
   @override
   Widget build(BuildContext context) {
     final subtitle = widget.subtitle;
+    final leading = ToolIcon(
+      glyph: widget.glyph,
+      color: widget.color,
+      states: _states,
+      focusStates: _focus,
+    );
+    final title = _ToolText(
+      widget.title,
+      maxLines: 1,
+      color: widget.color,
+      states: _states,
+      focus: _focus,
+    );
+    final subtitleText = subtitle == null
+        ? null
+        : _ToolText(
+            subtitle,
+            maxLines: 2,
+            color: widget.color,
+            states: _states,
+            focus: _focus,
+          );
+    // Only the icon answers: no row wash, no shadow, no separator change.
+    const pressTint = Color(0x00000000);
+    final page = widget.page;
     return Listener(
       onPointerDown: (_) => _set(WidgetState.pressed, true),
       onPointerUp: (_) => _set(WidgetState.pressed, false),
@@ -102,34 +141,28 @@ class _ToolEntryState extends State<ToolEntry> {
       child: MouseRegion(
         onEnter: (_) => _set(WidgetState.hovered, true),
         onExit: (_) => _set(WidgetState.hovered, false),
-        child: ListItem.open(
-          leading: ToolIcon(
-            glyph: widget.glyph,
-            color: widget.color,
-            states: _states,
-            focusStates: _focus,
-          ),
-          title: _ToolText(
-            widget.title,
-            maxLines: 1,
-            color: widget.color,
-            states: _states,
-            focus: _focus,
-          ),
-          subtitle: subtitle == null
-              ? null
-              : _ToolText(
-                  subtitle,
-                  maxLines: 2,
-                  color: widget.color,
-                  states: _states,
-                  focus: _focus,
-                ),
-          // Only the icon answers: no row wash, no shadow, no separator change.
-          pressTint: const Color(0x00000000),
-          statesController: _focus,
-          widget: widget.page,
-        ),
+        child: page != null
+            ? ListItem.open(
+                leading: leading,
+                title: title,
+                subtitle: subtitleText,
+                pressTint: pressTint,
+                statesController: _focus,
+                widget: page,
+              )
+            // The action row's card owns the tap, so its press surface can
+            // publish focus on the same controller the open rows use. The
+            // chevron is the one the open rows draw: this row sits in their
+            // group and must not read as a different kind of control.
+            : ListItem(
+                leading: leading,
+                title: title,
+                subtitle: subtitleText,
+                pressTint: pressTint,
+                statesController: _focus,
+                trailing: const GlyphIcon(Glyphs.chevronForward),
+                onTap: widget.onTap,
+              ),
       ),
     );
   }

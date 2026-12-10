@@ -29,10 +29,13 @@ class ToolsPage extends ConsumerWidget {
         // and About — but both captions translate to 其他, so the split showed two
         // adjacent sections with the same name. The reset keeps its own confirm
         // dialog, so sitting beside a navigation row does not make it easy to fire.
+        // It is a tool row like its neighbours — upstream draws it as a preference
+        // with an icon and a chevron; only the tap runs an action, not a page.
         _section(<Widget>[
-          ListItem(
-            leading: const GlyphIcon(AppGlyphs.reset),
-            title: Text(context.tr('Reset settings')),
+          ToolEntry.action(
+            glyph: AppGlyphs.reset,
+            color: ToolColors.burntOrange,
+            title: context.tr('Reset settings'),
             onTap: () => _resetSettings(context, ref),
           ),
           if (caps.of('logs'))

@@ -8,7 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  Future<BoxController> mount(WidgetTester tester, String channelName) async {
+  Future<BoxController> mount(
+    WidgetTester tester,
+    String channelName, {
+    List<MethodCall>? calls,
+  }) async {
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     tester.view.physicalSize = const Size(360, 1600);
@@ -21,6 +25,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final preferences = <String, Object?>{'openLogs': true};
     messenger.setMockMethodCallHandler(channel, (call) async {
+      calls?.add(call);
       if (call.method == 'ready') {
         return {
           'version': 'test',
@@ -35,6 +40,10 @@ void main() {
           ((call.arguments as Map)['value'] as Map).cast<String, Object?>(),
         );
         return preferences;
+      }
+      if (call.method == 'settings.reset') {
+        // The host answers with the settings map after the reset.
+        return <String, Object?>{};
       }
       return null;
     });
@@ -60,7 +69,7 @@ void main() {
 
       // The toolbox and settings rows share the widget; each entry owns a Bettbox palette
       // colour, and only the leading glyph wears it.
-      // Upstream's settings root, then the drawer's misc/about entries.
+      // Upstream's settings root, then the misc reset and the drawer's logs/about entries.
       const expected = {
         'General': ToolColors.orange,
         'Appearance': ToolColors.pink,
@@ -73,6 +82,7 @@ void main() {
         'Subscriptions': ToolColors.blueDeep,
         'Core': ToolColors.burntOrange,
         'Backup and restore': ToolColors.blueDeep,
+        'Reset settings': ToolColors.burntOrange,
         'Logs': ToolColors.teal,
         'About': ToolColors.indigo,
       };
@@ -210,6 +220,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(icon().color, scheme.onSurfaceVariant);
       expect(titleText().style?.color, isNot(scheme.primary));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'the reset row reads as its neighbours and still asks before it resets',
+    (tester) async {
+      final calls = <MethodCall>[];
+      await mount(tester, 'test.reset_row', calls: calls);
+      unawaited(
+        openPage(tester.element(find.byType(HomePage)), const ToolsPage()),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(ListItem, 'Reset settings');
+      expect(row, findsOneWidget);
+      // The action row draws the same trailing chevron the open rows draw:
+      // sitting in their group, it must not read as a different control.
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is GlyphIcon && widget.glyph == Glyphs.chevronForward,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      // The confirm dialog stands between the tap and the channel.
+      expect(
+        find.text('Reset every service setting to its default?'),
+        findsOneWidget,
+      );
+      expect(calls.where((c) => c.method == 'settings.reset'), isEmpty);
+
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      final resets = calls.where((c) => c.method == 'settings.reset').toList();
+      expect(resets, hasLength(1));
+      // An empty key list is the host's "every Throne setting".
+      expect((resets.single.arguments as Map)['keys'], isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

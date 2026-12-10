@@ -63,6 +63,14 @@ drag/fling, haptics, RTL and selected-label tint stay the dock's rather than a
 second imitation. The bottom dock still passes glyphs and is unchanged; a
 future upstream sync must preserve this hunk.
 
+A second local extension lives in `list_item.dart`: the plain `ListItem`
+constructor accepts the same `statesController` the `.open` constructor already
+took, and the default-action row forwards it to its press surface. The toolbox
+reset (`ToolEntry.action`) is an action row whose leading icon listens for
+press/focus exactly like the open rows beside it; without the publication it
+would sit in their group with no press feedback. A future upstream sync must
+preserve this hunk.
+
 ## Why vendored
 
 The kit was vendored rather than consumed from pub.dev because the app adds product
