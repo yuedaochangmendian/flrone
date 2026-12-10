@@ -1936,66 +1936,49 @@ class BoxController extends ChangeNotifier implements KernelHost {
   }
 }
 
+/// Hands the one [BoxController] to a widget subtree.
+///
+/// It used to be the app's second notification system: a `ListenableBuilder`
+/// over the controller plus an `InheritedModel` keyed by [BoxAspect], rebuilt
+/// on every notify and subscribed per aspect. That duplicated the Riverpod
+/// bridge (`boxAspectsChangesProvider` → field providers), so one field change
+/// rebuilt two trees. Rebuilds now belong to the provider layer alone; this is
+/// only a read path for the action helpers that need the controller itself
+/// (`restoreDefaultsAction`, `openUrl`).
 class BoxScope extends StatelessWidget {
   const BoxScope({super.key, required this.controller, required this.child});
   final BoxController controller;
   final Widget child;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    child: child,
-    builder: (_, child) => _BoxState(
-      controller: controller,
-      revisions: List<int>.of(controller.notifications.revisions),
-      child: child!,
-    ),
-  );
+  Widget build(BuildContext context) =>
+      _BoxControllerScope(controller: controller, child: child);
+
+  /// The controller, without subscribing — no rebuild follows from this call.
+  /// [aspect] is accepted for source compatibility and ignored: per-aspect
+  /// rebuilds are the provider layer's job (`logsProvider`, `trafficProvider`,
+  /// ...).
   static BoxController of(
     BuildContext context, {
     BoxAspect aspect = BoxAspect.state,
-  }) => InheritedModel.inheritFrom<_BoxState>(
-    context,
-    aspect: aspect,
-  )!.controller;
+  }) => context
+      .dependOnInheritedWidgetOfExactType<_BoxControllerScope>()!
+      .controller;
 }
 
-class _BoxState extends InheritedModel<BoxAspect> {
-  const _BoxState({
-    required this.controller,
-    required this.revisions,
-    required super.child,
-  });
+class _BoxControllerScope extends InheritedWidget {
+  const _BoxControllerScope({required this.controller, required super.child});
   final BoxController controller;
-  final List<int> revisions;
   @override
-  bool updateShouldNotify(_BoxState oldWidget) =>
-      controller != oldWidget.controller ||
-      !listEquals(revisions, oldWidget.revisions);
-  @override
-  bool updateShouldNotifyDependent(
-    _BoxState oldWidget,
-    Set<BoxAspect> dependencies,
-  ) =>
-      controller != oldWidget.controller ||
-      dependencies.any(
-        (aspect) =>
-            revisions[aspect.index] != oldWidget.revisions[aspect.index],
-      );
+  bool updateShouldNotify(_BoxControllerScope oldWidget) =>
+      controller != oldWidget.controller;
 }
 
 extension BoxContext on BuildContext {
-  /// Subscribes to *every* aspect. Use only when the widget really reads state that no
-  /// single aspect covers; otherwise prefer [watchBox].
+  /// The controller for an action closure. Not a rebuild subscription.
   BoxController get box => BoxScope.of(this);
 
-  /// Subscribes to one aspect only.
-  ///
-  /// This used to call `BoxScope.of(this)` first (whose default aspect is `state`), so every
-  /// `watchBox(logs)` also depended on `state` — and `state` is bumped by settings, groups,
-  /// profiles, lan, tools and more. Eight of the ten call sites read only their own
-  /// aspect's fields and were rebuilding on every one of those events. Need state? Ask for
-  /// it (`context.box`) at the call site, so the dependency stays visible.
-  BoxController watchBox(BoxAspect aspect) => BoxScope.of(this, aspect: aspect);
+  /// Same read; the aspect argument is gone with the per-aspect inheritance.
+  BoxController watchBox(BoxAspect aspect) => BoxScope.of(this);
 }
 
 /// A byte count as `0 B`, `1.0 KB`, `175.5 GB`; the shared ladder lives in

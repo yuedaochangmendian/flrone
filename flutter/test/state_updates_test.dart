@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/page_switcher.dart';
+import 'package:flrone/providers/box_providers.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -35,36 +37,39 @@ void main() {
   });
 
   testWidgets(
-    'telemetry updates only its subscribers and preserves state notifications',
+    'telemetry rebuilds only its own provider, never the state readers',
     (tester) async {
       await box.initialize();
-      final builds = {for (final aspect in BoxAspect.values) aspect: 0};
+      final builds = <String, int>{};
       var routeUpdates = 0;
       box.stateChanges.addListener(() => routeUpdates++);
+      Widget witness(String label, Object? Function(WidgetRef ref) read) =>
+          Consumer(
+            builder: (context, ref, _) {
+              builds[label] = (builds[label] ?? 0) + 1;
+              read(ref);
+              return Text(label, textDirection: TextDirection.ltr);
+            },
+          );
       await tester.pumpWidget(
-        BoxScope(
-          controller: box,
+        ProviderScope(
+          overrides: [boxControllerProvider.overrideWithValue(box)],
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Column(
               children: [
-                for (final aspect in BoxAspect.values)
-                  Builder(
-                    builder: (context) {
-                      final state = aspect == BoxAspect.state
-                          ? context.box
-                          : BoxScope.of(context, aspect: aspect);
-                      builds[aspect] = builds[aspect]! + 1;
-                      return Text('${aspect.name}:${state.ready}');
-                    },
-                  ),
+                witness('traffic', (ref) => ref.watch(trafficProvider)),
+                witness('memory', (ref) => ref.watch(memoryProvider)),
+                witness('logs', (ref) => ref.watch(logsProvider)),
+                witness('connections', (ref) => ref.watch(connectionsProvider)),
+                witness('status', (ref) => ref.watch(dashboardStatusProvider)),
               ],
             ),
           ),
         ),
       );
-      // List events coalesce their notifications over a short window, so the clock has to
-      // pass it before each one is delivered; the others arrive as they land.
+      // A list event coalesces its notification over a short window, so the
+      // clock has to pass it before the provider is invalidated.
       Future<void> settle() async {
         await tester.pumpAndSettle();
         await tester.pump(
@@ -72,26 +77,20 @@ void main() {
         );
       }
 
-      for (final (type, value, aspect) in <(String, Object, BoxAspect)>[
-        ('rates', {'upload': 42, 'download': 84}, BoxAspect.traffic),
-        (
-          'dashboard',
-          {'status': 'Stopped', 'uploadTotal': '1 MB', 'connections': 20},
-          BoxAspect.traffic,
-        ),
-        ('memory', {'total': 100}, BoxAspect.memory),
-        ('logs', {'entries': [], 'defaultLogLevel': 'Warn'}, BoxAspect.logs),
-        ('connections', [], BoxAspect.connections),
+      for (final (type, value, rebuilt) in <(String, Object, String)>[
+        ('rates', {'upload': 42, 'download': 84}, 'traffic'),
+        ('memory', {'total': 100}, 'memory'),
+        ('logs', {'entries': [], 'defaultLogLevel': 'Warn'}, 'logs'),
+        ('connections', [], 'connections'),
       ]) {
         final before = Map.of(builds);
         events.add({'type': type, 'value': value});
-        // The broadcast arrives asynchronously and then schedules the model's frame.
         await settle();
-        for (final candidate in BoxAspect.values) {
+        for (final label in builds.keys) {
           expect(
-            builds[candidate],
-            before[candidate]! + (candidate == aspect ? 1 : 0),
-            reason: '$type -> $candidate',
+            builds[label],
+            before[label]! + (label == rebuilt ? 1 : 0),
+            reason: '$type -> $label',
           );
         }
         expect(routeUpdates, 0);
@@ -102,13 +101,16 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(routeUpdates, 1);
-      expect(builds[BoxAspect.state], 2);
-      final before = Map.of(builds);
-      box.notifyListeners();
-      await tester.pump();
-      for (final aspect in BoxAspect.values) {
-        expect(builds[aspect], before[aspect]! + 1);
-      }
+      expect(
+        builds['status'],
+        2,
+        reason: 'the status reader is the one the state move reaches',
+      );
+      expect(
+        builds['traffic'],
+        3,
+        reason: 'initial + the rates sample + the dashboard push',
+      );
       await tester.pumpWidget(const SizedBox());
       box.dispose();
     },

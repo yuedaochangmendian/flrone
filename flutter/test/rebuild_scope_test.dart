@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flrone/box.dart';
+import 'package:flrone/providers/box_providers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -31,14 +33,14 @@ void main() {
 
     var builds = 0;
     await tester.pumpWidget(
-      BoxScope(
-        controller: box,
+      ProviderScope(
+        overrides: [boxControllerProvider.overrideWithValue(box)],
         child: Directionality(
           textDirection: TextDirection.ltr,
-          child: Builder(
-            builder: (context) {
+          child: Consumer(
+            builder: (context, ref, _) {
               builds++;
-              final logs = BoxScope.of(context, aspect: BoxAspect.logs).logs;
+              final logs = ref.watch(logsProvider);
               return Text('${logs.length}', textDirection: TextDirection.ltr);
             },
           ),

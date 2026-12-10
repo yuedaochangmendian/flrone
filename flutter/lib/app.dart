@@ -595,12 +595,11 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     ],
     child: BoxScope(
       controller: widget.controller,
-      child: Builder(
-        builder: (context) {
-          final prefs = BoxScope.of(
-            context,
-            aspect: BoxAspect.appearance,
-          ).preferences;
+      // The theme reads the preferences through the provider layer: rebuilds on
+      // an appearance change are the provider notification's job now.
+      child: Consumer(
+        builder: (context, ref, _) {
+          final prefs = ref.watch(preferencesProvider);
           final media = MediaQuery.of(context);
           final scale = appTextScale(
             prefs,
