@@ -104,11 +104,29 @@ object ConfigPrepare {
      * a derived write — the mirror is never consulted here.
      */
     private fun resolveProfile(): ProxyEntity? {
-        val fromDocument = ProfileSelectionStore.selectedProfileId(DartProfileStore.directory)
-            ?.let { DartProfileStore.profile(it) }
-        val resolved = fromDocument ?: DartProfileStore.profiles().firstOrNull()
-        if (resolved == null) return null
-        SelectionMirror.write(resolved.id)
-        return resolved
+        val resolvedId = resolveSelection(
+            documentMemberId = ProfileSelectionStore.selectedProfileId(DartProfileStore.directory),
+            profileExists = { DartProfileStore.profile(it) != null },
+            firstProfileId = { DartProfileStore.profiles().firstOrNull()?.id },
+        ) ?: return null
+        SelectionMirror.write(resolvedId)
+        return DartProfileStore.profile(resolvedId)
     }
+
+    /**
+     * The selection decision, as a pure function:
+     *
+     *  * the document's member id when it still names a live profile;
+     *  * otherwise the first profile (a fresh install with no document yet);
+     *  * otherwise `null` — no profiles at all, so the caller refuses the start
+     *    instead of inventing one.
+     *
+     * Extracted so the ordering is unit-testable without the Android
+     * statics: this answer decides which node the built config runs.
+     */
+    internal fun resolveSelection(
+        documentMemberId: Long?,
+        profileExists: (Long) -> Boolean,
+        firstProfileId: () -> Long?,
+    ): Long? = documentMemberId?.takeIf(profileExists) ?: firstProfileId()
 }
