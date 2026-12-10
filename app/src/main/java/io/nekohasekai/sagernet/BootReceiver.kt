@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import io.nekohasekai.sagernet.appwidget.Widgets
+import io.flrone.bridge.DartProfileStore
+import io.flrone.bridge.ProfileSelectionStore
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
 
@@ -35,7 +37,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_LOCKED_BOOT_COMPLETED -> false // DataStore.directBootAware
             Intent.ACTION_BOOT_COMPLETED -> Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
             else -> false
-        } && DataStore.selectedProxy > 0
+        } && ProfileSelectionStore.hasSelection(DartProfileStore.directory)
 
         if (doStart) SagerNet.startServiceQuick(boot = true)
     }
@@ -56,7 +58,9 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         val resume = DataStore.resumeAfterUpdate
         if (resume != 0L) DataStore.resumeAfterUpdate = 0
         val wanted = resume > 0 || DataStore.rememberEnable
-        if (wanted && DataStore.selectedProxy > 0 && (Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked)) {
+        if (wanted && ProfileSelectionStore.hasSelection(DartProfileStore.directory) &&
+            (Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked)
+        ) {
             SagerNet.startServiceQuick(boot = true)
         }
     }

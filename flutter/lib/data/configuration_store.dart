@@ -610,6 +610,9 @@ abstract class ConfigurationStoreFs {
   /// Atomically replaces [path] with [content] (temp file + rename in prod).
   Future<void> write(String path, String content);
 
+  /// Removes [path] if it exists. A missing file is success.
+  Future<void> delete(String path);
+
   /// Byte length of [path], or null when the filesystem cannot report it.
   /// Diagnostics only: a failure here must never turn a valid document corrupt.
   Future<int?> size(String path) async => null;
@@ -661,6 +664,12 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
 
   @override
   Future<String> read(String path) => File(path).readAsString();
+
+  @override
+  Future<void> delete(String path) async {
+    final file = File(path);
+    if (await file.exists()) await file.delete();
+  }
 
   @override
   Future<int?> size(String path) async {
@@ -899,6 +908,12 @@ class MemoryConfigurationStoreFs implements ConfigurationStoreFs {
     final value = files[path];
     if (value == null) throw FileSystemException('missing', path);
     return value;
+  }
+
+  @override
+  Future<void> delete(String path) async {
+    files.remove(path);
+    _modified.remove(path);
   }
 
   @override

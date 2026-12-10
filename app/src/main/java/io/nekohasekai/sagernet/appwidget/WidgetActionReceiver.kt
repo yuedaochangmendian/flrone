@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.appwidget
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import io.flrone.bridge.SelectionMirror
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -28,7 +29,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         runOnDefaultDispatcher {
             try {
-                ProfileOrder.neighbour(DataStore.selectedProxy, step)?.let { DataStore.selectedProxy = it.id }
+                ProfileOrder.neighbour(DataStore.selectedProxy, step)
+                    ?.let { SelectionMirror.write(it.id) }
                 Widgets.render(app)
             } finally {
                 pending.finish()

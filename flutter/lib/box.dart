@@ -1090,11 +1090,28 @@ class BoxController extends ChangeNotifier implements KernelHost {
     return null;
   }
 
-  /// The preference holding the profile last picked on the profiles screen.
-  /// Written there, restored by [SelectionRestore] when a session starts
-  /// with nothing selected (a restore, a picked node-container left behind by
-  /// the node page, or a host whose setting was cleared).
-  static const lastConfigurationKey = 'lastProfileId';
+  /// The group the selection document names, or 0 when nothing is selected.
+  /// The node page's "leave node mode" path needs the profile the user last
+  /// picked; the document is that memory (there is no preference copy).
+  Future<int> rememberedGroupId() async {
+    try {
+      return (await (await _profileSelection).read())?.currentGroupId ?? 0;
+    } catch (error) {
+      report(error);
+      return 0;
+    }
+  }
+
+  /// Forgets the persisted selection (the boot guard's clearProfile recovery).
+  /// The authority is `profile_selection.json`; clearing it is what stops the
+  /// next build from re-arming the profile that crashed the launch.
+  Future<void> clearSelection() async {
+    try {
+      await (await _profileSelection).clear();
+    } catch (error) {
+      report(error);
+    }
+  }
 
   Future<bool> _selectConfigurationQuietly(int id) async {
     // Dart-owned selection (ADR 0008 S4): resolve the group's member, mirror the

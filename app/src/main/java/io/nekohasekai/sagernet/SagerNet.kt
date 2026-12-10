@@ -76,6 +76,10 @@ class SagerNet : Application(),
         // Every process that runs this method mounts (today just the shared main process),
         // so SettingsJsonStore's file lock keeps their writes from overwriting each other.
         SettingsJsonStore.directory = File(filesDir, "documents")
+        // The selection document and the profiles document live beside them.
+        // Mounting here (not only when the UI attaches) is what lets the boot
+        // receiver and the tile read the same authority the next build uses.
+        io.flrone.bridge.DartProfileStore.directory = File(filesDir, "documents")
         // ADR 0006 stages C2b/C2c2b2: the retired settings/markers tables and their reader
         // are gone; upgrades from pre-document installs are no longer supported. A first
         // install just seeds two empty documents. Idempotent: a healthy document pair costs

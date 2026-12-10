@@ -156,6 +156,12 @@ class ProfileSelectionDocument {
       '$documentsDir${Platform.pathSeparator}'
       '$profileSelectionFileName';
 
+  /// Forgets the selection: the document is removed under the same lock a
+  /// write takes, so a concurrent engine cannot publish over the clear. The
+  /// boot guard's clearProfile recovery uses this — the authority is the
+  /// document, so clearing a preference copy would not stop the next build.
+  Future<void> clear() => _fs.withExclusiveLock(path, () => _fs.delete(path));
+
   /// Reads the current selection document, or null when it is absent or
   /// malformed. Dart hydrates its publish cache from this so a fresh UI process
   /// does not rewrite the file (and invalidate the applied-config fingerprint)

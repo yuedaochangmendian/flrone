@@ -289,6 +289,9 @@ class _GatedMemoryFs implements ConfigurationStoreFs {
       _inner.write(path, content);
 
   @override
+  Future<void> delete(String path) => _inner.delete(path);
+
+  @override
   Future<int?> size(String path) => _inner.size(path);
 
   @override

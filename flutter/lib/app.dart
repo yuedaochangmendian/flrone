@@ -355,15 +355,10 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     if (decision.isDegraded) {
       _showBootNotice(decision);
       // FlClash's clearProfile: forget the selection so nothing re-arms the
-      // profile that just crashed the launch. The host's `selectedProxy` is
-      // Kotlin-owned and has no clear op yet; the pick this app restores at
-      // startup is Dart-owned, so clearing it is the part the UI can honour.
+      // profile that just crashed the launch. The authority is the selection
+      // document the next build reads, so that is what gets cleared.
       if (decision.recovery == BootRecovery.clearProfile) {
-        unawaited(
-          box
-              .setPreference(BoxController.lastConfigurationKey, null)
-              .then((_) {}, onError: (Object _) {}),
-        );
+        unawaited(box.clearSelection());
       }
       return;
     }

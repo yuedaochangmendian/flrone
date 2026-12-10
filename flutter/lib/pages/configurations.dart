@@ -637,13 +637,11 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
       return;
     }
     // A cold start in node mode has no session-scoped previous id: fall back to
-    // the profile the user last picked on the grid, so leaving the node page
-    // does not strand the selection on the hidden container.
-    final previous =
-        _previousGroupId ??
-        (box.preferences[BoxController.lastConfigurationKey] as num?)?.toInt();
+    // the group the selection document names, so leaving the node page does not
+    // strand the selection on the hidden container.
+    final previous = _previousGroupId ?? await box.rememberedGroupId();
     _previousGroupId = null;
-    if (previous != null && previous > 0) {
+    if (previous > 0) {
       await box.configurationSelect(previous);
     }
   }
@@ -914,13 +912,8 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
                   if (box.remote) return;
                   final id = profile['id'];
                   if (await box.configurationSelect(id)) {
-                    // Remember the choice across restarts; restoring it is
-                    // SelectionRestore.maybeRestore on BoxController. The node page's
-                    // container selection never comes through this path, so a visit
-                    // to it cannot overwrite what the user actually picked here.
-                    unawaited(
-                      box.setPreference(BoxController.lastConfigurationKey, id),
-                    );
+                    // The choice is remembered by the selection document
+                    // configurationSelect writes; there is no preference copy.
                     if (widget.picker && context.mounted) {
                       context.safeNestedPop();
                     }

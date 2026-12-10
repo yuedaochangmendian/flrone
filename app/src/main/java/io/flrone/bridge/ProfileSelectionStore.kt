@@ -18,9 +18,14 @@ object ProfileSelectionStore {
 
     /**
      * The selected member id, or null when the document is absent, unreadable
-     * or invalid. `config.prepare` uses it only after `DataStore.selectedProxy`
-     * fails to name a live profile, then falls back to the first profile.
+     * or invalid. `config.prepare` resolves it as the single authority for the
+     * next build; the settings mirror is derived from the answer.
      */
+    /** Whether a selection exists, without caring which one. The boot and
+     * update receivers gate their auto-start on this rather than on the
+     * settings mirror, which is a derived copy. */
+    fun hasSelection(directory: File?): Boolean = selectedProfileId(directory) != null
+
     fun selectedProfileId(directory: File?): Long? {
         val dir = directory ?: return null
         val file = File(dir, FILE_NAME)
