@@ -77,7 +77,7 @@ so they stay:
 - **Document format**: `profiles.json`, its `profiles` / `groups` arrays, `nextProfileId`, `nextGroupId`, `gid`; the format classes `ProfilesDocument` and `AppliedProfilesDocument` (the Kotlin `applyDocument` payload).
 - **Selection document**: `profile_selection.json` and `ProfileSelectionDocument`; its `selectedProfileId` field names the selected **member/node** inside `currentGroupId`, while the dashboard wire key `selectedProfileId` names a **configuration/group** id. Both uses keep the spelling: they denote different things, and `BoxController` separates them as `selectedConfigurationId` / `selectedMemberId`.
 - **Bridge protocol**: the `profiles.platform` op name and every payload key (`id`, `groupId`, `profileId`, `nodeId`, `selectedProfileId`, `single`, `remote`, …); event type `profiles`.
-- **Settings keys**: `profileId`, `profileCurrent`, `profilesMode`, `proxySelected`, `lastProfileId` and the rest of the persisted keys.
+- **Settings keys**: `profileId`, `profileCurrent`, `profilesMode`, `proxySelected` and the rest of the persisted keys. (`lastProfileId` is retired: the selection document is the only memory of the chosen profile.)
 - **Kotlin document readers**: `DartProfileStore`, `DartProfileWriter`, `FlroneProfiles` / `FlroneProfileWire` keep the document/wire vocabulary.
 - **FFI / Go**: `throne_*` exports, generated bindings, `live_exports.txt`, the kernel's `profiles_doc.go` JSON and `profile*` action names.
 - **Upstream Room columns**: `groups`, `profiles`, `user_order`, `display_order` (the legacy reader only).

@@ -7,9 +7,9 @@
 // test drives the real service over the real in-memory store and asserts the
 // same fixture the Kotlin suite asserts: `dartLabel` is what `nodeList()`
 // renders today, `kotlinLabel` is what StoredProfile renders. The rows where the
-// two differ (seven unlabelled protocol types, two `custom` fallbacks, and a
-// document the Kotlin reader cannot parse) are recorded in the fixture, so a
-// label change on either side fails one suite until the fixture records it.
+// two differ (two `custom` fallbacks and a document the Kotlin reader cannot
+// parse) are recorded in the fixture, so a label change on either side fails one
+// suite until the fixture records it.
 //
 // The fixture lives at app/src/test/resources/ because the Kotlin unit tests own
 // that directory; `flutter test` runs with `flutter/` as its working directory,
@@ -136,20 +136,14 @@ void main() {
     final differing = _rows()
         .where((row) => row['kotlinLabel'] != row['dartLabel'])
         .toList();
-    // The deliberate divergence is exactly the unlabelled protocol types, the
-    // custom fallback and the unparsable-document row; keeping this set pinned
-    // stops one side from quietly "fixing" a difference the other side still
-    // renders.
+    // What is left is exactly the two rendering choices the Dart store makes on
+    // purpose: the `Custom` fallback casing and rendering the label for a
+    // document the Kotlin reader cannot parse. Keeping this set pinned stops one
+    // side from quietly "fixing" a difference the other side still renders. The
+    // seven protocol labels that used to diverge are folded into one table.
     expect(
       differing.map((row) => '${row['type']}:${row['kotlinLabel']}>${row['dartLabel']}'),
       unorderedEquals(<String>[
-        'juicity:Juicity>juicity',
-        'trusttunnel:TrustTunnel>trusttunnel',
-        'mieru:Mieru>mieru',
-        'wireguard:WireGuard>wireguard',
-        'masque:MASQUE>masque',
-        'openvpn:OpenVPN>openvpn',
-        'openconnect:OpenConnect>openconnect',
         'custom:custom>Custom',
         'custom:custom>Custom',
         'trojan:trojan>Trojan',

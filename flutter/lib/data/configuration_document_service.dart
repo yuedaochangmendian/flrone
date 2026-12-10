@@ -1241,13 +1241,13 @@ class ConfigurationDocumentService {
   ///
   /// A second implementation of `StoredProfile.TYPE_LABELS` is unavoidable here:
   /// the Dart document store runs without the Kotlin row reader, so the table
-  /// cannot be folded into one function. It is *not* a copy: this map is
-  /// deliberately narrower (seven protocol types it does not name render their
-  /// raw stored string), `_nodeType` falls back to `Custom` where Kotlin renders
-  /// the stored `custom`, and this side never looks at `outbound_json` for a
-  /// non-custom row (Kotlin renders the raw type for one it cannot parse). Both sides are pinned row by row in
-  /// `app/src/test/resources/profile-display-labels.json`, which the Kotlin
-  /// `ProfileDisplayLabelsFixtureTest` and this package's
+  /// cannot be folded into one function. The labels themselves are the same
+  /// strings; the two remaining rendering differences are deliberate:
+  /// `_nodeType` falls back to `Custom` where Kotlin renders the stored
+  /// `custom`, and this side never looks at `outbound_json` for a non-custom row
+  /// (Kotlin renders the raw type for one it cannot parse). Both sides are
+  /// pinned row by row in `app/src/test/resources/profile-display-labels.json`,
+  /// which the Kotlin `ProfileDisplayLabelsFixtureTest` and this package's
   /// `profile_display_labels_test.dart` both read: any label change on either
   /// side fails one suite until the fixture records it.
   static const Map<String, String> _typeLabels = <String, String>{
@@ -1263,9 +1263,16 @@ class ConfigurationDocumentService {
     'hysteria2': 'Hysteria',
     'openvpn-client': 'OpenVPN',
     'tuic': 'TUIC',
+    'juicity': 'Juicity',
+    'trusttunnel': 'TrustTunnel',
     'anytls': 'AnyTLS',
+    'mieru': 'Mieru',
     'snell': 'Snell',
     'shadowtls': 'ShadowTLS',
+    'wireguard': 'WireGuard',
+    'masque': 'MASQUE',
+    'openvpn': 'OpenVPN',
+    'openconnect': 'OpenConnect',
     'ssh': 'SSH',
     'naive': 'Naive',
     'chain': 'Chain Proxy',
