@@ -355,17 +355,6 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.work:work-multiprocess than 2.8.1 is available: 2.12.0"
-        errorLine1="    implementation(&quot;androidx.work:work-multiprocess:2.8.1&quot;)"
-        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="152"
-            column="20"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
         message="A newer version of com.google.android.material:material than 1.8.0 is available: 1.14.0"
         errorLine1="    implementation(&quot;com.google.android.material:material:1.8.0&quot;)"
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">

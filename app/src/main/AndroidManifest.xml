@@ -383,13 +383,6 @@
             android:exported="false"
             />
 
-        <!-- Hosts RemoteCoroutineWorker (e.g. SubscriptionUpdater.UpdateTask) in the app process,
-             where DataStore.serviceState is maintained by BaseService -->
-        <service
-            android:name="androidx.work.multiprocess.RemoteWorkerService"
-            android:exported="false"
-            />
-
     </application>
 
 </manifest>
