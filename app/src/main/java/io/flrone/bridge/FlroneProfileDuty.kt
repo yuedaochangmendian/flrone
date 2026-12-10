@@ -30,9 +30,8 @@ import kotlinx.coroutines.withContext
  *  * **the auto-selector runtime** — it runs inside the kernel;
  *  * **narrow document side effects** — a document write cannot perform them
  *    itself: the GroupSort reposition after a test-result clear
- *    (`sort.reposition`), the newest-intent bump before a configuration save
- *    (`revision.edit`) and the subscription poller re-plan after a URL edit
- *    (`subscription.schedule`).
+ *    (`sort.reposition`) and the newest-intent bump before a configuration save
+ *    (`revision.edit`).
  *
  * The document-only ops that used to live here — `stats`, `reorder`,
  * `clearTestResults`, `nodeList`, `nodeReorder`, and the configuration
@@ -45,10 +44,11 @@ import kotlinx.coroutines.withContext
  * on this boundary. They never needed the Throne model for the read/write
  * itself, only the same `profiles.json` document Dart owns. What remains as
  * narrow duties are the side effects a document write cannot perform itself:
- * the GroupSort reposition after a test-result clear (`sort.reposition`), the
- * newest-intent bump before a configuration save (`revision.edit`,
- * `GroupRevisions.edit`) and the subscription poller re-plan after a URL edit
- * (`subscription.schedule`).
+ * the GroupSort reposition after a test-result clear (`sort.reposition`) and
+ * the newest-intent bump before a configuration save (`revision.edit`,
+ * `GroupRevisions.edit`). The URL-edit hook is no longer one of them: the
+ * refresh enqueue lives in Dart's subscription runtime, so the old
+ * `subscription.schedule` no-op arm is gone with its callers.
  *
  * `FlronePlatformBridge` used to carry 28 named `profiles.*` arms for these. They
  * are one `profiles.platform` call now, with `{op, payload}` and exactly the
@@ -86,13 +86,11 @@ object FlroneProfileDuty {
             FlroneProfiles.repositionTestResults(payload.requireLong("id"))
             null
         },
-        // The narrow remainders of the old configuration `write` (the document
+        // The narrow remainder of the old configuration `write` (the document
         // edit is Dart's now). `revision.edit` is the user-save intent bump
         // (`GroupRevisions.edit`) and must run BEFORE Dart's document write: a
         // subscription answer already downloading for the group is stale from
-        // that moment on. `subscription.schedule` is the document service's
-        // URL-edit hook; there is no poller to re-plan any more (the 24 h
-        // foreground timer lives in the UI engine), so it is a no-op.
+        // that moment on.
         "revision.edit" to { payload ->
             GroupRevisions.edit(payload.requireLong("id"))
             null
@@ -104,9 +102,6 @@ object FlroneProfileDuty {
         "revision.holds" to { payload ->
             GroupRevisions.holds(payload.requireLong("id"), payload.requireLong("ticket"))
         },
-        // No-op, kept only for the Dart call-site audit (see above); drop it once
-        // Dart stops sending it.
-        "subscription.schedule" to { _ -> null },
         // Bettbox's missed-update catch-up: the UI asks on resume which
         // subscriptions are past their interval and refreshes them through its
         // own queue. The host only owns the interval arithmetic (the group rows

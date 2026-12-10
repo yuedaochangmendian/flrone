@@ -26,8 +26,9 @@ This script closes that gap by checking the two tables against each other:
     or call would be a second reader/writer of the same document/selection, not
     a harmless duplicate. Partial ownership is thereby a gate, not an omission.
     The narrow side effects those Dart ops still ask the host for are separate
-    ops (`sort.reposition`, `revision.edit`, `subscription.schedule`,
-    `selection.mirror`), audited like any other;
+    ops (`sort.reposition`, `revision.edit`, `selection.mirror`), audited like
+    any other. The URL-edit refresh enqueue is not one: it lives in Dart's
+    subscription runtime, and the old `subscription.schedule` no-op arm is gone;
   * **the payload keys agree**: for every call whose payload is a map literal,
     the keys Dart sends are exactly the keys the Kotlin handler reads
     (`payload.requireLong("id")`, `payload["revision"]`, …). A key rename on
@@ -92,8 +93,8 @@ HOST_SERVICE_OPS: dict[str, str] = {
 # separately-listed Kotlin side effects: `clearTestResults` asks for
 # `sort.reposition` (GroupSort's BY_TEST_RESULT/BY_LATENCY reposition) and the
 # configuration `write` asks for `revision.edit` (the newest-intent bump before
-# its document edit) and `subscription.schedule` (the URL-edit hook; a no-op now
-# that the WorkManager poller is gone).
+# its document edit). The URL-edit refresh enqueue is Dart's subscription
+# runtime, not a platform op.
 DART_DOCUMENT_OPS: frozenset[str] = frozenset({
     "stats",
     "reorder",

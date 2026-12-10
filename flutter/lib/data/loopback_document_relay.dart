@@ -6,8 +6,9 @@
 // only place that maps the relay envelope onto [ConfigurationDocumentService].
 //
 // Host seams route back through the controller so a test still observes
-// data.refresh / revision.edit / sort.reposition / subscription.schedule as
-// bridge traffic.
+// data.refresh / revision.edit / sort.reposition as bridge traffic. The
+// URL-edit refresh hook has no host arm any more: it is the UI engine's
+// subscription runtime or a no-op.
 import 'configuration_store.dart'
     show ConfigurationRow, NodeRow, ProfilesDocument;
 import 'configuration_store_source.dart'
@@ -16,8 +17,8 @@ import 'configuration_document_service.dart' show ConfigurationDocumentService;
 import '../box_types.dart' show Json;
 
 /// The host callback the loopback needs. In box.dart this is the controller's
-/// [call]; the narrow `profiles.platform` side effects (sort.reposition /
-/// revision.edit / subscription.schedule) go through it as well.
+/// [call]; the two narrow `profiles.platform` side effects (sort.reposition /
+/// revision.edit) go through it.
 typedef LoopbackCall = Future<dynamic> Function(String method, [Json? args]);
 
 /// Builds the relay function. Signature and behaviour mirror the previous
@@ -42,8 +43,10 @@ buildLoopbackDocumentRelay(
         platform('sort.reposition', {'id': groupId}),
     beginGroupEdit: (groupId) async =>
         platform('revision.edit', {'id': groupId}),
-    rescheduleSubscriptions: (groupId) async =>
-        platform('subscription.schedule'),
+    // The URL-edit refresh enqueue lives in the UI engine's subscription
+    // runtime; this in-process relay has no queue, so the hook is an explicit
+    // no-op (the resume catch-up covers the next foreground).
+    rescheduleSubscriptions: (groupId) async {},
     readDefaultGroupName: readDefaultGroupName,
   );
   return (method, args) async {

@@ -15,10 +15,11 @@ import org.junit.Test
  * handler would be a second reader/writer. What stays are the side effects a
  * document write cannot perform itself: `sort.reposition` (GroupSort's
  * BY_TEST_RESULT/BY_LATENCY reposition after Dart cleared the columns, because
- * the sort keys are the parsed outbound model Dart does not have),
+ * the sort keys are the parsed outbound model Dart does not have) and
  * `revision.edit` (the `GroupRevisions` newest-intent bump that must precede the
- * configuration write) and `subscription.schedule` (the URL-edit hook; a no-op
- * now that there is no poller to re-plan).
+ * configuration write). The URL-edit refresh enqueue lives in Dart's
+ * subscription runtime, so the old `subscription.schedule` no-op arm must stay
+ * deleted.
  *
  * Like the other source contracts in this package these functions need a
  * device document store, so the JVM test pins the source shape.
@@ -79,10 +80,10 @@ class ProfileDutyOwnershipTest {
             duty.contains("\"revision.edit\" to {") &&
                 duty.contains("GroupRevisions.edit("),
         )
-        assertTrue(
-            "the URL edit's no-op hook must stay reachable from Dart (no poller to re-plan)",
-            duty.contains("\"subscription.schedule\" to {") &&
-                !duty.contains("SubscriptionScheduler.schedule()"),
+        assertFalse(
+            "the URL-edit refresh enqueue is Dart's subscription runtime; a subscription.schedule arm would be a dead second path",
+            duty.contains("\"subscription.schedule\" to {") ||
+                duty.contains("SubscriptionScheduler.schedule()"),
         )
         val profiles = source("bridge/FlroneProfiles.kt")
         assertTrue(

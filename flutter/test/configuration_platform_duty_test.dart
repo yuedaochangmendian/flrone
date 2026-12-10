@@ -2,7 +2,7 @@
 //
 // What still needs Kotlin — parsing, validation, the subscription queue, the
 // selection settings, the auto-selector runtime, and the narrow side effects
-// (`sort.reposition`, `revision.edit`, `subscription.schedule`) — goes through
+// (`sort.reposition`, `revision.edit`) — goes through
 // ONE channel method, `profiles.platform` with `{op, payload}`.
 // The old per-operation channel arms and the Go action-bus arms are gone; these
 // tests pin the shape and the single path (an attached kernel is never
@@ -270,7 +270,7 @@ void main() {
   );
 
   test(
-    'a URL edit re-plans the subscription poller through the narrow duty',
+    'a URL edit pushes the catalog and leaves the refresh to the runtime',
     () async {
       final harness = _documentBox(port: channel);
       await harness.store.replaceAll(
@@ -284,15 +284,11 @@ void main() {
       );
 
       // The host's poller reads its cached catalog, so the document push has to
-      // land before the hook: refresh, then schedule. The schedule arm is a
-      // no-op that reads no payload keys — the edited group id is consumed by
-      // the local runtime's refresh enqueue, never by Kotlin.
-      expect(_methods(calls), [
-        'revision.edit',
-        'data.refresh',
-        'subscription.schedule',
-      ]);
-      expect(dutyPayload(calls.last), isEmpty);
+      // land before the URL-edit hook. The hook itself is the owner's Dart
+      // callback (this harness has no subscription queue, so it no-ops); no
+      // `subscription.schedule` crosses the bridge any more.
+      expect(_methods(calls), ['revision.edit', 'data.refresh']);
+      expect(dutyPayload(calls.first), {'id': 1});
     },
   );
 
@@ -477,8 +473,8 @@ class _ToggleFs extends MemoryConfigurationStoreFs {
   // the store itself. This seam stands in for the service engine's
   // kernelWorker: it runs the same ConfigurationDocumentService ops against the local
   // store, and its host seams go back through the box channel so the existing
-  // tests still observe data.refresh / revision.edit / sort.reposition /
-  // subscription.schedule as bridge traffic.
+  // tests still observe data.refresh / revision.edit / sort.reposition as
+  // bridge traffic. The URL-edit hook has no host arm (Dart runtime or no-op).
   final owner = ConfigurationDocumentService(
     storeSource: source,
     refreshCatalog: () async {
@@ -492,8 +488,9 @@ class _ToggleFs extends MemoryConfigurationStoreFs {
         box.configurationPlatform('sort.reposition', {'id': groupId}),
     beginGroupEdit: (groupId) async =>
         box.configurationPlatform('revision.edit', {'id': groupId}),
-    rescheduleSubscriptions: (groupId) async =>
-        box.configurationPlatform('subscription.schedule'),
+    // The URL-edit refresh enqueue is the UI engine's subscription runtime;
+    // this harness has no queue, so the hook is the production no-op.
+    rescheduleSubscriptions: (groupId) async {},
     readDefaultGroupName: () async => 'Default',
   );
   Future<dynamic> relay(String method, Map<String, dynamic> args) async {

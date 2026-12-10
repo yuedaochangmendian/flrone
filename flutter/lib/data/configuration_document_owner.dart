@@ -65,12 +65,14 @@ class ConfigurationDocumentOwner {
   Future<void> Function(int groupId)? _beginGroupEdit;
 
   /// FD-10: the URL-edit hook, carrying the edited group id. The UI engine
-  /// binds the real refresh enqueue; the fallback stays the (no-op) host arm.
+  /// binds the real refresh enqueue; an unbound owner falls back to a no-op
+  /// (the resume catch-up refreshes the group on the next foreground).
   Future<void>? Function(int groupId)? _rescheduleSubscriptions;
 
-  /// Installs the narrow Kotlin duties that ride inside the document write
-  /// path. The owner never reaches into `profiles.platform` itself — the host
-  /// engine supplies them (the UI engine goes through its box bridge).
+  /// Installs the narrow duties that ride inside the document write path: the
+  /// two Kotlin side effects (the owner never reaches into `profiles.platform`
+  /// itself — the hosting engine supplies them) and the URL-edit refresh hook,
+  /// which is the UI engine's Dart subscription runtime.
   void bindDuties({
     required Future<void> Function(int groupId) repositionTestResults,
     required Future<void> Function(int groupId) beginGroupEdit,
@@ -148,13 +150,11 @@ class ConfigurationDocumentOwner {
         }
       },
       rescheduleSubscriptions: (groupId) async {
-        final duty = _rescheduleSubscriptions;
-        if (duty != null) {
-          await duty(groupId);
-        } else {
-          // The no-op host arm reads no payload keys (platform_duty_audit).
-          await profileDuty('subscription.schedule', const {});
-        }
+        // The UI engine binds the subscription runtime's refresh enqueue. An
+        // owner built without it has nothing to enqueue on, which is an
+        // explicit no-op: the URL edit cleared the group's last-update stamp,
+        // so the resume catch-up refreshes it on the next foreground.
+        await _rescheduleSubscriptions?.call(groupId);
       },
       readDefaultGroupName: () async => defaultName,
     );

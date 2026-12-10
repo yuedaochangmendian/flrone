@@ -63,10 +63,10 @@ extension ConfigurationsApi on BoxController {
   // (the Go importer/normalizer/validator/exporter actions), the subscription
   // queue, the host's selection setting, the auto-selector runtime (status/
   // recheck/the pin notice), or one of the narrow side effects
-  // (`sort.reposition`, `revision.edit`, `subscription.schedule`): ONE
-  // `profiles.platform` call with `{op, payload}`. `FlroneProfileDuty.kt` lists
-  // the ops; tools/diagnostics/platform_duty_audit.py holds the two sides
-  // together, so an op cannot drift or go dead.
+  // (`sort.reposition`, `revision.edit`): ONE `profiles.platform` call with
+  // `{op, payload}`. `FlroneProfileDuty.kt` lists the ops;
+  // tools/diagnostics/platform_duty_audit.py holds the two sides together, so
+  // an op cannot drift or go dead.
   Future<dynamic> configurationPlatform(String op, [Json payload = const {}]) =>
       call('profiles.platform', {'op': op, 'payload': payload});
 

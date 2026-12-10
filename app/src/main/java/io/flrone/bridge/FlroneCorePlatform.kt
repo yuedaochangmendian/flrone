@@ -333,6 +333,17 @@ object FlroneCorePlatform : CorePlatform {
         ""
     }
 
+    /**
+     * The kernel's ClearDNSCache platform hook (sing-box `dns.Router.ClearCache`).
+     *
+     * Intentionally empty, not a stub to fill: the same call already cleared
+     * sing-box's own DNS cache before reaching this hook, and Android exposes no
+     * public API to flush the OS resolver cache (the desktop backends shell out
+     * to resolvectl/ipconfig). Proxy traffic resolves through sing-box's cache,
+     * so there is nothing left for the host to do; answering an error here would
+     * only make the kernel treat a successful flush as a failure. Bettbox's
+     * Android host has the same empty hook.
+     */
     fun clearDnsCache() {}
 
     // --- notifications ----------------------------------------------------

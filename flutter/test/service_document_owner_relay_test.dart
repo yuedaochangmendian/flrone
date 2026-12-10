@@ -86,7 +86,9 @@ void main() {
       repositionTestResults: (groupId) =>
           h.duty('sort.reposition', {'id': groupId}),
       beginGroupEdit: (groupId) => h.duty('revision.edit', {'id': groupId}),
-      rescheduleSubscriptions: (groupId) => h.duty('subscription.schedule', {}),
+      // The URL-edit refresh enqueue has no host arm any more; a test host
+      // records it locally instead.
+      rescheduleSubscriptions: (groupId) => h.duty('subscription.refresh', {}),
     );
     return built;
   }

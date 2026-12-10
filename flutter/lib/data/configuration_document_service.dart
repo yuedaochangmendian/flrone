@@ -22,10 +22,12 @@
 //    `GroupRevisions`' newest-intent counter (Kotlin, in memory) must move
 //    *before* the document does: a subscription answer already downloading would
 //    otherwise apply over the edit. It is an intent bump, not a write.
-//  * `subscription.schedule` — kept as the URL-edit hook for the document
-//    service contract. There is no poller to re-plan any more (the UI engine's
-//    24 h foreground timer reads the current group rows each time), so the host
-//    arm is a no-op.
+//  * the URL-edit hook — a URL change clears the group's subscription
+//    metadata/last-update inside the edit and then asks the owner to enqueue
+//    one refresh (the UI engine's subscription runtime, showDiff: false, the
+//    same semantics the Kotlin form save had). An owner without a runtime is
+//    an explicit no-op, and the resume catch-up covers it. It no longer
+//    crosses the bridge: the old `subscription.schedule` no-op host arm is gone.
 //  * `data.refresh` — Kotlin reads the same document through DartProfileStore's
 //    mtime cache. Every write here calls the existing refresh path (which
 //    invalidates that cache and schedules the catalog push), so Kotlin readers
@@ -57,12 +59,12 @@ typedef ConfigurationTestResultReposition = Future<void> Function(int groupId);
 /// `GroupRevisions.edit`): an answer already downloading is stale from then on.
 typedef ConfigurationGroupEditBegin = Future<void> Function(int groupId);
 
-/// The URL-edit hook (`profiles.platform` op `subscription.schedule`). The
-/// host arm is a no-op now: the UI engine's 24 h foreground timer reads the
-/// current group rows, so there is no poller to re-plan.
-/// FD-10: the URL-edit hook. Carries the edited group id so the UI engine can
-/// enqueue the one refresh a URL edit needs (Kotlin's form save dispatches the
-/// same `subscription.refresh` with `showDiff: false`).
+/// FD-10: the URL-edit hook. Carries the edited group id so the owner can
+/// enqueue the one refresh a URL edit needs (the same `subscription.refresh`
+/// with `showDiff: false` the Kotlin form save dispatched). No host arm: the
+/// UI engine's subscription runtime is the only implementation; without one
+/// the hook is a no-op and the resume catch-up refreshes the group on the next
+/// foreground.
 typedef ConfigurationSubscriptionReschedule = Future<void> Function(
   int groupId,
 );

@@ -278,7 +278,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   /// Builds an in-process stand-in for the owner from an injected test store.
   /// Host seams route back through this controller so a test still observes
-  /// data.refresh / revision.edit / sort.reposition / subscription.schedule.
+  /// data.refresh / revision.edit / sort.reposition.
   /// The implementation lives in `data/loopback_document_relay.dart`.
   Future<dynamic> Function(String method, Map<String, dynamic> args)
   _loopbackDocumentRelay(ConfigurationStoreSource source) =>
@@ -727,9 +727,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// the configuration editor's `config`/`read`/`write`) are Dart-owned now.
   /// They read/write the same [configurationStore] document; the host keeps only
   /// the narrow side effects — `sort.reposition` (GroupSort), `revision.edit`
-  /// (the newest-intent bump before a save), `subscription.schedule` (the
-  /// URL-edit hook, a no-op now that there is no poller) and the `data.refresh`
-  /// catalog push.
+  /// (the newest-intent bump before a save) and the `data.refresh` catalog
+  /// push. The URL-edit refresh hook is the local subscription runtime or a
+  /// no-op; it never crosses the bridge.
   late final ConfigurationDocumentService
   profileDocuments = ConfigurationDocumentService(
     storeSource: configurationStore,
@@ -750,23 +750,23 @@ class BoxController extends ChangeNotifier implements KernelHost {
       await configurationPlatform('revision.edit', {'id': groupId});
     },
     rescheduleSubscriptions: (groupId) async {
-      // FD-10: the local runtime owns the queue when the owner install ran;
-      // without it the host arm stays the (no-op) URL-edit hook it was.
+      // FD-10: the local runtime owns the queue when the owner install ran.
       final runtime = subscriptionRuntime;
-      if (runtime != null) {
-        try {
-          await runtime.refresh(groupId, showDiff: false);
-        } catch (error) {
-          // A saved URL edit must not turn into a failed save because the
-          // refresh enqueue raced teardown; the next poll retries anyway.
-          report(error);
-        }
+      if (runtime == null) {
+        // No queue to enqueue on (it was never installed or is torn down).
+        // This is an explicit no-op: the resume catch-up
+        // (`MissedSubscriptionCheck` -> `subscription.due`) refreshes the
+        // group on the next foreground because the URL edit cleared its
+        // last-update stamp.
         return;
       }
-      // The host arm is a no-op that reads no payload keys
-      // (platform_duty_audit): the edited group id is consumed by the local
-      // runtime above, never by Kotlin.
-      await configurationPlatform('subscription.schedule');
+      try {
+        await runtime.refresh(groupId, showDiff: false);
+      } catch (error) {
+        // A saved URL edit must not turn into a failed save because the
+        // refresh enqueue raced teardown; the next poll retries anyway.
+        report(error);
+      }
     },
     readDefaultGroupName: _hostDefaultGroupName,
   );

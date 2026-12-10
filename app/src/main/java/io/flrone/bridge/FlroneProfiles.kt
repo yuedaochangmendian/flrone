@@ -38,8 +38,8 @@ import kotlinx.coroutines.withContext
  * The configuration editor's group manifest (`config`/`read`/`write`) is no longer here: it only reads and edits the
  * same `profiles.json` document Dart owns, so it moved to Dart's `ProfileDocumentService` (its revision guard, key
  * whitelist and membership equality live there). What remains here needs the auto-selector runtime and the narrow side
- * effects the duty table names (`revision.edit` before a configuration save; `subscription.schedule` remains as the
- * document service's no-op URL-edit hook).
+ * effects the duty table names (`revision.edit` before a configuration save; the URL-edit refresh enqueue lives in
+ * Dart's subscription runtime, so there is no `subscription.schedule` arm any more).
  * Every subscription fetch/refresh is dispatched to the UI engine's Dart
  * owner queue; the only platform fetch left is the `subscription.fetch` host
  * seam (`SubscriptionHostFetch`).

@@ -94,10 +94,9 @@ ConfigurationDocumentOwner installDocumentOwner(
     rescheduleSubscriptions: (groupId) async {
       final runtime = urlEditRuntime;
       if (runtime == null) {
-        // No queue yet (or torn down): the host arm stays the no-op hook it
-        // was (it reads no payload keys — platform_duty_audit), and the next
-        // automatic poll picks the edit up.
-        await controller.configurationPlatform('subscription.schedule');
+        // No queue yet (or torn down): an explicit no-op. The URL edit
+        // cleared the group's last-update stamp, so the resume catch-up
+        // (`subscription.due`) refreshes it on the next foreground.
         return;
       }
       try {
