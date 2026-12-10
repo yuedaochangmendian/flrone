@@ -4,10 +4,18 @@ package io.flrone.bridge
  * The one queue every host event leaves the process through.
  *
  * Three lanes, as in FlClash's `core/message.go`: a **state** lane for snapshots whose loss
- * would leave a screen permanently wrong (it is only bounded so a leak still ends), a 256-entry
- * **priority** lane for the ordinary pushes, and a 256-entry **bulk** lane for the feeds whose
- * size follows the payload (log tails, the connection list). A full priority or bulk lane
- * evicts its own oldest message, never another lane's.
+ * would leave a screen permanently wrong, a 256-entry **priority** lane for the ordinary
+ * pushes, and a 256-entry **bulk** lane for the feeds whose size follows the payload (log
+ * tails, the connection list). A full priority or bulk lane evicts its own oldest message,
+ * never another lane's.
+ *
+ * The state lane never evicts. Its producers send whole snapshots (`settings`,
+ * `preferences`) or an idempotent ping (`intentAvailable`), so a repeat of one type
+ * **supersedes** the queued one in place: the newest value is what a screen must see, and
+ * the queue stays bounded by the number of distinct state types instead of by an eviction
+ * count that silently dropped a document. Evicting the oldest here used to contradict the
+ * lane's own promise — a lost `settings` snapshot left the UI on pre-write values until an
+ * unrelated write happened to push again.
  *
  * Delivery is batched: the queue is drained when 32 messages are waiting or after 16 ms,
  * whichever comes first, and the drained messages go out in one platform-thread turn. Priority
@@ -31,6 +39,10 @@ internal class EventPump(
     /**
      * One outbound queue. The order of the enum values is the drain preference: state first,
      * then priority with the bulk starvation guard, then bulk alone.
+     *
+     * The state bound is a leak stop, not an eviction rule: state entries supersede by type
+     * (see [coalesce]), so it can only be reached by a producer that invents unbounded type
+     * names — at which point dropping is the honest answer.
      */
     enum class Lane(val bound: Int) {
         STATE(1024),
@@ -54,6 +66,10 @@ internal class EventPump(
     private val enqueued = IntArray(queues.size)
     private val flushed = IntArray(queues.size)
     private val dropped = IntArray(queues.size)
+
+    /// State entries replaced by a newer snapshot of the same type. Not a loss: the newest
+    /// value is the one a screen needs, and the replaced payload would have been stale.
+    private val superseded = IntArray(queues.size)
 
     /** Consecutive priority messages drained since the last bulk turn. */
     private var burst = 0
@@ -134,6 +150,14 @@ internal class EventPump(
             }
             if (encodedBytes) bulkBytes += (payload as ByteArray).size
             val queue = queues[lane.ordinal]
+            if (lane == Lane.STATE && coalesce(queue, type, Item(lane, type, payload))) {
+                // The newest snapshot of this type replaced the queued one in place: depth
+                // did not move, the superseded payload never leaves, and the drain is already
+                // armed from the enqueue that put it there.
+                enqueued[lane.ordinal]++
+                superseded[lane.ordinal]++
+                return
+            }
             if (queue.size >= lane.bound) {
                 queue.removeFirst()
                 dropped[lane.ordinal]++
@@ -144,6 +168,20 @@ internal class EventPump(
             if (depth > maxDepth) maxDepth = depth
             arm(if (depth >= BATCH_SIZE) 0L else BATCH_MILLIS)
         }
+    }
+
+    /**
+     * State lanes carry whole snapshots or idempotent pings, so a repeat of one type replaces
+     * the queued entry in place and keeps its position. Returns true when it replaced.
+     */
+    private fun coalesce(queue: ArrayDeque<Item>, type: String, next: Item): Boolean {
+        for (index in queue.indices) {
+            if (queue[index].type == type) {
+                queue[index] = next
+                return true
+            }
+        }
+        return false
     }
 
     private fun drop(lane: Lane) {
@@ -161,6 +199,7 @@ internal class EventPump(
             enqueued.fill(0)
             flushed.fill(0)
             dropped.fill(0)
+            superseded.fill(0)
             burst = 0
             maxDepth = 0
             bulkBytes = 0L
@@ -212,6 +251,7 @@ internal class EventPump(
             out["$key.enqueued"] = enqueued[lane.ordinal]
             out["$key.flushed"] = flushed[lane.ordinal]
             out["$key.dropped"] = dropped[lane.ordinal]
+            out["$key.superseded"] = superseded[lane.ordinal]
             out["$key.depth"] = queues[lane.ordinal].size
         }
         out["bulk.bytes"] = bulkBytes

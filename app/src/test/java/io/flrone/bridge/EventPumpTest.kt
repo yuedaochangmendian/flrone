@@ -183,6 +183,54 @@ class EventPumpTest {
     }
 
     @Test
+    fun `a repeated state snapshot supersedes the queued one instead of queueing twice`() {
+        val harness = Harness()
+        harness.pump.attach()
+        harness.pump.enqueue("settings", mapOf("v" to 1), EventPump.Lane.STATE)
+        harness.pump.enqueue("preferences", mapOf("p" to 1), EventPump.Lane.STATE)
+        harness.pump.enqueue("settings", mapOf("v" to 2), EventPump.Lane.STATE)
+        assertEquals(
+            "the superseded snapshot does not take a second slot",
+            2,
+            harness.pump.snapshot()["state.depth"],
+        )
+
+        harness.scheduler.runAll()
+        val state = harness.delivered.filter {
+            (it["type"] as String) in setOf("settings", "preferences")
+        }
+        assertEquals(2, state.size)
+        assertEquals("settings", state[0]["type"])
+        assertEquals(
+            "the newest snapshot is the one delivered",
+            mapOf("v" to 2),
+            state[0]["value"],
+        )
+        assertEquals("preferences", state[1]["type"])
+        assertEquals(
+            "supersession is not a drop",
+            0,
+            harness.pump.snapshot()["state.dropped"],
+        )
+        assertEquals(1, harness.pump.snapshot()["state.superseded"])
+    }
+
+    @Test
+    fun `a state snapshot survives more repeats than the lane bound would allow`() {
+        val harness = Harness()
+        harness.pump.attach()
+        // 2000 settings snapshots is far past the 1024 leak stop; without coalescing the
+        // oldest would be evicted and the newest would still queue behind it, but every
+        // superseded payload would have been counted as dropped. The contract is one slot,
+        // newest value, zero drops.
+        repeat(2000) { harness.pump.enqueue("settings", mapOf("v" to it), EventPump.Lane.STATE) }
+        harness.scheduler.runAll()
+        assertEquals(1, harness.delivered.size)
+        assertEquals(mapOf("v" to 1999), harness.delivered.single()["value"])
+        assertEquals(0, harness.pump.snapshot()["state.dropped"])
+    }
+
+    @Test
     fun `no listener means the encoder is never called`() {
         val harness = Harness()
         var encodes = 0
