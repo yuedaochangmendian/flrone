@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.preference.PreferenceDataStore
 import com.king.camera.scan.CameraScan
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -17,6 +16,7 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.database.preference.SettingsDataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ui.FirstStartPrompts
 import io.nekohasekai.sagernet.ui.WifiPermissionFlow
@@ -138,7 +138,7 @@ class FlroneActivity : FlutterFragmentActivity(), OnPreferenceDataStoreChangeLis
         super.onDestroy()
     }
 
-    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+    override fun onPreferenceDataStoreChanged(store: SettingsDataStore, key: String) {
         if (key == Key.HIDE_FROM_RECENT_APPS) applyHideFromRecentApps(DataStore.hideFromRecentApps)
     }
 

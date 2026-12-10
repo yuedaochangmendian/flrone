@@ -11,7 +11,6 @@ import android.os.SystemClock
 import android.text.format.Formatter
 import android.view.View
 import android.widget.RemoteViews
-import androidx.preference.PreferenceDataStore
 import io.flrone.bridge.BackgroundCadence
 import io.flrone.bridge.LowRamDevice
 import io.nekohasekai.sagernet.Key
@@ -23,6 +22,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.database.preference.SettingsDataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -83,7 +83,7 @@ object Widgets {
     fun watchSelection(context: Context) {
         val app = context.applicationContext
         DataStore.configurationStore.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
-            override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+            override fun onPreferenceDataStoreChanged(store: SettingsDataStore, key: String) {
                 if (key == Key.PROFILE_ID) runOnDefaultDispatcher { requestUpdate(app) }
             }
         })

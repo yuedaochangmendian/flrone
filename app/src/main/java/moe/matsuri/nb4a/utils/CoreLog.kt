@@ -1,12 +1,12 @@
 package moe.matsuri.nb4a.utils
 
-import androidx.preference.PreferenceDataStore
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsDocumentWatch
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.database.preference.SettingsDataStore
 import io.nekohasekai.sagernet.ktx.app
 import java.io.File
 import java.io.FileInputStream
@@ -114,7 +114,7 @@ object CoreLog {
         }
         if (!register) return
         DataStore.configurationStore.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
-            override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+            override fun onPreferenceDataStoreChanged(store: SettingsDataStore, key: String) {
                 if (key == SettingsRegistry.LOG_LEVEL.key || key == Key.LOG_BUF_SIZE) refreshSettings()
             }
         })

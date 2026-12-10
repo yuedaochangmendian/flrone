@@ -1,13 +1,12 @@
 package io.nekohasekai.sagernet.database.preference
 
-import androidx.preference.PreferenceDataStore
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import io.nekohasekai.sagernet.ktx.PreferenceProxy
 import io.nekohasekai.sagernet.document.json.JsonArray
 import io.nekohasekai.sagernet.document.json.JsonInput
 
 /**
- * The configuration store: a [PreferenceDataStore] over the settings documents, in the desktop's
+ * The configuration store: a [SettingsDataStore] over the settings documents, in the desktop's
  * encodings (SettingsRepo.cpp): booleans "true"/"false" (read back "true" or "1"), integers as decimal text, string
  * lists and string sets as compact JSON arrays, strings raw. The store is shared by every process and read without a
  * cache.
@@ -19,13 +18,13 @@ import io.nekohasekai.sagernet.document.json.JsonInput
  * a missing mount is a start-up ordering bug, not a state a preference read may paper over.
  *
  * The one-argument getters return what is stored (null when the row is missing or unparsable). The two-argument
- * [PreferenceDataStore] getters fall back to [defaults] (the encoded default of a registered key) before the
+ * [SettingsDataStore] getters fall back to [defaults] (the encoded default of a registered key) before the
  * caller's default, so a preference screen shows the effective value of a key without persisting it.
  */
 @Suppress("MemberVisibilityCanBePrivate", "unused")
 class SettingsStore(
     private val defaults: (String) -> String? = { null },
-) : PreferenceDataStore() {
+) : SettingsDataStore() {
 
     /**
      * The document must be mounted before any read or write. The first read happens in
@@ -251,7 +250,7 @@ class SettingsStore(
     fun putInt(key: String, value: Int?) = if (value == null) remove(key) else putInt(key, value)
     fun putLong(key: String, value: Long?) = if (value == null) remove(key) else putLong(key, value)
 
-    /** The JSON-array delegate next to the PreferenceDataStore ones of ktx/Preferences.kt. */
+    /** The JSON-array delegate next to the SettingsDataStore ones of ktx/Preferences.kt. */
     fun stringList(
         name: String,
         defaultValue: () -> List<String> = { emptyList() },

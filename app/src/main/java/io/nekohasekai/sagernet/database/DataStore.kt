@@ -3,12 +3,12 @@ package io.nekohasekai.sagernet.database
 import android.os.Binder
 import android.os.Build
 import android.provider.Settings
-import androidx.preference.PreferenceDataStore
 import io.flrone.bridge.ControllerSecret
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.VpnService
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.database.preference.SettingsDataStore
 import io.nekohasekai.sagernet.database.preference.SettingsStore
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.boolean
@@ -338,6 +338,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var subscriptionLink by profileCacheStore.string(Key.SUBSCRIPTION_LINK)
 
-    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+    override fun onPreferenceDataStoreChanged(store: SettingsDataStore, key: String) {
     }
 }

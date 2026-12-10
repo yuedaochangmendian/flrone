@@ -19,7 +19,6 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
-import androidx.preference.Preference
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import com.google.android.material.snackbar.Snackbar
@@ -63,8 +62,6 @@ fun broadcastReceiver(callback: (Context, Intent) -> Unit): BroadcastReceiver =
     object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = callback(context, intent)
     }
-
-fun Preference.remove() = parent!!.removePreference(this)
 
 @JvmOverloads
 fun DialogFragment.showAllowingStateLoss(fragmentManager: FragmentManager, tag: String? = null) {

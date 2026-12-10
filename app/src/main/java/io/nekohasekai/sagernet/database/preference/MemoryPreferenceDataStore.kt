@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.database.preference
 
-import androidx.preference.PreferenceDataStore
 import java.nio.ByteBuffer
 
 /**
@@ -15,9 +14,9 @@ import java.nio.ByteBuffer
  * The value codec is the one the retired row used ([Value]): booleans as one
  * byte, longs as eight, strings as UTF-8, string sets as a length-prefixed list.
  * The delegate helpers (`boolean()`, `long()`, `string()`, `stringToInt()`) come
- * from `ktx/Preferences.kt` and only need [PreferenceDataStore].
+ * from `ktx/Preferences.kt` and only need [SettingsDataStore].
  */
-class MemoryPreferenceDataStore : PreferenceDataStore() {
+class MemoryPreferenceDataStore : SettingsDataStore() {
 
     private val values = HashMap<String, Value>()
 

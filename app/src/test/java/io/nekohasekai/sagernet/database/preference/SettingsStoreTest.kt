@@ -132,7 +132,7 @@ class SettingsStoreTest {
         store.putString("seed", "1")
         val seen = mutableListOf<String>()
         store.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
-            override fun onPreferenceDataStoreChanged(store: androidx.preference.PreferenceDataStore, key: String) {
+            override fun onPreferenceDataStoreChanged(store: SettingsDataStore, key: String) {
                 seen += key
             }
         })
@@ -199,7 +199,7 @@ class SettingsStoreTest {
         store.putString("seed", "1")
         val seen = mutableListOf<String>()
         store.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
-            override fun onPreferenceDataStoreChanged(store: androidx.preference.PreferenceDataStore, key: String) {
+            override fun onPreferenceDataStoreChanged(store: SettingsDataStore, key: String) {
                 seen += key
             }
         })
@@ -219,7 +219,7 @@ class SettingsStoreTest {
         store.putString("seed", "1")
         val seen = mutableListOf<String>()
         store.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
-            override fun onPreferenceDataStoreChanged(store: androidx.preference.PreferenceDataStore, key: String) {
+            override fun onPreferenceDataStoreChanged(store: SettingsDataStore, key: String) {
                 seen += key
             }
         })

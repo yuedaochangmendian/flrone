@@ -1,31 +1,31 @@
 package io.nekohasekai.sagernet.ktx
 
-import androidx.preference.PreferenceDataStore
+import io.nekohasekai.sagernet.database.preference.SettingsDataStore
 import kotlin.reflect.KProperty
 
-fun PreferenceDataStore.string(
+fun SettingsDataStore.string(
     name: String,
     defaultValue: () -> String = { "" },
 ) = PreferenceProxy(name, defaultValue, ::getString, ::putString)
 
-fun PreferenceDataStore.boolean(
+fun SettingsDataStore.boolean(
     name: String,
     defaultValue: () -> Boolean = { false },
 ) = PreferenceProxy(name, defaultValue, ::getBoolean, ::putBoolean)
 
-fun PreferenceDataStore.int(
+fun SettingsDataStore.int(
     name: String,
     defaultValue: () -> Int = { 0 },
 ) = PreferenceProxy(name, defaultValue, ::getInt, ::putInt)
 
-fun PreferenceDataStore.stringToInt(
+fun SettingsDataStore.stringToInt(
     name: String,
     defaultValue: () -> Int = { 0 },
 ) = PreferenceProxy(name, defaultValue, { key, default ->
     getString(key, "$default")?.toIntOrNull() ?: default
 }, { key, value -> putString(key, "$value") })
 
-fun PreferenceDataStore.long(
+fun SettingsDataStore.long(
     name: String,
     defaultValue: () -> Long = { 0L },
 ) = PreferenceProxy(name, defaultValue, ::getLong, ::putLong)

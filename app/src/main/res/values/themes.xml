@@ -52,7 +52,6 @@
         <item name="textAppearanceButton">@style/TextAppearance.SagerNet.Button</item>
         <item name="tabStyle">@style/Widget.SagerNet.TabLayout</item>
         <item name="dialogButtonColor">?attr/primaryOrTextPrimary</item>
-        <item name="preferenceTheme">@style/PreferenceThemeOverlay.SagerNet</item>
 
     </style>
 
@@ -121,8 +120,8 @@
         <item name="windowFixedHeightMinor">@null</item>
     </style>
 
-    <!-- Every alert dialog: MaterialAlertDialogBuilder, and AppCompat's builder (the preference dialogs) through
-         ThemeOverlay.SagerNet.AlertDialog. The Material 3 layout keeps the buttons on the 24dp content margins. -->
+    <!-- Every alert dialog: MaterialAlertDialogBuilder through ThemeOverlay.SagerNet.AlertDialog.
+         The Material 3 layout keeps the buttons on the 24dp content margins. -->
     <style name="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet">
         <item name="alertDialogStyle">@style/MaterialAlertDialog.SagerNet</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Dialog</item>
@@ -173,10 +172,6 @@
     <style name="Widget.SagerNet.Button.TextButton.Dialog.Flush">
         <item name="android:layout_marginStart">0dp</item>
         <item name="android:layout_marginLeft">0dp</item>
-    </style>
-
-    <!-- Section notes (category summaries) wrap instead of being cut to one line -->
-    <style name="PreferenceThemeOverlay.SagerNet" parent="PreferenceThemeOverlay">
     </style>
 
     <style name="Widget.MaterialComponents.Chip.Choice.SagerNet">
