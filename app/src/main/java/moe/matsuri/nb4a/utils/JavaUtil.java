@@ -9,9 +9,6 @@ import android.os.Build;
 import android.text.TextUtils;
 import android.webkit.WebView;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.ToNumberPolicy;
 
 import java.io.File;
 import java.io.RandomAccessFile;
@@ -119,15 +116,5 @@ public class JavaUtil {
             return BuildConfig.APPLICATION_ID;
         }
     }
-
-    // gson
-
-    public static final Gson gson = new GsonBuilder()
-            .setPrettyPrinting()
-            .setNumberToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
-            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
-            .setLenient()
-            .disableHtmlEscaping()
-            .create();
 
 }
