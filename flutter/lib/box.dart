@@ -1646,11 +1646,32 @@ class BoxController extends ChangeNotifier implements KernelHost {
         lastDriverRateAt = DateTime.now();
       }
     }
+    // One dispatch contract: a handler returns the aspects it changed (null =
+    // nothing to notify). The tail below is the ONLY place an event notifies,
+    // so a handler cannot mutate state and silently skip the notification by
+    // returning early — the mixed contract this switch used to have.
+    final aspects = _applyEventFields(type, value, fromDriver: fromDriver);
+    if (aspects == null) return;
+    // A burst of list events shares one rebuild; everything else notifies as it
+    // lands. While hidden, high-frequency aspects are held for the resume flush.
+    _dispatch(aspects, _batchedTypes.contains(type));
+  }
+
+  /// The field half of one event: mutate the controller's state and answer with
+  /// the aspects that moved, or null when the event changed nothing a watcher
+  /// reads (or published its own notification through a dedicated feed).
+  List<BoxAspect>? _applyEventFields(
+    String type,
+    Object? value, {
+    required bool fromDriver,
+  }) {
     var aspects = const [BoxAspect.state];
-    switch (item['type']) {
+    switch (type) {
       case 'memory':
         final nextMemory = json(value);
-        if (const DeepCollectionEquality().equals(memory, nextMemory)) return;
+        if (const DeepCollectionEquality().equals(memory, nextMemory)) {
+          return null;
+        }
         memory = nextMemory;
         aspects = const [BoxAspect.memory];
       case 'lan':
@@ -1663,7 +1684,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // Icon bytes are not counted by imageCache; a trim is exactly when they should go.
         appIcons.clear();
         processInfo.clear();
-        return;
+        return null;
       // Go pushes the OpenVPN/OpenConnect status list on every endpoint change.
       // Cache the newest snapshot and fan it out; the value is a JSON array,
       // never an answer or a secret.
@@ -1676,11 +1697,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
             : <Json>[];
         vpnStatusSnapshot = List<Json>.unmodifiable(statuses);
         eventBus.emit(VpnStatusEvent(vpnStatusSnapshot));
-        return;
+        return null;
       // The host's traffic poller: one attributed delta per tick (hosts/nodes/rules/apps).
       case 'trafficDeltas':
         eventBus.emit(BoxTrafficDeltaEvent(json(value)));
-        return;
+        return null;
       case 'dashboard':
         // One merge rule for both feeds: each frame writes only the fields its
         // source owns (see [mergeDashboard]).
@@ -1690,7 +1711,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
           fromDriver: fromDriver,
         );
         if (const DeepCollectionEquality().equals(dashboard, nextDashboard)) {
-          return;
+          return null;
         }
         const counters = {
           'memory',
@@ -1747,25 +1768,28 @@ class BoxController extends ChangeNotifier implements KernelHost {
         selectionRestore.maybeRestore();
       case 'groups':
         _applyGroups(value);
-        return;
       case 'subscriptionState':
         // Queue state of one subscription group (gid -> 0 idle / 1 queued / 2 running).
         // Idle removes the entry; queued/running keep the profile card's spinner alive
         // across the whole download. State is merged into BoxAspect.state so watchers
         // rebuild immediately, without waiting for the (possibly absent) report event.
-        final gid = (value['gid'] as num?)?.toInt();
-        final state = (value['state'] as num?)?.toInt() ?? 0;
-        if (gid == null) return;
+        final queue = json(value);
+        final gid = (queue['gid'] as num?)?.toInt();
+        final state = (queue['state'] as num?)?.toInt() ?? 0;
+        if (gid == null) return null;
         subscriptionRun.applyState(gid, state);
+      // The three live feeds notify through their own change callbacks (the
+      // same ones the bulk-decode path uses), so a map frame and an encoded
+      // frame dispatch identically. Nothing for the event tail to add.
       case 'connections':
         _applyConnections(value);
-        return;
+        return null;
       case 'logs':
         _applyLogs(value);
-        return;
+        return null;
       case 'logcat':
         _applyLogcat(value);
-        return;
+        return null;
       case 'testSession':
         testSession = json(value);
         aspects = const [BoxAspect.testSession];
@@ -1782,7 +1806,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
           preferences,
           nextPreferences,
         )) {
-          return;
+          return null;
         }
         final hadCapture = logCaptureEnabled;
         preferences = nextPreferences;
@@ -1803,7 +1827,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
         aspects = const [BoxAspect.traffic];
       case 'error':
         eventBus.emit(BoxMessageEvent(value.toString()));
-        return;
+        return null;
       case 'applyRequired':
         // An explicit notice supersedes a rules-only reload still waiting in the
         // window: that reload would build the config the explicit path is about
@@ -1816,19 +1840,19 @@ class BoxController extends ChangeNotifier implements KernelHost {
         // ones. Collapse the burst into one reload (see
         // [AutoApplyController.schedule]).
         autoApply.schedule();
-        return;
+        return null;
       case 'applyFailed':
         // A reload could not apply its build and fell back to the previous config
         // (KernelService.reloadService): the change is still pending, so the
         // manual badge returns even though the tunnel stayed up.
         autoApply.raiseReloadBadge();
-        return;
+        return null;
       case 'serviceReload':
         // A widget/tile/notification reload reached the FFI driver (FlroneKernel.onReloadWanted).
         unawaited(
           kernel.reloadService(reason: 'widget/tile/notification reload'),
         );
-        return;
+        return null;
       case 'serviceStartWanted':
         // t13/T7-06: an automatic start (tile, boot, always-on VPN) could not build its own
         // config because this engine owns the selection document, so the service handed the
@@ -1841,7 +1865,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
             report(error);
           }),
         );
-        return;
+        return null;
       case 'serviceStop':
         // A widget/tile/notification stop in ffiMode: the service is already
         // stopping, so the driver only closes the core it owns.
@@ -1850,7 +1874,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
             report(error);
           }),
         );
-        return;
+        return null;
       case 'wifi.state':
         // The Android monitor saw the SSID/BSSID change (FlroneKernel.onWifiChanged); the core
         // that owns the routing rules is Dart's, so the re-read happens here.
@@ -1859,13 +1883,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
             report(error);
           }),
         );
-        return;
+        return null;
       case 'subscriptionReport':
         // Errors and untitled status lines are snackbars; a popup report opens the change window
         // (SubscriptionReportDialog equivalence) — the app shell listens on the stream. While a
         // multi-profile run collects them, none of those surfaces pops: the run ends in one result.
         final report = json(value);
-        if (subscriptionRun.collect(report)) return;
+        if (subscriptionRun.collect(report)) return null;
         if (report['kind'] == 'popup') {
           eventBus.emit(SubscriptionReportEvent(report));
         } else {
@@ -1881,7 +1905,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
             ),
           );
         }
-        return;
+        return null;
       case 'intentAvailable':
         call('intent.take')
             .then((uri) {
@@ -1891,13 +1915,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
               }
             })
             .catchError(report);
-        return;
+        return null;
       default:
-        return;
+        return null;
     }
-    // A burst of list events shares one rebuild; everything else notifies as it
-    // lands. While hidden, high-frequency aspects are held for the resume flush.
-    _dispatch(aspects, _batchedTypes.contains(item['type']));
+    return aspects;
   }
 
   /// Bulk feeds decode in arrival order: an isolate hop is long enough for a later batch to
@@ -1917,12 +1939,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// Groups are not a batched type, so this notifies like any other state event — the bulk hop
   /// only moves the decode, not the moment the field becomes readable.
   void _applyGroups(Object? value) {
-    // The catalog owns the previous-items merge; publication and dispatch stay
-    // here so no event ordering or notification changes with the split.
+    // The catalog owns the previous-items merge.
     catalog.applyGroups(rows(value));
     // ADR 0008 P1-5: the groups wire carries the selected member id; combined
     // with the dashboard's group id it completes the selection document.
     _publishSelectionDocument();
+    // Groups are not a batched type: both the map frame and the encoded bulk
+    // frame notify here, at the moment the field becomes readable.
     _dispatch(const [BoxAspect.state], false);
   }
 
