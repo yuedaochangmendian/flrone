@@ -211,6 +211,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  test('a groups snapshot notifies the state aspect exactly once', () async {
+    // Both paths reach the groups helper: the map frame through the event
+    // switch, the encoded bulk frame through the decoder callback. The helper
+    // dispatches, so the switch must not dispatch again.
+    await box.initialize();
+    var notifications = 0;
+    box.stateChanges.addListener(() => notifications++);
+    events.add({
+      'type': 'groups',
+      'value': [
+        {
+          'id': 1,
+          'tag': 'G',
+          'selectedId': 2,
+          'selected': 2,
+          'items': <Object>[],
+        },
+      ],
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(notifications, 1);
+    box.dispose();
+  });
+
   test('log deltas retain existing records, evict old entries and keep pause snapshots intact', () async {
     await box.initialize();
     Json record(int id) => {

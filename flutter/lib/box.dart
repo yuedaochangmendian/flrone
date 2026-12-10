@@ -515,11 +515,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   @visibleForTesting
   bool? debugDriverActive;
 
-  /// Whether the FFI driver is attached. No longer used to arbitrate the
-  /// dashboard (the wire's field set is the ownership fact, see
-  /// [mergeDashboard]); kept as the speed card's diagnostic.
-  bool get driverOwnsDashboard => debugDriverActive ?? kernel.driverReady;
-  bool get _driverActive => driverOwnsDashboard;
+  /// Whether the FFI driver is attached. Not an arbitration input any more
+  /// (the wire's field set is the ownership fact, see [mergeDashboard]); the
+  /// speed card's diagnostic reads it.
+  bool get driverAttached => debugDriverActive ?? kernel.driverReady;
 
   BoxCapabilities capabilities = BoxCapabilities.empty;
 
@@ -633,7 +632,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   /// Whether the FFI driver owns the core for this UI (the channel's rates are
   /// discarded while it does).
-  bool get driverActive => _driverActive;
+  bool get driverActive => driverAttached;
 
   /// The values behind the speed card, for its long-press diagnostic.
   Json get speedDiagnostics => {
@@ -1767,7 +1766,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
         catalog.replaceConfigurations(rows(value));
         selectionRestore.maybeRestore();
       case 'groups':
+        // The helper owns its dispatch: the encoded bulk frame reaches it
+        // without passing through this switch, so both paths notify from there.
         _applyGroups(value);
+        return null;
       case 'subscriptionState':
         // Queue state of one subscription group (gid -> 0 idle / 1 queued / 2 running).
         // Idle removes the entry; queued/running keep the profile card's spinner alive

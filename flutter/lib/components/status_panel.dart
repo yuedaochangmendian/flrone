@@ -40,8 +40,9 @@ class StatusPanel extends ConsumerStatefulWidget {
 
 class _StatusPanelState extends ConsumerState<StatusPanel>
     with WidgetsBindingObserver, TickerProviderStateMixin {
-  // FlClash common/constant.dart and providers/routed_probe.dart.
-  static const _throttleDuration = Duration(seconds: 5);
+  // FlClash common/constant.dart: the same window the routed-probe cache uses,
+  // so the card's cooldown and the cache's throttle cannot drift apart.
+  static const _throttleDuration = EgressCache.throttle;
   // Long enough to swallow the burst of state changes a connect or a profile switch emits, short
   // enough that the card is not visibly waiting: the probe starts as soon as the route is settled.
   static const _moveSettleDuration = Duration(milliseconds: 120);
