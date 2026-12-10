@@ -418,43 +418,19 @@ internal object FlroneProfileActions {
         return StoredProfile.displayAddress(effective, json)
     }
 
-    /** `Outbound.displayType()` for the node editor's covered types; "" for a blank custom. */
-    fun displayType(type: String): String = when (canonicalType(type)) {
-        "direct" -> "Direct"
-        "http" -> "HTTP"
-        "socks" -> "Socks"
-        "shadowsocks" -> "Shadowsocks"
-        "vmess" -> "VMess"
-        "vless" -> "VLESS"
-        "trojan" -> "Trojan"
-        "hysteria" -> "Hysteria"
-        "tuic" -> "TUIC"
-        "juicity" -> "Juicity"
-        "trusttunnel" -> "TrustTunnel"
-        "anytls" -> "AnyTLS"
-        "mieru" -> "Mieru"
-        "snell" -> "Snell"
-        "shadowtls" -> "ShadowTLS"
-        "wireguard" -> "WireGuard"
-        "masque" -> "MASQUE"
-        "openvpn" -> "OpenVPN"
-        "openconnect" -> "OpenConnect"
-        "ssh" -> "SSH"
-        "naive" -> "Naive"
-        "chain" -> "Chain Proxy"
-        "autoselector" -> "Auto Selector"
-        else -> ""
-    }
+    /**
+     * `Outbound.displayType()` for the node editor's type-only call sites; "" where the
+     * type has no label of its own (an unknown type, or `custom`, whose label needs the
+     * row's document). This used to be a second label table; it is now the one table in
+     * [StoredProfile.label], so the editor and the catalog cannot drift.
+     */
+    fun displayType(type: String): String = StoredProfile.label(type, "")
 
     /** A row's display type with the stored type as the fallback (`ProxyEntity.displayType()`). */
-    fun displayTypeOrStored(type: String): String = displayType(type).ifBlank { type }
+    fun displayTypeOrStored(type: String): String = StoredProfile.displayType(type, "")
 
-    /** `OutboundFactory.canonicalType`: the two stored aliases. */
-    fun canonicalType(type: String): String = when (type) {
-        "hysteria2" -> "hysteria"
-        "openvpn-client" -> "openvpn"
-        else -> type
-    }
+    /** `OutboundFactory.canonicalType`: the aliases live in [StoredProfile] with the label table. */
+    fun canonicalType(type: String): String = StoredProfile.canonicalType(type)
 
     /** A stored JSON object with `type` and no config envelope, the editor's `parseOutbounds` first branch. */
     fun bareStoredDocument(text: String): JsonObject? {

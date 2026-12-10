@@ -57,7 +57,13 @@ object StoredProfile {
 
     private const val CUSTOM = "custom"
 
-    /** OutboundFactory's `displayType()` labels by factory string. */
+    /**
+     * OutboundFactory's `displayType()` labels by factory string. This is the one table: the
+     * node editor's `FlroneProfileActions.displayType` delegates here, and the cross-language
+     * fixture `app/src/test/resources/profile-display-labels.json` pins these strings against
+     * the Dart document mirror (`flutter/lib/data/configuration_document_service.dart`,
+     * `_typeLabels`/`_nodeType`) so neither side can drift silently.
+     */
     private val TYPE_LABELS = mapOf(
         "socks" to "Socks",
         "http" to "HTTP",

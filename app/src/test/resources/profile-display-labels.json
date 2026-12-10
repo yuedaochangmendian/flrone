@@ -1,0 +1,233 @@
+[
+  {
+    "type": "socks",
+    "outboundJson": "{\"type\":\"socks\",\"server\":\"s.example\",\"server_port\":1080}",
+    "kotlinLabel": "Socks",
+    "dartLabel": "Socks",
+    "address": "s.example:1080"
+  },
+  {
+    "type": "http",
+    "outboundJson": "{\"type\":\"http\",\"server\":\"h.example\",\"server_port\":8080}",
+    "kotlinLabel": "HTTP",
+    "dartLabel": "HTTP",
+    "address": "h.example:8080"
+  },
+  {
+    "type": "shadowsocks",
+    "outboundJson": "{\"type\":\"shadowsocks\",\"server\":\"ss.example\",\"server_port\":8388}",
+    "kotlinLabel": "Shadowsocks",
+    "dartLabel": "Shadowsocks",
+    "address": "ss.example:8388"
+  },
+  {
+    "type": "vmess",
+    "outboundJson": "{\"type\":\"vmess\",\"server\":\"v.example\",\"server_port\":443}",
+    "kotlinLabel": "VMess",
+    "dartLabel": "VMess",
+    "address": "v.example:443"
+  },
+  {
+    "type": "vless",
+    "outboundJson": "{\"type\":\"vless\",\"server\":\"2001:db8::1\",\"server_port\":443}",
+    "kotlinLabel": "VLESS",
+    "dartLabel": "VLESS",
+    "address": "[2001:db8::1]:443"
+  },
+  {
+    "type": "trojan",
+    "outboundJson": "{\"type\":\"trojan\",\"server\":\"t.example\",\"server_port\":443}",
+    "kotlinLabel": "Trojan",
+    "dartLabel": "Trojan",
+    "address": "t.example:443"
+  },
+  {
+    "type": "hysteria",
+    "outboundJson": "{\"type\":\"hysteria\",\"server\":\"hy.example\",\"server_port\":443}",
+    "kotlinLabel": "Hysteria",
+    "dartLabel": "Hysteria",
+    "address": "hy.example:443"
+  },
+  {
+    "type": "hysteria2",
+    "outboundJson": "{\"type\":\"hysteria2\",\"server\":\"hy2.example\",\"server_port\":443}",
+    "kotlinLabel": "Hysteria",
+    "dartLabel": "Hysteria",
+    "address": "hy2.example:443"
+  },
+  {
+    "type": "tuic",
+    "outboundJson": "{\"type\":\"tuic\",\"server\":\"tuic.example\",\"server_port\":443}",
+    "kotlinLabel": "TUIC",
+    "dartLabel": "TUIC",
+    "address": "tuic.example:443"
+  },
+  {
+    "type": "juicity",
+    "outboundJson": "{\"type\":\"juicity\",\"server\":\"ju.example\",\"server_port\":443}",
+    "kotlinLabel": "Juicity",
+    "dartLabel": "juicity",
+    "address": "ju.example:443"
+  },
+  {
+    "type": "trusttunnel",
+    "outboundJson": "{\"type\":\"trusttunnel\",\"server\":\"tt.example\",\"server_port\":443}",
+    "kotlinLabel": "TrustTunnel",
+    "dartLabel": "trusttunnel",
+    "address": "tt.example:443"
+  },
+  {
+    "type": "anytls",
+    "outboundJson": "{\"type\":\"anytls\",\"server\":\"at.example\",\"server_port\":443}",
+    "kotlinLabel": "AnyTLS",
+    "dartLabel": "AnyTLS",
+    "address": "at.example:443"
+  },
+  {
+    "type": "mieru",
+    "outboundJson": "{\"type\":\"mieru\",\"server\":\"mi.example\",\"server_port\":9000}",
+    "kotlinLabel": "Mieru",
+    "dartLabel": "mieru",
+    "address": "mi.example:9000"
+  },
+  {
+    "type": "snell",
+    "outboundJson": "{\"type\":\"snell\",\"server\":\"sn.example\",\"server_port\":443}",
+    "kotlinLabel": "Snell",
+    "dartLabel": "Snell",
+    "address": "sn.example:443"
+  },
+  {
+    "type": "shadowtls",
+    "outboundJson": "{\"type\":\"shadowtls\",\"server\":\"st.example\",\"server_port\":443}",
+    "kotlinLabel": "ShadowTLS",
+    "dartLabel": "ShadowTLS",
+    "address": "st.example:443"
+  },
+  {
+    "type": "wireguard",
+    "outboundJson": "{\"type\":\"wireguard\",\"peers\":[{\"address\":\"wg.example\",\"port\":51820}]}",
+    "kotlinLabel": "WireGuard",
+    "dartLabel": "wireguard",
+    "address": "wg.example:51820"
+  },
+  {
+    "type": "masque",
+    "outboundJson": "{\"type\":\"masque\",\"server\":\"m.example\",\"peer_public_key\":\"abc\"}",
+    "kotlinLabel": "MASQUE",
+    "dartLabel": "masque",
+    "address": "m.example:443"
+  },
+  {
+    "type": "openvpn",
+    "outboundJson": "{\"type\":\"openvpn\",\"server\":\"vpn.example\",\"server_port\":1194}",
+    "kotlinLabel": "OpenVPN",
+    "dartLabel": "openvpn",
+    "address": "vpn.example:1194"
+  },
+  {
+    "type": "openvpn-client",
+    "outboundJson": "{\"type\":\"openvpn-client\",\"server\":\"vpn2.example\",\"server_port\":1194}",
+    "kotlinLabel": "OpenVPN",
+    "dartLabel": "OpenVPN",
+    "address": "vpn2.example:1194"
+  },
+  {
+    "type": "openconnect",
+    "outboundJson": "{\"type\":\"openconnect\",\"server\":\"https://oc.example/group\",\"server_port\":443}",
+    "kotlinLabel": "OpenConnect",
+    "dartLabel": "openconnect",
+    "address": "oc.example/group"
+  },
+  {
+    "type": "ssh",
+    "outboundJson": "{\"type\":\"ssh\",\"server\":\"ssh.example\",\"server_port\":22}",
+    "kotlinLabel": "SSH",
+    "dartLabel": "SSH",
+    "address": "ssh.example:22"
+  },
+  {
+    "type": "naive",
+    "outboundJson": "{\"type\":\"naive\",\"server\":\"n.example\",\"server_port\":443}",
+    "kotlinLabel": "Naive",
+    "dartLabel": "Naive",
+    "address": "n.example:443"
+  },
+  {
+    "type": "chain",
+    "outboundJson": "{\"type\":\"chain\",\"name\":\"c\",\"list\":[1,2]}",
+    "kotlinLabel": "Chain Proxy",
+    "dartLabel": "Chain Proxy",
+    "address": ""
+  },
+  {
+    "type": "autoselector",
+    "outboundJson": "{\"type\":\"autoselector\",\"name\":\"a\",\"gids\":[]}",
+    "kotlinLabel": "Auto Selector",
+    "dartLabel": "Auto Selector",
+    "address": "no group"
+  },
+  {
+    "type": "direct",
+    "outboundJson": "{\"type\":\"direct\",\"bind_interface\":\"wlan0\"}",
+    "kotlinLabel": "Direct",
+    "dartLabel": "Direct",
+    "address": "Bind NIC: wlan0"
+  },
+  {
+    "type": "custom",
+    "outboundJson": "{\"type\":\"custom\",\"name\":\"C\",\"subtype\":\"outbound\",\"config\":\"{\\\"type\\\":\\\"trojan\\\",\\\"server\\\":\\\"c.example\\\",\\\"server_port\\\":8443}\"}",
+    "kotlinLabel": "Custom Trojan Outbound",
+    "dartLabel": "Custom Trojan Outbound",
+    "address": "c.example:8443"
+  },
+  {
+    "type": "custom",
+    "outboundJson": "{\"type\":\"custom\",\"subtype\":\"outbound\",\"config\":\"{\\\"type\\\":\\\"\\\"}\"}",
+    "kotlinLabel": "Custom Outbound",
+    "dartLabel": "Custom Outbound",
+    "address": ""
+  },
+  {
+    "type": "custom",
+    "outboundJson": "{\"type\":\"custom\",\"name\":\"C\",\"subtype\":\"fullconfig\",\"config\":\"{}\"}",
+    "kotlinLabel": "Custom Config",
+    "dartLabel": "Custom Config",
+    "address": ""
+  },
+  {
+    "type": "custom",
+    "outboundJson": "{\"type\":\"custom\",\"subtype\":\"xrayoutbound\",\"config\":\"{}\"}",
+    "kotlinLabel": "xrayoutbound",
+    "dartLabel": "xrayoutbound",
+    "address": ""
+  },
+  {
+    "type": "custom",
+    "outboundJson": "{\"type\":\"custom\",\"name\":\"C\",\"subtype\":\"\",\"config\":\"{}\"}",
+    "kotlinLabel": "custom",
+    "dartLabel": "Custom",
+    "address": ""
+  },
+  {
+    "type": "custom",
+    "outboundJson": "",
+    "kotlinLabel": "custom",
+    "dartLabel": "Custom",
+    "address": ""
+  },
+  {
+    "type": "xrayvless",
+    "outboundJson": "{\"protocol\":\"vless\"}",
+    "kotlinLabel": "xrayvless",
+    "dartLabel": "xrayvless",
+    "address": ""
+  },
+  {
+    "type": "trojan",
+    "outboundJson": "not json",
+    "kotlinLabel": "trojan",
+    "dartLabel": "Trojan",
+    "address": ""
+  }
+]
