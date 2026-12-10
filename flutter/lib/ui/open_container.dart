@@ -16,14 +16,13 @@ import 'package:flrone/ui/surface.dart';
 import 'package:flrone/ui/theme_data.dart';
 
 typedef CloseContainerActionCallback<S> = void Function({S? returnValue});
-typedef OpenContainerBuilder<S> = Widget Function(
-  BuildContext context,
-  CloseContainerActionCallback<S> action,
-);
-typedef CloseContainerBuilder = Widget Function(
-  BuildContext context,
-  VoidCallback action,
-);
+typedef OpenContainerBuilder<S> =
+    Widget Function(
+      BuildContext context,
+      CloseContainerActionCallback<S> action,
+    );
+typedef CloseContainerBuilder =
+    Widget Function(BuildContext context, VoidCallback action);
 
 typedef ClosedCallback<S> = void Function(S data);
 
@@ -556,8 +555,9 @@ class _OpenContainerRoute<T> extends ModalRoute<T>
       navigatorContext: subtreeContext!,
       delayForSourceRoute: true,
     );
+    final dragged = isDragBackActive;
     final popped = super.didPop(result);
-    if (isDragBackActive) {
+    if (dragged) {
       _dismissFromDrag();
     }
     return popped;
@@ -671,11 +671,7 @@ class _OpenContainerRoute<T> extends ModalRoute<T>
   }
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
+  Widget buildCardPage(BuildContext context) {
     final theme = Theme.of(context);
     final surface = SurfaceLevel.page.colorOf(theme.colorScheme);
     final open = SnapshotWidget(

@@ -57,6 +57,31 @@ class IpQuality {
       ? IpQualityLevel.normal
       : IpQualityLevel.good;
 
+  /// FlClash v0.9.6's purity score: 100 is cleanest, and the deductions are the
+  /// address type plus each flag the source reported. The lookup merges its
+  /// sources into one answer here, so every flag is either set or explicitly
+  /// clear; the score is therefore always available.
+  int get score {
+    var value = 100;
+    value -= switch (type) {
+      IpType.residential || IpType.mobile => 0,
+      IpType.business => 10,
+      IpType.hosting => 25,
+    };
+    if (isVpn) value -= 15;
+    if (isProxy) value -= 20;
+    if (isTor) value -= 70;
+    if (isAbuser) value -= 55;
+    return value < 0 ? 0 : value;
+  }
+
+  /// The band the score falls in, as FlClash's dial colours it.
+  IpQualityLevel get scoreLevel => switch (score) {
+    >= 80 => IpQualityLevel.good,
+    >= 50 => IpQualityLevel.normal,
+    _ => IpQualityLevel.risky,
+  };
+
   Map<String, Object?> toJson() => {
     'ip': ip,
     'source': source.name,
@@ -86,6 +111,7 @@ class IpQuality {
     'asn': asn == null ? null : 'AS$asn',
     'type': type.label,
     'quality': level.label,
+    'score': score,
     'source': source.label,
     'qualityCheckedAt': checkedAt.millisecondsSinceEpoch,
     'isProxy': isProxy,

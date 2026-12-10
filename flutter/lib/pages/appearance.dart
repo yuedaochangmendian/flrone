@@ -236,7 +236,7 @@ class _AccentColors extends ConsumerWidget {
         (prefs['accentColors'] as List?)?.cast<int>() ?? defaultAccentColors;
     final selected = prefs['systemColor'] == true
         ? null
-        : (prefs['color'] as num?)?.toInt() ?? 0xff007aff;
+        : (prefs['color'] as num?)?.toInt() ?? 0xfff04d13;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -257,7 +257,7 @@ class _AccentColors extends ConsumerWidget {
                 )) {
                   await box.setPreferences({
                     'accentColors': defaultAccentColors,
-                    'color': 0xff007aff,
+                    'color': 0xfff04d13,
                     'systemColor': false,
                     'colorStyle': 'vivid',
                   });

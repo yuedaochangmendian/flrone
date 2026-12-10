@@ -10,9 +10,6 @@ const _zh = <String, String>{
   'Domain match strategy': '域名匹配策略',
   'The fallback outbound and the resolver every rule resolves through.':
       '所有规则使用的兜底出站与解析器。',
-  'Add rule set': '添加规则集',
-  'Remote .srs rule sets, local files or inline rules.':
-      '远程 .srs 规则集、本地文件或内联规则。',
   'Rules are matched in order; the first match wins.': '规则按顺序匹配，命中第一条即生效。',
   'The rule table is the one the kernel emits; nothing is generated around it.':
       '此规则表即内核输出的规则表，不再额外生成。',

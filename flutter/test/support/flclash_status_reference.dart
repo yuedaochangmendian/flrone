@@ -439,7 +439,7 @@ class _IpChips extends StatelessWidget {
               DashboardChip(label: quality.type.label(context), large: large),
               DashboardChip(
                 label:
-                    '${context.appLocalizations.ipQualityShort} ${quality.level.label(context)}',
+                    '${context.appLocalizations.ipQualityShort} ${quality.score} · ${quality.level.label(context)}',
                 tone: switch (quality.level) {
                   IpQualityLevel.good => DashboardChipTone.ok,
                   IpQualityLevel.normal => DashboardChipTone.idle,
@@ -854,11 +854,16 @@ class FlClashStartToggleState extends State<FlClashStartToggle>
                           : null,
                     ),
                     child: glass
-                        ? LiquidGlass(
-                            style: LiquidGlassStyle.tinted(colorScheme, color),
+                        ? ClipPath(
                             clipper: _MorphClipper(progress),
-                            pressed: _pressed,
-                            child: child,
+                            child: LiquidGlass(
+                              style: LiquidGlassStyle.tinted(
+                                colorScheme,
+                                color,
+                              ),
+                              pressed: _pressed,
+                              child: child,
+                            ),
                           )
                         : child,
                   );
@@ -1633,6 +1638,19 @@ class IpQuality {
   final IpQualityLevel level;
   final String? organization;
   final int? asn;
+
+  /// FlClash v0.9.6's purity score, which the card shows beside the band. The
+  /// harness's answers carry no VPN/proxy flags; a risky answer is its Tor one.
+  int get score {
+    var value = 100;
+    value -= switch (type) {
+      IpType.residential || IpType.mobile => 0,
+      IpType.business => 10,
+      IpType.hosting => 25,
+    };
+    if (level == IpQualityLevel.risky) value -= 70;
+    return value < 0 ? 0 : value;
+  }
 }
 
 class ReferenceRuntimeScope extends InheritedWidget {

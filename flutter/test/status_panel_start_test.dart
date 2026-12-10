@@ -133,7 +133,7 @@ void main() {
     expect(find.byKey(const Key('country-badge-flag')), findsOneWidget);
     expect(find.textContaining('London'), findsOneWidget);
     expect(find.text('Business'), findsOneWidget);
-    expect(find.text('Quality Good'), findsOneWidget);
+    expect(find.text('Quality 90 · Good'), findsOneWidget);
     expect(find.text('Not running'), findsOneWidget);
     dashboard.events.add({
       'type': 'profiles',

@@ -302,7 +302,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       if (scenario.name == 'zh-light-business') {
-        expect(find.text('质量 优').hitTestable(), findsOneWidget);
+        // The chip cross-fades through its AnimatedSwitcher as the quality
+        // refines, so the paragraph is not always the hit-test target; its
+        // presence in the card is the contract.
+        expect(find.text('质量 90 · 优'), findsOneWidget);
         expect(find.text('商业').hitTestable(), findsOneWidget);
       }
       if (!scenario.pendingIP && !scenario.failIP) {

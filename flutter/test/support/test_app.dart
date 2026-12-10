@@ -169,6 +169,9 @@ class SlowCardRoute<T> extends PageRoute<T> with CardRouteMixin<T> {
   set offstage(bool value) {}
 
   @override
+  Widget buildCardPage(BuildContext context) => builder(context);
+
+  @override
   SpringDescription get openSpring => _spring;
 
   @override

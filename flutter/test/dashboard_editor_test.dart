@@ -135,7 +135,12 @@ void main() {
       expect(find.byTooltip('Remove StaleCard'), findsNothing);
       expect(find.byTooltip('Add StaleCard'), findsNothing);
       if (scenario == 'reorder') {
-        final handle = find.byType(ReorderableDelayedDragStartListener).at(1);
+        // Find this card's own handle: the default order now carries the
+        // Session card after Status, so position 1 is not the card under test.
+        final handle = find.descendant(
+          of: find.byKey(ValueKey(card)),
+          matching: find.byType(ReorderableDelayedDragStartListener),
+        );
         // The centre of this tall card can sit behind the navigation bar.
         // Start on its visible upper part, as a finger would on a phone.
         final start = tester.getTopLeft(handle) + const Offset(80, 40);

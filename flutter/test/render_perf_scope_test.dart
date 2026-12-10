@@ -60,14 +60,15 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Run time'), findsOneWidget);
+    // The status card and the session card both show a run time.
+    expect(find.text('Run time'), findsWidgets);
 
     /// Counts rebuilds of the private clock during one long pump. Dirty-widget
     /// counters are per widget type because State.setState rebuilds in place.
     Future<int> ticks() async {
       var count = 0;
       debugOnRebuildDirtyWidget = (element, _) {
-        if (element.widget.runtimeType.toString() == '_RuntimeValue') count++;
+        if (element.widget.runtimeType.toString() == 'RuntimeValue') count++;
       };
       await tester.pump(const Duration(seconds: 3));
       debugOnRebuildDirtyWidget = null;

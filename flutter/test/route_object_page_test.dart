@@ -112,14 +112,17 @@ void main() {
     expect(find.byType(RouteObjectPage), findsOneWidget);
   }
 
-  testWidgets('the route object renders with its providers and rules', (
+  testWidgets('the route object renders its defaults and rules', (
     tester,
   ) async {
     await mount(tester);
     await openRouting(tester);
     expect(find.text('Final outbound'), findsOneWidget);
-    expect(find.text('geoip-cn'), findsOneWidget);
     expect(find.text('example.test'), findsOneWidget);
+    // Rule sets are picked per rule now; the page no longer carries their
+    // editor section.
+    expect(find.text('Rule sets'), findsNothing);
+    expect(find.text('Add rule set'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

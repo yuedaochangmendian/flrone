@@ -9,6 +9,8 @@ class PressRegion extends StatefulWidget {
     super.key,
     this.onTap,
     this.onHover,
+    // Local extension (Flrone): the start button mirrors the press state in its
+    // own morph painter; upstream removed this callback.
     this.onPressedChanged,
     this.onFocusChange,
     this.shape,
@@ -24,7 +26,10 @@ class PressRegion extends StatefulWidget {
 
   final VoidCallback? onTap;
   final ValueChanged<bool>? onHover;
+
+  /// Local extension (Flrone): told when the press state of this region moves.
   final ValueChanged<bool>? onPressedChanged;
+
   final ValueChanged<bool>? onFocusChange;
   final ShapeBorder? shape;
   final Color? fill;
@@ -103,14 +108,11 @@ class _PressRegionState extends State<PressRegion> {
 
   void _setState(WidgetState state, bool on) {
     final changed = on ? _states.add(state) : _states.remove(state);
-    if (changed && widget.overlay != null) {
+    if (!changed) return;
+    if (state == WidgetState.pressed) widget.onPressedChanged?.call(on);
+    if (widget.overlay != null) {
       setState(() {});
     }
-  }
-
-  void _setPressed(bool pressed) {
-    _setState(WidgetState.pressed, pressed);
-    widget.onPressedChanged?.call(pressed);
   }
 
   Color? _overlayColor(BuildContext context) {
@@ -178,9 +180,13 @@ class _PressRegionState extends State<PressRegion> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTapDown: _enabled ? (_) => _setPressed(true) : null,
-        onTapUp: _enabled ? (_) => _setPressed(false) : null,
-        onTapCancel: _enabled ? () => _setPressed(false) : null,
+        onTapDown: _enabled
+            ? (_) => _setState(WidgetState.pressed, true)
+            : null,
+        onTapUp: _enabled ? (_) => _setState(WidgetState.pressed, false) : null,
+        onTapCancel: _enabled
+            ? () => _setState(WidgetState.pressed, false)
+            : null,
         onTap: _enabled ? _activate : null,
         child: _painted(context),
       ),

@@ -466,4 +466,54 @@ void main() {
       ),
     );
   });
+
+  group('purity score (FlClash v0.9.6)', () {
+    IpQuality quality({
+      IpType type = IpType.residential,
+      bool vpn = false,
+      bool proxy = false,
+      bool tor = false,
+      bool abuser = false,
+    }) => IpQuality(
+      ip: _ip,
+      source: IpQualitySource.identMe,
+      type: type,
+      isVpn: vpn,
+      isProxy: proxy,
+      isTor: tor,
+      isAbuser: abuser,
+    );
+
+    test('type and flags deduct from a clean 100', () {
+      expect(quality().score, 100);
+      expect(quality(type: IpType.mobile).score, 100);
+      expect(quality(type: IpType.business).score, 90);
+      expect(quality(type: IpType.hosting).score, 75);
+      expect(quality(type: IpType.hosting, proxy: true).score, 55);
+      expect(quality(vpn: true, proxy: true).score, 65);
+    });
+
+    test('tor and abuser are the heavy deductions', () {
+      expect(quality(tor: true).score, 30);
+      expect(quality(abuser: true).score, 45);
+      expect(quality(type: IpType.hosting, tor: true).score, 5);
+    });
+
+    test('the score never goes below zero', () {
+      expect(quality(type: IpType.hosting, tor: true, abuser: true).score, 0);
+    });
+
+    test('the bands are 80 / 50', () {
+      expect(quality().scoreLevel, IpQualityLevel.good);
+      expect(quality(type: IpType.business).scoreLevel, IpQualityLevel.good);
+      expect(quality(type: IpType.hosting).scoreLevel, IpQualityLevel.normal);
+      expect(quality(tor: true).scoreLevel, IpQualityLevel.risky);
+    });
+
+    test('the dashboard wire carries the score', () {
+      final wire = quality(type: IpType.business)
+          .toDashboard(DateTime.fromMillisecondsSinceEpoch(0));
+      expect(wire['score'], 90);
+    });
+  });
 }

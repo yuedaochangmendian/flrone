@@ -2,7 +2,10 @@ import 'widgets.dart';
 
 enum TabAnimation { slide, fade }
 
+/// FlClash's own orange-red first, then the macOS accent colours it lists in
+/// the same order (`lib/common/constant.dart` in FlClash).
 const defaultAccentColors = [
+  0xfff04d13,
   0xff007aff,
   0xffcb30e0,
   0xffff2d55,
@@ -24,7 +27,7 @@ Color appAccentColor(BoxController box, {Color? color}) {
       Color(
         prefs['systemColor'] == true
             ? box.systemAccentColor
-            : (prefs['color'] as num?)?.toInt() ?? 0xff007aff,
+            : (prefs['color'] as num?)?.toInt() ?? 0xfff04d13,
       );
 }
 

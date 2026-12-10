@@ -278,11 +278,13 @@ class _StartToggleState extends State<StartToggle>
                           : null,
                     ),
                     child: glass
-                        ? LiquidGlass(
-                            style: LiquidGlassStyle.tinted(colorScheme, color),
+                        ? ClipPath(
                             clipper: _MorphClipper(progress),
-                            pressed: _pressed,
-                            child: child,
+                            child: LiquidGlass(
+                              style: LiquidGlassStyle.tinted(colorScheme, color),
+                              pressed: _pressed,
+                              child: child,
+                            ),
                           )
                         : child,
                   );

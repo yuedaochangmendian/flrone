@@ -19,6 +19,7 @@ import 'vpn_auth.dart'
         vpnChallengeActionLabel;
 import 'speed_test_page.dart';
 import '../components/status_panel.dart';
+import '../components/session_panel.dart';
 import '../components/connections_panel.dart';
 import '../components/memory_panel.dart';
 import '../components/speed_gauge.dart';
@@ -32,6 +33,7 @@ export '../components/dashboard_editor.dart' show DashboardEditor;
 
 const dashboardCards = [
   'Status',
+  'Session',
   'Network speed',
   'Connectivity',
   'Outbound mode',
@@ -44,6 +46,7 @@ const dashboardCards = [
 ];
 const defaultDashboardCards = [
   'Status',
+  'Session',
   'Network speed',
   'Connectivity',
   'Outbound mode',
@@ -106,6 +109,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     // duplicate card is gone rather than made to share state.
     return <String, Widget>{
       'Status': const StatusPanel(),
+      'Session': const SessionPanel(),
       if (caps.of('lanProxy')) 'Intranet IP': const IntranetPanel(),
       'Network speed': const _SpeedPanel(),
       if (prefs['connectivityCard'] != false)

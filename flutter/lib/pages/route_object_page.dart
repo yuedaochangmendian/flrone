@@ -2,10 +2,9 @@
 //
 // The kernel owns documents/route_object.json; this page reads the object with
 // its revision, edits it with Prism forms, and saves it back under that
-// revision. Every row is a native sing-box field: rule_set providers (inline /
-// local / remote), rules with the kernel's actions and conditions, `final`,
-// `default_domain_resolver` and `default_domain_match_strategy`. There are no
-// Throne rule rows and no legacy aliases here.
+// revision. The page edits the route defaults and its rules; the rule-set
+// providers themselves come from the profile catalog and are picked per rule.
+// There are no Throne rule rows and no legacy aliases here.
 
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
@@ -187,48 +186,6 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
     });
   }
 
-  Future<void> _editProvider(int index) async {
-    final providers = route_data.routeRuleSets(_route);
-    final result = await openForm<Object?>(
-      context,
-      RouteProviderPage(
-        initial: providers[index],
-        outboundChoices: _outboundChoices,
-      ),
-    );
-    if (result == null || !mounted) return;
-    if (result is _RouteDeleted) {
-      _edit((route) {
-        final next = route_data.routeRuleSets(route).toList()..removeAt(index);
-        route['rule_set'] = next;
-      });
-      return;
-    }
-    if (result is Map) {
-      _edit((route) {
-        final next = route_data.routeRuleSets(route).toList();
-        next[index] = Json.from(result.cast<String, dynamic>());
-        route['rule_set'] = next;
-      });
-    }
-  }
-
-  Future<void> _addProvider() async {
-    final result = await openForm<Object?>(
-      context,
-      RouteProviderPage(
-        initial: route_data.routeNewProvider(),
-        outboundChoices: _outboundChoices,
-      ),
-    );
-    if (result is! Map || !mounted) return;
-    _edit((route) {
-      final next = route_data.routeRuleSets(route).toList()
-        ..add(Json.from(result.cast<String, dynamic>()));
-      route['rule_set'] = next;
-    });
-  }
-
   Future<void> _pickFinal() async {
     final current = _route['final']?.toString().trim() ?? '';
     final choices = _outboundChoices;
@@ -290,7 +247,6 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
       _route,
     );
     final finalTag = _route['final']?.toString() ?? '';
-    final providers = route_data.routeRuleSets(_route);
     final rules = route_data.routeRules(_route);
     return BoxPage(
       title: 'Routing',
@@ -348,28 +304,6 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
           ],
           footer: context.tr(
             'The fallback outbound and the resolver every rule resolves through.',
-          ),
-        ),
-        generateSection(
-          title: context.tr('Rule sets'),
-          items: [
-            for (var index = 0; index < providers.length; index++)
-              ListItem(
-                leading: const GlyphIcon(AppGlyphs.rules),
-                title: Text(route_data.routeProviderTagLabel(providers[index])),
-                subtitle: Text(
-                  route_data.routeProviderDetail(providers[index]),
-                ),
-                onTap: _loading ? null : () => _editProvider(index),
-              ),
-            ListItem(
-              leading: const GlyphIcon(AppGlyphs.add),
-              title: Text(context.tr('Add rule set')),
-              onTap: _loading ? null : _addProvider,
-            ),
-          ],
-          footer: context.tr(
-            'Remote .srs rule sets, local files or inline rules.',
           ),
         ),
         generateSection(
@@ -607,9 +541,12 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
       catalog: _catalogTags,
       selected: selected,
     );
-    final picked = await openForm<List<String>>(
-      context,
-      _TagPickerPage(title: 'Rule set', values: values, initial: selected),
+    // A sheet, not a full page: the list pops over the rule form and settles
+    // with the sheet's own spring, so picking tags never covers the form.
+    final picked = await showSheet<List<String>>(
+      context: context,
+      builder: (_) =>
+          _TagPickerSheet(title: 'Rule set', values: values, initial: selected),
     );
     if (picked == null || !mounted) return;
     _setList('rule_set', picked);
@@ -621,9 +558,9 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
       for (final value in route_data.routeList(_value, 'sniffer'))
         if (!route_data.routeSniffers.contains(value)) value,
     ];
-    final picked = await openForm<List<String>>(
-      context,
-      _TagPickerPage(
+    final picked = await showSheet<List<String>>(
+      context: context,
+      builder: (_) => _TagPickerSheet(
         title: 'Sniffers',
         values: known,
         initial: route_data.routeList(_value, 'sniffer'),
@@ -1213,271 +1150,6 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
   }
 }
 
-/// One provider: inline rules, a local file or a remote .srs URL.
-class RouteProviderPage extends StatefulWidget {
-  const RouteProviderPage({
-    super.key,
-    required this.initial,
-    required this.outboundChoices,
-  });
-
-  final Json initial;
-  final List<(String, String)> outboundChoices;
-
-  @override
-  State<RouteProviderPage> createState() => _RouteProviderPageState();
-}
-
-class _RouteProviderPageState extends State<RouteProviderPage> {
-  late final Json _value = Json.from(widget.initial);
-  late final String _initial = jsonEncode(widget.initial);
-  String? _error;
-
-  bool get _dirty => _error != null || jsonEncode(_value) != _initial;
-  String get _type => route_data.routeProviderType(_value);
-
-  void _set(String key, Object? value) {
-    setState(() {
-      _error = null;
-      if (value == null || value == '') {
-        _value.remove(key);
-      } else {
-        _value[key] = value;
-      }
-    });
-  }
-
-  Future<void> _pickType() async {
-    final picked = await showOptionSheet<String>(
-      context: context,
-      title: 'Provider type',
-      options: [for (final type in route_data.routeRuleSetTypes) (type, type)],
-      selected: _type,
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _error = null;
-      _value['type'] = picked;
-      if (picked == 'inline') {
-        _value.remove('url');
-        _value.remove('path');
-        _value['rules'] = _value['rules'] is List
-            ? _value['rules']
-            : <Object?>[];
-      } else if (picked == 'local') {
-        _value.remove('url');
-        _value.remove('rules');
-      } else {
-        _value.remove('path');
-        _value.remove('rules');
-      }
-    });
-  }
-
-  Future<void> _pickFormat() async {
-    final current = _value['format']?.toString() ?? '';
-    final picked = await showOptionSheet<String>(
-      context: context,
-      title: 'Format',
-      options: [
-        for (final value in route_data.routeRuleSetFormats)
-          (value, value.isEmpty ? 'Auto' : value),
-      ],
-      selected: current,
-    );
-    if (picked == null || !mounted) return;
-    _set('format', picked);
-  }
-
-  Future<void> _addInlineRule() async {
-    final result = await openForm<Object?>(
-      context,
-      RouteRulePage(
-        initial: <String, dynamic>{'domain_suffix': <String>[]},
-        outboundChoices: widget.outboundChoices,
-        providerTags: const [],
-        headless: true,
-      ),
-    );
-    if (result is! Map || !mounted) return;
-    setState(() {
-      final rules = <Object?>[
-        ...(_value['rules'] is List
-            ? _value['rules'] as List
-            : const <Object?>[]),
-        Json.from(result.cast<String, dynamic>()),
-      ];
-      _value['rules'] = rules;
-    });
-  }
-
-  Future<void> _editInlineRule(int index) async {
-    final raw = _value['rules'];
-    if (raw is! List) return;
-    final item = raw[index];
-    if (item is! Map) return;
-    final result = await openForm<Object?>(
-      context,
-      RouteRulePage(
-        initial: Json.from(item.cast<String, dynamic>()),
-        outboundChoices: widget.outboundChoices,
-        providerTags: const [],
-        headless: true,
-      ),
-    );
-    if (result == null || !mounted) return;
-    setState(() {
-      final next = List<Object?>.from(raw);
-      if (result is _RouteDeleted) {
-        next.removeAt(index);
-      } else if (result is Map) {
-        next[index] = Json.from(result.cast<String, dynamic>());
-      }
-      _value['rules'] = next;
-    });
-  }
-
-  void _save() {
-    final problem = route_data.validateProvider(_value, 0);
-    if (problem != null) {
-      setState(() => _error = problem);
-      return;
-    }
-    Navigator.pop(context, _value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final inlineRules = _value['rules'] is List
-        ? _value['rules'] as List
-        : const <Object?>[];
-    return BoxEditGuard(
-      dirty: _dirty,
-      child: Scaffold(
-        title: context.tr('Rule set'),
-        confirmationAction: IconButtonData(
-          glyph: AppGlyphs.check,
-          tooltip: context.tr('Save'),
-          onPressed: _save,
-        ),
-        iconActions: [
-          IconButtonData(
-            glyph: AppGlyphs.delete,
-            tooltip: context.tr('Delete'),
-            onPressed: () => Navigator.pop(context, const _RouteDeleted()),
-          ),
-        ],
-        body: ListView(
-          padding: boxPagePadding(context)
-              .copyWith(top: context.sectionsTopPadding),
-          children: [
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  _error!,
-                  style: context.listCaptionStyle.copyWith(
-                    color: context.colorScheme.error,
-                  ),
-                ),
-              ),
-            generateSection(
-              items: [
-                ListItem(
-                  title: const Text('Provider type'),
-                  trailing: Text(_type, style: context.listValueStyle),
-                  onTap: _pickType,
-                ),
-                ListItem.input(
-                  title: const Text('Tag'),
-                  dialogTitle: 'Tag',
-                  hintText: 'geosite-private',
-                  value: route_data.routeProviderTags(_value).isEmpty
-                      ? ''
-                      : route_data.routeProviderTags(_value).first,
-                  onChanged: (value) => _set('tag', value?.trim()),
-                ),
-                if (_type != 'inline')
-                  ListItem(
-                    title: const Text('Format'),
-                    trailing: Text(
-                      (_value['format']?.toString() ?? '').isEmpty
-                          ? 'Auto'
-                          : _value['format'].toString(),
-                      style: context.listValueStyle,
-                    ),
-                    onTap: _pickFormat,
-                  ),
-                if (_type == 'remote') ...[
-                  ListItem.input(
-                    title: const Text('URL'),
-                    dialogTitle: 'URL',
-                    hintText: 'https://example.test/rules.srs',
-                    value: _value['url']?.toString() ?? '',
-                    onChanged: (value) => _set('url', value?.trim()),
-                  ),
-                  ListItem.input(
-                    title: const Text('Update interval'),
-                    dialogTitle: 'Update interval',
-                    hintText: 'e.g. 24h',
-                    value: _value['update_interval']?.toString() ?? '',
-                    onChanged: (value) => _set('update_interval', value),
-                  ),
-                  ListItem.input(
-                    title: const Text('Download detour'),
-                    dialogTitle: 'Download detour',
-                    hintText: 'proxy',
-                    value: _value['download_detour']?.toString() ?? '',
-                    onChanged: (value) => _set('download_detour', value),
-                  ),
-                ],
-                if (_type == 'local')
-                  ListItem.input(
-                    title: const Text('Path'),
-                    dialogTitle: 'Path',
-                    value: _value['path']?.toString() ?? '',
-                    onChanged: (value) => _set('path', value?.trim()),
-                  ),
-              ],
-            ),
-            if (_type == 'inline')
-              generateSection(
-                title: context.tr('Rules'),
-                items: [
-                  for (var index = 0; index < inlineRules.length; index++)
-                    ListItem(
-                      title: Text(
-                        route_data.routeRuleName(
-                          Json.from(
-                            (inlineRules[index] as Map).cast<String, dynamic>(),
-                          ),
-                          index,
-                        ),
-                      ),
-                      subtitle: Text(
-                        route_data.routeRuleConditionsText(
-                          Json.from(
-                            (inlineRules[index] as Map).cast<String, dynamic>(),
-                          ),
-                        ),
-                      ),
-                      onTap: () => _editInlineRule(index),
-                    ),
-                  ListItem(
-                    leading: const GlyphIcon(AppGlyphs.add),
-                    title: const Text('Add inline rule'),
-                    onTap: _addInlineRule,
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The route-level default resolver: a DNS server tag plus a strategy.
 class RouteResolverPage extends StatefulWidget {
   const RouteResolverPage({
     super.key,
@@ -1575,8 +1247,8 @@ class _RouteResolverPageState extends State<RouteResolverPage> {
 }
 
 /// A checkbox list of tags: rule-set references and sniffer protocols.
-class _TagPickerPage extends StatefulWidget {
-  const _TagPickerPage({
+class _TagPickerSheet extends StatefulWidget {
+  const _TagPickerSheet({
     required this.title,
     required this.values,
     required this.initial,
@@ -1587,10 +1259,10 @@ class _TagPickerPage extends StatefulWidget {
   final List<String> initial;
 
   @override
-  State<_TagPickerPage> createState() => _TagPickerPageState();
+  State<_TagPickerSheet> createState() => _TagPickerSheetState();
 }
 
-class _TagPickerPageState extends State<_TagPickerPage> {
+class _TagPickerSheetState extends State<_TagPickerSheet> {
   late final Set<String> _selected = {...widget.initial};
   String _query = '';
 
@@ -1631,70 +1303,76 @@ class _TagPickerPageState extends State<_TagPickerPage> {
   @override
   Widget build(BuildContext context) => BoxEditGuard(
     dirty: _dirty,
-    child: Scaffold(
-      title: context.tr(widget.title),
-      confirmationAction: IconButtonData(
-        glyph: AppGlyphs.check,
-        tooltip: context.tr('Save'),
-        onPressed: () => Navigator.pop(context, _ordered),
+    child: ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.sectionsTopPadding,
+        16,
+        24 + context.bottomInset,
       ),
-      body: ListView(
-        padding: boxPagePadding(context)
-            .copyWith(top: context.sectionsTopPadding),
-        children: [
-          SearchField(
-            hintText: context.tr('Search'),
-            onChanged: (value) => setState(() => _query = value),
-          ),
-          // The count belongs to the header, not to a row of its own: a row that
-          // only carries a number reads like a setting the reader can change.
+      children: [
+        SearchField(
+          hintText: context.tr('Search'),
+          onChanged: (value) => setState(() => _query = value),
+        ),
+        // The count belongs to the header, not to a row of its own: a row that
+        // only carries a number reads like a setting the reader can change.
+        generateSection(
+          title: '${context.tr('Selected')} · ${_selected.length}',
+          items: const [],
+        ),
+        if (_unknownSelected.isNotEmpty)
           generateSection(
-            title: '${context.tr('Selected')} · ${_selected.length}',
-            items: const [],
+            title: context.tr('Not in the list'),
+            items: [
+              for (final value in _unknownSelected)
+                ListItem.checkbox(
+                  value: true,
+                  title: Text(value),
+                  subtitle: Text(
+                    context.tr('No provider with this tag is configured'),
+                  ),
+                  onChanged: (checked) => setState(() {
+                    if (checked != true) _selected.remove(value);
+                  }),
+                ),
+            ],
           ),
-          if (_unknownSelected.isNotEmpty)
-            generateSection(
-              title: context.tr('Not in the list'),
-              items: [
-                for (final value in _unknownSelected)
-                  ListItem.checkbox(
-                    value: true,
-                    title: Text(value),
-                    subtitle: Text(
-                      context.tr('No provider with this tag is configured'),
-                    ),
-                    onChanged: (checked) => setState(() {
-                      if (checked != true) _selected.remove(value);
-                    }),
-                  ),
-              ],
+        if (widget.values.isEmpty)
+          ListItem(
+            title: Text(context.tr('No entries yet')),
+            subtitle: Text(context.tr('Add a rule set first.')),
+          )
+        else if (_visible.isEmpty)
+          ListItem(title: Text(context.tr('No match')))
+        else
+          generateSection(
+            items: [
+              for (final value in _visible)
+                ListItem.checkbox(
+                  value: _selected.contains(value),
+                  title: Text(value),
+                  onChanged: (checked) => setState(() {
+                    if (checked == true) {
+                      _selected.add(value);
+                    } else {
+                      _selected.remove(value);
+                    }
+                  }),
+                ),
+            ],
+          ),
+        if (_dirty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TonalButton(
+              size: TonalButtonSize.section,
+              label: context.tr('Save'),
+              onPressed: () => Navigator.pop(context, _ordered),
             ),
-          if (widget.values.isEmpty)
-            ListItem(
-              title: Text(context.tr('No entries yet')),
-              subtitle: Text(context.tr('Add a rule set first.')),
-            )
-          else if (_visible.isEmpty)
-            ListItem(title: Text(context.tr('No match')))
-          else
-            generateSection(
-              items: [
-                for (final value in _visible)
-                  ListItem.checkbox(
-                    value: _selected.contains(value),
-                    title: Text(value),
-                    onChanged: (checked) => setState(() {
-                      if (checked == true) {
-                        _selected.add(value);
-                      } else {
-                        _selected.remove(value);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-        ],
-      ),
+          ),
+      ],
     ),
   );
 }

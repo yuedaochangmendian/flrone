@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/connections_page.dart';
+import 'package:flrone/components/session_panel.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,6 +76,14 @@ Future<StreamController<dynamic>> mountApp(
 }
 
 void main() {
+  testWidgets('the session card joins the default dashboard', (tester) async {
+    final calls = <MethodCall>[];
+    await mountApp(tester, preferences: <String, dynamic>{}, calls: calls);
+    expect(find.byType(SessionPanel), findsOneWidget);
+    expect(find.text('Session'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Connections card counts active and closed and opens the page', (
     tester,
   ) async {

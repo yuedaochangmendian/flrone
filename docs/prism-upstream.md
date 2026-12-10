@@ -11,7 +11,7 @@ drift policy: the UI layer is owned by this project and evolves freely.
 | --- | --- |
 | Repo | `https://github.com/chen08209/prism_ui.git` |
 | Originally vendored from | `260f53f1e0497680a53b339c3e8f6648bbb0b1d4` (2026-11-15) |
-| Last synced from | `ace24eedff50bcf66c0d052076e6f490629f80a5` (3 commits past `cae9a435`, 2026-11-28) |
+| Last synced from | `753da5f87ec0982ccef9dc7ee2be3edd0db462a9` (4 commits past `ace24eed`, 2026-12-09) |
 | Files taken | 149 (`lib/**/*.dart`) |
 | License | GPL-3.0 (third-party portions per `NOTICE`) |
 
@@ -54,6 +54,26 @@ key: ...)`): each key replays its latest callback once the route settles instead
 of a page losing every earlier refresh except the last. Both files had local
 patches before this sync; the vendored copies keep them and only the two hunks
 above changed, with `flutter/flclash-manifest.json`'s hashes updated.
+
+The 2026-12-10 sync took the four commits past `ace24eed` that FlClash v0.9.6
+carries: `be66b1e0` (scaffold/glass/text layout and paint work, including the
+new `liquid_glass_capture` pipeline and `foot_bar`), `59f3e9e3` (the scheme's
+solid status fills: `StatusFills`, `successFill`/`warningFill`/`errorFill`),
+`1b1eed91` (page transitions, drag-back and sheets cost less under a moving
+cover; routes now implement `buildCardPage`, and `sheetCoverMovesOfRoute` +
+`snapshotsUnderSheet` keep a page under a dragged sheet from snapshotting), and
+`753da5f8` (iOS segmented control with a press-drag spring thumb; the sized
+variant moved to `SizedSegmentedControl`, with `segmented_control_boxes.dart`).
+Local patches preserved: the paged sheet's pop path (`(_) => _handlePop()`),
+`open_container`'s mounted guard after a pushed page returns,
+`sheet_navigator`'s null-safe ancestor walk, the accent-contrast ink in
+`color.dart`, the shader asset path in `liquid_glass.dart`, and the unused
+`rootNavigatorKey` staying removed. Two app-side adaptations: `PressRegion`
+keeps `onPressedChanged` as a local extension for the start button's morph
+painter, and the start button wraps `LiquidGlass` in a `ClipPath` because the
+new capture pipeline no longer takes a custom `clipper` (the silhouette is the
+same; the pane's own bend cannot follow a custom path). Per-file hashes in
+`flutter/flclash-manifest.json` were updated for the changed files.
 
 One deliberate local extension now lives in `navigation_dock.dart`:
 `NavigationDockDestination.glyph` is optional and `FloatingNavigationBar` has a

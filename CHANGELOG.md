@@ -27,6 +27,22 @@ formats are intentionally not migrated.
 
 This line reworks the node editor and consolidates the release lineup.
 
+**UI sync with FlClash v0.9.6 (preview 53)**
+
+* **Prism UI synced to `753da5f8`.** The segmented control is iOS 27's spring
+  thumb with press-drag and a sized variant; the scheme gains solid status
+  fills; page transitions, drag-back and sheets cost less while a page moves
+  under them; the scaffold, glass capture and text got a paint/layout pass.
+* **Dashboard.** A second status card, Session, shows the running session's
+  elapsed time and outbound mode. The exit IP's quality now carries FlClash's
+  purity score (0-100, with Good/Normal/Risky bands) beside the band label and
+  in the details.
+* **New default accent.** FlClash's orange-red `#F04D13` replaces the blue seed
+  for new installs and the reset action; it leads the accent palette.
+* **Routing.** The route editor no longer lists rule-set providers (they are
+  picked per rule and come from the profile catalog), and the rule-set/sniffer
+  picker is a sheet that springs over the rule form instead of a full page.
+
 **Fixes and background keep-alive (preview 52)**
 
 * **Background survival, ported from Bettbox.** The notification page gains

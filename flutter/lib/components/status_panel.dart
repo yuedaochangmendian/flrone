@@ -682,6 +682,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // A quality answer on the card stays put while the lookup refines it; skeletons
     // stand in only while nothing is known yet.
     final qualityReady = info?['type'] != null || info?['quality'] != null;
+    // FlClash v0.9.6's purity score (0-100) beside the band label.
+    final qualityScore = (info?['score'] as num?)?.toInt();
+    final qualityBand = info?['quality'];
     final loading =
         (ipLoading && ip == null) || (_qualityChecking && !qualityReady);
     // The card shows the exit region (country + city) instead of the ISP/org.
@@ -997,22 +1000,27 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                       ),
                                                       large: true,
                                                     ),
-                                                  if (info?['quality']
-                                                      is String)
+                                                  if (qualityBand is String)
                                                     DashboardChip(
+                                                      // FlClash v0.9.6 shows a purity score beside the
+                                                      // band; the card's chip is the compact form of it.
+                                                      // A host that predates the score still
+                                                      // answers the band alone.
                                                       label:
-                                                          '${context.tr('Quality')} ${context.tr(info!['quality'] as String)}',
+                                                          qualityScore == null
+                                                          ? '${context.tr('Quality')} ${context.tr(qualityBand)}'
+                                                          : '${context.tr('Quality')} $qualityScore · ${context.tr(qualityBand)}',
                                                       large: true,
-                                                      tone:
-                                                          info['quality'] ==
-                                                              'Good'
-                                                          ? DashboardChipTone.ok
-                                                          : info['quality'] ==
-                                                                'Risky'
+                                                      tone: qualityScore == null
                                                           ? DashboardChipTone
-                                                                .warn
+                                                                .idle
+                                                          : qualityScore >= 80
+                                                          ? DashboardChipTone.ok
+                                                          : qualityScore >= 50
+                                                          ? DashboardChipTone
+                                                                .idle
                                                           : DashboardChipTone
-                                                                .idle,
+                                                                .warn,
                                                     )
                                                   else if (loading ||
                                                       _qualityChecking)
@@ -1040,7 +1048,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                 constraints: const BoxConstraints(minWidth: 84),
                                 child: _StatusCell(
                                   label: 'Run time',
-                                  child: _RuntimeValue(
+                                  child: RuntimeValue(
                                     // The service's own elapsed time is the
                                     // authority; `startedAt` stays as the fallback
                                     // for a control that cannot report it.
@@ -1373,8 +1381,8 @@ class _StatusCell extends StatelessWidget {
   );
 }
 
-class _RuntimeValue extends StatefulWidget {
-  const _RuntimeValue({this.uptime, this.startedAt});
+class RuntimeValue extends StatefulWidget {
+  const RuntimeValue({super.key, this.uptime, this.startedAt});
 
   /// The service's own elapsed time, preferred over [startedAt]: it comes from
   /// the core, so a wall-clock jump cannot make the figure jump or go negative.
@@ -1383,10 +1391,10 @@ class _RuntimeValue extends StatefulWidget {
   /// The fallback when the control cannot report an elapsed time.
   final int? startedAt;
   @override
-  State<_RuntimeValue> createState() => _RuntimeValueState();
+  State<RuntimeValue> createState() => RuntimeValueState();
 }
 
-class _RuntimeValueState extends State<_RuntimeValue>
+class RuntimeValueState extends State<RuntimeValue>
     with WidgetsBindingObserver {
   Timer? _timer;
   bool _pageActive = true;
@@ -1424,7 +1432,7 @@ class _RuntimeValueState extends State<_RuntimeValue>
   }
 
   @override
-  void didUpdateWidget(_RuntimeValue oldWidget) {
+  void didUpdateWidget(RuntimeValue oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uptime != widget.uptime ||
         oldWidget.startedAt != widget.startedAt) {
@@ -1543,6 +1551,8 @@ class EgressDetails extends StatelessWidget {
           ),
           if (info['quality'] is String)
             'Quality': context.tr(info['quality'] as String),
+          if (info['score'] is num)
+            'Score': '${(info['score'] as num).toInt()} / 100',
           // One row, not two: show the source that actually answered (the quality lookup
           // when it ran, otherwise the egress probe), never both side by side.
           'IP source': info['source'] ?? info['ipSource'],

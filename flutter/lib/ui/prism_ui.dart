@@ -81,6 +81,7 @@ export 'sheet_header.dart';
 export 'sheet_navigator.dart';
 export 'side_sheet.dart';
 export 'sidebar.dart';
+export 'sized_segmented_control.dart';
 export 'skeleton.dart';
 export 'snap_sheet.dart';
 export 'sortable.dart';
@@ -97,7 +98,6 @@ export 'tooltip.dart';
 export 'theme_cross_fade.dart';
 export 'typography.dart';
 export 'view_scope.dart';
-
 export 'package:flrone/ui/checkbox.dart';
 export 'package:flrone/ui/navigation_bar.dart';
 export 'package:flrone/ui/selectable_text.dart';

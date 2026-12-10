@@ -113,18 +113,22 @@ class PrismScaffold extends StatelessWidget {
             mainAxisSize: hugsContent ? MainAxisSize.min : MainAxisSize.max,
             children: [
               if (hasHeader)
-                Padding(
-                  padding: EdgeInsets.only(top: overlap),
-                  child: header,
+                RepaintBoundary(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: overlap),
+                    child: header,
+                  ),
                 ),
               Flexible(
                 fit: hugsContent ? FlexFit.loose : FlexFit.tight,
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: hasHeader,
-                  child: FloatingBarScope(
-                    inset: hasHeader ? 0 : overlap,
-                    child: body,
+                child: RepaintBoundary(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: hasHeader,
+                    child: FloatingBarScope(
+                      inset: hasHeader ? 0 : overlap,
+                      child: body,
+                    ),
                   ),
                 ),
               ),
@@ -161,7 +165,9 @@ class PrismScaffold extends StatelessWidget {
                     if (!footHidden)
                       Align(
                         alignment: Alignment.bottomCenter,
-                        child: BarItemPresence.foot(child: foot),
+                        child: RepaintBoundary(
+                          child: BarItemPresence.foot(child: foot),
+                        ),
                       ),
                   ],
                 ),
@@ -272,10 +278,6 @@ class ScaffoldBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Lifts a body clear of the app bar once. The padding is only half the job:
-/// the top inset is also removed from the media query and the floating-bar
-/// scope zeroed, so a descendant that asks where the bar ends does not count it
-/// a second time.
 class AppBarClearance extends StatelessWidget {
   const AppBarClearance({super.key, required this.child});
 
