@@ -5,6 +5,8 @@
 - 取代：`0001-ffi-boundary.md`（保守路线），其决策 1、4、5 与「明确不做」中的三条被本 ADR 推翻
 - 影响范围：内核补丁、Dart 运行时、Kotlin 桥接、存储层、CI 门禁、发布链
 
+> 更新（2026-12）：决策 8「一期不动状态管理」是历史分期；当前 `BoxScope` 已是无监听的纯读取 scope（不再 `InheritedModel`/`ListenableBuilder`），字段重建只走 Riverpod providers，应用根外观读 `preferencesProvider`（`flutter/lib/box.dart`、`flutter/lib/providers/box_providers.dart`、`flutter/lib/app.dart`）。决策 5 中的选择权威也已收敛到 `documents/profile_selection.json`（见 ADR 0008 的 2026-12 更新注）。
+
 ## 背景
 
 0001 记录了当时的四条链路：控制面走 dart:ffi 长驻 isolate、数据面走 MethodChannel

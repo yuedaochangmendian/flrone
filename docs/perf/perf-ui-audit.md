@@ -7,6 +7,11 @@ the tree at this phase; they are static facts, not measurements. Frequency
 figures are the documented cadences of the feeds (`docs/perf-bridge-audit.md`,
 `box.dart` comments), not device samples — see "Needs device numbers" below.
 
+> 更新（2026-12）：本文 §1 描述的是当时的通知模型。`BoxScope` 此后已退为无监听的纯读取
+> scope：`flutter/lib/box.dart` 的 `BoxScope` 不再是 `ListenableBuilder` + `InheritedModel`，
+> 不按 aspect 重建；逐字段重建只走 Riverpod providers（`flutter/lib/providers/box_providers.dart`），
+> 应用根外观读 `preferencesProvider`（`flutter/lib/app.dart`）。本文其余行数/重建热点为当时静态快照。
+
 ## 1. Notification model (why the fan-out is broad)
 
 `BoxController` has two broadcast paths:

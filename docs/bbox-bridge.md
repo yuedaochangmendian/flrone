@@ -43,7 +43,7 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 | `FlroneCommands.kt` | The write half: start/stop, mode, selection, tests, subscription refresh, delete, open URL. |
 | `FlroneKernel.kt` | Builds the `StartOptions` payload from the Dart-owned profile document and forwards Android-side duties (VPN fd, Wi-Fi/SSID, reload/stop signals) into the UI engine's kernel driver. Holds no kernel handle. |
 | `app/.../flutter/FlronePlatformBridge.kt` | The UI engine's channel host: turns the bridge state into `dashboard` / `rates` / `profiles` / `groups` events and the actions into calls the Flutter screens make. |
-| `EventPump.kt` | The one outbound queue behind every event the UI engine pushes: `state` (never evicted while there is room), 256-entry `priority` and `bulk` lanes, drained at 32 messages or every 16 ms with one bulk turn after eight priority messages. The bulk lane encodes on the producing thread and only while a listener is attached, so an unwatched feed costs nothing. Pure JVM; `FlronePlatformBridge` supplies the `Handler` adapter. |
+| `EventPump.kt` | The one outbound queue behind every event the UI engine pushes: `state` (same-type snapshots supersede in place — one slot per type, newest value, `<lane>.superseded` diagnostic; the 1024 bound is only a leak stop, not eviction), 256-entry `priority` and `bulk` lanes, drained at 32 messages or every 16 ms with one bulk turn after eight priority messages. The bulk lane encodes on the producing thread and only while a listener is attached, so an unwatched feed costs nothing. Pure JVM; `FlronePlatformBridge` supplies the `Handler` adapter. |
 | `app/.../flutter/KernelServiceActions.kt` | The narrow host duties the UI bridge's kernel arms call (`config.prepare`/`config.fingerprint`/`config.applied*`, `service.*`, `state.*`, `wifi.watch`); the former headless `io.flrone/service` bridge and its channel are gone. |
 
 ## Data mapping (the live snapshot)
@@ -52,7 +52,7 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 | --- | --- | --- |
 | `dashboard.status` | `DataStore.serviceState` + the service's `profileName` | `startedAt` is stamped when the state first becomes `Connected`. |
 | `dashboard.modes` / `mode` | `FlroneMode` (configuration store) | Rule / Global / Direct, see below. |
-| `dashboard.groups[]` | Dart profiles document (`DartProfileStore`) | `selected` is `DataStore.selectedProxy`. |
+| `dashboard.groups[]` | Dart profiles document (`DartProfileStore` → `FlroneCatalog`) | `selected` is the mirrored settings choice (`DataStore.selectedProxy`), a derived copy of `profile_selection.json`; the document is the build authority (`ConfigPrepare.kt` / `SelectionMirror.kt`). |
 | node `delay` / `testedAt` | the profile document's `latency` / `latencyAt` | Stored in ms. |
 | `dashboard.profiles[]` | subscription groups | `traffic` / `expiry` from `groups.sub_metadata_json`. |
 | `dashboard.egress` | `FlroneEgress` | IP, country, organisation, ASN, family, answering endpoint. |
@@ -67,7 +67,7 @@ Throne's backend is spread across the preference store (`DataStore`), the profil
 | --- | --- |
 | `toggleService` | Starts/stops the service; a start with nothing selected is refused. |
 | `setMode` | `FlroneMode.set` then reload when running. |
-| `selectProxy(group, tag)` | Writes `selectedProxy` + `currentProfile` and notifies the kernel so a running box switches instead of restarting. |
+| `selectProxy(group, tag)` | No channel arm: Dart resolves the member/group from `profiles.json`, mirrors the settled ids into settings through `profiles.platform` → `selection.mirror` (`FlroneProfileDuty.kt` / `SelectionMirror.kt`), projects them into `profile_selection.json`, and a running core switches in place (Go `groupsSelect`). The settings keys are derived only — `ConfigPrepare.kt` never reads them back. |
 | `testNodeAwait` | Starts a `TestSessionClient` session against the specified group/node; results are published back as events. |
 | `groups.visible` | `FlroneGroupsWire` sends group **counts** every other screen renders and, **only while the Proxies screen is open**, the node rows — that larger shape rides the bulk lane, so the UI decodes it inline or on an isolate above 50 KiB (`bulkDecodeBytes`). The outbound picker's flat node metadata is no longer a channel: the Go `groupNodes` action reads the Dart-owned `profiles.json` (ADR 0004 P4). |
 | `ui.visible` | The UI lifecycle observer tells the bridge whether a frame can be drawn; while hidden the 1 s rates tick skips its dashboard snapshot. The traffic attribution poller is deliberately not gated: it feeds the ledger, not a frame. |

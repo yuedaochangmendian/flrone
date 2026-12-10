@@ -7,6 +7,8 @@
 > 0002 推翻了本 ADR 的决策 1、4、5 及「明确不做」中的 JSON-action、数据面迁移、
 > Riverpod 三条；传输层（消息 port / 长驻 isolate）与 CI 门禁护栏则被继承。
 
+> 更新（2026-12）：本文「`DataStore.selectedProxy` 权威」是历史决策，已不成立。当前选择权威是 `documents/profile_selection.json`：`config.prepare` 只从该文档经 `ProfileSelectionStore` 解析成员，settings 里的 `profileId`/`profileCurrent` 是 `SelectionMirror` 写的派生镜像，永不回读为权威（`app/src/main/java/io/flrone/bridge/ConfigPrepare.kt`、`SelectionMirror.kt`；详见 ADR 0008 的 2026-12 更新注）。
+
 ## 背景
 
 `bettbox-vs-flrone.md` 对比了 Bettbox 与本项目：Bettbox 把配置生成、profile 存储、测速全部放在 Go/Dart，Kotlin 只剩 3,598 行；本项目反过来，Kotlin 侧约 56k 行持有 Room、`ProfileManager`、`CoreConfigs`、订阅解析和测速会话，Dart 约 77k 行负责 UI。

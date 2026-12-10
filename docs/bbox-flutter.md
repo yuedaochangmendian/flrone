@@ -127,11 +127,10 @@ FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn bash tools/local-build/lo
 | `groups.test` | `TestSessionClient` with `TestSpec(KIND_URL, …)` |
 | `profiles.select` / `profiles.delete` | `GroupRepo.setCurrent` / `GroupRepo.delete` |
 | `preferences.set` | the `flrone_ui` `SharedPreferences` file (migrated once from `bbox_ui`) |
-| `settings.get/set/patch` | `DataStore.proxyApps`, `DataStore.bypass`, … |
+| `settings.get/set/patch` | `settings.get` was retired; `settings.set`/`settings.patch` reject unknown keys and commit once through `ThroneSettings`/`SettingsJsonStore.apply` (one document write + one fsync). Old SharedPreferences overlays fold into `settings.json` once at startup (`migrateSettingsOverlay` in `FlronePlatformBridge.kt`), never read as a second source. |
 | `url.open` | `ACTION_VIEW` |
 
-Events are pushed by diffing `FlroneBridge.state`: `dashboard` and `rates` when the status, totals or speed change,
-`profiles` and `groups` when the catalog changes. The UI's own throttling (30 samples, `sampleRevision`) is untouched.
+Events are pushed on change from `FlronePlatformBridge.pushState`: `dashboard` when its cheap state key moves, `profiles` / `groups` when the catalog revision moves. In ffiMode the host omits the driver-owned live fields (`status`, `startedAt`, totals, `connections`, `memory`, `goroutines`) and the whole `rates` map, leaving those to the Dart driver (`BoxController.mergeDashboard` in `flutter/lib/box.dart`, `KernelService.dashboardSlice` in `flutter/lib/core/kernel_service.dart`). The UI's own throttling (30 samples, `sampleRevision`) is untouched.
 
 ## Removed in v4.14.0
 

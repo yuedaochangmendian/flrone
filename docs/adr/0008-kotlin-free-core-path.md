@@ -4,6 +4,8 @@
 - 状态：已完成（S0–S8，2026-11-29；真机矩阵未逐项记录）
 - 关联：ADR 0002（Bettbox 协议层）、ADR 0004（严格 Bettbox 桥接）、ADR 0005（数据权威）、ADR 0006（纯文件数据层）
 
+> 更新（2026-12）：S4 的选择解析顺序已改为「文档唯一权威」。`config.prepare` 只从 `documents/profile_selection.json` 经 `ProfileSelectionStore` 解析成员（`app/src/main/java/io/flrone/bridge/ConfigPrepare.kt`），文档缺失回退首条配置、无配置则拒绝启动，**不再先读 settings `selectedProxy`**。`settings.profileId`/`profileCurrent` 是派生镜像，由唯一写者 `SelectionMirror`（`app/src/main/java/io/flrone/bridge/SelectionMirror.kt`）在 `config.prepare` / UI 选择（`selection.mirror`）时写入，供 widget/快捷开关/通知/前台服务使用，永不回读为权威；`lastProfileId` 偏好副本已删除，Dart 恢复走 `SelectionRestore.readSelection`（`flutter/lib/data/selection_restore.dart`）。开机与磁贴接收器（`BootReceiver.kt`、`appwidget/WidgetActionReceiver.kt`）同样通过文档与 SelectionMirror 读写。下文「settings→文档→首条」「平台路径只写 settings」等顺序是历史描述，不再是当前行为。
+
 ## 目标
 
 让 Kotlin 只承担 Android 平台职责，核心控制面与配置/模型归属回到 Dart/Go：

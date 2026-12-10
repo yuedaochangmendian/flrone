@@ -7,6 +7,8 @@
 
 > 后记（2026-12-02）：单引擎切换后服务引擎不再常驻，本文中「待 service engine 常驻后」的步骤已被 NativeCoreOwner / UI 收养（UI-adopt）路径取代，历史方案不再按原文执行。
 
+> 更新（2026-12）：阶段 2 的三层合并已收敛为单一权威。`documents/settings.json`（`ThroneSettings`/`SettingsJsonStore`，见 `app/src/main/java/io/nekohasekai/sagernet/database/SettingsJsonStore.kt`）是唯一设置文档；SharedPreferences overlay 已从 wire 与写路径移除（`settingsWire()` 不再读它，`settings.set`/`settings.patch` 拒绝未知 key），启动时 `migrateSettingsOverlay()`（`app/src/main/java/io/flrone/flutter/FlronePlatformBridge.kt`）一次性把旧 overlay 折叠进文档并清空。`settings.patch`/`settings.reset` 通过 `SettingsJsonStore.apply` / `SettingsStore.withBatch` 一次读-改-写 + 一次 fsync 提交，不再逐 key 落盘。本文「状态管理（Riverpod）」一段描述的 `BoxScope`（InheritedModel）监听已退役：`BoxScope` 现为无监听的纯读取 scope，字段重建只走 Riverpod providers；应用根外观读 `preferencesProvider`（`flutter/lib/providers/box_providers.dart`、`flutter/lib/app.dart`）。选择权威见 ADR 0008 的 2026-12 更新注。
+
 ## 为什么必须分阶段（先纠正一个前提）
 
 任务描述假设 `WebDavApi`/`BackupApi` 的 7–9 个方法「只做 HTTP/文件 IO」。逐个读代码后结论是**只有 `webdav.check` 成立**：
