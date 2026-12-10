@@ -234,6 +234,47 @@ class SettingsJsonStoreTest {
     }
 
     @Test
+    fun `apply commits a whole edit map in one document write`() {
+        SettingsJsonStore.putAll(mapOf("a" to "1", "keep" to "2"))
+        SettingsJsonStore.resetWriteCount()
+
+        val changed = SettingsJsonStore.apply(mapOf("a" to "10", "b" to "3", "keep" to null))
+
+        assertEquals(setOf("a", "b", "keep"), changed)
+        assertEquals("one write for the whole map", 1L, SettingsJsonStore.writes)
+        assertEquals("10", SettingsJsonStore.get("a"))
+        assertEquals("3", SettingsJsonStore.get("b"))
+        assertNull(SettingsJsonStore.get("keep"))
+    }
+
+    @Test
+    fun `apply with onlyIfAbsent keeps a stored row and writes only the new ones`() {
+        SettingsJsonStore.put("a", "native")
+        SettingsJsonStore.resetWriteCount()
+
+        val changed = SettingsJsonStore.apply(
+            mapOf("a" to "overlay", "b" to "new"),
+            onlyIfAbsent = true,
+        )
+
+        assertEquals(setOf("b"), changed)
+        assertEquals("native", SettingsJsonStore.get("a"))
+        assertEquals("new", SettingsJsonStore.get("b"))
+        assertEquals(1L, SettingsJsonStore.writes)
+    }
+
+    @Test
+    fun `apply with no net change writes nothing`() {
+        SettingsJsonStore.put("a", "1")
+        SettingsJsonStore.resetWriteCount()
+
+        val changed = SettingsJsonStore.apply(mapOf("a" to "1", "missing" to null))
+
+        assertTrue(changed.isEmpty())
+        assertEquals(0L, SettingsJsonStore.writes)
+    }
+
+    @Test
     fun `markers round-trip and reset`() {
         SettingsJsonStore.putMarkers(mapOf("marker-b" to 7L))
         assertEquals(mapOf("marker-b" to 7L), SettingsJsonStore.markers())

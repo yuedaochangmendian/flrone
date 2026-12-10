@@ -87,18 +87,12 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
     /**
      * The selected profile changed in the service; mirror it into the shared preference store.
      *
-     * KB-07/T7-07: the selection is one fact stored as two keys, so they are written as one
-     * settings-document write and the listeners still hear about each key. Writing them key by
-     * key (as this used to, on top of the caller's own write) rewrote and fsynced `settings.json`
-     * twice more per node switch, on the main thread the notification/tile broadcast runs on.
+     * The mirror has one writer ([SelectionMirror]); the authority is the selection document.
+     * Both keys land in one settings-document write, so a switch does not fsync `settings.json`
+     * twice more (KB-07/T7-07).
      */
     fun onSelectedProfile(profileId: Long) {
-        DataStore.configurationStore.putAllAndNotify(
-            linkedMapOf(
-                Key.PROFILE_ID to profileId.toString(),
-                Key.PROFILE_CURRENT to profileId.toString(),
-            )
-        )
+        SelectionMirror.write(profileId)
         scheduleRefresh()
     }
 

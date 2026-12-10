@@ -427,8 +427,15 @@ def ffi_id_contract_failures() -> list[str]:
     if not re.search(r"fun prepareStart\(\)", kernel):
         problems.append("FlroneKernel.prepareStart must expose config.prepare")
     prepare = (REPO_ROOT / "app/src/main/java/io/flrone/bridge/ConfigPrepare.kt").read_text(encoding="utf-8")
-    if "DataStore.selectedProxy" not in prepare:
-        problems.append("ConfigPrepare no longer resolves DataStore.selectedProxy itself")
+    # One authority: the selection document. The settings mirror is derived from
+    # the answer (SelectionMirror) and must never be read back as the source of
+    # the built profile — that is how the two stores used to disagree.
+    if "ProfileSelectionStore.selectedProfileId" not in prepare:
+        problems.append("ConfigPrepare no longer resolves the selection document itself")
+    if re.search(r"DataStore\.selectedProxy(?!\s*==)", prepare):
+        problems.append("ConfigPrepare reads or writes the settings mirror as an authority")
+    if "SelectionMirror.write" not in prepare:
+        problems.append("ConfigPrepare no longer derives the settings mirror from the document")
     if re.search(r'config\.prepare[\s\S]{0,300}call\.argument<Int>\("id"\)',
                  BRIDGE.read_text(encoding="utf-8")):
         problems.append("FlronePlatformBridge.config.prepare still forwards a guessed id")

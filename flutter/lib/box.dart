@@ -220,8 +220,14 @@ class BoxController extends ChangeNotifier implements KernelHost {
       selectedConfigurationId: () => selectedConfigurationId,
       configurations: () => configurations,
       profilesMode: () => (preferences['profilesMode'] as num?)?.toInt(),
-      savedProfileId: () =>
-          (preferences[lastConfigurationKey] as num?)?.toInt() ?? 0,
+      readSelection: () async {
+        final state = await (await _profileSelection).read();
+        if (state == null) return null;
+        return (
+          memberId: state.selectedProfileId,
+          groupId: state.currentGroupId,
+        );
+      },
       isSingleNodeContainer: (id) => configurations.any(
         (profile) =>
             (profile['id'] as num?)?.toInt() == id && profile['single'] == true,

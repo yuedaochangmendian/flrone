@@ -71,7 +71,6 @@ import io.flrone.bridge.Apply
 import io.flrone.bridge.EventPump
 import io.flrone.bridge.NOTIFICATION_LIVE_KEYS
 import io.flrone.bridge.UI_ONLY_KEYS
-import io.flrone.bridge.settingsApplyFor
 // Aliased: this file also uses android.provider.Settings for the battery-optimisation intents.
 import io.flrone.bridge.Settings as ThroneSettings
 import io.flrone.model.FlroneUiState
@@ -855,30 +854,32 @@ class FlronePlatformBridge(
                     val values = call.mapArgument("value") ?: invalidArgument("value must be a map")
                     result.respondIo { uiStore.writePreferences(values) }
                 }
-                // ADR 0005 phase 2: settings.get is gone. The merged full view (Dart overlay
-                // winning over Kotlin rows) is delivered on `ready` and on every `settings`
-                // event, and Dart re-merges it with its overlay on each read instead of caching
-                // a whole map — the drift the ADR warns about. The write methods are retained
-                // but narrowed to the authoritative keys Dart does not own: an overlay key must
-                // never reach this channel (defensive — Dart splits it out first). Fail loudly
-                // rather than write a Room row for a key in the preferences document.
+                // ADR 0005 phase 2: settings.get is gone. The one settings view (the document
+                // plus the derived keys) is delivered on `ready` and on every `settings` event,
+                // and Dart layers its own UI-only preferences over it on each read instead of
+                // caching a whole map. The host has ONE authority: a UI-only key must never
+                // reach this channel (Dart splits it out first), and a key the schema does not
+                // know is rejected rather than written into a second store. Every write method
+                // is one document transaction.
                 "settings.set" -> {
                     val key = call.argument<String>("key") ?: invalidArgument("Missing key")
                     if (key in UI_ONLY_KEYS) invalidArgument("UI-only setting must not cross the channel: $key")
+                    // Single authority: a key the schema does not know has nowhere to go now
+                    // that the SharedPreferences overlay is retired. Fail loudly instead of
+                    // resurrecting a second store for it.
+                    if (!ThroneSettings.has(key)) invalidArgument("unknown setting key: $key")
                     val value = call.argument<Any>("value")
-                    val restart = call.argument<Boolean>("restart") == true
                     // applySettings rewrites the settings document and settingsWire re-reads it: both
                     // are disk work. reloadService only posts a broadcast, so it is safe here too.
                     result.respondIo {
                         val answer = applyAndAnswerSettings(mapOf(key to value))
-                        val apply = settingsApplyFor(listOf(key), ThroneSettings::applyFor)
                         when {
                             // A tunnel-shape write needs a new descriptor, not just a core rebuild.
-                            apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
+                            answer.apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
                             // A Reload-level write applies itself: the user asked for settings
                             // changes to take effect without a manual Apply badge. AppRestart
                             // keys fall through and apply on the next process start.
-                            apply == Apply.Reload && DataStore.serviceState.canStop -> {
+                            answer.apply == Apply.Reload && DataStore.serviceState.canStop -> {
                                 SagerNet.reloadService()
                                 FlroneBridge.routeMoved()
                             }
@@ -888,7 +889,7 @@ class FlronePlatformBridge(
                                 KernelServiceActions.applyNotificationSettings()
                             }
                         }
-                        answer
+                        answer.wire
                     }
                 }
                 "settings.patch" -> {
@@ -899,15 +900,19 @@ class FlronePlatformBridge(
                     if (overlay.isNotEmpty()) {
                         invalidArgument("UI-only settings must not cross the channel: $overlay")
                     }
+                    // Single authority: every key must be a Throne setting. The whole patch
+                    // is then one document transaction inside applyAndAnswerSettings.
+                    for (key in values.keys) {
+                        if (!ThroneSettings.has(key)) invalidArgument("unknown setting key: $key")
+                    }
                     result.respondIo {
                         val answer = applyAndAnswerSettings(values)
                         // Both Reload and TunnelRestart must be triggered here: AccessPage
                         // saves through settings.patch, and the old patch arm only pushed
                         // notification settings, so nothing rebuilt the running core.
-                        val apply = settingsApplyFor(values.keys, ThroneSettings::applyFor)
                         when {
-                            apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
-                            apply == Apply.Reload && DataStore.serviceState.canStop -> {
+                            answer.apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
+                            answer.apply == Apply.Reload && DataStore.serviceState.canStop -> {
                                 SagerNet.reloadService()
                                 FlroneBridge.routeMoved()
                             }
@@ -915,17 +920,16 @@ class FlronePlatformBridge(
                                 KernelServiceActions.applyNotificationSettings()
                             }
                         }
-                        answer
+                        answer.wire
                     }
                 }
                 "settings.reset" -> {
                     val keys = call.argument<List<Any>>("keys").orEmpty().filterIsInstance<String>()
                     result.respondIo {
-                        val need = if (keys.isEmpty()) {
-                            ThroneSettings.resetAll()
-                        } else {
-                            keys.mapNotNull { ThroneSettings.reset(it) }.maxByOrNull { it.ordinal }
-                        } ?: Apply.None
+                        // One transaction: an empty list still resets every key, and an explicit
+                        // list resets just those, but both commit in a single document write.
+                        val need = ThroneSettings.resetAll(if (keys.isEmpty()) ThroneSettings.allKeys() else keys)
+                            ?: Apply.None
                         // On demand only: a reset that changed nothing leaves the running core alone,
                         // a Reload rebuilds its config, a tunnel-shape reset re-establishes it,
                         // and AppRestart raises the badge only a process restart clears.
@@ -953,9 +957,7 @@ class FlronePlatformBridge(
                         if (notificationReset && DataStore.serviceState.canStop) {
                             KernelServiceActions.applyNotificationSettings()
                         }
-                        val wire = settingsWire()
-                        emit("settings", wire, EventPump.Lane.STATE)
-                        wire
+                        publishSettings()
                     }
                 }
                 // The DNS server fields offer presets plus the servers typed before (DnsServerHistory::Fill).
@@ -2160,6 +2162,9 @@ class FlronePlatformBridge(
      */
     @Suppress("UNCHECKED_CAST")
     private fun serveReady(): Map<String, Any?> {
+        // One-time fold of the retired settings overlay into the document, before the
+        // first settings wire is built; cheap and idempotent once the overlay is empty.
+        migrateSettingsOverlay()
         val state = FlroneBridge.state.value
         val revision = FlroneBridge.catalogRevision
         val payload = readyPayload(state)
@@ -2292,18 +2297,19 @@ class FlronePlatformBridge(
         FlroneGroupsWire.groups(state.dashboard.groups, withItems)
 
     /**
-     * The authoritative half of the settings map. ADR 0005 phase 2: the UI-only overlay keys
-     * ([UI_ONLY_KEYS]) are Dart-owned now and layered on top by the UI on every read, so the host
-     * no longer needs to carry them as authority. Unknown keys written by `settings.set` live in
-     * SharedPreferences; real Throne storage from [ThroneSettings] wins over those, then the derived
-     * and read-only keys settle last. This wire is sent on `ready` and on every `settings` event —
-     * there is no `settings.get` channel any more.
+     * The settings map, from one authority: [ThroneSettings.read] plus the derived/read-only
+     * keys. ADR 0005 phase 2: the UI-only overlay keys ([UI_ONLY_KEYS]) are Dart-owned and
+     * layered on top by the UI on every read, so the host does not carry them as authority.
+     * The old SharedPreferences overlay under `flrone_ui["settings"]` is retired — it is not
+     * read here, so a stale overlay value can never shadow a native setting; unknown keys
+     * written through the old channel were folded into the document once at startup
+     * ([migrateSettingsOverlay]) and then dropped. This wire is sent on `ready` and on every
+     * `settings` event — there is no `settings.get` channel any more.
      */
     private fun settingsWire(): Map<String, Any?> {
         val result = LinkedHashMap<String, Any?>()
-        result.putAll(uiStore.readMap(FlroneUiStore.SETTINGS_KEY))
         result.putAll(ThroneSettings.read())
-        result["fontSize"] = (result["fontSize"] as? Number)?.toInt() ?: 0
+        result["fontSize"] = 0
         result["perAppManaged"] = false
         result["perAppManagedList"] = emptyList<String>()
         result["batteryExempt"] = batteryExempt()
@@ -2311,45 +2317,61 @@ class FlronePlatformBridge(
     }
 
     /**
-     * Writes go to real Throne storage when [ThroneSettings] knows the key. ADR 0005 phase 2:
-     * [UI_ONLY_KEYS] are rejected before reaching here (Dart owns them in `preferences`), so the
-     * else branch only sees genuinely unknown keys, kept for backward compatibility. A key that
-     * only applies on a process restart is remembered in [restartPending] so `ready` can tell the
-     * UI to show the badge.
+     * Folds the retired SharedPreferences overlay into the settings document exactly once.
+     *
+     * Old installs may still carry `flrone_ui["settings"]`: `settings.set`/`settings.patch`
+     * used to write a key the schema did not know into that second store. A key that is now
+     * part of the schema is promoted into the document — but only when the document does not
+     * already store it, so a live value wins over the stale overlay — and keys the schema
+     * still does not know were only ever echoed back to Dart, so they are dropped. The overlay
+     * is then cleared, which makes the fold idempotent and cheap: an empty overlay (the normal
+     * state after the first start) costs one read and nothing else.
      */
-    private fun applySettings(values: Map<String, Any?>) {
+    private fun migrateSettingsOverlay() {
+        val overlay = uiStore.readMap(FlroneUiStore.SETTINGS_KEY)
+        if (overlay.isEmpty()) return
+        val known = LinkedHashMap<String, Any?>()
+        for ((key, value) in overlay) {
+            if (ThroneSettings.has(key)) known[key] = value
+        }
+        ThroneSettings.foldOverlay(known)
+        uiStore.writeMapSync(FlroneUiStore.SETTINGS_KEY, emptyMap())
+    }
+
+    /**
+     * Applies [values] to the one settings document as ONE transaction and returns the heaviest
+     * follow-up action. Unknown keys never reach a second store: the callers reject them, and
+     * anything that still slips through is dropped by [ThroneSettings.setAll].
+     *
+     * A key that only applies on a process restart is remembered in [restartPending] so `ready`
+     * can tell the UI to show the badge; a typed DNS server joins its suggestion list
+     * (RouteProfileActivity's save does the same).
+     */
+    private fun applySettings(values: Map<String, Any?>): Apply {
+        val apply = ThroneSettings.setAll(values) ?: Apply.None
+        if (apply == Apply.AppRestart) restartPending = true
         values.forEach { (key, value) ->
-            if (ThroneSettings.has(key)) {
-                if (ThroneSettings.set(key, value) == Apply.AppRestart) restartPending = true
-                // A typed DNS server joins its suggestion list (RouteProfileActivity's save does the same).
-                when (key) {
-                    "remoteDns" -> (value as? String)?.let(DnsServerHistory::rememberRemote)
-                    "directDns" -> (value as? String)?.let(DnsServerHistory::rememberDirect)
-                }
+            when (key) {
+                "remoteDns" -> (value as? String)?.let(DnsServerHistory::rememberRemote)
+                "directDns" -> (value as? String)?.let(DnsServerHistory::rememberDirect)
             }
         }
-        // KB-09: the unknown-key overlay is a read-merge-write of the settings
-        // document. It joins the store's lock instead of reading and writing the
-        // map on its own, so a concurrent patch cannot drop either side's keys.
-        uiStore.updateMap(FlroneUiStore.SETTINGS_KEY) { overlay ->
-            values.forEach { (key, value) ->
-                if (!ThroneSettings.has(key)) {
-                    if (value == null) overlay.remove(key) else overlay[key] = value
-                }
-            }
-        }
+        return apply
     }
 
     /**
      * One settings write plus the single read that answers both the caller and every other
      * listener: the map is computed once and both emitted and returned (previously
      * `applySettings` emitted one read and each caller read again, i.e. two full 158-key
-     * passes per save).
+     * passes per save). [SettingsAnswer.apply] is the same decision the write made, so the
+     * caller acts on it instead of recomputing it from the keys.
      */
-    private fun applyAndAnswerSettings(values: Map<String, Any?>): Map<String, Any?> {
-        applySettings(values)
-        return publishSettings()
+    private fun applyAndAnswerSettings(values: Map<String, Any?>): SettingsAnswer {
+        val apply = applySettings(values)
+        return SettingsAnswer(apply, publishSettings())
     }
+
+    private data class SettingsAnswer(val apply: Apply, val wire: Map<String, Any?>)
 
     /**
      * A restore's `settings.restore` is a whole-document replacement. `data.applyBackupUi`

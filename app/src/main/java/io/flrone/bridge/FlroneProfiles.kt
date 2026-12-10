@@ -21,9 +21,6 @@ import io.nekohasekai.sagernet.group.GroupRevisions
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ui.settings.SettingChecks
-import io.nekohasekai.sagernet.validation.Empty
-import io.nekohasekai.sagernet.validation.Validation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -236,10 +233,13 @@ object FlroneProfiles {
 
     // ------------------------------------------------------------------------------------------------ group settings
 
-    /** The fetcher reads content:// URLs (a picked file) too, and those carry no host — the native form's rule. */
+    /**
+     * The fetcher reads content:// URLs (a picked file) too, and those carry no host — the native form's rule.
+     * Everything else is [SubscriptionUrlCheck], the exact check the deleted `Validation.url` ran here.
+     */
     private fun subscriptionUrlError(text: String): String {
         if (text.startsWith("content://", ignoreCase = true)) return ""
-        return Validation.url(text, SettingChecks.HTTP, Empty.Required)
+        return SubscriptionUrlCheck.error(text)
     }
 
     /** The name an unnamed subscription falls back to: its URL host, or a neutral label. */

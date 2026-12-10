@@ -55,8 +55,21 @@ class SettingsStore(
      */
     private val snapshot = ThreadLocal<Map<String, String>?>()
 
-    /** Reads [key] from the enclosing snapshot when there is one, else from the document. */
+    /**
+     * The pending edits of an enclosing [withBatch], thread-scoped like [snapshot].
+     *
+     * While a batch runs, the typed setters and [remove] buffer into this map
+     * instead of rewriting the whole document per key, and [raw] reads it first so
+     * a setter that reads what it just wrote (the split Clash API rows, the
+     * subscription timer) sees its own edit. A null value is a removal. The batch
+     * commits once, when [withBatch] exits, through [SettingsJsonStore.apply].
+     */
+    private val pending = ThreadLocal<MutableMap<String, String?>?>()
+
+    /** Reads [key] from the enclosing batch, the enclosing snapshot, or the document. */
     private fun raw(key: String): String? {
+        val edits = pending.get()
+        if (edits != null && edits.containsKey(key)) return edits[key]
         val rows = snapshot.get()
         if (rows != null) {
             // An empty snapshot means "the document has no rows", not "no snapshot":
@@ -101,6 +114,11 @@ class SettingsStore(
     /** Upserts [values]; listeners are not notified (bulk restores restart the app). */
     fun putAll(values: Map<String, String>) {
         if (values.isEmpty()) return
+        val edits = pending.get()
+        if (edits != null) {
+            edits.putAll(values)
+            return
+        }
         requireMounted()
         SettingsJsonStore.putAll(values)
     }
@@ -116,9 +134,42 @@ class SettingsStore(
      */
     fun putAllAndNotify(values: Map<String, String>) {
         if (values.isEmpty()) return
+        val edits = pending.get()
+        if (edits != null) {
+            // The enclosing batch commits once; its listeners fire for every changed row.
+            edits.putAll(values)
+            return
+        }
         requireMounted()
         SettingsJsonStore.putAll(values)
         for (key in values.keys) fireChangeListener(key)
+    }
+
+    /**
+     * Runs [block] as one settings transaction: the typed setters and [remove] buffer
+     * their edits per thread and the whole map is committed as ONE document write, whose
+     * listeners fire once per changed row. A nested call joins the outer transaction.
+     *
+     * [onlyIfAbsent] is the one-time overlay migration: a row the document already stores
+     * is left untouched, so a stale overlay value can never overwrite a live setting.
+     */
+    fun <T> withBatch(onlyIfAbsent: Boolean = false, block: () -> T): T {
+        requireMounted()
+        if (pending.get() != null) return block() // join the outer transaction
+        val edits = LinkedHashMap<String, String?>()
+        pending.set(edits)
+        val result = try {
+            block()
+        } catch (error: Throwable) {
+            pending.set(null)
+            throw error
+        }
+        pending.set(null)
+        if (edits.isNotEmpty()) {
+            val changed = SettingsJsonStore.apply(edits, onlyIfAbsent)
+            for (key in changed) fireChangeListener(key)
+        }
+        return result
     }
 
     fun reset() {
@@ -127,12 +178,22 @@ class SettingsStore(
     }
 
     fun remove(key: String) {
+        val edits = pending.get()
+        if (edits != null) {
+            edits[key] = null
+            return
+        }
         requireMounted()
         SettingsJsonStore.remove(key)
         fireChangeListener(key)
     }
 
     private fun write(key: String, value: String) {
+        val edits = pending.get()
+        if (edits != null) {
+            edits[key] = value
+            return
+        }
         requireMounted()
         SettingsJsonStore.put(key, value)
         fireChangeListener(key)

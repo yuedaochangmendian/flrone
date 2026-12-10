@@ -246,6 +246,40 @@ object SettingsJsonStore {
         }
     }
 
+    /**
+     * Applies [edits] as ONE whole-file read-modify-write: a null value removes the
+     * row, a value upserts it (or is left alone under [onlyIfAbsent] when the row
+     * already exists). Returns the keys whose stored value actually changed.
+     *
+     * This is the transaction seam for a save that carries several keys of one fact
+     * (`settings.patch`, `settings.reset`, a batch set): the document is rewritten
+     * and fsynced once for the whole map instead of once per key (KB-07/T7-07).
+     * [onlyIfAbsent] is the one-time overlay migration: a value the document already
+     * stores wins over the legacy SharedPreferences overlay, so a stale overlay can
+     * never overwrite a live setting. A batch with no net change writes nothing.
+     */
+    fun apply(edits: Map<String, String?>, onlyIfAbsent: Boolean = false): Set<String> {
+        if (edits.isEmpty() || !mounted) return emptySet()
+        return withWriteLock {
+            ensureLocked()
+            val rows = LinkedHashMap(readRows(SETTINGS) ?: emptyMap())
+            val changed = LinkedHashSet<String>()
+            for ((key, value) in edits) {
+                if (value == null) {
+                    if (rows.remove(key) != null) changed.add(key)
+                } else {
+                    if (onlyIfAbsent && rows.containsKey(key)) continue
+                    if (rows[key] != value) {
+                        rows[key] = value
+                        changed.add(key)
+                    }
+                }
+            }
+            if (changed.isNotEmpty()) writeRows(SETTINGS, rows)
+            changed
+        }
+    }
+
     fun reset() {
         if (!mounted) return
         withWriteLock { writeRows(SETTINGS, LinkedHashMap()) }

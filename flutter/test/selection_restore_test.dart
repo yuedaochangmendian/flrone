@@ -10,7 +10,7 @@ void main() {
   late int currentId;
   late List<Json> catalog;
   late int? profilesMode;
-  late int savedId;
+  late int savedGroup;
   late List<int> selectedIds;
   late Future<bool> Function(int id) selectResult;
 
@@ -21,7 +21,7 @@ void main() {
       {'id': 10},
     ];
     profilesMode = null;
-    savedId = 10;
+    savedGroup = 10;
     selectedIds = <int>[];
     selectResult = (id) async => true;
     return SelectionRestore(
@@ -29,7 +29,7 @@ void main() {
       selectedConfigurationId: () => currentId,
       configurations: () => catalog,
       profilesMode: () => profilesMode,
-      savedProfileId: () => savedId,
+      readSelection: () async => (memberId: 11, groupId: savedGroup),
       isSingleNodeContainer: (id) => catalog.any(
         (profile) =>
             (profile['id'] as num?)?.toInt() == id && profile['single'] == true,
@@ -118,13 +118,13 @@ void main() {
 
   test('a missing saved id marks the restore done', () async {
     final restore = build();
-    savedId = 0;
+    savedGroup = 0;
     restore.dashboardArrived();
     restore.maybeRestore();
     await settle();
     expect(selectedIds, isEmpty);
 
-    savedId = 10;
+    savedGroup = 10;
     restore.maybeRestore();
     await settle();
     expect(selectedIds, isEmpty);
@@ -176,10 +176,11 @@ void main() {
     await settle();
     expect(selectedIds, isEmpty);
 
+    // The host selection disappears; the remembered group is restored into it.
     currentId = -1;
     restore.maybeRestore();
     await settle();
-    expect(selectedIds, isEmpty);
+    expect(selectedIds, [10]);
   });
 
   test('a leftover single-node container is replaced', () async {

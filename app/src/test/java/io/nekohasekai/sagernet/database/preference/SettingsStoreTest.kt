@@ -127,6 +127,72 @@ class SettingsStoreTest {
     // that triggered the change (the notification/tile broadcast's main looper).
 
     @Test
+    fun `withBatch commits every write as one document write and notifies changed rows`() {
+        val store = store()
+        store.putString("seed", "1")
+        val seen = mutableListOf<String>()
+        store.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
+            override fun onPreferenceDataStoreChanged(store: androidx.preference.PreferenceDataStore, key: String) {
+                seen += key
+            }
+        })
+        SettingsJsonStore.resetWriteCount()
+
+        val result = store.withBatch {
+            store.putString("a", "1")
+            store.putString("b", "2")
+            store.remove("seed")
+            // Reads inside the batch see its own pending edits.
+            assertEquals("1", store.getString("a"))
+            assertNull(store.getString("seed"))
+            "done"
+        }
+
+        assertEquals("done", result)
+        assertEquals(1L, SettingsJsonStore.writes)
+        assertEquals(listOf("a", "b", "seed"), seen)
+        assertEquals("1", store.getString("a"))
+        assertEquals("2", store.getString("b"))
+        assertNull(store.getString("seed"))
+    }
+
+    @Test
+    fun `withBatch onlyIfAbsent keeps a value the document already stores`() {
+        val store = store()
+        store.putString("a", "native")
+        SettingsJsonStore.resetWriteCount()
+
+        store.withBatch(onlyIfAbsent = true) {
+            store.putString("a", "overlay")
+            store.putString("b", "new")
+        }
+
+        assertEquals("native", store.getString("a"))
+        assertEquals("new", store.getString("b"))
+        assertEquals(1L, SettingsJsonStore.writes)
+    }
+
+    @Test
+    fun `a nested batch joins the outer transaction`() {
+        val store = store()
+        store.putString("seed", "1")
+        SettingsJsonStore.resetWriteCount()
+
+        store.withBatch {
+            store.putString("a", "1")
+            store.withBatch {
+                store.putString("b", "2")
+            }
+            // The inner call must not have committed yet.
+            assertEquals(0L, SettingsJsonStore.writes)
+        }
+
+        assertEquals(1L, SettingsJsonStore.writes)
+        assertEquals("1", store.getString("a"))
+        assertEquals("2", store.getString("b"))
+    }
+
+    @Test
     fun `putAllAndNotify writes the document once and notifies every key`() {
         val store = store()
         // Seed the documents first so the first-access write is not part of the count.

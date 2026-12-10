@@ -546,11 +546,55 @@ object Settings {
 
     fun get(key: String) = index[key]?.get?.invoke()
 
+    /** Every bridge key the schema knows, in entry order. `settings.reset` with no list resets these. */
+    fun allKeys(): List<String> = entries.map { it.bridgeKey }
+
     /** Returns the follow-up action; null when the key is unknown. */
-    fun set(key: String, value: Any?): Apply? {
-        val entry = index[key] ?: return null
-        entry.set(value)
-        return entry.apply
+    fun set(key: String, value: Any?): Apply? = setAll(mapOf(key to value))
+
+    /**
+     * Applies a batch of bridge-key writes as ONE settings-document transaction.
+     *
+     * Each known entry runs its typed setter inside one [SettingsStore.withBatch]
+     * scope, so the rows of every key — including the ones a setter derives, like the
+     * Clash API secret — are committed by a single whole-file write instead of one
+     * rewrite and fsync per key. Returns the heaviest follow-up across the keys
+     * ([Apply.None] when they all take effect immediately), or null when no key is
+     * known (the bridge rejects those before calling, so this is the defensive path).
+     */
+    fun setAll(values: Map<String, Any?>): Apply? {
+        if (values.isEmpty()) return Apply.None
+        var known = false
+        var apply = Apply.None
+        DataStore.configurationStore.withBatch {
+            for ((key, value) in values) {
+                val entry = index[key] ?: continue
+                known = true
+                entry.set(value)
+                if (entry.apply.ordinal > apply.ordinal) apply = entry.apply
+            }
+        }
+        return if (known) apply else null
+    }
+
+    /**
+     * One-time migration of the retired SharedPreferences overlay: writes [values]
+     * for the bridge keys they name, but only rows the document does not already
+     * store, so a live value always wins over the stale overlay. One transaction.
+     */
+    fun foldOverlay(values: Map<String, Any?>): Apply? {
+        if (values.isEmpty()) return Apply.None
+        var known = false
+        var apply = Apply.None
+        DataStore.configurationStore.withBatch(onlyIfAbsent = true) {
+            for ((key, value) in values) {
+                val entry = index[key] ?: continue
+                known = true
+                entry.set(value)
+                if (entry.apply.ordinal > apply.ordinal) apply = entry.apply
+            }
+        }
+        return if (known) apply else null
     }
 
     /**
@@ -612,21 +656,45 @@ object Settings {
      * API off, which drops a stored secret, and resetting the secret while the API is on generates
      * the replacement an open controller needs (ControllerSecret).
      */
-    fun reset(key: String): Apply? {
-        val entry = index[key] ?: return null
+    fun reset(key: String): Apply? = resetAll(listOf(key))
+
+    /**
+     * [resetEntry] over [keys] as ONE settings-document transaction (the rows are removed
+     * with one whole-file write, not once per key). The default list is every key the
+     * schema knows, so `settings.reset` with no key list still resets everything.
+     * Returns the heaviest follow-up action, or null when no key is known.
+     */
+    fun resetAll(keys: Collection<String> = allKeys()): Apply? {
+        var known = false
+        var apply = Apply.None
+        DataStore.configurationStore.withBatch {
+            for (key in keys) {
+                val entry = index[key] ?: continue
+                known = true
+                val level = resetEntry(entry, key)
+                if (level.ordinal > apply.ordinal) apply = level
+            }
+        }
+        return if (known) apply else null
+    }
+
+    /** [reset] for one already-looked-up entry, under an enclosing batch. */
+    private fun resetEntry(entry: Entry, key: String): Apply {
         val before = entry.get()
         val store = DataStore.configurationStore
-        val rows = LinkedHashSet<String>()
-        rows.add(camelToSnake(key))
-        rows.add(key)
-        RESET_ROW_ALIASES[key]?.let { rows.add(it) }
-        rows.forEach { store.remove(it) }
+        for (row in rowNames(key)) store.remove(row)
         if (key in CONTROLLER_KEYS) DataStore.ensureClashApiSecret()
         return if (before == entry.get()) Apply.None else entry.apply
     }
 
-    /** [reset] over every key the schema knows; returns the heaviest follow-up action. */
-    fun resetAll(): Apply? = entries.mapNotNull { reset(it.bridgeKey) }.maxByOrNull { it.ordinal }
+    /** The document rows a bridge key may live under: its camel, its snake and its aliases. */
+    private fun rowNames(key: String): Set<String> {
+        val rows = LinkedHashSet<String>()
+        rows.add(camelToSnake(key))
+        rows.add(key)
+        RESET_ROW_ALIASES[key]?.let { rows.add(it) }
+        return rows
+    }
 }
 
 /** Whether the app is exempt from battery optimisation; the read-only `batteryExempt` key. */

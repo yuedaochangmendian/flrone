@@ -22,11 +22,11 @@ import kotlinx.coroutines.withContext
  * consent — happens here, synchronously enough that the documents Go reads
  * already contain the result.
  *
- * The selection is resolved from Dart's `profile_selection.json` first (ADR
- * 0008 P1-5), falling back to DataStore.selectedProxy and then the first
- * profile, so the Go builder's `profileId` lookup and the Kotlin host agree on
- * the first start of
- * a fresh install.
+ * The selection is resolved from Dart's `profile_selection.json` ONLY (ADR 0008
+ * P1-5): the document is the single authority for what the next build runs. The
+ * settings mirror ([SelectionMirror]) is derived from it for the platform
+ * surfaces; it is never read back here, so the two stores cannot disagree about
+ * the built node.
  */
 object ConfigPrepare {
 
@@ -93,29 +93,22 @@ object ConfigPrepare {
     }
 
     /**
-     * Resolves the ProxyEntity to start. B-box's profile cards carry *group* ids
-     * and the Flutter preference store carries UI settings only, so a 0, a stale
-     * id or a group id is never a valid proxy id: the selected *member* id is the
-     * source of truth.
+     * Resolves the ProxyEntity to start from the selection document, with the
+     * first profile as the fresh-install fallback. B-box's profile cards carry
+     * *group* ids and the Flutter preference store carries UI settings only, so
+     * a 0, a stale id or a group id is never a valid proxy id: the selected
+     * *member* id in `profile_selection.json` is the source of truth.
      *
-     * Settings stay the settled selection (Dart mirrors every UI choice there
-     * through `selection.mirror`; the platform paths — widget, quick toggle,
-     * BaseService, subscription successor — write them directly). When settings
-     * carry no usable selection (a fresh upgrade/reset) the Dart document is the
-     * fallback, then the first profile. This is resolution, not a gate: the
-     * start build itself reads only the document Dart writes from this answer.
+     * The settings mirror is refreshed from the answer so the widget, tile,
+     * notification and dashboard name the same profile the build uses. That is
+     * a derived write — the mirror is never consulted here.
      */
     private fun resolveProfile(): ProxyEntity? {
-        val selected = DataStore.selectedProxy
-        if (selected > 0L) DartProfileStore.profile(selected)?.let { return it }
-        ProfileSelectionStore.selectedProfileId(DartProfileStore.directory)?.let { fromDocument ->
-            DartProfileStore.profile(fromDocument)?.let {
-                DataStore.selectedProxy = it.id
-                return it
-            }
-        }
-        val first = DartProfileStore.profiles().firstOrNull() ?: return null
-        DataStore.selectedProxy = first.id
-        return first
+        val fromDocument = ProfileSelectionStore.selectedProfileId(DartProfileStore.directory)
+            ?.let { DartProfileStore.profile(it) }
+        val resolved = fromDocument ?: DartProfileStore.profiles().firstOrNull()
+        if (resolved == null) return null
+        SelectionMirror.write(resolved.id)
+        return resolved
     }
 }
