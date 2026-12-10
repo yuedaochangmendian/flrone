@@ -51,6 +51,15 @@ extension AppsApi on BoxController {
   Future<dynamic> appsChina() => call('apps.china');
 }
 
+extension AutostartApi on BoxController {
+  /// Opens the vendor's autostart screen (MIUI/HyperOS, EMUI/HarmonyOS, ColorOS,
+  /// OriginOS, Flyme, ZUI), falling back to the app's own details page. The host
+  /// answers with the refreshed settings wire so the battery subtitle follows.
+  Future<void> openAutostartSettings() async {
+    await call('system.autostart');
+  }
+}
+
 extension ShareApi on BoxController {
   /// The Android share sheet for one profile link.
   Future<dynamic> shareText(dynamic content) =>

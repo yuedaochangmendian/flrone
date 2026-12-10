@@ -193,6 +193,7 @@ fun settingsApplyFor(keys: Collection<String>, applyOf: (String) -> Apply?): App
 val NOTIFICATION_LIVE_KEYS: Set<String> = setOf(
     Key.NOTIFICATION_ACTIONS,
     Key.SHOW_GROUP_IN_NOTIFICATION,
+    Key.NOTIFICATION_HIGH_PRIORITY,
 )
 
 object Settings {
@@ -242,8 +243,16 @@ object Settings {
             get = { DataStore.showGroupInNotification },
             set = { DataStore.showGroupInNotification = it },
         ),
+        // Bettbox's OEM keep-alive switch: repost the service notification on the
+        // HIGH-importance channel. Live like the rows below — the running service
+        // moves its notification instead of waiting for a reconnect.
+        boolEntry(
+            "notificationHighPriority",
+            get = { DataStore.notificationHighPriority },
+            set = { DataStore.notificationHighPriority = it },
+        ),
         // The notification's own customisation set. All take effect on the service's next
-        // update cycle (or restart), so none needs Apply.Reload of the running core.
+        // update cycle (or restart), so none needs a running-core reload.
         boolEntry("showProxySpeed", get = { DataStore.showProxySpeed }, set = { DataStore.showProxySpeed = it }),
         boolEntry("showTrafficTotal", get = { DataStore.showTrafficTotal }, set = { DataStore.showTrafficTotal = it }),
         textEntry(
@@ -522,6 +531,9 @@ object Settings {
             { DataStore.disablePrivateRangeBypass = !it },
         ),
         Entry(bridgeKey = "batteryExempt", get = { batteryUnrestricted() }, set = { /* read only */ }),
+        // Android 11+'s "Restricted" battery usage blocks background starts whatever
+        // Doze says; the General page names it instead of showing "allow background".
+        Entry(bridgeKey = "batteryRestricted", get = { batteryRestricted() }, set = { /* read only */ }),
     )
 
     private val index: Map<String, Entry> by lazy(LazyThreadSafetyMode.NONE) {
@@ -622,3 +634,7 @@ fun batteryUnrestricted(): Boolean = runCatching {
     val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
     power.isIgnoringBatteryOptimizations(app.packageName)
 }.getOrDefault(false)
+
+/** Android 11+'s Restricted battery usage; the read-only `batteryRestricted` key. */
+fun batteryRestricted(): Boolean = io.nekohasekai.sagernet.utils.BatteryOptimizations
+    .isBackgroundRestricted(app)

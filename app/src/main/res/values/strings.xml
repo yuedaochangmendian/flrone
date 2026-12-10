@@ -15,6 +15,10 @@
     <!-- notification category -->
     <string name="service_vpn">VPN service</string>
     <string name="service_proxy">Proxy service</string>
+    <!-- Channel names in the system's notification settings; the id suffix is the
+         high-priority variant the keep-alive switch selects. -->
+    <string name="service_vpn_high" translatable="false">VPN service (high priority)</string>
+    <string name="service_proxy_high" translatable="false">Proxy service (high priority)</string>
     <string name="forward_success">Proxy started.</string>
     <string name="service_failed">Failed: </string>
     <string name="stop">Stop</string>

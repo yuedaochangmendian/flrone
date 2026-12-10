@@ -186,6 +186,7 @@ const Set<String> backupAndroidKeys = <String>{
   'showProxySpeed',
   'showGroupInNotification',
   'notificationActions',
+  'notificationHighPriority',
   'notificationTitlePrefix',
   'notificationTitleTemplate',
   'notificationContentTemplate',

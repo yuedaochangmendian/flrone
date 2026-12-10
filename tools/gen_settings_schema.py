@@ -84,6 +84,7 @@ ARCHETYPES = {
     "perAppManaged":        ("constant",     []),
     "perAppManagedList":    ("constant",     []),
     "batteryExempt":        ("hostFact",     []),
+    "batteryRestricted":    ("hostFact",     []),
 }
 
 # codec names → Go constant names in settings_schema.go

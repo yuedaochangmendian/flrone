@@ -314,6 +314,13 @@ const _zh = <String, String>{
   'Allow VPN bypass': '允许绕过 VPN',
   'Battery optimization': '电池优化',
   'Unrestricted': '无限制', 'Allow background operation': '允许后台运行',
+  'Restricted by system': '被系统限制',
+  'High-priority notification': '高优先级通知',
+  'Post the service notification at high importance; some vendor ROMs keep the service alive better':
+      '把服务通知提升为高重要性；部分厂商系统对后台服务的清理会更少',
+  'Enable high-priority notification?': '开启高优先级通知？',
+  'High-importance notifications stay prominent. Keep this off when the service already runs fine.':
+      '高重要性通知会更显眼。若服务运行正常，建议保持关闭。',
   'Restart the service to apply configuration changes': '重启服务后配置更改才会生效',
   'The running service still uses the old configuration. Restart or reselect the service to apply changes.':
       '运行中的服务仍在使用旧配置，重启或重新选择服务后才会生效。',

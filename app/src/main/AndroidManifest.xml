@@ -280,6 +280,15 @@
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
+
+            <!-- Lets the system offer Flrone in Settings > VPN > Always-on VPN.
+                 Without this the platform never starts the service after a boot or
+                 a reboot of a wedged VPN, and the boot-gate's platform-start branch
+                 (BootGate.isPlatformAlwaysOnStart) can never fire. Bettbox declares
+                 the same flag. -->
+            <meta-data
+                android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="true" />
         </service>
 
         <service

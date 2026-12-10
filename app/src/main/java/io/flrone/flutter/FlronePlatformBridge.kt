@@ -948,6 +948,14 @@ class FlronePlatformBridge(
                         // reset() writes through ThroneSettings, not applySettings, so this arm
                         // still pushes the event itself — once, and answers with the same map.
                         // State lane: it is the one push of the reset, not a repeat of a poll.
+                        // A reset that touched a live notification key (the high-priority
+                        // channel or the buttons) applies to the running service now, not on
+                        // the next reconnect — the same promise settings.set keeps.
+                        val notificationReset = keys.isEmpty() ||
+                            keys.any { it in NOTIFICATION_LIVE_KEYS }
+                        if (notificationReset && DataStore.serviceState.canStop) {
+                            KernelServiceActions.applyNotificationSettings()
+                        }
                         val wire = settingsWire()
                         emit("settings", wire, EventPump.Lane.STATE)
                         wire
@@ -1590,6 +1598,13 @@ class FlronePlatformBridge(
                     openBatterySettings()
                     settingsWire()
                 }
+                // The General page's "Background restrictions" row: the vendor's own
+                // autostart screen, else the app details page. Answering with the
+                // settings wire refreshes batteryExempt/batteryRestricted on return.
+                "system.autostart" -> result.respondIo {
+                    openAutostartSettings()
+                    settingsWire()
+                }
                 "systemProxy.set" -> {
                     // Upstream's switch: the VPN service writes its mixed inbound into the system
                     // settings, which API 29 allows and the proxy-only mode cannot do at all.
@@ -2097,6 +2112,16 @@ class FlronePlatformBridge(
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }.onFailure { Logs.w(it) }
+        }
+    }
+
+    /** The vendor autostart screen (BatteryOptimizations falls back to app details). */
+    private fun openAutostartSettings() {
+        runCatching {
+            activity.startActivity(io.nekohasekai.sagernet.utils.BatteryOptimizations.autostartIntent(app))
+        }.onFailure {
+            Logs.w("autostart screen refused: ${it.message}")
+            openBatterySettings()
         }
     }
 

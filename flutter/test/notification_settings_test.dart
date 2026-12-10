@@ -152,4 +152,36 @@ void main() {
       await events.close();
     },
   );
+
+  testWidgets('the high-priority row confirms before raising the channel', (
+    tester,
+  ) async {
+    final (box, edits, events) = await _openGeneral(
+      tester,
+      'test.notification-high-priority',
+      {'notificationHighPriority': false},
+    );
+
+    await _scrollTo(tester, 'High-priority notification');
+    await tester.tap(
+      find.widgetWithText(ListItem, 'High-priority notification'),
+    );
+    await tester.pumpAndSettle();
+    // Enabling is confirmed first; cancelling writes nothing.
+    expect(find.text('Enable high-priority notification?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(edits, isEmpty);
+
+    await tester.tap(
+      find.widgetWithText(ListItem, 'High-priority notification'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enable'));
+    await tester.pumpAndSettle();
+    expect(edits.last, {'key': 'notificationHighPriority', 'value': true});
+    expect(box.applyRequired, null);
+    await tester.pumpWidget(const SizedBox());
+    await events.close();
+  });
 }

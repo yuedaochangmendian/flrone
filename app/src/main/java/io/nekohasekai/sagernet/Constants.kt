@@ -27,6 +27,10 @@ object Key {
     const val SHOW_PROXY_SPEED = "showProxySpeed"
     const val SHOW_GROUP_IN_NOTIFICATION = "showGroupInNotification"
     const val NOTIFICATION_ACTIONS = "notificationActions"
+    // Bettbox's OEM keep-alive trick: a HIGH-importance foreground notification
+    // channel. Some vendor ROMs demote or kill low-importance foreground services
+    // in the background; the high channel is the opt-in workaround.
+    const val NOTIFICATION_HIGH_PRIORITY = "notificationHighPriority"
     // Legacy: superseded by the title template, still read to migrate a prefix the user set.
     const val NOTIFICATION_TITLE_PREFIX = "notificationTitlePrefix"
     const val NOTIFICATION_TITLE_TEMPLATE = "notificationTitleTemplate"

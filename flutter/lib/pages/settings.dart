@@ -201,7 +201,9 @@ class GeneralPage extends ConsumerWidget {
               title: Text(context.tr('Battery optimization')),
               subtitle: Text(
                 context.tr(
-                  settings['batteryExempt'] == true
+                  settings['batteryRestricted'] == true
+                      ? 'Restricted by system'
+                      : settings['batteryExempt'] == true
                       ? 'Unrestricted'
                       : 'Allow background operation',
                 ),
@@ -218,7 +220,7 @@ class GeneralPage extends ConsumerWidget {
             ListItem(
               title: Text(context.tr('Background restrictions')),
               subtitle: Text(context.tr('Open the vendor autostart settings')),
-              onTap: () => box.appsChina(),
+              onTap: () => box.openAutostartSettings(),
             ),
           ],
         ),

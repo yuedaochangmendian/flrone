@@ -564,6 +564,9 @@ class BaseService {
             }
             notification.updateActions()
             notification.postNotificationTitle(data.runningProfileName)
+            // A high-priority flip needs a new channel, which only a re-promotion
+            // can apply; the call is a no-op when the channel already matches.
+            notification.applyChannelIfNeeded()
         }
 
         /**

@@ -45,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class ServiceNotification(
     private val service: BaseService.Interface, title: String,
-    channel: String, visible: Boolean = false,
+    private val baseChannel: String, private val visible: Boolean = false,
 ) : BroadcastReceiver() {
     companion object {
         const val notificationId = 1
@@ -222,15 +222,64 @@ class ServiceNotification(
         "totalDown" to Formatter.formatFileSize(ctx, stats.rxTotal),
     )
 
-    private val builder = NotificationCompat.Builder(service as Context, channel)
-        .setWhen(0)
-        .setTicker(service.getString(R.string.forward_success))
-        .setContentTitle(displayTitle(title))
-        .setOnlyAlertOnce(true)
-        .setContentIntent(SagerNet.configureIntent(service))
-        .setSmallIcon(R.drawable.ic_throne_tile)
-        .setCategory(NotificationCompat.CATEGORY_SERVICE)
-        .setPriority(if (visible) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MIN)
+    /**
+     * The channel the notification is currently posted on. A posted notification's
+     * channel is fixed, so switching the high-priority setting rebuilds the builder
+     * on the wanted channel and re-promotes (see [applyChannelIfNeeded]).
+     */
+    @Volatile
+    private var builderChannel = NotificationChannelPolicy.channelFor(
+        baseChannel,
+        DataStore.notificationHighPriority,
+    )
+
+    private var builder = newBuilder(builderChannel, displayTitle(title))
+
+    /** A builder on [channelName], with the priority the channel choice implies on API < 26. */
+    private fun newBuilder(channelName: String, initialTitle: String) =
+        NotificationCompat.Builder(service as Context, channelName)
+            .setWhen(0)
+            .setTicker(service.getString(R.string.forward_success))
+            .setContentTitle(initialTitle)
+            .setOnlyAlertOnce(true)
+            // Bettbox keeps the service notification ongoing. A foreground
+            // notification is already mostly non-dismissable; the explicit flag
+            // stops the ROMs that allow swiping it from taking the service with it.
+            .setOngoing(true)
+            .setContentIntent(SagerNet.configureIntent(service))
+            .setSmallIcon(R.drawable.ic_throne_tile)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(
+                when {
+                    channelName == NotificationChannelPolicy.channelFor(baseChannel, true) ->
+                        NotificationCompat.PRIORITY_HIGH
+                    visible -> NotificationCompat.PRIORITY_LOW
+                    else -> NotificationCompat.PRIORITY_MIN
+                }
+            )
+
+    /**
+     * Bettbox's high-priority switch: moves the live notification onto the channel
+     * `notificationHighPriority` selects. A notification's channel cannot change
+     * after it is posted, so this rebuilds the builder on the wanted channel,
+     * re-promotes the service (which also updates the channel) and lets the next
+     * stats tick repopulate the body. No-op while the channel already matches.
+     */
+    internal suspend fun applyChannelIfNeeded() {
+        val wanted = NotificationChannelPolicy.channelFor(
+            baseChannel,
+            DataStore.notificationHighPriority,
+        )
+        if (wanted == builderChannel) return
+        builderChannel = wanted
+        // The title is re-applied here; the body arrives on the next speed update,
+        // so its identical-content gate must not withhold that render.
+        speedGate.invalidate()
+        val fresh = newBuilder(wanted, displayTitle(currentTitle))
+        buildLock.withLock { builder = fresh }
+        updateActions()
+        show()
+    }
 
     private val buildLock = Mutex()
     private val destroyed = AtomicBoolean(false)
@@ -253,6 +302,9 @@ class ServiceNotification(
         service.registerReceiver(this, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            // Bettbox watches the unlock too: the re-promotion in onReceive is what
+            // some vendor ROMs need before they treat the service as foreground again.
+            addAction(Intent.ACTION_USER_PRESENT)
         })
 
         // T7-04: this hop used to be the main looper. Resolving the button set reads
@@ -342,7 +394,16 @@ class ServiceNotification(
     override fun onReceive(context: Context, intent: Intent) {
         // Only the notification's speed line gates on the screen; the separate screenOn flow
         // this receiver used to write had no readers and is gone.
-        listenPostSpeed = intent.action == Intent.ACTION_SCREEN_ON
+        listenPostSpeed = intent.action != Intent.ACTION_SCREEN_OFF
+        // Bettbox re-asserts the foreground promotion on wake and unlock: some vendor
+        // ROMs freeze a background service during doze and only recognise it as
+        // foreground again after another startForeground. The repost is silent (the
+        // builder is ongoing and only-alert-once) and never fails the runner.
+        if (intent.action == Intent.ACTION_SCREEN_ON ||
+            intent.action == Intent.ACTION_USER_PRESENT
+        ) {
+            runOnIoDispatcher { show(strict = false) }
+        }
     }
 
 
@@ -354,8 +415,11 @@ class ServiceNotification(
      * miss: it is a service that dies with no explanation. The post is retried inside the window
      * ([ForegroundPost]); when every attempt fails the service is failed with the reason, which is
      * the only outcome the user can act on.
+     *
+     * [strict] is false for the wake re-promotion: a stale unlock must never tear down a
+     * tunnel that is still running, so that failure is logged only.
      */
-    private suspend fun show() {
+    private suspend fun show(strict: Boolean = true) {
         val posted = ForegroundPost.attempt(
             post = {
                 useBuilder { builder ->
@@ -391,10 +455,12 @@ class ServiceNotification(
                 "notification: startForeground failed after ${ForegroundPost.MAX_ATTEMPTS} attempts: " +
                     "${error.javaClass.simpleName} ${error.message}"
             )
-            service.failRunner(
-                ctx.getString(R.string.service_failed) + " startForeground: " +
-                    (error.message ?: error.javaClass.simpleName)
-            )
+            if (strict) {
+                service.failRunner(
+                    ctx.getString(R.string.service_failed) + " startForeground: " +
+                        (error.message ?: error.javaClass.simpleName)
+                )
+            }
         }
     }
 

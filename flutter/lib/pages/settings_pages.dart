@@ -197,6 +197,9 @@ class NotificationPage extends StatelessWidget {
               restart: false,
             ),
             const NotificationActionsSetting(),
+            // The OEM keep-alive switch (Bettbox's high-priority channel); the
+            // row confirms before it raises the notification's importance.
+            const NotificationHighPrioritySetting(),
           ],
         ),
       ],

@@ -315,6 +315,17 @@ class SagerNet : Application(),
 
         fun updateNotificationChannels() {
             if (Build.VERSION.SDK_INT >= 26) @RequiresApi(26) {
+                // Bettbox's opt-in keep-alive pair: the high-importance variants
+                // of the two service channels. IMPORTANCE_HIGH keeps the service
+                // prominent on ROMs that demote minimal foreground notifications;
+                // the channel itself is silent (no sound, no vibration, no badge).
+                fun highChannel(id: String, name: CharSequence) = NotificationChannel(
+                    id, name, NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                }
                 notification.createNotificationChannels(
                     listOf(
                         NotificationChannel(
@@ -327,7 +338,10 @@ class SagerNet : Application(),
                             "service-proxy",
                             application.getText(R.string.service_proxy),
                             NotificationManager.IMPORTANCE_LOW
-                        ), NotificationChannel(
+                        ),
+                        highChannel("service-vpn-high", application.getText(R.string.service_vpn_high)),
+                        highChannel("service-proxy-high", application.getText(R.string.service_proxy_high)),
+                        NotificationChannel(
                             "service-subscription",
                             application.getText(R.string.service_subscription),
                             NotificationManager.IMPORTANCE_DEFAULT

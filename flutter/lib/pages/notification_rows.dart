@@ -65,6 +65,46 @@ class _NotificationPermissionRowState
   }
 }
 
+/// Bettbox's OEM keep-alive switch: repost the service notification on a
+/// HIGH-importance channel. Some vendor ROMs demote or kill foreground services
+/// whose notification is minimal, so the high channel is the opt-in workaround —
+/// turning it on is a deliberate choice, confirmed first, because a prominent
+/// notification is the point (and the cost).
+class NotificationHighPrioritySetting extends ConsumerWidget {
+  const NotificationHighPrioritySetting({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final box = ref.read(boxControllerProvider);
+    final enabled = ref.watch(
+      settingsProvider.select((s) => s['notificationHighPriority'] == true),
+    );
+    return ListItem.toggle(
+      title: Text(context.tr('High-priority notification')),
+      subtitle: Text(
+        context.tr(
+          'Post the service notification at high importance; some vendor ROMs keep the service alive better',
+        ),
+      ),
+      value: enabled,
+      onChanged: (value) async {
+        // Turning it on is a deliberate choice: the setting trades a quiet
+        // notification for prominence, so confirm before the write.
+        if (value) {
+          final ok = await confirm(
+            context,
+            'Enable high-priority notification?',
+            message: 'High-importance notifications stay prominent. Keep this off when the service already runs fine.',
+            action: 'Enable',
+          );
+          if (!ok) return;
+        }
+        await box.setSetting('notificationHighPriority', value, restart: false);
+      },
+    );
+  }
+}
+
 /// The service notification's buttons. The host keeps a fixed order (stop, previous, next,
 /// switch, reset) and shows the first three enabled ones, so the picker is a checkbox list
 /// and whatever it saves is re-ordered and truncated by `ServiceNotification` itself.

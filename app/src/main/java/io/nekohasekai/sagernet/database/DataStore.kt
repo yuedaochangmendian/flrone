@@ -82,6 +82,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var serviceMode by configurationStore.string(Key.SERVICE_MODE) { Key.MODE_VPN }
 
     var showGroupInNotification by configurationStore.boolean(Key.SHOW_GROUP_IN_NOTIFICATION)
+    // Bettbox's OEM keep-alive trick: post the service notification on a HIGH
+    // importance channel. Some vendor ROMs demote or kill foreground services
+    // whose notification is minimal; the high channel is the opt-in workaround.
+    var notificationHighPriority by configurationStore.boolean(Key.NOTIFICATION_HIGH_PRIORITY)
     var showProxySpeed by configurationStore.boolean(Key.SHOW_PROXY_SPEED) { true }
     var showDirectSpeed by configurationStore.boolean(Key.SHOW_DIRECT_SPEED) { true }
     var showTrafficTotal by configurationStore.boolean(Key.SHOW_TRAFFIC_TOTAL) { true }
