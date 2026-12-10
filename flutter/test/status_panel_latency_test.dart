@@ -10,28 +10,55 @@ import 'support/status_panel_harness.dart';
 
 DashboardChip _chip(WidgetTester tester, String label) =>
     tester.widget<DashboardChip>(
-      find.ancestor(of: find.text(label), matching: find.byType(DashboardChip)),
+      find
+          .ancestor(
+            of: find.text(label),
+            matching: find.byType(DashboardChip),
+          )
+          .first,
     );
 
+/// The scheme from the card itself: the label text is not unique (the dash
+/// appears in other cells), the chip ancestor is.
+ColorScheme _scheme(WidgetTester tester) =>
+    Theme.of(tester.element(find.byType(DashboardChip).first)).colorScheme;
+
 void main() {
-  testWidgets('the capsule colors by latency band', (tester) async {
+  testWidgets('the capsule tints its text, not its surface, by latency band', (
+    tester,
+  ) async {
     final dashboard = DashboardHarness()..selectedProfileId = 1;
     await dashboard.mount(tester);
     await tester.pumpAndSettle();
 
-    for (final (delay, tone) in [
-      (120, DashboardChipTone.ok),
-      (299, DashboardChipTone.ok),
-      (300, DashboardChipTone.warn),
-      (799, DashboardChipTone.warn),
-      (800, DashboardChipTone.error),
-      (2400, DashboardChipTone.error),
+    for (final (delay, ink) in [
+      (120, 'success'),
+      (299, 'success'),
+      (300, 'warning'),
+      (799, 'warning'),
+      (800, 'error'),
+      (2400, 'error'),
     ]) {
       dashboard.delay = delay;
       dashboard.pushLatency();
       await tester.pumpAndSettle();
       expect(find.text('$delay ms'), findsOneWidget);
-      expect(_chip(tester, '$delay ms').tone, tone, reason: 'band for $delay');
+      final chip = _chip(tester, '$delay ms');
+      expect(
+        chip.tone,
+        DashboardChipTone.idle,
+        reason: 'the band must not paint the surface for $delay',
+      );
+      final scheme = _scheme(tester);
+      expect(
+        chip.textColor,
+        switch (ink) {
+          'success' => scheme.success,
+          'warning' => scheme.warning,
+          _ => scheme.error,
+        },
+        reason: 'ink band for $delay',
+      );
     }
     expect(tester.takeException(), isNull);
   });
@@ -47,13 +74,15 @@ void main() {
     dashboard.pushLatency();
     await tester.pumpAndSettle();
     expect(find.text('Connect OK'), findsOneWidget);
-    expect(_chip(tester, 'Connect OK').tone, DashboardChipTone.ok);
+    expect(_chip(tester, 'Connect OK').textColor, _scheme(tester).success);
 
     dashboard.delay = -1;
     dashboard.pushLatency();
     await tester.pumpAndSettle();
     expect(find.text('Unreachable'), findsOneWidget);
-    expect(_chip(tester, 'Unreachable').tone, DashboardChipTone.error);
+    final unreachable = _chip(tester, 'Unreachable');
+    expect(unreachable.tone, DashboardChipTone.idle);
+    expect(unreachable.textColor, _scheme(tester).error);
 
     dashboard.delay = 0;
     dashboard.delayTestedAt = 0;
@@ -62,6 +91,7 @@ void main() {
     // Other cells use the same dash; the capsule's own chip is the contract.
     final dash = _chip(tester, '—');
     expect(dash.tone, DashboardChipTone.idle);
+    expect(dash.textColor, _scheme(tester).onSurfaceVariant);
     expect(tester.takeException(), isNull);
   });
 
@@ -107,7 +137,7 @@ void main() {
     dashboard.pushLatency();
     await tester.pumpAndSettle();
     expect(find.text('85 ms'), findsOneWidget);
-    expect(_chip(tester, '85 ms').tone, DashboardChipTone.ok);
+    expect(_chip(tester, '85 ms').textColor, _scheme(tester).success);
     expect(tester.takeException(), isNull);
   });
 

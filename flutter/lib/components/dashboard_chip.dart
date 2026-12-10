@@ -9,12 +9,18 @@ class DashboardChip extends StatelessWidget {
     this.tone = DashboardChipTone.idle,
     this.dot = false,
     this.large = false,
+    this.textColor,
   });
 
   final String label;
   final DashboardChipTone tone;
   final bool dot;
   final bool large;
+
+  /// Overrides the label colour while [tone] still paints the container. The
+  /// delay capsule uses this: like the other capsules its surface stays
+  /// neutral, and the latency band is carried by the text alone.
+  final Color? textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +46,7 @@ class DashboardChip extends StatelessWidget {
     // Tone changes (Starting grey -> Running green) fade instead of jumping;
     // the label cross-fades with them.
     final duration = context.motionDuration(const Duration(milliseconds: 200));
+    final ink = textColor ?? foreground;
     return AnimatedContainer(
       duration: duration,
       curve: Curves.easeOutCubic,
@@ -55,25 +62,29 @@ class DashboardChip extends StatelessWidget {
               duration: duration,
               curve: Curves.easeOutCubic,
               decoration: ShapeDecoration(
-                color: foreground,
+                color: ink,
                 shape: AppShape.circle,
               ),
               child: const SizedBox.square(dimension: 6),
             ),
           Flexible(
-            child: AnimatedSwitcher(
+            child: AnimatedDefaultTextStyle(
               duration: duration,
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: Text(
-                label,
-                key: ValueKey(label),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.caption1
-                    .of(context, emphasized: true)
-                    .toTabular
-                    .copyWith(color: foreground),
+              curve: Curves.easeOutCubic,
+              style: AppTextStyle.caption1
+                  .of(context, emphasized: true)
+                  .toTabular
+                  .copyWith(color: ink),
+              child: AnimatedSwitcher(
+                duration: duration,
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: Text(
+                  label,
+                  key: ValueKey(label),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ),

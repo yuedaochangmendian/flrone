@@ -551,7 +551,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   }
 
   /// Green under 300 ms, amber under 800, red beyond; the first two are the
-  /// bands the proxy cards use, the third is the card's only red band.
+  /// bands the proxy cards use, the third is the card's only red band. The
+  /// capsule keeps the neutral surface the other chips have and carries the
+  /// band on its text, matching the rest of the row.
   DashboardChipTone _latencyTone(NodeLatency latency) {
     if (latency.testedAt <= 0) return DashboardChipTone.idle;
     if (latency.delay == -2) return DashboardChipTone.ok;
@@ -559,6 +561,18 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     if (latency.delay < 300) return DashboardChipTone.ok;
     if (latency.delay < 800) return DashboardChipTone.warn;
     return DashboardChipTone.error;
+  }
+
+  /// The band colour itself (the chip's text), never its container: the
+  /// capsule must read like the type chip beside it, not like an alert.
+  Color _latencyInk(BuildContext context, NodeLatency latency) {
+    final scheme = context.colorScheme;
+    return switch (_latencyTone(latency)) {
+      DashboardChipTone.idle => scheme.onSurfaceVariant,
+      DashboardChipTone.ok => scheme.success,
+      DashboardChipTone.warn => scheme.warning,
+      DashboardChipTone.error => scheme.error,
+    };
   }
 
   /// Re-measures the selected node through the ordinary delay test, so the chip
@@ -976,8 +990,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                                         latency,
                                                                       ),
                                                                   large: true,
-                                                                  tone:
-                                                                      _latencyTone(
+                                                                  // Neutral surface, band-coloured
+                                                                  // ink: the capsule reads like the
+                                                                  // type chip beside it instead of
+                                                                  // like an alert slab.
+                                                                  textColor:
+                                                                      _latencyInk(
+                                                                        context,
                                                                         latency,
                                                                       ),
                                                                 ),
