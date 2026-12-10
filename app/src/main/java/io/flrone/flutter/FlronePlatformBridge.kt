@@ -1203,7 +1203,11 @@ class FlronePlatformBridge(
                 "dashboard.lan.set" -> {
                     val enabled = call.argument<Boolean>("enabled") == true
                     val port = call.argument<Int>("port")
-                    result.respond { lanSet(enabled, port) }
+                    // The form's optimistic-lock value, as transport invariant 4
+                    // promises; without it a stale form silently overwrote a
+                    // newer change.
+                    val revision = call.argument<String>("revision")
+                    result.respond { lanSet(enabled, port, revision) }
                 }
 
                 // --- per-app access control
@@ -1856,8 +1860,8 @@ class FlronePlatformBridge(
             "running" to (shared && DataStore.serviceState.connected),
             "enabled" to shared,
             "profileId" to (FlroneBridge.catalog.selectedGroupId.takeIf { it > 0 } ?: -1),
-            "revision" to "$port-${DataStore.inboundAddress}",
-            "stamp" to "$port-${DataStore.inboundAddress}",
+            "revision" to io.flrone.bridge.LanRevision.current(port, DataStore.inboundAddress),
+            "stamp" to io.flrone.bridge.LanRevision.current(port, DataStore.inboundAddress),
             "error" to null,
             "bindings" to listOf(
                 mapOf(
@@ -1876,10 +1880,19 @@ class FlronePlatformBridge(
         )
     }
 
-    private suspend fun lanSet(enabled: Boolean, port: Int?): Map<String, Any?> = withContext(Dispatchers.IO) {
+    private suspend fun lanSet(enabled: Boolean, port: Int?, revision: String?): Map<String, Any?> = withContext(Dispatchers.IO) {
         if (lanBusy) error("Already switching the LAN listener")
         lanBusy = true
         try {
+            // The form's revision guard: a save over a change it never saw is
+            // refused instead of overwriting it. An empty revision is an older
+            // UI and keeps last-write-wins.
+            val current = io.flrone.bridge.LanRevision.current(
+                DataStore.inboundSocksPort, DataStore.inboundAddress
+            )
+            if (!io.flrone.bridge.LanRevision.matches(revision, current)) {
+                error("The LAN listener changed since this form was opened; reload and try again")
+            }
             if (port != null) DataStore.inboundSocksPort = port
             // One "on" value for the whole app: SettingsRegistry.LAN_ADDRESS ("::"),
             // the same literal the settings schema writes and the consumers

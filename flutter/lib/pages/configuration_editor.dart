@@ -119,11 +119,16 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
     if (mounted) setState(() => _saving = false);
   }
 
+  /// The template seeds an empty document only. A populated one keeps its
+  /// content: the button is disabled then (see the toolbar), so this guard is
+  /// the last line, not a silent no-op the user can hit.
+  bool get _templateApplies {
+    final text = _session.text.text.trim();
+    return text.isEmpty || text == '{}';
+  }
+
   void _applyTemplate() {
-    if (_session.text.text.trim().isNotEmpty &&
-        _session.text.text.trim() != '{}') {
-      return;
-    }
+    if (!_templateApplies) return;
     _session.text.text = '''
 {
   "name": "",
@@ -151,11 +156,12 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
         _session.text.text = formatted;
         showAppBanner(context, context.tr('Done'));
       } else {
-        final result = await box.configCheck(_session.text.text);
+        // A successful check answers nothing: the bridge reports every refusal
+        // as an error, so completing the call is the verdict. The old null
+        // check made the success banner unreachable.
+        await box.configCheck(_session.text.text);
         if (!mounted) return;
-        if (result != null) {
-          showAppBanner(context, context.tr('Configuration is valid'));
-        }
+        showAppBanner(context, context.tr('Configuration is valid'));
       }
     } catch (error) {
       if (mounted) {
@@ -213,7 +219,11 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
         IconButtonData(
           glyph: AppGlyphs.add,
           tooltip: context.tr('Template'),
-          onPressed: _saving || _checking || _loading ? null : _applyTemplate,
+          // The template seeds an empty document; on a populated one it would
+          // be a silent no-op, so the control is disabled instead.
+          onPressed: _saving || _checking || _loading || !_templateApplies
+              ? null
+              : _applyTemplate,
         ),
         IconButtonData(
           glyph: AppGlyphs.code,

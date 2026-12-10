@@ -459,7 +459,10 @@ class _NewLANProxyState extends ConsumerState<NewLANProxy> {
       ),
       const SizedBox(height: 16),
       Text(
-        context.tr('Adds an HTTP and SOCKS proxy to the selected profile.'),
+        // The mixed inbound is a process setting, not part of a profile: every
+        // configuration shares it. The old caption promised a per-profile
+        // listener the host does not build.
+        context.tr('Adds an HTTP and SOCKS proxy for the whole service.'),
         style: context.listCaptionStyle,
       ),
     ],

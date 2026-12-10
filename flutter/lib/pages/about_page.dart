@@ -64,13 +64,9 @@ List<Widget> _legalAndLicenceLinks(BuildContext context) => [
     'Open an issue with app version, OS and device',
     '$repositoryUrl/issues/new',
   ),
-  _aboutLink(
-    context,
-    AppGlyphs.star,
-    'Rate the app',
-    'Open the Play Store listing',
-    'https://play.google.com/store/apps/details?id=com.throneflclash',
-  ),
+  // "Rate the app" is gone: the app is not published on Play (the listing for
+  // com.throneflclash is a 404), so the row promised a page that does not
+  // exist. Feedback goes through the issues row above.
   // Kernel third-party licence sources, kept in step with the repository-root
   // NOTICE: the embedded libthrone.so is built from these upstreams.
   _aboutLink(

@@ -148,8 +148,8 @@ const _zh = <String, String>{
   'Add proxy listener': '添加代理监听', 'Invalid proxy port': '端口须为 1–65535',
   'HTTP / SOCKS': 'HTTP / SOCKS', 'HTTP / SOCKS over TLS': 'HTTP / SOCKS（TLS）',
   'Authentication required': '需要认证',
-  'Adds an HTTP and SOCKS proxy to the selected profile.':
-      '在当前配置中添加 HTTP 和 SOCKS 代理。',
+  'Adds an HTTP and SOCKS proxy for the whole service.':
+      '为整个服务添加 HTTP 和 SOCKS 代理（所有配置共用）。',
   'Selected profile changed; reload it before saving': '当前配置已切换，请重新加载后保存',
   'Device network addresses': '本机网络地址',
   'Outbound IP': '出站 IP',

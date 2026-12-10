@@ -11,7 +11,7 @@
 | Item | Result | Evidence |
 |---|---|---|
 | Contact support | pass | About → “Support / feedback” → `…/issues/new` (swap to mailto when a support address exists). |
-| Rate the app | pass | About → “Rate the app” → Play listing (`com.throneflclash`). |
+| Rate the app | n/a (removed) | The app is not published on Play—the `com.throneflclash` listing is a 404—so the About row promised a page that does not exist. Feedback goes through “Support / feedback”. |
 | Notifications toggle reflects OS permission + open settings | pass (fixed) | NotificationPage `NotificationPermissionRow`: reads `notifications.state` (POST_NOTIFICATIONS + areNotificationsEnabled) and opens `ACTION_APP_NOTIFICATION_SETTINGS` (`FlronePlatformBridge.notificationPermissionState/openNotificationSettings`). |
 | Text size follows system | pass | Appearance → Font scale has `Follow system / Custom` (`customFontScale`, default follow). |
 | Data export | pass | Backup/export flow. |

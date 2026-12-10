@@ -362,4 +362,88 @@ void main() {
       await events.close();
     },
   );
+
+  testWidgets('the template action is offered only on an empty document', (
+    tester,
+  ) async {
+    reportFlutterErrors();
+    const channel = MethodChannel('test.config-template');
+    final events = StreamController<dynamic>.broadcast();
+    final store = _store();
+    await store.replaceAll(
+      ProfilesDocument(groups: [ConfigurationRow(id: 7, name: 'Remote')]),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ready') {
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          'preferences': {'locale': 'en'},
+          'dashboard': {'status': 'Stopped'},
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final box = BoxController(
+      channel: channel,
+      events: events.stream,
+      configurationStoreSource: _source(store),
+    );
+    await tester.pumpWidget(BoxApp(controller: box));
+    await tester.pumpAndSettle();
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationEditor(profile: {'id': 7, 'name': 'Remote'}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The toolbar folds to one icon on a phone; Template and Validate live in
+    // the overflow menu, so the assertions open it first.
+    Future<void> openMore() async {
+      await tester.tap(find.byTooltip('More').first);
+      await tester.pumpAndSettle();
+    }
+
+    PopupMenuItem item(String label) => tester
+        .widget<PopupMenu>(find.byType(PopupMenu))
+        .items
+        .firstWhere((item) => item.label == label);
+
+    // The editor always opens on a full manifest, so the seed action is
+    // disabled instead of silently doing nothing.
+    await openMore();
+    expect(item('Template').onPressed, isNull);
+    // Validate is enabled and its success banner is reachable (the check
+    // answers nothing on success; completing the call is the verdict).
+    expect(item('Validate').onPressed, isNotNull);
+    await tester.tapAt(const Offset(8, 590));
+    await tester.pumpAndSettle();
+
+    // Clearing the document is the one state the template is for.
+    await tester.enterText(find.byType(TextField).last, '{}');
+    await tester.pumpAndSettle();
+    await openMore();
+    expect(item('Template').onPressed, isNotNull);
+    await tester.tap(find.text('Template'));
+    await tester.pumpAndSettle();
+    final text = tester
+        .widget<TextField>(find.byType(TextField).last)
+        .controller!
+        .text;
+    expect(text, contains('"nodes": []'));
+
+    // The seeded document is valid: the check reports it.
+    await openMore();
+    await tester.tap(find.text('Validate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Configuration is valid'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await events.close();
+  });
 }
