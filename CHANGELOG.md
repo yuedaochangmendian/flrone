@@ -27,6 +27,35 @@ formats are intentionally not migrated.
 
 This line reworks the node editor and consolidates the release lineup.
 
+**Fixes and background keep-alive (preview 52)**
+
+* **Background survival, ported from Bettbox.** The notification page gains
+  **High-priority notification**: the service notification moves onto silent
+  `IMPORTANCE_HIGH` channels (`service-vpn-high` / `service-proxy-high`) and a
+  flip under a running service re-promotes it live. The service notification is
+  now ongoing and is re-asserted on screen-on/unlock (some vendor ROMs freeze a
+  dozed service until another `startForeground`). The VPN service declares
+  `SUPPORTS_ALWAYS_ON`, so the system can offer Flrone in Settings > VPN.
+* **Background restrictions row works.** It opened the mainland-app classifier
+  instead of a settings screen; it now opens the vendor autostart page
+  (MIUI/HyperOS, EMUI/HarmonyOS, ColorOS, OriginOS, Flyme, ZUI) and falls back
+  to the app details page. The battery row also shows Android's "Restricted"
+  state instead of claiming background operation is allowed.
+* **Three fake entry points removed.** The configuration editor's Template
+  action is disabled unless the document is empty (it used to be a silent
+  no-op); Validate now shows its success banner (the host answers nothing on
+  success, so the old null check made it unreachable); About's "Rate the app"
+  is gone because the app has no Play listing (verified 404).
+* **LAN listener form honours its revision.** `dashboard.lan.set` carried a
+  revision the host ignored, so a stale form overwrote a newer change; the
+  host now refuses a mismatched revision. The caption no longer claims a
+  per-profile listener — the mixed inbound is shared by every configuration.
+* **Dead no-ops deleted.** The `subscription.schedule` compatibility arm is
+  gone (the URL-edit refresh enqueue is Dart's subscription runtime), and the
+  empty `clear_dns_cache` platform hook is documented as intentional.
+* **Reset settings reads as its neighbours.** The row under Other wears the
+  same icon colour, press feedback and chevron as Logs and About.
+
 **Changes**
 
 * **Node editor, reference layout.** Every parameter is now a row with a leading
