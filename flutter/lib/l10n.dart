@@ -50,6 +50,9 @@ const _zh = <String, String>{
   'Connectivity test': '连通性测试',
   'Log capture': '日志捕获',
   'Start log capture': '开启日志捕获',
+  'Log capture is off': '日志捕获已关闭',
+  'Nothing is recorded while capture is off. Turn it on to collect the core log and logcat.':
+      '捕获关闭时不会记录任何内容。开启后才会收集内核日志与 logcat。',
   'Service status': '服务状态',
   'All available': '全部可用',
   'checks failed': '项异常',

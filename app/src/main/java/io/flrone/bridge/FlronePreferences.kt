@@ -17,6 +17,14 @@ object FlronePreferences {
     const val NAME = "flrone_ui"
     private const val LEGACY_NAME = "bbox_ui"
 
+    /**
+     * The SharedPreferences key holding the preferences JSON document.
+     * `FlroneUiStore.PREFERENCES_KEY` is the writer's name for the same key;
+     * readers outside the `io.flrone.flutter` package (the capture gate at
+     * process start) use this one.
+     */
+    const val DOCUMENT_KEY = "value"
+
     fun open(context: Context): SharedPreferences {
         val current = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
         // Opening a missing legacy file would create an empty one, so check the

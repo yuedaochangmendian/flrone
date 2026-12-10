@@ -79,6 +79,7 @@ internal class FlroneUiStore(
     private val documents: UiDocumentStore,
     private val mirrorBootMarker: (Any?) -> Unit = {},
     private val applyNightTheme: (String) -> Unit = {},
+    private val applyLogCapture: (Any?) -> Unit = {},
 ) {
 
     constructor(appContext: Context) : this(
@@ -89,6 +90,7 @@ internal class FlroneUiStore(
             }
         },
         applyNightTheme = ::applyNightThemeToDataStore,
+        applyLogCapture = io.flrone.bridge.LogCapture::set,
     )
 
     /** Preferences are one JSON document so bool, number, list and nested map types survive the round trip. */
@@ -125,6 +127,10 @@ internal class FlroneUiStore(
         // are themed from DataStore.nightTheme, which nothing else writes. Mirror
         // the choice so those screens stop ignoring it.
         (values["theme"] as? String)?.let(applyNightTheme)
+        // The capture verdict every core-log writer consults. Read from the MERGED
+        // document, not the patch: a restore that omits the key removes it, and
+        // capture must fall back to off rather than keep the previous session's on.
+        applyLogCapture(merged[io.flrone.bridge.LogCapture.PREFERENCE_KEY])
         return merged
     }
 

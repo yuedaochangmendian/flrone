@@ -1104,7 +1104,12 @@ class FlronePlatformBridge(
                     )
                 }
                 "logs.logcat.visible" -> {
-                    if (call.argument<Boolean>("visible") == true) {
+                    // Capture is opt-in (openLogs): with it off no reader process
+                    // is spawned at all. The UI gates the subscription too; this
+                    // is the host-side belt for a caller that asks anyway.
+                    if (call.argument<Boolean>("visible") == true &&
+                        io.flrone.bridge.LogCapture.enabled
+                    ) {
                         // The level arrives with the subscription and becomes logcat's filter
                         // spec, so the ring records at the floor the screen shows.
                         // wire() maps up to 1500 entries: build it on the ordered log worker
@@ -1652,7 +1657,10 @@ class FlronePlatformBridge(
     // -------------------------------------------------------------------------------------------- live views
 
     private fun setLogsVisible(visible: Boolean) {
-        if (!visible) {
+        // Capture is opt-in: with openLogs off the core writes nothing, so there
+        // is no tail to poll. The UI gates the subscription too; this is the
+        // host-side belt for a caller that asks anyway.
+        if (!visible || !io.flrone.bridge.LogCapture.enabled) {
             FlroneLogs.stop()
             return
         }

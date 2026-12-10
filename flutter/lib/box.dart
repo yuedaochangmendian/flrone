@@ -455,6 +455,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
   set settings(Json value) => _hostSettings = value;
   Json preferences = {};
 
+  /// The log-capture verdict (`openLogs`), the Logs screen's toolbar toggle.
+  /// Off by default: while it is off the host records nothing and the two log
+  /// tails negotiate no subscription, so an unopened capture costs no sampling.
+  bool get logCaptureEnabled => preferences['openLogs'] == true;
+
   /// Dashboard fields the FFI driver owns while it runs the core. In that mode the service
   /// side runs no box of its own: its snapshot's copy of these fields is a row of zeros,
   /// and the host's traffic publish deliberately preserves the dashboard's values instead
@@ -942,6 +947,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // bridge call per visibility change, and its tests assert the exact order.
     // The debouncer is for user-driven bursts (see BoxController.debouncer),
     // not for this negotiated subscription state.
+    //
+    // The two log tails are also gated on capture (openLogs): while it is off
+    // the host records nothing, so a visible Logs page negotiates visible=false
+    // and no reader runs. The host applies the same gate on its side.
+    final captureGated = data == BoxData.logs || data == BoxData.logcat;
+    final visible =
+        visibility.dataVisible(data) && (!captureGated || logCaptureEnabled);
     unawaited(
       act(
         switch (data) {
@@ -951,7 +963,7 @@ class BoxController extends ChangeNotifier implements KernelHost {
           _ => 'logs.visible',
         },
         {
-          'visible': visibility.dataVisible(data),
+          'visible': visible,
           // One recording level for both tails: the host log level setting becomes
           // logcat's filter spec, so the ring records at the floor the settings show.
           if (data == BoxData.logcat)
@@ -962,11 +974,16 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // The kernel's tail is a separate producer; tell it whether anybody is
     // looking, so an unopened log screen costs no polling work.
     if (data == BoxData.logs) {
-      unawaited(
-        kernel
-            .setKernelLogsVisible(visibility.dataVisible(data))
-            .catchError((Object _) {}),
-      );
+      unawaited(kernel.setKernelLogsVisible(visible).catchError((Object _) {}));
+    }
+  }
+
+  /// Re-negotiates the two log tails after the capture verdict moved. Called
+  /// when `openLogs` changes (the toolbar toggle, a restore, another engine's
+  /// write): a tail that was off starts sampling, a tail that was on stops.
+  void _resyncLogTails() {
+    for (final data in const [BoxData.logs, BoxData.logcat]) {
+      if (visibility.dataKeys.contains(data)) _syncData(data);
     }
   }
 
@@ -1116,6 +1133,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
   );
 
   Future<void> initialize() async {
+    // One attach per controller: `BoxApp._startup` calls this on mount, and a
+    // test (or the error-state retry) may already have attached. A second
+    // `lifecycle.start()` cancels the live event subscription and installs a
+    // new one; an event landing in that cancel window is dropped. The retry
+    // path still needs a re-attach after a FAILED first attempt, so the guard
+    // keys on `ready`, not on "called once".
+    if (ready) return;
     startupError = null;
     notifyListeners();
     // S6: this controller owns the document. The UI engine reads a stamp-checked
@@ -1364,9 +1388,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
       setPreferences({key: value});
 
   Future<bool> setPreferences(Json values) async {
+    final hadCapture = logCaptureEnabled;
     try {
       preferences = json(await preferencesSet(values));
       _notify([BoxAspect.state, BoxAspect.appearance]);
+      // The capture verdict moved: the tails re-negotiate now, not on the next
+      // page mount, so the toggle starts/stops sampling while the screen is open.
+      if (logCaptureEnabled != hadCapture) _resyncLogTails();
       return true;
     } catch (error) {
       report(error);
@@ -1740,7 +1768,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
         )) {
           return;
         }
+        final hadCapture = logCaptureEnabled;
         preferences = nextPreferences;
+        // A restore or another engine's write can move the capture verdict too.
+        if (logCaptureEnabled != hadCapture) _resyncLogTails();
         aspects = const [BoxAspect.state, BoxAspect.appearance];
       case 'rates':
         // The driver's own status feed carries these numbers while it runs the core; the

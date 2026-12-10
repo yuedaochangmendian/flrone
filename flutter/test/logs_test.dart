@@ -53,7 +53,9 @@ void main() {
   Object? readyPreferences;
   Object? readySettings;
 
-  Future<void> mount(WidgetTester tester) async {
+  /// Most tests exercise a recording screen, so capture defaults on; the
+  /// capture-gate cases pass `capture: false` to start from the off state.
+  Future<void> mount(WidgetTester tester, {bool capture = true}) async {
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     tester.view.physicalSize = const Size(360, 1200);
@@ -69,6 +71,14 @@ void main() {
     saveResult = true;
     pendingSave = null;
     exported = null;
+    // The host's stored preferences document: `ready` seeds it and every
+    // `preferences.set` merges into it, exactly like FlroneUiStore.
+    final storedPreferences = <String, Object?>{'openLogs': capture};
+    if (readyPreferences is Map) {
+      storedPreferences.addAll(
+        (readyPreferences as Map).cast<String, Object?>(),
+      );
+    }
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       if (call.method == 'ready') {
@@ -80,7 +90,7 @@ void main() {
           'version': 'test',
           'coreVersion': 'test',
           'dashboard': {'status': 'Stopped'},
-          'preferences': ?readyPreferences,
+          'preferences': Map<String, Object?>.of(storedPreferences),
           'settings': settings,
         };
       }
@@ -90,9 +100,14 @@ void main() {
         return {'logLevel': arguments['value']};
       }
       if (call.method == 'preferences.set') {
-        // The host answers with the merged document; the page only needs the write recorded.
-        return ((call.arguments as Map)['value'] as Map)
+        // The host merges the patch into the stored document and answers the
+        // whole thing (FlroneUiStore.writePreferences). Returning only the patch
+        // would drop openLogs when the boot guard writes its marker at startup.
+        final patch = ((call.arguments as Map)['value'] as Map)
             .cast<String, Object?>();
+        storedPreferences.addAll(patch);
+        storedPreferences.removeWhere((_, value) => value == null);
+        return Map<String, Object?>.of(storedPreferences);
       }
       if (call.method == 'document.save') {
         exported = json(call.arguments)['content'] as String;
@@ -106,6 +121,10 @@ void main() {
       return null;
     });
     box = BoxController(channel: channel, events: events.stream);
+    // Load `ready` (and with it the capture preference) before the first frame:
+    // the page's first build must already see the verdict, not race the shell's
+    // own unawaited startup.
+    await box.initialize();
     final messageSubscription = box.messageEvents
         .map((e) => e.text)
         .listen(messages.add);
@@ -655,6 +674,64 @@ void main() {
     // The oldest fell off the front; the newest is still the last line shown.
     expect(box.logs.first['id'], 89);
     expect(box.logs.last['id'], many.length);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('capture off negotiates no tail and offers the switch', (
+    tester,
+  ) async {
+    await mount(tester, capture: false);
+    // openLogs is off: both tails ask for visible=false even though the page
+    // is on screen.
+    expect(negotiated().last, {'visible': false, 'level': 'info'});
+    expect(
+      calls
+          .where((call) => call.method == 'logs.visible')
+          .map((call) => json(call.arguments)['visible']),
+      everyElement(false),
+    );
+    // The empty state explains the off state instead of a bare "No logs".
+    expect(find.text('Log capture is off'), findsOneWidget);
+    expect(find.text('No logs'), findsNothing);
+    expect(action(tester, 'Start log capture').isSelected, false);
+
+    // The toolbar toggle writes the preference and re-negotiates both tails.
+    action(tester, 'Start log capture').onPressed!();
+    await tester.pumpAndSettle();
+    expect(
+      calls.where((call) => call.method == 'preferences.set').last.arguments,
+      {
+        'value': {'openLogs': true},
+      },
+    );
+    expect(negotiated().last, {'visible': true, 'level': 'info'});
+    expect(
+      json(
+        calls.where((call) => call.method == 'logs.visible').last.arguments,
+      )['visible'],
+      true,
+    );
+    expect(action(tester, 'Log capture').isSelected, true);
+
+    // Turning it back off stops the tails again while the page stays open.
+    action(tester, 'Log capture').onPressed!();
+    await tester.pumpAndSettle();
+    expect(negotiated().last, {'visible': false, 'level': 'info'});
+    expect(action(tester, 'Start log capture').isSelected, false);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('capture on at ready negotiates the tails at once', (
+    tester,
+  ) async {
+    readyPreferences = {'openLogs': true};
+    addTearDown(() => readyPreferences = null);
+    await mount(tester);
+    expect(negotiated().first, {'visible': true, 'level': 'info'});
+    expect(action(tester, 'Log capture').isSelected, true);
+    // With capture on the ordinary empty state returns.
+    expect(find.text('No logs'), findsOneWidget);
+    expect(find.text('Log capture is off'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -170,4 +170,20 @@ class FlroneUiStoreTest {
             documents.stored.keys,
         )
     }
+
+    @Test
+    fun `every preference write mirrors the merged capture verdict`() {
+        val seen = mutableListOf<Any?>()
+        val store = FlroneUiStore(
+            SlowDocumentStore(),
+            applyLogCapture = { seen.add(it) },
+        )
+        store.writePreferences(mapOf("openLogs" to true))
+        store.writePreferences(mapOf("theme" to "dark"))
+        // A write that removes the key mirrors the merged absence (off), not the
+        // previous on: a restore must not leave capture running.
+        store.writePreferences(mapOf("openLogs" to null))
+
+        assertEquals(listOf<Any?>(true, true, null), seen)
+    }
 }

@@ -589,12 +589,15 @@ class _LogsPageState extends ConsumerState<LogsPage>
         ),
         // The capture preference lives on this screen now: it used to sit on a
         // page the tools list no longer reaches, which hid the Logs entry with
-        // no way to turn it back on.
+        // no way to turn it back on. The toggle is a real switch: the host gates
+        // core.log recording and both tail subscriptions on it, and the selected
+        // state shows which way it is set.
         IconButtonData(
           glyph: AppGlyphs.logs,
           tooltip: capturing
               ? context.tr('Log capture')
               : context.tr('Start log capture'),
+          isSelected: capturing,
           onPressed: () => box.setPreference('openLogs', !capturing),
         ),
       ],
@@ -605,10 +608,27 @@ class _LogsPageState extends ConsumerState<LogsPage>
         builder: (context) => NullStatusSwitcher(
           isEmpty: rows.isEmpty,
           isSearching: _search.trim().isNotEmpty || _levels.isNotEmpty,
-          nullStatus: NullStatus(
-            label: context.tr('No logs'),
-            illustration: NullStatusIllustration.logs,
-          ),
+          // Capture off is not "no logs happened": nothing is being recorded,
+          // and the empty state says so and offers the switch instead of a
+          // blank list the reader cannot explain.
+          nullStatus: capturing
+              ? NullStatus(
+                  label: context.tr('No logs'),
+                  illustration: NullStatusIllustration.logs,
+                )
+              : NullStatus(
+                  label: context.tr('Log capture is off'),
+                  description: context.tr(
+                    'Nothing is recorded while capture is off. Turn it on to collect the core log and logcat.',
+                  ),
+                  illustration: NullStatusIllustration.logs,
+                  action: TonalButton(
+                    size: TonalButtonSize.bar,
+                    glyph: AppGlyphs.logs,
+                    label: context.tr('Start log capture'),
+                    onPressed: () => box.setPreference('openLogs', true),
+                  ),
+                ),
           child: rows.isEmpty
               ? const SizedBox.shrink()
               : Padding(

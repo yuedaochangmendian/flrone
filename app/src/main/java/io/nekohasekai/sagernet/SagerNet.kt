@@ -96,6 +96,17 @@ class SagerNet : Application(),
             // engine's: screen-off/idle broadcasts must be observed even before
             // the Flutter engine attaches. Idempotent across processes/re-entry.
             DozeModule.install(this)
+            // The log-capture verdict is process-wide and must hold before any
+            // core line is written — a tile/boot start has no Flutter engine to
+            // ask, so it reads the stored preference here (off by default).
+            io.flrone.bridge.LogCapture.set(
+                io.flrone.bridge.LogCapture.fromStoredDocument(
+                    runCatching {
+                        io.flrone.bridge.FlronePreferences.open(this@SagerNet)
+                            .getString(io.flrone.bridge.FlronePreferences.DOCUMENT_KEY, null)
+                    }.getOrNull()
+                )
+            )
             // CORE-07/T7-12: register the platform duties and run the Go setup on a
             // worker. That first native crossing dlopens libcore.so (and the Go
             // runtime in libthrone.so) and then makes several blocking host calls —

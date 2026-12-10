@@ -29,7 +29,13 @@ void main() {
         };
         messenger.setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'ready') {
-            return {'version': 'test', 'coreVersion': 'test'};
+            return {
+              'version': 'test',
+              'coreVersion': 'test',
+              // The two log tails are capture-gated (openLogs); this test
+              // exercises the visibility negotiation, so capture is on.
+              'preferences': {'openLogs': true},
+            };
           }
           expect(call.method, method);
           changes.add(json(call.arguments)['visible'] as bool);
@@ -120,7 +126,12 @@ void main() {
     final changes = <bool>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'ready') {
-        return {'version': 'test', 'coreVersion': 'test'};
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          // Capture on: the log tail's visibility negotiation is under test.
+          'preferences': {'openLogs': true},
+        };
       }
       if (call.method == 'logs.visible') {
         changes.add(json(call.arguments)['visible'] as bool);

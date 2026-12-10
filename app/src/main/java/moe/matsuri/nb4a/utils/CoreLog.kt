@@ -145,6 +145,10 @@ object CoreLog {
     private val ansiColor = Regex("\u001B\\[[0-9;]*m")
 
     fun write(line: String) {
+        // Capture is opt-in (the Logs screen's openLogs toggle): while it is off
+        // nothing is recorded, whatever the level says. The verdict is process-wide
+        // (LogCapture), so a tile/boot start with no UI obeys the stored preference.
+        if (!io.flrone.bridge.LogCapture.enabled) return
         if (!enabled()) return
         val stamp = synchronized(timestamp) { timestamp.format(Date()) }
         val text = if (line.indexOf('\u001B') >= 0) ansiColor.replace(line, "") else line
