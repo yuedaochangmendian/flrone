@@ -123,7 +123,11 @@ void main() {
         0,
         reason: 'the Go profile actions were deleted with the Room authority',
       );
-      expect(dutyOp(calls.single), 'nodeConfig');
+      // The attach announces itself once; the read is the only duty call.
+      expect(
+        dutyOp(calls.singleWhere((call) => call.method != 'driver.ready')),
+        'nodeConfig',
+      );
     },
   );
 

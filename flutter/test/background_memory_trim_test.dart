@@ -77,6 +77,8 @@ class _Control implements KernelControl {
   @override
   bool get active => false;
   @override
+  Map<String, dynamic> get dashboardSlice => const <String, dynamic>{};
+  @override
   bool get ffiMode => true;
   @override
   bool get driverReady => true;

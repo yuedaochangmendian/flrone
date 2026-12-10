@@ -500,6 +500,10 @@ class KernelService implements KernelControl, ActionInvoker {
   void _attach(ThroneKernel kernel, KernelWorker worker) {
     _kernel = kernel;
     _worker = worker;
+    // The host's ffiMode follows the real attach: it gates which dashboard
+    // fields the channel may emit, so a driver that attaches after `main`'s
+    // first attempt must announce itself or the two producers would overlap.
+    unawaited(_publishDriverReady(true));
     _workerSub = worker.events.listen(_onWorkerEvent, onError: report);
     // The Go side pushes a "status" event for every aggregate snapshot; the
     // worker heartbeat triggers it and uses the return value to detect loss.
@@ -560,6 +564,7 @@ class KernelService implements KernelControl, ActionInvoker {
     final worker = _worker;
     _worker = null;
     _kernel = null;
+    unawaited(_publishDriverReady(false));
     if (worker == null) return;
     try {
       await worker.dispose();
@@ -1691,21 +1696,21 @@ class KernelService implements KernelControl, ActionInvoker {
     }, snapshot: snapshot);
   }
 
-  /// Emits the *driver-owned slice* of the dashboard wire — never a whole snapshot.
-  ///
-  /// In the service engine the host snapshot is permanently empty
-  /// (`KernelWorkerHost.dashboard` / `.configurations`): the channel owns the mode,
-  /// the selection and the rest, and [BoxController.mergeDriverDashboard] keeps only
-  /// [driverOwnedDashboard] keys from this event. Copying the empty host map — or
-  /// padding `modes`/`mode`/`selectedProfileName` with fabricated defaults — made the
-  /// wire *look* like an authoritative snapshot and invited future readers to trust
-  /// values the driver does not own. Emit only the live fields the driver measures;
-  /// everything else comes from the channel as before.
-  void _emitDashboard(String? status, {Map<String, int>? snapshot}) {
-    if (_disposed) return;
+  /// The driver-owned dashboard fields as of now. A UI that just (re)connected
+  /// seeds them from here instead of waiting for the next 1 Hz pulse: the
+  /// channel's `ready` map deliberately carries none of them in ffiMode, so
+  /// without this the first frame would show no status.
+  @override
+  Map<String, dynamic> get dashboardSlice =>
+      _kernel == null ? const <String, dynamic>{} : _dashboardSlice(statusWire);
+
+  Map<String, dynamic> _dashboardSlice(
+    String? status, {
+    Map<String, int>? snapshot,
+  }) {
     // A null status means "recompute from the driver's own state", not "Stopped":
-    // this is the same answer `statusWire` gives the `hello` handshake, so a
-    // selection-change event cannot lie about a running core.
+    // the selection-change path and the reconnect seed both read it that way, so
+    // neither can lie about a running core.
     final effectiveStatus = status ?? statusWire;
     // Clear startedAt when stopped so the dashboard does not show a stale timer.
     final startedAt = effectiveStatus == 'Stopped' || effectiveStatus == 'Idle'
@@ -1719,7 +1724,7 @@ class KernelService implements KernelControl, ActionInvoker {
     final int? connections = inCount != null || outCount != null
         ? ((inCount ?? 0) + (outCount ?? 0)).toInt()
         : null;
-    final value = <String, dynamic>{
+    return <String, dynamic>{
       'status': effectiveStatus,
       'startedAt': startedAt,
       'uploadTotal': snapshot?['uplinkTotal'] ?? 0,
@@ -1734,7 +1739,18 @@ class KernelService implements KernelControl, ActionInvoker {
       // none, e.g. an old libthrone.so — distinct from "no traffic").
       'trafficAvailable': snapshot?['trafficAvailable'] ?? 0,
     };
-    _emitEvent({'type': 'dashboard', 'value': value});
+  }
+
+  /// Emits the *driver-owned slice* of the dashboard wire — never a whole
+  /// snapshot. The driver is the only producer of these fields while it is
+  /// attached; the channel's copies (service-side zeros) are dropped on
+  /// arrival by [BoxController.mergeDashboard].
+  void _emitDashboard(String? status, {Map<String, int>? snapshot}) {
+    if (_disposed) return;
+    _emitEvent({
+      'type': 'dashboard',
+      'value': _dashboardSlice(status, snapshot: snapshot),
+    });
   }
 
   /// Single exit for every emitted event: local stream in tests / the
@@ -1781,6 +1797,16 @@ class KernelService implements KernelControl, ActionInvoker {
     _kernel?.dispose();
     _kernel = null;
     _instanceHandle = null;
+    unawaited(_publishDriverReady(false));
+  }
+
+  /// Best-effort: a host that never answers must not fail an attach/detach.
+  Future<void> _publishDriverReady(bool ready) async {
+    try {
+      await host.call('driver.ready', {'ready': ready});
+    } catch (_) {
+      // The startup path reports its own push failure; this mirror is optional.
+    }
   }
 }
 

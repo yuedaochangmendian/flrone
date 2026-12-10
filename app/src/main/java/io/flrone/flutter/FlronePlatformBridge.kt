@@ -578,10 +578,14 @@ class FlronePlatformBridge(
         }
         // `memoryBytes` is not a rate: memory rides the dashboard wire (state/dashboard event) and
         // the memory panel's own 2 s `memory` event, so the per-second rates map stays two counters.
-        val rates = FlroneUiPush.rates(state)
-        if (sampleRate || rates != lastRates) {
-            lastRates = rates
-            emit("rates", rates)
+        // In ffiMode the driver's status feed is the only rates producer; this bridge's copy is
+        // the service side's, which is not fed, so it is not emitted at all.
+        if (!FlroneKernel.ffiMode) {
+            val rates = FlroneUiPush.rates(state)
+            if (sampleRate || rates != lastRates) {
+                lastRates = rates
+                emit("rates", rates)
+            }
         }
         val catalog = FlroneBridge.catalogRevision to groupsVisible
         if (catalog == sentCatalog) return
@@ -2239,7 +2243,6 @@ class FlronePlatformBridge(
             val selectedGroup = dashboard.groups.firstOrNull { it.id == selectedProfileId.toLong() }
             val selectedNode = selectedGroup?.nodes?.firstOrNull { it.id == selectedGroup.selectedId }
             mapOf(
-                "status" to status,
                 "selectedProfileId" to selectedProfileId,
                 "selectedProfileName" to (dashboard.profile?.name ?: ""),
                 "selectedDelay" to selectedNode?.delay,
@@ -2250,20 +2253,31 @@ class FlronePlatformBridge(
                 // catalog refresh, and between the switch tap and that refresh the dashboard would
                 // otherwise emit the previous mode back to Dart and revert the chip highlight.
                 "mode" to mode,
-                "startedAt" to dashboard.status.startedAt,
-                "uploadTotal" to dashboard.traffic.uploadTotal,
-                "downloadTotal" to dashboard.traffic.downloadTotal,
-                // The FFI driver's FLS1 frame owns this number now; the host channel has no
-                // service-side box to count and must not overwrite the driver's value.
-                "connections" to 0,
                 "routeVersion" to routeVersion,
-                "memory" to FlroneUiPush.dashboardMemory(state),
-                "goroutines" to 0,
                 // Only the VPN service can hand its mixed inbound to apps as the system HTTP proxy.
                 "systemProxyAvailable" to systemProxyAvailable(),
                 "systemProxy" to DataStore.appendHttpProxy,
                 "deprecated" to emptyList<Map<String, Any?>>(),
-            )
+            ) + if (FlroneKernel.ffiMode) {
+                // One producer per field: the FFI driver owns the live fields
+                // (status, startedAt, totals, connections, memory, goroutines)
+                // while it runs the core. The host has no service-side box to
+                // measure them and used to send zeros/stale values, which Dart
+                // had to arbitrate against with a flag that flickered during
+                // every stop and reload. Omitting them here removes the
+                // arbitration from the wire.
+                emptyMap<String, Any?>()
+            } else {
+                mapOf(
+                    "status" to status,
+                    "startedAt" to dashboard.status.startedAt,
+                    "uploadTotal" to dashboard.traffic.uploadTotal,
+                    "downloadTotal" to dashboard.traffic.downloadTotal,
+                    "connections" to 0,
+                    "memory" to FlroneUiPush.dashboardMemory(state),
+                    "goroutines" to 0,
+                )
+            }
         }
     }
 

@@ -76,6 +76,8 @@ class _FakeKernel implements KernelControl {
   @override
   bool get active => false;
   @override
+  Map<String, dynamic> get dashboardSlice => const <String, dynamic>{};
+  @override
   KernelPhase get kernelPhase => KernelPhase.idle;
   @override
   Duration? get uptime => null;

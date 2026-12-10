@@ -89,6 +89,11 @@ class BoxFakeKernel implements KernelControl {
 
   @override
   bool get active => false;
+  /// The slice a driver-attached fake publishes; empty by default so a fake
+  /// that emits no dashboard leaves the channel authoritative.
+  Map<String, dynamic> slice = const <String, dynamic>{};
+  @override
+  Map<String, dynamic> get dashboardSlice => slice;
   @override
   KernelPhase get kernelPhase => KernelPhase.idle;
   @override

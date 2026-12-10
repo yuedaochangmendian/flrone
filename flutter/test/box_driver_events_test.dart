@@ -25,7 +25,7 @@ void main() {
   });
   tearDown(harness.stop);
 
-  test('the service dashboard never overwrites the driver\'s numbers', () {
+  test('one producer per field: a channel frame carries no driver fields', () {
     final driver = <String, dynamic>{
       'status': 'Started',
       'startedAt': 1000,
@@ -37,21 +37,16 @@ void main() {
       'mode': 'rule',
       'selectedProfileName': 'A',
     };
+    // In ffiMode the host omits the live fields: it has no service-side box to
+    // measure them. A channel frame then writes only what it carries.
     final service = <String, dynamic>{
-      'status': 'Stopped',
-      'startedAt': 0,
-      'uploadTotal': 0,
-      'downloadTotal': 0,
-      'connections': 0,
-      'memory': 0,
-      'goroutines': 0,
       'mode': 'global',
       'selectedProfileName': 'B',
     };
     final merged = BoxController.mergeDashboard(
       driver,
       service,
-      channelIsStale: true,
+      fromDriver: false,
     );
     expect(merged['status'], 'Started');
     expect(merged['uploadTotal'], 4096);
@@ -59,11 +54,21 @@ void main() {
     // The channel still owns what it persists: the mode and the selected profile.
     expect(merged['mode'], 'global');
     expect(merged['selectedProfileName'], 'B');
-    // A fresh channel copy is used as-is, and nothing is copied.
-    expect(
-      BoxController.mergeDashboard(driver, service, channelIsStale: false),
-      same(service),
+    // A channel frame that does carry the live fields (bridge mode) lands
+    // them; the keys it does not speak for keep the last driver word.
+    final bridge = <String, dynamic>{
+      'status': 'Stopped',
+      'startedAt': 0,
+      'mode': 'global',
+    };
+    final switched = BoxController.mergeDashboard(
+      driver,
+      bridge,
+      fromDriver: false,
     );
+    expect(switched['status'], 'Stopped');
+    expect(switched['mode'], 'global');
+    expect(switched['uploadTotal'], 4096, reason: 'not re-sent: keep');
   });
 
   test('the driver\'s own dashboard is never merged away', () async {
@@ -85,21 +90,18 @@ void main() {
     expect(box.dashboard['status'], 'Started');
     expect(box.dashboard['uploadTotal'], 4096);
 
-    // A second later the service reports its own zeros. They must not land, or every figure
-    // on the home cards stops moving — which is what merging both sources did.
+    // A second later the channel pushes a frame without the live fields (its
+    // ffiMode wire). The driver's numbers must survive; the channel's own
+    // fields still land.
     box.handleEvent({
       'type': 'dashboard',
-      'value': {'status': 'Stopped', 'uploadTotal': 0, 'mode': 'global'},
+      'value': {'mode': 'global'},
     });
     expect(box.dashboard['status'], 'Started');
     expect(box.dashboard['uploadTotal'], 4096);
     expect(box.dashboard['mode'], 'global');
 
-    box.handleEvent({
-      'type': 'rates',
-      'value': {'upload': 0, 'download': 0},
-    });
-    expect(box.rates, isEmpty);
+    // The host emits no rates in ffiMode; a driver rate still lands.
     box.handleEvent({
       'type': 'rates',
       'value': {'upload': 1024, 'download': 2048},
@@ -153,6 +155,40 @@ void main() {
       );
     },
   );
+
+  test('ready seeds the driver slice so the first frame has a status', () async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'version': 'test',
+        'coreVersion': 'test',
+        // The ffiMode wire: the channel carries none of the live fields.
+        'dashboard': {'mode': 'rule', 'selectedProfileId': 7},
+      },
+    );
+    final kernel = BoxFakeKernel()
+      ..slice = {
+        'status': 'Started',
+        'startedAt': 1234,
+        'uploadTotal': 4096,
+      };
+    final seeded = BoxController(
+      channel: channel,
+      events: events.stream,
+      kernelControl: kernel,
+    );
+    addTearDown(seeded.dispose);
+    await seeded.initialize();
+    expect(
+      seeded.dashboard['status'],
+      'Started',
+      reason: 'the driver half comes from the driver, not the channel',
+    );
+    expect(seeded.dashboard['startedAt'], 1234);
+    expect(seeded.dashboard['uploadTotal'], 4096);
+    expect(seeded.dashboard['mode'], 'rule');
+    expect(seeded.dashboard['selectedProfileId'], 7);
+  });
 
   test('a late kernel connect cannot leave driver events undelivered', () async {
     // The dead speed card: a connect that succeeded outside initialize (the

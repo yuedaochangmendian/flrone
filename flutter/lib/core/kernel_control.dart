@@ -310,6 +310,12 @@ abstract class KernelControl {
   /// True when the kernel owns the tun, not the platform service.
   bool get active;
 
+  /// The driver-owned dashboard fields as of now — the same slice its events
+  /// carry. Empty on a control that owns none; the controller seeds its
+  /// dashboard from this on `ready` so the first frame is not missing values
+  /// the channel deliberately no longer sends.
+  Map<String, dynamic> get dashboardSlice => const <String, dynamic>{};
+
   /// The single readiness answer for this control.
   ///
   /// The driver used to be described by four independent booleans (starting,

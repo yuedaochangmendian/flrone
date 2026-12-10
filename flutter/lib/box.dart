@@ -476,35 +476,30 @@ class BoxController extends ChangeNotifier implements KernelHost {
     'trafficAvailable',
   };
 
-  /// [incoming] with the driver's own fields kept from [current] when [channelIsStale]:
-  /// the service side has no box in FFI mode, so its copy of these is a row of zeros.
-  /// Everything else — the mode, the selected profile, the system proxy — still comes from
-  /// the channel, which is the side that persists it.
-  static Json mergeDashboard(
-    Json current,
-    Json incoming, {
-    required bool channelIsStale,
-  }) {
-    if (!channelIsStale) return incoming;
+  /// One rule for the two dashboard feeds: a frame writes only the fields it
+  /// carries, and [driverOwnedDashboard] is one producer per field.
+  ///
+  /// The wire itself carries the ownership fact. In ffiMode the host omits the
+  /// live fields from its dashboard map (it has no box to measure them), so a
+  /// channel frame overlays everything it sends and leaves the driver's values
+  /// in place. Outside ffiMode the channel is the sole producer and its map is
+  /// the whole dashboard. A driver frame writes only the live fields it
+  /// measures. No mode flag or transient "is an instance present" read is
+  /// involved, so a stop/reload window cannot let the service side's zeros land
+  /// on the driver's numbers.
+  static Json mergeDashboard(Json current, Json incoming, {required bool fromDriver}) {
+    if (fromDriver) {
+      final merged = Map<String, dynamic>.of(current);
+      for (final key in driverOwnedDashboard) {
+        if (incoming.containsKey(key)) merged[key] = incoming[key];
+      }
+      return merged;
+    }
     final merged = Map<String, dynamic>.of(incoming);
     for (final key in driverOwnedDashboard) {
-      if (current.containsKey(key)) merged[key] = current[key];
-    }
-    return merged;
-  }
-
-  /// A driver dashboard event over the channel-owned map. The driver's wire
-  /// carries only its live fields — its host snapshot is empty
-  /// (`BoxController.dashboard`), so `selectedConfigurationId`, `mode` and the
-  /// rest are simply absent from the map. Wholesale replacement (the old
-  /// `return incoming`) erased the channel-owned keys on every driver event:
-  /// with both feeds at 1 Hz the card's route stamp changed on every other
-  /// event, `_syncRoute` saw a route change for a second, and the egress probe
-  /// re-ran forever — the IP flicker. Only the driver's own fields move here.
-  static Json mergeDriverDashboard(Json current, Json incoming) {
-    final merged = Map<String, dynamic>.of(current);
-    for (final key in driverOwnedDashboard) {
-      if (incoming.containsKey(key)) merged[key] = incoming[key];
+      if (!incoming.containsKey(key) && current.containsKey(key)) {
+        merged[key] = current[key];
+      }
     }
     return merged;
   }
@@ -513,7 +508,12 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// sources can be exercised without the library. Null asks the driver.
   @visibleForTesting
   bool? debugDriverActive;
-  bool get _driverActive => debugDriverActive ?? kernel.active;
+
+  /// Whether the FFI driver is attached. No longer used to arbitrate the
+  /// dashboard (the wire's field set is the ownership fact, see
+  /// [mergeDashboard]); kept as the speed card's diagnostic.
+  bool get driverOwnsDashboard => debugDriverActive ?? kernel.driverReady;
+  bool get _driverActive => driverOwnsDashboard;
 
   BoxCapabilities capabilities = BoxCapabilities.empty;
 
@@ -1159,7 +1159,15 @@ class BoxController extends ChangeNotifier implements KernelHost {
     buildFlavor = result['flavor'] as String? ?? 'full';
     systemAccentColor =
         (result['systemAccentColor'] as num?)?.toInt() ?? 0xff007aff;
-    dashboard = json(result['dashboard']);
+    // One producer per field: in ffiMode the channel's await-ready map carries
+    // no driver fields (status, startedAt, totals...). Seed the driver half from
+    // the driver itself, or the first frame paints no status until the next 1 Hz
+    // pulse. The channel half then lands under the same merge rule.
+    dashboard = mergeDashboard(
+      kernel.dashboardSlice,
+      json(result['dashboard']),
+      fromDriver: false,
+    );
     catalog.replaceConfigurations(rows(result['profiles']));
     // `ready` already carries the catalog's group rows and the host baselines
     // them so the pump stays silent; seed them here or the Proxies screen
@@ -1615,9 +1623,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
         lastDriverRateAt = DateTime.now();
       }
     }
-    // The driver's feed is the truth while it runs the core; the channel's dashboard
-    // and rates then carry the service side's zeros and must not overwrite it.
-    final channelIsStale = _driverActive && !fromDriver;
     var aspects = const [BoxAspect.state];
     switch (item['type']) {
       case 'memory':
@@ -1654,17 +1659,13 @@ class BoxController extends ChangeNotifier implements KernelHost {
         eventBus.emit(BoxTrafficDeltaEvent(json(value)));
         return;
       case 'dashboard':
-        // The two feeds differ in shape: the channel wire is the full map, the
-        // driver's carries only its live fields. A driver event merges those
-        // over the channel-owned map; a channel event goes through the
-        // staleness merge.
-        final nextDashboard = fromDriver
-            ? mergeDriverDashboard(dashboard, json(value))
-            : mergeDashboard(
-                dashboard,
-                json(value),
-                channelIsStale: channelIsStale,
-              );
+        // One merge rule for both feeds: each frame writes only the fields its
+        // source owns (see [mergeDashboard]).
+        final nextDashboard = mergeDashboard(
+          dashboard,
+          json(value),
+          fromDriver: fromDriver,
+        );
         if (const DeepCollectionEquality().equals(dashboard, nextDashboard)) {
           return;
         }
@@ -1766,10 +1767,8 @@ class BoxController extends ChangeNotifier implements KernelHost {
         if (logCaptureEnabled != hadCapture) _resyncLogTails();
         aspects = const [BoxAspect.state, BoxAspect.appearance];
       case 'rates':
-        // The driver's own status feed carries these numbers while it runs the core; the
-        // channel's copy is the service side's, which is not fed in FFI mode and
-        // would alternate with the real rates once a second.
-        if (channelIsStale) return;
+        // The host does not emit rates in ffiMode (the driver's status feed is
+        // their only producer); nothing to arbitrate here.
         // A hidden app has no frame for the chart, so no point is appended: the FFI status
         // feed keeps ticking while backgrounded, and appending to a window nobody draws was
         // pure per-second list/allocation work. The rate itself stays current and the first
