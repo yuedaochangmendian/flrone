@@ -41,8 +41,8 @@ import '../data/sqlite.dart' show SqlRow;
 List<int> tolerantBase64Decode(String text) =>
     base64Decode(text.replaceAll(RegExp(r'\s'), ''));
 
-/// The settings and markers documents as whole-file bytes, and the two UI
-/// documents as the raw JSON strings the bridge stores, captured before a
+/// The settings and markers documents as whole-file bytes, and the preferences
+/// document as the raw JSON string the bridge stores, captured before a
 /// restore overwrites them and put back verbatim if a later step fails. Null
 /// members are a document that did not exist yet: restore snapshots delete the
 /// file/key they created so "absent before" is truly absent again.
@@ -51,13 +51,11 @@ class HostDocumentsSnapshot {
     this.settings,
     this.markers, {
     this.uiPreferences,
-    this.uiSettings,
   });
 
   final List<int>? settings;
   final List<int>? markers;
   final String? uiPreferences;
-  final String? uiSettings;
 }
 
 /// A handle to a backup container the host opened. Opaque to Dart; passed back
@@ -169,7 +167,6 @@ class RoomSnapshotHost {
       bytes('settings'),
       bytes('markers'),
       uiPreferences: text('uiPreferences'),
-      uiSettings: text('uiSettings'),
     );
   }
 
@@ -181,7 +178,6 @@ class RoomSnapshotHost {
       'settings': snapshot.settings == null ? null : encode(snapshot.settings!),
       'markers': snapshot.markers == null ? null : encode(snapshot.markers!),
       'uiPreferences': snapshot.uiPreferences,
-      'uiSettings': snapshot.uiSettings,
     });
     return reply is String ? reply : '$reply';
   }

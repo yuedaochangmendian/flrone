@@ -59,14 +59,31 @@ class AppliedConfigStoreTest {
         File(filesDir, "documents/profiles.json").writeText("[]")
         val catalog = File(filesDir, "routeprofiles/srslist.h")
         catalog.writeText("""{"a","https://a.example/a.srs"}""")
-        val before = AppliedConfigStore.fingerprintOf(filesDir, 7L)
+        val before = AppliedConfigStore.fingerprintOf(filesDir)
 
         // Same documents and selection, only the read-only rule-set catalog moves: the
         // accepted build resolved a different .srs URL and must not be reused.
         catalog.writeText("""{"a","https://a.example/b.srs"}""")
         catalog.setLastModified(catalog.lastModified() + 2_000)
 
-        assertNotEquals(before, AppliedConfigStore.fingerprintOf(filesDir, 7L))
+        assertNotEquals(before, AppliedConfigStore.fingerprintOf(filesDir))
+    }
+
+    @Test
+    fun aSelectionDocumentChangeInvalidatesTheFingerprint() {
+        // The selection document is the authority the build resolves the profile
+        // from; its stamp is what makes a moved choice a fresh build.
+        val filesDir = Files.createTempDirectory("flrone-fingerprint").toFile()
+        File(filesDir, "documents").mkdirs()
+        File(filesDir, "documents/profiles.json").writeText("[]")
+        val selection = File(filesDir, "documents/profile_selection.json")
+        selection.writeText("""{"selectedProfileId":1}""")
+        val before = AppliedConfigStore.fingerprintOf(filesDir)
+
+        selection.writeText("""{"selectedProfileId":22}""")
+        selection.setLastModified(selection.lastModified() + 2_000)
+
+        assertNotEquals(before, AppliedConfigStore.fingerprintOf(filesDir))
     }
 
     @Test
@@ -74,6 +91,6 @@ class AppliedConfigStoreTest {
         val filesDir = Files.createTempDirectory("flrone-fingerprint").toFile()
         File(filesDir, "documents").mkdirs()
 
-        assertTrue(AppliedConfigStore.fingerprintOf(filesDir, 1L).contains("|catalog=-|"))
+        assertTrue(AppliedConfigStore.fingerprintOf(filesDir).endsWith("|catalog=-"))
     }
 }

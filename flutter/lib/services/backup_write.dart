@@ -237,7 +237,6 @@ class BackupEnvironment {
     required this.deviceName,
     required this.defaultGroupName,
     required this.preferences,
-    required this.settingsDocument,
     this.now,
     this.profileDocument,
     this.applyRestoredProfiles,
@@ -257,8 +256,6 @@ class BackupEnvironment {
   /// The host's preferences document minus the WebDAV account (a credential).
   final Map<String, Object?> preferences;
 
-  /// The legacy UI settings document (`readJsonMap(SETTINGS_KEY)`).
-  final Map<String, Object?> settingsDocument;
   final DateTime Function()? now;
 
   /// ADR 0005: Dart is the sole writer of profiles/groups, so a backup MUST
@@ -304,7 +301,6 @@ class BackupEnvironment {
 
   Map<String, Object?> get uiPayload => backupUiDocument(<String, Object?>{
     'preferences': preferences,
-    'settings': settingsDocument,
   });
 }
 

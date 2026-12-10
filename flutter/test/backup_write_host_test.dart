@@ -219,7 +219,6 @@ void main() {
           deviceName: 'D',
           defaultGroupName: 'Default',
           preferences: const <String, Object?>{},
-          settingsDocument: const <String, Object?>{},
           profileDocument: () async => documentStore(target.path).readFresh(),
           applyRestoredProfiles: (d) =>
               documentStore(target.path).replaceAll(d),
@@ -311,12 +310,9 @@ void main() {
           markers: [
             {'key': 'old-marker', 'marked_at': 1},
           ],
-          uiDocuments: {
-            'uiPreferences': '{"theme":"light"}',
-            // The settings document did not exist before: the rollback removes
-            // the key the restore created.
-            'uiSettings': null,
-          },
+          // The preferences document did not exist before: the rollback removes
+          // the key the restore created.
+          uiDocuments: const <String, String?>{},
         );
         final fake = FakeBackupHost(openBackupSqlite(), sink: sink);
         final host = fake.toHost();
@@ -331,7 +327,6 @@ void main() {
             applyUi: (ui) async {
               // The native writer commits some keys before it fails.
               sink.uiDocuments['uiPreferences'] = '{"theme":"dark"}';
-              sink.uiDocuments['uiSettings'] = '{"language":"fr"}';
               throw StateError('ui rejected');
             },
           );
@@ -350,10 +345,9 @@ void main() {
           (await restoredDocument(target.path)).profiles.single.name,
           'old-node',
         );
-        expect(sink.uiDocuments['uiPreferences'], '{"theme":"light"}');
         expect(
-          sink.uiDocuments.containsKey('uiSettings'),
-          isFalse,
+          sink.uiDocuments,
+          isEmpty,
           reason: 'an absent-before UI document is removed again',
         );
         expect(fake.methods, contains('settings.documents.snapshot'));
@@ -483,7 +477,6 @@ void main() {
         deviceName: 'D',
         defaultGroupName: 'Default',
         preferences: const <String, Object?>{},
-        settingsDocument: const <String, Object?>{},
         profileDocument: () async {
           final store = documentStore(target.path);
           return await store.exists() ? await store.readFresh() : null;
@@ -590,7 +583,6 @@ void main() {
           deviceName: 'D',
           defaultGroupName: 'Default',
           preferences: const <String, Object?>{},
-          settingsDocument: const <String, Object?>{},
           settingsSnapshot: () => host.settingsSnapshot(),
           markersSnapshot: () => host.markersSnapshot(),
           restoreSettings: (r) => host.restoreSettings(
@@ -645,7 +637,6 @@ void main() {
         deviceName: 'D',
         defaultGroupName: 'Default',
         preferences: const <String, Object?>{},
-        settingsDocument: const <String, Object?>{},
         profileDocument: () async => documentStore(target.path).readFresh(),
         applyRestoredProfiles: (d) async =>
             documentStore(target.path).replaceAll(d),

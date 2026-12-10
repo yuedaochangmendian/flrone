@@ -195,8 +195,26 @@ internal class TestSession(
      */
     fun reportUrl(results: List<ProbeResult>) {
         val stored = ArrayList<ProxyEntity>()
-        persist(results) {
-            ProfileManager.saveUrlTestResult(it.profileId, it.latency, it.error, it.connectOnly)?.let(stored::add)
+        // One document write for the whole batch: the per-result path is a
+        // full read-modify-write + fsync through the channel, and a group URL
+        // test reports 100+ rows per batch.
+        val patches = LinkedHashMap<Long, Map<String, Any?>>()
+        for (result in results) {
+            if (!result.measured) continue
+            val profile = ProfileManager.getProfile(result.profileId) ?: continue
+            profile.applyUrlResult(result.latency, result.error, result.connectOnly)
+            patches[profile.id] = ProfileManager.testResultPatch(profile)
+            stored.add(profile)
+        }
+        if (patches.isNotEmpty()) {
+            try {
+                ProfileManager.saveTestResults(patches)
+            } catch (e: Exception) {
+                Logs.w(e)
+                // A failed batch persisted nothing, so no row reaches the hook
+                // below: the stored list describes the document, not memory.
+                stored.clear()
+            }
         }
         val hook = onUrlStored
         // A failing hook must not end the session, whose other results are still to come.
@@ -226,7 +244,21 @@ internal class TestSession(
 
     /** applyIpResult (TestRunner.cpp:144-157). */
     fun reportIp(results: List<ProbeResult>) {
-        persist(results) { ProfileManager.saveIpTestResult(it.profileId, it.ip, it.country, it.error) }
+        // One document write for the whole batch, same as reportUrl.
+        val patches = LinkedHashMap<Long, Map<String, Any?>>()
+        for (result in results) {
+            if (!result.measured) continue
+            val profile = ProfileManager.getProfile(result.profileId) ?: continue
+            profile.applyIpResult(result.ip, result.country, result.error)
+            patches[profile.id] = ProfileManager.testResultPatch(profile)
+        }
+        if (patches.isNotEmpty()) {
+            try {
+                ProfileManager.saveTestResults(patches)
+            } catch (e: Exception) {
+                Logs.w(e)
+            }
+        }
         for (result in results) {
             val success = result.measured && result.error.isEmpty()
             val failure = result.measured && !success && !ProxyEntity.isTestAborted(result.error)
@@ -288,18 +320,6 @@ internal class TestSession(
     }
 
     /** Saves the measured results in order; each save is one atomic edit of the document. */
-    private fun persist(results: List<ProbeResult>, save: (ProbeResult) -> Unit) {
-        if (results.none { it.measured }) return
-        for (result in results) {
-            if (!result.measured) continue
-            try {
-                save(result)
-            } catch (e: Exception) {
-                Logs.w(e)
-            }
-        }
-    }
-
     /** DisplayTypeAndName, as the desktop's result log lines name a profile. */
     private fun nameOf(profileId: Long): String =
         tested[profileId]?.let { StoredProfile.displayTypeAndName(it.name, it.type, it.outboundJson) }

@@ -257,4 +257,35 @@ class ProfileManagerTest {
         assertEquals("1Mbps", patch["dl_speed"])
         assertTrue(patch.containsKey("test_error"))
     }
+
+    @Test
+    fun `a result batch crosses the writer as one document write`() {
+        // A group URL test reports 100+ rows per batch; the per-result path is a
+        // whole-document read-modify-write + fsync through the channel, so the
+        // batch must be ONE request carrying every patch.
+        writeDocument()
+        var requests = 0
+        var patches: Map<*, *>? = null
+        DartProfileWriter.testTransport = { method, args ->
+            assertEquals("applyDocument", method)
+            requests++
+            patches = (args as Map<*, *>)["profilePatches"] as Map<*, *>
+            mapOf("nextProfileId" to 10, "nextGroupId" to 10)
+        }
+
+        ProfileManager.saveTestResults(
+            linkedMapOf(
+                1L to ProfileManager.testResultPatch(
+                    ProxyEntity(id = 1L, type = "vmess", groupId = 1L, latency = 120),
+                ),
+                2L to ProfileManager.testResultPatch(
+                    ProxyEntity(id = 2L, type = "ss", groupId = 1L, latency = 80),
+                ),
+            ),
+        )
+
+        assertEquals("one write for the whole batch", 1, requests)
+        assertEquals(120, (patches!!["1"] as Map<*, *>)["latency"])
+        assertEquals(80, (patches!!["2"] as Map<*, *>)["latency"])
+    }
 }

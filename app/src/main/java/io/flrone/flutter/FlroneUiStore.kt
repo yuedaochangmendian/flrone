@@ -146,12 +146,9 @@ internal class FlroneUiStore(
     fun readPreferencesForBackup(): Map<String, Any?> =
         readPreferences().filterKeys { it != WEBDAV_ACCOUNT_KEY }
 
-    /** The raw JSON strings behind the two documents a full-scope restore rewrites. */
+    /** The raw JSON string behind the preferences document a full-scope restore rewrites. */
     fun uiDocSnapshot(): Map<String, String?> = synchronized(documentLock) {
-        mapOf(
-            "uiPreferences" to documents.get(PREFERENCES_KEY),
-            "uiSettings" to documents.get(SETTINGS_KEY),
-        )
+        mapOf("uiPreferences" to documents.get(PREFERENCES_KEY))
     }
 
     /**
@@ -162,17 +159,20 @@ internal class FlroneUiStore(
     data class RestoreResult(val note: String, val restored: Map<String, Any?>?)
 
     /**
-     * Puts the two UI documents back after a later restore step failed, then
+     * Puts the preferences document back after a later restore step failed, then
      * re-runs the mirrors `writePreferences` maintains (the boot marker and
-     * the night theme are derived from these documents). A commit (not apply)
+     * the night theme are derived from this document). A commit (not apply)
      * makes the rollback synchronous, so the note the caller appends describes
      * what actually landed. No events are emitted here: the bridge publishes
      * them once the caller has this result.
+     *
+     * The settings document is not part of this: its rollback is the host
+     * document snapshot (`settings.documents.snapshot`/`.restore`), and the old
+     * `uiSettings` overlay no longer exists.
      */
     fun restoreUiDocSet(args: Map<String, Any?>): RestoreResult = synchronized(documentLock) {
         val documentsByArgument = listOf(
             "uiPreferences" to PREFERENCES_KEY,
-            "uiSettings" to SETTINGS_KEY,
         )
         if (documentsByArgument.none { args.containsKey(it.first) }) {
             // A caller that predates the UI capture: leave the UI documents
@@ -191,8 +191,8 @@ internal class FlroneUiStore(
                 )
             }
         }
-        // KB-09: one editor transaction for both documents: a concurrent
-        // write cannot interleave with a half-applied rollback.
+        // KB-09: one editor transaction for the document: a concurrent write
+        // cannot interleave with a half-applied rollback.
         if (!documents.apply(edits, synchronous = true)) {
             return@synchronized RestoreResult(
                 "The previous UI documents could not be restored; " +
@@ -269,7 +269,15 @@ internal class FlroneUiStore(
 
     companion object {
         const val PREFERENCES_KEY = "value"
+
+        /**
+         * The retirement-time overlay document. `settingsWire` no longer reads
+         * it and nothing writes it any more; it survives only so
+         * [io.flrone.flutter.FlronePlatformBridge]'s one-time fold can migrate
+         * the keys an older install left there into `settings.json`.
+         */
         const val SETTINGS_KEY = "settings"
+
         // The WebDAV account lives under this key in the preferences document;
         // it is device-local and never goes into a backup. Dart is its only writer.
         const val WEBDAV_ACCOUNT_KEY = "webdavAccount"

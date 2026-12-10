@@ -1234,8 +1234,9 @@ class FlronePlatformBridge(
                     @Suppress("UNCHECKED_CAST")
                     val ui = call.argument<Map<String, Any?>>("ui") ?: emptyMap<String, Any?>()
                     (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferencesSync(it.mapKeys { (key, _) -> key.toString() }) }
-                    (ui["settings"] as? Map<*, *>)?.let { uiStore.writeMapSync(FlroneUiStore.SETTINGS_KEY, it.mapKeys { (key, _) -> key.toString() }) }
-                    // State lane: a restore replaces both documents wholesale and nothing
+                    // No `ui["settings"]` write: that was the retirement-time overlay, and
+                    // the real settings document is restored by `settings.restore`.
+                    // State lane: a restore replaces the document wholesale and nothing
                     // re-reads them afterwards, so a lost push leaves the screens on the
                     // pre-restore values until the app is restarted.
                     emit("preferences", uiStore.readPreferences(), EventPump.Lane.STATE)
@@ -1323,9 +1324,10 @@ class FlronePlatformBridge(
                         RouteRepo.ensureCatalog()
                         // ADR 0005 phase 4: the backup write path is Dart-owned. These are the
                         // facts Dart cannot derive (app version, this device's id/name for the
-                        // THRN meta, the localised default group name, and the two UI documents
-                        // the envelope embeds). Read-only; the `data.applyBackupUi` handler is
-                        // the only writer, and the WebDAV credential is stripped by the caller.
+                        // THRN meta, the localised default group name, and the preferences
+                        // document the envelope embeds). Read-only; the `data.applyBackupUi`
+                        // handler is the only writer, and the WebDAV credential is stripped by
+                        // the caller.
                         mapOf(
                             "filesDir" to activity.filesDir.absolutePath,
                             "documentsDir" to documentsDir.absolutePath,
@@ -1335,7 +1337,6 @@ class FlronePlatformBridge(
                             "defaultGroupName" to io.nekohasekai.sagernet.database.GroupRepo.defaultGroupName(),
                             "backupUi" to mapOf(
                                 "preferences" to uiStore.readPreferencesForBackup(),
-                                "settings" to uiStore.readMap(FlroneUiStore.SETTINGS_KEY),
                             ),
                         )
                     }

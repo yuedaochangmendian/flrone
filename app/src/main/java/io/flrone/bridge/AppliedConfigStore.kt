@@ -56,19 +56,22 @@ object AppliedConfigStore {
      * so that file is part of the fingerprint too: a catalog-only update must invalidate the
      * accepted build even when no document moved.
      */
-    fun fingerprint(): String =
-        fingerprintOf(
-            SagerNet.application.filesDir,
-            io.nekohasekai.sagernet.database.DataStore.selectedProxy,
-        )
+    fun fingerprint(): String = fingerprintOf(SagerNet.application.filesDir)
 
-    /** [fingerprint]'s pure core, testable without the Android application singleton. */
-    internal fun fingerprintOf(filesDir: File, selectedProfile: Long): String {
+    /**
+     * [fingerprint]'s pure core, testable without the Android application singleton.
+     *
+     * The selection is not a separate term: `profile_selection.json` is in
+     * [DOCUMENTS], so its stamp already moves whenever the choice does. The old
+     * `|profile=` term read the settings mirror, which is derived from that same
+     * document — a second source for one fact, and a spurious rebuild whenever
+     * the two updates landed apart.
+     */
+    internal fun fingerprintOf(filesDir: File): String {
         val documents = File(filesDir, "documents")
         val catalog = File(File(filesDir, ROUTE_PROFILES_DIR), RULE_SET_CATALOG)
         return DOCUMENTS.joinToString("|") { name -> stamp(File(documents, name)) } +
-            "|catalog=${stamp(catalog)}" +
-            "|profile=$selectedProfile"
+            "|catalog=${stamp(catalog)}"
     }
 
     /** `len:mtime` of one document, `-` when it is absent (the build then reads its fallback). */

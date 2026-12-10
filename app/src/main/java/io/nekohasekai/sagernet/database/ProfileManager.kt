@@ -247,37 +247,39 @@ object ProfileManager {
      * log it and keep the session's remaining results.
      */
     fun saveTestResult(profile: ProxyEntity) {
-        val patch = mapOf<String, Any?>(
-            "latency" to profile.latency,
-            "latency_at" to profile.latencyAt,
-            "dl_speed" to profile.dlSpeed,
-            "ul_speed" to profile.ulSpeed,
-            "test_country" to profile.testCountry,
-            "ip_out" to profile.ipOut,
-            "test_error" to profile.testError,
-        )
+        saveTestResults(mapOf(profile.id to testResultPatch(profile)))
+    }
+
+    /**
+     * The test-result columns of [profile] as one patch. Shared by the single
+     * writer and the batch one so the two cannot drift.
+     */
+    fun testResultPatch(profile: ProxyEntity): Map<String, Any?> = mapOf(
+        "latency" to profile.latency,
+        "latency_at" to profile.latencyAt,
+        "dl_speed" to profile.dlSpeed,
+        "ul_speed" to profile.ulSpeed,
+        "test_country" to profile.testCountry,
+        "ip_out" to profile.ipOut,
+        "test_error" to profile.testError,
+    )
+
+    /**
+     * Persists a whole batch of test results in ONE document write.
+     *
+     * A group URL test reports its rows in batches (`TestSession.reportUrl`), and
+     * the per-result path is a whole-document read-modify-write plus fsync
+     * through the channel — 150 separate writes for one batch was the cost this
+     * removes. The single-result path delegates here with a one-entry map.
+     */
+    fun saveTestResults(patches: Map<Long, Map<String, Any?>>) {
+        if (patches.isEmpty()) return
         try {
-            runBlocking(Dispatchers.IO) { DartProfileWriter.patchProfiles(mapOf(profile.id to patch)) }
+            runBlocking(Dispatchers.IO) { DartProfileWriter.patchProfiles(patches) }
         } catch (e: io.flrone.bridge.ProfilesDocumentOwnerUnavailable) {
-            Logs.w("test result for profile ${profile.id} was not persisted: ${e.message}")
+            Logs.w("test results for ${patches.size} profile(s) were not persisted: ${e.message}")
             throw e
         }
-    }
-
-    /** TestRunner::applyUrlResult; returns the updated profile, null when it no longer exists. */
-    fun saveUrlTestResult(profileId: Long, latencyMs: Int, error: String, connectOnly: Boolean = false): ProxyEntity? {
-        val profile = getProfile(profileId) ?: return null
-        profile.applyUrlResult(latencyMs, error, connectOnly)
-        saveTestResult(profile)
-        return profile
-    }
-
-    /** TestRunner::applyIpResult. */
-    fun saveIpTestResult(profileId: Long, ip: String, country: String, error: String): ProxyEntity? {
-        val profile = getProfile(profileId) ?: return null
-        profile.applyIpResult(ip, country, error)
-        saveTestResult(profile)
-        return profile
     }
 
     /** The speed-test result loop of TestRunner.cpp:614-648; [country] is an ISO code. */

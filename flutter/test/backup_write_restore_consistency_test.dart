@@ -256,7 +256,6 @@ void main() {
           deviceName: 'Test',
           defaultGroupName: 'Default',
           preferences: const <String, Object?>{'theme': 'system'},
-          settingsDocument: const <String, Object?>{},
           // No settingsSnapshot: the environment has no settings document.
         );
 

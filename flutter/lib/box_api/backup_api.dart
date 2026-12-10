@@ -9,8 +9,6 @@ extension DataApi on BoxController {
     final ui = reply['backupUi'] is Map
         ? json(reply['backupUi'])
         : <String, dynamic>{};
-    Map<String, Object?> doc(String key) =>
-        ui[key] is Map ? json(ui[key]) : <String, Object>{};
 
     return BackupEnvironment(
       documentsDir: documentsDirFromReply(reply),
@@ -23,7 +21,6 @@ extension DataApi on BoxController {
                 ? json(ui['preferences'])
                 : <String, Object?>{...preferences}
             ..remove('webdavAccount'),
-      settingsDocument: doc('settings'),
       // ADR 0005: profiles/groups are Dart-owned; backups must export the
       // document, not the unwritten Room tables. ADR 0006 stage B: a restore
       // replaces the document directly (the staged rows' only sink), so the UI

@@ -136,7 +136,7 @@ class FlroneUiStoreTest {
     }
 
     @Test
-    fun `the restore rollback writes both documents in one transaction`() {
+    fun `the restore rollback writes the preferences document in one transaction`() {
         val documents = object : UiDocumentStore {
             val stored = ConcurrentHashMap<String, String>()
             var transactions = 0
@@ -146,24 +146,21 @@ class FlroneUiStoreTest {
             override fun apply(edits: Map<String, String?>, synchronous: Boolean): Boolean {
                 transactions++
                 assertTrue("the rollback must be synchronous", synchronous)
-                assertEquals("both documents belong to one transaction", 2, edits.size)
+                assertEquals("the document belongs to one transaction", 1, edits.size)
                 edits.forEach { (key, value) -> if (value == null) stored.remove(key) else stored[key] = value }
                 return true
             }
         }
         val store = FlroneUiStore(documents)
         val result = store.restoreUiDocSet(
-            mapOf(
-                "uiPreferences" to """{"theme":"dark"}""",
-                "uiSettings" to null,
-            ),
+            mapOf("uiPreferences" to """{"theme":"dark"}"""),
         )
 
         assertEquals(1, documents.transactions)
         assertEquals("The previous UI documents were restored.", result.note)
         assertEquals(mapOf("theme" to "dark"), result.restored)
-        // The null argument removes the settings document; the preferences
-        // carry their restored text.
+        // The preferences carry their restored text; the settings document's
+        // rollback is the host document snapshot, not this one.
         assertEquals(
             setOf(FlroneUiStore.PREFERENCES_KEY),
             documents.stored.keys,
