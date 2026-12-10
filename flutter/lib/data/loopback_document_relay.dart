@@ -1,5 +1,7 @@
 // The in-process stand-in for the S6 document owner, used when a test injects
-// a [ConfigurationStoreSource] but no document relay.
+// a [ConfigurationStoreSource] but no document relay. Production never reaches
+// this file (main.dart supplies neither seam); it stays under lib/ because a
+// package cannot import its own test/ directory.
 //
 // Kept out of box.dart so the controller stays wiring-only: this file holds the
 // one piece of test-seam behaviour that runs real document ops, and it is the

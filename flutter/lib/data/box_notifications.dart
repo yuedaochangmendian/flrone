@@ -176,7 +176,6 @@ class BoxNotifications {
     _unitDisposed = true;
     _batchTimer?.cancel();
     _batchTimer = null;
-    refreshGate.dispose();
     // Views first: their dispose removes listeners from the per-aspect
     // notifiers, which must still be alive to accept removeListener.
     for (final view in _aspectSetChanges.values) {

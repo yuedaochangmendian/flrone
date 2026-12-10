@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/config_apply.dart';
 import '../providers/box_providers.dart';
 import '../widgets.dart';
 
@@ -17,7 +16,9 @@ class ConfigRestartNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final running = ref.watch(runningProvider);
-    if (!configChangeNeedsRestart(running)) return const SizedBox.shrink();
+    // The core reads its configuration once at start: only a running service
+    // holds a stale copy of a saved document.
+    if (!running) return const SizedBox.shrink();
     final colors = context.colorScheme;
     return Container(
       width: double.infinity,

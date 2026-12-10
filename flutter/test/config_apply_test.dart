@@ -4,7 +4,6 @@ import 'package:flrone/app.dart';
 import 'package:flrone/components/config_restart_notice.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
-import 'package:flrone/data/config_apply.dart';
 import 'package:flrone/pages/configuration_details_page.dart';
 import 'package:flrone/pages/configuration_editor.dart';
 import 'package:flrone/providers/box_providers.dart';
@@ -153,16 +152,6 @@ void _pageTests() {
 }
 
 void main() {
-  group('configChangeNeedsRestart', () {
-    test('a running service must be restarted to apply a saved change', () {
-      expect(configChangeNeedsRestart(true), isTrue);
-    });
-
-    test('a stopped service reads the change on its next start', () {
-      expect(configChangeNeedsRestart(false), isFalse);
-    });
-  });
-
   testWidgets('the running hint appears only while the service runs', (
     tester,
   ) async {

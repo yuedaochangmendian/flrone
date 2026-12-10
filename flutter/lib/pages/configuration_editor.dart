@@ -1,7 +1,6 @@
 import '../widgets.dart';
 import '../components/code_editor.dart';
 import '../components/config_restart_notice.dart';
-import '../data/config_apply.dart';
 import '../ui/json/engine/json_tree.dart';
 import '../ui/json/engine/schema_validator.dart';
 import 'json_editor_session.dart';
@@ -104,7 +103,7 @@ class _ConfigurationEditorState extends ConsumerState<ConfigurationEditor> {
         showAppBanner(context, context.tr('Done'));
         // The core does not reload a saved document: tell the user the running
         // process still uses the old one until it is restarted.
-        if (configChangeNeedsRestart(ref.read(boxControllerProvider).running)) {
+        if (ref.read(boxControllerProvider).running) {
           showAppBanner(
             context,
             context.tr('Restart the service to apply configuration changes'),

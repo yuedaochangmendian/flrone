@@ -1,7 +1,5 @@
 import 'dart:ui' show AppLifecycleState;
 
-import 'package:flutter/foundation.dart';
-
 /// Visibility gate for high-frequency refresh work.
 ///
 /// Bettbox's `DashboardRefreshManager` stops ticking when the window is hidden
@@ -16,7 +14,7 @@ import 'package:flutter/foundation.dart';
 /// increments — so the timer woke the process every second for the whole session
 /// and produced nothing. The gate is now just the foreground check, which is
 /// all any caller ever used.
-class RefreshGate extends ChangeNotifier {
+class RefreshGate {
   bool _foreground = true;
 
   bool get foreground => _foreground;
@@ -37,9 +35,5 @@ class RefreshGate extends ChangeNotifier {
   bool get shouldRebuild => _foreground;
 
   /// Called by the app's `WidgetsBindingObserver` on lifecycle changes.
-  void setForeground(bool value) {
-    if (_foreground == value) return;
-    _foreground = value;
-    notifyListeners();
-  }
+  void setForeground(bool value) => _foreground = value;
 }

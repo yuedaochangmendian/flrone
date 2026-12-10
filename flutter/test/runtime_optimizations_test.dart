@@ -13,7 +13,6 @@ void main() {
       expect(gate.foreground, isFalse);
       gate.setForeground(true);
       expect(gate.shouldRebuild, isTrue);
-      gate.dispose();
     });
 
     test('only a hidden app suspends: an unfocused window keeps updating', () {
