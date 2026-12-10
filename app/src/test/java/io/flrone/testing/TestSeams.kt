@@ -5,7 +5,6 @@ import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.DocumentAtomicWrite
 import io.flrone.bridge.HostFactsStore
 import io.flrone.bridge.SelectionDocumentLock
-import io.nekohasekai.sagernet.bg.ProfileValidator
 import io.nekohasekai.sagernet.database.SettingsJsonStore
 import io.nekohasekai.sagernet.utils.CrashStore
 import org.junit.rules.ExternalResource
@@ -16,8 +15,8 @@ import java.io.File
  *
  * Kotlin unit tests run in a shared JVM whose singletons ([DartProfileStore],
  * [SettingsJsonStore], [HostFactsStore], [CrashStore],
- * [SelectionDocumentLock], [DartProfileWriter], [DocumentAtomicWrite],
- * [ProfileValidator]) keep test-injected values between classes. Hand-written
+ * [SelectionDocumentLock], [DartProfileWriter], [DocumentAtomicWrite])
+ * keep test-injected values between classes. Hand-written
  * `@Before` capture / `@After` restore is easy to get wrong (a hardcoded reset
  * leaked `pid == 0` into later classes, see the CrashStore review) and easy to
  * forget for a new seam. This rule snapshots every seam before the test body and
@@ -52,8 +51,6 @@ class TestSeams : ExternalResource() {
     private var atomicSyncFile: DocumentAtomicWrite.Sync = DocumentAtomicWrite.Sync { _ -> }
     private var atomicSyncDirectory: DocumentAtomicWrite.Sync = DocumentAtomicWrite.Sync { _ -> }
 
-    private var validatorCore: ProfileValidator.Core? = null
-
     override fun before() {
         dartProfilesDirectory = DartProfileStore.directory
         dartProfilesLogger = DartProfileStore.logger
@@ -78,7 +75,6 @@ class TestSeams : ExternalResource() {
         atomicSyncFile = DocumentAtomicWrite.syncFile
         atomicSyncDirectory = DocumentAtomicWrite.syncDirectory
 
-        validatorCore = ProfileValidator.core
     }
 
     override fun after() {
@@ -108,9 +104,5 @@ class TestSeams : ExternalResource() {
         DocumentAtomicWrite.move = atomicMove
         DocumentAtomicWrite.syncFile = atomicSyncFile
         DocumentAtomicWrite.syncDirectory = atomicSyncDirectory
-
-        // A null snapshot cannot happen (before() always runs first); the guard
-        // keeps the interface type non-null on the restore side.
-        validatorCore?.let { ProfileValidator.core = it }
     }
 }
