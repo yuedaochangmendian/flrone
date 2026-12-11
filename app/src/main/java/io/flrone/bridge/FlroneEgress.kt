@@ -61,6 +61,38 @@ internal data class ProbeBudget(
     fun identityAfter(elapsedMs: Long): Long = minOf(identityGraceMs, remainingAfter(elapsedMs))
 }
 
+/**
+ * Waits for the race's first answer, and gives up **as soon as every source has finished
+ * without one**.
+ *
+ * The plain `withTimeoutOrNull(window) { answers.receive() }` this replaces had no way to
+ * learn that the race was already lost: when every source failed fast (a blocked cleartext
+ * source, a rate-limited fallback, a refused TLS handshake) the channel stayed empty and the
+ * card sat on its skeleton for the whole [FlroneEgress.PROBE_BUDGET_MS] before painting the
+ * failure — the "IP always takes 8 seconds" the card showed on routes where no source
+ * answers. Closing the channel once all source jobs are done makes `receiveCatching` return
+ * at once; the recorded failure reason still reaches the card.
+ *
+ * [jobs] are the race's source jobs (owned by the caller's scope); [windowMs] is the
+ * remaining probe budget. A value already buffered before the close is still delivered — a
+ * source that answered just before the last failure wins, as the race promises.
+ */
+internal suspend fun <T> awaitFirstAnswer(
+    answers: Channel<T>,
+    jobs: List<Job>,
+    windowMs: Long,
+): T? = coroutineScope {
+    val closer = launch {
+        jobs.forEach { it.join() }
+        answers.close()
+    }
+    try {
+        withTimeoutOrNull(windowMs) { answers.receiveCatching().getOrNull() }
+    } finally {
+        closer.cancel()
+    }
+}
+
 /** Whether an answer carries operator/AS fields; the freeipapi fallback is location only. */
 internal fun FlroneEgress.Info.hasIdentityFields(): Boolean =
     !isp.isNullOrBlank() || !organization.isNullOrBlank() || !asn.isNullOrBlank()
@@ -207,7 +239,13 @@ object FlroneEgress {
         identityGraceMs = IDENTITY_GRACE_MS,
     )
 
-    private const val FREEIPAPI_URL = "https://freeipapi.com/api/json"
+    /**
+     * freeipapi moved its free API to `free.freeipapi.com/api/v1/json` (same JSON field names,
+     * verified live). The old host answers a 307 to it after several seconds — the follow-up
+     * request then has to fit in what is left of [PROBE_BUDGET_MS], so the old URL was a
+     * fallback that could not answer in time on a slow route.
+     */
+    private const val FREEIPAPI_URL = "https://free.freeipapi.com/api/v1/json"
 
     /** HTTPS JSON fallback for networks where ip-api's cleartext endpoint is blocked. */
     internal const val IP_SB_URL = "https://api.ip.sb/geoip"
@@ -433,7 +471,9 @@ object FlroneEgress {
             }
             // First successful answer wins: every source is in flight, and the card
             // should paint the first address that actually answered instead of
-            // waiting out the preferred source's whole head start.
+            // waiting out the preferred source's whole head start. `awaitFirstAnswer`
+            // also ends the wait the moment every source has failed, so a route where
+            // nothing answers paints the failure instead of an 8 s skeleton.
             val answers = Channel<Info>(Channel.UNLIMITED)
             val deferCleartext = provider != "ip-api"
             val jobs: List<Job> = sources.map { (url, parse) ->
@@ -443,7 +483,7 @@ object FlroneEgress {
                 }
             }
             val firstWindow = budget.remainingAfter(System.currentTimeMillis() - startedAt)
-            val identity = withTimeoutOrNull(firstWindow) { answers.receive() }
+            val identity = awaitFirstAnswer(answers, jobs, firstWindow)
             jobs.forEach { it.cancel() }
             val remaining = budget.remainingAfter(System.currentTimeMillis() - startedAt)
             val location = locationJob?.let { job ->

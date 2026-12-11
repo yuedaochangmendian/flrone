@@ -112,7 +112,7 @@ class FlroneEgressParseTest {
         // one chosen + the location defaults, without a duplicate of the chosen URL
         assertEquals(4, sources.size)
         assertEquals(1, sources.count { it.first == "https://ipinfo.io/json" })
-        assertTrue(sources.drop(1).any { it.first == "https://freeipapi.com/api/json" })
+        assertTrue(sources.drop(1).any { it.first == "https://free.freeipapi.com/api/v1/json" })
     }
 
     @Test
@@ -217,7 +217,7 @@ class FlroneEgressParseTest {
             countryName = "Canada",
             region = "Ontario",
             city = "Toronto",
-            source = "https://freeipapi.com/api/json",
+            source = "https://free.freeipapi.com/api/v1/json",
         )
 
         val merged = identity.withLocationFrom(location)

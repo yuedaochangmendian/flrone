@@ -6,7 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -15,6 +17,7 @@ import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +78,57 @@ class EgressProbePerfTest {
         val rich = FlroneEgress.Info(ip = "203.0.113.7", isp = "Example ISP", asn = "AS1")
         assertFalse(locationOnly.hasIdentityFields())
         assertTrue(rich.hasIdentityFields())
+    }
+
+    // ------------------------------------------------------------------------------------------------ race exhaustion
+
+    @Test
+    fun `a total failure ends the wait at once instead of the whole budget`() = runBlocking<Unit> {
+        // The card's "IP always takes 8 s": every source failed fast, but the old
+        // `answers.receive()` had no way to learn the race was lost.
+        val answers = Channel<FlroneEgress.Info>(Channel.UNLIMITED)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val jobs = listOf(scope.launch { }, scope.launch { })
+            val started = System.currentTimeMillis()
+            assertNull(awaitFirstAnswer(answers, jobs, 8_000L))
+            val elapsed = System.currentTimeMillis() - started
+            assertTrue("the wait must not burn the probe budget after every source failed: ${elapsed}ms", elapsed < 2_000L)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `the first answer wins without waiting for a slow sibling`() = runBlocking<Unit> {
+        val answers = Channel<FlroneEgress.Info>(Channel.UNLIMITED)
+        val answer = FlroneEgress.Info(ip = "203.0.113.7")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val jobs = listOf(
+                scope.launch { answers.send(answer) },
+                scope.launch { delay(60_000L) },
+            )
+            val started = System.currentTimeMillis()
+            assertSame(answer, awaitFirstAnswer(answers, jobs, 8_000L))
+            assertTrue(System.currentTimeMillis() - started < 2_000L)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `a hanging race still stops at the window`() = runBlocking<Unit> {
+        val answers = Channel<FlroneEgress.Info>(Channel.UNLIMITED)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val jobs = listOf(scope.launch { delay(60_000L) })
+            val started = System.currentTimeMillis()
+            assertNull(awaitFirstAnswer(answers, jobs, 150L))
+            assertTrue(System.currentTimeMillis() - started >= 100L)
+        } finally {
+            scope.cancel()
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ cache gate
