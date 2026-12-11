@@ -212,7 +212,12 @@ void main() {
         isTrue,
         reason: 'the second tap flips the intent again',
       );
-      await tester.pumpAndSettle();
+      // The host never reports Started here, so the card keeps its loading
+      // skeleton pulsing; pump fixed frames instead of settling (the skeleton
+      // animates forever while the transition never converges).
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
       final methods = dashboard.calls.map((call) => call.method).toList();
       expect(methods.where((method) => method == 'service.stop'), hasLength(1));
       expect(

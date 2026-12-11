@@ -10,6 +10,7 @@ class DashboardChip extends StatelessWidget {
     this.dot = false,
     this.large = false,
     this.textColor,
+    this.padding,
   });
 
   final String label;
@@ -21,6 +22,11 @@ class DashboardChip extends StatelessWidget {
   /// delay capsule uses this: like the other capsules its surface stays
   /// neutral, and the latency band is carried by the text alone.
   final Color? textColor;
+
+  /// Overrides the horizontal padding. The delay capsule narrows its inset so
+  /// a long label ("Connect OK"/"Unreachable") fits the tight chip row without
+  /// being ellipsized.
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +57,7 @@ class DashboardChip extends StatelessWidget {
       duration: duration,
       curve: Curves.easeOutCubic,
       height: large ? 28 : 24,
-      padding: EdgeInsets.symmetric(horizontal: large ? 12 : 10),
+      padding: padding ?? EdgeInsets.symmetric(horizontal: large ? 12 : 10),
       decoration: ShapeDecoration(color: background, shape: AppShape.full),
       child: Row(
         mainAxisSize: MainAxisSize.min,

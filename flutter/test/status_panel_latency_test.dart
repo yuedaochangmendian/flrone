@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flrone/components/dashboard_chip.dart';
 import 'package:flrone/widgets.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/status_panel_harness.dart';
@@ -92,6 +93,87 @@ void main() {
     final dash = _chip(tester, '—');
     expect(dash.tone, DashboardChipTone.idle);
     expect(dash.textColor, _scheme(tester).onSurfaceVariant);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a start re-measures the delay and both capsules skeleton together', (
+    tester,
+  ) async {
+    final dashboard = DashboardHarness()
+      ..selectedProfileId = 1
+      ..status = 'Stopped';
+    final gate = Completer<bool>();
+    dashboard.testGate = gate;
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('120 ms'), findsOneWidget);
+
+    // Starting: the egress is cleared, so the network capsule stands in. The
+    // delay capsule follows it instead of keeping a number measured before the
+    // tunnel came up.
+    dashboard.status = 'Starting';
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    expect(find.text('Unknown type'), findsNothing);
+    expect(find.text('120 ms'), findsNothing);
+    expect(find.byType(SkeletonPill), findsWidgets);
+
+    // Started: the card re-measures the selected node, and the skeleton holds
+    // until that run answers.
+    dashboard.status = 'Started';
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    final tests = dashboard.calls
+        .where((call) => call.method == 'groups.test')
+        .toList();
+    expect(tests, hasLength(1));
+    expect(tests.single.arguments, {
+      'tag': 'node-a',
+      'profileIds': [11],
+    });
+    expect(find.byType(SkeletonPill), findsWidgets);
+
+    gate.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('120 ms'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the capsule sizes to its full label at phone width', (
+    tester,
+  ) async {
+    final dashboard = DashboardHarness()..selectedProfileId = 1;
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+
+    // The harness renders with the test font, whose glyphs are wider than the
+    // device's: a numeric delay and the connect-only label must still fit whole.
+    for (final (delay, label) in [
+      (1234, '1234 ms'),
+      (-2, 'Connect OK'),
+    ]) {
+      dashboard.delay = delay;
+      dashboard.pushLatency();
+      await tester.pumpAndSettle();
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(
+        paragraph.didExceedMaxLines,
+        isFalse,
+        reason: '$label must not be ellipsized by a half-width slot',
+      );
+    }
+
+    // The widest label needs a wider card than the test font fits at 360; give
+    // it the room a wide phone has and it must render in full as well.
+    tester.view.physicalSize = const Size(480, 800);
+    tester.view.devicePixelRatio = 1;
+    dashboard.delay = -1;
+    dashboard.pushLatency();
+    await tester.pumpAndSettle();
+    final unreachable = tester.renderObject<RenderParagraph>(
+      find.text('Unreachable'),
+    );
+    expect(unreachable.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
   });
 

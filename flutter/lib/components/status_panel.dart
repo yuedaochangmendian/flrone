@@ -47,8 +47,14 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   // enough that the card is not visibly waiting: the probe starts as soon as the route is settled.
   static const _moveSettleDuration = Duration(milliseconds: 120);
   bool _checking = false;
-  // The delay capsule's own run: a `groups.test` for the selected node.
+  // The delay capsule's own run: a `groups.test` for the selected node. A
+  // manual tap sets it immediately; the automatic re-measure at a start sets
+  // it once the run actually begins.
   bool _testingDelay = false;
+  // The dashboard status this card last observed. A cold open onto an
+  // already-running core is not a start the card witnessed: only a transition
+  // from a non-Started status into "Started" re-measures the delay.
+  String? _lastDashboardStatus;
   // A probe for this route started inside the cache's throttle (possibly by the State this
   // one replaced): the card is waiting for that window to lapse, not probing.
   bool _cacheWait = false;
@@ -188,6 +194,20 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         groups: box.groups,
       ),
     );
+    // The network capsule (the exit's type) and the delay capsule must read the
+    // same way at a start. When the host reports "Started" the card re-probes
+    // the exit, so the delay is re-measured beside it: a number measured before
+    // the tunnel came up would be exactly the stale pairing this avoids. The
+    // first status a fresh card observes is a baseline, not a transition — a
+    // cold open onto an already-running core does not spawn a test session.
+    final status = box.dashboard['status']?.toString();
+    final justStarted =
+        _lastDashboardStatus != null &&
+        _lastDashboardStatus != 'Started' &&
+        box.running &&
+        !box.remote;
+    _lastDashboardStatus = status;
+    if (justStarted) unawaited(_refreshDelay(auto: true));
     if (change == null) return;
     final changed = change.changed;
     // The host's stamp is the egress cache's invalidation key; a move drops every
@@ -575,10 +595,34 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     };
   }
 
+  /// The width the delay capsule needs for its label: the chip's own text style
+  /// at the current scale plus its horizontal padding (12 dp each side, large),
+  /// with a pixel of slack for rounding. The row gives the capsule exactly this
+  /// and the type chip the rest, so a long label is rendered in full instead of
+  /// being ellipsized by a half-width slot.
+  double _latencyChipWidth(BuildContext context, NodeLatency latency) {
+    final style = AppTextStyle.caption1
+        .of(context, emphasized: true)
+        .toTabular;
+    final painter = TextPainter(
+      text: TextSpan(text: _latencyLabel(context, latency), style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width + 12 + 1;
+  }
+
   /// Re-measures the selected node through the ordinary delay test, so the chip
   /// and the Proxies screen show the same number. The host refreshes the
   /// catalog when the run ends, and the next dashboard push updates the chip.
-  Future<void> _refreshDelay() async {
+  ///
+  /// [auto] is the start-time run that keeps the capsule in step with the
+  /// network capsule: it is not a user gesture, so a run that refuses or fails
+  /// must not raise a banner — the capsule simply returns to the last value.
+  Future<void> _refreshDelay({bool auto = false}) async {
     if (_testingDelay) return;
     final latency = ref.read(selectedNodeLatencyProvider);
     final memberId = ref.read(selectedMemberIdProvider);
@@ -596,11 +640,11 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
             profileIds: [memberId],
           )
           .timeout(budget);
-      if (!ran && mounted) {
+      if (!ran && mounted && !auto) {
         box.showMessage(context.tr('The test did not finish'));
       }
     } catch (error) {
-      if (mounted) box.report(error);
+      if (mounted && !auto) box.report(error);
     } finally {
       if (mounted) setState(() => _testingDelay = false);
     }
@@ -645,8 +689,17 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         _cacheWait ||
         (_machine.routeChanged && _machine.ipDue && !transitioning && !remote);
     final loading = ipLoading && ip == null;
+    // The network capsule's own loading: a start/stop is a transition the exit
+    // answer cannot survive (the sync clears it), so the capsule shows its
+    // skeleton instead of claiming "Unknown type" about a probe that has not
+    // run yet. The delay capsule mirrors this state (see below).
+    final startup = transitioning && !remote;
+    final networkLoading = ip == null && (ipLoading || startup);
     // The selected node's last measured latency, for the delay capsule.
     final latency = ref.watch(selectedNodeLatencyProvider);
+    // The delay capsule shows a skeleton exactly where the network capsule
+    // does: through a start/stop transition and while its own run is in flight.
+    final delayLoading = latency != null && (startup || _testingDelay);
     // The card shows the exit region (country + city) instead of the ISP/org.
     // Abbreviate the country to its code (US/JP/…) so the cell never ellipsizes
     // a long name like "United States"; fall back to the full name only if the
@@ -918,93 +971,126 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                 ),
                                               ),
                                             )
-                                          // One 28 dp line, never a Wrap: the
-                                          // type chip ellipsizes so the delay
-                                          // capsule keeps its place (and its
-                                          // tap target) at any text scale.
-                                          : Row(
-                                              spacing: 6,
-                                              children: [
-                                                // Each chip paints as soon as
-                                                // its own datum arrives, not
-                                                // when the whole probe settles.
-                                                // Both chips flex: a long label
-                                                // ("Unreachable") ellipsizes
-                                                // inside its share instead of
-                                                // overflowing the row.
-                                                Flexible(
-                                                  child: Align(
-                                                    alignment:
-                                                        AlignmentDirectional
-                                                            .centerStart,
-                                                    child:
-                                                        info?['type']
-                                                            is String
-                                                        ? DashboardChip(
-                                                            label: context.tr(
-                                                              info!['type']
-                                                                  as String,
-                                                            ),
-                                                            large: true,
-                                                          )
-                                                        : loading
-                                                        ? const SkeletonPill(
-                                                            width: 48,
-                                                            height: 28,
-                                                          )
-                                                        : DashboardChip(
-                                                            label: context.tr(
-                                                              'Unknown type',
-                                                            ),
-                                                            large: true,
-                                                          ),
-                                                  ),
-                                                ),
-                                                // FlClash's outbound card shows the exit's
-                                                // latency; a tap re-measures the selected
-                                                // node through the ordinary delay test.
-                                                if (latency != null)
-                                                  Flexible(
-                                                    child: Align(
-                                                      alignment:
-                                                          AlignmentDirectional
-                                                              .centerStart,
-                                                      child: Tooltip(
-                                                        message: context.tr(
-                                                          'Tap to test latency',
-                                                        ),
-                                                        child: PressRegion(
-                                                          onTap: _testingDelay
-                                                              ? null
-                                                              : _refreshDelay,
-                                                          shape: AppShape.full,
-                                                          child: _testingDelay
+                                          // One 28 dp line, never a Wrap. The
+                                          // delay capsule is measured to its own
+                                          // label (so "Unreachable" and
+                                          // "Connect OK" are never ellipsized by
+                                          // a half-width slot) and the type chip
+                                          // takes what is left, or yields the row
+                                          // when too little room remains.
+                                          : LayoutBuilder(
+                                              builder: (context, constraints) {
+                                                final latencyWidth =
+                                                    latency == null
+                                                    ? 0.0
+                                                    : (delayLoading
+                                                          ? 64.0
+                                                          : math.min(
+                                                              _latencyChipWidth(
+                                                                context,
+                                                                latency,
+                                                              ),
+                                                              constraints
+                                                                  .maxWidth,
+                                                            ));
+                                                final typeWidth =
+                                                    constraints.maxWidth -
+                                                    latencyWidth -
+                                                    (latency == null ? 0 : 6);
+                                                final showType = typeWidth >= 40;
+                                                return Row(
+                                                  spacing: 6,
+                                                  children: [
+                                                    // The type chip keeps the
+                                                    // remaining room; a long
+                                                    // label ellipsizes inside it.
+                                                    if (showType)
+                                                      SizedBox(
+                                                        width: typeWidth,
+                                                        child: Align(
+                                                          alignment:
+                                                              AlignmentDirectional
+                                                                  .centerStart,
+                                                          child:
+                                                              info?['type']
+                                                                  is String
+                                                              ? DashboardChip(
+                                                                  label: context
+                                                                      .tr(
+                                                                        info!['type']
+                                                                            as String,
+                                                                      ),
+                                                                  large: true,
+                                                                )
+                                                              : networkLoading
                                                               ? const SkeletonPill(
-                                                                  width: 64,
+                                                                  width: 48,
                                                                   height: 28,
                                                                 )
                                                               : DashboardChip(
-                                                                  label:
-                                                                      _latencyLabel(
-                                                                        context,
-                                                                        latency,
+                                                                  label: context
+                                                                      .tr(
+                                                                        'Unknown type',
                                                                       ),
                                                                   large: true,
-                                                                  // Neutral surface, band-coloured
-                                                                  // ink: the capsule reads like the
-                                                                  // type chip beside it instead of
-                                                                  // like an alert slab.
-                                                                  textColor:
-                                                                      _latencyInk(
-                                                                        context,
-                                                                        latency,
-                                                                      ),
                                                                 ),
                                                         ),
                                                       ),
-                                                    ),
-                                                  ),
-                                              ],
+                                                    // FlClash's outbound card
+                                                    // shows the exit's latency;
+                                                    // a tap re-measures the
+                                                    // selected node through the
+                                                    // ordinary delay test. The
+                                                    // capsule gets exactly the
+                                                    // width its label needs, so
+                                                    // the number always renders
+                                                    // in full.
+                                                    if (latency != null)
+                                                      SizedBox(
+                                                        width: latencyWidth,
+                                                        child: Tooltip(
+                                                          message: context.tr(
+                                                            'Tap to test latency',
+                                                          ),
+                                                          child: PressRegion(
+                                                            onTap: delayLoading
+                                                                ? null
+                                                                : _refreshDelay,
+                                                            shape:
+                                                                AppShape.full,
+                                                            child: delayLoading
+                                                                ? const SkeletonPill(
+                                                                    width: 64,
+                                                                    height: 28,
+                                                                  )
+                                                                : DashboardChip(
+                                                                    padding:
+                                                                        const EdgeInsets.symmetric(
+                                                                          horizontal:
+                                                                              6,
+                                                                        ),
+                                                                    label:
+                                                                        _latencyLabel(
+                                                                          context,
+                                                                          latency,
+                                                                        ),
+                                                                    large: true,
+                                                                    // Neutral surface, band-coloured
+                                                                    // ink: the capsule reads like the
+                                                                    // type chip beside it instead of
+                                                                    // like an alert slab.
+                                                                    textColor:
+                                                                        _latencyInk(
+                                                                          context,
+                                                                          latency,
+                                                                        ),
+                                                                  ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                );
+                                              },
                                             ),
                                     ),
                                   ],
