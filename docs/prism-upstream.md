@@ -75,6 +75,19 @@ new capture pipeline no longer takes a custom `clipper` (the silhouette is the
 same; the pane's own bend cannot follow a custom path). Per-file hashes in
 `flutter/flclash-manifest.json` were updated for the changed files.
 
+The 2026-12-11 pass took one of the three commits published after `753da5f8`:
+`d0cc183fe8` (a secret field and a URL dialog turn off autocorrect, suggestions
+and IME personalized learning; `SearchField` exposes both as opt-in). The two
+remaining commits — `2e7620e400` (segmented-control thumb becomes a glass lens,
+`lens_content.dart` extracted) and `8a0ed1546a` (one liquid-glass pane builder,
+cached uniforms, shader uniform order) — are **deferred**, not dropped: they
+rewrite `liquid_glass.dart`, `navigation_dock.dart`, `segmented_control.dart`,
+`sized_segmented_control.dart`, `switch.dart`, `popup.dart` and `dialog.dart`,
+i.e. four files this tree patches locally (`navigation_dock.dart`'s `labelOnly`
+extension alone is 49 non-import lines). Taking them needs those patches
+re-applied onto the rewritten files plus a visual pass over the start button,
+the palette switcher and the appearance page's segmented controls.
+
 One deliberate local extension now lives in `navigation_dock.dart`:
 `NavigationDockDestination.glyph` is optional and `FloatingNavigationBar` has a
 `labelOnly` mode (a 15sp label token, no glyph column). The proxy display

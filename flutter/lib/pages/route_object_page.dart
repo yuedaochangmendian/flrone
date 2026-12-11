@@ -1333,8 +1333,29 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Save sits at the top of the sheet, above the search: the reader
+        // commits a pick without scrolling a 2000-row catalog, and the action
+        // is where the eye lands when the sheet opens. It appears once the
+        // selection moves; the sheet's height is stable either way because
+        // the row reserves the action's slot.
         Padding(
           padding: EdgeInsets.fromLTRB(16, context.sectionsTopPadding, 16, 0),
+          child: SizedBox(
+            height: 48,
+            child: _dirty
+                ? Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TonalButton(
+                      size: TonalButtonSize.section,
+                      label: context.tr('Save'),
+                      onPressed: () => Navigator.pop(context, _ordered),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SearchField(
             hintText: context.tr('Search'),
             onChanged: _onQueryChanged,
@@ -1421,17 +1442,6 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
             ],
           ),
         ),
-        // Save is pinned, not the last row of a 2000-entry list: the reader
-        // never has to scroll to the end of the catalog to commit a pick.
-        if (_dirty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: TonalButton(
-              size: TonalButtonSize.section,
-              label: context.tr('Save'),
-              onPressed: () => Navigator.pop(context, _ordered),
-            ),
-          ),
       ],
     ),
   );
