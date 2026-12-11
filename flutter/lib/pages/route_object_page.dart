@@ -1265,27 +1265,54 @@ class _TagPickerSheet extends StatefulWidget {
 class _TagPickerSheetState extends State<_TagPickerSheet> {
   late final Set<String> _selected = {...widget.initial};
   String _query = '';
+  Timer? _searchDebounce;
 
-  /// Throne's picker keeps entries the catalog does not know selected and shows
-  /// them flagged, ahead of the known ones. Rendering only the catalog hid them,
-  /// so a rule referencing a removed provider looked like it had no selection.
-  List<String> get _unknownSelected => [
-    for (final value in _selected)
-      if (!widget.values.contains(value) && _matches(value)) value,
-  ];
+  /// The value list is a Set for membership: the catalog carries ~2000 names,
+  /// and a per-row `List.contains` made every rebuild O(rows × catalog).
+  late final Set<String> _known = {...widget.values};
 
-  /// The search filters every row, including the selected tags the catalog does
-  /// not know: Throne filters those too, so a query never leaves stale rows on
-  /// screen while the known ones narrow.
-  bool _matches(String value) {
-    final query = _query.trim().toLowerCase();
-    return query.isEmpty || value.toLowerCase().contains(query);
+  /// The filtered rows, computed once per query/selection change instead of
+  /// per build: the sheet rebuilds on every checkbox tap, and re-filtering
+  /// 2000 names each time was the picker's typing jank.
+  List<String> _visible = const [];
+  List<String> _unknownSelected = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _refilter();
   }
 
-  List<String> get _visible => [
-    for (final value in widget.values)
-      if (_matches(value)) value,
-  ];
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  void _refilter() {
+    final query = _query.trim().toLowerCase();
+    bool matches(String value) =>
+        query.isEmpty || value.toLowerCase().contains(query);
+    _visible = [for (final value in widget.values) if (matches(value)) value];
+    // Throne's picker keeps entries the catalog does not know selected and
+    // shows them flagged, ahead of the known ones; the query filters those too.
+    _unknownSelected = [
+      for (final value in _selected)
+        if (!_known.contains(value) && matches(value)) value,
+    ];
+  }
+
+  void _onQueryChanged(String value) {
+    // Debounced: every keystroke used to rebuild the whole list synchronously.
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) return;
+      setState(() {
+        _query = value;
+        _refilter();
+      });
+    });
+  }
 
   bool get _dirty {
     final initial = widget.initial.toSet();
@@ -1297,75 +1324,108 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
     for (final value in widget.values)
       if (_selected.contains(value)) value,
     for (final value in _selected)
-      if (!widget.values.contains(value)) value,
+      if (!_known.contains(value)) value,
   ];
 
   @override
   Widget build(BuildContext context) => BoxEditGuard(
     dirty: _dirty,
-    child: ListView(
-      shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(
-        16,
-        context.sectionsTopPadding,
-        16,
-        24 + context.bottomInset,
-      ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SearchField(
-          hintText: context.tr('Search'),
-          onChanged: (value) => setState(() => _query = value),
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, context.sectionsTopPadding, 16, 0),
+          child: SearchField(
+            hintText: context.tr('Search'),
+            onChanged: _onQueryChanged,
+          ),
         ),
-        // The count belongs to the header, not to a row of its own: a row that
-        // only carries a number reads like a setting the reader can change.
-        generateSection(
-          title: '${context.tr('Selected')} · ${_selected.length}',
-          items: const [],
-        ),
-        if (_unknownSelected.isNotEmpty)
-          generateSection(
-            title: context.tr('Not in the list'),
-            items: [
-              for (final value in _unknownSelected)
-                ListItem.checkbox(
-                  value: true,
-                  title: Text(value),
-                  subtitle: Text(
-                    context.tr('No provider with this tag is configured'),
+        // The rows build lazily: the old shrinkWrap ListView laid out all
+        // ~2000 catalog rows on every rebuild, which froze the sheet's open
+        // animation and every checkbox tap. Only the rows in view exist now.
+        Flexible(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  // The count belongs to the header, not to a row of its own:
+                  // a row that only carries a number reads like a setting the
+                  // reader can change. Rendered directly — an empty section
+                  // renders nothing, so `generateSection` never showed it.
+                  child: ListHeader(
+                    title: '${context.tr('Selected')} · ${_selected.length}',
+                    atTop: true,
                   ),
-                  onChanged: (checked) => setState(() {
-                    if (checked != true) _selected.remove(value);
-                  }),
                 ),
+              ),
+              if (_unknownSelected.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: generateSection(
+                      title: context.tr('Not in the list'),
+                      items: [
+                        for (final value in _unknownSelected)
+                          ListItem.checkbox(
+                            value: true,
+                            title: Text(value),
+                            subtitle: Text(
+                              context.tr(
+                                'No provider with this tag is configured',
+                              ),
+                            ),
+                            onChanged: (checked) => setState(() {
+                              if (checked != true) {
+                                _selected.remove(value);
+                                _refilter();
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: widget.values.isEmpty
+                    ? SliverToBoxAdapter(
+                        child: ListItem(
+                          title: Text(context.tr('No entries yet')),
+                          subtitle: Text(context.tr('Add a rule set first.')),
+                        ),
+                      )
+                    : _visible.isEmpty
+                    ? SliverToBoxAdapter(
+                        child: ListItem(title: Text(context.tr('No match'))),
+                      )
+                    : generateSliverSection(
+                        items: _visible,
+                        addAutomaticKeepAlives: false,
+                        itemBuilder: (value) => ListItem.checkbox(
+                          value: _selected.contains(value),
+                          title: Text(value),
+                          onChanged: (checked) => setState(() {
+                            if (checked == true) {
+                              _selected.add(value);
+                            } else {
+                              _selected.remove(value);
+                            }
+                          }),
+                        ),
+                      ),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(height: 16 + context.bottomInset),
+              ),
             ],
           ),
-        if (widget.values.isEmpty)
-          ListItem(
-            title: Text(context.tr('No entries yet')),
-            subtitle: Text(context.tr('Add a rule set first.')),
-          )
-        else if (_visible.isEmpty)
-          ListItem(title: Text(context.tr('No match')))
-        else
-          generateSection(
-            items: [
-              for (final value in _visible)
-                ListItem.checkbox(
-                  value: _selected.contains(value),
-                  title: Text(value),
-                  onChanged: (checked) => setState(() {
-                    if (checked == true) {
-                      _selected.add(value);
-                    } else {
-                      _selected.remove(value);
-                    }
-                  }),
-                ),
-            ],
-          ),
+        ),
+        // Save is pinned, not the last row of a 2000-entry list: the reader
+        // never has to scroll to the end of the catalog to commit a pick.
         if (_dirty)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: TonalButton(
               size: TonalButtonSize.section,
               label: context.tr('Save'),

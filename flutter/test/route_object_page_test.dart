@@ -154,6 +154,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the rule-set picker pins Save and commits a pick', (tester) async {
+    await mount(tester);
+    await openRouting(tester);
+    await tester.ensureVisible(find.text('Add rule'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add rule'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Rule set'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rule set'));
+    await tester.pumpAndSettle();
+    // The catalog row from the route document is offered.
+    expect(find.text('geoip-cn'), findsOneWidget);
+    // Nothing picked yet: the pinned action is absent. Picking one shows it
+    // without scrolling to the end of a 2000-row catalog.
+    expect(find.text('Save'), findsNothing);
+    await tester.tap(find.text('geoip-cn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    // Back on the form, the row summary carries the pick.
+    expect(find.text('geoip-cn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'the rule form follows Throne\'s match group and names the rule',
     (tester) async {
