@@ -80,6 +80,11 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   Timer? _failureRetry;
   final _detailsRevision = ValueNotifier(0);
   int _generation = 0;
+  // Whether this State has started any egress probe yet. The cold-start failure
+  // rule reads this, not `_generation == 1`: the first route snapshot already
+  // bumps the generation before the first probe does, so a generation test can
+  // never see the first probe (the pre.59 defect — the rule was dead code).
+  bool _everProbed = false;
   // The tap intent: FlClash flips `isStart` on the tap frame and the morph is
   // the feedback. Rides over the box state until the two converge (or a failed
   // op drops it); a newer tap flips it again.
@@ -240,6 +245,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // (the old finally is a seq-mismatch no-op).
     _delaySeq++;
     _testingDelay = false;
+    // A start-time re-measure that never started dies with a stop: the service
+    // it was meant to measure is going down, and the next push must not test a
+    // dead exit (the host would answer with a probe-box session). A start or a
+    // selection move keeps it — those are exactly the routes the pending
+    // measurement should read once the selection lands.
+    final moveStatus = box.dashboard['status']?.toString();
+    if (moveStatus == 'Stopping' || moveStatus == 'Stopped') _delayDue = false;
     // The route moved: an unconfirmed failure belonged to the old one.
     _failureRetry?.cancel();
     _failureRetry = null;
@@ -348,11 +360,14 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         box.remote) {
       return;
     }
-    // The start-time delay re-measure rides the same gates as the probe. It is
-    // spent only when a run actually starts (`_refreshDelay` returns false while
-    // the selection has not landed or a run holds the lock), so a start observed
-    // before `memberId` arrived is retried on the next push instead of lost.
-    if (_delayDue && _settle == null && !_testingDelay) {
+    // The start-time delay re-measure rides the same gates as the probe, plus
+    // the running fact: it measures the live exit, and a due flag that outlived
+    // its start (the selection had not landed when the user stopped) must not
+    // test a service that is down. It is spent only when a run actually starts
+    // (`_refreshDelay` returns while the selection has not landed or a run holds
+    // the lock), so a start observed before `memberId` arrived is retried on the
+    // next push instead of lost.
+    if (_delayDue && box.running && _settle == null && !_testingDelay) {
       final latency = ref.read(selectedNodeLatencyProvider);
       final memberId = ref.read(selectedMemberIdProvider);
       if (latency != null && memberId > 0) {
@@ -447,6 +462,11 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       });
     }
     final generation = ++_generation;
+    // Captured before the probe runs: the card's very first attempt paints its
+    // failure at once (see the S7 comment below). A cached first answer still
+    // counts — the point is whether any answer ever reached the screen.
+    final coldStart = !_everProbed;
+    _everProbed = true;
     setState(() {
       _cacheWait = false;
       _checking = remembered == null;
@@ -502,10 +522,10 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       // the new selection, so the first ordinary failure is held back and retried once after
       // a second; only a second failure under the same version is painted. A timeout that
       // spent its whole budget is already a measured answer and is painted at once. The
-      // suppression is skipped only on the very first probe of a fresh card (a cold open,
-      // where the host's own probe budget already retried internally): there is no painted
-      // answer to flicker, and holding the failure back doubled the worst wait
-      // (8 s + 1 s + 8 s, P1-4). Every later route keeps the confirmation rule.
+      // suppression is skipped only for the card's very first probe (a cold open): nothing
+      // has ever painted an answer, so there is no covered value to flicker, and holding the
+      // failure back doubled the cold-start worst wait (8 s + 1 s + 8 s, P1-4). The user can
+      // still tap Retry from the painted failure. Every later route keeps the rule.
       final timedOut = probeTimedOut(
         error,
         () => BoxController.describe(error),
@@ -513,7 +533,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       if (!_machine.failure(
         currentVersion,
         timeout: timedOut,
-        coldStart: generation == 1,
+        coldStart: coldStart,
       )) {
         _failureRetry?.cancel();
         _failureRetry = Timer(const Duration(seconds: 1), () {
@@ -690,7 +710,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // The host's storing single-node budget has a 45 s floor (FlroneCommands
     // .sessionBudgetMs); wait past it so a slow-but-finishing run is not
     // reported as unfinished while the host still completes it. The display
-    // run's own budget is 4 s single-attempt; 15 s covers its stop tail.
+    // run's own budget is the proxy page's 8 s floor, single attempt, plus a
+    // 2 s stop allowance; 15 s covers that tail.
     final budget = auto ? const Duration(seconds: 15) : const Duration(seconds: 60);
     try {
       final ran = await box

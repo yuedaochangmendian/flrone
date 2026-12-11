@@ -37,10 +37,11 @@ class EgressProbePerfTest {
     // ------------------------------------------------------------------------------------------------ budgets
 
     @Test
-    fun `preferred budget is a third of a second while the probe keeps an eight second cap`() {
+    fun `the cleartext hold keeps the reviewed 700ms while the probe keeps an eight second cap`() {
         val budget = FlroneEgress.probeBudget
-        assertTrue("Preferred source must not hold the card for the old 700 ms", budget.primaryMs in 200L..400L)
-        assertEquals(300L, budget.primaryMs)
+        // KB-01: the hold is a privacy window, not a speed knob. The pre.59 cut to
+        // 300 ms let the cleartext request fire before any HTTPS answer on slow routes.
+        assertEquals(700L, budget.primaryMs)
         assertEquals(8_000L, budget.totalMs)
         assertTrue(
             "A slow but reachable node still needs a generous fallback window",
@@ -51,14 +52,12 @@ class EgressProbePerfTest {
     }
 
     @Test
-    fun `identity grace keeps the old rich-answer window`() {
+    fun `the legacy grace arithmetic keeps the reviewed 1200ms window`() {
         val budget = FlroneEgress.probeBudget
-        assertEquals(
-            "A slow rich source must remain as likely as before the change",
-            1_200L,
-            budget.primaryMs + budget.identityGraceMs,
-        )
-        assertEquals(900L, budget.identityAfter(budget.primaryMs))
+        // The race is first-success; no path consumes the grace. This pins the
+        // arithmetic contract only, not a runtime guarantee.
+        assertEquals(1_200L, budget.primaryMs + budget.identityGraceMs)
+        assertEquals(500L, budget.identityAfter(budget.primaryMs))
         assertEquals(0L, budget.identityAfter(budget.totalMs))
     }
 
@@ -81,6 +80,29 @@ class EgressProbePerfTest {
     }
 
     // ------------------------------------------------------------------------------------------------ race exhaustion
+
+    @Test
+    fun `the cleartext hold stands while HTTPS is in flight and ends early when it is exhausted`() = runBlocking<Unit> {
+        // KB-01: the hold is a privacy window. It must not expire early just because
+        // the card is impatient, but once every HTTPS source has failed there is
+        // nothing left to protect and the cleartext source may go at once.
+        val released = CompletableDeferred<Unit>()
+        val started = System.currentTimeMillis()
+        val held = launch { holdCleartext(released, 5_000L) }
+        delay(150L)
+        assertTrue("the hold must stand while HTTPS is still in flight", held.isActive)
+        released.complete(Unit)
+        withTimeout(1_000L) { held.join() }
+        assertTrue(
+            "the hold must end as soon as HTTPS is exhausted, not wait out the window",
+            System.currentTimeMillis() - started < 2_000L,
+        )
+        // With no release the window itself is the ceiling.
+        val never = CompletableDeferred<Unit>()
+        val capped = System.currentTimeMillis()
+        holdCleartext(never, 150L)
+        assertTrue(System.currentTimeMillis() - capped >= 100L)
+    }
 
     @Test
     fun `a total failure ends the wait at once instead of the whole budget`() = runBlocking<Unit> {

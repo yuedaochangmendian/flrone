@@ -178,10 +178,10 @@ void main() {
         AppLifecycleState.resumed,
       ),
     );
-    // S7 confirmation: the retry a second later paints the failure.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(dashboard.ids, hasLength(2));
+    // The card's very first probe paints its failure at once (P1-4): there is
+    // no covered answer to flicker, so S7 confirmation starts with the second
+    // probe under this route.
+    expect(dashboard.ids, hasLength(1));
     expect(find.text('Check failed'), findsOneWidget);
     // Returning inside the five-second throttle must not fire another probe.
     for (var i = 0; i < 3; i++) {
@@ -190,11 +190,17 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
     }
-    expect(dashboard.ids, hasLength(2));
-    // The cooldown expires and the return retries once.
+    expect(dashboard.ids, hasLength(1));
+    // The cooldown expires and the return retries once. Its failure is the
+    // first unconfirmed one under this route version, so S7 holds it back and
+    // the confirmation retry a second later paints it.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    expect(dashboard.ids, hasLength(2));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(dashboard.ids, hasLength(3));
+    expect(find.text('Check failed'), findsOneWidget);
     // A failed retry does not turn into an endless polling loop.
     await tester.pump(const Duration(seconds: 6));
     await tester.pump();

@@ -200,15 +200,24 @@ void main() {
   testWidgets(
     'one failure under a route version is confirmed before it is painted',
     (tester) async {
-      final dashboard = DashboardHarness()..failIP = true;
+      // The card opens onto a working answer, so the first probe under this
+      // route is not a cold start: its failure is held back (S7) because a
+      // painted answer exists that must not flicker.
+      final dashboard = DashboardHarness();
       await dashboard.mount(tester);
       await tester.pumpAndSettle();
-      expect(dashboard.ids, hasLength(1));
+      expect(find.text('203.0.113.9'), findsOneWidget);
+      dashboard.failIP = true;
+      dashboard.changeRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(dashboard.ids, hasLength(2));
       expect(find.text('Check failed'), findsNothing);
       // The confirmation retry runs about a second later; its failure is painted.
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(dashboard.ids, hasLength(2));
+      expect(dashboard.ids, hasLength(3));
       expect(find.text('Check failed'), findsOneWidget);
       // A success replaces the painted failure immediately.
       dashboard.failIP = false;
@@ -219,6 +228,23 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the card\'s very first failure paints at once (P1-4)', (
+    tester,
+  ) async {
+    // A cold open has never painted an answer: holding its first failure back
+    // doubled the worst wait (8 s + 1 s + 8 s) with nothing to protect.
+    final dashboard = DashboardHarness()..failIP = true;
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+    expect(dashboard.ids, hasLength(1));
+    expect(find.text('Check failed'), findsOneWidget);
+    // No automatic confirmation retry for the cold-start paint.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(dashboard.ids, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a timeout paints on the first attempt', (tester) async {
     final dashboard = DashboardHarness()

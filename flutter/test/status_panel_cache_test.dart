@@ -227,17 +227,16 @@ void main() {
     final harness = _Harness()..failIP = true;
     await harness.mount(tester);
     await tester.pumpAndSettle();
-    // S7 confirmation: the retry a second later paints the failure.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(harness.egressIds, hasLength(2));
+    // The card's very first failure paints at once (P1-4) and is remembered
+    // for the route, not for this State.
+    expect(harness.egressIds, hasLength(1));
     expect(find.text('Check failed'), findsOneWidget);
 
     await harness.remount(tester);
     await tester.pumpAndSettle();
     expect(
       harness.egressIds,
-      hasLength(2),
+      hasLength(1),
       reason: 'the confirmed failure belongs to the route, not to the card',
     );
     expect(find.text('Check failed'), findsOneWidget);

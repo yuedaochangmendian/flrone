@@ -14,15 +14,13 @@ void main() {
         ..failIP = true;
       await dashboard.mount(tester);
       await tester.pumpAndSettle();
-      // The first failure is only confirmed after its retry fails too (S7).
-      expect(find.text('Check failed'), findsNothing);
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
+      // The card's very first failure paints at once (P1-4); a stopped card
+      // can retry it without ever starting the service.
       expect(find.text('Check failed'), findsOneWidget);
       dashboard.failIP = false;
       await tester.tap(find.byTooltip('Retry'));
       await tester.pumpAndSettle();
-      expect(dashboard.ids, hasLength(3));
+      expect(dashboard.ids, hasLength(2));
       expect(find.text('203.0.113.9'), findsOneWidget);
       expect(find.textContaining('London'), findsOneWidget);
       expect(find.text('Not running'), findsOneWidget);

@@ -2,6 +2,7 @@ package io.flrone.bridge
 
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +11,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -40,10 +40,10 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * The timeouts each stage of one egress probe may use.
  *
- * `internal` so the JVM test pins the trade: the rich source no longer holds the
- * card for 1.2 s, the whole probe cannot outlive 8 s, and the identity grace keeps
- * the old worst case (primary + grace = 1.2 s) instead of making a slow operator
- * answer less likely than before the change.
+ * `internal` so the JVM test pins the trade: the whole probe cannot outlive 8 s,
+ * the cleartext source is held back for [primaryMs] while HTTPS sources answer
+ * (KB-01), and the location overlay has its own window. [identityGraceMs] is a
+ * legacy arithmetic constant — the race is first-success and no path consumes it.
  */
 internal data class ProbeBudget(
     val primaryMs: Long,
@@ -91,6 +91,17 @@ internal suspend fun <T> awaitFirstAnswer(
     } finally {
         closer.cancel()
     }
+}
+
+/**
+ * The cleartext source's hold (KB-01): wait up to [windowMs], but return as soon as
+ * [released] completes — the race releases it once every HTTPS source has finished
+ * without an answer, because there is then nothing left to protect by keeping the
+ * exit identity off the cleartext wire. Split out so the JVM test pins both halves:
+ * the hold stands while HTTPS is in flight, and it ends early when HTTPS is exhausted.
+ */
+internal suspend fun holdCleartext(released: CompletableDeferred<Unit>, windowMs: Long) {
+    withTimeoutOrNull(windowMs) { released.await() }
 }
 
 /** Whether an answer carries operator/AS fields; the freeipapi fallback is location only. */
@@ -209,13 +220,17 @@ object FlroneEgress {
     internal const val PROBE_BUDGET_MS = 8_000L
 
     /**
-     * How long the rich source holds the answer before the first fallback wins. The fallbacks are
-     * already in flight, so the card's common case is now this window rather than the old 1.2 s.
-     * Cut from 700 ms (P1-3): when the HTTPS fallbacks are slow or rate-limited the card waited
-     * this whole window before the fastest source was even asked; 300 ms keeps a healthy HTTPS
-     * answer preferred while a blocked one costs a third of a second, not most of one.
+     * How long the cleartext source is held back while the HTTPS sources answer.
+     *
+     * This is a privacy window, not a speed knob (KB-01): the exit's IP/ISP/location must not
+     * leave the device in plain text while an HTTPS source can still answer. It stays at the
+     * reviewed 700 ms — the pre.59 cut to 300 ms let the cleartext request fire before any
+     * HTTPS answer on exactly the slow/rate-limited routes this guard exists for. The speed
+     * concern it was cut for is handled instead by releasing the hold early once every HTTPS
+     * source has failed (see [race]): nothing is left to protect then, and the card does not
+     * wait out the window for a race that is already lost.
      */
-    internal const val PRIMARY_BUDGET_MS = 300L
+    internal const val PRIMARY_BUDGET_MS = 700L
 
     /**
      * How long the location overlay may hold the answer after the identity source has replied. It runs in
@@ -226,11 +241,13 @@ object FlroneEgress {
     internal const val LOCATION_BUDGET_MS = 1_200L
 
     /**
-     * Extra wait for the rich source when only a location-only fallback (freeipapi) landed. Raised
-     * from 500 ms alongside the primary cut (P1-3) so primary plus grace still equals the old
-     * 1.2 s rich-answer window: a slow ip-api answer supplies ISP/ASN just as often as before.
+     * Legacy grace constant, kept for the budget's arithmetic contract only. The race is
+     * first-success since 31c09831: no code path waits for a richer answer after a
+     * location-only one lands, so this value has no runtime effect. Restored to the reviewed
+     * 500 ms (primary + grace = the old 1.2 s window) rather than the pre.59 900 ms, which
+     * claimed a precision guarantee the race does not implement.
      */
-    internal const val IDENTITY_GRACE_MS = 900L
+    internal const val IDENTITY_GRACE_MS = 500L
 
     internal val probeBudget = ProbeBudget(
         primaryMs = PRIMARY_BUDGET_MS,
@@ -426,12 +443,9 @@ object FlroneEgress {
     }
 
     /**
-     * Asks every source at once. The preferred source gets a short head start ([PRIMARY_BUDGET_MS]); if it has not
-     * answered by then, the first fallback that did wins. Nothing may outlive [PROBE_BUDGET_MS].
-     *
-     * The one exception is a location-only fallback: it has no ISP/ASN, so the rich source gets a bounded grace to
-     * land before the answer is returned. Primary plus grace equals the old 1.2 s window, which keeps country and
-     * ISP accuracy while shortening only the fast path.
+     * Asks every source at once; the first answer wins. Nothing may outlive [PROBE_BUDGET_MS],
+     * and a race where every source fails ends as soon as the last one finishes
+     * ([awaitFirstAnswer]) instead of burning the budget.
      *
      * Some providers (ipwho, ipinfo, ipapi.co) answer the ASN holder's registered country for non-native or
      * anycast blocks — the flag would then show the carrier's headquarters instead of the exit. When one of them is
@@ -441,9 +455,10 @@ object FlroneEgress {
      * pairs a city with the wrong flag. `auto` and `ip-api` need no overlay — ip-api is already their source.
      *
      * ip-api is also the one source with no HTTPS endpoint. Outside an explicit `ip-api` choice its
-     * request is held back for the preferred window, so the exit identity is not put on the wire in
-     * cleartext while the HTTPS sources answer; if they are all blocked, the deferred source still
-     * answers inside the probe budget.
+     * request is held back for [PRIMARY_BUDGET_MS] (KB-01), so the exit identity is not put on the wire in
+     * cleartext while the HTTPS sources answer. The hold is released early once every HTTPS source has
+     * failed — nothing is left to protect then — and in any case the deferred source answers inside the
+     * probe budget.
      */
     private suspend fun race(
         http: OkHttpClient,
@@ -476,9 +491,33 @@ object FlroneEgress {
             // nothing answers paints the failure instead of an 8 s skeleton.
             val answers = Channel<Info>(Channel.UNLIMITED)
             val deferCleartext = provider != "ip-api"
-            val jobs: List<Job> = sources.map { (url, parse) ->
+            val jobs = mutableListOf<Job>()
+            // The cleartext hold (KB-01) is released early once every HTTPS source has
+            // finished without an answer: there is nothing left to protect, and the
+            // card must not wait out the window for a race that is already lost. While
+            // any HTTPS source is still in flight the hold stands. The HTTPS jobs are
+            // launched first so the releaser can join exactly them; the cleartext job
+            // is not part of what the releaser watches (it would wait on itself).
+            val httpsSources = sources.filterNot { it.first.startsWith("http://") }
+            val cleartextSources = sources.filter { it.first.startsWith("http://") }
+            val httpsJobs = httpsSources.map { (url, parse) ->
                 launch {
-                    if (deferCleartext && url.startsWith("http://")) delay(budget.primaryMs)
+                    fetch(http, url, parse, calls, failure)?.let { answers.send(it) }
+                }
+            }
+            jobs += httpsJobs
+            val cleartextReleased = CompletableDeferred<Unit>()
+            if (deferCleartext && httpsJobs.isNotEmpty()) {
+                launch {
+                    httpsJobs.forEach { it.join() }
+                    cleartextReleased.complete(Unit)
+                }
+            }
+            cleartextSources.forEach { (url, parse) ->
+                jobs += launch {
+                    if (deferCleartext && httpsJobs.isNotEmpty()) {
+                        holdCleartext(cleartextReleased, budget.primaryMs)
+                    }
                     fetch(http, url, parse, calls, failure)?.let { answers.send(it) }
                 }
             }

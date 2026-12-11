@@ -340,4 +340,38 @@ void main() {
     expect(find.text('120 ms'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a start owed before the selection lands dies with the stop', (
+    tester,
+  ) async {
+    // Started arrives with no selection yet: the re-measure is owed. The user
+    // stops before the member id lands — the owed run must not fire against a
+    // service that is down (the host would answer with a probe-box session).
+    final dashboard = DashboardHarness()..status = 'Stopped';
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+
+    dashboard.status = 'Started';
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    expect(
+      dashboard.calls.where((call) => call.method == 'groups.test'),
+      isEmpty,
+    );
+
+    dashboard.status = 'Stopping';
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    dashboard.status = 'Stopped';
+    dashboard.selectedProfileId = 1;
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      dashboard.calls.where((call) => call.method == 'groups.test'),
+      isEmpty,
+      reason: 'the owed start-time run belonged to the route that stopped',
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
