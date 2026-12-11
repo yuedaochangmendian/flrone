@@ -13,9 +13,14 @@ extension LogsApi on BoxController {
 }
 
 extension GroupsApi on BoxController {
-  Future<bool> groupTest(dynamic tag, {List<int>? profileIds}) {
+  /// Tests [tag] (a group or a node). [display] asks for the status card's
+  /// show-only variant: the live result rides the dashboard's display-latency
+  /// overlay instead of a document write + catalog reload, on a short
+  /// single-attempt budget. Only meaningful for the running node.
+  Future<bool> groupTest(dynamic tag, {List<int>? profileIds, bool display = false}) {
     final arguments = <String, dynamic>{'tag': tag};
     if (profileIds != null) arguments['profileIds'] = profileIds;
+    if (display) arguments['display'] = true;
     return act('groups.test', arguments);
   }
 

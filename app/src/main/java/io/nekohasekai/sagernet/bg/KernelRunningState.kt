@@ -5,6 +5,9 @@ import android.os.Looper
 import io.flrone.bridge.FlroneKernel
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /**
  * The one place that turns a kernel running fact into a service state transition.
@@ -35,6 +38,35 @@ object KernelRunningState {
         FlroneKernel.markRunning(ids)
         postState { apply(true) }
     }
+
+    /**
+     * [markRunning] whose reply waits for the posted state half to land.
+     *
+     * The bridge answers `state.markRunning` through this, so the Dart driver's
+     * `await _markRunning` (and the `Started` dashboard event it emits right
+     * after) cannot outrun `DataStore.serviceState.connected`: the status card's
+     * start-time `groups.test` and the egress probe both read that state, and a
+     * half-landed promote sent the test down the cold probe-box path and the
+     * probe down the direct route (P0-1). The fact write and the state rule are
+     * the same ones [markRunning] uses; only the reply is held until the main
+     * looper ran the promote. A looper that never drains (a wedged main thread)
+     * must not hold the start forever, so the wait is bounded and falls back to
+     * the plain fire-and-post behaviour.
+     */
+    suspend fun markRunningAwait(ids: List<Long>) {
+        FlroneKernel.markRunning(ids)
+        withTimeoutOrNull(STATE_LAND_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                postState {
+                    apply(true)
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+        } ?: Logs.w("kernelState: the state promote did not land within ${STATE_LAND_TIMEOUT_MS}ms")
+    }
+
+    /** The bounded wait for the main looper to run the posted promote. */
+    private const val STATE_LAND_TIMEOUT_MS = 5_000L
 
     /** Writes the kernel's stopped fact and applies the same stop rule. */
     fun clearRunning() {

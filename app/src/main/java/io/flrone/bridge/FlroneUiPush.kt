@@ -37,6 +37,9 @@ object FlroneUiPush {
             append(dashboard.profile?.id).append('|')
             append(dashboard.memory?.inUse).append('|')
             append(dashboard.mode).append('|')
+            // The display latency is a dashboard field (P0-2): a new measurement must move
+            // the key so the collector pushes and the wire rebuilds, exactly like memory.
+            append(dashboard.displayLatency).append('|')
             append(catalogRevision)
         }
     }

@@ -782,7 +782,10 @@ class FlronePlatformBridge(
                     val profileIds = call.argument<List<Any>>("profileIds")
                         .orEmpty()
                         .mapNotNull { (it as? Number)?.toLong() }
-                    result.respond { FlroneCommands.testNodeAwait(tag, profileIds) }
+                    // The status card's show-only variant (P0-2): no document write, no catalog
+                    // reload — the result rides the dashboard's display-latency overlay.
+                    val display = call.argument<Boolean>("display") == true
+                    result.respond { FlroneCommands.testNodeAwait(tag, profileIds, display) }
                 }
                 // ADR 0004 P4a: the five session controls (start/stop/dismiss/sort/remove)
                 // now arrive over the JSON action bus -> platform_request -> FlroneTestSessions.
@@ -1550,11 +1553,14 @@ class FlronePlatformBridge(
                     null
                 }
                 // The service used to write these two right after proxy.init(); the FFI driver
-                // owns the start now, so it reports them once the core is actually up.
+                // owns the start now, so it reports them once the core is actually up. The
+                // reply waits for the main-looper promote (markRunningAwait): the driver emits
+                // `Started` right after this returns, and the card's start-time test/probe must
+                // find `serviceState.connected` already true (P0-1).
                 "state.markRunning" -> result.respondIo {
                     val ids = (call.argument<List<*>>("involvedProfileIds") ?: emptyList<Any?>())
                         .mapNotNull { (it as? Number)?.toLong() }
-                    KernelRunningState.markRunning(ids)
+                    KernelRunningState.markRunningAwait(ids)
                     null
                 }
                 "state.clearRunning" -> result.respondIo {
@@ -2244,15 +2250,17 @@ class FlronePlatformBridge(
             // The selected node's last latency, for the status card's delay
             // capsule: the groups wire only ships node items while the Proxies
             // screen holds a lease, so the dashboard carries the one row it
-            // paints. A test run refreshes the catalog, and the next push
-            // carries the new number.
+            // paints. A storing test refreshes the catalog and the next push
+            // carries the new number; a display-only test (P0-2) writes the
+            // state's overlay instead, served here without any catalog reload.
             val selectedGroup = dashboard.groups.firstOrNull { it.id == selectedProfileId.toLong() }
             val selectedNode = selectedGroup?.nodes?.firstOrNull { it.id == selectedGroup.selectedId }
+            val display = dashboard.displayLatency?.takeIf { it.first == selectedNode?.id }?.second
             mapOf(
                 "selectedProfileId" to selectedProfileId,
                 "selectedProfileName" to (dashboard.profile?.name ?: ""),
-                "selectedDelay" to selectedNode?.delay,
-                "selectedDelayTestedAt" to selectedNode?.testedAt,
+                "selectedDelay" to (display?.first ?: selectedNode?.delay),
+                "selectedDelayTestedAt" to (display?.second ?: selectedNode?.testedAt),
                 "selectedTag" to selectedNode?.tag,
                 "modes" to dashboard.modes,
                 // Read the store instead of the cached copy: the cached mode only changes on a

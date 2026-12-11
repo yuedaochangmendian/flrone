@@ -110,16 +110,18 @@ void main() {
 
     // Starting: the egress is cleared, so the network capsule stands in. The
     // delay capsule follows it instead of keeping a number measured before the
-    // tunnel came up.
+    // tunnel came up. Both stand-ins are present — one per capsule.
     dashboard.status = 'Starting';
     dashboard.pushLatency();
     await pumpStatusPanel(tester);
     expect(find.text('Unknown type'), findsNothing);
     expect(find.text('120 ms'), findsNothing);
-    expect(find.byType(SkeletonPill), findsWidgets);
+    expect(find.byType(SkeletonPill), findsNWidgets(2));
 
-    // Started: the card re-measures the selected node, and the skeleton holds
-    // until that run answers.
+    // Started: the card re-measures the selected node through the display-only
+    // channel (no document write, no catalog reload), and the skeleton holds
+    // until that run answers. The egress probe answers immediately in the
+    // harness, so only the delay capsule's own skeleton remains.
     dashboard.status = 'Started';
     dashboard.pushLatency();
     await pumpStatusPanel(tester);
@@ -130,8 +132,9 @@ void main() {
     expect(tests.single.arguments, {
       'tag': 'node-a',
       'profileIds': [11],
+      'display': true,
     });
-    expect(find.byType(SkeletonPill), findsWidgets);
+    expect(find.byType(SkeletonPill), findsOneWidget);
 
     gate.complete(true);
     await tester.pumpAndSettle();
@@ -233,6 +236,107 @@ void main() {
     await tester.tap(find.text('120 ms'));
     await tester.pumpAndSettle();
     expect(find.text('The test did not finish'), findsOneWidget);
+    expect(find.text('120 ms'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the delay capsule hugs the type chip, not the row end', (
+    tester,
+  ) async {
+    final dashboard = DashboardHarness()..selectedProfileId = 1;
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+    // The egress answer carries a short type label; the fixed-width slot used
+    // to leave its slack between the chips and push the capsule to the row end.
+    expect(find.text('120 ms'), findsOneWidget);
+    final typeChip = find.byWidgetPredicate(
+      (widget) => widget is DashboardChip && widget.label != '120 ms',
+    );
+    expect(typeChip, findsOneWidget);
+    final typeRight = tester.getTopRight(typeChip).dx;
+    final latencyLeft = tester.getTopLeft(
+      find.ancestor(
+        of: find.text('120 ms'),
+        matching: find.byType(DashboardChip),
+      ),
+    ).dx;
+    expect(
+      latencyLeft - typeRight,
+      lessThanOrEqualTo(8.0),
+      reason: 'the capsule must sit right beside the type chip (6dp gap)',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a start before the selection lands is measured once it arrives', (
+    tester,
+  ) async {
+    // The Started push arrives with no selection yet (memberId 0): the due
+    // re-measure must wait, not be dropped — the later push that carries the
+    // selection starts exactly one display run.
+    final dashboard = DashboardHarness()..status = 'Stopped';
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+
+    dashboard.status = 'Started';
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    expect(
+      dashboard.calls.where((call) => call.method == 'groups.test'),
+      isEmpty,
+      reason: 'no member id yet: the run must not fire against nothing',
+    );
+
+    dashboard.selectedProfileId = 1;
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    final tests = dashboard.calls
+        .where((call) => call.method == 'groups.test')
+        .toList();
+    expect(tests, hasLength(1));
+    expect(tests.single.arguments, {
+      'tag': 'node-a',
+      'profileIds': [11],
+      'display': true,
+    });
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a stale run cannot clear the skeleton of the route after it', (
+    tester,
+  ) async {
+    // A manual run is in flight when the transport moves (Stopped): the old
+    // run's late answer must not wipe the loading state the new route set.
+    final dashboard = DashboardHarness()..selectedProfileId = 1;
+    final gate = Completer<bool>();
+    dashboard.testGate = gate;
+    await dashboard.mount(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('120 ms'));
+    await tester.pump();
+    expect(find.byType(SkeletonPill), findsOneWidget);
+
+    // Stop while the run is in flight: the transition's own skeletons take over
+    // (both capsules stand in through a start/stop).
+    dashboard.status = 'Stopping';
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    expect(find.byType(SkeletonPill), findsNWidgets(2));
+
+    // The old run finishes late: its finally must be a no-op for the new state.
+    gate.complete(true);
+    await tester.pump();
+    expect(find.byType(SkeletonPill), findsNWidgets(2));
+    expect(find.text('The test did not finish'), findsNothing);
+
+    // The stop converges; the capsule returns to its last value. A 5 s probe
+    // cooldown is armed by the stopped-route probe, so pump fixed frames
+    // instead of settling (the cooldown timer never lets pumpAndSettle finish).
+    dashboard.status = 'Stopped';
+    dashboard.pushLatency();
+    await pumpStatusPanel(tester);
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('120 ms'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

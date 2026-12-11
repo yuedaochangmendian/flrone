@@ -73,10 +73,15 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                     FlroneEgress.prewarm(direct = false)
                 }
                 // A start invalidates the exit the previous session reported; a stop makes the direct answer stale.
-                BaseService.State.Connecting, BaseService.State.Stopping -> FlroneEgress.invalidate()
+                // The display latency belongs to the session/route that measured it: any transition drops it.
+                BaseService.State.Connecting, BaseService.State.Stopping -> {
+                    FlroneEgress.invalidate()
+                    clearDisplayLatency()
+                }
                 BaseService.State.Stopped, BaseService.State.Idle -> {
                     connectedAt = null
                     FlroneEgress.invalidate()
+                    clearDisplayLatency()
                 }
                 else -> Unit
             }
@@ -112,6 +117,35 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
     var catalogRevision: Long = 0L
         private set
 
+    // ------------------------------------------------------------------------------------------------ display latency
+
+    /**
+     * The status card's show-only measurement (P0-2), held in the UI state so the ordinary
+     * state collector pushes it: profile id -> (latency code, wall-clock ms). Written by
+     * [noteDisplayLatency] from a display test session, read by the dashboard wire for the
+     * selected node. Deliberately not persisted and not part of the catalog: it describes the
+     * running session only, and a stop or a route move drops it.
+     */
+    private fun DashboardState.withDisplayLatency(value: Pair<Long, Pair<Int, Long>>?): DashboardState =
+        if (displayLatency == value) this else copy(displayLatency = value)
+
+    /**
+     * Records a display-only latency for [profileId]. No catalog reload and no document write:
+     * this is the whole point of the display channel — the number reaches the card in one
+     * state push instead of after the cross-engine write + full reparse. A zero code (never
+     * measured / aborted) is ignored: it must not blank a real stored number.
+     */
+    fun noteDisplayLatency(profileId: Long, latency: Int) {
+        if (profileId <= 0L || latency == 0) return
+        val entry = profileId to (latency to System.currentTimeMillis())
+        _state.update { it.copy(dashboard = it.dashboard.withDisplayLatency(entry)) }
+    }
+
+    /** Drops the display overlay: the route/session it was measured on is gone. */
+    private fun clearDisplayLatency() {
+        _state.update { it.copy(dashboard = it.dashboard.withDisplayLatency(null)) }
+    }
+
     // ------------------------------------------------------------------------------------------------ route provenance
 
     /** The current route version (see [RouteProvenance]); read by an egress answer at completion. */
@@ -129,6 +163,7 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
         // the new one (the card also discards it by version, but a fresh card starts at the new
         // version and would otherwise accept the old cache).
         FlroneEgress.invalidate()
+        clearDisplayLatency()
         FlroneEgress.prewarm(direct = !DataStore.serviceState.connected)
         return version
     }
@@ -157,6 +192,7 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
         )
         if (observation.moved) {
             FlroneEgress.invalidate()
+            clearDisplayLatency()
             FlroneEgress.prewarm(direct = !DataStore.serviceState.connected)
         }
         return observation.version

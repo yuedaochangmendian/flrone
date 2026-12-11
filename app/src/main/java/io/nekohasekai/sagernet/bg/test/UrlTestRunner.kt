@@ -50,47 +50,12 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             )
             return
         }
-        val request = CoreTestRequest().apply {
-            testCurrent = true
-            url = session.options.url
-            timeoutMs = session.options.timeoutMs
-            maxConcurrency = 1
-            if (exitsThroughVpn(ProfileManager.getProfile(profileId))) addVPNEndpointTag(CoreConfig.TAG_PROXY)
-        }
-        // The last emitted result wins: the verdict comes after the failure it replaces. A start failure is not a
-        // measurement, so it can never overwrite a working proxy with "Unreachable".
-        // One retry: the live path has no warm-up request (test.go's `twice` is probe-only), so a single
-        // cold muxed handshake can time out on an exit whose traffic is fine. A second attempt inside
-        // the same session budget turns that into a real measurement instead of a spurious failure.
-        var measured = ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false)
-        var attempt = 0
-        while (attempt < 2) {
-            attempt++
-            val result = AtomicReference(ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false))
-            try {
-                // Sessions never overlap, so only the stats bar's test can report this tag meanwhile.
-                TestTags.holding(listOf(TestTags.CURRENT)) {
-                    session.awaitCore { done ->
-                        val handler = Handler({ profileId }, result::set, done)
-                        CoreTest.startUrlTest(request, handler::onResult, handler::onVPNStatus, handler::onDone)
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                result.set(ProbeResult(profileId, error = e.readableMessage, measured = false))
-            }
-            measured = result.get()
-            if (measured.error.isEmpty() || measured.connectOnly || ProxyEntity.isTestAborted(measured.error)) break
-        }
-        // Surface the probe URL in a failure reason: a mistyped `test_url` is then
-        // diagnosable from the error alone. A success or a connect-only verdict is
-        // unchanged; only the reason text changes, never the latency verdict.
-        val outcome = if (measured.error.isEmpty() || measured.connectOnly) measured
-        else ProbeResult(
-            measured.profileId, measured.latency, measured.ip, measured.country,
-            describeUrlTestFailure(measured.error, session.options.url),
-            measured.measured, measured.connectOnly,
+        val outcome = measureCurrent(
+            profileId,
+            session.options.url,
+            session.options.timeoutMs,
+            singleAttempt = false,
+            awaitCore = session::awaitCore,
         )
         // A failed attempt must never replace a working verdict; the stats bar's show-only test stores nothing.
         val storedLatency = { ProfileManager.getProfile(profileId)?.latency ?: 0 }
@@ -135,6 +100,70 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
     companion object {
         /** The core's errInstanceNotRunning text. */
         const val ERROR_NOT_RUNNING = "instance is not running"
+
+        /**
+         * One measurement of the running core's exit, outside any [TestSession]: the status
+         * card's display run calls this directly (P1-5), so a proxy-page sweep holding the
+         * engine's session mutex cannot refuse the capsule's number. The session path calls
+         * the same code with its own [awaitCore] (whose cancellation stops the core tests).
+         *
+         * Cross-talk with a concurrent session is prevented at the tag level, not the session
+         * level: [TestTags.CURRENT] is held for the whole attempt, and every test of the
+         * running instance (sessions included) takes the same tag, so the Go result buffer
+         * is only ever claimed by one consumer at a time.
+         *
+         * [singleAttempt] skips the retry: the live path has no warm-up request (test.go's
+         * `twice` is probe-only), so a single cold muxed handshake can time out on an exit
+         * whose traffic is fine — the storing path retries once, the glanceable display
+         * number does not.
+         */
+        internal suspend fun measureCurrent(
+            profileId: Long,
+            url: String,
+            timeoutMs: Int,
+            singleAttempt: Boolean,
+            awaitCore: suspend (start: (done: () -> Unit) -> Unit) -> Unit,
+        ): ProbeResult {
+            val request = CoreTestRequest().apply {
+                testCurrent = true
+                this.url = url
+                this.timeoutMs = timeoutMs
+                maxConcurrency = 1
+                if (exitsThroughVpn(ProfileManager.getProfile(profileId))) addVPNEndpointTag(CoreConfig.TAG_PROXY)
+            }
+            // The last emitted result wins: the verdict comes after the failure it replaces. A start failure is not a
+            // measurement, so it can never overwrite a working proxy with "Unreachable".
+            var measured = ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false)
+            var attempt = 0
+            val attempts = if (singleAttempt) 1 else 2
+            while (attempt < attempts) {
+                attempt++
+                val result = AtomicReference(ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false))
+                try {
+                    TestTags.holding(listOf(TestTags.CURRENT)) {
+                        awaitCore { done ->
+                            val handler = Handler({ profileId }, result::set, done)
+                            CoreTest.startUrlTest(request, handler::onResult, handler::onVPNStatus, handler::onDone)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    result.set(ProbeResult(profileId, error = e.readableMessage, measured = false))
+                }
+                measured = result.get()
+                if (measured.error.isEmpty() || measured.connectOnly || ProxyEntity.isTestAborted(measured.error)) break
+            }
+            // Surface the probe URL in a failure reason: a mistyped `test_url` is then
+            // diagnosable from the error alone. A success or a connect-only verdict is
+            // unchanged; only the reason text changes, never the latency verdict.
+            return if (measured.error.isEmpty() || measured.connectOnly) measured
+            else ProbeResult(
+                measured.profileId, measured.latency, measured.ip, measured.country,
+                describeUrlTestFailure(measured.error, url),
+                measured.measured, measured.connectOnly,
+            )
+        }
     }
 }
 

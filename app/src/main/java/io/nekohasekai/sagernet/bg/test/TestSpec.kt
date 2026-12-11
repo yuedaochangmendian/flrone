@@ -20,6 +20,10 @@ internal fun effectiveTestUrl(configured: String): String =
  * (`test_url`, `url_test_timeout_ms`, `test_concurrent`, `speed_test_mode`, `speed_test_timeout_ms`, `simple_dl_url`).
  * With [testCurrent] the running instance is measured and [profileIds] keys the result row.
  * [persistCurrentResult] stores that live result on the profile (the proxy page's card test).
+ * [displayOnly] is the status card's variant (P0-2/P1-5): the result is pushed straight to the
+ * dashboard wire — no document write, no catalog reload. A live display run never reaches the
+ * engine at all (`FlroneCommands.displayCurrentAwait` measures directly, single attempt, no
+ * session mutex); the flag only marks a non-live fallback session as show-only.
  */
 @Parcelize
 data class TestSpec(
@@ -27,6 +31,7 @@ data class TestSpec(
     val profileIds: LongArray = LongArray(0),
     val testCurrent: Boolean = false,
     val persistCurrentResult: Boolean = false,
+    val displayOnly: Boolean = false,
     val scopeLabel: String = "",
     val url: String = "",
     val timeoutMs: Int = 0,
@@ -39,6 +44,7 @@ data class TestSpec(
     override fun equals(other: Any?): Boolean = this === other ||
         other is TestSpec && kind == other.kind && profileIds.contentEquals(other.profileIds) &&
         testCurrent == other.testCurrent && persistCurrentResult == other.persistCurrentResult &&
+        displayOnly == other.displayOnly &&
         scopeLabel == other.scopeLabel && url == other.url &&
         timeoutMs == other.timeoutMs && concurrency == other.concurrency && speedMode == other.speedMode &&
         speedTimeoutMs == other.speedTimeoutMs && simpleDlUrl == other.simpleDlUrl

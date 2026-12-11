@@ -51,6 +51,16 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   // manual tap sets it immediately; the automatic re-measure at a start sets
   // it once the run actually begins.
   bool _testingDelay = false;
+  // The start-time re-measure is owed but has not started: `_syncRoute` only
+  // raises this flag, and `_flushRefresh` spends it under the same visibility/
+  // settle gates as the egress probe (never a setState from a dependencies
+  // callback, never a probe from a hidden page). It stays raised until a run
+  // actually starts, so a start whose selection has not landed yet is not lost.
+  bool _delayDue = false;
+  // The generation of the newest delay run. A route move or a newer run bumps
+  // it; only the run that still owns it may clear the skeleton or report, so a
+  // 60 s-old run's finally cannot wipe the state a restart just set.
+  int _delaySeq = 0;
   // The dashboard status this card last observed. A cold open onto an
   // already-running core is not a start the card witnessed: only a transition
   // from a non-Started status into "Started" re-measures the delay.
@@ -200,6 +210,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // the tunnel came up would be exactly the stale pairing this avoids. The
     // first status a fresh card observes is a baseline, not a transition — a
     // cold open onto an already-running core does not spawn a test session.
+    // The re-measure is only marked due here: `_flushRefresh` starts it after
+    // the frame, under the same gates as the probe (a dependencies callback
+    // must not setState, and a hidden page must not test).
     final status = box.dashboard['status']?.toString();
     final justStarted =
         _lastDashboardStatus != null &&
@@ -207,8 +220,11 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
         box.running &&
         !box.remote;
     _lastDashboardStatus = status;
-    if (justStarted) unawaited(_refreshDelay(auto: true));
-    if (change == null) return;
+    if (justStarted) _delayDue = true;
+    if (change == null) {
+      if (justStarted) _scheduleRefresh();
+      return;
+    }
     final changed = change.changed;
     // The host's stamp is the egress cache's invalidation key; a move drops every
     // answer measured on the old route unless it was only a selection change.
@@ -217,6 +233,13 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       keepOlder: change.selectionMoved,
     );
     _generation++;
+    // The route moved: a delay run in flight belongs to the old exit; its late
+    // finally must not clear the skeleton of whatever runs under the new one.
+    // The move also releases the UI lock the old run holds — its result is moot
+    // now, and keeping the lock would block every run under the new route
+    // (the old finally is a seq-mismatch no-op).
+    _delaySeq++;
+    _testingDelay = false;
     // The route moved: an unconfirmed failure belonged to the old one.
     _failureRetry?.cancel();
     _failureRetry = null;
@@ -240,11 +263,18 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       _checking = false;
       _cacheWait = false;
     });
-    if (changed && _settle == null) {
+    // A terminal Started is the end of the burst the settle window coalesces,
+    // not another move inside it: probing through the 120 ms wait only made the
+    // card look slow (P1-4). Every other move keeps the settle.
+    if (changed && _settle == null && !justStarted) {
       _settle = Timer(_moveSettleDuration, () {
         _settle = null;
         _scheduleRefresh();
       });
+    }
+    if (justStarted) {
+      _settle?.cancel();
+      _settle = null;
     }
     _scheduleRefresh();
   }
@@ -313,12 +343,24 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // returning to the tab resumes where it left off instead of re-probing.
     if (!_foreground ||
         !_pageActive ||
-        _checking ||
         box.transitioning ||
         _tapIntent != null ||
         box.remote) {
       return;
     }
+    // The start-time delay re-measure rides the same gates as the probe. It is
+    // spent only when a run actually starts (`_refreshDelay` returns false while
+    // the selection has not landed or a run holds the lock), so a start observed
+    // before `memberId` arrived is retried on the next push instead of lost.
+    if (_delayDue && _settle == null && !_testingDelay) {
+      final latency = ref.read(selectedNodeLatencyProvider);
+      final memberId = ref.read(selectedMemberIdProvider);
+      if (latency != null && memberId > 0) {
+        _delayDue = false;
+        unawaited(_refreshDelay(auto: true));
+      }
+    }
+    if (_checking) return;
     if (_machine.ipDue &&
         !_machine.manual &&
         (_settle != null || (!_machine.routeChanged && _cooldown != null))) {
@@ -459,12 +501,20 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       // (or a source rate-limiting a single request) must not flash "Check failed" under
       // the new selection, so the first ordinary failure is held back and retried once after
       // a second; only a second failure under the same version is painted. A timeout that
-      // spent its whole budget is already a measured answer and is painted at once.
+      // spent its whole budget is already a measured answer and is painted at once. The
+      // suppression is skipped only on the very first probe of a fresh card (a cold open,
+      // where the host's own probe budget already retried internally): there is no painted
+      // answer to flicker, and holding the failure back doubled the worst wait
+      // (8 s + 1 s + 8 s, P1-4). Every later route keeps the confirmation rule.
       final timedOut = probeTimedOut(
         error,
         () => BoxController.describe(error),
       );
-      if (!_machine.failure(currentVersion, timeout: timedOut)) {
+      if (!_machine.failure(
+        currentVersion,
+        timeout: timedOut,
+        coldStart: generation == 1,
+      )) {
         _failureRetry?.cancel();
         _failureRetry = Timer(const Duration(seconds: 1), () {
           _failureRetry = null;
@@ -595,11 +645,16 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     };
   }
 
+  /// The delay capsule's horizontal inset per side. One constant for the
+  /// measurement ([_latencyChipWidth]) and the chip's own padding, so the two
+  /// cannot drift (the comment used to claim 12 while the chip wore 6).
+  static const _latencyChipHPad = 6.0;
+
   /// The width the delay capsule needs for its label: the chip's own text style
-  /// at the current scale plus its horizontal padding (12 dp each side, large),
-  /// with a pixel of slack for rounding. The row gives the capsule exactly this
-  /// and the type chip the rest, so a long label is rendered in full instead of
-  /// being ellipsized by a half-width slot.
+  /// at the current scale plus its horizontal padding ([_latencyChipHPad] each
+  /// side), with a pixel of slack for rounding. The row gives the capsule exactly
+  /// this and the type chip the rest, so a long label is rendered in full instead
+  /// of being ellipsized by a half-width slot.
   double _latencyChipWidth(BuildContext context, NodeLatency latency) {
     final style = AppTextStyle.caption1
         .of(context, emphasized: true)
@@ -612,41 +667,51 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     )..layout();
     final width = painter.width;
     painter.dispose();
-    return width + 12 + 1;
+    return width + _latencyChipHPad * 2 + 1;
   }
 
-  /// Re-measures the selected node through the ordinary delay test, so the chip
-  /// and the Proxies screen show the same number. The host refreshes the
-  /// catalog when the run ends, and the next dashboard push updates the chip.
+  /// Re-measures the selected node through the delay test.
   ///
   /// [auto] is the start-time run that keeps the capsule in step with the
-  /// network capsule: it is not a user gesture, so a run that refuses or fails
-  /// must not raise a banner — the capsule simply returns to the last value.
+  /// network capsule: it asks the host for the display-only variant (no document
+  /// write, no catalog rebuild — the number rides the dashboard's display
+  /// overlay), and it is not a user gesture, so a run that refuses or fails must
+  /// not raise a banner — the capsule simply returns to the last value. A manual
+  /// tap keeps the ordinary storing test, so the Proxies screen shows the same
+  /// number afterwards.
   Future<void> _refreshDelay({bool auto = false}) async {
     if (_testingDelay) return;
     final latency = ref.read(selectedNodeLatencyProvider);
     final memberId = ref.read(selectedMemberIdProvider);
     if (latency == null || memberId <= 0) return;
     final box = ref.read(boxControllerProvider);
+    final seq = ++_delaySeq;
     setState(() => _testingDelay = true);
-    // The host's single-node budget has a 45 s floor (FlroneCommands
+    // The host's storing single-node budget has a 45 s floor (FlroneCommands
     // .sessionBudgetMs); wait past it so a slow-but-finishing run is not
-    // reported as unfinished while the host still completes it.
-    const budget = Duration(seconds: 60);
+    // reported as unfinished while the host still completes it. The display
+    // run's own budget is 4 s single-attempt; 15 s covers its stop tail.
+    final budget = auto ? const Duration(seconds: 15) : const Duration(seconds: 60);
     try {
       final ran = await box
           .groupTest(
             latency.tag.isEmpty ? 'node' : latency.tag,
             profileIds: [memberId],
+            display: auto,
           )
           .timeout(budget);
-      if (!ran && mounted && !auto) {
+      if (!ran && mounted && !auto && seq == _delaySeq) {
         box.showMessage(context.tr('The test did not finish'));
       }
     } catch (error) {
-      if (mounted && !auto) box.report(error);
+      if (mounted && !auto && seq == _delaySeq) box.report(error);
     } finally {
-      if (mounted) setState(() => _testingDelay = false);
+      // Only the run that still owns the generation may clear the skeleton: a
+      // restart or node switch inside the 60 s window bumps `_delaySeq`, and
+      // this old run's tail must not wipe the new run's loading state.
+      if (mounted && seq == _delaySeq) {
+        setState(() => _testingDelay = false);
+      }
     }
   }
 
@@ -980,61 +1045,72 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                           // when too little room remains.
                                           : LayoutBuilder(
                                               builder: (context, constraints) {
+                                                // Both stand-in widths clamp to
+                                                // the row: on a very narrow card
+                                                // an unclamped 64 dp skeleton
+                                                // overflowed the line.
                                                 final latencyWidth =
                                                     latency == null
                                                     ? 0.0
-                                                    : (delayLoading
-                                                          ? 64.0
-                                                          : math.min(
-                                                              _latencyChipWidth(
+                                                    : math.min(
+                                                        delayLoading
+                                                            ? 64.0
+                                                            : _latencyChipWidth(
                                                                 context,
                                                                 latency,
                                                               ),
-                                                              constraints
-                                                                  .maxWidth,
-                                                            ));
+                                                        constraints.maxWidth,
+                                                      );
                                                 final typeWidth =
                                                     constraints.maxWidth -
                                                     latencyWidth -
                                                     (latency == null ? 0 : 6);
-                                                final showType = typeWidth >= 40;
+                                                // The threshold matches the
+                                                // skeleton's own 48 dp: a slot
+                                                // of 40 could not hold it.
+                                                final showType = typeWidth >= 48;
                                                 return Row(
                                                   spacing: 6,
                                                   children: [
-                                                    // The type chip keeps the
-                                                    // remaining room; a long
-                                                    // label ellipsizes inside it.
+                                                    // The type chip sizes to its
+                                                    // label and only caps at the
+                                                    // remaining room, so the delay
+                                                    // capsule sits right beside it
+                                                    // (a fixed-width slot pushed
+                                                    // the capsule to the row's end
+                                                    // whenever the label was short).
                                                     if (showType)
-                                                      SizedBox(
-                                                        width: typeWidth,
-                                                        child: Align(
-                                                          alignment:
-                                                              AlignmentDirectional
-                                                                  .centerStart,
-                                                          child:
-                                                              info?['type']
-                                                                  is String
-                                                              ? DashboardChip(
-                                                                  label: context
-                                                                      .tr(
-                                                                        info!['type']
-                                                                            as String,
-                                                                      ),
-                                                                  large: true,
-                                                                )
-                                                              : networkLoading
-                                                              ? const SkeletonPill(
-                                                                  width: 48,
-                                                                  height: 28,
-                                                                )
-                                                              : DashboardChip(
-                                                                  label: context
-                                                                      .tr(
-                                                                        'Unknown type',
-                                                                      ),
-                                                                  large: true,
+                                                      ConstrainedBox(
+                                                        constraints:
+                                                            BoxConstraints(
+                                                              maxWidth: typeWidth,
+                                                            ),
+                                                        child:
+                                                            info?['type']
+                                                                is String
+                                                            ? DashboardChip(
+                                                                label: context
+                                                                    .tr(
+                                                                      info!['type']
+                                                                          as String,
+                                                                    ),
+                                                                large: true,
+                                                              )
+                                                            : networkLoading
+                                                            ? SkeletonPill(
+                                                                width: math.min(
+                                                                  48.0,
+                                                                  typeWidth,
                                                                 ),
-                                                        ),
+                                                                height: 28,
+                                                              )
+                                                            : DashboardChip(
+                                                                label: context
+                                                                    .tr(
+                                                                      'Unknown type',
+                                                                    ),
+                                                                large: true,
+                                                              ),
                                                       ),
                                                     // FlClash's outbound card
                                                     // shows the exit's latency;
@@ -1059,15 +1135,16 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                             shape:
                                                                 AppShape.full,
                                                             child: delayLoading
-                                                                ? const SkeletonPill(
-                                                                    width: 64,
+                                                                ? SkeletonPill(
+                                                                    width:
+                                                                        latencyWidth,
                                                                     height: 28,
                                                                   )
                                                                 : DashboardChip(
                                                                     padding:
                                                                         const EdgeInsets.symmetric(
                                                                           horizontal:
-                                                                              6,
+                                                                              _latencyChipHPad,
                                                                         ),
                                                                     label:
                                                                         _latencyLabel(

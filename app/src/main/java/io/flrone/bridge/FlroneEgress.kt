@@ -179,8 +179,11 @@ object FlroneEgress {
     /**
      * How long the rich source holds the answer before the first fallback wins. The fallbacks are
      * already in flight, so the card's common case is now this window rather than the old 1.2 s.
+     * Cut from 700 ms (P1-3): when the HTTPS fallbacks are slow or rate-limited the card waited
+     * this whole window before the fastest source was even asked; 300 ms keeps a healthy HTTPS
+     * answer preferred while a blocked one costs a third of a second, not most of one.
      */
-    internal const val PRIMARY_BUDGET_MS = 700L
+    internal const val PRIMARY_BUDGET_MS = 300L
 
     /**
      * How long the location overlay may hold the answer after the identity source has replied. It runs in
@@ -191,11 +194,11 @@ object FlroneEgress {
     internal const val LOCATION_BUDGET_MS = 1_200L
 
     /**
-     * Extra wait for the rich source when only a location-only fallback (freeipapi) landed. Primary
-     * plus grace equals the old 1.2 s wait, so a slow ip-api answer still supplies ISP/ASN just as
-     * often as before; only the fast path gets shorter.
+     * Extra wait for the rich source when only a location-only fallback (freeipapi) landed. Raised
+     * from 500 ms alongside the primary cut (P1-3) so primary plus grace still equals the old
+     * 1.2 s rich-answer window: a slow ip-api answer supplies ISP/ASN just as often as before.
      */
-    internal const val IDENTITY_GRACE_MS = 500L
+    internal const val IDENTITY_GRACE_MS = 900L
 
     internal val probeBudget = ProbeBudget(
         primaryMs = PRIMARY_BUDGET_MS,
@@ -385,8 +388,8 @@ object FlroneEgress {
     }
 
     /**
-     * Asks every source at once. The preferred source gets a short head start (700 ms); if it has not answered by
-     * then, the first fallback that did wins. Nothing may outlive [PROBE_BUDGET_MS].
+     * Asks every source at once. The preferred source gets a short head start ([PRIMARY_BUDGET_MS]); if it has not
+     * answered by then, the first fallback that did wins. Nothing may outlive [PROBE_BUDGET_MS].
      *
      * The one exception is a location-only fallback: it has no ISP/ASN, so the rich source gets a bounded grace to
      * land before the answer is returned. Primary plus grace equals the old 1.2 s window, which keeps country and
@@ -430,7 +433,7 @@ object FlroneEgress {
             }
             // First successful answer wins: every source is in flight, and the card
             // should paint the first address that actually answered instead of
-            // waiting for the preferred source's 700 ms head start.
+            // waiting out the preferred source's whole head start.
             val answers = Channel<Info>(Channel.UNLIMITED)
             val deferCleartext = provider != "ip-api"
             val jobs: List<Job> = sources.map { (url, parse) ->

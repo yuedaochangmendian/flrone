@@ -34,10 +34,10 @@ class EgressProbePerfTest {
     // ------------------------------------------------------------------------------------------------ budgets
 
     @Test
-    fun `preferred budget is under 800ms while the probe keeps an eight second cap`() {
+    fun `preferred budget is a third of a second while the probe keeps an eight second cap`() {
         val budget = FlroneEgress.probeBudget
-        assertTrue("Preferred source must not hold the card for the old 1.2 s", budget.primaryMs in 600L..800L)
-        assertEquals(700L, budget.primaryMs)
+        assertTrue("Preferred source must not hold the card for the old 700 ms", budget.primaryMs in 200L..400L)
+        assertEquals(300L, budget.primaryMs)
         assertEquals(8_000L, budget.totalMs)
         assertTrue(
             "A slow but reachable node still needs a generous fallback window",
@@ -55,7 +55,7 @@ class EgressProbePerfTest {
             1_200L,
             budget.primaryMs + budget.identityGraceMs,
         )
-        assertEquals(500L, budget.identityAfter(budget.primaryMs))
+        assertEquals(900L, budget.identityAfter(budget.primaryMs))
         assertEquals(0L, budget.identityAfter(budget.totalMs))
     }
 

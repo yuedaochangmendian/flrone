@@ -198,6 +198,17 @@ void main() {
       expect(machine.failure(5, timeout: true), isTrue);
     });
 
+    test('a cold-start failure paints at once (P1-4)', () {
+      final machine = StatusProbeMachine()..beginProbe(5);
+
+      // Nothing was ever painted: suppressing this failure would only add the
+      // retry's whole budget to the card's first answer.
+      expect(machine.failure(5, timeout: false, coldStart: true), isTrue);
+      // The rule is per-call: an established route keeps the confirmation.
+      expect(machine.failure(5, timeout: false), isFalse);
+      expect(machine.failure(5, timeout: false), isTrue);
+    });
+
     test('a failure under another route version starts a new confirmation', () {
       final machine = StatusProbeMachine()..beginProbe(5);
 

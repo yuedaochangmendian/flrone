@@ -1252,11 +1252,11 @@ class KernelService implements KernelControl, ActionInvoker {
         note(
           'core started in ${DateTime.now().difference(beganAt).inMilliseconds}ms ($phases)',
         );
-        _emitDashboard('Started');
         if (fingerprint != null && !reused && !adoptedRunning) {
           await appliedConfig.store(fingerprint, built);
         }
         await _markRunning(built);
+        _emitDashboard('Started');
         await _watchWifiRules(worker);
         if (built['deferRuleSets'] == true) {
           unawaited(_updateRuleSetsAfterStart(worker));
@@ -1287,7 +1287,6 @@ class KernelService implements KernelControl, ActionInvoker {
       note(
         'core started in ${DateTime.now().difference(beganAt).inMilliseconds}ms ($phases)',
       );
-      _emitDashboard('Started');
       // The accepted config, now that the start held (A15's second rule). The stamp is the one
       // sampled before the build, so inputs that moved meanwhile miss on the next launch.
       if (fingerprint != null && !reused) {
@@ -1296,12 +1295,11 @@ class KernelService implements KernelControl, ActionInvoker {
       // What the service used to write right after proxy.init(). Running a chain is not only the
       // box's business: ProfileManager.runningUses refuses to delete a node a running config still
       // uses, and RouteManager.runningRouteId decides whether a group's routing change needs a
-      // reload. Both read the store, so the facts are reported here once the start held — after
-      // the screen has been told the tunnel is up, since it reads none of them, and the two guards
-      // above are only consulted when the user edits a profile or a route.
+      // reload. Both read the store, so the facts are reported here once the start held.
       // It is also what makes the Android service Connected (`state.markRunning`): the service
       // announces `Connecting` while it prepares and never claims a tunnel on its own.
       await _markRunning(built);
+      _emitDashboard('Started');
       // Wi-Fi-scoped routes, DNS and rule sets need the core re-read whenever the SSID
       // changes. The monitor is Android's (it owns the callback); whether one is needed at
       // all is the core's answer, so ask the box that just started.

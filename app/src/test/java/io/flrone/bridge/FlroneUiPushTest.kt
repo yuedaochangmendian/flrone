@@ -117,4 +117,17 @@ class FlroneUiPushTest {
         assertNotEquals(FlroneUiPush.stateKey(base, 1), FlroneUiPush.stateKey(stateMoved, 1))
         assertEquals(FlroneUiPush.trafficKey(base), FlroneUiPush.trafficKey(stateMoved))
     }
+
+    @Test
+    fun `a display latency move rebuilds the dashboard without a catalog reload`() {
+        // P0-2: the status card's show-only measurement rides the dashboard state, so a new
+        // number must move the state key (push + rebuild) while the catalog revision stays put.
+        val base = state(running = true, memory = 10)
+        val measured = base.copy(dashboard = base.dashboard.copy(displayLatency = 11L to (85 to 1_000L)))
+        assertNotEquals(FlroneUiPush.stateKey(base, 1), FlroneUiPush.stateKey(measured, 1))
+        assertTrue(FlroneUiPush.shouldBuildDashboard(key(base), key(measured)))
+        assertEquals(FlroneUiPush.trafficKey(base), FlroneUiPush.trafficKey(measured))
+        // Clearing the overlay (a stop/route move) is a state move too.
+        assertNotEquals(FlroneUiPush.stateKey(measured, 1), FlroneUiPush.stateKey(base, 1))
+    }
 }

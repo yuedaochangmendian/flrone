@@ -45,11 +45,12 @@ class ProbeFreshness {
   }
 
   /// Records a failure observed under [routeVersion]. Returns true when it should be painted:
-  /// it is a timeout that already used its budget, or the previous failure is still unconfirmed
-  /// for this same route version. Returns false on the first ordinary failure, which asks the
-  /// caller to retry once.
-  bool failure(int? routeVersion, {bool timeout = false}) {
-    if (timeout) return true;
+  /// it is a timeout that already used its budget, [coldStart] says this is the route's very
+  /// first probe (there is no painted answer a transient failure could flicker), or the previous
+  /// failure is still unconfirmed for this same route version. Returns false on the first
+  /// ordinary failure of an established route, which asks the caller to retry once.
+  bool failure(int? routeVersion, {bool timeout = false, bool coldStart = false}) {
+    if (timeout || coldStart) return true;
     final repeated =
         _failed &&
         (_failedVersion == null ||
@@ -256,7 +257,10 @@ final class StatusProbeMachine {
   /// Records a failure observed under [routeVersion].
   ///
   /// Returns true when it should be painted; false asks the caller to retry once. A timeout
-  /// that spent its whole budget is painted at once.
-  bool failure(int? routeVersion, {required bool timeout}) =>
-      _freshness.failure(routeVersion, timeout: timeout);
+  /// that spent its whole budget is painted at once, and so is a failure of the route's first
+  /// probe ([coldStart]): the suppression exists to keep a painted answer from flickering, and
+  /// a cold start has no answer yet — holding its first failure back only made the card wait
+  /// the retry's whole budget on top (P1-4).
+  bool failure(int? routeVersion, {required bool timeout, bool coldStart = false}) =>
+      _freshness.failure(routeVersion, timeout: timeout, coldStart: coldStart);
 }

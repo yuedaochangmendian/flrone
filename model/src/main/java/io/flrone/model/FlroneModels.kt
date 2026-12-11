@@ -95,6 +95,13 @@ data class DashboardState(
     val groups: List<ProxyGroup> = emptyList(),
     val memory: MemoryInfo? = null,
     val intranet: List<String> = emptyList(),
+    /**
+     * The status card's show-only latency (P0-2): (profileId, (latency code, measured-at ms)).
+     * A display test session writes it; the dashboard wire serves it for the selected node
+     * instead of the stored value. Not persisted, not part of the catalog — a stop or a route
+     * move clears it, and the stored number is what a cold start reads.
+     */
+    val displayLatency: Pair<Long, Pair<Int, Long>>? = null,
 )
 
 data class ConnectionInfo(

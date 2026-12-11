@@ -78,4 +78,34 @@ class KernelRunningStateTest {
             assertTrue(f.changes.isEmpty())
         }
     }
+
+    @Test
+    fun `the bridge's markRunning reply waits for the posted promote`() {
+        // P0-1: the driver emits Started right after state.markRunning returns, so the
+        // reply must not outrun the main-looper promote. The wiring is pinned on the
+        // production text (the suspend path needs FlroneKernel/DataStore, which a JVM
+        // test does not have); the seam it waits on is the same postState the fire path uses.
+        val state = io.flrone.testing.TestSource.text(
+            "src/main/java/io/nekohasekai/sagernet/bg/KernelRunningState.kt",
+        )
+        val await = state.substringAfter("suspend fun markRunningAwait").substringBefore("/** The bounded wait")
+        io.flrone.testing.TestSource.bounded(await, state, "KernelRunningState.markRunningAwait")
+        assertTrue(
+            "markRunningAwait must post the same apply(true) and resume only after it ran",
+            await.contains("postState {") &&
+                await.contains("apply(true)") &&
+                await.indexOf("apply(true)") < await.indexOf("continuation.resume"),
+        )
+        assertTrue(
+            "the wait must be bounded so a wedged looper cannot hold the start forever",
+            await.contains("withTimeoutOrNull(STATE_LAND_TIMEOUT_MS)"),
+        )
+        val bridge = io.flrone.testing.TestSource.text(
+            "src/main/java/io/flrone/flutter/FlronePlatformBridge.kt",
+        )
+        assertTrue(
+            "state.markRunning must answer through the awaiting variant",
+            bridge.contains("KernelRunningState.markRunningAwait(ids)"),
+        )
+    }
 }

@@ -239,6 +239,15 @@ internal class TestSession(
         val latency = if (result.measured) latencyCode(result.latency, result.error, result.connectOnly) else 0
         counted(ProxyEntity.isWorking(latency), ProxyEntity.isUnavailable(latency))
         val error = if (result.measured || result.error.isEmpty()) result.error else notMeasured(result.error)
+        // P0-2: a display fallback session (non-live) also pushes its number straight to the
+        // dashboard wire. The storing path's round trip (document write -> catalog reload ->
+        // next dashboard push) is the seconds-long tail this skips; a display verdict is
+        // transient by design and the next catalog refresh re-reads the stored value over it.
+        // The live display run never gets here — FlroneCommands.displayCurrentAwait measures
+        // outside the engine and writes the same overlay itself.
+        if (spec.displayOnly) {
+            io.flrone.bridge.FlroneBridge.noteDisplayLatency(result.profileId, latency)
+        }
         notifyClient { it.onUrlResult(result.profileId, latency, if (result.connectOnly) "" else error) }
     }
 

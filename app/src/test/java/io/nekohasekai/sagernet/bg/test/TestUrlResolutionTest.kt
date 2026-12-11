@@ -58,8 +58,12 @@ class TestUrlResolutionTest {
         )
         val runner = TestSource.text("src/main/java/io/nekohasekai/sagernet/bg/test/UrlTestRunner.kt")
         assertTrue(
-            "a failed live result must surface the probe URL",
-            runner.contains("describeUrlTestFailure(measured.error, session.options.url)"),
+            "a failed live result must surface the probe URL (the shared measurement core)",
+            runner.contains("describeUrlTestFailure(measured.error, url)"),
+        )
+        assertTrue(
+            "the session hands its resolved URL to the shared measurement core",
+            runner.contains("session.options.url,"),
         )
     }
 
@@ -69,6 +73,10 @@ class TestUrlResolutionTest {
         assertEquals(8_000, effectiveUrlTestTimeoutMs(0))
         assertEquals(12_000, effectiveUrlTestTimeoutMs(12_000))
         val runner = TestSource.text("src/main/java/io/nekohasekai/sagernet/bg/test/UrlTestRunner.kt")
-        assertTrue("the live probe keeps its one-retry loop", runner.contains("while (attempt < 2)"))
+        assertTrue(
+            "the storing live probe keeps its one-retry loop; only the display run is single-attempt",
+            runner.contains("val attempts = if (singleAttempt) 1 else 2") &&
+                runner.contains("while (attempt < attempts)"),
+        )
     }
 }

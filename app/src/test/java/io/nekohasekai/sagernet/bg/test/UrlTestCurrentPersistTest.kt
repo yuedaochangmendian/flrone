@@ -71,8 +71,8 @@ class UrlTestCurrentPersistTest {
     fun `the proxy page's groups-test arm reaches the awaitable session`() {
         val bridge = source("src/main/java/io/flrone/flutter/FlronePlatformBridge.kt")
         assertTrue(
-            "groups.test must start the card/group session and await it",
-            bridge.contains("result.respond { FlroneCommands.testNodeAwait(tag, profileIds) }"),
+            "groups.test must start the card/group session and await it, threading the display flag",
+            bridge.contains("result.respond { FlroneCommands.testNodeAwait(tag, profileIds, display) }"),
         )
     }
 
@@ -86,14 +86,82 @@ class UrlTestCurrentPersistTest {
 
         val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
         assertTrue(
-            "the proxy page's live test asks for its result to be stored",
-            commands.contains("persistCurrentResult = live,"),
+            "the proxy page's live test asks for its result to be stored; a display run never does",
+            commands.contains("persistCurrentResult = live && !display,"),
         )
 
         val session = source("src/main/java/io/nekohasekai/sagernet/bg/test/TestSession.kt")
         assertTrue(
-            "runCurrent must hand the spec's choice to the URL runner",
+            "runCurrent must hand the spec's store choice to the URL runner",
             session.contains("UrlTestRunner(this).runCurrent(runningId, persist = spec.persistCurrentResult)"),
+        )
+    }
+
+    @Test
+    fun `the display run pushes its result without a document write or catalog reload`() {
+        val session = source("src/main/java/io/nekohasekai/sagernet/bg/test/TestSession.kt")
+        val reportCurrent = session.substringAfter("fun reportCurrentUrl").substringBefore("fun reportIp")
+        TestSource.bounded(reportCurrent, session, "TestSession.reportCurrentUrl")
+        assertTrue(
+            "a display result must reach the dashboard through the state overlay",
+            reportCurrent.contains("if (spec.displayOnly)") &&
+                reportCurrent.contains("FlroneBridge.noteDisplayLatency(result.profileId, latency)"),
+        )
+        assertFalse(
+            "the show-only report must never write the document",
+            reportCurrent.contains("saveTestResults"),
+        )
+
+        val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
+        assertTrue(
+            "a display fallback session must not install the catalog-refresh watcher",
+            commands.contains("if (!target.first.displayOnly) watchTestSession()"),
+        )
+        assertTrue(
+            "the display run gets the short single-attempt budget",
+            commands.contains("if (display && live) DISPLAY_TEST_TIMEOUT_MS"),
+        )
+    }
+
+    @Test
+    fun `the live display run measures outside the engine's session mutex`() {
+        val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
+        val direct = commands.substringAfter("private suspend fun displayCurrentAwait")
+            .substringBefore("/** The stop tail")
+        TestSource.bounded(direct, commands, "FlroneCommands.displayCurrentAwait")
+        assertTrue(
+            "a live display run must take the direct path before any session starts",
+            commands.contains("if (target.first.displayOnly && target.first.testCurrent)") &&
+                commands.contains("return displayCurrentAwait(target.first)"),
+        )
+        assertTrue(
+            "the direct path measures through the shared single-attempt helper",
+            direct.contains("UrlTestRunner.measureCurrent(") && direct.contains("singleAttempt = true,"),
+        )
+        assertFalse(
+            "the direct path must not start a session or take the engine's mutex",
+            direct.contains("TestSessionClient.start") || direct.contains("TestEngine"),
+        )
+        assertTrue(
+            "the direct result rides the same display overlay",
+            direct.contains("FlroneBridge.noteDisplayLatency(profileId, latency)"),
+        )
+        assertTrue(
+            "an expired direct run stops the core tests instead of leaving them unwatched",
+            direct.contains("CoreInstance.stopTests()"),
+        )
+
+        val runner = source("src/main/java/io/nekohasekai/sagernet/bg/test/UrlTestRunner.kt")
+        val measure = runner.substringAfter("internal suspend fun measureCurrent")
+            .substringBefore("/**\n * Whether a live URL result")
+        TestSource.bounded(measure, runner, "UrlTestRunner.measureCurrent")
+        assertTrue(
+            "cross-talk with a concurrent session is prevented at the tag level",
+            measure.contains("TestTags.holding(listOf(TestTags.CURRENT))"),
+        )
+        assertTrue(
+            "the storing path keeps its one retry; only the display run is single-attempt",
+            measure.contains("val attempts = if (singleAttempt) 1 else 2"),
         )
     }
 
