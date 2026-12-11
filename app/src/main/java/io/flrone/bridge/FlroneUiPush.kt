@@ -81,6 +81,30 @@ object FlroneUiPush {
     ): Boolean = stateChanged || previousKey == null || previousKey != nextKey
 
     /**
+     * Which measurement the dashboard wire serves for the selected node: the newer one wins.
+     *
+     * [display] is the status card's show-only overlay — (latency code, wall-clock ms) — and the
+     * stored pair is the catalog's (delay, testedAt). The overlay alone used to outrank the
+     * catalog unconditionally, so one failed display run (a cold-starting exit painting -1)
+     * outlived every later storing test the Proxy page ran and the card stayed "Unreachable"
+     * until a stop or route move (the pre.57 regression). Both timestamps are epoch ms
+     * (`ProxyEntity.latencyAt * 1000` feeds [io.flrone.model.ProxyNode.testedAt]), so a storing
+     * result measured after the overlay simply wins. Equal stamps keep the stored value: it is
+     * the authoritative one.
+     */
+    fun selectedLatency(
+        display: Pair<Int, Long>?,
+        storedDelay: Int?,
+        storedTestedAt: Long?,
+    ): Pair<Int?, Long?> {
+        if (display == null) return storedDelay to storedTestedAt
+        if (storedTestedAt != null && storedTestedAt >= display.second) {
+            return storedDelay to storedTestedAt
+        }
+        return display.first to display.second
+    }
+
+    /**
      * The rates sample of one tick. `memoryBytes` is gone: memory is a state/dashboard field (and
      * has the panel's own event), not a rate, and nothing reads a `memoryBytes` rate.
      */

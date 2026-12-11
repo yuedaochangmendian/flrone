@@ -130,4 +130,22 @@ class FlroneUiPushTest {
         // Clearing the overlay (a stop/route move) is a state move too.
         assertNotEquals(FlroneUiPush.stateKey(measured, 1), FlroneUiPush.stateKey(base, 1))
     }
+
+    @Test
+    fun `the newer measurement wins between the display overlay and the catalog`() {
+        // A display run measured after the stored value serves the display number.
+        assertEquals(85 to 1_000L, FlroneUiPush.selectedLatency(85 to 1_000L, 120, 500L))
+        // A storing test measured after the overlay wins — the pre.57 regression was the
+        // overlay outranking the catalog forever, so the card never caught up with the
+        // Proxy page.
+        assertEquals(120 to 1_500L, FlroneUiPush.selectedLatency(85 to 1_000L, 120, 1_500L))
+        // Equal stamps: the stored value is authoritative.
+        assertEquals(120 to 1_000L, FlroneUiPush.selectedLatency(85 to 1_000L, 120, 1_000L))
+        // No overlay: the catalog alone.
+        assertEquals(120 to 1_000L, FlroneUiPush.selectedLatency(null, 120, 1_000L))
+        // An untested node (testedAt 0) never outranks a fresh display measurement.
+        assertEquals(85 to 1_000L, FlroneUiPush.selectedLatency(85 to 1_000L, 0, 0L))
+        // Nothing measured at all.
+        assertEquals(null to null, FlroneUiPush.selectedLatency(null, null, null))
+    }
 }

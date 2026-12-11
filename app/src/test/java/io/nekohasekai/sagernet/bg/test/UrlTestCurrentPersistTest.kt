@@ -104,7 +104,7 @@ class UrlTestCurrentPersistTest {
         TestSource.bounded(reportCurrent, session, "TestSession.reportCurrentUrl")
         assertTrue(
             "a display result must reach the dashboard through the state overlay",
-            reportCurrent.contains("if (spec.displayOnly)") &&
+            reportCurrent.contains("if (spec.displayOnly && ProxyEntity.isWorking(latency))") &&
                 reportCurrent.contains("FlroneBridge.noteDisplayLatency(result.profileId, latency)"),
         )
         assertFalse(
@@ -118,8 +118,25 @@ class UrlTestCurrentPersistTest {
             commands.contains("if (!target.first.displayOnly) watchTestSession()"),
         )
         assertTrue(
-            "the display run gets the short single-attempt budget",
-            commands.contains("if (display && live) DISPLAY_TEST_TIMEOUT_MS"),
+            "the display run gets the proxy page's timeout floor",
+            commands.contains("if (display && live) DISPLAY_TEST_TIMEOUT_MS") &&
+                commands.contains("internal const val DISPLAY_TEST_TIMEOUT_MS = URL_TEST_TIMEOUT_FLOOR_MS"),
+        )
+    }
+
+    @Test
+    fun `a failed display attempt never paints over a working stored verdict`() {
+        // The pre.57 regression: one failed display run (a cold first dial) wrote -1 into the
+        // overlay, and the wire served the overlay over the catalog forever, so the card said
+        // Unreachable while the Proxy page measured normally.
+        val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
+        val direct = commands.substringAfter("private suspend fun displayCurrentAwait")
+            .substringBefore("/** The stop tail")
+        TestSource.bounded(direct, commands, "FlroneCommands.displayCurrentAwait")
+        assertTrue(
+            "only a working verdict may reach the overlay",
+            direct.contains("if (ProxyEntity.isWorking(latency))") &&
+                direct.contains("FlroneBridge.noteDisplayLatency(profileId, latency)"),
         )
     }
 

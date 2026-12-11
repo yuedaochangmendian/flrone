@@ -12,6 +12,7 @@ import io.nekohasekai.sagernet.bg.test.effectiveTestUrl
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.group.SubscriptionFetch
 import io.nekohasekai.sagernet.ktx.Logs
@@ -98,12 +99,14 @@ object FlroneCommands {
     private const val FLCLASH_TEST_TIMEOUT_MS = URL_TEST_TIMEOUT_FLOOR_MS
 
     /**
-     * The status card's display-only test budget. One attempt, no retry: the capsule is a
-     * glanceable number, not a verdict — a slow exit reads as unreachable after this window
-     * instead of holding the skeleton for the proxy page's 8 s floor plus its retry (P1-5).
-     * The Dart side's own wait scales with this (its 60 s guard only covers the storing path).
+     * The status card's display-only test budget: the same floor as the proxy page's test.
+     * The first dial through a freshly started exit pays the full mux/TLS handshake inside
+     * this window (the live path has no warm-up request), so a shorter budget painted
+     * "Unreachable" on exits the proxy page measures fine — the pre.57 regression. The
+     * saving grace is elsewhere: no retry ([displayCurrentAwait] is single-attempt, so the
+     * worst wait is one floor, not two), no session mutex, no document write.
      */
-    internal const val DISPLAY_TEST_TIMEOUT_MS = 4_000
+    internal const val DISPLAY_TEST_TIMEOUT_MS = URL_TEST_TIMEOUT_FLOOR_MS
 
     /**
      * The proxy page tests the actual running exit whenever it targets that profile. A probe box remains only
@@ -307,9 +310,9 @@ object FlroneCommands {
      *
      * The overall wait is the attempt budget plus a stop allowance; on expiry the core tests
      * are stopped (the same lever a session's stop pulls) and the call answers false — the
-     * capsule keeps its last value. The result is pushed through the display-latency overlay
-     * exactly like the session path's show-only report, and a zero/aborted code never blanks
-     * a real number ([FlroneBridge.noteDisplayLatency] ignores it).
+     * capsule keeps its last value. Only a working verdict is pushed through the display
+     * overlay (a failed attempt must not paint over a working stored number, the same rule
+     * the storing path applies), and a zero/aborted code never blanks a real number either.
      */
     private suspend fun displayCurrentAwait(spec: TestSpec): Boolean {
         val profileId = spec.profileIds.firstOrNull() ?: return false
@@ -338,7 +341,14 @@ object FlroneCommands {
         } else {
             0
         }
-        FlroneBridge.noteDisplayLatency(profileId, latency)
+        // Only a working verdict reaches the capsule (P0-2 regression fix, the same rule
+        // shouldPersistCurrentResult applies to the storing path): a failed display attempt —
+        // typically the first dial through an exit that has just started — must not paint
+        // "Unreachable" over a working stored number. The card keeps its last value instead;
+        // a genuinely dead node still shows the stored failure the Proxy page sees.
+        if (ProxyEntity.isWorking(latency)) {
+            FlroneBridge.noteDisplayLatency(profileId, latency)
+        }
         return true
     }
 

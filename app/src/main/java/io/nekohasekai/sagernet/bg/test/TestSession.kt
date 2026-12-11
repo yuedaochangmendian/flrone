@@ -244,8 +244,9 @@ internal class TestSession(
         // next dashboard push) is the seconds-long tail this skips; a display verdict is
         // transient by design and the next catalog refresh re-reads the stored value over it.
         // The live display run never gets here — FlroneCommands.displayCurrentAwait measures
-        // outside the engine and writes the same overlay itself.
-        if (spec.displayOnly) {
+        // outside the engine and writes the same overlay itself. Only a working verdict is
+        // noted: a failed attempt must not paint over a working stored number.
+        if (spec.displayOnly && ProxyEntity.isWorking(latency)) {
             io.flrone.bridge.FlroneBridge.noteDisplayLatency(result.profileId, latency)
         }
         notifyClient { it.onUrlResult(result.profileId, latency, if (result.connectOnly) "" else error) }

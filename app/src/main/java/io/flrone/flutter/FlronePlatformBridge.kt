@@ -2253,14 +2253,22 @@ class FlronePlatformBridge(
             // paints. A storing test refreshes the catalog and the next push
             // carries the new number; a display-only test (P0-2) writes the
             // state's overlay instead, served here without any catalog reload.
+            // The newer of the two wins (FlroneUiPush.selectedLatency): the
+            // overlay used to outrank the catalog unconditionally, so one failed
+            // display run outlived every later storing test on the Proxy page.
             val selectedGroup = dashboard.groups.firstOrNull { it.id == selectedProfileId.toLong() }
             val selectedNode = selectedGroup?.nodes?.firstOrNull { it.id == selectedGroup.selectedId }
             val display = dashboard.displayLatency?.takeIf { it.first == selectedNode?.id }?.second
+            val (selectedDelay, selectedTestedAt) = FlroneUiPush.selectedLatency(
+                display,
+                selectedNode?.delay,
+                selectedNode?.testedAt,
+            )
             mapOf(
                 "selectedProfileId" to selectedProfileId,
                 "selectedProfileName" to (dashboard.profile?.name ?: ""),
-                "selectedDelay" to (display?.first ?: selectedNode?.delay),
-                "selectedDelayTestedAt" to (display?.second ?: selectedNode?.testedAt),
+                "selectedDelay" to selectedDelay,
+                "selectedDelayTestedAt" to selectedTestedAt,
                 "selectedTag" to selectedNode?.tag,
                 "modes" to dashboard.modes,
                 // Read the store instead of the cached copy: the cached mode only changes on a
