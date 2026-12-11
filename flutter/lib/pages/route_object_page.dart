@@ -1333,29 +1333,8 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Save sits at the top of the sheet, above the search: the reader
-        // commits a pick without scrolling a 2000-row catalog, and the action
-        // is where the eye lands when the sheet opens. It appears once the
-        // selection moves; the sheet's height is stable either way because
-        // the row reserves the action's slot.
         Padding(
           padding: EdgeInsets.fromLTRB(16, context.sectionsTopPadding, 16, 0),
-          child: SizedBox(
-            height: 48,
-            child: _dirty
-                ? Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: TonalButton(
-                      size: TonalButtonSize.section,
-                      label: context.tr('Save'),
-                      onPressed: () => Navigator.pop(context, _ordered),
-                    ),
-                  )
-                : null,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SearchField(
             hintText: context.tr('Search'),
             onChanged: _onQueryChanged,
@@ -1370,13 +1349,23 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  // The count belongs to the header, not to a row of its own:
-                  // a row that only carries a number reads like a setting the
-                  // reader can change. Rendered directly — an empty section
-                  // renders nothing, so `generateSection` never showed it.
+                  // The selection indicator and Save share one row: the count
+                  // on the left, the commit on the right, same line. The count
+                  // belongs to the header, not to a row of its own; rendered
+                  // directly — an empty section renders nothing, so
+                  // `generateSection` never showed it. Save appears once the
+                  // selection moves, and the header keeps its height either
+                  // way (it already reserves a button's minimum when trailing).
                   child: ListHeader(
                     title: '${context.tr('Selected')} · ${_selected.length}',
                     atTop: true,
+                    trailing: _dirty
+                        ? TonalButton(
+                            size: TonalButtonSize.section,
+                            label: context.tr('Save'),
+                            onPressed: () => Navigator.pop(context, _ordered),
+                          )
+                        : null,
                   ),
                 ),
               ),

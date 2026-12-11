@@ -177,6 +177,15 @@ void main() {
     await tester.tap(find.text('geoip-cn'));
     await tester.pumpAndSettle();
     expect(find.text('Save'), findsOneWidget);
+    // Save shares the selection header's row: the count on the left, the
+    // commit on the right, one line.
+    final headerY = tester.getCenter(find.text('Selected · 1')).dy;
+    final saveY = tester.getCenter(find.text('Save')).dy;
+    expect(
+      saveY - headerY,
+      closeTo(0, 6),
+      reason: 'Save and the selection indicator must sit on the same row',
+    );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     // Back on the form, the row summary carries the pick.
