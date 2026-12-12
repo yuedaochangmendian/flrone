@@ -390,7 +390,13 @@ extension ConfigurationsApi on BoxController {
     return _applySelectionTarget(target);
   }
 
-  Future<bool> configurationSelect(dynamic id) async {
+  /// [rememberNodeMode] is false for the startup restore
+  /// ([SelectionRestore] → `_selectConfigurationQuietly`): reopening the app
+  /// must not switch the outbound mode behind the user's back.
+  Future<bool> configurationSelect(
+    dynamic id, {
+    bool rememberNodeMode = true,
+  }) async {
     final ConfigurationSelectionTarget? target;
     try {
       target = await profileDocuments.selectionTargetForGroup(
@@ -402,7 +408,7 @@ extension ConfigurationsApi on BoxController {
       return false;
     }
     if (target == null) return false;
-    return _applySelectionTarget(target);
+    return _applySelectionTarget(target, rememberNodeMode: rememberNodeMode);
   }
 
   /// Selects a member row by its profile id. The speed panel's ranking passes
@@ -427,10 +433,20 @@ extension ConfigurationsApi on BoxController {
   /// the document is the build's only selection source and is repaired inside
   /// `_buildConfig` even if this write is missed.
   Future<bool> _applySelectionTarget(
-    ConfigurationSelectionTarget target,
-  ) async {
+    ConfigurationSelectionTarget target, {
+    bool rememberNodeMode = true,
+  }) async {
     if (!await _mirrorSelection(target)) return false;
     await recordSelection(profileId: target.profileId, groupId: target.groupId);
+    // The node remembers the mode it was chosen under; choosing it again returns
+    // there. A replay driven by the mode memory must not do either, or the two
+    // memories would switch each other back and forth.
+    final modeSwitched = rememberNodeMode
+        ? await noteUserNodeSelection(target.profileId)
+        : false;
+    // A replayed mode switch already reloaded the core from the selection just
+    // written; a second rebuild would only repeat it.
+    if (modeSwitched) return true;
     if (kernel.ffiMode) {
       await kernel.onSelectionChanged();
     } else if (running) {

@@ -81,8 +81,12 @@ class BoxFakeKernel implements KernelControl {
 
   /// Scriptable mode-switch failure, for the memory rollback split.
   Future<void> Function(String mode)? setModeBehavior;
+
+  /// The modes [setMode] was asked for, in order.
+  final List<String> modeCalls = [];
   @override
   Future<void> setMode(String mode) async {
+    modeCalls.add(mode);
     final behavior = setModeBehavior;
     if (behavior != null) await behavior(mode);
   }

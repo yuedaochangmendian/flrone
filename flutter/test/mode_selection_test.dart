@@ -86,4 +86,31 @@ void main() {
       (groupId: 7, memberId: 12),
     );
   });
+
+  test('per-node modes round-trip and drop unusable entries', () {
+    const remembered = {12: 'rule', 20: 'global'};
+    final wire = encodeNodeModes(remembered);
+    expect(wire, {'12': 'rule', '20': 'global'});
+    expect(decodeNodeModes(wire), remembered);
+    expect(encodeNodeModes(const {}), isNull);
+    expect(decodeNodeModes(null), isEmpty);
+    expect(
+      decodeNodeModes({
+        '12': 'Rule',
+        '0': 'rule',
+        '-3': 'rule',
+        '20': '',
+        'x': 'rule',
+        '13': 7,
+      }),
+      {12: 'rule'},
+    );
+  });
+
+  test('a node replays its mode only when it differs from the active one', () {
+    const remembered = {12: 'rule', 20: 'global'};
+    expect(nodeModeToRestore(remembered, 20, currentMode: 'rule'), 'global');
+    expect(nodeModeToRestore(remembered, 20, currentMode: 'global'), isNull);
+    expect(nodeModeToRestore(remembered, 99, currentMode: 'rule'), isNull);
+  });
 }

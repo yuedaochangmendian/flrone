@@ -103,6 +103,56 @@ extension MiscApi on BoxController {
   Future<bool> systemProxySet(bool enabled) =>
       act('systemProxy.set', {'enabled': enabled});
 
+  /// A selection that came from the mode memory, not from the user picking a
+  /// node: it must not write the per-node mode memory or switch modes back.
+  /// The flag is a controller field (`_replayingModeSelection`); extensions
+  /// cannot declare instance state.
+
+  /// Stores the mode [nodeId] is being used with, so choosing that node again
+  /// returns to it. [mode] overrides the wire value: a restore just switched the
+  /// mode and the dashboard push has not caught up yet.
+  Future<void> rememberNodeModeFor(int nodeId, {String? mode}) async {
+    if (_replayingModeSelection || nodeId <= 0) return;
+    final active = mode ?? dashboard['mode']?.toString().toLowerCase() ?? '';
+    if (active.isEmpty) return;
+    final remembered = decodeNodeModes(preferences[nodeModePreferenceKey]);
+    if (remembered[nodeId] == active) return;
+    remembered[nodeId] = active;
+    await setPreference(nodeModePreferenceKey, encodeNodeModes(remembered));
+  }
+
+  /// Switches to the mode [nodeId] was last used with, if it has one and it is
+  /// not already active. Returns the mode it switched to, or null. Reuses
+  /// [modeSet] so the mode's own apply rules run; the replay flag keeps that
+  /// switch from writing back into the per-mode memory or here.
+  Future<String?> restoreModeForNode(int nodeId) async {
+    if (_replayingModeSelection || nodeId <= 0) return null;
+    final current = dashboard['mode']?.toString().toLowerCase() ?? '';
+    final saved = nodeModeToRestore(
+      decodeNodeModes(preferences[nodeModePreferenceKey]),
+      nodeId,
+      currentMode: current,
+    );
+    if (saved == null) return null;
+    _replayingModeSelection = true;
+    try {
+      return await modeSet(saved) ? saved : null;
+    } finally {
+      _replayingModeSelection = false;
+    }
+  }
+
+  /// The mode bookkeeping of one user-chosen node: replay the node's own mode
+  /// first, then remember the mode it is now used under (the restored one when
+  /// the replay switched, else the mode already active). Returns true when a
+  /// replay switched the mode, whose own reload already built the new selection.
+  Future<bool> noteUserNodeSelection(int memberId) async {
+    if (remote || _replayingModeSelection || memberId <= 0) return false;
+    final restored = await restoreModeForNode(memberId);
+    await rememberNodeModeFor(memberId, mode: restored);
+    return restored != null;
+  }
+
   /// Switches the outbound mode and, like Bettbox's quick-response setting, drops
   /// the existing connections afterwards when the user asked for it.
   ///
@@ -115,7 +165,11 @@ extension MiscApi on BoxController {
   Future<bool> modeSet(dynamic mode) async {
     final next = mode.toString().toLowerCase();
     final previous = dashboard['mode']?.toString().toLowerCase() ?? '';
-    final switching = !remote && previous.isNotEmpty && next != previous;
+    final switching =
+        !remote &&
+        !_replayingModeSelection &&
+        previous.isNotEmpty &&
+        next != previous;
     ModeSelection? rollback;
     if (switching) {
       await _rememberModeSelection(previous);

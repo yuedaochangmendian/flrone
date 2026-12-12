@@ -15,6 +15,45 @@
 /// The preference key holding `{mode: {groupId, memberId}}`.
 const String modeSelectionPreferenceKey = 'modeSelections';
 
+/// The preference key holding `{nodeId: mode}`: the outbound mode a node was
+/// last used with. Selecting that node again returns to that mode.
+const String nodeModePreferenceKey = 'nodeModes';
+
+/// Reads the stored per-node modes. A node id or mode that is not a usable
+/// value is dropped, so a half-written entry can never drive a switch.
+Map<int, String> decodeNodeModes(Object? raw) {
+  final remembered = <int, String>{};
+  if (raw is! Map) return remembered;
+  raw.forEach((node, mode) {
+    final id = node is num
+        ? node.toInt()
+        : int.tryParse(node is String ? node : '');
+    if (id == null || id <= 0 || mode is! String || mode.isEmpty) return;
+    remembered[id] = mode.toLowerCase();
+  });
+  return remembered;
+}
+
+/// The wire shape of [remembered]; an empty memory removes the preference.
+Object? encodeNodeModes(Map<int, String> remembered) {
+  if (remembered.isEmpty) return null;
+  return <String, dynamic>{
+    for (final entry in remembered.entries) '${entry.key}': entry.value,
+  };
+}
+
+/// The mode [nodeId] was last used with, or null when it has none yet or is
+/// already active.
+String? nodeModeToRestore(
+  Map<int, String> remembered,
+  int nodeId, {
+  required String currentMode,
+}) {
+  final saved = remembered[nodeId];
+  if (saved == null || saved.isEmpty || saved == currentMode) return null;
+  return saved;
+}
+
 /// One mode's remembered choice: the configuration (group) and the node inside it.
 typedef ModeSelection = ({int groupId, int memberId});
 

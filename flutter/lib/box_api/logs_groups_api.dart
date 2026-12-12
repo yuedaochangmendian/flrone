@@ -17,7 +17,11 @@ extension GroupsApi on BoxController {
   /// show-only variant: the live result rides the dashboard's display-latency
   /// overlay instead of a document write + catalog reload, on a short
   /// single-attempt budget. Only meaningful for the running node.
-  Future<bool> groupTest(dynamic tag, {List<int>? profileIds, bool display = false}) {
+  Future<bool> groupTest(
+    dynamic tag, {
+    List<int>? profileIds,
+    bool display = false,
+  }) {
     final arguments = <String, dynamic>{'tag': tag};
     if (profileIds != null) arguments['profileIds'] = profileIds;
     if (display) arguments['display'] = true;
@@ -65,6 +69,7 @@ extension GroupsApi on BoxController {
             profileId: target.profileId,
             groupId: target.groupId,
           );
+          await noteUserNodeSelection(target.profileId);
           return true;
         }
       } catch (_) {

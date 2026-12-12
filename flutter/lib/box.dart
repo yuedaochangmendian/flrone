@@ -51,9 +51,13 @@ import 'data/mode_selection.dart'
     show
         ModeSelection,
         decodeModeSelections,
+        decodeNodeModes,
         encodeModeSelections,
+        encodeNodeModes,
         modeSelectionPreferenceKey,
-        modeSelectionToRestore;
+        modeSelectionToRestore,
+        nodeModePreferenceKey,
+        nodeModeToRestore;
 import 'data/configuration_document_service.dart'
     show
         ConfigurationDocumentService,
@@ -825,6 +829,10 @@ class BoxController extends ChangeNotifier implements KernelHost {
   ProfileSelectionDocument? _profileSelectionDoc;
   SelectionDocumentPublisher? _selectionPublisher;
 
+  /// Set while a mode memory is being replayed: the selection and mode memories
+  /// must not read each other inside one replay, or they would ping-pong.
+  bool _replayingModeSelection = false;
+
   /// Writes the selection document Dart owns (ADR 0008 S4). Every UI selection
   /// path calls this after the host mirrored the choice into settings, so the
   /// document is the projection Go reads at the next build. Failures are
@@ -1127,7 +1135,9 @@ class BoxController extends ChangeNotifier implements KernelHost {
     // Dart-owned selection (ADR 0008 S4): resolve the group's member, mirror the
     // ids into settings, project the document, then follow with the core. The
     // restored preference is a group id, matching `configurationSelect`.
-    return configurationSelect(id);
+    // rememberNodeMode: false — a startup restore is not the user choosing this
+    // node now, so it must not replay that node's remembered outbound mode.
+    return configurationSelect(id, rememberNodeMode: false);
   }
 
   /// The LAN state owns the host's snapshot, the toggle's in-flight flag and
