@@ -1,5 +1,9 @@
 # Flrone（原 throne-flclash-ui）
 
+> **本分支 `coui` 的约定（覆盖下文冲突项）**：Flutter UI 将整体重写为 Kotlin/Compose + COUI（ColorOS 17）。
+> 详见 `docs/compose-rewrite/spec.md`。本分支额外允许：**模拟器验证**（观感与交互自验，主线仍不要求）；
+> 新模块 `:coui` 使用新包名 `com.throneflclash.coui`、minSdk 33、arm64-v8a。版本线为 5.0.0，永不合并 main。
+
 Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，Kotlin 宿主负责桥接与平台能力。仓库 `https://github.com/yuedaochangmendian/flrone`，本地工作目录 `E:\hu\work\flrone`，包名 `com.throneflclash`。全仓库 UTF-8 / LF（`.gitattributes` 强制 `eol=lf`）。
 
 ## 架构与数据所有权
