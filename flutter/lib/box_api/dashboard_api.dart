@@ -105,14 +105,96 @@ extension MiscApi on BoxController {
 
   /// Switches the outbound mode and, like Bettbox's quick-response setting, drops
   /// the existing connections afterwards when the user asked for it.
+  ///
+  /// Each mode keeps its own choice (see `data/mode_selection.dart`): the settled
+  /// configuration/node is remembered under the mode being left, and the target
+  /// mode's memory is replayed through the ordinary selection path before the
+  /// mode's reload builds the next config, so the switch still costs one rebuild.
+  /// A mode that fails to switch gets its previous selection back instead of
+  /// leaving the build input on a memory for a mode that never became active.
   Future<bool> modeSet(dynamic mode) async {
+    final next = mode.toString().toLowerCase();
+    final previous = dashboard['mode']?.toString().toLowerCase() ?? '';
+    final switching = !remote && previous.isNotEmpty && next != previous;
+    ModeSelection? rollback;
+    if (switching) {
+      await _rememberModeSelection(previous);
+      rollback = await _restoreModeSelection(next);
+    }
     final changed = kernel.ffiMode
         ? await _kernelOp(this, () => kernel.setMode(mode.toString()))
         : await act('mode.set', {'mode': mode});
+    if (!changed && rollback != null) {
+      await _restoreSelectionIds(rollback);
+    }
     if (changed && preferences['closeConnectionsOnSelect'] == true) {
       await connectionsCloseAll();
     }
     return changed;
+  }
+
+  /// Stores the choice the mode being left settled on. Both ids are needed: the
+  /// same node under a different configuration is a different exit.
+  Future<void> _rememberModeSelection(String mode) async {
+    final groupId = selectedConfigurationId;
+    final memberId = selectedMemberId;
+    if (groupId <= 0 || memberId <= 0) return;
+    final remembered = decodeModeSelections(
+      preferences[modeSelectionPreferenceKey],
+    );
+    remembered[mode] = (groupId: groupId, memberId: memberId);
+    await setPreference(
+      modeSelectionPreferenceKey,
+      encodeModeSelections(remembered),
+    );
+  }
+
+  /// Replays [mode]'s memory through the selection path. Returns the selection
+  /// in force before the replay (for a failed switch), or null when nothing was
+  /// restored. The node is resolved against the profiles document, so a stale
+  /// memory can never select a row that no longer exists: a deleted node falls
+  /// back to its configuration's first member, a deleted configuration is
+  /// skipped and the current choice stands.
+  Future<ModeSelection?> _restoreModeSelection(String mode) async {
+    final beforeGroup = selectedConfigurationId;
+    final beforeMember = selectedMemberId;
+    final saved = modeSelectionToRestore(
+      decodeModeSelections(preferences[modeSelectionPreferenceKey]),
+      mode,
+      currentGroupId: beforeGroup,
+      currentMemberId: beforeMember,
+    );
+    if (saved == null) return null;
+    final ConfigurationSelectionTarget? target;
+    try {
+      target =
+          await profileDocuments.selectionTargetForProfile(saved.memberId) ??
+          await profileDocuments.selectionTargetForGroup(saved.groupId);
+    } catch (error) {
+      report(error);
+      return null;
+    }
+    if (target == null) return null;
+    if (!await _mirrorSelection(target)) return null;
+    await recordSelection(profileId: target.profileId, groupId: target.groupId);
+    return beforeGroup > 0 && beforeMember > 0
+        ? (groupId: beforeGroup, memberId: beforeMember)
+        : null;
+  }
+
+  /// Puts the pre-switch selection back after a refused mode change. It only
+  /// persists (mirror + document): the core never moved, so nothing to reload.
+  Future<void> _restoreSelectionIds(ModeSelection selection) async {
+    final target = ConfigurationSelectionTarget(
+      profileId: selection.memberId,
+      groupId: selection.groupId,
+    );
+    if (await _mirrorSelection(target)) {
+      await recordSelection(
+        profileId: target.profileId,
+        groupId: target.groupId,
+      );
+    }
   }
 
   Future<dynamic> filesOpen(String uri) => call('files.open', {'uri': uri});

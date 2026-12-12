@@ -47,6 +47,13 @@ import 'data/loopback_document_relay.dart' show buildLoopbackDocumentRelay;
 import 'data/configuration_document_status.dart'
     show ConfigurationDocumentStatus;
 import 'data/connections_feed.dart' show ConnectionsFeed;
+import 'data/mode_selection.dart'
+    show
+        ModeSelection,
+        decodeModeSelections,
+        encodeModeSelections,
+        modeSelectionPreferenceKey,
+        modeSelectionToRestore;
 import 'data/configuration_document_service.dart'
     show
         ConfigurationDocumentService,
@@ -493,7 +500,11 @@ class BoxController extends ChangeNotifier implements KernelHost {
   /// measures. No mode flag or transient "is an instance present" read is
   /// involved, so a stop/reload window cannot let the service side's zeros land
   /// on the driver's numbers.
-  static Json mergeDashboard(Json current, Json incoming, {required bool fromDriver}) {
+  static Json mergeDashboard(
+    Json current,
+    Json incoming, {
+    required bool fromDriver,
+  }) {
     if (fromDriver) {
       final merged = Map<String, dynamic>.of(current);
       for (final key in driverOwnedDashboard) {

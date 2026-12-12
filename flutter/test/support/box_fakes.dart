@@ -79,8 +79,14 @@ class BoxFakeKernel implements KernelControl {
     return const {'updated': 0, 'error': ''};
   }
 
+  /// Scriptable mode-switch failure, for the memory rollback split.
+  Future<void> Function(String mode)? setModeBehavior;
   @override
-  Future<void> setMode(String mode) async {}
+  Future<void> setMode(String mode) async {
+    final behavior = setModeBehavior;
+    if (behavior != null) await behavior(mode);
+  }
+
   int selectionCalls = 0;
   @override
   Future<void> onSelectionChanged() async {
@@ -89,6 +95,7 @@ class BoxFakeKernel implements KernelControl {
 
   @override
   bool get active => false;
+
   /// The slice a driver-attached fake publishes; empty by default so a fake
   /// that emits no dashboard leaves the channel authoritative.
   Map<String, dynamic> slice = const <String, dynamic>{};
