@@ -109,6 +109,17 @@ void main() {
       expect(machine.forceProbe, isFalse);
     });
 
+    test('members sharing one label are still different outbounds', () {
+      StatusRouteSnapshot route(int member) => _snapshot(
+        groups: [
+          {'id': 3, 'tag': 'Proxy', 'selected': 'same', 'selectedId': member},
+        ],
+      );
+      final machine = StatusProbeMachine()..noteRoute(route(11));
+      expect(machine.noteRoute(route(12))?.selectionMoved, isTrue);
+      expect(machine.noteRoute(route(12)), isNull);
+    });
+
     test('a start/stop transport move is not a selection round trip', () {
       final machine = StatusProbeMachine()..noteRoute(_snapshot());
       machine.probeStarted();

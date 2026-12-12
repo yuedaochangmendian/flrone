@@ -1,7 +1,11 @@
 package io.nekohasekai.sagernet.bg.test
 
+import io.nekohasekai.sagernet.bg.proto.CoreConfig
 import io.nekohasekai.sagernet.document.json.JsonInput
 import io.nekohasekai.sagernet.document.json.JsonObject
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -14,25 +18,46 @@ import kotlinx.coroutines.flow.update
  */
 internal object TestTags {
 
-    /**
-     * Held by every test of the running instance besides the tag it reports: a session's test-current does not know
-     * the running config, so it and the stats bar take turns on this instead.
-     */
-    const val CURRENT = "\u0000current"
+    // testenv.Current uses "proxy" if present, or the live box's (unknown) default outbound.
+    // Reserve the common tag against probe boxes as well as serializing live URL tests.
+    val liveUrl = setOf("\u0000current", CoreConfig.TAG_PROXY)
 
     private val held = MutableStateFlow<Set<String>>(emptySet())
 
-    suspend fun <T> holding(tags: Collection<String>, block: suspend () -> T): T {
-        val wanted = tags.toSet()
+    private suspend fun acquire(wanted: Set<String>) {
         while (true) {
             val taken = held.first { current -> wanted.none { it in current } }
-            if (held.compareAndSet(taken, taken + wanted)) break
+            if (held.compareAndSet(taken, taken + wanted)) return
         }
+    }
+
+    suspend fun <T> holding(tags: Collection<String>, block: suspend () -> T): T {
+        val wanted = tags.toSet()
+        acquire(wanted)
         try {
             return block()
         } finally {
             held.update { it - wanted }
         }
+    }
+
+    /**
+     * An automatic test can stop waiting, but cannot call the process-wide StopTests. Once
+     * started, its bounded core probe owns the tags until CoreTest.watch calls onDone, not
+     * until the UI times out. A cancelled waiter must neither start a probe nor drop another's tags.
+     */
+    suspend fun awaitDisplay(start: (done: () -> Unit) -> Unit) {
+        acquire(liveUrl)
+        val done = CompletableDeferred<Unit>()
+        done.invokeOnCompletion { held.update { it - liveUrl } }
+        try {
+            currentCoroutineContext().ensureActive()
+            start { done.complete(Unit) }
+        } catch (t: Throwable) {
+            done.complete(Unit)
+            throw t
+        }
+        done.await()
     }
 
     /**

@@ -17,6 +17,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/box_providers.dart';
 import 'route_engine_settings_page.dart';
 
+// One read per open routing editor, shared by the table, nested forms and picker.
+// Read the typed entries directly: no search, pagination or per-entry wire maps.
+final _ruleCatalog = FutureProvider.autoDispose<Set<String>>((ref) async {
+  final source = ref.watch(boxControllerProvider).ruleSets;
+  final entries = await source.load();
+  return {for (final entry in entries) entry.name};
+});
+
 /// Signals that the editor's delete action was chosen instead of a value.
 class _RouteDeleted {
   const _RouteDeleted();
@@ -93,7 +101,10 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
 
   Future<void> _save() async {
     if (_saving || _loading) return;
-    final problem = route_data.validateRouteObject(_route);
+    final problem = route_data.validateRouteObject(
+      _route,
+      catalog: ref.read(_ruleCatalog).asData?.value ?? const {},
+    );
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -243,6 +254,11 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep the same catalog alive for all forms without rebuilding the route
+    // table when it arrives. A missing file resolves to an empty catalog.
+    ref.listen(_ruleCatalog, (_, next) {
+      if (next.hasError) ref.read(boxControllerProvider).report(next.error!);
+    });
     final (resolverServer, resolverStrategy) = route_data.routeDefaultResolver(
       _route,
     );
@@ -393,46 +409,6 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
   bool _advanced = false;
   String? _error;
 
-  /// The bett-rules catalog the picker offers. A rule may reference any name the
-  /// bundled `srslist.h` carries, not only the providers this table already
-  /// declares: the save path derives a provider for a catalog name, so limiting
-  /// the picker to the declared tags hid the whole catalog. Loaded here rather
-  /// than passed in, so every caller — including the inline and nested rule forms
-  /// that have no table to read providers from — offers the same list.
-  Set<String> _catalogTags = const {};
-
-  /// Larger than any bundled catalog, so one page carries all of it. The picker
-  /// filters in memory rather than asking the source per keystroke.
-  static const int _catalogPageLimit = 1 << 20;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCatalog();
-  }
-
-  Future<void> _loadCatalog() async {
-    try {
-      final box = ref.read(boxControllerProvider);
-      final answer = await box.routeRuleSets('', _catalogPageLimit);
-      if (!mounted || answer is! Map) return;
-      final entries = answer['entries'];
-      if (entries is! List) return;
-      setState(() {
-        _catalogTags = {
-          for (final entry in entries)
-            if (entry is Map && entry['name'] != null) entry['name'].toString(),
-        };
-      });
-    } catch (error) {
-      // An absent runtime catalog is expected before the host materializes it, and
-      // the picker still offers the declared providers. Any other failure is a real
-      // fault the reader should see, so it is reported like the sibling loads.
-      if (!mounted) return;
-      ref.read(boxControllerProvider).report(error);
-    }
-  }
-
   bool get _dirty => _error != null || jsonEncode(_value) != _initial;
   bool get _logical => _value['type']?.toString() == 'logical';
   String get _action => route_data.routeRuleAction(_value);
@@ -534,19 +510,27 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
 
   Future<void> _pickRuleSets() async {
     final selected = route_data.routeRuleSetUse(_value);
-    // Declared providers first, then the catalog, then anything already chosen
-    // that neither knows — so a rule never looks like it has no selection.
-    final values = route_data.routeRuleSetPickerValues(
-      declared: widget.providerTags,
-      catalog: _catalogTags,
-      selected: selected,
-    );
-    // A sheet, not a full page: the list pops over the rule form and settles
-    // with the sheet's own spring, so picking tags never covers the form.
+    // Open immediately with the declared providers. The sheet has its own route:
+    // watch here so a late catalog updates this picker, not the form behind it.
+    final declared = widget.providerTags;
     final picked = await showSheet<List<String>>(
       context: context,
-      builder: (_) =>
-          _TagPickerSheet(title: 'Rule set', values: values, initial: selected),
+      builder: (_) => Consumer(
+        builder: (_, ref, _) {
+          final catalog = ref.watch(_ruleCatalog);
+          return _TagPickerSheet(
+            values: route_data.routeRuleSetPickerValues(
+              declared: declared,
+              catalog: catalog.asData?.value ?? const {},
+              // While loading, keep the current picks visible without marking
+              // them missing. Once loaded, flag unknown tags separately.
+              selected: catalog.isLoading ? selected : const [],
+            ),
+            initial: selected,
+            loading: catalog.isLoading,
+          );
+        },
+      ),
     );
     if (picked == null || !mounted) return;
     _setList('rule_set', picked);
@@ -561,7 +545,6 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
     final picked = await showSheet<List<String>>(
       context: context,
       builder: (_) => _TagPickerSheet(
-        title: 'Sniffers',
         values: known,
         initial: route_data.routeList(_value, 'sniffer'),
       ),
@@ -753,10 +736,12 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
 
   void _save() {
     final prepared = _sanitized(_value, _action, headless: widget.headless);
-    final problem = route_data.validateRule(prepared, {
-      ...widget.providerTags,
-      ..._catalogTags,
-    }, 0);
+    final problem = route_data.validateRule(
+      prepared,
+      {...widget.providerTags, ...?ref.read(_ruleCatalog).asData?.value},
+      0,
+      nested: widget.headless,
+    );
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -1249,37 +1234,45 @@ class _RouteResolverPageState extends State<RouteResolverPage> {
 /// A checkbox list of tags: rule-set references and sniffer protocols.
 class _TagPickerSheet extends StatefulWidget {
   const _TagPickerSheet({
-    required this.title,
     required this.values,
     required this.initial,
+    this.loading = false,
   });
 
-  final String title;
   final List<String> values;
   final List<String> initial;
+  final bool loading;
 
   @override
   State<_TagPickerSheet> createState() => _TagPickerSheetState();
 }
 
 class _TagPickerSheetState extends State<_TagPickerSheet> {
-  late final Set<String> _selected = {...widget.initial};
+  late final _initial = widget.initial.toSet();
+  late final _selected = {..._initial};
   String _query = '';
   Timer? _searchDebounce;
 
-  /// The value list is a Set for membership: the catalog carries ~2000 names,
-  /// and a per-row `List.contains` made every rebuild O(rows × catalog).
-  late final Set<String> _known = {...widget.values};
+  // No lowercasing or copying a 2,000-row catalog just to open the picker.
+  // Only a new query or catalog needs another pass, never a checkbox tap.
+  List<String>? _lowercase;
+  late List<String> _visible = widget.values;
+  late List<String> _missing = _missingTags();
 
-  /// The filtered rows, computed once per query/selection change instead of
-  /// per build: the sheet rebuilds on every checkbox tap, and re-filtering
-  /// 2000 names each time was the picker's typing jank.
-  List<String> _visible = const [];
-  List<String> _unknownSelected = const [];
+  List<String> _missingTags() {
+    if (_initial.isEmpty || widget.loading) return const [];
+    return _initial.difference(widget.values.toSet()).toList();
+  }
 
   @override
-  void initState() {
-    super.initState();
+  void didUpdateWidget(covariant _TagPickerSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.values, widget.values) &&
+        oldWidget.loading == widget.loading) {
+      return;
+    }
+    _lowercase = null;
+    _missing = _missingTags();
     _refilter();
   }
 
@@ -1291,14 +1284,17 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
 
   void _refilter() {
     final query = _query.trim().toLowerCase();
-    bool matches(String value) =>
-        query.isEmpty || value.toLowerCase().contains(query);
-    _visible = [for (final value in widget.values) if (matches(value)) value];
-    // Throne's picker keeps entries the catalog does not know selected and
-    // shows them flagged, ahead of the known ones; the query filters those too.
-    _unknownSelected = [
-      for (final value in _selected)
-        if (!_known.contains(value) && matches(value)) value,
+    final values = widget.values;
+    if (query.isEmpty) {
+      _visible = values;
+      return;
+    }
+    final keys = _lowercase ??= [
+      for (final value in values) value.toLowerCase(),
+    ];
+    _visible = [
+      for (var i = 0; i < keys.length; i++)
+        if (keys[i].contains(query)) values[i],
     ];
   }
 
@@ -1314,18 +1310,48 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
     });
   }
 
-  bool get _dirty {
-    final initial = widget.initial.toSet();
-    return _selected.length != initial.length ||
-        !_selected.every(initial.contains);
+  bool get _dirty =>
+      _selected.length != _initial.length ||
+      !_selected.every(_initial.contains);
+
+  // A retired tag stays visible and removable, never silently dropped on Save.
+  List<String> get _ordered => [
+    ...widget.values.where(_selected.contains),
+    ..._missing.where(_selected.contains),
+  ];
+
+  List<String> get _visibleMissing {
+    final query = _query.trim().toLowerCase();
+    return query.isEmpty
+        ? _missing
+        : _missing.where((tag) => tag.toLowerCase().contains(query)).toList();
   }
 
-  List<String> get _ordered => [
-    for (final value in widget.values)
-      if (_selected.contains(value)) value,
-    for (final value in _selected)
-      if (!_known.contains(value)) value,
-  ];
+  Widget _checkbox(String value, {bool missing = false}) => ListItem.checkbox(
+    value: _selected.contains(value),
+    title: Text(value),
+    subtitle: missing
+        ? Text(context.tr('No provider with this tag is configured'))
+        : null,
+    onChanged: (checked) => setState(() {
+      if (checked == true) {
+        _selected.add(value);
+      } else {
+        _selected.remove(value);
+      }
+    }),
+  );
+
+  Widget _emptyRow(BuildContext context) {
+    if (widget.loading) return ListItem(title: Text(context.tr('Loading')));
+    if (widget.values.isNotEmpty || _missing.isNotEmpty) {
+      return ListItem(title: Text(context.tr('No match')));
+    }
+    return ListItem(
+      title: Text(context.tr('No entries yet')),
+      subtitle: Text(context.tr('Add a rule set first.')),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => BoxEditGuard(
@@ -1340,91 +1366,54 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
             onChanged: _onQueryChanged,
           ),
         ),
+        // Keep both controls in view. Reserving the button's height prevents a
+        // jump in the list when the first checkbox makes Save appear.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ListHeader(
+            title: '${context.tr('Selected')} · ${_selected.length}',
+            atTop: true,
+            trailing: _dirty
+                ? TonalButton(
+                    size: TonalButtonSize.section,
+                    label: context.tr('Save'),
+                    onPressed: () => Navigator.pop(context, _ordered),
+                  )
+                : SizedBox(height: TonalButtonSize.section.button),
+          ),
+        ),
         // The rows build lazily: the old shrinkWrap ListView laid out all
         // ~2000 catalog rows on every rebuild, which froze the sheet's open
         // animation and every checkbox tap. Only the rows in view exist now.
         Flexible(
           child: CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
+              if (_visibleMissing case final missing when missing.isNotEmpty)
+                SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  // The selection indicator and Save share one row: the count
-                  // on the left, the commit on the right, same line. The count
-                  // belongs to the header, not to a row of its own; rendered
-                  // directly — an empty section renders nothing, so
-                  // `generateSection` never showed it. Save appears once the
-                  // selection moves, and the header keeps its height either
-                  // way (it already reserves a button's minimum when trailing).
-                  child: ListHeader(
-                    title: '${context.tr('Selected')} · ${_selected.length}',
-                    atTop: true,
-                    trailing: _dirty
-                        ? TonalButton(
-                            size: TonalButtonSize.section,
-                            label: context.tr('Save'),
-                            onPressed: () => Navigator.pop(context, _ordered),
-                          )
-                        : null,
+                  sliver: generateSliverSection(
+                    title: context.tr('Not in the list'),
+                    items: missing,
+                    addAutomaticKeepAlives: false,
+                    itemBuilder: (tag) => _checkbox(tag, missing: true),
                   ),
                 ),
-              ),
-              if (_unknownSelected.isNotEmpty)
+              if (_visible.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: generateSliverSection(
+                    items: _visible,
+                    addAutomaticKeepAlives: false,
+                    itemBuilder: _checkbox,
+                  ),
+                )
+              else if (_visibleMissing.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: generateSection(
-                      title: context.tr('Not in the list'),
-                      items: [
-                        for (final value in _unknownSelected)
-                          ListItem.checkbox(
-                            value: true,
-                            title: Text(value),
-                            subtitle: Text(
-                              context.tr(
-                                'No provider with this tag is configured',
-                              ),
-                            ),
-                            onChanged: (checked) => setState(() {
-                              if (checked != true) {
-                                _selected.remove(value);
-                                _refilter();
-                              }
-                            }),
-                          ),
-                      ],
-                    ),
+                    child: _emptyRow(context),
                   ),
                 ),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: widget.values.isEmpty
-                    ? SliverToBoxAdapter(
-                        child: ListItem(
-                          title: Text(context.tr('No entries yet')),
-                          subtitle: Text(context.tr('Add a rule set first.')),
-                        ),
-                      )
-                    : _visible.isEmpty
-                    ? SliverToBoxAdapter(
-                        child: ListItem(title: Text(context.tr('No match'))),
-                      )
-                    : generateSliverSection(
-                        items: _visible,
-                        addAutomaticKeepAlives: false,
-                        itemBuilder: (value) => ListItem.checkbox(
-                          value: _selected.contains(value),
-                          title: Text(value),
-                          onChanged: (checked) => setState(() {
-                            if (checked == true) {
-                              _selected.add(value);
-                            } else {
-                              _selected.remove(value);
-                            }
-                          }),
-                        ),
-                      ),
-              ),
               SliverToBoxAdapter(
                 child: SizedBox(height: 16 + context.bottomInset),
               ),

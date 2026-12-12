@@ -281,6 +281,40 @@ class EgressProbePerfTest {
         gate.cancelActive()
     }
 
+    @Test
+    fun `a new tunnel cannot join or be overwritten by a cancelled tunnel probe`() = runBlocking<Unit> {
+        val gate = EgressProbeGate()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val late = OkHttpClient().newCall(Request.Builder().url("https://example.invalid/").build())
+        var cached = ""
+        val previous = async {
+            gate.run(direct = false, force = false) { calls ->
+                entered.complete(Unit)
+                release.await()
+                assertFalse(calls.add(late))
+                assertTrue(late.isCanceled())
+                assertFalse(calls.publish { cached = "stale" })
+                FlroneEgress.Info()
+            }
+        }
+        try {
+            withTimeout(2_000) { entered.await() }
+            gate.cancelActive()
+            withTimeout(2_000) {
+                gate.run(direct = false, force = false) { calls ->
+                    assertTrue(calls.publish { cached = "fresh" })
+                    FlroneEgress.Info()
+                }
+            }
+        } finally {
+            release.complete(Unit)
+        }
+        previous.await()
+        assertEquals(2, gate.starts)
+        assertEquals("fresh", cached)
+    }
+
     // ------------------------------------------------------------------------------------------------ prewarm
 
     @Test

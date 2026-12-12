@@ -87,10 +87,9 @@ object FlroneUiPush {
      * stored pair is the catalog's (delay, testedAt). The overlay alone used to outrank the
      * catalog unconditionally, so one failed display run (a cold-starting exit painting -1)
      * outlived every later storing test the Proxy page ran and the card stayed "Unreachable"
-     * until a stop or route move (the pre.57 regression). Both timestamps are epoch ms
-     * (`ProxyEntity.latencyAt * 1000` feeds [io.flrone.model.ProxyNode.testedAt]), so a storing
-     * result measured after the overlay simply wins. Equal stamps keep the stored value: it is
-     * the authoritative one.
+     * until a stop or route move (the pre.57 regression). The catalog stores whole seconds
+     * converted back to ms, so two readings within one second cannot be ordered reliably.
+     * Prefer the persisted verdict on a tie; untested rows have a zero timestamp.
      */
     fun selectedLatency(
         display: Pair<Int, Long>?,
@@ -98,7 +97,7 @@ object FlroneUiPush {
         storedTestedAt: Long?,
     ): Pair<Int?, Long?> {
         if (display == null) return storedDelay to storedTestedAt
-        if (storedTestedAt != null && storedTestedAt >= display.second) {
+        if (storedTestedAt != null && storedTestedAt > 0L && storedTestedAt / 1000 >= display.second / 1000) {
             return storedDelay to storedTestedAt
         }
         return display.first to display.second

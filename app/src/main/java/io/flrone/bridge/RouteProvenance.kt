@@ -69,6 +69,9 @@ internal object RouteProvenance {
         observed = false
     }
 
+    /** Member labels can repeat within a group. A rename alone does not change the exit. */
+    fun selection(group: io.flrone.model.ProxyGroup): String = "${group.id}:${group.selectedId}"
+
     /**
      * The signature [observe] compares: every fact that decides where traffic exits, taken
      * from the values the dashboard wire carries. Pure so the field set is pinned by a test;

@@ -1,7 +1,24 @@
 package io.nekohasekai.sagernet.bg.test
 
+import io.flrone.bridge.FlroneBridge
+import io.flrone.bridge.FlroneCommands
+import io.flrone.bridge.SelectionMirror
+import io.flrone.testing.TestSeams
 import io.flrone.testing.TestSource
+import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SettingsJsonStore
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +34,23 @@ import org.junit.Test
  * can silently drop back to show-only.
  */
 class UrlTestCurrentPersistTest {
+
+    @get:Rule val seams = TestSeams()
+    @get:Rule val files = TemporaryFolder()
+    private val initialState = DataStore.serviceState
+
+    private fun connect(id: Long = 7L) {
+        SettingsJsonStore.logger = { _, _ -> }
+        SettingsJsonStore.directory = files.newFolder()
+        SelectionMirror.write(id)
+        DataStore.serviceState = BaseService.State.Connected
+    }
+
+    @After
+    fun restore() {
+        DataStore.serviceState = initialState
+        FlroneBridge.clearDisplayLatency()
+    }
 
     @Test
     fun `the card test stores the live measurement`() {
@@ -87,7 +121,7 @@ class UrlTestCurrentPersistTest {
         val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
         assertTrue(
             "the proxy page's live test asks for its result to be stored; a display run never does",
-            commands.contains("persistCurrentResult = live && !display,"),
+            commands.contains("persistCurrentResult = live,"),
         )
 
         val session = source("src/main/java/io/nekohasekai/sagernet/bg/test/TestSession.kt")
@@ -98,88 +132,93 @@ class UrlTestCurrentPersistTest {
     }
 
     @Test
-    fun `the display run pushes its result without a document write or catalog reload`() {
-        val session = source("src/main/java/io/nekohasekai/sagernet/bg/test/TestSession.kt")
-        val reportCurrent = session.substringAfter("fun reportCurrentUrl").substringBefore("fun reportIp")
-        TestSource.bounded(reportCurrent, session, "TestSession.reportCurrentUrl")
-        assertTrue(
-            "a display result must reach the dashboard through the state overlay",
-            reportCurrent.contains("if (spec.displayOnly && ProxyEntity.isWorking(latency))") &&
-                reportCurrent.contains("FlroneBridge.noteDisplayLatency(result.profileId, latency)"),
-        )
-        assertFalse(
-            "the show-only report must never write the document",
-            reportCurrent.contains("saveTestResults"),
-        )
-
-        val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
-        assertTrue(
-            "a display fallback session must not install the catalog-refresh watcher",
-            commands.contains("if (!target.first.displayOnly) watchTestSession()"),
-        )
-        assertTrue(
-            "the display run gets the proxy page's timeout floor",
-            commands.contains("if (display && live) DISPLAY_TEST_TIMEOUT_MS") &&
-                commands.contains("internal const val DISPLAY_TEST_TIMEOUT_MS = URL_TEST_TIMEOUT_FLOOR_MS"),
-        )
+    fun `the display run pushes its result without a document write or catalog reload`() = runBlocking {
+        connect()
+        val revision = FlroneBridge.catalogRevision
+        assertTrue(FlroneCommands.displayCurrentAwait(listOf(7L)) { ProbeResult(it, latency = 85) })
+        val display = FlroneBridge.state.value.dashboard.displayLatency!!
+        assertEquals(7L, display.first)
+        assertEquals(85, display.second.first)
+        assertEquals(revision, FlroneBridge.catalogRevision)
+        assertEquals(8_000, FlroneCommands.DISPLAY_TEST_TIMEOUT_MS)
     }
 
     @Test
-    fun `a failed display attempt never paints over a working stored verdict`() {
-        // The pre.57 regression: one failed display run (a cold first dial) wrote -1 into the
-        // overlay, and the wire served the overlay over the catalog forever, so the card said
-        // Unreachable while the Proxy page measured normally.
-        val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
-        val direct = commands.substringAfter("private suspend fun displayCurrentAwait")
-            .substringBefore("/** The stop tail")
-        TestSource.bounded(direct, commands, "FlroneCommands.displayCurrentAwait")
-        assertTrue(
-            "only a working verdict may reach the overlay",
-            direct.contains("if (ProxyEntity.isWorking(latency))") &&
-                direct.contains("FlroneBridge.noteDisplayLatency(profileId, latency)"),
-        )
+    fun `a failed display attempt never paints over a working stored verdict`() = runBlocking {
+        connect()
+        for (outcome in listOf(
+            ProbeResult(7L, error = "timeout"), ProbeResult(7L, latency = 85, measured = false),
+            ProbeResult(7L, error = ERROR_ABORTED), ProbeResult(7L, latency = 0),
+        )) {
+            FlroneCommands.displayCurrentAwait(listOf(7L)) { outcome }
+            assertNull(FlroneBridge.state.value.dashboard.displayLatency)
+        }
+        FlroneCommands.displayCurrentAwait(listOf(7L)) { ProbeResult(it, error = "timeout", connectOnly = true) }
+        assertEquals(-2, FlroneBridge.state.value.dashboard.displayLatency!!.second.first)
     }
 
     @Test
-    fun `the live display run measures outside the engine's session mutex`() {
+    fun `the live display run measures outside the engine's session mutex`() = runBlocking {
+        connect()
+        // A missing/ambiguous id or mismatched exit must return before any tag lookup,
+        // probe box, session, notification, document write or group cleanup.
+        for (ids in listOf(emptyList(), listOf(0L), listOf(8L), listOf(7L, 8L))) {
+            assertFalse(FlroneCommands.testNodeAwait("group", ids, display = true))
+        }
+        DataStore.serviceState = BaseService.State.Connecting
+        assertFalse(FlroneCommands.testNodeAwait("group", listOf(7L), display = true))
         val commands = source("src/main/java/io/flrone/bridge/FlroneCommands.kt")
-        val direct = commands.substringAfter("private suspend fun displayCurrentAwait")
-            .substringBefore("/** The stop tail")
+        val direct = commands.substringAfter("internal suspend fun displayCurrentAwait").substringBefore("suspend fun selectProfileAwait")
         TestSource.bounded(direct, commands, "FlroneCommands.displayCurrentAwait")
-        assertTrue(
-            "a live display run must take the direct path before any session starts",
-            commands.contains("if (target.first.displayOnly && target.first.testCurrent)") &&
-                commands.contains("return displayCurrentAwait(target.first)"),
-        )
-        assertTrue(
-            "the direct path measures through the shared single-attempt helper",
-            direct.contains("UrlTestRunner.measureCurrent(") && direct.contains("singleAttempt = true,"),
-        )
-        assertFalse(
-            "the direct path must not start a session or take the engine's mutex",
-            direct.contains("TestSessionClient.start") || direct.contains("TestEngine"),
-        )
-        assertTrue(
-            "the direct result rides the same display overlay",
-            direct.contains("FlroneBridge.noteDisplayLatency(profileId, latency)"),
-        )
-        assertTrue(
-            "an expired direct run stops the core tests instead of leaving them unwatched",
-            direct.contains("CoreInstance.stopTests()"),
-        )
+        assertTrue(direct.contains("singleAttempt = true") && direct.contains("TestTags::awaitDisplay"))
+        assertFalse(direct.contains("TestSessionClient") || direct.contains("stopTests()"))
+    }
 
-        val runner = source("src/main/java/io/nekohasekai/sagernet/bg/test/UrlTestRunner.kt")
-        val measure = runner.substringAfter("internal suspend fun measureCurrent")
-            .substringBefore("/**\n * Whether a live URL result")
-        TestSource.bounded(measure, runner, "UrlTestRunner.measureCurrent")
-        assertTrue(
-            "cross-talk with a concurrent session is prevented at the tag level",
-            measure.contains("TestTags.holding(listOf(TestTags.CURRENT))"),
-        )
-        assertTrue(
-            "the storing path keeps its one retry; only the display run is single-attempt",
-            measure.contains("val attempts = if (singleAttempt) 1 else 2"),
-        )
+    @Test
+    fun `a result cannot follow a stop or a round trip to another node`() = runBlocking {
+        connect()
+        FlroneCommands.displayCurrentAwait(listOf(7L)) {
+            SelectionMirror.write(8L)
+            SelectionMirror.write(7L)
+            ProbeResult(it, latency = 100)
+        }
+        assertNull(FlroneBridge.state.value.dashboard.displayLatency)
+        FlroneCommands.displayCurrentAwait(listOf(7L)) {
+            DataStore.serviceState = BaseService.State.Stopping
+            ProbeResult(it, latency = 90)
+        }
+        assertNull(FlroneBridge.state.value.dashboard.displayLatency)
+    }
+
+    @Test
+    fun `abandoning a display wait keeps the tags until the core really ends`() = runBlocking<Unit> {
+        lateinit var finish: () -> Unit
+        val display = async(start = CoroutineStart.UNDISPATCHED) {
+            TestTags.awaitDisplay { finish = it }
+        }
+        display.cancelAndJoin()
+        val manual = async(start = CoroutineStart.UNDISPATCHED) {
+            TestTags.holding(listOf("proxy")) { 42 }
+        }
+        try {
+            assertFalse(manual.isCompleted)
+            // A second display request, cancelled in the queue, cannot steal or free either tag.
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+                TestTags.awaitDisplay { error("started after cancellation") }
+            }
+            waiting.cancelAndJoin()
+            assertFalse(manual.isCompleted)
+        } finally {
+            finish()
+        }
+        assertEquals(42, withTimeout(2_000) { manual.await() })
+    }
+
+    @Test
+    fun `a synchronous core start failure releases the live tags`() = runBlocking<Unit> {
+        val failure = runCatching { TestTags.awaitDisplay { error("no running instance") } }
+        assertEquals("no running instance", failure.exceptionOrNull()?.message)
+        withTimeout(2_000) { TestTags.awaitDisplay { done -> done() } }
     }
 
     @Test

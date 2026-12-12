@@ -1,51 +1,53 @@
 package io.flrone.bridge
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
 
 /**
- * One egress probe per route at a time.
- *
- * `FlroneEgress.probe` used to cancel every active OkHttp call whenever its mutex
- * was locked and start a fresh five-source race. Two taps on the IP card — or a
- * tap while the Connected prewarm was still running — therefore threw away a
- * probe that was about to answer and paid the primary budget all over again.
- *
- * Here a request for the same route joins the answer already in flight. A forced
- * tap upgrades that answer to a refresh instead of restarting it: the probe it
- * joins is by construction a network check (cache hits never enter this gate),
- * so the tap gets the fresh answer it asked for without a second race. A route
- * flip is the only case that cancels, because the old answer cannot describe the
- * new exit — and it cancels only the calls of that superseded probe, never the
- * calls of a probe that replaced it in the meantime.
- *
- * Pure Kotlin so the coalescing contract is exercised on the JVM with no
- * DataStore and no network.
+ * Coalesce taps and prewarms for the same route. The lock protects only the choice of
+ * owner, never the probe or a join: a route flip must not wait behind the old network IO.
  */
 internal class EgressProbeGate {
+    /** Calls are registered concurrently by the sources, possibly after a route invalidation. */
+    internal class Calls {
+        private val active = mutableListOf<Call>()
+        private var cancelled = false
 
-    private class Entry(
-        val direct: Boolean,
-        var force: Boolean,
-        val result: CompletableDeferred<FlroneEgress.Info>,
-        val calls: MutableList<Call>,
-    )
+        fun add(call: Call): Boolean {
+            synchronized(this) {
+                if (!cancelled) return active.add(call)
+            }
+            call.cancel()
+            return false
+        }
 
-    private val mutex = Mutex()
+        /** A late answer must not repopulate the cache that the route change just cleared. */
+        fun publish(store: () -> Unit): Boolean = synchronized(this) {
+            if (cancelled) return false
+            store()
+            true
+        }
 
-    @Volatile
-    private var current: Entry? = null
+        fun cancel() {
+            val pending = synchronized(this) {
+                if (cancelled) return
+                cancelled = true
+                active.toList().also { active.clear() }
+            }
+            pending.forEach { runCatching { it.cancel() } }
+        }
+    }
 
-    /** Probes that actually ran the body; repeated taps on one route do not move it. */
-    @Volatile
-    var starts: Int = 0
+    private class Entry(val direct: Boolean, var force: Boolean) {
+        val result = CompletableDeferred<FlroneEgress.Info>()
+        val calls = Calls()
+    }
+
+    private val lock = Any()
+    @Volatile private var current: Entry? = null
+    @Volatile var starts: Int = 0
         private set
-
-    /** Times a forced request joined and upgraded an already-running probe. */
-    @Volatile
-    var upgrades: Int = 0
+    @Volatile var upgrades: Int = 0
         private set
 
     val inFlight: Boolean get() = current != null
@@ -53,55 +55,40 @@ internal class EgressProbeGate {
     suspend fun run(
         direct: Boolean,
         force: Boolean,
-        body: suspend (calls: MutableList<Call>) -> FlroneEgress.Info,
+        body: suspend (calls: Calls) -> FlroneEgress.Info,
     ): FlroneEgress.Info {
-        val active = current
-        if (active != null && active.direct == direct) return join(active, force)
-
-        return mutex.withLock {
-            val held = current
-            if (held != null && held.direct == direct) {
-                join(held, force)
+        val previous: Entry?
+        val entry = synchronized(lock) {
+            previous = current
+            if (previous != null && previous.direct == direct) {
+                if (force && !previous.force) {
+                    previous.force = true
+                    upgrades++
+                }
+                previous
             } else {
-                if (held != null) {
-                    // The route moved: drop the calls of that superseded probe so it
-                    // releases the gate quickly, and make its answer unobservable.
-                    cancel(held)
-                    held.result.cancel()
-                }
-                val entry = Entry(direct, force, CompletableDeferred(), mutableListOf())
-                current = entry
                 starts++
-                try {
-                    val answer = body(entry.calls)
-                    entry.result.complete(answer)
-                    answer
-                } catch (t: Throwable) {
-                    entry.result.completeExceptionally(t)
-                    throw t
-                } finally {
-                    cancel(entry)
-                    if (current === entry) current = null
-                }
+                Entry(direct, force).also { current = it }
             }
         }
-    }
-
-    private suspend fun join(entry: Entry, force: Boolean): FlroneEgress.Info {
-        if (force && !entry.force) {
-            entry.force = true
-            upgrades++
+        if (entry === previous) return entry.result.await()
+        previous?.calls?.cancel()
+        try {
+            val answer = body(entry.calls)
+            entry.result.complete(answer)
+            return answer
+        } catch (t: Throwable) {
+            entry.result.completeExceptionally(t)
+            throw t
+        } finally {
+            synchronized(lock) { if (current === entry) current = null }
+            entry.calls.cancel()
         }
-        return entry.result.await()
     }
 
-    /** Cancels the calls of the probe currently in flight; the probe returns on its own. */
+    /** Detach first: a new tunnel route must not join the old tunnel's unfinished probe. */
     fun cancelActive() {
-        current?.let(::cancel)
-    }
-
-    private fun cancel(entry: Entry) {
-        entry.calls.forEach { runCatching { it.cancel() } }
-        entry.calls.clear()
+        val entry = synchronized(lock) { current.also { current = null } }
+        entry?.calls?.cancel()
     }
 }

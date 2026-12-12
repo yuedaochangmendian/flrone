@@ -2,6 +2,7 @@ package io.flrone.bridge
 
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,6 +36,7 @@ import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -96,12 +98,90 @@ internal suspend fun <T> awaitFirstAnswer(
 /**
  * The cleartext source's hold (KB-01): wait up to [windowMs], but return as soon as
  * [released] completes — the race releases it once every HTTPS source has finished
- * without an answer, because there is then nothing left to protect by keeping the
- * exit identity off the cleartext wire. Split out so the JVM test pins both halves:
- * the hold stands while HTTPS is in flight, and it ends early when HTTPS is exhausted.
+ * **without an answer**, because there is then nothing left to protect by keeping the
+ * exit identity off the cleartext wire. An HTTPS *answer* is not a release: the race
+ * cancels the held leg instead, and [raceFirstAnswer] re-checks the answer flag before
+ * asking. Split out so the JVM test pins both halves: the hold stands while HTTPS is in
+ * flight, and it ends early when HTTPS is exhausted.
  */
 internal suspend fun holdCleartext(released: CompletableDeferred<Unit>, windowMs: Long) {
     withTimeoutOrNull(windowMs) { released.await() }
+}
+
+/** Whether the cleartext source is held back: always, except when the operator asked for it by name. */
+internal fun holdsCleartext(provider: String): Boolean = provider != "ip-api"
+
+/**
+ * One leg of the egress race: the URL that names it and how one request is performed.
+ * Split out from [FlroneEgress.race] so the JVM test drives the real race with fake legs
+ * — no OkHttp, no DataStore and no network.
+ */
+internal class EgressRaceSource<T : Any>(val url: String, val fetch: suspend () -> T?) {
+    /** ip-api is the only plaintext source; everything else is expected to be HTTPS (KB-01). */
+    val isCleartext: Boolean get() = url.startsWith("http://")
+}
+
+/**
+ * Runs the race: every source at once, the first answer wins.
+ *
+ * HTTPS legs are launched first, and a cleartext leg is held back (KB-01) until either
+ * every HTTPS leg has finished **without an answer** or [holdMs] has passed. The hold is
+ * never released by an HTTPS answer: the wait for the first answer ends on that answer and
+ * the remaining legs are cancelled before they can ask, and the held leg re-checks the
+ * answer flag immediately before its request so a window that expires while an HTTPS answer
+ * is in flight cannot put the exit identity on the plaintext wire after HTTPS has answered.
+ * [windowMs] caps the wait for the first answer; a race where every source failed ends at
+ * once instead of waiting out [windowMs] ([awaitFirstAnswer]).
+ */
+internal suspend fun <T : Any> raceFirstAnswer(
+    sources: List<EgressRaceSource<T>>,
+    windowMs: Long,
+    holdMs: Long,
+    deferCleartext: Boolean,
+): T? = coroutineScope {
+    val answers = Channel<T>(Channel.UNLIMITED)
+    val answered = AtomicBoolean(false)
+    val httpsSources = sources.filterNot { it.isCleartext }
+    val cleartextSources = sources.filter { it.isCleartext }
+    val held = deferCleartext && httpsSources.isNotEmpty()
+    val jobs = mutableListOf<Job>()
+    val httpsJobs = httpsSources.map { source ->
+        launch {
+            source.fetch()?.let { answer ->
+                answered.set(true)
+                answers.send(answer)
+            }
+        }
+    }
+    jobs += httpsJobs
+    val cleartextReleased = CompletableDeferred<Unit>()
+    if (held) {
+        launch {
+            httpsJobs.forEach { it.join() }
+            // Only exhaustion frees the plaintext leg. When an HTTPS leg answered there is
+            // nothing left to fall back to, so the hold is not completed and the leg dies
+            // with the rest once [awaitFirstAnswer] returns.
+            if (!answered.get()) cleartextReleased.complete(Unit)
+        }
+    }
+    cleartextSources.forEach { source ->
+        jobs += launch {
+            if (held) holdCleartext(cleartextReleased, holdMs)
+            if (!answered.get()) {
+                source.fetch()?.let { answer ->
+                    answered.set(true)
+                    answers.send(answer)
+                }
+            }
+        }
+    }
+    try {
+        awaitFirstAnswer(answers, jobs, windowMs)
+    } finally {
+        // A leg that has not asked yet (a held cleartext one, or any sibling that lost the
+        // race) must never ask: cancel them all before the caller reports the answer.
+        jobs.forEach { it.cancel() }
+    }
 }
 
 /** Whether an answer carries operator/AS fields; the freeipapi fallback is location only. */
@@ -413,7 +493,7 @@ object FlroneEgress {
         force: Boolean,
         direct: Boolean,
         onError: (String) -> Unit,
-        calls: MutableList<Call>,
+        calls: EgressProbeGate.Calls,
     ): Info {
         if (!force && isFresh(direct)) return cached(direct)
         val http = clientFor(direct)
@@ -429,12 +509,16 @@ object FlroneEgress {
         val failure = AtomicReference<String?>(null)
         val answer = race(http, failure, calls)
         if (answer != null && !answer.isEmpty) {
-            if (direct) {
-                cachedDirect = answer
-                cachedDirectAt = System.currentTimeMillis()
-            } else {
-                cached = answer
-                cachedAt = System.currentTimeMillis()
+            // A route flip may have invalidated while the race ran: a late answer must not
+            // repopulate the cache the invalidation just cleared.
+            calls.publish {
+                if (direct) {
+                    cachedDirect = answer
+                    cachedDirectAt = System.currentTimeMillis()
+                } else {
+                    cached = answer
+                    cachedAt = System.currentTimeMillis()
+                }
             }
             return answer
         }
@@ -463,7 +547,7 @@ object FlroneEgress {
     private suspend fun race(
         http: OkHttpClient,
         failure: AtomicReference<String?>,
-        calls: MutableList<Call>,
+        calls: EgressProbeGate.Calls,
     ): Info? = coroutineScope {
         val startedAt = System.currentTimeMillis()
         val budget = probeBudget
@@ -489,41 +573,14 @@ object FlroneEgress {
             // waiting out the preferred source's whole head start. `awaitFirstAnswer`
             // also ends the wait the moment every source has failed, so a route where
             // nothing answers paints the failure instead of an 8 s skeleton.
-            val answers = Channel<Info>(Channel.UNLIMITED)
-            val deferCleartext = provider != "ip-api"
-            val jobs = mutableListOf<Job>()
-            // The cleartext hold (KB-01) is released early once every HTTPS source has
-            // finished without an answer: there is nothing left to protect, and the
-            // card must not wait out the window for a race that is already lost. While
-            // any HTTPS source is still in flight the hold stands. The HTTPS jobs are
-            // launched first so the releaser can join exactly them; the cleartext job
-            // is not part of what the releaser watches (it would wait on itself).
-            val httpsSources = sources.filterNot { it.first.startsWith("http://") }
-            val cleartextSources = sources.filter { it.first.startsWith("http://") }
-            val httpsJobs = httpsSources.map { (url, parse) ->
-                launch {
-                    fetch(http, url, parse, calls, failure)?.let { answers.send(it) }
-                }
-            }
-            jobs += httpsJobs
-            val cleartextReleased = CompletableDeferred<Unit>()
-            if (deferCleartext && httpsJobs.isNotEmpty()) {
-                launch {
-                    httpsJobs.forEach { it.join() }
-                    cleartextReleased.complete(Unit)
-                }
-            }
-            cleartextSources.forEach { (url, parse) ->
-                jobs += launch {
-                    if (deferCleartext && httpsJobs.isNotEmpty()) {
-                        holdCleartext(cleartextReleased, budget.primaryMs)
-                    }
-                    fetch(http, url, parse, calls, failure)?.let { answers.send(it) }
-                }
-            }
-            val firstWindow = budget.remainingAfter(System.currentTimeMillis() - startedAt)
-            val identity = awaitFirstAnswer(answers, jobs, firstWindow)
-            jobs.forEach { it.cancel() }
+            val identity = raceFirstAnswer(
+                sources = sources.map { (url, parse) ->
+                    EgressRaceSource<Info>(url) { fetch(http, url, parse, calls, failure) }
+                },
+                windowMs = budget.remainingAfter(System.currentTimeMillis() - startedAt),
+                holdMs = budget.primaryMs,
+                deferCleartext = holdsCleartext(provider),
+            )
             val remaining = budget.remainingAfter(System.currentTimeMillis() - startedAt)
             val location = locationJob?.let { job ->
                 if (remaining <= 0) {
@@ -538,8 +595,7 @@ object FlroneEgress {
         } finally {
             // Whatever is still in flight is no longer wanted: cancelling the calls unblocks the
             // threads that a cancelled coroutine cannot interrupt on its own.
-            calls.forEach { runCatching { it.cancel() } }
-            calls.clear()
+            calls.cancel()
         }
     }
 
@@ -548,12 +604,13 @@ object FlroneEgress {
         http: OkHttpClient,
         url: String,
         parse: (JSONObject) -> Info,
-        calls: MutableList<Call>,
+        calls: EgressProbeGate.Calls,
         failure: AtomicReference<String?>,
     ): Info? = withContext(Dispatchers.IO) {
         try {
             val call = http.newCall(Request.Builder().url(url).header("Accept", "application/json").build())
-            calls += call
+            // An invalidated probe must not ask: add() cancels the call itself when closed.
+            if (!calls.add(call)) return@withContext null
             runCall(call)?.use { response ->
                 if (!response.isSuccessful) {
                     failure.set("HTTP ${response.code}")
@@ -563,6 +620,8 @@ object FlroneEgress {
                 if (info.isEmpty) failure.set("Empty answer")
                 info.takeUnless { it.isEmpty }?.copy(source = url)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             failure.set(e.message ?: e.javaClass.simpleName)
             null

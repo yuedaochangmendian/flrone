@@ -51,6 +51,31 @@ void main() {
     expect(validateRouteObject(route), contains('undefined rule set'));
   });
 
+  test('the kernel can derive a bundled tag but not an unknown one', () {
+    final route = validRoute();
+    route['rules'] = [
+      {
+        'type': 'logical',
+        'mode': 'or',
+        'outbound': 'proxy',
+        'rules': [
+          {
+            'rule_set': ['geoip-cn', 'catalog-only'],
+          },
+        ],
+      },
+    ];
+    expect(
+      validateRouteObject(route, catalog: {'geoip-cn', 'catalog-only'}),
+      isNull,
+    );
+    expect(
+      validateRouteObject(route, catalog: {'other'}),
+      contains('undefined rule set catalog-only'),
+    );
+    expect(routeRuleSets(route), hasLength(1));
+  });
+
   test('duplicate provider tags are refused', () {
     final route = validRoute();
     route['rule_set'] = <Object?>[

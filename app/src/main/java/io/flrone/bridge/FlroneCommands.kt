@@ -5,8 +5,10 @@ import android.net.Uri
 import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.test.ProbeResult
 import io.nekohasekai.sagernet.bg.test.TestSession
 import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.bg.test.TestTags
 import io.nekohasekai.sagernet.bg.test.UrlTestRunner
 import io.nekohasekai.sagernet.bg.test.effectiveTestUrl
 import io.nekohasekai.sagernet.database.DataStore
@@ -18,7 +20,6 @@ import io.nekohasekai.sagernet.group.SubscriptionFetch
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
-import io.flrone.core.CoreInstance
 import io.flrone.flutter.KernelServiceActions
 import io.flrone.flutter.SubscriptionRouter
 import io.flrone.flutter.SubscriptionHostFetch
@@ -28,11 +29,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A URL test's shortest timeout. Eight seconds covers a cold muxed handshake plus the live probe's retry; a
@@ -111,13 +110,8 @@ object FlroneCommands {
     /**
      * The proxy page tests the actual running exit whenever it targets that profile. A probe box remains only
      * for offline/other-node tests, because a probe-only verdict is not allowed to replace a live usable node.
-     *
-     * [display] is the status card's show-only variant (P0-2/P1-5): a live display run is
-     * measured directly by [displayCurrentAwait] (single attempt, short budget, no session
-     * mutex) and pushed through the display-latency overlay. A non-live display call keeps
-     * the ordinary probe-box session but stores nothing.
      */
-    private fun urlTestSpec(ids: List<Long>, scopeLabel: String, display: Boolean = false): TestSpec {
+    private fun urlTestSpec(ids: List<Long>, scopeLabel: String): TestSpec {
         val live = DataStore.serviceState.connected && ids.size == 1 && ids[0] == ProfileManager.runningProfileId()
         // One resolver for every session path: a set `test_url` is used verbatim
         // (trimmed), and only an unset/blank one falls back to the documented
@@ -127,20 +121,16 @@ object FlroneCommands {
             kind = TestSpec.KIND_URL,
             profileIds = ids.toLongArray(),
             testCurrent = live,
-            persistCurrentResult = live && !display,
-            displayOnly = display,
+            persistCurrentResult = live,
             scopeLabel = scopeLabel,
             url = url,
-            timeoutMs = if (display && live) DISPLAY_TEST_TIMEOUT_MS
-            else maxOf(DataStore.urlTestTimeoutMs, FLCLASH_TEST_TIMEOUT_MS),
+            timeoutMs = maxOf(DataStore.urlTestTimeoutMs, FLCLASH_TEST_TIMEOUT_MS),
         )
     }
 
     /**
-     * A test writes its results from the service process ([TestSessionClient]), whose profile updates the catalog's
-     * in-process listeners never hear — the cards would keep their old latency until the next cold start. The session
-     * reports back here, because this is the process that started it, so each result batch re-reads the catalog once;
-     * the debouncer coalesces any results that arrive while that refresh is in flight.
+     * Refresh the proxy cards once per batch of stored results and once at session end.
+     * The debouncer coalesces changes that arrive while the catalog is being read.
      */
     private fun watchTestSession() {
         if (testWatcher?.isActive == true) return
@@ -251,19 +241,15 @@ object FlroneCommands {
      * as the spinner should. Resolve the target, start one session, and answer
      * once that session has finished.
      *
-     * [display] is the status card's show-only variant and takes a different road
-     * (P0-2/P1-5): [displayCurrentAwait] measures the running exit directly, without
-     * the engine's session mutex — a proxy-page sweep in flight cannot refuse the
-     * capsule's number — and pushes the result through the display-latency overlay.
-     * It requires the live condition (one id, the running node, service Connected);
-     * anything else falls back to the ordinary session path, which stores nothing
-     * for a display call either (`persistCurrentResult = live && !display`).
+     * A display request must never reach a probe-box session: runProfiles persists results
+     * and may clear unavailable profiles. Don't resolve an absent id by group name either.
      */
     suspend fun testNodeAwait(tag: String, profileIds: List<Long> = emptyList(), display: Boolean = false): Boolean {
+        if (display) return withContext(Dispatchers.IO) { displayCurrentAwait(profileIds) }
         val target = withContext(Dispatchers.IO) {
             if (profileIds.isNotEmpty()) {
                 val ids = profileIds.distinct()
-                return@withContext urlTestSpec(ids, tag, display) to 0L
+                return@withContext urlTestSpec(ids, tag) to 0L
             }
             val groups = GroupRepo.all()
             val group = groups.firstOrNull { it.displayName() == tag }
@@ -278,16 +264,11 @@ object FlroneCommands {
             } ?: return@withContext null
             val profile = ProfileManager.members(owner.id).firstOrNull { it.displayName() == tag }
                 ?: return@withContext null
-            urlTestSpec(listOf(profile.id), profile.displayName(), display) to profile.groupId
+            urlTestSpec(listOf(profile.id), profile.displayName()) to profile.groupId
         } ?: return false
-        if (target.first.displayOnly && target.first.testCurrent) {
-            return displayCurrentAwait(target.first)
-        }
         val before = TestSessionClient.state.value
         if (!TestSessionClient.start(target.first, target.second)) return false
-        // A display fallback stores nothing, so there is nothing for the catalog watcher to
-        // refresh; its result reaches the card through the session's show-only report instead.
-        if (!target.first.displayOnly) watchTestSession()
+        watchTestSession()
         // Scaled by the node count: the flat 45 s cap cut big group runs off mid-sweep.
         val finished = withTimeoutOrNull(sessionBudgetMs(target.first)) {
             TestSessionClient.state.first { state ->
@@ -297,63 +278,38 @@ object FlroneCommands {
         if (finished != null) return true
         TestSessionClient.stop()
         delay(500)
-        if (!target.first.displayOnly) FlroneBridge.scheduleRefresh(immediate = true)
+        FlroneBridge.scheduleRefresh(immediate = true)
         return false
     }
 
-    /**
-     * The status card's direct live measurement (P1-5): one attempt at the display budget,
-     * no [TestSession]/engine mutex, no notification, no document write. Cross-talk with a
-     * concurrent session is prevented by `TestTags.CURRENT` inside [UrlTestRunner.measureCurrent]
-     * (every test of the running instance holds the same tag), so this waits for the other
-     * test's turn on the tag instead of being refused by the session lock.
-     *
-     * The overall wait is the attempt budget plus a stop allowance; on expiry the core tests
-     * are stopped (the same lever a session's stop pulls) and the call answers false — the
-     * capsule keeps its last value. Only a working verdict is pushed through the display
-     * overlay (a failed attempt must not paint over a working stored number, the same rule
-     * the storing path applies), and a zero/aborted code never blanks a real number either.
-     */
-    private suspend fun displayCurrentAwait(spec: TestSpec): Boolean {
-        val profileId = spec.profileIds.firstOrNull() ?: return false
-        val url = effectiveTestUrl(spec.url.ifBlank { DataStore.testUrl })
-        val outcome = withTimeoutOrNull(DISPLAY_TEST_TIMEOUT_MS + DISPLAY_STOP_ALLOWANCE_MS) {
-            UrlTestRunner.measureCurrent(
-                profileId,
-                url,
-                spec.timeoutMs.takeIf { it > 0 } ?: DISPLAY_TEST_TIMEOUT_MS,
-                singleAttempt = true,
-            ) { start ->
-                // No session to consult: suspend until the core reports done. A cancelled
-                // caller (the timeout below) stops the core test so nothing runs on unwatched.
-                suspendCancellableCoroutine { continuation ->
-                    start { if (continuation.isActive) continuation.resume(Unit) }
-                    continuation.invokeOnCancellation { CoreInstance.stopTests() }
-                }
-            }
-        }
-        if (outcome == null) {
-            CoreInstance.stopTests()
-            return false
-        }
-        val latency = if (outcome.measured) {
-            TestSession.latencyCode(outcome.latency, outcome.error, outcome.connectOnly)
-        } else {
-            0
-        }
-        // Only a working verdict reaches the capsule (P0-2 regression fix, the same rule
-        // shouldPersistCurrentResult applies to the storing path): a failed display attempt —
-        // typically the first dial through an exit that has just started — must not paint
-        // "Unreachable" over a working stored number. The card keeps its last value instead;
-        // a genuinely dead node still shows the stored failure the Proxy page sees.
-        if (ProxyEntity.isWorking(latency)) {
-            FlroneBridge.noteDisplayLatency(profileId, latency)
+    /** One live attempt on IO. The extra 2 s covers tag contention and the core's polling tail. */
+    internal suspend fun displayCurrentAwait(
+        profileIds: List<Long>,
+        measure: suspend (Long) -> ProbeResult = ::measureDisplay,
+    ): Boolean {
+        val profileId = profileIds.singleOrNull()?.takeIf { it > 0L } ?: return false
+        val generation = FlroneBridge.state.value.dashboard.displayGeneration
+        if (!isLive(profileId)) return false
+        val outcome = withTimeoutOrNull(DISPLAY_TEST_TIMEOUT_MS + 2_000L) { measure(profileId) } ?: return false
+        if (!isLive(profileId)) return false
+        // A cold failure, abort or missing verdict must not paint over a working stored one.
+        if (outcome.measured) {
+            val latency = TestSession.latencyCode(outcome.latency, outcome.error, outcome.connectOnly)
+            if (ProxyEntity.isWorking(latency)) FlroneBridge.noteDisplayLatency(profileId, latency, generation)
         }
         return true
     }
 
-    /** The stop tail allowed on top of the display attempt before the call gives up. */
-    private const val DISPLAY_STOP_ALLOWANCE_MS = 2_000L
+    private fun isLive(profileId: Long) =
+        DataStore.serviceState.connected && ProfileManager.runningProfileId() == profileId
+
+    private suspend fun measureDisplay(profileId: Long): ProbeResult = UrlTestRunner.measureCurrent(
+        profileId,
+        effectiveTestUrl(DataStore.testUrl),
+        DISPLAY_TEST_TIMEOUT_MS,
+        singleAttempt = true,
+        awaitCore = TestTags::awaitDisplay,
+    )
 
     /** Awaitable variant: completes after the selection is persisted, so the caller can
      *  safely rebuild the core config without racing the DB write. */

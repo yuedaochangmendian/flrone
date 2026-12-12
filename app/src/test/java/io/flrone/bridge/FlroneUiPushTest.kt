@@ -141,6 +141,10 @@ class FlroneUiPushTest {
         assertEquals(120 to 1_500L, FlroneUiPush.selectedLatency(85 to 1_000L, 120, 1_500L))
         // Equal stamps: the stored value is authoritative.
         assertEquals(120 to 1_000L, FlroneUiPush.selectedLatency(85 to 1_000L, 120, 1_000L))
+        // ProxyEntity.recordLatency stores only whole seconds. A later manual result
+        // in the same second must not lose to the extra digits in a display timestamp.
+        assertEquals(95 to 9_000L, FlroneUiPush.selectedLatency(85 to 9_482L, 95, 9_000L))
+        assertEquals(85 to 9_482L, FlroneUiPush.selectedLatency(85 to 9_482L, 95, 8_000L))
         // No overlay: the catalog alone.
         assertEquals(120 to 1_000L, FlroneUiPush.selectedLatency(null, 120, 1_000L))
         // An untested node (testedAt 0) never outranks a fresh display measurement.

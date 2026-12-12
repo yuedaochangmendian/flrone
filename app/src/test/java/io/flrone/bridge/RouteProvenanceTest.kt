@@ -60,6 +60,14 @@ class RouteProvenanceTest {
     }
 
     @Test
+    fun `two members with identical labels have distinct route signatures`() {
+        val row = io.flrone.model.ProxyGroup(id = 3, tag = "test", selected = "duplicate", selectedId = 11)
+        fun stamp(group: io.flrone.model.ProxyGroup) = signature(selections = listOf(RouteProvenance.selection(group)))
+        assertNotEquals(stamp(row), stamp(row.copy(selectedId = 12)))
+        assertEquals(stamp(row), stamp(row.copy(selected = "renamed")))
+    }
+
+    @Test
     fun `an explicit bump moves the version without a new signature`() {
         RouteProvenance.reset()
         RouteProvenance.observe(signature())

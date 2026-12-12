@@ -442,7 +442,7 @@ Json routeNewProvider() => <String, dynamic>{
 /// The first problem in one route object, or null when it is saveable. The
 /// kernel validates the final document again; this is the form's own gate so a
 /// typo is reported on the field that carries it.
-String? validateRouteObject(Json route) {
+String? validateRouteObject(Json route, {Set<String> catalog = const {}}) {
   for (final key in route.keys) {
     if (!routeObjectKeys.contains(key)) {
       return 'Unsupported route field: $key';
@@ -462,6 +462,9 @@ String? validateRouteObject(Json route) {
     if (tag == null) return 'Rule set provider #${index + 1} needs a tag';
     if (!tags.add(tag)) return 'Duplicate rule set tag: $tag';
   }
+  // Go derives missing catalog providers at save time. A local declaration can
+  // override one, but duplicate declarations above must still be rejected.
+  tags.addAll(catalog);
   final rules = routeRules(route);
   for (var index = 0; index < rules.length; index++) {
     final problem = validateRule(rules[index], tags, index);

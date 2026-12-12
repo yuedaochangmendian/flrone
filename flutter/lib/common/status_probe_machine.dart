@@ -9,6 +9,8 @@ library;
 
 import 'dart:async';
 
+import 'egress_cache.dart' show egressOutboundIdentity;
+
 /// Route provenance for the status card's probes (S7).
 ///
 /// The Dart route stamp catches a selection change only after the host has pushed it; a probe
@@ -49,7 +51,11 @@ class ProbeFreshness {
   /// first probe (there is no painted answer a transient failure could flicker), or the previous
   /// failure is still unconfirmed for this same route version. Returns false on the first
   /// ordinary failure of an established route, which asks the caller to retry once.
-  bool failure(int? routeVersion, {bool timeout = false, bool coldStart = false}) {
+  bool failure(
+    int? routeVersion, {
+    bool timeout = false,
+    bool coldStart = false,
+  }) {
     if (timeout || coldStart) return true;
     final repeated =
         _failed &&
@@ -113,21 +119,16 @@ final class StatusRouteSnapshot {
   final Object? lanStamp;
   final List<String> lanAddresses;
 
-  /// The group rows' `tag`/`selected` fields, as the host sends them.
+  /// The selected group members, using the same identity as the cache.
   final List<Map<String, dynamic>> groups;
-
-  List<String> get _selections =>
-      [for (final group in groups) '${group['tag']}:${group['selected']}']
-        ..sort();
 
   String get _sortedAddresses => ([...lanAddresses]..sort()).toString();
 
   /// The route half of the stamp: empty while the service is stopped.
   String get _route {
     if (!running) return '';
-    return '$dashboardStartedAt:$selectedConfigurationId:'
-        '${dashboardMode?.toString().toLowerCase()}:'
-        '${_selections.join(',')}';
+    return '$dashboardStartedAt:${dashboardMode?.toString().toLowerCase()}:'
+        '$selectionStamp';
   }
 
   /// The full route stamp: every field the card's invalidation watches.
@@ -142,8 +143,10 @@ final class StatusRouteSnapshot {
       '$lanStamp:$_sortedAddresses';
 
   /// The selection half: the profile and every group's chosen member.
-  String get selectionStamp =>
-      '$selectedConfigurationId:${_selections.join(',')}';
+  String get selectionStamp => egressOutboundIdentity(
+    groups: groups,
+    profileId: selectedConfigurationId,
+  );
 }
 
 /// A route move observed by [StatusProbeMachine.noteRoute].
@@ -261,6 +264,10 @@ final class StatusProbeMachine {
   /// probe ([coldStart]): the suppression exists to keep a painted answer from flickering, and
   /// a cold start has no answer yet — holding its first failure back only made the card wait
   /// the retry's whole budget on top (P1-4).
-  bool failure(int? routeVersion, {required bool timeout, bool coldStart = false}) =>
+  bool failure(
+    int? routeVersion, {
+    required bool timeout,
+    bool coldStart = false,
+  }) =>
       _freshness.failure(routeVersion, timeout: timeout, coldStart: coldStart);
 }

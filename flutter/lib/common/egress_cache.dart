@@ -45,16 +45,18 @@ final class EgressKey {
       'EgressKey(${routeVersion ?? '?'}, $outbound, ${context.isEmpty ? '—' : context})';
 }
 
-/// The outbound half of [EgressKey]: the active profile plus every group's `tag:selected`.
-///
-/// The host's counts-only group rows (the shape every screen but Proxies receives) still carry
-/// both fields, so the dashboard builds the same identity the Proxies screen would.
+/// The counts-only wire carries stable ids even for two nodes with the same name.
+/// Older hosts and remote controllers can still supply names alone.
 String egressOutboundIdentity({
   required List<Map<String, dynamic>> groups,
   required int profileId,
 }) {
   final selections = [
-    for (final group in groups) '${group['tag']}:${group['selected']}',
+    for (final group in groups)
+      if (group['id'] != null && group['selectedId'] != null)
+        '#${group['id']}:${group['selectedId']}'
+      else
+        '${group['tag']}:${group['selected']}',
   ]..sort();
   return '$profileId:${selections.join(',')}';
 }

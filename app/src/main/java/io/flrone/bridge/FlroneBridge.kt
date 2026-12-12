@@ -13,7 +13,6 @@ import io.nekohasekai.sagernet.ktx.Logs
 import moe.matsuri.nb4a.utils.CoreLog
 import io.flrone.model.FlroneStatus
 import io.flrone.model.FlroneUiState
-import io.flrone.model.DashboardState
 import io.flrone.model.MemoryInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +55,8 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
         // Main.immediate, so launching here keeps a main-thread callback contract whether
         // changeState came from main or a receiver.
         DataStore.serviceState = state
+        // Invalidate before dispatch: a stop and a restart can select the very same id.
+        if (!state.connected) clearDisplayLatency()
         scope.launch {
             // The service state is the other half of a restart loop: the core closing on its own and
             // the service bouncing are indistinguishable from the outside. One line per transition,
@@ -73,17 +74,11 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                     FlroneEgress.prewarm(direct = false)
                 }
                 // A start invalidates the exit the previous session reported; a stop makes the direct answer stale.
-                // The display latency belongs to the session/route that measured it: any transition drops it.
-                BaseService.State.Connecting, BaseService.State.Stopping -> {
-                    FlroneEgress.invalidate()
-                    clearDisplayLatency()
-                }
+                BaseService.State.Connecting, BaseService.State.Stopping -> FlroneEgress.invalidate()
                 BaseService.State.Stopped, BaseService.State.Idle -> {
                     connectedAt = null
                     FlroneEgress.invalidate()
-                    clearDisplayLatency()
                 }
-                else -> Unit
             }
             scheduleRefresh(immediate = true)
         }
@@ -119,31 +114,27 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
 
     // ------------------------------------------------------------------------------------------------ display latency
 
-    /**
-     * The status card's show-only measurement (P0-2), held in the UI state so the ordinary
-     * state collector pushes it: profile id -> (latency code, wall-clock ms). Written by
-     * [noteDisplayLatency] from a display test session, read by the dashboard wire for the
-     * selected node. Deliberately not persisted and not part of the catalog: it describes the
-     * running session only, and a stop or a route move drops it.
-     */
-    private fun DashboardState.withDisplayLatency(value: Pair<Long, Pair<Int, Long>>?): DashboardState =
-        if (displayLatency == value) this else copy(displayLatency = value)
-
-    /**
-     * Records a display-only latency for [profileId]. No catalog reload and no document write:
-     * this is the whole point of the display channel — the number reaches the card in one
-     * state push instead of after the cross-engine write + full reparse. A zero code (never
-     * measured / aborted) is ignored: it must not blank a real stored number.
-     */
-    fun noteDisplayLatency(profileId: Long, latency: Int) {
-        if (profileId <= 0L || latency == 0) return
+    /** Compare and publish in the same update: a concurrent invalidation must win even on a CAS retry. */
+    internal fun noteDisplayLatency(profileId: Long, latency: Int, generation: Long) {
         val entry = profileId to (latency to System.currentTimeMillis())
-        _state.update { it.copy(dashboard = it.dashboard.withDisplayLatency(entry)) }
+        _state.update { current ->
+            val dashboard = current.dashboard
+            if (generation != dashboard.displayGeneration) current
+            else current.copy(dashboard = dashboard.copy(displayLatency = entry))
+        }
     }
 
-    /** Drops the display overlay: the route/session it was measured on is gone. */
-    private fun clearDisplayLatency() {
-        _state.update { it.copy(dashboard = it.dashboard.withDisplayLatency(null)) }
+    /**
+     * Advance on the actual service, selection, mode and reload events, not when the wire later
+     * observes them. The first Started wire can arrive AFTER the new exit's probe has begun.
+     */
+    internal fun clearDisplayLatency() {
+        _state.update { current ->
+            val dashboard = current.dashboard
+            current.copy(dashboard = dashboard.copy(
+                displayGeneration = dashboard.displayGeneration + 1, displayLatency = null,
+            ))
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ route provenance
@@ -187,12 +178,11 @@ object FlroneBridge : GroupRepo.Listener, ProfileManager.Listener {
                 selectedProfileId = selectedProfileId,
                 mode = mode,
                 startedAt = startedAt,
-                selections = groups.map { "${it.tag}:${it.selected}" },
+                selections = groups.map(RouteProvenance::selection),
             ),
         )
         if (observation.moved) {
             FlroneEgress.invalidate()
-            clearDisplayLatency()
             FlroneEgress.prewarm(direct = !DataStore.serviceState.connected)
         }
         return observation.version

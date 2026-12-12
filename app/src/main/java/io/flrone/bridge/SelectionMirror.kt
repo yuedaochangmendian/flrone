@@ -35,6 +35,8 @@ internal object SelectionMirror {
                 Key.PROFILE_CURRENT to profileId.toString(),
             )
         )
+        // Invalidate in-flight probes even if A → B → A completes before the next catalog refresh.
+        FlroneBridge.clearDisplayLatency()
         return true
     }
 }

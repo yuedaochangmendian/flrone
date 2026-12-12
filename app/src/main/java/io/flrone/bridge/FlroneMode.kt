@@ -39,6 +39,8 @@ object FlroneMode {
 
     /** Stores the mode; the caller reloads the core so the new routing takes effect. */
     fun set(mode: Mode) {
+        val changed = mode != get()
         DataStore.configurationStore.putString(KEY, mode.id)
+        if (changed) FlroneBridge.clearDisplayLatency()
     }
 }

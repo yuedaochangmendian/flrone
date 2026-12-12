@@ -58,6 +58,17 @@ void main() {
     },
   );
 
+  test('stable ids distinguish duplicate labels and survive renames', () {
+    String identity(int id, String label) => egressOutboundIdentity(
+      profileId: 3,
+      groups: [
+        {'id': 3, 'tag': 'Proxy', 'selected': label, 'selectedId': id},
+      ],
+    );
+    expect(identity(11, 'same'), isNot(identity(12, 'same')));
+    expect(identity(11, 'same'), identity(11, 'renamed'));
+  });
+
   test('the key also separates transports under one outbound', () {
     const key = EgressKey(routeVersion: 7, outbound: '3:proxy:A');
     const restarted = EgressKey(

@@ -55,7 +55,7 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             session.options.url,
             session.options.timeoutMs,
             singleAttempt = false,
-            awaitCore = session::awaitCore,
+            awaitCore = { start -> TestTags.holding(TestTags.liveUrl) { session.awaitCore(start) } },
         )
         // A failed attempt must never replace a working verdict; the stats bar's show-only test stores nothing.
         val storedLatency = { ProfileManager.getProfile(profileId)?.latency ?: 0 }
@@ -107,10 +107,8 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
          * engine's session mutex cannot refuse the capsule's number. The session path calls
          * the same code with its own [awaitCore] (whose cancellation stops the core tests).
          *
-         * Cross-talk with a concurrent session is prevented at the tag level, not the session
-         * level: [TestTags.CURRENT] is held for the whole attempt, and every test of the
-         * running instance (sessions included) takes the same tag, so the Go result buffer
-         * is only ever claimed by one consumer at a time.
+         * [awaitCore] owns [TestTags.liveUrl] for the lifetime of each core request. The
+         * dashboard can abandon its wait before the native completion releases the tags.
          *
          * [singleAttempt] skips the retry: the live path has no warm-up request (test.go's
          * `twice` is probe-only), so a single cold muxed handshake can time out on an exit
@@ -140,11 +138,9 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
                 attempt++
                 val result = AtomicReference(ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false))
                 try {
-                    TestTags.holding(listOf(TestTags.CURRENT)) {
-                        awaitCore { done ->
-                            val handler = Handler({ profileId }, result::set, done)
-                            CoreTest.startUrlTest(request, handler::onResult, handler::onVPNStatus, handler::onDone)
-                        }
+                    awaitCore { done ->
+                        val handler = Handler({ profileId }, result::set, done)
+                        CoreTest.startUrlTest(request, handler::onResult, handler::onVPNStatus, handler::onDone)
                     }
                 } catch (e: CancellationException) {
                     throw e
