@@ -258,7 +258,7 @@ void main() {
     });
   });
 
-  test('selecting a node returns to the mode it was used with', () async {
+  test('selecting a node only records its mode, never switches', () async {
     final kernel = BoxFakeKernel();
     final preferences = <String, dynamic>{
       nodeModePreferenceKey: {'20': 'rule'},
@@ -272,13 +272,13 @@ void main() {
 
     expect(await box.configurationSelectProfile(20), true);
     await settle();
-    expect(kernel.modeCalls, ['rule']);
-    expect(decodeNodeModes(preferences[nodeModePreferenceKey]), {20: 'rule'});
     expect(
-      kernel.selectionCalls,
-      0,
-      reason: 'the replayed mode switch already reloaded the core',
+      kernel.modeCalls,
+      isEmpty,
+      reason: 'the user picked a node, not a mode',
     );
+    expect(decodeNodeModes(preferences[nodeModePreferenceKey]), {20: 'global'});
+    expect(kernel.selectionCalls, 1);
   });
 
   test('choosing a node with no memory records the active mode', () async {
@@ -297,7 +297,7 @@ void main() {
     expect(decodeNodeModes(preferences[nodeModePreferenceKey]), {20: 'rule'});
   });
 
-  test('the startup restore does not replay a node mode', () async {
+  test('the startup restore does not record a node mode', () async {
     final kernel = BoxFakeKernel();
     final preferences = <String, dynamic>{
       nodeModePreferenceKey: {'20': 'global'},
@@ -315,26 +315,53 @@ void main() {
     expect(preferences[nodeModePreferenceKey], {'20': 'global'});
   });
 
-  test('a mode replay never bounces back through the node memory', () async {
+  test(
+    'a node used under another mode is not restored by the old memory',
+    () async {
+      final calls = <MethodCall>[];
+      final kernel = BoxFakeKernel();
+      final preferences = <String, dynamic>{
+        modeSelectionPreferenceKey: {
+          'global': {'groupId': 9, 'memberId': 20},
+        },
+        nodeModePreferenceKey: {'20': 'rule'},
+      };
+      final box = await mount(
+        preferences: preferences,
+        selectedProfile: 7,
+        mode: 'rule',
+        kernel: kernel,
+        calls: calls,
+      );
+
+      calls.clear();
+      expect(await box.modeSet('global'), true);
+      await settle();
+      // 20 was moved to rule after global remembered it, so that memory stands
+      // aside; the node record has no other global node to offer.
+      expect(kernel.modeCalls, ['global']);
+      expect(mirrors(calls), isEmpty);
+      expect(preferences[nodeModePreferenceKey], {'20': 'rule'});
+    },
+  );
+
+  test('the node record supplies a node when the mode has no memory', () async {
+    final calls = <MethodCall>[];
     final kernel = BoxFakeKernel();
     final preferences = <String, dynamic>{
-      modeSelectionPreferenceKey: {
-        'global': {'groupId': 9, 'memberId': 20},
-      },
-      nodeModePreferenceKey: {'20': 'rule'},
+      nodeModePreferenceKey: {'13': 'rule'},
     };
     final box = await mount(
       preferences: preferences,
-      selectedProfile: 7,
-      mode: 'rule',
+      selectedProfile: 9,
+      mode: 'global',
       kernel: kernel,
+      calls: calls,
     );
 
-    expect(await box.modeSet('global'), true);
+    calls.clear();
+    expect(await box.modeSet('rule'), true);
     await settle();
-    // One switch: global. The restored node's own memory says rule, but a
-    // mode-driven replay must not read it, or the two memories would ping-pong.
-    expect(kernel.modeCalls, ['global']);
-    expect(decodeNodeModes(preferences[nodeModePreferenceKey]), {20: 'rule'});
+    expect(mirrors(calls).last, {'profileId': 13, 'groupId': 7});
   });
 }

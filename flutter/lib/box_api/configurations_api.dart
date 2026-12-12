@@ -438,15 +438,10 @@ extension ConfigurationsApi on BoxController {
   }) async {
     if (!await _mirrorSelection(target)) return false;
     await recordSelection(profileId: target.profileId, groupId: target.groupId);
-    // The node remembers the mode it was chosen under; choosing it again returns
-    // there. A replay driven by the mode memory must not do either, or the two
-    // memories would switch each other back and forth.
-    final modeSwitched = rememberNodeMode
-        ? await noteUserNodeSelection(target.profileId)
-        : false;
-    // A replayed mode switch already reloaded the core from the selection just
-    // written; a second rebuild would only repeat it.
-    if (modeSwitched) return true;
+    // The node records the mode it was chosen under; a later mode switch uses
+    // that record to decide which node to return to. Choosing a node never
+    // switches the outbound mode.
+    if (rememberNodeMode) await rememberNodeModeFor(target.profileId);
     if (kernel.ffiMode) {
       await kernel.onSelectionChanged();
     } else if (running) {

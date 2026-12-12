@@ -42,18 +42,6 @@ Object? encodeNodeModes(Map<int, String> remembered) {
   };
 }
 
-/// The mode [nodeId] was last used with, or null when it has none yet or is
-/// already active.
-String? nodeModeToRestore(
-  Map<int, String> remembered,
-  int nodeId, {
-  required String currentMode,
-}) {
-  final saved = remembered[nodeId];
-  if (saved == null || saved.isEmpty || saved == currentMode) return null;
-  return saved;
-}
-
 /// One mode's remembered choice: the configuration (group) and the node inside it.
 typedef ModeSelection = ({int groupId, int memberId});
 
@@ -83,6 +71,26 @@ Object? encodeModeSelections(Map<String, ModeSelection> remembered) {
       },
   };
 }
+
+/// Whether the mode's remembered node is still this mode's choice. A node the
+/// user has since used under another mode has moved on; restoring it would undo
+/// that later choice, so the mode memory stands aside and the node record decides.
+bool modeNodeStillHeld(
+  ModeSelection saved,
+  String mode,
+  Map<int, String> nodeModes,
+) {
+  final moved = nodeModes[saved.memberId];
+  return moved == null || moved == mode;
+}
+
+/// The nodes whose last use was under [mode], in record order. This is the
+/// per-node memory's only job: when a mode has no usable memory of its own,
+/// a switch back can still reselect a node that belongs to it.
+List<int> nodesForMode(Map<int, String> nodeModes, String mode) => [
+  for (final entry in nodeModes.entries)
+    if (entry.value == mode) entry.key,
+];
 
 /// The choice to restore when [mode] becomes active, or null when this mode has
 /// no memory yet or already holds it. Comparing both ids matters: the same node

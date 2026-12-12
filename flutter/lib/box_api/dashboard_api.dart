@@ -104,53 +104,19 @@ extension MiscApi on BoxController {
       act('systemProxy.set', {'enabled': enabled});
 
   /// A selection that came from the mode memory, not from the user picking a
-  /// node: it must not write the per-node mode memory or switch modes back.
-  /// The flag is a controller field (`_replayingModeSelection`); extensions
-  /// cannot declare instance state.
+  /// node: it must not write the per-node mode memory back.
 
-  /// Stores the mode [nodeId] is being used with, so choosing that node again
-  /// returns to it. [mode] overrides the wire value: a restore just switched the
-  /// mode and the dashboard push has not caught up yet.
-  Future<void> rememberNodeModeFor(int nodeId, {String? mode}) async {
-    if (_replayingModeSelection || nodeId <= 0) return;
-    final active = mode ?? dashboard['mode']?.toString().toLowerCase() ?? '';
+  /// Stores the mode [nodeId] is being used with. The memory is read only when a
+  /// mode switch picks the node to restore — choosing a node never switches the
+  /// outbound mode.
+  Future<void> rememberNodeModeFor(int nodeId) async {
+    if (nodeId <= 0) return;
+    final active = dashboard['mode']?.toString().toLowerCase() ?? '';
     if (active.isEmpty) return;
     final remembered = decodeNodeModes(preferences[nodeModePreferenceKey]);
     if (remembered[nodeId] == active) return;
     remembered[nodeId] = active;
     await setPreference(nodeModePreferenceKey, encodeNodeModes(remembered));
-  }
-
-  /// Switches to the mode [nodeId] was last used with, if it has one and it is
-  /// not already active. Returns the mode it switched to, or null. Reuses
-  /// [modeSet] so the mode's own apply rules run; the replay flag keeps that
-  /// switch from writing back into the per-mode memory or here.
-  Future<String?> restoreModeForNode(int nodeId) async {
-    if (_replayingModeSelection || nodeId <= 0) return null;
-    final current = dashboard['mode']?.toString().toLowerCase() ?? '';
-    final saved = nodeModeToRestore(
-      decodeNodeModes(preferences[nodeModePreferenceKey]),
-      nodeId,
-      currentMode: current,
-    );
-    if (saved == null) return null;
-    _replayingModeSelection = true;
-    try {
-      return await modeSet(saved) ? saved : null;
-    } finally {
-      _replayingModeSelection = false;
-    }
-  }
-
-  /// The mode bookkeeping of one user-chosen node: replay the node's own mode
-  /// first, then remember the mode it is now used under (the restored one when
-  /// the replay switched, else the mode already active). Returns true when a
-  /// replay switched the mode, whose own reload already built the new selection.
-  Future<bool> noteUserNodeSelection(int memberId) async {
-    if (remote || _replayingModeSelection || memberId <= 0) return false;
-    final restored = await restoreModeForNode(memberId);
-    await rememberNodeModeFor(memberId, mode: restored);
-    return restored != null;
   }
 
   /// Switches the outbound mode and, like Bettbox's quick-response setting, drops
@@ -165,11 +131,7 @@ extension MiscApi on BoxController {
   Future<bool> modeSet(dynamic mode) async {
     final next = mode.toString().toLowerCase();
     final previous = dashboard['mode']?.toString().toLowerCase() ?? '';
-    final switching =
-        !remote &&
-        !_replayingModeSelection &&
-        previous.isNotEmpty &&
-        next != previous;
+    final switching = !remote && previous.isNotEmpty && next != previous;
     ModeSelection? rollback;
     if (switching) {
       await _rememberModeSelection(previous);
@@ -203,37 +165,70 @@ extension MiscApi on BoxController {
     );
   }
 
-  /// Replays [mode]'s memory through the selection path. Returns the selection
+  /// Replays [mode]'s choice through the selection path. Returns the selection
   /// in force before the replay (for a failed switch), or null when nothing was
-  /// restored. The node is resolved against the profiles document, so a stale
-  /// memory can never select a row that no longer exists: a deleted node falls
-  /// back to its configuration's first member, a deleted configuration is
-  /// skipped and the current choice stands.
+  /// restored. Two sources, in order:
+  ///
+  /// 1. the mode's own memory, while the node it names is still that mode's
+  ///    choice (the per-node record says so, or has no record yet);
+  /// 2. the per-node record: a node last used under this mode, preferring the
+  ///    configuration being browsed. This is what the node memory is for — it
+  ///    never switches modes itself.
+  ///
+  /// Both are resolved against the profiles document, so a deleted row can
+  /// never be selected: a deleted node falls back to its configuration's first
+  /// member, a deleted configuration is skipped and the current choice stands.
   Future<ModeSelection?> _restoreModeSelection(String mode) async {
     final beforeGroup = selectedConfigurationId;
     final beforeMember = selectedMemberId;
+    final nodeModes = decodeNodeModes(preferences[nodeModePreferenceKey]);
     final saved = modeSelectionToRestore(
       decodeModeSelections(preferences[modeSelectionPreferenceKey]),
       mode,
       currentGroupId: beforeGroup,
       currentMemberId: beforeMember,
     );
-    if (saved == null) return null;
     final ConfigurationSelectionTarget? target;
     try {
+      ConfigurationSelectionTarget? held;
+      if (saved != null && modeNodeStillHeld(saved, mode, nodeModes)) {
+        held =
+            await profileDocuments.selectionTargetForProfile(saved.memberId) ??
+            await profileDocuments.selectionTargetForGroup(saved.groupId);
+      }
       target =
-          await profileDocuments.selectionTargetForProfile(saved.memberId) ??
-          await profileDocuments.selectionTargetForGroup(saved.groupId);
+          held ??
+          await _nodeTargetForMode(mode, nodeModes, preferGroupId: beforeGroup);
     } catch (error) {
       report(error);
       return null;
     }
     if (target == null) return null;
+    if (target.profileId == beforeMember && target.groupId == beforeGroup) {
+      return null;
+    }
     if (!await _mirrorSelection(target)) return null;
     await recordSelection(profileId: target.profileId, groupId: target.groupId);
     return beforeGroup > 0 && beforeMember > 0
         ? (groupId: beforeGroup, memberId: beforeMember)
         : null;
+  }
+
+  /// A node whose last use was under [mode], preferring one in the configuration
+  /// being browsed so switching does not jump the user to another subscription.
+  Future<ConfigurationSelectionTarget?> _nodeTargetForMode(
+    String mode,
+    Map<int, String> nodeModes, {
+    required int preferGroupId,
+  }) async {
+    ConfigurationSelectionTarget? outside;
+    for (final id in nodesForMode(nodeModes, mode)) {
+      final target = await profileDocuments.selectionTargetForProfile(id);
+      if (target == null) continue;
+      if (target.groupId == preferGroupId) return target;
+      outside ??= target;
+    }
+    return outside;
   }
 
   /// Puts the pre-switch selection back after a refused mode change. It only

@@ -69,7 +69,7 @@ extension GroupsApi on BoxController {
             profileId: target.profileId,
             groupId: target.groupId,
           );
-          await noteUserNodeSelection(target.profileId);
+          await rememberNodeModeFor(target.profileId);
           return true;
         }
       } catch (_) {

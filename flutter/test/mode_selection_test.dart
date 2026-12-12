@@ -107,10 +107,18 @@ void main() {
     );
   });
 
-  test('a node replays its mode only when it differs from the active one', () {
-    const remembered = {12: 'rule', 20: 'global'};
-    expect(nodeModeToRestore(remembered, 20, currentMode: 'rule'), 'global');
-    expect(nodeModeToRestore(remembered, 20, currentMode: 'global'), isNull);
-    expect(nodeModeToRestore(remembered, 99, currentMode: 'rule'), isNull);
-  });
+  test(
+    'a mode keeps its remembered node only while the node is still its own',
+    () {
+      const saved = (groupId: 7, memberId: 12);
+      expect(modeNodeStillHeld(saved, 'rule', const {}), isTrue);
+      expect(modeNodeStillHeld(saved, 'rule', const {12: 'rule'}), isTrue);
+      expect(modeNodeStillHeld(saved, 'rule', const {12: 'global'}), isFalse);
+      expect(
+        nodesForMode(const {12: 'rule', 20: 'rule', 13: 'global'}, 'rule'),
+        [12, 20],
+      );
+      expect(nodesForMode(const {12: 'rule'}, 'direct'), isEmpty);
+    },
+  );
 }

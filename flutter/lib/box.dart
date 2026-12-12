@@ -54,10 +54,11 @@ import 'data/mode_selection.dart'
         decodeNodeModes,
         encodeModeSelections,
         encodeNodeModes,
+        modeNodeStillHeld,
         modeSelectionPreferenceKey,
         modeSelectionToRestore,
         nodeModePreferenceKey,
-        nodeModeToRestore;
+        nodesForMode;
 import 'data/configuration_document_service.dart'
     show
         ConfigurationDocumentService,
@@ -828,10 +829,6 @@ class BoxController extends ChangeNotifier implements KernelHost {
 
   ProfileSelectionDocument? _profileSelectionDoc;
   SelectionDocumentPublisher? _selectionPublisher;
-
-  /// Set while a mode memory is being replayed: the selection and mode memories
-  /// must not read each other inside one replay, or they would ping-pong.
-  bool _replayingModeSelection = false;
 
   /// Writes the selection document Dart owns (ADR 0008 S4). Every UI selection
   /// path calls this after the host mirrored the choice into settings, so the
