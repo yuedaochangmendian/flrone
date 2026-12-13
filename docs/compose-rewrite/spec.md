@@ -55,6 +55,7 @@ APK 88→28.7 MB（jniLibs/dex 压缩 + 全量 R8）、补订阅管理与自动�
 `v5.0.0-pre.5` 继续迁移前功能对齐：15 协议 typed 表单、节点 9 动作菜单与真实测速页、
 配置 JSON 编辑/拖拽排序、预设/测试/订阅/路由/通知/内核设置页、连通性页、1x1 小部件、
 通知动作、诊断包；修复 COUI 对话框需 root Scaffold popup host（节点菜单点不开）。
+`v5.0.0-pre.6` 批量测速面板（整组测速/排序/移除不可用）与组合测试页（URL→服务→移除）。
 工程实际落地：Kotlin 2.3.20 + KSP 2.3.15（KSP 无 2.4 构建）、AGP 9.4.0 / Gradle 9.6.0、
 Room 2.8.5 + DataStore 1.2.0；instrumentation 门禁 6/6。
 逐里程碑记录与踩坑见 `E:\MyApplication\docs\PROGRESS.md`。
