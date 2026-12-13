@@ -52,6 +52,9 @@ M1–M7 已完成，`v5.0.0-pre.1` 已发布；M6 高级功能余项 + VPN 平�
 `v5.0.0-pre.4` 转为 FlClash 式布局（悬浮底栏/仪表盘/FAB/顶栏搜索，均 COUI 组件）、
 APK 88→28.7 MB（jniLibs/dex 压缩 + 全量 R8）、补订阅管理与自动更新/连接列表/WebDAV/
 更新检查/开机自启等（门禁 9/9）。
+`v5.0.0-pre.5` 继续迁移前功能对齐：15 协议 typed 表单、节点 9 动作菜单与真实测速页、
+配置 JSON 编辑/拖拽排序、预设/测试/订阅/路由/通知/内核设置页、连通性页、1x1 小部件、
+通知动作、诊断包；修复 COUI 对话框需 root Scaffold popup host（节点菜单点不开）。
 工程实际落地：Kotlin 2.3.20 + KSP 2.3.15（KSP 无 2.4 构建）、AGP 9.4.0 / Gradle 9.6.0、
 Room 2.8.5 + DataStore 1.2.0；instrumentation 门禁 6/6。
 逐里程碑记录与踩坑见 `E:\MyApplication\docs\PROGRESS.md`。
