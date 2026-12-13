@@ -46,7 +46,9 @@
 
 ## 进度（2026-12-13）
 
-M1–M7 已完成，`v5.0.0-pre.1` 已发布（本仓库 prerelease，tag 指向 coui HEAD）。
+M1–M7 已完成，`v5.0.0-pre.1` 已发布；M6 高级功能余项 + VPN 平台层完成后发 `v5.0.0-pre.2`
+（路由编辑/分应用/二维码/JSON 编辑/图表/拖拽排序/双语字符串/COUI 对话框规范，门禁 9/9）。
+两版均为本仓库 prerelease，tag 指向 coui HEAD。
 工程实际落地：Kotlin 2.3.20 + KSP 2.3.15（KSP 无 2.4 构建）、AGP 9.4.0 / Gradle 9.6.0、
 Room 2.8.5 + DataStore 1.2.0；instrumentation 门禁 6/6。
 逐里程碑记录与踩坑见 `E:\MyApplication\docs\PROGRESS.md`。
