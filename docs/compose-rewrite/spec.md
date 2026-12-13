@@ -44,6 +44,15 @@
 - **M6 高级功能**：JSON 编辑器（自绘高亮）、图表（Canvas）、二维码（ZXing/MLKit）、拖拽排序、备份、更新下载、分应用代理。
 - **M7 门禁与发布**：新门禁、Compose UI 测试基线、5.0.0-pre.1。
 
+## 进度（2026-12-13）
+
+M1–M7 已完成，`v5.0.0-pre.1` 已发布（本仓库 prerelease，tag 指向 coui HEAD）。
+工程实际落地：Kotlin 2.3.20 + KSP 2.3.15（KSP 无 2.4 构建）、AGP 9.4.0 / Gradle 9.6.0、
+Room 2.8.5 + DataStore 1.2.0；instrumentation 门禁 6/6。
+逐里程碑记录与踩坑见 `E:\MyApplication\docs\PROGRESS.md`。
+余项：M6 高级功能剩余（JSON 编辑/图表/二维码/拖拽/分应用/路由编辑）、
+coui-app 规范余项（双语字符串/coui-nav/overlays 对话框）、内核升级单独一轮。
+
 ## 已知风险
 
 - COUI 基线是 Kotlin 2.4.10 / CMP 1.11.1 / AGP 9.3.1；本工程 AGP 8.13.2 / Kotlin 2.4.21 / Gradle 8.14.7。
