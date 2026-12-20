@@ -90,16 +90,8 @@ void main() {
         final label = entry.key;
         final row = find.widgetWithText(ListItem, label);
         expect(row, findsOneWidget, reason: label);
-        // No row wash and no lift: the icon and label are the feedback.
-        expect(
-          tester
-              .widget<Card>(
-                find.descendant(of: row, matching: find.byType(Card)),
-              )
-              .pressTint,
-          const Color(0x00000000),
-          reason: '$label row wash',
-        );
+        // No row lift of its own: the press is Prism's card press, and on top
+        // of it the entry's glyph and label take the entry colour.
         expect(
           find.descendant(of: row, matching: find.byType(AnimatedContainer)),
           findsNothing,
@@ -155,74 +147,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a card keeps its icon coloured while the finger drags to scroll',
-    (tester) async {
-      await mount(tester, 'test.card_tint');
-      unawaited(
-        openPage(
-          tester.element(find.byType(HomePage)),
-          BoxPage(
-            title: 'Probe',
-            children: [
-              for (var index = 0; index < 14; index++)
-                BoxPanel(
-                  onTap: () {},
-                  child: PanelTitle('Speed $index', AppGlyphs.speed),
-                ),
-            ],
-          ),
+  testWidgets('a panel title keeps its muted glyph beside its label', (
+    tester,
+  ) async {
+    await mount(tester, 'test.panel_title');
+    unawaited(
+      openPage(
+        tester.element(find.byType(HomePage)),
+        BoxPage(
+          title: 'Probe',
+          children: [
+            for (var index = 0; index < 14; index++)
+              BoxPanel(
+                onTap: () {},
+                child: PanelTitle('Speed $index', AppGlyphs.speed),
+              ),
+          ],
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final panel = find.byType(BoxPanel).first;
-      final title = find.descendant(
-        of: panel,
-        matching: find.byType(PanelTitle),
-      );
-      GlyphIcon icon() => tester.widget<GlyphIcon>(
-        find.descendant(of: title, matching: find.byType(GlyphIcon)),
-      );
-      Text titleText() => tester.widget<Text>(
-        find.descendant(of: title, matching: find.text('Speed 0')),
-      );
-      final scheme = Theme.of(tester.element(title)).colorScheme;
-      expect(icon().color, scheme.onSurfaceVariant);
-      expect(titleText().style?.color, isNot(scheme.primary));
-      // The card paints no wash of its own; the title row is the whole feedback.
-      expect(
-        tester
-            .widget<Card>(
-              find.descendant(of: panel, matching: find.byType(Card)),
-            )
-            .pressTint,
-        const Color(0x00000000),
-      );
+    // A tappable panel is Prism's card, press feedback included: its title
+    // takes no colour of its own, at rest or under a press.
+    final panel = find.byType(BoxPanel).first;
+    final title = find.descendant(of: panel, matching: find.byType(PanelTitle));
+    GlyphIcon icon() => tester.widget<GlyphIcon>(
+      find.descendant(of: title, matching: find.byType(GlyphIcon)),
+    );
+    Text titleText() => tester.widget<Text>(
+      find.descendant(of: title, matching: find.text('Speed 0')),
+    );
+    final scheme = Theme.of(tester.element(title)).colorScheme;
+    expect(icon().color, scheme.onSurfaceVariant);
+    expect(titleText().style?.color, isNot(scheme.primary));
 
-      final gesture = await tester.startGesture(tester.getCenter(title));
-      await tester.pump();
-      expect(icon().color, scheme.primary);
-      expect(titleText().style?.color, scheme.primary);
-
-      // Dragging to scroll cancels the row's tap; the icon must stay coloured until the finger
-      // lifts, which is the press the user is still making.
-      await gesture.moveBy(const Offset(0, -120));
-      await tester.pump();
-      expect(icon().color, scheme.primary, reason: 'still held while dragging');
-      expect(
-        titleText().style?.color,
-        scheme.primary,
-        reason: 'title still held while dragging',
-      );
-
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(icon().color, scheme.onSurfaceVariant);
-      expect(titleText().style?.color, isNot(scheme.primary));
-      expect(tester.takeException(), isNull);
-    },
-  );
+    final gesture = await tester.startGesture(tester.getCenter(title));
+    await tester.pump();
+    expect(icon().color, scheme.onSurfaceVariant);
+    expect(titleText().style?.color, isNot(scheme.primary));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'the reset row reads as its neighbours and still asks before it resets',

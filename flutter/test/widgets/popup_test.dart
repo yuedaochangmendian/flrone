@@ -1,9 +1,12 @@
 import 'dart:typed_data';
 
+import 'package:flrone/ui/icons/app_glyphs.dart';
 import 'package:flrone/ui/icons/icons.dart';
+import 'package:flrone/ui/scaffold/scaffold.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flrone/ui/prism_ui.dart';
 
@@ -98,41 +101,6 @@ void main() {
     return open;
   }
 
-  testWidgets('an anchor inside a lifted bar item falls back to the end', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    late PopupOpen open;
-    await tester.pumpWidget(
-      TestApp(
-        homeBuilder: (child) => HostScaffold(
-          body: Align(alignment: Alignment.topLeft, child: child),
-        ),
-        child: LiftedBarItemScope(
-          child: PopupAnchor(
-            targetBuilder: (value) {
-              open = value;
-              return const SizedBox(width: 40, height: 40);
-            },
-            popupBuilder: (_) =>
-                const SizedBox(width: 80, height: 80, key: Key('popup')),
-          ),
-        ),
-      ),
-    );
-    open();
-    await tester.pumpAndSettle();
-    // The lifted copy's box is laid out at the overlay origin; the popup uses
-    // the end-of-bar fallback instead of opening at the screen's left edge.
-    expect(
-      tester.getRect(find.byKey(const Key('popup'))).right,
-      closeTo(384, 0.5),
-    );
-  });
-
   testWidgets('opening pushes the popup above the target', (tester) async {
     final open = await pumpBox(tester);
 
@@ -183,15 +151,20 @@ void main() {
   testWidgets('a popup fills from the elevated surface it opened on', (
     tester,
   ) async {
-    const lifted = Color(0xFF505050);
+    // The theme takes its elevated scheme from the color scheme itself, so a
+    // dark mode's floating surfaces lift without the app opting in.
+    final base = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF6750A4),
+      brightness: Brightness.dark,
+    );
+    final lifted = base.elevated;
+    final onPage = SurfaceLevel.floatingOf(base).colorOf(base);
+    final onSheet = SurfaceLevel.floatingOf(lifted).colorOf(lifted);
+    expect(onSheet, isNot(onPage), reason: 'a dark scheme lifts its surfaces');
     late PopupOpen open;
     await tester.pumpWidget(
       TestApp(
-        theme: ThemeData(
-          elevatedColorScheme: const ColorScheme.dark(
-            surfaceContainerHigh: lifted,
-          ),
-        ),
+        theme: ThemeData(colorScheme: base),
         homeBuilder: (child) => HostScaffold(body: Center(child: child)),
         child: ElevatedSurfaceTheme(
           child: PopupAnchor(
@@ -210,7 +183,7 @@ void main() {
     open();
     await tester.pumpAndSettle();
 
-    expect(cardOf(tester, find.byType(PopupMenuCard)).fill, lifted);
+    expect(cardOf(tester, find.byType(PopupMenuCard)).fill, onSheet);
   });
 
   testWidgets('the popup is only built once it opens', (tester) async {
@@ -313,39 +286,7 @@ void main() {
     );
   });
 
-  testWidgets('a wide point menu end-aligns on a bar anchor', (tester) async {
-    late BuildContext context;
-    await tester.pumpWidget(
-      HostApp(
-        home: Builder(
-          builder: (value) {
-            context = value;
-            return const SizedBox.expand();
-          },
-        ),
-      ),
-    );
-
-    // A top-right overflow button: the menu is wider than the space between
-    // its left edge and the end margin. Clamping used to slide it to the
-    // start margin; it must keep its end edge on the button instead.
-    Navigator.of(context).push(
-      AnchoredPopupRoute<void>(
-        barrierLabel: 'Dismiss',
-        placement: PopupPlacement.belowPoint,
-        anchorOf: () => const Rect.fromLTWH(720, 40, 40, 40),
-        builder: (_) =>
-            const SizedBox(width: 280, height: 80, key: Key('popup')),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final rect = tester.getRect(find.byKey(const Key('popup')));
-    expect(rect.right, closeTo(760, 0.5));
-    expect(rect.left, greaterThan(300));
-  });
-
-  testWidgets('an unresolved anchor opens at the end, never the start', (
+  testWidgets('a wide point menu stays inside the screen margin', (
     tester,
   ) async {
     late BuildContext context;
@@ -360,24 +301,65 @@ void main() {
       ),
     );
 
-    // A bar item lifted into the root overlay resolves its box to the origin
-    // for a frame while it lifts; that is "not resolved", not a top-left
-    // anchor.
+    // A point 80 from the end of an 800 wide view. Prism's point placement
+    // starts the menu at the point and clamps it to the screen margin: a menu
+    // wider than the room to its left keeps that margin, past the point's own
+    // end edge, as upstream and FlClash place it.
     Navigator.of(context).push(
       AnchoredPopupRoute<void>(
         barrierLabel: 'Dismiss',
         placement: PopupPlacement.belowPoint,
-        anchorOf: () => Rect.zero,
+        anchorOf: () => const Rect.fromLTWH(720, 40, 40, 40),
         builder: (_) =>
-            const SizedBox(width: 120, height: 80, key: Key('popup')),
+            const SizedBox(width: 280, height: 80, key: Key('popup')),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(
-      tester.getTopLeft(find.byKey(const Key('popup'))).dx,
-      greaterThan(400),
+    final rect = tester.getRect(find.byKey(const Key('popup')));
+    expect(rect.left, 800 - 16 - 280);
+    expect(rect.right, 800 - 16);
+  });
+
+  testWidgets("the bar's overflow menu opens under its button", (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Four actions do not fit beside the overflow button, so two of them fold
+    // into its menu: the bar's own popup, anchored on the button it leaves.
+    await tester.pumpWidget(
+      TestApp(
+        child: Scaffold(
+          title: 'Edit',
+          body: const SizedBox.expand(),
+          iconActions: [
+            for (final tip in ['One', 'Two', 'Three', 'Four'])
+              IconButtonData(
+                glyph: AppGlyphs.add,
+                tooltip: tip,
+                onPressed: () {},
+              ),
+          ],
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Three'), findsOneWidget);
+    final menu = tester.getRect(find.byType(PopupMenuCard));
+    final button = tester.getRect(find.byTooltip('More'));
+    expect(
+      menu.right,
+      closeTo(button.right, 0.5),
+      reason: 'the menu ends on the button it opens from, at the bar\'s end',
+    );
+    expect(menu.left, greaterThanOrEqualTo(16));
+    expect(tester.takeException(), isNull);
   });
 
   for (final (name, point, avoid, top) in [
@@ -2449,7 +2431,10 @@ void main() {
         }),
       );
       return shadow!.shift(
-        -menuShadows(const ColorScheme.light()).single.offset,
+        // The light scheme a theme falls back to: the baseline seed, soft.
+        -menuShadows(ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4)))
+            .single
+            .offset,
       );
     }
 

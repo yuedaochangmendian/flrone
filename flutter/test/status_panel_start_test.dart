@@ -7,7 +7,7 @@ import 'package:flrone/components/start_toggle.dart';
 import 'package:flrone/components/shape_badge.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
+import 'package:flrone/ui/shapes/shapes.dart';
 
 import 'support/status_panel_harness.dart';
 

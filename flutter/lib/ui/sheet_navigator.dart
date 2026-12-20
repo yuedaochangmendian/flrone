@@ -15,63 +15,73 @@ bool isSheetPage(BuildContext context) =>
 NavigatorState sheetNavigatorOf(BuildContext context) {
   var navigator = Navigator.of(context);
   while (navigator.widget is SheetPagesNavigator) {
-    // A sheet hosted without a root navigator above it (a harness or a test
-    // subtree) must still answer instead of hitting a null assertion.
-    final parent = navigator.context.findAncestorStateOfType<NavigatorState>();
-    if (parent == null) return navigator;
-    navigator = parent;
+    navigator = navigator.context.findAncestorStateOfType<NavigatorState>()!;
   }
   return navigator;
 }
 
-/// Whether the sheet over the route is dragged or settling between its
-/// detents, which its presentation animation does not show.
-class _Cover extends ProxyAnimation {
-  _Cover() : super(kAlwaysDismissedAnimation);
-
-  final moves = ValueNotifier(false);
+/// The route of the page [context] is on and, for a page in a sheet, the
+/// routes of the sheets carrying it.
+Iterable<ModalRoute<Object?>> routesCarrying(BuildContext context) sync* {
+  var route = routeOf(context);
+  while (route != null) {
+    yield route;
+    final navigator = route.navigator;
+    if (navigator == null ||
+        !navigator.mounted ||
+        navigator.widget is! SheetPagesNavigator) {
+      return;
+    }
+    route = routeOf(navigator.context);
+  }
 }
 
-final _covers = Expando<_Cover>();
+/// Runs to 1 as a sheet covers a route.
+class SheetCover extends ProxyAnimation {
+  SheetCover._() : super(kAlwaysDismissedAnimation);
 
-_Cover _coverOf(Route<dynamic> route) => _covers[route] ??= _Cover();
+  final _betweenDetents = ValueNotifier(false);
 
-/// Runs to 1 as a sheet covers [route].
-Animation<double> sheetCoverOfRoute(Route<dynamic> route) => _coverOf(route);
+  /// Whether the sheet is dragged or settling between its detents, which its
+  /// presentation animation does not show.
+  ValueListenable<bool> get betweenDetents => _betweenDetents;
 
-ValueListenable<bool> sheetCoverMovesOfRoute(Route<dynamic> route) =>
-    _coverOf(route).moves;
+  bool get isMoving => status.isAnimating || _betweenDetents.value;
 
-/// The scrim lets a touch reach the page only while the sheet leaves, and the
-/// page then has to show what the touch does. Glass would sample the snapshot.
-bool snapshotsUnderSheet(
-  Animation<double>? cover, {
-  required bool moving,
-  required bool glass,
-  required bool touched,
-}) => !glass && !touched && (moving || (cover?.status.isAnimating ?? false));
+  /// The scrim lets a touch reach the page only while the sheet leaves, and
+  /// the page then has to show what the touch does. Glass would sample the
+  /// snapshot.
+  bool snapshotsPage({required bool glass, required bool touched}) =>
+      !glass && !touched && isMoving;
+}
+
+final _covers = Expando<SheetCover>();
+final _noCover = SheetCover._();
+
+SheetCover sheetCoverOfRoute(Route<dynamic> route) =>
+    _covers[route] ??= SheetCover._();
 
 /// Hands the route below the sheet's entrance, for it to step back behind.
 mixin SheetCoverRouteMixin<T> on TransitionRoute<T> {
-  _Cover? _covered;
+  SheetCover? _covered;
 
   @override
   void didChangePrevious(Route<dynamic>? previousRoute) {
     super.didChangePrevious(previousRoute);
     _uncover();
     if (previousRoute != null) {
-      _covered = _coverOf(previousRoute)..parent = animation;
+      _covered = sheetCoverOfRoute(previousRoute)..parent = animation;
     }
   }
 
-  set coverMoves(bool value) => _covered?.moves.value = value;
+  set coverMoves(bool value) => _covered?._betweenDetents.value = value;
 
   void _uncover() {
     final covered = _covered;
     if (covered != null && covered.parent == animation) {
       covered.parent = kAlwaysDismissedAnimation;
     }
-    covered?.moves.value = false;
+    covered?._betweenDetents.value = false;
     _covered = null;
   }
 
@@ -83,14 +93,7 @@ mixin SheetCoverRouteMixin<T> on TransitionRoute<T> {
 }
 
 /// Runs to 1 as a sheet covers the page or sheet that [context] is on.
-Animation<double> sheetCoverOf(BuildContext context) {
-  var route = routeOf(context);
-  while (route != null) {
-    final navigator = route.navigator;
-    if (navigator == null || navigator.widget is! SheetPagesNavigator) {
-      return _coverOf(route);
-    }
-    route = routeOf(navigator.context);
-  }
-  return kAlwaysDismissedAnimation;
+SheetCover sheetCoverOf(BuildContext context) {
+  final route = routesCarrying(context).lastOrNull;
+  return route == null ? _noCover : sheetCoverOfRoute(route);
 }

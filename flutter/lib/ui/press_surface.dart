@@ -24,7 +24,6 @@ class PressSurface extends StatefulWidget {
     this.ringStandsOff = false,
     this.foreground,
     this.inkColor,
-    this.pressTint,
     this.iconSize,
     this.textStyle,
     this.padding = EdgeInsets.zero,
@@ -39,9 +38,13 @@ class PressSurface extends StatefulWidget {
     this.onKeyEvent,
     this.childFills = false,
     this.clipsChild = false,
-    this.claimsChildPresses = true,
     required this.child,
   });
+
+  static const lookMotion = (
+    duration: Duration(milliseconds: 200),
+    curve: Curves.fastOutSlowIn,
+  );
 
   final Color fill;
   final OutlinedBorder shape;
@@ -49,6 +52,9 @@ class PressSurface extends StatefulWidget {
 
   /// Drawn round [shape] whenever the focus ring is not.
   final BorderSide side;
+
+  /// Unset, a primary [fill] is ringed in `onSurface`, since a primary ring
+  /// reads as more of the fill, and any other in primary.
   final Color? ringColor;
   final bool ringStandsOff;
 
@@ -57,9 +63,6 @@ class PressSurface extends StatefulWidget {
 
   /// The ink's content color where [foreground] is not the content's.
   final Color? inkColor;
-
-  /// A solid wash blended over the fill while held, instead of the ink and its sparkle.
-  final Color? pressTint;
   final double? iconSize;
   final TextStyle? textStyle;
   final EdgeInsets padding;
@@ -81,7 +84,6 @@ class PressSurface extends StatefulWidget {
   final FocusOnKeyEventCallback? onKeyEvent;
   final bool childFills;
   final bool clipsChild;
-  final bool claimsChildPresses;
   final Widget child;
 
   @override
@@ -94,7 +96,6 @@ class _PressSurfaceState extends State<PressSurface>
     with TickerProviderStateMixin {
   // UIScrollView holds a touch this long before a cell highlights.
   static const _revealDelay = Duration(milliseconds: 150);
-  static const _lookDuration = Duration(milliseconds: 200);
   static const _tintRelease = Duration(milliseconds: 250);
   static const _inkFade = Duration(milliseconds: 200);
 
@@ -239,9 +240,7 @@ class _PressSurfaceState extends State<PressSurface>
     _fadeInInk();
   }
 
-  bool get _sparkling =>
-      Theme.of(context).platform == TargetPlatform.android &&
-      widget.pressTint == null;
+  bool get _sparkling => defaultTargetPlatform == TargetPlatform.android;
 
   void _fadeInInk() {
     if (_inkHeld) {
@@ -363,11 +362,11 @@ class _PressSurfaceState extends State<PressSurface>
     if (!ringed) {
       return widget.side;
     }
-    final side = focusRingSide(colorScheme, standsOff: widget.ringStandsOff);
-    return switch (widget.ringColor) {
-      final color? => side.copyWith(color: color),
-      null => side,
-    };
+    return focusRingSide(
+      colorScheme,
+      fill: widget.fill,
+      standsOff: widget.ringStandsOff,
+    ).copyWith(color: widget.ringColor);
   }
 
   void _moveLook(_Look look) {
@@ -384,9 +383,12 @@ class _PressSurfaceState extends State<PressSurface>
       foreground: Color.lerp(from.foreground, current.foreground, progress),
     );
     final motion = _lookMotion ??= AnimationController(vsync: this);
-    _lookCurve ??= CurvedAnimation(parent: motion, curve: Curves.fastOutSlowIn);
+    _lookCurve ??= CurvedAnimation(
+      parent: motion,
+      curve: PressSurface.lookMotion.curve,
+    );
     motion
-      ..duration = context.motionDuration(_lookDuration)
+      ..duration = context.motionDuration(PressSurface.lookMotion.duration)
       ..forward(from: 0);
   }
 
@@ -420,16 +422,12 @@ class _PressSurfaceState extends State<PressSurface>
       previousSide: previousLook.side,
       transition: transition,
       pressed: _press ?? kAlwaysDismissedAnimation,
-      hover:
-          widget.showsHover &&
-              widget.look != PressLook.none &&
-              widget.pressTint == null
+      hover: widget.showsHover && widget.look != PressLook.none
           ? colorScheme.onSurface.withValues(alpha: _hoverAlpha)
           : const Color(0x00000000),
       sparkles: _sparkles,
       inkColor: (widget.inkColor ?? widget.foreground ?? colorScheme.onSurface)
           .withValues(alpha: _inkAlpha),
-      pressTint: widget.pressTint,
       look: widget.look,
       brightness: colorScheme.brightness,
       padding: widget.padding,
@@ -439,7 +437,6 @@ class _PressSurfaceState extends State<PressSurface>
       selected: widget.selected,
       childFills: widget.childFills,
       clipsChild: widget.clipsChild,
-      claimsChildPresses: widget.claimsChildPresses,
       onTap: _activate,
       onPointerDown: _enabled ? _handlePointerDown : null,
       onPointerEnd: _handlePointerEnd,

@@ -54,25 +54,23 @@ class _OptionSheet<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final note = this.note;
-    return ListView(
+    // Prism's sections view lands the titled section at one place below the
+    // sheet's header; the note stands above it, outside that place.
+    return SectionsView(
       shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(
-        16,
-        context.sectionsTopPadding,
-        16,
-        24 + context.bottomInset,
-      ),
-      children: [
-        if (note != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: Text(
-              note,
-              style: AppTextStyle.footnote
-                  .of(context)
-                  .copyWith(color: context.colorScheme.onSurfaceVariant),
+      bottom: 24,
+      banner: note == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              child: Text(
+                note,
+                style: AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: context.colorScheme.onSurfaceVariant),
+              ),
             ),
-          ),
+      children: [
         generateSection(
           title: title,
           items: [

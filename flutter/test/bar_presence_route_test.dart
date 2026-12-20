@@ -1,10 +1,9 @@
 import 'dart:async';
 // A dialog changes the page route's `isCurrent` without moving its motion, so
-// a bar item gated on the route has no signal to repaint once the dialog pops
-// — the reported "the page's top-right buttons stay gone after closing a
-// dialog". `BarItemPresence` listens to the navigator route epoch; these tests
-// pin that the app's navigator actually reports through it and that a page's
-// action still works after a dialog closes.
+// a bar item gated on the route can have no signal to repaint once the dialog
+// pops — the once reported "the page's top-right buttons stay gone after
+// closing a dialog". This pins the outcome on Prism as upstream ships it: a
+// page's action is back and works after its dialog closes.
 
 import 'package:flrone/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,51 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/test_app.dart';
 
 void main() {
-  testWidgets('a dialog open and close reaches the bar presence epoch', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      HostApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            title: 'Page',
-            body: Center(
-              child: TextButton(
-                onPressed: () => showFloatingDialog<void>(
-                  context: context,
-                  child: const Text('Dialog body'),
-                ),
-                child: const Text('open-dialog'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final before = barPresenceRouteEpoch;
-    await tester.tap(find.text('open-dialog'));
-    await tester.pumpAndSettle();
-    expect(find.text('Dialog body'), findsOneWidget);
-    expect(
-      barPresenceRouteEpoch,
-      greaterThan(before),
-      reason: 'the dialog push must notify the bar presence observer',
-    );
-
-    final opened = barPresenceRouteEpoch;
-    Navigator.of(tester.element(find.text('Dialog body'))).pop();
-    await tester.pumpAndSettle();
-    expect(find.text('Dialog body'), findsNothing);
-    expect(
-      barPresenceRouteEpoch,
-      greaterThan(opened),
-      reason: 'the dialog pop must notify the bar presence observer',
-    );
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('a page action still responds after its dialog closes', (
     tester,
   ) async {

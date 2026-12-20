@@ -414,6 +414,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved, isNull);
     expect(find.byType(ConfigurationForm), findsOneWidget);
+    // The error banner stands over the form's first rows while it shows, so
+    // the row it pushed down is brought back in reach first.
+    await tester.ensureVisible(find.text('Auto update'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Auto update'));
     await tester.pumpAndSettle();
     expect(find.text('Update interval'), findsNothing);

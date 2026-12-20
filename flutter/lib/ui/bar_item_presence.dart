@@ -7,7 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/icons/glyph_icon.dart';
 import 'package:flrone/ui/liquid_glass.dart';
-import 'package:flrone/ui/navigator.dart';
+import 'package:flrone/ui/sheet_navigator.dart';
 import 'package:flrone/ui/page_transition.dart';
 
 /// SwiftUI's glass toolbar springs an item in from 1.2 and a blur of 10 a
@@ -62,36 +62,6 @@ const _pulseAcrossLag = 0.142;
 const _pulseDownLag = 0.113;
 const _pulseSwell = 0.2;
 const _pulseLength = Duration(milliseconds: 900);
-
-/// A route push/pop changes `ModalRoute.isCurrent` without moving a card
-/// route's motion or animation, which is exactly the dialog-covered page case:
-/// the bar item hides while the dialog is up but has no signal to repaint once
-/// the dialog pops. Every presence state listens to this epoch and repaints
-/// when any navigator route changes.
-final _barRouteEpoch = ValueNotifier<int>(0);
-
-/// How many navigator route changes the app has reported, for a test that pins
-/// the observer to the app's navigator.
-@visibleForTesting
-int get barPresenceRouteEpoch => _barRouteEpoch.value;
-
-class BarPresenceRouteObserver extends NavigatorObserver {
-  void _bump() => _barRouteEpoch.value++;
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _bump();
-
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _bump();
-
-  @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
-      _bump();
-
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _bump();
-}
 
 double _springAt(Simulation spring, double time) =>
     time <= 0 ? 0 : spring.x(time);
@@ -183,56 +153,8 @@ class _BarItemPresenceState extends State<BarItemPresence>
   var _remeasureScheduled = false;
 
   var _tracking = false;
-  var _routeRepaintScheduled = false;
 
   bool get _materializes => widget._kind == _PresenceKind.item;
-
-  /// Whether the source page's tab is the active one. Kept in sync in
-  /// [didChangeDependencies]; an inactive tab's lifted item must not paint.
-  bool _sourceTickerEnabled = true;
-
-  /// Every route carrying this page: its own, plus the sheets holding it.
-  /// Refreshed in [didChangeDependencies] and read by the paint-time gate.
-  List<ModalRoute<Object?>> _carriers = const [];
-
-  static bool _sameRoutes(
-    List<ModalRoute<Object?>> a,
-    List<ModalRoute<Object?>> b,
-  ) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!identical(a[i], b[i])) return false;
-    }
-    return true;
-  }
-
-  /// Forces the lifted render object to re-evaluate [shouldPaint] now. The gate
-  /// is a plain callback, so a state change that only affects it (a carrier
-  /// appearing, a ticker flipping) would otherwise wait for an unrelated
-  /// repaint and leave the last frame on screen.
-  void _repaint() {
-    if (!mounted) return;
-    setState(() {});
-  }
-
-  /// The single authority for whether the lifted overlay item may be painted.
-  /// Read live (every frame by the render object) so a stale build-time gate
-  /// cannot leave the item over another page.
-  ///
-  /// `ModalRoute.isCurrent` is per-navigator: a page inside a sheet keeps
-  /// `isCurrent == true` even when a route is pushed above the sheet on the
-  /// root navigator, and its tickers stay enabled. Checking only the innermost
-  /// route left the original bug alive for sheet-hosted pages, so every carrier
-  /// must still be current.
-  bool get _mayPaint {
-    if (!_sourceTickerEnabled) return false;
-    if (widget._kind != _PresenceKind.held) {
-      for (final route in _carriers) {
-        if (!route.isCurrent) return false;
-      }
-    }
-    return _now.shown;
-  }
 
   BarItemsMotion get _now => switch ((widget._kind, _motion?.value)) {
     (_, null) ||
@@ -269,50 +191,22 @@ class _BarItemPresenceState extends State<BarItemPresence>
   void initState() {
     super.initState();
     _live.add(this);
-    _barRouteEpoch.addListener(_handleRouteEpoch);
-  }
-
-  /// Navigator route observers fire while the navigator is building, so the
-  /// repaint they ask for is deferred a frame rather than setState-ing here.
-  void _handleRouteEpoch() {
-    if (!mounted || _routeRepaintScheduled) return;
-    _routeRepaintScheduled = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      _routeRepaintScheduled = false;
-      if (mounted) _repaint();
-    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // A tab kept alive off stage (PageSwitcher's Offstage) never disposes, and
-    // it shares the root ModalRoute so `isCurrent` stays true. TickerMode is
-    // the only signal that tells an inactive tab apart; read it from THIS
-    // context (the overlay child's context lives under the root overlay where
-    // tickers are always enabled) and cache it for the paint-time gate.
-    final tickerEnabled = TickerMode.valuesOf(context).enabled;
-    if (tickerEnabled != _sourceTickerEnabled) {
-      _sourceTickerEnabled = tickerEnabled;
-      if (_rest != null) setState(() {});
-    }
     // A page that goes off stage freezes a fade where nothing shows it.
-    if (!tickerEnabled) {
+    if (!TickerMode.valuesOf(context).enabled) {
       _finishMotion();
     }
     final route = switch (ModalRoute.of(context)) {
       final CardRouteMixin<Object?> route => route,
       _ => null,
     };
-    // The carrier list drives both the gate and the motion listeners, so it is
-    // refreshed even when the innermost route is unchanged: a sheet appearing or
-    // closing over this page changes it while `ModalRoute.of` stays the same.
-    final carriers = routesCarrying(context).toList(growable: false);
-    final carriersChanged = !_sameRoutes(carriers, _carriers);
-    if (identical(route, _route) && _target != null && !carriersChanged) {
+    if (identical(route, _route) && _target != null) {
       return;
     }
-    _carriers = carriers;
     _motion?.removeListener(_handleMotion);
     _covering?.removeListener(_handleMotion);
     _route = route;
@@ -320,15 +214,11 @@ class _BarItemPresenceState extends State<BarItemPresence>
     _routeMotion = route == null
         ? null
         : Listenable.merge([
-            for (final carrier in carriers) ...[
+            for (final carrier in routesCarrying(context)) ...[
               carrier.animation,
               carrier.secondaryAnimation,
             ],
           ]);
-    if (carriersChanged && _rest != null) {
-      // The gate reads `_carriers` at paint time; a change here must repaint.
-      _repaint();
-    }
     _motion = route?.barItems?..addListener(_handleMotion);
     if (widget._kind == _PresenceKind.held) {
       _covering = route?.secondaryAnimation?..addListener(_handleMotion);
@@ -351,16 +241,9 @@ class _BarItemPresenceState extends State<BarItemPresence>
 
   @override
   void dispose() {
-    _barRouteEpoch.removeListener(_handleRouteEpoch);
     _live.remove(this);
     _motion?.removeListener(_handleMotion);
     _covering?.removeListener(_handleMotion);
-    // Safety net: a page torn down mid-transition must not leave its lifted
-    // item (the app bar's icon buttons) in the root overlay, where it would
-    // paint over whatever page comes next. OverlayPortal normally removes the
-    // child with the state, but hiding first makes that explicit and covers
-    // the case where the portal outlives this lifecycle callback.
-    if (_overlay.isShowing) _overlay.hide();
     _filled.dispose();
     _presence.dispose();
     _swap.dispose();
@@ -668,12 +551,6 @@ class _BarItemPresenceState extends State<BarItemPresence>
     );
   }
 
-  /// Only action items get the unresolved-anchor marker; a title's own menu
-  /// must keep anchoring at the title.
-  Widget _lifted(Widget overlay) => widget._kind == _PresenceKind.item
-      ? LiftedBarItemScope(child: overlay)
-      : overlay;
-
   @override
   Widget build(BuildContext context) {
     final item = KeyedSubtree(
@@ -700,25 +577,21 @@ class _BarItemPresenceState extends State<BarItemPresence>
             follow: _routeMotion,
             slot: _slotConstraints,
             onSize: _handleLiftedSize,
-            // Read live on every paint. This is the real gate: a stale motion
-            // value or an offstage-kept tab must never leave the previous
-            // page's bar buttons painted over another page. The widget-level
-            // IgnorePointer below only blocks taps on top of that.
-            shouldPaint: () => _mayPaint,
             // Lifted, the item animates over the routes; without a boundary
             // of its own each frame repaints the overlay and all above it.
             child: RepaintBoundary(
               child: ListenableBuilder(
                 listenable: _motion ?? const AlwaysStoppedAnimation(0),
-                builder: (_, child) =>
-                    IgnorePointer(ignoring: !_mayPaint, child: child),
+                builder: (_, child) => IgnorePointer(
+                  ignoring: !_now.shown || !(_route?.isCurrent ?? true),
+                  child: child,
+                ),
                 child: _present(item),
               ),
             ),
           ),
         );
-        final content = _overRoutes ? Overlay.wrap(child: lifted) : lifted;
-        return _lifted(content);
+        return _overRoutes ? Overlay.wrap(child: lifted) : lifted;
       },
       child: _SlotProbe(
         onLayout: (constraints) => _slotConstraints = constraints,
@@ -731,22 +604,6 @@ class _BarItemPresenceState extends State<BarItemPresence>
 }
 
 enum _PresenceKind { item, held, title, foot }
-
-/// Marks the copy of a bar item that lives in the lifted overlay.
-///
-/// Its child is laid out at the overlay's origin and painted at the slot, so a
-/// popup anchored from inside it would measure the wrong rect. Anchors inside
-/// the scope resolve to null and the popup falls back to the bar's end, where
-/// the one popup-bearing item (the overflow menu) rests.
-class LiftedBarItemScope extends InheritedWidget {
-  const LiftedBarItemScope({super.key, required super.child});
-
-  static bool isLifted(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<LiftedBarItemScope>() != null;
-
-  @override
-  bool updateShouldNotify(LiftedBarItemScope oldWidget) => false;
-}
 
 class _SlotProbe extends SingleChildRenderObjectWidget {
   const _SlotProbe({required this.onLayout, super.child});
@@ -789,7 +646,6 @@ class _LiftedItem extends SingleChildRenderObjectWidget {
     required this.follow,
     required this.slot,
     required this.onSize,
-    required this.shouldPaint,
     super.child,
   });
 
@@ -799,10 +655,6 @@ class _LiftedItem extends SingleChildRenderObjectWidget {
   final BoxConstraints? slot;
   final ValueChanged<Size> onSize;
 
-  /// Read live on every paint, not captured at build time: a stale route
-  /// motion value must not leave a lifted item painted over another page.
-  final ValueGetter<bool> shouldPaint;
-
   @override
   _RenderLiftedItem createRenderObject(BuildContext context) =>
       _RenderLiftedItem(
@@ -811,7 +663,6 @@ class _LiftedItem extends SingleChildRenderObjectWidget {
         follow: follow,
         slot: slot,
         onSize: onSize,
-        shouldPaint: shouldPaint,
       );
 
   @override
@@ -824,8 +675,7 @@ class _LiftedItem extends SingleChildRenderObjectWidget {
       ..locate = locate
       ..follow = follow
       ..slot = slot
-      ..onSize = onSize
-      ..shouldPaint = shouldPaint;
+      ..onSize = onSize;
   }
 }
 
@@ -836,25 +686,12 @@ class _RenderLiftedItem extends RenderProxyBox {
     required Listenable? follow,
     required BoxConstraints? slot,
     required this.onSize,
-    required ValueGetter<bool> shouldPaint,
   }) : _rest = rest,
        _follow = follow,
-       _slot = slot,
-       _shouldPaint = shouldPaint;
+       _slot = slot;
 
   ValueGetter<_Placement?> locate;
   ValueChanged<Size> onSize;
-
-  /// Re-read every paint. Replacing it repaints at once, because a change here
-  /// (a carrier appearing, a tab's ticker flipping) is exactly when the last
-  /// painted frame must stop being shown.
-  ValueGetter<bool> get shouldPaint => _shouldPaint;
-  set shouldPaint(ValueGetter<bool> value) {
-    _shouldPaint = value;
-    markNeedsPaint();
-  }
-
-  ValueGetter<bool> _shouldPaint;
   _Placement? _placement;
   final _transformLayer = LayerHandle<TransformLayer>();
 
@@ -935,30 +772,13 @@ class _RenderLiftedItem extends RenderProxyBox {
     if (child == null) {
       return;
     }
-    // Read the live state every frame. A lifted item lives in the root
-    // overlay, so if its page is no longer current (or the portal was hidden)
-    // it must not be painted at all — otherwise a stale placement keeps the
-    // page's bar buttons visible on top of unrelated pages, at the app bar's
-    // coordinates, exactly the "three stray icons" report. A build-time
-    // IgnorePointer/visibility gate is not enough: it is only rebuilt when the
-    // route's motion notifies, which does not always happen on a pop back to
-    // an offstage-kept tab page.
-    if (!shouldPaint()) {
+    final placement = _placement = locate() ?? _placement;
+    if (placement == null || placement.scale == 1) {
       _transformLayer.layer = null;
-      _placement = null;
-      return;
-    }
-    // Never fall back to a stale placement: when the source render object is
-    // gone, painting at its last rect is what put the buttons over another
-    // page's app bar. If it cannot be located now, paint nothing.
-    final placement = _placement = locate();
-    if (placement == null) {
-      _transformLayer.layer = null;
-      return;
-    }
-    if (placement.scale == 1) {
-      _transformLayer.layer = null;
-      context.paintChild(child, offset + placement.rect.topLeft);
+      context.paintChild(
+        child,
+        offset + (placement?.rect.topLeft ?? Offset.zero),
+      );
       return;
     }
     _transformLayer.layer = context.pushTransform(
@@ -973,7 +793,7 @@ class _RenderLiftedItem extends RenderProxyBox {
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     final child = this.child;
-    if (child == null || !shouldPaint()) {
+    if (child == null) {
       return false;
     }
     return result.addWithPaintTransform(

@@ -416,14 +416,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         isLoading: _loading,
         body: AbsorbPointer(
           absorbing: _locked,
-          child: ListView(
-            // This body opens on a grouped section, so it keeps
-            // sectionsTopPadding (the section header brings its own gap);
-            // the horizontal gutters and foot match boxPagePadding.
-            padding: context.listInsets.page(
-              top: context.sectionsTopPadding,
-              bottom: 24 + context.bottomInset,
-            ),
+          // Prism's sections view lands the first section at one place below
+          // the bar and brings the list's own gutters and foot.
+          child: SectionsView(
+            bottom: 24,
             children: [
               generateSection(
                 title: context.tr('Remote'),

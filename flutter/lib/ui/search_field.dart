@@ -100,7 +100,7 @@ class _SearchFieldState extends State<SearchField> {
           onChanged: widget.onChanged,
           onSubmitted: (_) => widget.onSubmitted?.call(),
           // Not dense: a dense decorator fits its fill to the text and ignores
-          // the minimum height, which desktop's compact density left short.
+          // the minimum height.
           decoration: InputDecoration(
             constraints: BoxConstraints.tightFor(
               height: widget.height ?? TonalButtonSize.bar.button,

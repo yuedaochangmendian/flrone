@@ -222,8 +222,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
 
   // Impeller redraws a moving page in full each frame.
   final _motionSnapshot = SnapshotController();
-  Animation<double>? _sheetCover;
-  ValueListenable<bool>? _sheetMoves;
+  SheetCover? _sheetCover;
   var _glass = false;
   var _touched = false;
 
@@ -233,12 +232,8 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     final secondary = secondaryAnimation!;
     final dragged = navigator?.userGestureInProgress ?? false;
     _motionSnapshot.allowSnapshotting =
-        snapshotsUnderSheet(
-          _sheetCover,
-          moving: _sheetMoves?.value ?? false,
-          glass: _glass,
-          touched: _touched,
-        ) ||
+        (_sheetCover?.snapshotsPage(glass: _glass, touched: _touched) ??
+            false) ||
         (_coveredByZoom.value
             ? animation.isCompleted && secondary.isAnimating && !_touched
             : (secondary.status == AnimationStatus.forward && !dragged) ||
@@ -346,9 +341,8 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     _userGesture = navigator?.userGestureInProgressNotifier
       ?..addListener(_handleUserGesture);
     _sheetCover = sheetCoverOfRoute(this)
-      ..addStatusListener(_handleSheetCoverStatus);
-    _sheetMoves = sheetCoverMovesOfRoute(this)
-      ..addListener(_updateMotionSnapshot);
+      ..addStatusListener(_handleSheetCoverStatus)
+      ..betweenDetents.addListener(_updateMotionSnapshot);
   }
 
   @override
@@ -360,8 +354,9 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
       ..removeListener(updateBarItems)
       ..removeStatusListener(_handleStatus);
     _userGesture?.removeListener(_handleUserGesture);
-    _sheetCover?.removeStatusListener(_handleSheetCoverStatus);
-    _sheetMoves?.removeListener(_updateMotionSnapshot);
+    _sheetCover
+      ?..removeStatusListener(_handleSheetCoverStatus)
+      ..betweenDetents.removeListener(_updateMotionSnapshot);
     _nextOverdrag?.removeListener(_copyOverdrag);
     _nextSecondary?.removeStatusListener(_handleNextSecondaryStatus);
     _coveringOverdrag.dispose();

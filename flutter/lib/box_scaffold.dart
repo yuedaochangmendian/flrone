@@ -2,6 +2,8 @@
 // ([BoxPage]), the panels and statuses a page is built from, and the small
 // dialog, navigation and format helpers they share. widgets.dart re-exports
 // this file, so app code keeps importing the widgets barrel as before.
+import 'dart:math' as math;
+
 import 'box.dart';
 import 'l10n.dart';
 import 'ui/ui.dart';
@@ -12,8 +14,16 @@ EdgeInsets boxPagePadding(BuildContext context) =>
     ListInsets.of(context)
         .page(top: context.contentTopPadding, bottom: 24 + context.bottomInset);
 
-/// The one page shell: title bar, optional validation line, and a scrolling
-/// body. Forms, settings screens and plain lists all use it.
+/// For a sheet that lays its own content where a page's first section would
+/// sit, above a header bringing its own gap: the header's line then lands
+/// where `contentTopPadding` puts any other page's content. A page of sections
+/// has this from Prism's `SectionsView`; a sheet that cannot be one, because
+/// its first child is not a section, asks for it here.
+double sectionsTopPaddingOf(BuildContext context) =>
+    math.max(0, context.contentTopPadding - listHeaderPaddingOf(context).top);
+
+/// The one page shell: title bar, optional validation banner, and a scrolling
+/// body of sections. Forms, settings screens and plain lists all use it.
 class BoxPage extends StatelessWidget {
   const BoxPage({
     super.key,
@@ -39,8 +49,9 @@ class BoxPage extends StatelessWidget {
   final IconButtonData? primaryAction, confirmationAction;
   final bool loading;
 
-  /// A validation or save failure shown above the body. Kept at a stable index
-  /// so the children below it keep their state when the message appears.
+  /// A validation or save failure shown above the body, as FlClash's
+  /// `FormPage` shows it: the banner stands above the sections, outside the
+  /// place the first one lands, so the rows keep their state and their place.
   final String? error;
 
   /// Blocks interaction with the body without unmounting it (a form saving in
@@ -57,45 +68,96 @@ class BoxPage extends StatelessWidget {
     isLoading: loading,
     body: AbsorbPointer(
       absorbing: absorbing,
+      // Prism's SectionsView lands a page's first section at one place below
+      // the bar on every page, whether or not it opens on a caption; a page
+      // drawing its own list starts it at `boxPagePadding`'s top instead.
       child:
           body ??
-          ListView(
-            // A body that opens on a caption must not pay the caption's own top
-            // gap twice: the shell subtracts it once, so the first caption sits
-            // where every other page's content starts. Pages drawing their own
-            // list do the same with context.sectionsTopPadding.
-            padding: ListInsets.of(context).page(
-              top: error == null && AppSection.opensOnCaption(children)
-                  ? context.sectionsTopPadding
-                  : context.contentTopPadding,
-              bottom: 24 + context.bottomInset,
-            ),
-            children: [
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  // F-UI-01: a validation/save failure appears above the body
-                  // while the reader is somewhere in it, so the shared page
-                  // error has to be a live region — the same contract the
-                  // editors declare for their own inline errors
-                  // (route_object_page.dart, configuration_nodes_page.dart).
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error!,
-                      style: context.listCaptionStyle.copyWith(
-                        color: context.colorScheme.error,
-                      ),
-                    ),
-                  ),
-                )
-              else
-                const SizedBox.shrink(),
-              ...children,
-            ],
+          SectionsView(
+            banner: ErrorBanner(message: error),
+            children: children,
           ),
     ),
   );
+}
+
+/// A validation or save failure above a form's rows, in the error container
+/// colors (FlClash's `ErrorBanner`). An absent message leaves no row behind.
+class ErrorBanner extends StatelessWidget {
+  const ErrorBanner({super.key, required this.message});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final message = this.message;
+    // A save failure appears above the body while the reader is somewhere in
+    // it, so the banner is a live region: the same contract the editors
+    // declare for their own inline errors.
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: AnimatedSize(
+        duration: commonDuration,
+        alignment: Alignment.topCenter,
+        child: message == null
+            ? const SizedBox(width: double.infinity)
+            : _ErrorBannerRow(
+                message: message,
+                color: colorScheme.errorContainer,
+                foregroundColor: colorScheme.onErrorContainer,
+              ),
+      ),
+    );
+  }
+}
+
+class _ErrorBannerRow extends StatelessWidget {
+  const _ErrorBannerRow({
+    required this.message,
+    required this.color,
+    required this.foregroundColor,
+  });
+
+  final String message;
+  final Color color;
+  final Color foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.only(
+        top: listHeaderPaddingOf(context).top,
+        bottom: 16,
+      ),
+      padding: const EdgeInsets.all(16),
+      decoration: ShapeDecoration(
+        color: color,
+        shape: AppShape.all(AppCorner.xl),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          GlyphIcon(
+            AppGlyphs.error,
+            size: 20.ap(context),
+            color: foregroundColor,
+          ),
+          Expanded(
+            child: Text(
+              message,
+              style: AppTextStyle.subheadline
+                  .of(context)
+                  .copyWith(color: foregroundColor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Opens an app alert on Prism's floating-surface route, preserving its result.
@@ -302,11 +364,8 @@ class DetailRows extends StatelessWidget {
 ///
 /// The alert radius belongs to dialogs, not ordinary cards. [BoxPanel] uses
 /// the full-width `xl` token by default; a medium card can opt into `lg`.
-///
-/// A tappable panel shows its press on the title row ([PressTintIcon]/[PanelTitle]): the
-/// card paints no wash or band, so the press reads as the icon and title taking the theme
-/// colour together.
-class BoxPanel extends StatefulWidget {
+/// A tappable panel is a Prism card, and its press is the kit's own.
+class BoxPanel extends StatelessWidget {
   const BoxPanel({
     super.key,
     required this.child,
@@ -320,101 +379,40 @@ class BoxPanel extends StatefulWidget {
   final EdgeInsetsGeometry padding;
   final double radius;
   final Clip clipBehavior;
-  @override
-  State<BoxPanel> createState() => _BoxPanelState();
-}
-
-class _BoxPanelState extends State<BoxPanel> {
-  final _states = WidgetStatesController();
-
-  @override
-  void dispose() {
-    _states.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final level = context.raisedSurfaceLevel;
     final surface = level.colorOf(context.colorScheme);
-    final inset = widget.padding is EdgeInsets
-        ? widget.padding as EdgeInsets
-        : const EdgeInsets.symmetric(horizontal: 20, vertical: 18);
-    final onTap = widget.onTap;
+    final padding = this.padding;
+    final onTap = this.onTap;
     if (onTap == null) {
       return Surface(
         color: surface,
-        shape: AppShape.all(widget.radius),
-        clipBehavior: widget.clipBehavior,
+        shape: AppShape.all(radius),
+        clipBehavior: clipBehavior,
         child: Padding(
-          padding: widget.padding,
-          child: SurfaceScope(level: level, child: widget.child),
+          padding: padding,
+          child: SurfaceScope(level: level, child: child),
         ),
       );
     }
-    // A raw pointer listener colours the icon on pointer-down. The card's own press surface
-    // deliberately waits 150 ms inside a scroll view (the iOS scroll-hold rule), which is far
-    // too long for "the icon lights up when I touch the card".
-    return MouseRegion(
-      onEnter: (_) => _states.update(WidgetState.hovered, true),
-      onExit: (_) => _states.update(WidgetState.hovered, false),
-      child: Listener(
-        onPointerDown: (_) => _states.update(WidgetState.pressed, true),
-        onPointerUp: (_) => _states.update(WidgetState.pressed, false),
-        onPointerCancel: (_) => _states.update(WidgetState.pressed, false),
-        child: Card(
-          onPressed: onTap,
-          radius: widget.radius,
-          padding: inset,
-          // No card-wide wash or band: the title icon carries the press feedback. The card
-          // keeps its own state private — sharing the controller let a scroll's tap-cancel
-          // clear the icon's colour while the finger was still down.
-          pressTint: const Color(0x00000000),
-          child: PressTintScope(states: _states, child: widget.child),
-        ),
-      ),
-    );
+    final inset = padding is EdgeInsets
+        ? padding
+        : const EdgeInsets.symmetric(horizontal: 20, vertical: 18);
+    return Card(onPressed: onTap, radius: radius, padding: inset, child: child);
   }
 }
 
-/// Publishes a card's press states to the widgets inside it, so a title icon can react
-/// without a press surface of its own competing for the tap.
-class PressTintScope extends InheritedWidget {
-  const PressTintScope({super.key, required this.states, required super.child});
-  final WidgetStatesController states;
-  static WidgetStatesController? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PressTintScope>()?.states;
-  @override
-  bool updateShouldNotify(PressTintScope oldWidget) =>
-      states != oldWidget.states;
-}
-
-/// A panel title's glyph: the theme colour while the card is pressed, the muted colour otherwise.
+/// A panel title's glyph, in the muted colour a secondary label takes.
 class PressTintIcon extends StatelessWidget {
   const PressTintIcon(this.glyph, {super.key, this.size = 18});
   final Glyph glyph;
   final double size;
 
-  static bool active(Set<WidgetState> values) =>
-      values.contains(WidgetState.pressed) ||
-      values.contains(WidgetState.hovered);
-
   @override
-  Widget build(BuildContext context) {
-    final idle = context.colorScheme.onSurfaceVariant;
-    final states = PressTintScope.of(context);
-    if (states == null) return GlyphIcon(glyph, size: size, color: idle);
-    return ListenableBuilder(
-      listenable: states,
-      builder: (context, _) => GlyphIcon(
-        glyph,
-        size: size,
-        color: PressTintIcon.active(states.value)
-            ? context.colorScheme.primary
-            : idle,
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      GlyphIcon(glyph, size: size, color: context.colorScheme.onSurfaceVariant);
 }
 
 class PanelTitle extends StatelessWidget {
@@ -425,9 +423,7 @@ class PanelTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final states = PressTintScope.of(context);
-    final base = AppTextStyle.subheadline.of(context, emphasized: true);
-    Widget content(Set<WidgetState> values) => ConstrainedBox(
+    return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: 26 * MediaQuery.textScalerOf(context).scale(1),
       ),
@@ -440,20 +436,12 @@ class PanelTitle extends StatelessWidget {
               context.tr(title),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              // The title takes the same primary colour as the glyph on press.
-              style: PressTintIcon.active(values)
-                  ? base.copyWith(color: context.colorScheme.primary)
-                  : base,
+              style: AppTextStyle.subheadline.of(context, emphasized: true),
             ),
           ),
           ?trailing,
         ],
       ),
-    );
-    if (states == null) return content(const <WidgetState>{});
-    return ListenableBuilder(
-      listenable: states,
-      builder: (context, _) => content(states.value),
     );
   }
 }

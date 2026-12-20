@@ -32,7 +32,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
     this.hover = const Color(0x00000000),
     this.sparkles,
     this.inkColor = const Color(0x00000000),
-    this.pressTint,
     required this.look,
     required this.brightness,
     required this.padding,
@@ -42,7 +41,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
     required this.selected,
     this.childFills = false,
     this.clipsChild = false,
-    this.claimsChildPresses = true,
     this.onTap,
     this.onPointerDown,
     this.onPointerEnd,
@@ -67,10 +65,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
 
   final PressSparkles? sparkles;
   final Color inkColor;
-
-  /// Blended over the fill while held, instead of the ink: a solid theme wash applied as
-  /// soon as the press starts, with no sparkle. Null keeps the ink behaviour.
-  final Color? pressTint;
   final PressLook look;
 
   final Brightness brightness;
@@ -83,9 +77,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
   /// Lays the child out to fill the surface, for a background behind it.
   final bool childFills;
   final bool clipsChild;
-
-  /// Descendant press recognizers keep their own tap instead of the card's.
-  final bool claimsChildPresses;
   final VoidCallback? onTap;
   final ValueChanged<PointerDownEvent>? onPointerDown;
   final ValueChanged<PointerEvent>? onPointerEnd;
@@ -104,7 +95,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
           hover: hover,
           sparkles: sparkles,
           inkColor: inkColor,
-          pressTint: pressTint,
           look: look,
           brightness: brightness,
           padding: padding,
@@ -114,7 +104,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
           selected: selected,
           childFills: childFills,
           clipsChild: clipsChild,
-          claimsChildPresses: claimsChildPresses,
           textDirection: Directionality.of(context),
         )
         ..onTap = onTap
@@ -138,7 +127,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
       ..hover = hover
       ..sparkles = sparkles
       ..inkColor = inkColor
-      ..pressTint = pressTint
       ..look = look
       ..brightness = brightness
       ..padding = padding
@@ -148,7 +136,6 @@ class CardSurface extends SingleChildRenderObjectWidget {
       ..selected = selected
       ..childFills = childFills
       ..clipsChild = clipsChild
-      ..claimsChildPresses = claimsChildPresses
       ..textDirection = Directionality.of(context)
       ..onTap = onTap
       ..onPointerDown = onPointerDown
@@ -170,7 +157,6 @@ class RenderCardSurface extends RenderShiftedBox
     required Color hover,
     required PressSparkles? sparkles,
     required Color inkColor,
-    required Color? pressTint,
     required PressLook look,
     required Brightness brightness,
     required EdgeInsets padding,
@@ -180,7 +166,6 @@ class RenderCardSurface extends RenderShiftedBox
     required bool selected,
     required bool childFills,
     required bool clipsChild,
-    required bool claimsChildPresses,
     required TextDirection textDirection,
   }) : _shape = shape,
        _fill = fill,
@@ -192,7 +177,6 @@ class RenderCardSurface extends RenderShiftedBox
        _hover = hover,
        _sparkles = sparkles,
        _inkColor = inkColor,
-       _pressTint = pressTint,
        _look = look,
        _brightness = brightness,
        _padding = padding,
@@ -201,7 +185,6 @@ class RenderCardSurface extends RenderShiftedBox
        _interactive = interactive,
        _selected = selected,
        _childFills = childFills,
-       _claimsChildPresses = claimsChildPresses,
        _clipsChild = clipsChild,
        _textDirection = textDirection,
        _tinting = look == PressLook.tint && pressed.value > 0,
@@ -339,16 +322,6 @@ class RenderCardSurface extends RenderShiftedBox
     markNeedsPaint();
   }
 
-  Color? _pressTint;
-
-  set pressTint(Color? value) {
-    if (_pressTint == value) {
-      return;
-    }
-    _pressTint = value;
-    markNeedsPaint();
-  }
-
   PressLook _look;
 
   set look(PressLook value) {
@@ -423,7 +396,6 @@ class RenderCardSurface extends RenderShiftedBox
     markNeedsSemanticsUpdate();
   }
 
-  bool _claimsChildPresses;
   bool _childFills;
 
   set childFills(bool value) {
@@ -435,13 +407,6 @@ class RenderCardSurface extends RenderShiftedBox
   }
 
   bool _clipsChild;
-
-  bool get claimsChildPresses => _claimsChildPresses;
-
-  set claimsChildPresses(bool value) {
-    if (_claimsChildPresses == value) return;
-    _claimsChildPresses = value;
-  }
 
   set clipsChild(bool value) {
     if (_clipsChild == value) {
@@ -645,8 +610,7 @@ class RenderCardSurface extends RenderShiftedBox
   );
 
   static bool _claimsPress(HitTestTarget target) => switch (target) {
-    RenderCardSurface(:final interactive, :final claimsChildPresses) =>
-      interactive && claimsChildPresses,
+    RenderCardSurface(:final interactive) => interactive,
     RenderSemanticsGestureHandler(:final onTap) => onTap != null,
     SemanticsAnnotationsMixin(:final properties) => properties.onTap != null,
     _ => false,
@@ -721,12 +685,7 @@ class RenderCardSurface extends RenderShiftedBox
       fill = Color.alphaBlend(_hover, fill);
     }
     final pressed = _pressed.value;
-    final pressTint = _pressTint;
-    if (pressed > 0 && pressTint != null) {
-      // A solid theme wash while held: applied as soon as the press starts, with no ink
-      // sparkle and no fade, so the card simply reads as tinted.
-      fill = Color.alphaBlend(pressTint, fill);
-    } else if (pressed > 0 && _look == PressLook.ink) {
+    if (pressed > 0 && _look == PressLook.ink) {
       fill = Color.alphaBlend(
         _inkColor.withValues(alpha: _inkColor.a * pressed),
         fill,

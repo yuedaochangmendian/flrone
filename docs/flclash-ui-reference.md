@@ -65,24 +65,26 @@ mAp(n) = n * min(scale, 1)              // 只缩不放
 
 | 常量 | 值 | 出处 |
 | --- | --- | --- |
-| `pageToolbarHeight` | 72.0 | `metrics.dart:105` |
-| `sheetToolbarHeight` | 48.0 | `metrics.dart:106` |
-| `sheetAppBarHeight` | 68.0 | `metrics.dart:107` |
-| `appBarContentGap` | 12.0 | `metrics.dart:110` |
-| `bannerBarClearance` | 59.0 | `metrics.dart:114` |
+| `pageToolbarHeight` | 72.0 | `metrics.dart:113` |
+| `sheetToolbarHeight` | 48.0 | `metrics.dart:114` |
+| `sheetAppBarHeight` | 68.0 | `metrics.dart:115` |
+| `appBarContentGap` | 12.0 | `metrics.dart:118` |
+| `bannerBarClearance` | 59.0 | `metrics.dart:122` |
 | `viewSwitcherHeight` | 44.0 | `metrics.dart:33` |
 
-推导链（`prism context.dart:27-47`）：
+推导链（`prism context.dart`；第三行自 prism_ui `821e7a1eda` 起在 `list_sections.dart` 的 `_sectionsTop`）：
 
 ```
 appBarInset       = FloatingBarScope ?? (紧凑sheet ? 68 : 系统top + 72)
 contentTopPadding = TopInsetScope   ?? (紧凑sheet ? 68 : appBarInset + 12)
-sectionsTopPadding= max(0, contentTopPadding - 节头padding.top)
+SectionsView 顶 padding = max(0, contentTopPadding - 节头padding.top)
 bottomInset       = BottomInsetScope + 系统bottom
 ```
 
-**以节标题开头的页面用 `sectionsTopPadding`**，减掉节头自带的 35，
-使首标题与其它页面内容落在同一高度。
+**页面的分组列表用 `SectionsView`**（`BoxPage` 默认即是）：列表减掉节头自带的 35，
+首个带标题的节再把这 35 加回去；首个无标题的节由 `ListSectionGap` 留出同样的高度。于是无论
+页面是否以标题开篇，首张卡片都落在 `contentTopPadding`。不能是 `SectionsView` 的手排弹层
+用应用层的 `sectionsTopPaddingOf(context)`（`box_scaffold.dart`）取同一个值。
 
 ## 5. 卡片与栅格（应用层）
 
@@ -189,14 +191,14 @@ sheet 的 `modalScrim` 与之相同（`:325`）。
 
 | 常量 | 值 | 出处 |
 | --- | --- | --- |
-| `midDuration` | 200 ms | `metrics.dart:116` |
-| `commonDuration` | 300 ms | `metrics.dart:117` |
+| `midDuration` | 200 ms | `metrics.dart:124` |
+| `commonDuration` | 300 ms | `metrics.dart:125` |
 | `fadeTabDuration` | 220 ms | `motion.dart:7` |
 | `fadeTabCurve` | `Curves.easeInOut` | `motion.dart:8` |
 | `dropletSpring` | mass 1 / stiffness 165 / ratio 0.8 | `motion.dart:65-69` |
 
 **减弱动效**：`context.motionDuration(d)` 在 `MediaQuery.disableAnimations` 为真时
-返回 `Duration.zero`（`context.dart:55-56`）。这是统一开关，不是逐处判断。
+返回 `Duration.zero`（`context.dart:48-49`）。这是统一开关，不是逐处判断。
 
 ### 应用层实际取值
 

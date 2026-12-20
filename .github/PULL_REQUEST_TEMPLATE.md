@@ -24,7 +24,7 @@
 - [ ] `flutter test --coverage`（CI 另以 `coverage_gate.py` 校验覆盖率下限）
 - [ ] Kotlin 单测与 debug 构建：`./gradlew app:testOssDebugUnitTest app:assembleOssDebug`
 - [ ] 通道契约：`python3 tools/diagnostics/channel_audit.py`（Dart / Kotlin 两端差集为空）
-- [ ] 其他诊断脚本：`symbol_audit.py`、`settings_audit.py --summary`、`ffi_regression_test.py`、`generated_models_check.py`、`py_syntax_check.py`
+- [ ] 其他诊断脚本：`symbol_audit.py`、`settings_audit.py --summary`、`ffi_regression_test.py`、`py_syntax_check.py`
 - [ ] 改动涉及桥接方法／事件时，已同步 Dart 与 Kotlin 两端，并核对 `docs/bbox-bridge.md` 与 `Capabilities.kt`
 - [ ] 改动涉及规范时，已同步 `openspec/specs/` 或提交 `openspec/changes/` 变更提案
 

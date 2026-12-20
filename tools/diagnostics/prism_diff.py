@@ -2,10 +2,12 @@
 """Inventory and diff helper for the vendored Prism UI layer.
 
 `docs/prism-upstream.md` records where `flutter/lib/ui` came from and states the
-policy: the layer is **owned by this project**, there is no drift gate and no
-requirement to keep a file byte-identical to upstream. This script is the tool
-that policy implies — a reproducible answer to "what differs from the recorded
-baseline" for the next upstream sync, without failing anything.
+policy: the layer is **owned by this project**, and since the 2026-12-20 sync a
+kit file is kept as upstream ships it (two mechanical rewrites aside), with the
+app's needs met outside `lib/ui`. This script is the tool that policy implies —
+a reproducible answer to "what differs from the recorded baseline", so an edit
+that slipped into a kit file is visible before the next sync, without failing
+anything by default.
 
     python tools/diagnostics/prism_diff.py --record
         Write tools/prism_baseline.json: the current `flutter/lib/ui` tree with

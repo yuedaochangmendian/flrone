@@ -12,22 +12,16 @@ BorderRadius listItemRadiusOf(ItemPosition? position) {
   );
 }
 
-class DecorationListItem extends StatelessWidget {
+class DecorationListItem extends StatefulWidget {
   final Widget title;
   final Widget? subtitle;
   final Widget? leading;
+  final bool useItemIcon;
   final Widget? trailing;
   final bool? isSelected;
   final double? horizontalTitleGap;
   final EdgeInsetsGeometry? contentPadding;
   final VoidCallback? onPressed;
-
-  /// Suppresses the card's own ink wash; a transparent value paints no band at all, for a
-  /// row whose leading icon carries the press feedback.
-  final Color? pressTint;
-
-  /// Focus/disabled states for the card's press surface (a toolbox icon listens).
-  final WidgetStatesController? statesController;
   final double? minVerticalPadding;
   final ListRowAlignment alignment;
 
@@ -45,12 +39,11 @@ class DecorationListItem extends StatelessWidget {
     this.contentPadding,
     required this.title,
     this.leading,
+    this.useItemIcon = false,
     this.trailing,
     this.subtitle,
     this.isSelected,
     this.onPressed,
-    this.pressTint,
-    this.statesController,
     this.horizontalTitleGap,
     this.minVerticalPadding,
     this.alignment = ListRowAlignment.center,
@@ -58,6 +51,19 @@ class DecorationListItem extends StatelessWidget {
     this.invalid = false,
     this.separated = true,
   });
+
+  @override
+  State<DecorationListItem> createState() => _DecorationListItemState();
+}
+
+class _DecorationListItemState extends State<DecorationListItem> {
+  final _states = WidgetStatesController();
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,44 +75,46 @@ class DecorationListItem extends StatelessWidget {
     final isEnd = _isEnd(position);
     final insets = context.listInsets;
     final minHeight = math.max(
-      this.minHeight ?? context.listRowHeight,
+      widget.minHeight ?? context.listRowHeight,
       Card.tapTargetOf(context).height,
     );
     final unscaledRowHeight = listRowExtent(
       titleHeight: ListTextScope.of(context).title.leading,
     );
     final shortRow =
-        this.minHeight != null &&
-        subtitle == null &&
+        widget.minHeight != null &&
+        widget.subtitle == null &&
         minHeight < unscaledRowHeight;
     final row = _ListRowSeparator(
-      separated: separated && !proxyDecorator && !isEnd,
-      emphasized: invalid,
+      separated: widget.separated && !proxyDecorator && !isEnd,
+      emphasized: widget.invalid,
+      states: _states,
       endIndent: insets.leading,
       child: Card(
         shape: AppShape.of(listItemRadiusOf(position)),
-        isError: invalid,
-        isSelected: isSelected,
+        isError: widget.invalid,
+        isSelected: widget.isSelected,
         padding: EdgeInsets.zero,
-        pressTint: pressTint,
-        statesController: statesController,
+        statesController: _states,
         inert: sorting,
-        onPressed: proxyDecorator ? null : onPressed,
+        onPressed: proxyDecorator ? null : widget.onPressed,
         child: _FillsBoundedHeight(
           child: ListRow(
-            leading: leading == null
-                ? null
-                : IgnorePointer(ignoring: sorting, child: leading),
+            leading: widget.leading,
+            useItemIcon: widget.useItemIcon,
+            leadingIgnoresPointer: sorting,
             padding:
-                contentPadding ??
+                widget.contentPadding ??
                 EdgeInsetsDirectional.only(
                   start: insets.leading,
-                  end: trailing == null ? insets.leading : insets.trailing,
+                  end: widget.trailing == null
+                      ? insets.leading
+                      : insets.trailing,
                 ),
-            title: _ListRowSeparatorStart(child: title),
-            subtitle: subtitle,
+            title: _ListRowSeparatorStart(child: widget.title),
+            subtitle: widget.subtitle,
             minVerticalPadding:
-                minVerticalPadding ??
+                widget.minVerticalPadding ??
                 (shortRow
                     ? math.max(
                         0.0,
@@ -115,11 +123,11 @@ class DecorationListItem extends StatelessWidget {
                       )
                     : null),
             minHeight: minHeight,
-            alignment: alignment,
-            horizontalTitleGap: horizontalTitleGap,
+            alignment: widget.alignment,
+            horizontalTitleGap: widget.horizontalTitleGap,
             trailing: sortable == null
-                ? trailing
-                : SortableTrailing(item: sortable, child: trailing),
+                ? widget.trailing
+                : SortableTrailing(item: sortable, child: widget.trailing),
           ),
         ),
       ),

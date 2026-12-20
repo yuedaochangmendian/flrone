@@ -301,7 +301,9 @@ class _NodeJsonPageState extends ConsumerState<NodeJsonPage> {
                         ),
                       ),
                     Padding(
-                      padding: listCaptionPaddingOf(context),
+                      padding: context.listInsets.page(
+                        top: infoSectionContentGap,
+                      ),
                       child: FormRow(
                         title: context.tr('Name'),
                         trailing: FormRowTextField(controller: _name),

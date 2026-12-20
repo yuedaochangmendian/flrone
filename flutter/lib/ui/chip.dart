@@ -16,16 +16,12 @@ class Chip extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool selected;
 
-  /// Marks the chip with a chevron, for a press that opens a menu.
-  final bool opensMenu;
-
   const Chip({
     super.key,
     required this.label,
     this.onDeleted,
     this.onPressed,
     this.selected = false,
-    this.opensMenu = false,
   });
 
   @override
@@ -33,11 +29,7 @@ class Chip extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final deletable = onDeleted != null;
     final filled = selected && !deletable;
-    final trailing = deletable
-        ? Glyphs.close
-        : opensMenu
-        ? Glyphs.chevronDown
-        : null;
+    final trailing = deletable ? Glyphs.close : null;
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/color.dart';
 import 'package:flrone/ui/inherited.dart';
@@ -35,11 +33,6 @@ extension BuildContextExtension on BuildContext {
       TopInsetScope.of(this) ??
       (isInCompactSheet ? sheetAppBarHeight : appBarInset + appBarContentGap);
 
-  /// For a page that opens on a section: the section's own gap above it then
-  /// lands it where [contentTopPadding] puts any other page's content.
-  double get sectionsTopPadding =>
-      math.max(0, contentTopPadding - listHeaderPaddingOf(this).top);
-
   /// What the end of a body scrolls clear of: the system bar the body runs
   /// under and what floats over its foot. A docked search only counts below
   /// the scaffold that docks it.
@@ -55,21 +48,18 @@ extension BuildContextExtension on BuildContext {
   Duration motionDuration(Duration duration) =>
       disableAnimations ? Duration.zero : duration;
 
-  TextStyle get listTitleStyle =>
-      ListTextScope.of(this).title
-          .of(this)
-          .copyWith(color: colorScheme.onSurface);
+  TextStyle get listTitleStyle => ListTextScope.of(
+    this,
+  ).title.of(this).copyWith(color: colorScheme.onSurface);
 
   /// A value at a row's end, set apart from the row's title.
-  TextStyle get listValueStyle =>
-      ListTextScope.of(this).title
-          .of(this)
-          .copyWith(color: colorScheme.onSurfaceVariant);
+  TextStyle get listValueStyle => ListTextScope.of(
+    this,
+  ).title.of(this).copyWith(color: colorScheme.onSurfaceVariant);
 
-  TextStyle get listSubtitleStyle =>
-      ListTextScope.of(this).subtitle
-          .of(this)
-          .copyWith(color: colorScheme.onSurfaceVariant);
+  TextStyle get listSubtitleStyle => ListTextScope.of(
+    this,
+  ).subtitle.of(this).copyWith(color: colorScheme.onSurfaceVariant);
 
   TextStyle get listCaptionStyle => AppTextStyle.footnote
       .of(this)

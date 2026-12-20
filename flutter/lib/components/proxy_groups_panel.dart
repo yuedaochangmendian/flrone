@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
+import 'package:flrone/ui/shapes/shapes.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';

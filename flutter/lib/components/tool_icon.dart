@@ -50,15 +50,13 @@ abstract final class ToolColors {
   ];
 }
 
-/// A toolbox or settings row: the leading icon takes the entry's own colour while the row
-/// is pressed, hovered or focused, with no ink ripple, wash or shadow of its own.
+/// A toolbox or settings row: the leading icon and its label take the entry's own
+/// colour while the row is pressed or hovered.
 ///
-/// The row owns the tap — `ListItem.open` hands it to an `OpenContainer`, whose recognizer
-/// wins the gesture arena before an inner press surface sees a tap-down — so the entry
-/// observes its own pointer events (`Listener`/`MouseRegion` do not join the arena) and
-/// publishes them to a `WidgetStatesController` the icon listens to. Focus comes through
-/// the card's own press surface, on a second controller: sharing the pointer controller
-/// would let a scroll's tap-cancel clear the colour while the finger is still down.
+/// The row is Prism's own `ListItem`, press feedback included. Its card keeps its
+/// press states to itself, so the entry observes its own pointer events
+/// (`Listener`/`MouseRegion` do not join the gesture arena) and publishes them to a
+/// `WidgetStatesController` the glyph and the label listen to.
 class ToolEntry extends StatefulWidget {
   const ToolEntry({
     super.key,
@@ -97,12 +95,10 @@ class ToolEntry extends StatefulWidget {
 
 class _ToolEntryState extends State<ToolEntry> {
   final _states = WidgetStatesController();
-  final _focus = WidgetStatesController();
 
   @override
   void dispose() {
     _states.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
@@ -113,14 +109,12 @@ class _ToolEntryState extends State<ToolEntry> {
       glyph: widget.glyph,
       color: widget.color,
       states: _states,
-      focusStates: _focus,
     );
     final title = _ToolText(
       widget.title,
       maxLines: 1,
       color: widget.color,
       states: _states,
-      focus: _focus,
     );
     final subtitleText = subtitle == null
         ? null
@@ -129,10 +123,7 @@ class _ToolEntryState extends State<ToolEntry> {
             maxLines: 2,
             color: widget.color,
             states: _states,
-            focus: _focus,
           );
-    // Only the icon answers: no row wash, no shadow, no separator change.
-    const pressTint = Color(0x00000000);
     final page = widget.page;
     return Listener(
       onPointerDown: (_) => _set(WidgetState.pressed, true),
@@ -146,20 +137,14 @@ class _ToolEntryState extends State<ToolEntry> {
                 leading: leading,
                 title: title,
                 subtitle: subtitleText,
-                pressTint: pressTint,
-                statesController: _focus,
                 widget: page,
               )
-            // The action row's card owns the tap, so its press surface can
-            // publish focus on the same controller the open rows use. The
-            // chevron is the one the open rows draw: this row sits in their
+            // The chevron is the one the open rows draw: this row sits in their
             // group and must not read as a different kind of control.
             : ListItem(
                 leading: leading,
                 title: title,
                 subtitle: subtitleText,
-                pressTint: pressTint,
-                statesController: _focus,
                 trailing: const GlyphIcon(Glyphs.chevronForward),
                 onTap: widget.onTap,
               ),
@@ -172,26 +157,21 @@ class _ToolEntryState extends State<ToolEntry> {
   }
 }
 
-/// A row's leading glyph, taking the entry's own colour while it is pressed, hovered or
-/// focused.
+/// A row's leading glyph, taking the entry's own colour while it is pressed or hovered.
 ///
 /// The glyph and the label beside it take the entry colour together; no chip behind
-/// either and no row band. The 40 dp box keeps the leading column from shifting.
+/// either. The 40 dp box keeps the leading column from shifting.
 class ToolIcon extends StatelessWidget {
   const ToolIcon({
     super.key,
     required this.glyph,
     required this.color,
     required this.states,
-    this.focusStates,
   });
 
   final Glyph glyph;
   final ToolColor color;
   final WidgetStatesController states;
-
-  /// Focus/disabled states from the row's press surface; pressed is ignored here.
-  final WidgetStatesController? focusStates;
 
   static bool active(Set<WidgetState> values) =>
       values.contains(WidgetState.pressed) ||
@@ -199,15 +179,10 @@ class ToolIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final listenable = focusStates == null
-        ? states
-        : Listenable.merge([states, focusStates!]);
     return ListenableBuilder(
-      listenable: listenable,
+      listenable: states,
       builder: (context, _) {
-        final focused =
-            focusStates?.value.contains(WidgetState.focused) ?? false;
-        final active = ToolIcon.active(states.value) || focused;
+        final active = ToolIcon.active(states.value);
         final resolved = color.resolve(Theme.of(context).brightness);
         // The colour is applied as soon as the pointer goes down and held: no fade, no chip.
         return SizedBox(
@@ -222,31 +197,27 @@ class ToolIcon extends StatelessWidget {
   }
 }
 
-/// The title/subtitle beside a tool glyph. It follows the same press/focus states
-/// as [ToolIcon], so the row's label takes the entry's colour together with it.
+/// The title/subtitle beside a tool glyph. It follows the same press states as
+/// [ToolIcon], so the row's label takes the entry's colour together with it.
 class _ToolText extends StatelessWidget {
   const _ToolText(
     this.text, {
     required this.maxLines,
     required this.color,
     required this.states,
-    required this.focus,
   });
 
   final String text;
   final int maxLines;
   final ToolColor color;
   final WidgetStatesController states;
-  final WidgetStatesController focus;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([states, focus]),
+      listenable: states,
       builder: (context, _) {
-        final active =
-            ToolIcon.active(states.value) ||
-            focus.value.contains(WidgetState.focused);
+        final active = ToolIcon.active(states.value);
         return Text(
           text,
           maxLines: maxLines,

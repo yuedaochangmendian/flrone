@@ -7,6 +7,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/card_surface.dart';
 import 'package:flrone/ui/context.dart';
+import 'package:flrone/ui/lens_content.dart';
+import 'package:flrone/ui/liquid_glass.dart';
+import 'package:flrone/ui/metrics.dart';
 import 'package:flrone/ui/press_surface.dart';
 import 'package:flrone/ui/segmented_control_boxes.dart';
 import 'package:flrone/ui/shape.dart';
@@ -19,13 +22,14 @@ import 'package:flrone/ui/typography.dart';
 /// a 4 inset and 15 pt labels, where iOS is 32, 2 and 13. Every length iOS
 /// measured under a finger is carried over by the ratio of the thumbs, 36 to
 /// 28.
-const double _height = 44;
 const double _inset = 4;
-const double _thumbHeight = _height - 2 * _inset;
+const double _thumbHeight = viewSwitcherHeight - 2 * _inset;
 const double _ratio = _thumbHeight / 28;
 
 const double _liftX = 12 * _ratio;
 const double _liftY = 8 * _ratio;
+const double _shadowBlur = 3 * _ratio;
+const double _shadowOffset = 7 * _ratio;
 
 /// How far the lens's center may go past the end segments' centers.
 const double _reach = 12;
@@ -98,6 +102,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
   double _width = 0;
   bool _instant = false;
   bool _rtl = false;
+  bool _glass = false;
   bool _dragging = false;
   double _grab = 0;
   double _finger = 0;
@@ -247,6 +252,8 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
       (_stretch - 1).abs() < 0.003 &&
       _vstretch.abs() < 0.03;
 
+  double get _glassLift => _glass ? LensGlass.seen(_lift) : 0;
+
   Rect get _lens {
     final stretch = _stretch.clamp(0.7, 1.6);
     final lift = _lift.clamp(0.0, 1.0);
@@ -254,7 +261,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
     final height =
         (_thumbHeight + 2 * _liftY * lift) / math.pow(stretch, _stretchArea);
     return Rect.fromCenter(
-      center: Offset(_x, _height / 2),
+      center: Offset(_x, viewSwitcherHeight / 2),
       width: width,
       height: height,
     );
@@ -315,6 +322,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     _instant = MediaQuery.disableAnimationsOf(context);
+    _glass = LiquidGlassScope.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
     final segments = widget.segments;
@@ -330,7 +338,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
     );
 
     return ControlBox(
-      height: _height,
+      height: viewSwitcherHeight,
       child: RepaintBoundary(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -369,6 +377,8 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
               child: _stack(
                 regular: regular,
                 labels: labels,
+                restingInk: colorScheme.onPrimary,
+                glassInk: colorScheme.onSurface,
                 shown: index >= 0,
               ),
             );
@@ -381,6 +391,8 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
   Widget _stack({
     required TextStyle regular,
     required List<TextPainter> labels,
+    required Color restingInk,
+    required Color glassInk,
     required bool shown,
   }) {
     return Stack(
@@ -412,26 +424,59 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
         if (shown)
           AnimatedBuilder(
             animation: _frame,
-            builder: (context, _) => Positioned.fromRect(
-              rect: _lens,
-              child: const RepaintBoundary(child: _Thumb()),
-            ),
+            builder: (context, _) {
+              final lift = _glassLift;
+              return Positioned.fromRect(
+                rect: _lens,
+                child: RepaintBoundary(
+                  child: lift == 0 ? const _Thumb() : _Thumb(glassLift: lift),
+                ),
+              );
+            },
           ),
         if (shown)
           Positioned.fill(
             child: IgnorePointer(
-              child: CustomPaint(
-                painter: _LensLabels(
-                  () => _lens,
-                  labels,
-                  _segmentWidth,
-                  _rtl,
-                  _frame,
+              child: _bent(
+                CustomPaint(
+                  painter: _LensLabels(
+                    () => _lens,
+                    () => _glassLift,
+                    (restingInk, glassInk),
+                    _glass,
+                    labels,
+                    _segmentWidth,
+                    _rtl,
+                    _frame,
+                  ),
                 ),
               ),
             ),
           ),
       ],
+    );
+  }
+
+  Widget _bent(Widget labels) {
+    // The labels' painter cuts them to the lens already, and a second cut
+    // shows at its edge under Skia.
+    if (!_glass || !LensContent.bendsIn(context)) {
+      return labels;
+    }
+    return AnimatedBuilder(
+      animation: _frame,
+      builder: (context, labels) => LensContent(
+        rect: _lens,
+        textDirection: TextDirection.ltr,
+        lift: _glassLift,
+        // The dock's bend smears a line of text into a blot at this size.
+        style: LiquidGlassStyle.lensContent(
+          context.colorScheme,
+        ).copyWith(refraction: 8, dispersion: 1.5, rimBlur: 1),
+        ground: _trackColor(context),
+        child: labels!,
+      ),
+      child: labels,
     );
   }
 }
@@ -538,6 +583,9 @@ class _SegmentState extends State<_Segment>
 class _LensLabels extends CustomPainter {
   _LensLabels(
     this.lens,
+    this.glassLift,
+    this.inks,
+    this.glass,
     this.labels,
     this.segmentWidth,
     this.rtl,
@@ -545,6 +593,9 @@ class _LensLabels extends CustomPainter {
   ) : super(repaint: repaint);
 
   final Rect Function() lens;
+  final double Function() glassLift;
+  final (Color, Color) inks;
+  final bool glass;
   final List<TextPainter> labels;
   final double segmentWidth;
   final bool rtl;
@@ -554,7 +605,15 @@ class _LensLabels extends CustomPainter {
     canvas
       ..save()
       ..clipPath(AppShape.full.getOuterPath(lens()));
+    final color = Color.lerp(inks.$1, inks.$2, glassLift())!;
     for (final (index, label) in labels.indexed) {
+      final span = label.text! as TextSpan;
+      if (span.style!.color != color) {
+        label.text = TextSpan(
+          text: span.text,
+          style: span.style!.copyWith(color: color),
+        );
+      }
       final center = _inset + (index + 0.5) * segmentWidth;
       final left = (rtl ? size.width - center : center) - label.width / 2;
       label.paint(canvas, Offset(left, (size.height - label.height) / 2));
@@ -564,10 +623,15 @@ class _LensLabels extends CustomPainter {
 
   @override
   bool shouldRepaint(_LensLabels oldDelegate) =>
+      oldDelegate.inks != inks ||
+      oldDelegate.glass != glass ||
       oldDelegate.labels != labels ||
       oldDelegate.segmentWidth != segmentWidth ||
       oldDelegate.rtl != rtl;
 }
+
+Color _trackColor(BuildContext context) =>
+    context.raisedSurfaceLevel.colorOf(context.colorScheme);
 
 class _Track extends StatelessWidget {
   const _Track();
@@ -576,7 +640,7 @@ class _Track extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+        color: _trackColor(context),
         shape: AppShape.full,
       ),
     );
@@ -584,15 +648,24 @@ class _Track extends StatelessWidget {
 }
 
 class _Thumb extends StatelessWidget {
-  const _Thumb();
+  const _Thumb({this.glassLift = 0});
+
+  final double glassLift;
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
     return IgnorePointer(
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: context.colorScheme.primary,
-          shape: AppShape.full,
+      child: LensGlass(
+        lift: glassLift,
+        fill: colorScheme.primary,
+        // The lens's parting of colors shows as blotches where the track's
+        // edges bend around its corners.
+        dispersion: 0,
+        shadow: BoxShadow(
+          color: colorScheme.shadow.withValues(alpha: 0.06),
+          blurRadius: _shadowBlur,
+          offset: const Offset(0, _shadowOffset),
         ),
       ),
     );

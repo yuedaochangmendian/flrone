@@ -329,12 +329,14 @@ class _RenderAlertGlass extends RenderProxyBox {
       _pane.paint(
         context,
         rect,
-        shape: LiquidGlassCorners.circular(AppCorner.alert),
+        shape: LiquidGlassCorners.circular(
+          AppCorner.alert,
+          shadows: _shadows,
+          rim: _rim,
+        ),
         style: _style,
-        shadows: _shadows,
         hold: rect.inflate(_pressGrowth + _pressPull),
         steadyFrost: true,
-        rim: _rim,
       );
       _rim.paintLine(context.canvas, rect, AppCorner.alert);
     }
@@ -406,9 +408,6 @@ class AlertDialog extends StatelessWidget {
     this.destructive = false,
   });
 
-  /// Prism fields own their own surface; no Material host is needed.
-  Widget _fieldHost(Widget? child) => child ?? const SizedBox.shrink();
-
   @override
   Widget build(BuildContext context) {
     final actions = this.actions ?? const <Widget>[];
@@ -464,10 +463,6 @@ class AlertDialog extends StatelessWidget {
                       ),
                       width: double.infinity,
                       child: SingleChildScrollView(
-                        // A field widget from the framework's Material layer
-                        // still needs a Material ancestor; the alert's own
-                        // surface is prism's, so one transparent pane keeps
-                        // those call sites working without changing the look.
                         child: hasFields
                             ? FilledInputTheme(
                                 fillColor: fill,
@@ -479,11 +474,9 @@ class AlertDialog extends StatelessWidget {
                                       _fieldInputGap,
                                   vertical: 12,
                                 ),
-                                child: _fieldHost(
-                                  child ?? const SizedBox.shrink(),
-                                ),
+                                child: child ?? const SizedBox.shrink(),
                               )
-                            : _fieldHost(child),
+                            : child,
                       ),
                     ),
                   ),
@@ -753,7 +746,6 @@ class _AlertAction extends StatelessWidget {
                     .copyWith(fontWeight: FontWeight.w500),
           minimumSize: const Size(0, _actionHeight),
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          visualDensity: VisualDensity.standard,
           tapTargetSize: TapTargetSize.shrinkWrap,
           pressLook: PressLook.none,
           ringStandsOff: isDefault,

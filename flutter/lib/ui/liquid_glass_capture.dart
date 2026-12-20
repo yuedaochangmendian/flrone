@@ -17,11 +17,6 @@ const double _atlasStep = 32;
 // one painted there does not raise it a level.
 const double _levelReach = 2.5;
 const double _heldFrostShare = 0.9;
-// Offsets into a pane's mapping, in the order of the shader's uniforms.
-const _hazeSample = 10;
-const _hazeShare = 18;
-const _veilColor = 19;
-const _noHaze = <double>[0, 0, 1, 1, 0, 0, 0, 0];
 
 typedef LiquidGlassCapture = ({
   int snapshots,
@@ -39,6 +34,22 @@ typedef LiquidGlassCapture = ({
   panes,
 });
 
+/// What tests count and switch in the glass.
+@visibleForTesting
+abstract final class LiquidGlassDebug {
+  static LiquidGlassCapture? lastCapture;
+  static int captures = 0;
+
+  /// How many panes hold a capture, under a host or not.
+  static int heldCaptures = 0;
+  static int atlasRecorders = 0;
+  static int lookRecomputes = 0;
+  static int mappingExpansions = 0;
+  static int contrastBakes = 0;
+  static bool? carryBandsOverride;
+  static bool? skipRimOverride;
+}
+
 /// Draws the panes below from one capture of what lies behind them, taken as
 /// the frame is composited, in place of each pane reading the backdrop
 /// (.agents/architecture.md). Only one may enclose a pane.
@@ -51,34 +62,6 @@ class LiquidGlassHost extends StatelessWidget {
 
   final bool enabled;
   final Widget child;
-
-  @visibleForTesting
-  static LiquidGlassCapture? debugLastCapture;
-
-  @visibleForTesting
-  static int debugCaptures = 0;
-
-  @visibleForTesting
-  static bool? debugCarryBandsOverride;
-
-  @visibleForTesting
-  static bool? debugSkipRimOverride;
-
-  @visibleForTesting
-  static int debugAtlasRecordersCreated = 0;
-
-  @visibleForTesting
-  static int debugLookRecomputes = 0;
-
-  @visibleForTesting
-  static int debugUniformBuilds = 0;
-
-  @visibleForTesting
-  static int debugContrastBakes = 0;
-
-  /// How many panes hold a capture, under a host or not.
-  @visibleForTesting
-  static int get debugHeldCaptures => _LiquidGlassLayer._capturesHeld;
 
   @override
   Widget build(BuildContext context) {
@@ -519,8 +502,8 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       _contrasts.removeLast()?.image.dispose();
     }
     assert(() {
-      LiquidGlassHost.debugCaptures++;
-      LiquidGlassHost.debugLastCapture = (
+      LiquidGlassDebug.captures++;
+      LiquidGlassDebug.lastCapture = (
         snapshots: snapshots,
         keptBands: keptBands,
         panes: [
@@ -737,11 +720,11 @@ class _LiquidGlassHostLayer extends ContainerLayer {
     // Skia keeps what an image was drawn from for as long as the image lives,
     // so a capture copied from the last would hold every one before it.
     final carry =
-        LiquidGlassHost.debugCarryBandsOverride ??
+        (kDebugMode ? LiquidGlassDebug.carryBandsOverride : null) ??
         ui.ImageFilter.isShaderFilterSupported;
     final recorder = ui.PictureRecorder();
     assert(() {
-      LiquidGlassHost.debugAtlasRecordersCreated++;
+      LiquidGlassDebug.atlasRecorders++;
       return true;
     }());
     final canvas = Canvas(recorder);
@@ -763,7 +746,7 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       } else {
         final bandRecorder = ui.PictureRecorder();
         assert(() {
-          LiquidGlassHost.debugAtlasRecordersCreated++;
+          LiquidGlassDebug.atlasRecorders++;
           return true;
         }());
         final bandCanvas = Canvas(bandRecorder)
@@ -847,15 +830,14 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       key
         ..add(entry.pane.rect.size)
         ..add(entry.style.blur)
-        ..add(haze == null ? 0.0 : entry.style.haze)
-        ..addAll(_sampling(entry))
-        ..addAll(haze == null ? _noHaze : _sampling(haze));
+        ..add(haze == null ? null : (_sampling(haze), entry.style.haze))
+        ..add(_sampling(entry));
     }
     if (existing != null && listEquals(existing.key, key)) {
       return existing.image;
     }
     assert(() {
-      LiquidGlassHost.debugContrastBakes++;
+      LiquidGlassDebug.contrastBakes++;
       return true;
     }());
     final shader = targets.first.pane.program!.fragmentShader();
@@ -865,28 +847,14 @@ class _LiquidGlassHostLayer extends ContainerLayer {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     for (final (index, entry) in targets.indexed) {
-      final haze = entry.haze;
-      final uniforms = <double>[
-        atlas.width.toDouble(),
-        atlas.height.toDouble(),
-        0,
-        0,
-        1,
-        1,
-        ..._sampling(entry),
-        1,
-        entry.heldFrost,
-        ...haze == null ? _noHaze : _sampling(haze),
-        if (haze == null) 0 else entry.style.haze,
-        0,
-        0,
-        0,
-        0,
-        -entry.pane.rect.width,
-        entry.pane.rect.height,
-        entry.style.bevel,
-        entry.style.blur,
-      ];
+      // A negative width has the shader average what lies behind the pane.
+      final uniforms = _uniformsToShape(
+        atlas,
+        Offset.zero,
+        _mappingOf(entry, dpPerPixel: 1),
+        Size(-entry.pane.rect.width, entry.pane.rect.height),
+        entry.style,
+      );
       for (final (slot, value) in uniforms.indexed) {
         shader.setFloat(slot, value);
       }
@@ -912,23 +880,17 @@ class _LiquidGlassHostLayer extends ContainerLayer {
     ui.Image? contrastImage,
     Offset? contrastUv,
   }) {
-    final pane = entry.pane;
     final storage = entry.toHost.storage;
-    final haze = entry.haze;
-    pane._captureFrom(
+    entry.pane._captureFrom(
       _pass,
       atlas,
-      [
-        ..._sampling(entry),
-        1 / (devicePixelRatio * math.max(storage[0].abs(), storage[5].abs())),
-        entry.heldFrost,
-        ...haze == null ? _noHaze : _sampling(haze),
-        if (haze == null) 0 else entry.style.haze,
-        entry.veil.r,
-        entry.veil.g,
-        entry.veil.b,
-        entry.veil.a,
-      ],
+      _mappingOf(
+        entry,
+        dpPerPixel:
+            1 /
+            (devicePixelRatio * math.max(storage[0].abs(), storage[5].abs())),
+        veil: entry.veil,
+      ),
       identical(entry.root, this) ? BlendMode.srcOver : BlendMode.src,
       entry.style,
       contrastImage: contrastImage,
@@ -936,7 +898,24 @@ class _LiquidGlassHostLayer extends ContainerLayer {
     );
   }
 
-  List<double> _sampling(_Behind slot) {
+  _Mapping _mappingOf(
+    _Behind entry, {
+    required double dpPerPixel,
+    Color veil = Colors.transparent,
+  }) {
+    final haze = entry.haze;
+    return (
+      sample: _sampling(entry),
+      dpPerPixel: dpPerPixel,
+      heldFrost: entry.heldFrost,
+      haze: haze == null
+          ? null
+          : (sample: _sampling(haze), share: entry.style.haze),
+      veil: veil,
+    );
+  }
+
+  _Sample _sampling(_Behind slot) {
     final pane = slot.pane;
     final storage = slot.toHost.storage;
     final place = slot.place;
@@ -949,18 +928,81 @@ class _LiquidGlassHostLayer extends ContainerLayer {
     final originY =
         place.top +
         (storage[5] * pane.rect.top + storage[13] - slot.slot.top) * scale;
-    return [
-      -originX / texelsPerPaneX,
-      -originY / texelsPerPaneY,
-      1 / texelsPerPaneX,
-      1 / texelsPerPaneY,
-      place.left + 0.5,
-      place.top + 0.5,
-      place.right - 0.5,
-      place.bottom - 0.5,
-    ];
+    return (
+      origin: Offset(-originX / texelsPerPaneX, -originY / texelsPerPaneY),
+      step: Offset(1 / texelsPerPaneX, 1 / texelsPerPaneY),
+      centers: place.deflate(0.5),
+    );
   }
 }
+
+/// An atlas slot as its pane reads it, uSample and uClamp in the shader.
+typedef _Sample = ({Offset origin, Offset step, Rect centers});
+
+const _Sample _noSample = (
+  origin: Offset.zero,
+  step: Offset(1, 1),
+  centers: Rect.zero,
+);
+
+/// Where a pane lies in a capture: uSample to uVeil in liquid_glass.frag.
+typedef _Mapping = ({
+  _Sample sample,
+  double dpPerPixel,
+  double heldFrost,
+  ({_Sample sample, double share})? haze,
+  Color veil,
+});
+
+List<double> _mappingUniforms(_Mapping mapping) {
+  assert(() {
+    LiquidGlassDebug.mappingExpansions++;
+    return true;
+  }());
+  List<double> slot(_Sample sample) => [
+    sample.origin.dx,
+    sample.origin.dy,
+    sample.step.dx,
+    sample.step.dy,
+    sample.centers.left,
+    sample.centers.top,
+    sample.centers.right,
+    sample.centers.bottom,
+  ];
+  final (:sample, :dpPerPixel, :heldFrost, :haze, :veil) = mapping;
+  return [
+    ...slot(sample),
+    dpPerPixel,
+    heldFrost,
+    ...slot(haze?.sample ?? _noSample),
+    haze?.share ?? 0,
+    veil.r,
+    veil.g,
+    veil.b,
+    veil.a,
+  ];
+}
+
+/// The shader's uniforms through uShape.
+List<double> _uniformsToShape(
+  ui.Image atlas,
+  Offset frame,
+  _Mapping mapping,
+  Size pane,
+  LiquidGlassStyle style,
+) => [
+  atlas.width.toDouble(),
+  atlas.height.toDouble(),
+  frame.dx,
+  frame.dy,
+  1,
+  1,
+  ..._mappingUniforms(mapping),
+  pane.width,
+  pane.height,
+  style.bevel,
+  style.blur,
+];
 
 typedef _Placement = ({
   Rect slot,

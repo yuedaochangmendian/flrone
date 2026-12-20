@@ -343,13 +343,11 @@ class _TestPanelPageState extends ConsumerState<TestPanelPage> {
               onPressed: () => box.groupTestSessionDismiss(),
             ),
         ],
-        // This page opens on a grouped section, so it keeps sectionsTopPadding
-        // above the first header while the horizontal gutters and the foot follow
-        // the same boxPagePadding contract as every other page body.
-        body: ListView(
+        // Prism's sections view lands the first section at one place below the
+        // bar and brings the list's own gutters and foot.
+        body: SectionsView(
           shrinkWrap: true,
-          padding: boxPagePadding(context)
-              .copyWith(top: context.sectionsTopPadding),
+          bottom: 24,
           children: [
             generateSection(
               items: [

@@ -1,5 +1,5 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:super_sliver_list/super_sliver_list.dart';
 
 import '../widgets.dart';
 import '../core/log_batch.dart';
@@ -209,7 +209,12 @@ class _LogsPageState extends ConsumerState<LogsPage>
   /// Selected display levels; empty means every level. This is a view filter;
   /// the recording level is the General → Logs setting.
   final _levels = <String>{};
-  final _keywords = ValueNotifier<List<ScaffoldKeyword>>(const []);
+
+  /// The level facet chips shown in the bar of the page's own under the app
+  /// bar, where FlClash's logs view sets its status tabs. Prism's keyword
+  /// strip is for chips the reader removes; these toggle, so they are plain
+  /// Prism chips and not `ScaffoldKeyword`s.
+  final _facets = ValueNotifier<List<Chip>>(const []);
   bool _exporting = false;
 
   /// The rows frozen when the reader scrolled away from the newest line; null while following.
@@ -257,7 +262,7 @@ class _LogsPageState extends ConsumerState<LogsPage>
 
   @override
   void dispose() {
-    _keywords.dispose();
+    _facets.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -334,14 +339,14 @@ class _LogsPageState extends ConsumerState<LogsPage>
       }
       _applyFilter();
     });
-    _updateKeywords();
+    _updateFacets();
   }
 
   /// Level facet chips: `all` plus one chip per level with its row count. This
   /// is the display filter; the recording level stays on the toolbar.
-  void _updateKeywords() {
+  void _updateFacets() {
     if (_rows.isEmpty) {
-      _keywords.value = const [];
+      _facets.value = const [];
       return;
     }
     final counts = <String, int>{};
@@ -352,9 +357,9 @@ class _LogsPageState extends ConsumerState<LogsPage>
       for (final level in coreLogLevels)
         if (counts[level] != null) level,
     ];
-    _keywords.value = [
-      ScaffoldKeyword(
-        key: 'all',
+    _facets.value = [
+      Chip(
+        key: const ValueKey('all'),
         label: context
             .tr('all {count}')
             .replaceAll('{count}', '${_rows.length}'),
@@ -364,12 +369,12 @@ class _LogsPageState extends ConsumerState<LogsPage>
             _levels.clear();
             _applyFilter();
           });
-          _updateKeywords();
+          _updateFacets();
         },
       ),
       for (final level in levels)
-        ScaffoldKeyword(
-          key: level,
+        Chip(
+          key: ValueKey(level),
           label: '$level ${counts[level]}',
           selected: _levels.contains(level),
           onPressed: () {
@@ -377,7 +382,7 @@ class _LogsPageState extends ConsumerState<LogsPage>
               if (!_levels.remove(level)) _levels.add(level);
               _applyFilter();
             });
-            _updateKeywords();
+            _updateFacets();
           },
         ),
     ];
@@ -427,7 +432,7 @@ class _LogsPageState extends ConsumerState<LogsPage>
       _hasContent = _hasContent || rows.isNotEmpty;
       _applyFilter();
     });
-    _updateKeywords();
+    _updateFacets();
   }
 
   /// Keeps the head a paused reader was looking at when the ring trimmed it,
@@ -570,7 +575,7 @@ class _LogsPageState extends ConsumerState<LogsPage>
     final rows = _visible;
     final Widget content = Scaffold(
       title: context.tr('Logs'),
-      keywords: _keywords,
+      header: _FacetStrip(facets: _facets),
       searchState: AppBarSearchState(onSearch: _setSearch),
       iconActions: [
         IconButtonData(
@@ -651,7 +656,7 @@ class _LogsPageState extends ConsumerState<LogsPage>
                         enable: _paused == null,
                         onCancelToEnd: _pause,
                         onResumeToEnd: _resume,
-                        child: SuperListView.separated(
+                        child: PrismListView(
                           controller: _scroll,
                           physics: _physics,
                           reverse: true,
@@ -666,9 +671,8 @@ class _LogsPageState extends ConsumerState<LogsPage>
                             bottom: 16 + context.bottomInset,
                           ),
                           itemCount: rows.length,
-                          extentEstimation: (_, _) => 96.0,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: recordListGap),
+                          estimatedItemExtent: 96.0,
+                          gap: recordListGap,
                           itemBuilder: (context, index) {
                             final row = rows[index];
                             final tone = switch (row.level) {
@@ -747,6 +751,46 @@ class _LogBody extends StatelessWidget {
             TextSpan(text: '\n$source', style: styles.secondary),
         ],
       ),
+    );
+  }
+}
+
+/// The level facet chips as one horizontal strip, laid out as Prism's keyword
+/// strip is: the list's own side insets, a chip's height and an 8 dp gap.
+class _FacetStrip extends StatelessWidget {
+  const _FacetStrip({required this.facets});
+
+  final ValueListenable<List<Chip>> facets;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = context.listInsets.margin;
+    return ValueListenableBuilder<List<Chip>>(
+      valueListenable: facets,
+      builder: (context, chips, _) {
+        if (chips.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 12),
+          child: SizedBox(
+            height: TonalButtonSize.section.button,
+            child: WidthBuilder(
+              builder: (context, width) => ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                itemCount: chips.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) => ConstrainedBox(
+                  // A chip's own key would land on this box, not the chip.
+                  constraints: BoxConstraints(
+                    maxWidth: (width - 2 * inset).clamp(0.0, double.infinity),
+                  ),
+                  child: chips[index],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

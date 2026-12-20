@@ -348,14 +348,13 @@ class _RouteObjectPageState extends ConsumerState<RouteObjectPage> {
             'Rules are matched in order; the first match wins.',
           ),
         ),
-        Padding(
-          padding: listCaptionPaddingOf(context),
-          child: Text(
-            context.tr(
-              'The rule table is the one the kernel emits; nothing is generated around it.',
-            ),
-            style: context.listCaptionStyle,
+        // A second footnote under the section's own; the untitled section
+        // below brings its own gap.
+        ListFooter(
+          text: context.tr(
+            'The rule table is the one the kernel emits; nothing is generated around it.',
           ),
+          last: true,
         ),
         generateSection(
           items: [
@@ -785,7 +784,7 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
           items: [
             // Throne's rule screen opens with the name; it was read by the list and
             // the builder but had no row here.
-            ListItem.input(
+            InputListItem(
               title: Text(context.tr('Name')),
               dialogTitle: context.tr('Name'),
               value: _value['name']?.toString() ?? '',
@@ -840,7 +839,7 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
                 onChanged: (value) => _set('sniff_override_dest', value),
               ),
             if (_action == 'sniff')
-              ListItem.input(
+              InputListItem(
                 title: const Text('Sniff timeout'),
                 dialogTitle: 'Sniff timeout',
                 hintText: 'e.g. 300ms',
@@ -848,7 +847,7 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
                 onChanged: (value) => _set('timeout', value),
               ),
             if (_action == 'resolve') ...[
-              ListItem.input(
+              InputListItem(
                 title: const Text('Resolver server'),
                 dialogTitle: 'Resolver server',
                 hintText: 'dns-direct',
@@ -856,7 +855,7 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
                 onChanged: (value) => _set('server', value),
               ),
               _enumRow('strategy', 'Strategy', route_data.routeStrategies),
-              ListItem.input(
+              InputListItem(
                 title: const Text('Resolve timeout'),
                 dialogTitle: 'Resolve timeout',
                 hintText: 'e.g. 2s',
@@ -875,13 +874,13 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
               ),
             ],
             if (_routes) ...[
-              ListItem.input(
+              InputListItem(
                 title: const Text('Override address'),
                 dialogTitle: 'Override address',
                 value: _value['override_address']?.toString() ?? '',
                 onChanged: (value) => _set('override_address', value),
               ),
-              ListItem.input(
+              InputListItem(
                 title: const Text('Override port'),
                 dialogTitle: 'Override port',
                 keyboardType: TextInputType.number,
@@ -910,7 +909,7 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
                 value: _value['udp_connect'] == true,
                 onChanged: (value) => _set('udp_connect', value),
               ),
-              ListItem.input(
+              InputListItem(
                 title: const Text('UDP timeout'),
                 dialogTitle: 'UDP timeout',
                 hintText: 'e.g. 5m',
@@ -923,7 +922,7 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
                 onChanged: (value) => _set('tls_fragment', value),
               ),
               if (_value['tls_fragment'] == true)
-                ListItem.input(
+                InputListItem(
                   title: const Text('Fragment fallback delay'),
                   dialogTitle: 'Fragment fallback delay',
                   hintText: 'e.g. 500ms',
@@ -937,7 +936,7 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
                 value: _value['tls_record_fragment'] == true,
                 onChanged: (value) => _set('tls_record_fragment', value),
               ),
-              ListItem.input(
+              InputListItem(
                 title: const Text('TLS spoof'),
                 dialogTitle: 'TLS spoof',
                 hintText: 'tls',
@@ -1113,22 +1112,22 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
             onPressed: () => Navigator.pop(context, const _RouteDeleted()),
           ),
         ],
-        body: ListView(
-          padding: boxPagePadding(context)
-              .copyWith(top: context.sectionsTopPadding),
-          children: [
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  _error!,
-                  style: context.listCaptionStyle.copyWith(
-                    color: context.colorScheme.error,
+        body: SectionsView(
+          // A refused save stands above the sections rather than among them,
+          // so the first card still lands where it does on every other page.
+          banner: _error == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    _error!,
+                    style: context.listCaptionStyle.copyWith(
+                      color: context.colorScheme.error,
+                    ),
                   ),
                 ),
-              ),
-            ...sections,
-          ],
+          bottom: 24,
+          children: sections,
         ),
       ),
     );
@@ -1201,9 +1200,8 @@ class _RouteResolverPageState extends State<RouteResolverPage> {
       tooltip: context.tr('Save'),
       onPressed: () => Navigator.pop(context, (_server, _strategy)),
     ),
-    body: ListView(
-      padding: boxPagePadding(context)
-          .copyWith(top: context.sectionsTopPadding),
+    body: SectionsView(
+      bottom: 24,
       children: [
         generateSection(
           items: [
@@ -1360,7 +1358,12 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(16, context.sectionsTopPadding, 16, 0),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            sectionsTopPaddingOf(context),
+            16,
+            0,
+          ),
           child: SearchField(
             hintText: context.tr('Search'),
             onChanged: _onQueryChanged,

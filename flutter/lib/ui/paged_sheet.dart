@@ -138,18 +138,6 @@ class PagedSheet extends StatelessWidget {
   }
 }
 
-/// Pushes the page into the sheet [context] is a page of, and opens a sheet
-/// for it anywhere else.
-Future<T?> showInSheet<T>(
-  BuildContext context, {
-  required WidgetBuilder builder,
-}) {
-  if (isSheetPage(context)) {
-    return Navigator.of(context).push(PagedSheetRoute<T>(builder: builder));
-  }
-  return showSheet<T>(context: context, builder: builder);
-}
-
 const nestedPagedSheetProps = SheetProps(backgroundColor: Colors.transparent);
 
 /// Opened with [nestedPagedSheetProps]. [onDismiss] is told whether a page is
@@ -230,12 +218,7 @@ class _NestedPagedSheetState extends State<NestedPagedSheet> {
       child: SheetPagesNavigator(
         key: _navigatorKey,
         onGenerateInitialRoutes: (_, _) => [
-          // The same path as the back key: honours onExit/onDismiss instead of
-          // popping the outer navigator directly.
-          PagedSheetRoute(
-            builder: widget.builder,
-            onPopFirst: (_) => _handlePop(),
-          ),
+          PagedSheetRoute(builder: widget.builder, onPopFirst: _popSheet),
         ],
       ),
     );

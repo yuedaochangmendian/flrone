@@ -13,7 +13,6 @@ import 'package:flrone/ui/motion.dart';
 import 'package:flrone/ui/shape.dart';
 
 import 'focus.dart';
-
 import 'package:flrone/ui/theme_data.dart';
 
 const _directDragKinds = {PointerDeviceKind.mouse, PointerDeviceKind.trackpad};
@@ -126,8 +125,7 @@ class DisclosureIndicator extends StatelessWidget {
 }
 
 /// The trailing button of a row whose tap does something else, held to the
-/// [DisclosureIndicator]'s box since a desktop's compact density would shrink
-/// a bare [IconButton] and pull its glyph off the column.
+/// [DisclosureIndicator]'s box so its glyph stays on the column.
 class DetailButton extends StatelessWidget {
   const DetailButton({
     super.key,

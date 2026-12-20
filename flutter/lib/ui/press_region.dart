@@ -9,28 +9,25 @@ class PressRegion extends StatefulWidget {
     super.key,
     this.onTap,
     this.onHover,
-    // Local extension (Flrone): the start button mirrors the press state in its
-    // own morph painter; upstream removed this callback.
-    this.onPressedChanged,
     this.onFocusChange,
+    this.onPressChange,
     this.shape,
     this.fill,
     this.overlay,
     this.hoverColor,
     this.canRequestFocus = true,
     this.excludeFromSemantics = false,
-    this.enableFeedback = true,
     this.mouseCursor,
     required this.child,
   });
 
   final VoidCallback? onTap;
   final ValueChanged<bool>? onHover;
-
-  /// Local extension (Flrone): told when the press state of this region moves.
-  final ValueChanged<bool>? onPressedChanged;
-
   final ValueChanged<bool>? onFocusChange;
+
+  /// Hears whether a press is down, as long as [overlay] would show it. A
+  /// region removed while pressed reports the release as the tree unmounts it.
+  final ValueChanged<bool>? onPressChange;
   final ShapeBorder? shape;
   final Color? fill;
   final WidgetStateProperty<Color?>? overlay;
@@ -39,7 +36,6 @@ class PressRegion extends StatefulWidget {
   final Color? hoverColor;
   final bool canRequestFocus;
   final bool excludeFromSemantics;
-  final bool enableFeedback;
 
   /// Defaults to a click cursor while [onTap] is set.
   final MouseCursor? mouseCursor;
@@ -100,16 +96,18 @@ class _PressRegionState extends State<PressRegion> {
   bool get _enabled => widget.onTap != null;
 
   void _activate() {
-    if (widget.enableFeedback) {
-      Feedback.forTap(context);
-    }
+    Feedback.forTap(context);
     widget.onTap?.call();
   }
 
   void _setState(WidgetState state, bool on) {
     final changed = on ? _states.add(state) : _states.remove(state);
-    if (!changed) return;
-    if (state == WidgetState.pressed) widget.onPressedChanged?.call(on);
+    if (!changed) {
+      return;
+    }
+    if (state == WidgetState.pressed) {
+      widget.onPressChange?.call(on);
+    }
     if (widget.overlay != null) {
       setState(() {});
     }

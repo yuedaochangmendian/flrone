@@ -15,6 +15,17 @@ import 'support/fake_session_kernel.dart';
 import 'support/configuration_duty.dart';
 import 'support/selection.dart';
 
+/// Lets the banners hanging under the bar leave before the test goes on.
+///
+/// These hosts answer no `data.path`, so the page's one write to the profiles
+/// store raises the store's error banner below the bar, over the first rows.
+/// Prism's banner takes the presses beneath it while it hangs there, as a
+/// reader can swipe it away; an error stays six seconds.
+Future<void> _letBannersLeave(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 7));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('the proxies page draws the selected configuration as tabs', (
     tester,
@@ -426,6 +437,7 @@ void main() {
       expect(find.text('Group B node 150'), findsNothing);
       await tester.tap(find.byTooltip('Scroll to selected'));
       await tester.pumpAndSettle();
+      await _letBannersLeave(tester);
       expect(find.text('Group B node 150').hitTestable(), findsOneWidget);
       // A catalog refresh that adds another group must not move the page away
       // from the configuration the selection names.
@@ -434,6 +446,7 @@ void main() {
         'value': [group('New group', 3, 1, 0), ...groups],
       });
       await tester.pumpAndSettle();
+      await _letBannersLeave(tester);
       expect(find.text('Group B node 150').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -522,6 +535,8 @@ void main() {
       });
       await tester.pump();
 
+      // The first card is under the store's error banner until it leaves.
+      await _letBannersLeave(tester);
       await tester.tap(find.text('12 ms'));
       await tester.pump();
       expect(tested, isTrue);

@@ -49,7 +49,6 @@ python3 tools/diagnostics/channel_audit.py
 python3 tools/diagnostics/symbol_audit.py
 python3 tools/diagnostics/settings_audit.py --summary
 python3 tools/diagnostics/ffi_regression_test.py
-python3 tools/diagnostics/generated_models_check.py
 python3 tools/diagnostics/py_syntax_check.py tools/diagnostics/*.py tools/bindgen/*.py buildScript/*.py
 
 # Flutter AAR 的 API 扫描（先构建 AAR，路径写法与 ci.yml 一致）
@@ -61,7 +60,7 @@ python3 tools/diagnostics/check_preamble.py
 ./gradlew --stacktrace app:testOssDebugUnitTest app:assembleOssDebug
 ```
 
-CI 还会用 NDK 的 clang 检查 cgo preamble，并要求 `flutter analyze --fatal-infos` 零告警。`generated_models_check.py` 静态核对 `@freezed` 模型与随仓库分发的生成文件是否一致（见脚本头部与 `flutter/lib/ui/generated/README.md`）；完整步骤以 `.github/workflows/ci.yml` 为准。
+CI 还会用 NDK 的 clang 检查 cgo preamble，并要求 `flutter analyze --fatal-infos` 零告警。完整步骤以 `.github/workflows/ci.yml` 为准。
 
 > Windows 本地跑全量 `flutter test` 时需设置 `BACKUP_TEST_SQLITE='C:\Windows\System32\winsqlite3.dll'`：备份/导入测试在 Android/CI 上直接打开 `libsqlite3.so`，Windows 主机没有该库，不指定系统 sqlite3.dll 时约 35 个用例会因缺库失败，属环境差异而非回归（见 `flutter/test/backup_write_test.dart` 与 `flutter/test/legacy_import_test.dart`）。
 

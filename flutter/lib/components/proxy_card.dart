@@ -403,7 +403,6 @@ class ProxyNodeCard extends ConsumerWidget {
         radius: AppCorner.lg,
         enterActionsOnRight: true,
         isSelected: selected,
-        claimsChildPresses: false,
         // Both actions outlive the service: a selection is stored for the next start and a test runs
         // over its own instance of the profile, so a stopped VPN must not turn the card inert.
         onPressed: group['selectable'] == true ? onSelect : null,

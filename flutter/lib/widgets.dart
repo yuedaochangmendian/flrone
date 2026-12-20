@@ -9,7 +9,7 @@
 //
 // Prism is the UI authority: this barrel exports the app's shared chrome,
 // components and Prism UI. The framework comes from Prism's single
-// `package:flutter/widgets.dart` export in ui/prism_ui.dart.
+// `package:flutter/widgets.dart` export in ui/ui.dart.
 export 'box_scaffold.dart';
 export 'box.dart';
 export 'l10n.dart';

@@ -13,6 +13,65 @@ import '../providers/box_providers.dart';
 Widget _enabledSetting(bool enabled, Widget child) =>
     enabled ? child : Opacity(opacity: .38, child: IgnorePointer(child: child));
 
+/// A row that edits one text in Prism's floating dialog, the stored value kept
+/// readable on the row.
+///
+/// Prism's `ListItem.input` shows the title alone and keeps the value for its
+/// dialog. The forms here read "title … value" the way their picker rows do,
+/// so the value goes back in as the row's trailing text, in the style a
+/// picker's value takes; an empty value leaves the slot to [trailing].
+class InputListItem extends StatelessWidget {
+  const InputListItem({
+    super.key,
+    required this.title,
+    required this.dialogTitle,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.suffixText,
+    this.hintText,
+    this.validator,
+    this.maxLength,
+    this.keyboardType,
+    this.resetValue,
+  });
+
+  final Widget title;
+  final Widget? subtitle, leading, trailing;
+  final String dialogTitle, value;
+  final String? suffixText, hintText, resetValue;
+  final ValueChanged<String?> onChanged;
+  final FormFieldValidator<String>? validator;
+  final int? maxLength;
+  final TextInputType? keyboardType;
+
+  @override
+  Widget build(BuildContext context) => ListItem.input(
+    title: title,
+    subtitle: subtitle,
+    leading: leading,
+    trailing: value.isEmpty
+        ? trailing
+        : Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.listValueStyle,
+          ),
+    dialogTitle: dialogTitle,
+    value: value,
+    suffixText: suffixText,
+    hintText: hintText,
+    onChanged: onChanged,
+    validator: validator,
+    maxLength: maxLength,
+    keyboardType: keyboardType,
+    resetValue: resetValue,
+  );
+}
+
 /// Throne settings that the B-box UI never had.
 ///
 /// They use the same primitives as every other sheet here ([ListItem.toggle],
@@ -81,7 +140,7 @@ class SettingNumber extends ConsumerWidget {
     final box = ref.read(boxControllerProvider);
     return _enabledSetting(
       enabled,
-      ListItem.input(
+      InputListItem(
         title: Text(context.tr(title)),
         dialogTitle: context.tr(title),
         value: value,
@@ -148,7 +207,7 @@ class SettingText extends ConsumerWidget {
     // placeholder, and only stands in on the row while nothing is configured yet.
     return _enabledSetting(
       enabled,
-      ListItem.input(
+      InputListItem(
         title: Text(context.tr(title)),
         subtitle: value.isEmpty && hint != null
             ? Text(context.tr(hint!))

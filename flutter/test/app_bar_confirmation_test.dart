@@ -1,17 +1,24 @@
-// A form's confirmation action is the bar's primary action. It used to be
-// folded into TonalButtonGroup like any other icon, so with one confirmation
-// and three icon actions the phone bar clipped "Save" and "Add rule" into a
-// single half-capsule segment each — a segmented control's shape on a button
-// that commits the whole form. A later attempt to give it a filled accent
-// button style then left a clipped blue arc at the group's edge on every
-// settings page. These tests pin that the confirmation stands alone, is a
-// whole button, and is kept out of both the capsule group and the bar's
-// overlay materialization so nothing can paint over it.
+// A form's confirmation action is the bar's primary action, laid out on
+// Prism's own terms: never folded into the overflow menu, placed last of the
+// bar's buttons, and sharing the bar's capsule group with the action before it
+// when there is one. What does not fit beside it folds into the overflow menu
+// by name. (flrone once stood every action out of the group as its own round
+// button; syncing Prism put upstream's layout back, FlClash's with it.)
 
 import 'package:flrone/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/test_app.dart';
+
+const _view = Size(400, 800);
+
+/// Puts the test on a phone view, where the bar has the least room.
+void _phone(WidgetTester tester) {
+  tester.view.physicalSize = _view;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
 
 Widget _bar({
   IconButtonData? confirmation,
@@ -28,20 +35,56 @@ Widget _bar({
 IconButtonData _action(String tooltip, Glyph glyph) =>
     IconButtonData(glyph: glyph, tooltip: tooltip, onPressed: () {});
 
-Finder _saveButton(WidgetTester tester) => find
-    .ancestor(
-      of: find.byTooltip('Save'),
-      matching: find.byType(AppBarActionButton),
-    )
-    .first;
+List<String> _barButtons(WidgetTester tester) => [
+  for (final element in find.byType(AppBarActionButton).evaluate())
+    (element.widget as AppBarActionButton).data.tooltip!,
+];
+
+/// Opens the bar's overflow menu and returns the labels it lists.
+Future<List<String>> _openOverflow(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('More'));
+  await tester.pumpAndSettle();
+  final menu = tester.widget<PopupMenu>(find.byType(PopupMenu));
+  return [for (final item in menu.items) item.label];
+}
 
 void main() {
-  testWidgets('a confirmation is an independent whole button', (tester) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('a confirmation is in the bar, whatever else would not fit', (
+    tester,
+  ) async {
+    _phone(tester);
+    var saved = 0;
+    await tester.pumpWidget(
+      _bar(
+        confirmation: IconButtonData(
+          glyph: AppGlyphs.check,
+          tooltip: 'Save',
+          onPressed: () => saved++,
+        ),
+        icons: [
+          _action('Add rule', AppGlyphs.add),
+          _action('Reset rules', AppGlyphs.reset),
+          _action('Refresh', AppGlyphs.refresh),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
 
+    // The bar holds three buttons, one of them the overflow; the confirmation
+    // is one of the two that stay, and it is the last of them.
+    expect(_barButtons(tester), ['Add rule', 'Save']);
+    expect(find.byTooltip('Reset rules'), findsNothing);
+
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pump();
+    expect(saved, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what does not fit beside the confirmation folds by name', (
+    tester,
+  ) async {
+    _phone(tester);
     await tester.pumpWidget(
       _bar(
         confirmation: _action('Save', AppGlyphs.check),
@@ -52,157 +95,86 @@ void main() {
         ],
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Save'), findsOneWidget);
-    // Never clipped into the capsule group.
-    expect(
-      find.descendant(
-        of: find.byType(TonalButtonGroup),
-        matching: find.byTooltip('Save'),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.ancestor(
-        of: find.byTooltip('Save'),
-        matching: find.byType(TonalButtonGroup),
-      ),
-      findsNothing,
-    );
-    // Kept out of the presence overlay that could paint a glass layer over it.
-    expect(
-      find.ancestor(
-        of: find.byTooltip('Save'),
-        matching: find.byType(BarItemPresence),
-      ),
-      findsNothing,
-      reason: 'no overlay materialization may cover the confirmation',
-    );
-    // A normal AppBarActionButton, no special filled style.
-    expect(
-      tester.widget<AppBarActionButton>(_saveButton(tester)).data.tooltip,
-      'Save',
-    );
+    final labels = await _openOverflow(tester);
+    expect(labels, ['Reset rules', 'Refresh']);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the confirmation never overlaps a neighbouring group', (
+  testWidgets('the first two bar buttons share the capsule group', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
+    _phone(tester);
     await tester.pumpWidget(
       _bar(
         confirmation: _action('Save', AppGlyphs.check),
-        icons: [
-          _action('Add rule', AppGlyphs.add),
-          _action('Reset rules', AppGlyphs.reset),
-        ],
+        icons: [_action('Add rule', AppGlyphs.add)],
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    final save = tester.getRect(find.byTooltip('Save'));
-    // The loop over groups used to be the whole assertion, so on a build with no group
-    // it passed without checking anything (the sibling test above proves there is none).
-    // Measure against the sibling actions themselves — that is what "clipped into the
-    // group's edge" actually looked like.
-    final siblings = find
-        .byType(AppBarActionButton)
-        .evaluate()
-        .where((e) => (e.widget as AppBarActionButton).data.tooltip != 'Save')
-        .toList();
-    expect(
-      siblings.length,
-      2,
-      reason: 'both icon actions must be laid out in the bar',
-    );
-    for (final element in siblings) {
-      final rect = tester.getRect(find.byWidget(element.widget));
+    expect(find.byType(TonalButtonGroup), findsOneWidget);
+    for (final tip in ['Add rule', 'Save']) {
       expect(
-        save.overlaps(rect),
-        isFalse,
-        reason:
-            'the confirmation ($save) must not sit under another action ($rect)',
+        find.descendant(
+          of: find.byType(TonalButtonGroup),
+          matching: find.byTooltip(tip),
+        ),
+        findsOneWidget,
+        reason: '$tip is a segment of the group',
       );
     }
-    for (final group in find.byType(TonalButtonGroup).evaluate()) {
-      final rect = tester.getRect(find.byWidget(group.widget));
-      expect(
-        save.overlaps(rect),
-        isFalse,
-        reason: 'the confirmation ($save) must not sit under a group ($rect)',
-      );
-    }
-    // The loop above iterates whatever groups this build happens to render, so on a
-    // build with none it asserted nothing (the same trap the sibling-actions check was
-    // added to avoid). Pin the count explicitly: the layout deliberately produces no
-    // TonalButtonGroup today, and a regression that reintroduces one must fail here.
-    expect(
-      find.byType(TonalButtonGroup),
-      findsNothing,
-      reason:
-          'the bar renders standalone buttons; a group would be the clipped shape '
-          'this test exists to rule out',
-    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('no action is wrapped in a capsule group', (tester) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      _bar(
-        icons: [
-          _action('Add rule', AppGlyphs.add),
-          _action('Reset rules', AppGlyphs.reset),
-          _action('Refresh', AppGlyphs.refresh),
-        ],
-      ),
-    );
-    await tester.pump();
-
-    // Each action is its own round button; the old capsule group made the last
-    // one read as a clipped half-capsule ("a covered button").
-    expect(find.byType(TonalButtonGroup), findsNothing);
-    expect(find.byTooltip('Add rule'), findsOneWidget);
-    // The next icon stays reachable as a whole button rather than a segment.
-    expect(find.byTooltip('Reset rules'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a lone confirmation stays a single independent button', (
+  testWidgets('a lone confirmation is a single button of its own', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
+    _phone(tester);
     await tester.pumpWidget(
       _bar(confirmation: _action('Save', AppGlyphs.check)),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
+    // A group takes two; alone, the confirmation is the bar's one button.
+    expect(_barButtons(tester), ['Save']);
     expect(find.byType(TonalButtonGroup), findsNothing);
-    expect(
-      find.ancestor(
-        of: find.byTooltip('Save'),
-        matching: find.byType(BarItemPresence),
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no bar button sits under another', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      _bar(
+        confirmation: _action('Save', AppGlyphs.check),
+        icons: [
+          _action('Add rule', AppGlyphs.add),
+          _action('Reset rules', AppGlyphs.reset),
+          _action('Refresh', AppGlyphs.refresh),
+        ],
       ),
-      findsNothing,
     );
-    expect(
-      tester.widget<AppBarActionButton>(_saveButton(tester)).data.tooltip,
-      'Save',
-    );
+    await tester.pumpAndSettle();
+
+    // The segments of a group lie end to end and the overflow button stands
+    // apart: whichever two are taken, their hit areas do not overlap.
+    final rects = {
+      for (final tip in [..._barButtons(tester), 'More'])
+        tip: tester.getRect(find.byTooltip(tip)),
+    };
+    expect(rects.length, 3, reason: 'two bar buttons and the overflow');
+    for (final (a, first) in rects.entries.map((e) => (e.key, e.value))) {
+      for (final (b, second) in rects.entries.map((e) => (e.key, e.value))) {
+        if (a.compareTo(b) < 0) {
+          expect(
+            first.overlaps(second),
+            isFalse,
+            reason: '$a ($first) must not sit under $b ($second)',
+          );
+        }
+      }
+    }
     expect(tester.takeException(), isNull);
   });
 }

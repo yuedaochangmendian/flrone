@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
-import 'package:flrone/ui/context.dart';
 import 'package:flrone/ui/view_scope.dart';
 
 extension AdaptiveSizeExt on num {
@@ -74,36 +73,6 @@ class ListInsets {
 
 const listSectionGap = 35.0;
 
-/// A caption set under a list's last section: the same side insets as the rows
-/// above it, so a wide view does not leave the text hanging inside the card.
-EdgeInsets listCaptionPaddingOf(BuildContext context) => EdgeInsets.fromLTRB(
-  ListInsets.of(context).margin,
-  8,
-  ListInsets.of(context).margin,
-  0,
-);
-
-/// The gap a self-drawn block leaves below itself before the next section.
-const blockBottomGap = 12.0;
-
-/// A page's own scrolling body: the list insets on the sides, the caller's top
-/// and the bottom inset plus a card's breathing room below.
-/// What a page body's foot clears: the card's breathing room plus whatever
-/// floats over the bottom. One expression, so a page drawing its own list and the
-/// shared shell cannot drift apart.
-double pageBottomGapOf(BuildContext context) => 24 + context.bottomInset;
-
-EdgeInsets pageBodyPaddingOf(
-  BuildContext context, {
-  double top = 0,
-  double extraBottom = 24,
-}) => EdgeInsets.fromLTRB(
-  ListInsets.of(context).margin,
-  top,
-  ListInsets.of(context).margin,
-  extraBottom + context.bottomInset,
-);
-
 EdgeInsets listHeaderPaddingOf(BuildContext context) {
   final leading = ListInsets.of(context).leading;
   return EdgeInsets.fromLTRB(leading, listSectionGap, leading, listHeaderGap) *
@@ -131,8 +100,16 @@ double listRowExtent({
   return max(minHeight, titleHeight + (subtitleHeight ?? 0) + 2 * padding);
 }
 
-/// A row's leading glyph slot: its center 12 past the inset, the title 40.
+/// The width of a column a row reserves for a mark of its own, such as a
+/// rail's, or for an app icon sized to it.
 const listLeadingSlotWidth = 24.0;
+
+/// What the line glyphs leave bare on each side of their 24 grid: 1.8 to 2.7
+/// for 24 of the 30 a row leads with, 2.25 at the median, 4.0 at the widest.
+/// It is in grid units and scales with the size a glyph is drawn at. A row
+/// hangs a leading glyph this far out of its inset so its ink starts on it,
+/// and sets the title one gap past the ink's right edge.
+const listLeadingGlyphInkInset = 2.25;
 const pageToolbarHeight = 72.0;
 const sheetToolbarHeight = 48.0;
 const sheetAppBarHeight = 68.0;
@@ -146,3 +123,17 @@ const bannerBarClearance = 59.0;
 
 const midDuration = Duration(milliseconds: 200);
 const commonDuration = Duration(milliseconds: 300);
+
+/// The plate a filled prefix icon stands on, and the glyph it draws on it.
+const listBadgeSize = 30.0;
+const listBadgeGlyphSize = 20.0;
+
+/// The title gap a row sets after a badge, as iOS sets its settings icons.
+const listBadgeTitleGap = 12.0;
+
+/// From the box of an info header's line glyph to its label; the value is a
+/// badge's gap to a title, but a header measures from the glyph box.
+const infoHeaderGlyphGap = listBadgeTitleGap;
+
+/// The title gap after a leading that declares none of its own.
+const listLeadingTitleGap = 16.0;

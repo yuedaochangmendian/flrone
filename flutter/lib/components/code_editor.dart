@@ -465,7 +465,6 @@ class _CodeEditorState extends State<CodeEditor> {
                         cursorWidth: 2,
                         decoration: const InputDecoration(
                           border: NoInputBorder(),
-                          isDense: true,
                           contentPadding: EdgeInsets.fromLTRB(12, 16, 16, 16),
                         ),
                       ),

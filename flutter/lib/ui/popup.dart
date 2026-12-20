@@ -10,7 +10,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/l10n.dart';
-import 'package:flrone/ui/bar_item_presence.dart' show LiftedBarItemScope;
 import 'package:flrone/ui/card_surface.dart';
 import 'package:flrone/ui/color.dart';
 import 'package:flrone/ui/context.dart';
@@ -147,6 +146,10 @@ final _foldSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 340),
 );
 
+// The platter and the card swap on this alone: a frame landing on the duration
+// has the value at 1 a frame before the status completes.
+bool _isOpened(Animation<double> animation) => animation.value >= 1;
+
 class AnchoredPopupRoute<T> extends PopupRoute<T> {
   AnchoredPopupRoute({
     required this.builder,
@@ -246,7 +249,7 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
       }
       return;
     }
-    _platter.value = !animation.isCompleted && !_unfolded.value;
+    _platter.value = !_isOpened(animation) && !_unfolded.value;
   }
 
   @override
@@ -359,8 +362,9 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
               sourceColor: sourceColor,
               sourceImage: sourceImage,
               bareSource: bareSource,
-              surfaceColor: SurfaceLevel.floatingOf(colorScheme)
-                  .colorOf(colorScheme),
+              surfaceColor: SurfaceLevel.floatingOf(
+                colorScheme,
+              ).colorOf(colorScheme),
               shadows: menuShadows(colorScheme),
               glass: glass
                   ? (
@@ -585,7 +589,7 @@ class _RenderPopupMorph extends RenderProxyBox {
 
   /// Where the opening stands, or null once it has settled.
   _MorphFrame? _frame() {
-    if (_animation.value >= 1) {
+    if (_isOpened(_animation)) {
       return null;
     }
     return (time: _animation.value * _openSeconds, platter: _platter.value);
@@ -708,20 +712,6 @@ class _RenderPopupMorph extends RenderProxyBox {
 
   double _bareGlassOpening(double time) =>
       bareSource ? math.min(1.0, time / _bareGlassIn) : 1.0;
-
-  void _paintDropGlass(
-    PaintingContext context,
-    Offset offset,
-    double opacity,
-    PaintingContextCallback painter,
-  ) {
-    final alpha = Color.getAlphaFromOpacity(opacity);
-    if (alpha == 255) {
-      painter(context, offset);
-      return;
-    }
-    LiquidGlassFade.push(context, offset, alpha, painter);
-  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -875,35 +865,27 @@ class _RenderPopupMorph extends RenderProxyBox {
     if (glass != null) {
       final shape = outline.getBounds();
       // Frosted as the card and shadowed after, so one capture serves the morph.
-      _paintDropGlass(
+      _pane.paint(
         context,
-        offset,
-        _bareGlassOpening(frame.time),
-        (context, offset) => _pane.paint(
-          context,
-          (merged ? platter : shape).shift(offset),
-          shape: merged
-              ? LiquidGlassCorners.circular(radius)
-              : LiquidGlassGoo(
-                  outline.shift(-shape.topLeft),
-                  [
-                    platter.shift(-shape.topLeft),
-                    droplet!.shift(-shape.topLeft),
-                  ],
-                  const [_dropletBlend],
-                  firstRadius: math.max(radius, 1e-3),
-                ),
-          style: LiquidGlassStyle.lerp(
-            glass.from,
-            glass.to,
-            settled,
-          ).copyWith(blur: glass.to.blur),
-          hold: bounds
-              .expandToInclude(_dropAnchor)
-              .inflate(size.longestSide * _overshootPerLongestSide)
-              .shift(offset),
-          rim: rim,
-        ),
+        (merged ? platter : shape).shift(offset),
+        shape: merged
+            ? LiquidGlassCorners.circular(radius, rim: rim)
+            : LiquidGlassGoo(
+                outline.shift(-shape.topLeft),
+                [platter.shift(-shape.topLeft), droplet!.shift(-shape.topLeft)],
+                const [_dropletBlend],
+                firstRadius: math.max(radius, 1e-3),
+              ),
+        style: LiquidGlassStyle.lerp(
+          glass.from,
+          glass.to,
+          settled,
+        ).copyWith(blur: glass.to.blur),
+        hold: bounds
+            .expandToInclude(_dropAnchor)
+            .inflate(size.longestSide * _overshootPerLongestSide)
+            .shift(offset),
+        fade: _bareGlassOpening(frame.time),
       );
     }
     _paintShadows(context.canvas, path, platter.shift(offset), radius, settled);
@@ -1038,35 +1020,32 @@ class _RenderPopupMorph extends RenderProxyBox {
     final remaining = (1 - progress).clamp(0.0, 1.0);
     final path = outline.shift(offset);
     if (glass != null) {
-      _paintDropGlass(
+      _pane.paint(
         context,
-        offset,
-        bareSource
+        shape.shift(offset),
+        shape: LiquidGlassGoo(
+          outline.shift(-shape.topLeft),
+          [platter.shift(-shape.topLeft), droplet.shift(-shape.topLeft)],
+          [blend],
+          firstRadius: math.max(platterRadius, 1e-3),
+        ),
+        style: LiquidGlassStyle.lerp(
+          glass.from,
+          glass.to,
+          remaining,
+        ).copyWith(blur: lerpDouble(glass.to.blur, glass.from.blur, absorbed)),
+        hold: bounds
+            .expandToInclude(from)
+            .expandToInclude(anchor.inflate(anchor.longestSide))
+            .inflate(size.longestSide * _overshootPerLongestSide)
+            .shift(offset),
+        holdFrost: absorbed > 0 ? glass.from.blur : null,
+        fade: bareSource
             ? math.min(
                 _bareGlassOpening(start?.time ?? _bareGlassIn),
                 1 - absorbed,
               )
-            : 1.0,
-        (context, offset) => _pane.paint(
-          context,
-          shape.shift(offset),
-          shape: LiquidGlassGoo(
-            outline.shift(-shape.topLeft),
-            [platter.shift(-shape.topLeft), droplet.shift(-shape.topLeft)],
-            [blend],
-            firstRadius: math.max(platterRadius, 1e-3),
-          ),
-          style: LiquidGlassStyle.lerp(glass.from, glass.to, remaining)
-              .copyWith(
-                blur: lerpDouble(glass.to.blur, glass.from.blur, absorbed),
-              ),
-          hold: bounds
-              .expandToInclude(from)
-              .expandToInclude(anchor.inflate(anchor.longestSide))
-              .inflate(size.longestSide * _overshootPerLongestSide)
-              .shift(offset),
-          holdFrost: absorbed > 0 ? glass.from.blur : null,
-        ),
+            : 1,
       );
     }
     // Returning cards keep their own shadow as they fade into the platter's,
@@ -1247,11 +1226,7 @@ class _PopupAnchorTrackerState extends State<_PopupAnchorTracker> {
         return;
       }
       final anchor = widget.anchorOf();
-      // A zero rect is not an anchor: a bar item lifted into the root
-      // overlay lays its child out at the origin and paints it at the slot,
-      // so its box can resolve there for a frame while it lifts. Caching it
-      // put the popup at the screen's left edge.
-      if (anchor == null || anchor == Rect.zero || anchor == _anchor) {
+      if (anchor == null || anchor == _anchor) {
         return;
       }
       setState(() {
@@ -1260,31 +1235,14 @@ class _PopupAnchorTrackerState extends State<_PopupAnchorTracker> {
     });
   }
 
-  /// The popup's origin while the source has no usable box: the end of the
-  /// bar, where a menu is opened from. The layout maps a zero anchor to the
-  /// same end margin, but the morph needs a plausible rect too.
-  Rect _fallbackAnchor(MediaQueryData mediaQuery) {
-    final top = mediaQuery.padding.top + _screenMargin;
-    final right =
-        mediaQuery.size.width - mediaQuery.padding.right - _screenMargin;
-    return Rect.fromLTWH(right - 40, top, 40, 40);
-  }
-
   @override
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
-    final anchor = _anchor ?? widget.anchorOf();
-    final resolved = anchor != null && anchor != Rect.zero;
-    if (!resolved) {
-      // The source may still be lifting into an overlay or between layouts;
-      // ask again once this frame is laid out instead of pinning the popup
-      // to the top-left origin.
-      _scheduleSync();
-    }
+    final anchor = _anchor ??= widget.anchorOf() ?? Rect.zero;
     // padding already gives up the part of the bottom inset the keyboard
     // covers, so the sum keeps clear of the taller of the two.
     return widget.builder(
-      resolved ? anchor : _fallbackAnchor(mediaQuery),
+      anchor,
       mediaQuery.padding + mediaQuery.viewInsets,
       widget.child,
     );
@@ -1332,15 +1290,15 @@ class _PopupLayoutDelegate extends SingleChildLayoutDelegate {
         ? (pinned.dx - childSize.width, pinned.dy)
         : switch (placement) {
             PopupPlacement.overAnchorEnd => (
-              _endX(childSize.width, insets.left, maxX),
+              anchor.right - childSize.width,
               anchor.top - _anchorOverlap,
             ),
             PopupPlacement.overAnchorStart => (
-              anchor == Rect.zero ? insets.left : anchor.left,
+              anchor.left,
               anchor.top - _anchorOverlap,
             ),
             PopupPlacement.belowPoint => (
-              _pointX(childSize.width, insets.left, maxX),
+              anchor.left,
               _yBelowPoint(childSize.height, insets.top, maxY),
             ),
           };
@@ -1355,26 +1313,6 @@ class _PopupLayoutDelegate extends SingleChildLayoutDelegate {
       pin.hold(this, size, position.translate(childSize.width, 0));
     }
     return position;
-  }
-
-  /// Keeps the card's end edge on the anchor's. An unresolved (zero) anchor
-  /// falls back to the end margin: clamping its left edge instead is what put
-  /// a menu at the screen's left.
-  double _endX(double width, double leftInset, double maxX) {
-    if (anchor == Rect.zero) {
-      return math.max(leftInset, maxX);
-    }
-    return anchor.right - width;
-  }
-
-  /// A point menu grows to the right of its anchor. When it would run past
-  /// the end margin it flips to end-align on the anchor rather than being
-  /// clamped left, which pushed a bar's overflow menu across the screen.
-  double _pointX(double width, double leftInset, double maxX) {
-    if (anchor == Rect.zero) {
-      return math.max(leftInset, maxX);
-    }
-    return anchor.left <= maxX ? anchor.left : anchor.right - width;
   }
 
   double _yBelowPoint(double height, double minY, double maxY) {
@@ -1471,13 +1409,6 @@ class _PopupAnchorState extends State<PopupAnchor> {
 
   Rect? _sourceRect() {
     if (!mounted) {
-      return null;
-    }
-    // The lifted copy of a bar item is laid out at the overlay's origin and
-    // painted at the slot; measuring that box would put the menu at the wrong
-    // edge. The tracker falls back to the bar's end, where the overflow menu
-    // lives.
-    if (LiftedBarItemScope.isLifted(context)) {
       return null;
     }
     final renderBox = context.findRenderObject() as RenderBox?;
@@ -2078,8 +2009,9 @@ class _PopupMenuState extends State<PopupMenu>
     // Whole rows above, not centring, keep the half row a label cut at the foot.
     final visible = _maxVisibleItems;
     final alignment = (visible ~/ 2) / (visible - 0.5);
-    Scrollable.maybeOf(row)?.position
-        .ensureVisible(row.findRenderObject()!, alignment: alignment);
+    Scrollable.maybeOf(
+      row,
+    )?.position.ensureVisible(row.findRenderObject()!, alignment: alignment);
   }
 
   double _rowExtentOf(BuildContext context) =>
@@ -2554,8 +2486,9 @@ class _PopupMenuState extends State<PopupMenu>
         EmojiText(
           detail,
           maxLines: 1,
-          style: _detailStyleOf(style)
-              .copyWith(color: enabled ? secondary : secondary.opacity30),
+          style: _detailStyleOf(
+            style,
+          ).copyWith(color: enabled ? secondary : secondary.opacity30),
         ),
       ],
     );
@@ -3165,11 +3098,13 @@ class _RenderPopupMenuCard extends RenderProxyBox {
       _pane.paint(
         context,
         rect.shift(offset),
-        shape: LiquidGlassCorners.circular(radius),
+        shape: LiquidGlassCorners.circular(
+          radius,
+          shadows: _shadows,
+          rim: _rim,
+        ),
         style: glass,
-        shadows: _shadows,
         hold: (Offset.zero & size).shift(offset),
-        rim: _rim,
       );
       _rim?.paintLine(context.canvas, rect.shift(offset), radius);
     }

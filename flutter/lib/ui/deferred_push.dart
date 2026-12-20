@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/motion.dart';
-import 'package:flrone/ui/navigator.dart';
+import 'package:flrone/ui/sheet_navigator.dart';
 
 const arrivalHoldLimit = Duration(milliseconds: 50);
 
@@ -39,8 +39,9 @@ mixin DeferredPushRouteMixin<T> on TransitionRoute<T> {
     SchedulerBinding.instance.addPostFrameCallback((_) async {
       _takesHolds = false;
       if (holds.isNotEmpty) {
-        await Future.wait([for (final hold in holds) hold.future])
-            .timeout(arrivalHoldLimit, onTimeout: () => const []);
+        await Future.wait([
+          for (final hold in holds) hold.future,
+        ]).timeout(arrivalHoldLimit, onTimeout: () => const []);
         if (!context.mounted) {
           return;
         }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flrone/app_view_scope.dart';
 import 'package:flrone/ui/ui.dart';
 
 class TestUiLocalizations implements UiLocalizations {
@@ -99,6 +100,9 @@ class TestApp extends StatelessWidget {
     localizationsDelegates: testDelegates,
     remoteFocus: remoteFocus,
     liquidGlass: liquidGlass,
+    // The app shell's own scope: PrismApp no longer derives it, so a test's
+    // pages, sheets and docks branch on what the app's do.
+    builder: withAppViewScope,
     home: homeBuilder(child),
   );
 }
@@ -122,6 +126,9 @@ class HostApp extends StatelessWidget {
   final GlobalKey<NavigatorState>? navigatorKey;
   final Widget? home;
   final RouteFactory? onGenerateRoute;
+
+  /// Stands between the app's view scope and the navigator, where a test adds
+  /// what only it asks of the host.
   final TransitionBuilder? builder;
   final ThemeData? theme;
   final ThemeData? darkTheme;
@@ -135,7 +142,12 @@ class HostApp extends StatelessWidget {
     navigatorKey: navigatorKey,
     home: home,
     onGenerateRoute: onGenerateRoute,
-    builder: builder,
+    // The app shell's own scope, outside whatever the test itself wraps the
+    // navigator in: PrismApp no longer derives it.
+    builder: (context, child) => withAppViewScope(
+      context,
+      builder == null ? child : builder!(context, child),
+    ),
     theme: theme,
     darkTheme: darkTheme,
     themeMode: themeMode,

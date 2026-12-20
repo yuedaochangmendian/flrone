@@ -1,38 +1,137 @@
 part of 'scaffold.dart';
 
+Widget _buildPopButton(
+  BuildContext context, {
+  required bool useCloseIcon,
+  required VoidCallback onPressed,
+}) {
+  final localizations = UiLocalizations.of(context);
+  return AppBarActionButton(
+    data: useCloseIcon
+        ? IconButtonData(
+            glyph: Glyphs.close,
+            onPressed: onPressed,
+            tooltip: localizations.close,
+          )
+        : IconButtonData(
+            glyph: Glyphs.backFor(defaultTargetPlatform),
+            onPressed: onPressed,
+            tooltip: localizations.back,
+          ),
+  );
+}
+
+Widget? _buildLeadingButton(
+  BuildContext context, {
+  required VoidCallback? backAction,
+  required VoidCallback closeSheet,
+  required _SheetPop? pop,
+}) {
+  if (pop != null) {
+    if (pop.atFoot) {
+      return null;
+    }
+    return _buildPopButton(
+      context,
+      useCloseIcon: pop.useCloseIcon,
+      onPressed: pop.useCloseIcon
+          ? closeSheet
+          : backAction ?? () => Navigator.of(context).pop(),
+    );
+  }
+  if (backAction != null) {
+    return _buildPopButton(context, useCloseIcon: false, onPressed: backAction);
+  }
+  final route = ModalRoute.of(context);
+  if (route?.impliesAppBarDismissal != true) {
+    return null;
+  }
+  return _buildPopButton(
+    context,
+    useCloseIcon: route is PageRoute && route.fullscreenDialog,
+    onPressed: () => Navigator.maybePop(context),
+  );
+}
+
+Widget _buildKeywordsBar(
+  BuildContext context,
+  List<ScaffoldKeyword> keywords, {
+  required Widget? caption,
+}) {
+  final strip = _KeywordStrip(keywords: keywords);
+  if (caption == null) {
+    return strip;
+  }
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      strip,
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
+        child: DefaultTextStyle.merge(
+          style: AppTextStyle.caption1
+              .of(context)
+              .copyWith(color: context.colorScheme.onSurfaceVariant),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: caption,
+        ),
+      ),
+    ],
+  );
+}
+
+Widget _buildFootActions(
+  BuildContext context, {
+  required IconButtonData confirmation,
+  required bool loading,
+  required VoidCallback onCancel,
+}) {
+  final busy = loading || confirmation.isLoading;
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+    child: AlertActions(
+      actions: [
+        TextButton(
+          onPressed: onCancel,
+          child: Text(UiLocalizations.of(context).cancel),
+        ),
+        TextButton(
+          onPressed: busy ? null : confirmation.onPressed,
+          child: busy
+              ? ActivityIndicator(size: TonalButtonSize.bar.icon)
+              : Text(confirmation.tooltip!),
+        ),
+      ],
+    ),
+  );
+}
+
 class _KeywordStrip extends StatelessWidget {
   const _KeywordStrip({required this.keywords});
 
   final List<ScaffoldKeyword> keywords;
 
-  static const _inset = 16.0;
-  static const _sectionGap = 20.0;
-
   @override
   Widget build(BuildContext context) {
+    final inset = context.listInsets.margin;
     return SizedBox(
       height: TonalButtonSize.section.button,
       child: WidthBuilder(
         builder: (_, width) => ListView.separated(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: _inset),
+          padding: EdgeInsets.symmetric(horizontal: inset),
           itemCount: keywords.length,
-          separatorBuilder: (_, index) => SizedBox(
-            width: keywords[index + 1].startsSection ? _sectionGap : 8,
-          ),
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (_, index) {
             final keyword = keywords[index];
             return ConstrainedBox(
               key: ValueKey(keyword.key),
               constraints: BoxConstraints(
-                maxWidth: math.max(0, width - 2 * _inset),
+                maxWidth: math.max(0, width - 2 * inset),
               ),
-              child: Chip(
-                label: keyword.label,
-                onDeleted: keyword.onDeleted,
-                onPressed: keyword.onPressed,
-                selected: keyword.selected,
-              ),
+              child: Chip(label: keyword.label, onDeleted: keyword.onDeleted),
             );
           },
         ),
@@ -47,8 +146,44 @@ const _maxGroupedActions = 2;
 Widget _presentAction(Widget action, {required bool gap}) =>
     gap ? action : BarItemPresence(child: action);
 
+bool _markBusy(
+  List<IconButtonData> shown, {
+  required bool loading,
+  required bool lastIsButton,
+}) {
+  if (!loading) {
+    return false;
+  }
+  if (!lastIsButton || shown.isEmpty) {
+    return true;
+  }
+  shown.last = shown.last.busy;
+  return false;
+}
+
+extension on IconButtonData {
+  IconButtonData get busy => IconButtonData(
+    glyph: glyph,
+    onPressed: onPressed,
+    tooltip: tooltip,
+    isLoading: true,
+    isSelected: isSelected,
+    menuItems: menuItems,
+  );
+}
+
+class _BusySlot extends StatelessWidget {
+  const _BusySlot();
+
+  @override
+  Widget build(BuildContext context) => const AppBarActionButton(
+    data: IconButtonData(glyph: Glyphs.more, onPressed: null, isLoading: true),
+  );
+}
+
 Widget _barButton(IconButtonData data, {Widget? icon}) => ElasticPress(
-  enabled: !data.isLoading && data.onPressed != null,
+  enabled:
+      !data.isLoading && (data.onPressed != null || data.menuItems != null),
   child: AppBarActionButton(data: data, icon: icon),
 );
 
@@ -107,6 +242,9 @@ class _SelectionButtons {
             label: data.tooltip ?? '',
             checked: data.isSelected,
             onPressed: data.isLoading ? null : data.onPressed,
+            subItems: data.isLoading
+                ? const []
+                : data.menuItems?.call() ?? const [],
           ),
       ...menuItems,
     ],
@@ -121,12 +259,6 @@ class _OverflowMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopupAnchor(
-      // Below the button, not over it. The default `overAnchorEnd` lays the card
-      // across the bar it was opened from, covering the title and the first rows
-      // of the page underneath — on a phone the menu then hides the very content
-      // the user opened it to act on. A list row's context menu already opens
-      // this way (context_menu.dart).
-      placement: PopupPlacement.belowPoint,
       targetBuilder: (open) => IconButton(
         tooltip: UiLocalizations.of(context).more,
         onPressed: open,

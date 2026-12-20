@@ -53,7 +53,10 @@ void main() {
     widgets = File('lib/widgets.dart').readAsStringSync();
     appExports = File('lib/app_exports.dart').readAsStringSync();
     boxScaffold = File('lib/box_scaffold.dart').readAsStringSync();
-    prismUi = File('lib/ui/prism_ui.dart').readAsStringSync();
+    // The Prism barrel every app library imports: the kit's own
+    // prism_ui.dart names Prism's libraries only, and this one adds the
+    // framework export, as FlClash's does.
+    prismUi = File('lib/ui/ui.dart').readAsStringSync();
   });
 
   test('app barrels never import or export Material UI', () {

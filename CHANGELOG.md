@@ -27,6 +27,26 @@ formats are intentionally not migrated.
 
 This line reworks the node editor and consolidates the release lineup.
 
+**UI sync with FlClash v0.9.7-pre.2 (preview 65)**
+
+* **Prism UI replaced wholesale by `821e7a1eda`**, the commit FlClash v0.9.7-pre.2
+  pins (25 commits past `753da5f8`), and no local patch is kept: every kit file is
+  upstream's bytes. A page lays its sections with Prism's `SectionsView`, so the
+  first card lands at one height under the bar whether the page opens on a caption
+  or not; a form's error is FlClash's banner block above the rows.
+* **The bar and the banner on Prism's terms.** The first two bar buttons share one
+  capsule group, a form's confirmation among them (it stood alone here). A notice
+  banner takes the presses beneath it while it shows (it let them through) and is
+  no longer announced. A toggle's switch is a semantics node of its own, named by
+  nothing (it was merged with the row's title).
+* **Accent ink follows upstream's tone threshold** instead of the contrast this
+  tree measured: with the default orange in the vivid or tinted style the ink on
+  filled primary surfaces reads 3.6:1 in light mode and 3.3:1 in dark.
+* **Dependencies.** `super_sliver_list` and `freezed_annotation` are gone (the logs
+  list is Prism's `PrismListView`; Freezed left upstream's models); the shapes come
+  from the kit's own copy, and `material_new_shapes` stays a dev dependency for the
+  parity oracle only.
+
 **UI sync with FlClash v0.9.6 (preview 53)**
 
 * **Prism UI synced to `753da5f8`.** The segmented control is iOS 27's spring

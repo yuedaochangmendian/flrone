@@ -99,10 +99,8 @@ class _RuleSetsStatus extends ConsumerWidget {
     final caption = error.isEmpty
         ? '${context.tr('Rule sets updated')} · $updated · $time'
         : '${context.tr('Rule sets')}: $updated · $error';
-    return Padding(
-      padding: listCaptionPaddingOf(context),
-      child: Text(caption, style: context.listCaptionStyle),
-    );
+    // The page's last line, so the footer has no next section to hang into.
+    return ListFooter(text: caption, last: true);
   }
 }
 

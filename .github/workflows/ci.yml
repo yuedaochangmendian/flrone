@@ -278,7 +278,6 @@ jobs:
           python3 tools/diagnostics/settings_key_lists_contract.py --self-test
           python3 tools/diagnostics/settings_key_lists_contract.py
           python3 tools/diagnostics/ffi_regression_test.py
-          python3 tools/diagnostics/generated_models_check.py
           # ADR 0006 legacy-Room-chain removal: Room AND its one-time seed chain
           # are gone. No app code may name Room or the retired reader/methods,
           # the UI-doc seed and SettingsJsonStore must have no legacy seams,

@@ -4,31 +4,39 @@ import 'package:collection/collection.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flrone/ui/card_surface.dart';
 import 'package:flrone/ui/checkbox.dart';
+import 'package:flrone/ui/common_button.dart';
 import 'package:flrone/ui/divider.dart';
 import 'package:flrone/ui/context.dart';
 import 'package:flrone/ui/prism_list.dart';
+import 'package:flrone/ui/focus.dart';
+import 'package:flrone/ui/icons/icons.dart';
 import 'package:flrone/ui/inherited.dart';
 import 'package:flrone/ui/item_position.dart';
 import 'package:flrone/ui/list_text.dart';
+import 'package:flrone/ui/loading.dart';
 import 'package:flrone/ui/measure.dart';
 import 'package:flrone/ui/metrics.dart';
 import 'package:flrone/ui/models.dart';
+import 'package:flrone/ui/popup.dart';
 import 'package:flrone/ui/shape.dart';
+import 'package:flrone/ui/theme_data.dart';
 
-import 'button.dart';
 import 'card.dart';
 import 'list_row.dart';
-import 'navigation_dock.dart';
-import 'scaffold.dart';
 import 'sortable.dart';
 
 part 'list_row_separator.dart';
+part 'list_sections.dart';
 part 'list_selected.dart';
 
-/// A section's title, which grows to fit its action buttons.
+/// A section's title. Its actions stand bare in the accent color, as iOS sets
+/// a button in a list's content, so the title sits where it does without them.
 class ListHeader extends StatelessWidget {
-  static const _actionSize = TonalButtonSize.section;
+  /// The least height of a header with a trailing note, such as a usage
+  /// total, which keeps its own spacing apart from the actions'.
+  static const _trailingHeight = 36.0;
 
   final String title;
 
@@ -52,40 +60,15 @@ class ListHeader extends StatelessWidget {
     this.atTop = false,
   });
 
-  Widget _buildActions() {
-    final grouped = actions.length > 1 ? actions.take(2) : null;
-    return TonalButtonTheme(
-      size: _actionSize,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: appBarActionSpace,
-        children: [
-          if (grouped != null)
-            TonalButtonGroup(
-              size: _actionSize,
-              children: [
-                for (final data in grouped) AppBarActionButton(data: data),
-              ],
-            ),
-          for (final data in actions.skip(grouped?.length ?? 0))
-            ElasticPress(
-              enabled: !data.isLoading && data.onPressed != null,
-              child: AppBarActionButton(data: data),
-            ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final padding = this.padding ?? listHeaderPaddingOf(context);
     final header = ListTextScope.of(context).header;
     final lineHeight = MeasureScope.of(context).textHeight(header);
     final caption = this.caption;
-    final hasActions = actions.isNotEmpty || trailing != null;
-    final overhang = caption == null && hasActions
-        ? (_actionSize.button - lineHeight) / 2
+    final grows = trailing != null;
+    final overhang = caption == null && grows
+        ? (_trailingHeight - lineHeight) / 2
         : 0.0;
     final titleText = Text(
       title,
@@ -95,19 +78,19 @@ class ListHeader extends StatelessWidget {
           .of(context, emphasized: true)
           .copyWith(color: context.colorScheme.onSurfaceVariant),
     );
-    return Padding(
+    return HeaderWithActions(
       padding: EdgeInsets.fromLTRB(
         padding.left,
         atTop ? 0 : math.max(0, padding.top - overhang),
         padding.right,
-        hasActions
+        grows
             ? math.max(listHeaderGap, padding.bottom - overhang)
             : padding.bottom,
       ),
+      actions: actions,
+      gap: 12,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: hasActions ? _actionSize.button : 0,
-        ),
+        constraints: BoxConstraints(minHeight: grows ? _trailingHeight : 0),
         child: Row(
           spacing: 12,
           children: [
@@ -124,9 +107,137 @@ class ListHeader extends StatelessWidget {
                     ),
             ),
             ?trailing,
-            if (actions.isNotEmpty) _buildActions(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A header's [child] with its actions bare at the end, the last glyph's ink
+/// on the end inset and the tap targets reaching up into the gap above but
+/// never below the header, so the child sits where it does without them.
+/// A toggled action shows a check that ends the mode it turned on, as iOS
+/// ends an edit mode with Done, since a fill behind it would outgrow the line.
+class HeaderWithActions extends StatelessWidget {
+  static const _glyphSize = 22.0;
+  static const _actionWidth = listRowMinHeight;
+  static const _reach = (_actionWidth - _glyphSize) / 2;
+  static const _actionOverhang =
+      _reach + listLeadingGlyphInkInset * _glyphSize / Glyph.size;
+
+  final EdgeInsetsGeometry padding;
+  final List<IconButtonData> actions;
+  final double gap;
+  final Widget child;
+
+  const HeaderWithActions({
+    super.key,
+    required this.padding,
+    required this.actions,
+    required this.gap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (actions.isEmpty) {
+      return Padding(padding: this.padding, child: child);
+    }
+    final direction = Directionality.of(context);
+    final padding = this.padding.resolve(direction);
+    final row = Padding(
+      padding: padding,
+      child: Row(
+        spacing: gap,
+        children: [
+          Expanded(child: child),
+          SizedBox(width: _actionWidth * actions.length - _actionOverhang),
+        ],
+      ),
+    );
+    final reachTop = math.max(0.0, padding.top - _reach);
+    final glyphShift = padding.top - padding.bottom - reachTop;
+    final end = direction == TextDirection.rtl ? padding.left : padding.right;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        row,
+        PositionedDirectional(
+          top: reachTop,
+          bottom: 0,
+          end: end - _actionOverhang,
+          child: _HeaderActions(
+            actions: actions,
+            padding: EdgeInsets.only(
+              top: math.max(0, glyphShift),
+              bottom: math.max(0, -glyphShift),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeaderActions extends StatelessWidget {
+  const _HeaderActions({required this.actions, required this.padding});
+
+  final List<IconButtonData> actions;
+  final EdgeInsets padding;
+
+  Widget _button(
+    BuildContext context,
+    IconButtonData data,
+    VoidCallback? onPressed,
+  ) {
+    final colorScheme = context.colorScheme;
+    final Widget icon;
+    if (data.isLoading) {
+      icon = const ActivityIndicator(size: HeaderWithActions._glyphSize);
+    } else {
+      icon = GlyphIcon(
+        data.isSelected == true ? Glyphs.check : data.glyph,
+        fill: 0,
+      );
+    }
+    return IconButton(
+      tooltip: data.tooltip,
+      isSelected: data.isSelected,
+      style: ButtonStyle.from(
+        foregroundColor: colorScheme.primary,
+        backgroundColor: Colors.transparent,
+        minimumSize: Size.zero,
+        padding: padding,
+        iconSize: HeaderWithActions._glyphSize,
+        tapTargetSize: TapTargetSize.shrinkWrap,
+        pressLook: PressLook.tint,
+      ),
+      onPressed: data.isLoading ? null : onPressed,
+      icon: icon,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ButtonTheme(
+      data: ButtonTheme.of(context).copyWith(icon: const ButtonStyle()),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final data in actions)
+            SizedBox(
+              width: HeaderWithActions._actionWidth,
+              child: switch (data.menuItems) {
+                null => _button(context, data, data.onPressed),
+                final menuItems => PopupAnchor(
+                  targetBuilder: (open) => _button(context, data, open),
+                  popupBuilder: (_) => PopupMenu(items: menuItems()),
+                ),
+              },
+            ),
+        ],
       ),
     );
   }
@@ -235,7 +346,14 @@ class ListSectionGap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(height: listHeaderPaddingOf(context).top);
+    final padding = listHeaderPaddingOf(context);
+    if (!_LeadSection.of(context)) {
+      return SizedBox(height: padding.top);
+    }
+    final header = ListTextScope.of(context).header;
+    return SizedBox(
+      height: padding.vertical + MeasureScope.of(context).textHeight(header),
+    );
   }
 }
 
@@ -254,64 +372,7 @@ Widget generateGroup(Iterable<Widget> items) {
   );
 }
 
-/// One grouped section. It carries its title so a page shell can tell whether the
-/// body opens on a caption: a caption brings its own top gap, and the shell has to
-/// subtract that once so every page's first caption lands at the same place.
-class AppSection extends StatelessWidget {
-  const AppSection({
-    super.key,
-    required this.title,
-    required this.child,
-    this.isEmpty = false,
-  });
-
-  final String? title;
-  final Widget child;
-
-  /// An empty section renders nothing, so it is not the body's visual first.
-  final bool isEmpty;
-
-  /// True when the first thing a page body renders is a section caption. The
-  /// answer depends only on the sections themselves, so it lives here rather
-  /// than in every shell that has to ask.
-  static bool opensOnCaption(List<Widget> children) {
-    for (final child in children) {
-      if (child is AppSection) {
-        if (child.isEmpty) continue;
-        return child.title != null;
-      }
-      return false;
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) => child;
-}
-
 Widget generateSection({
-  String? title,
-  required Iterable<Widget> items,
-  List<IconButtonData> actions = const [],
-  String? footer,
-  bool atTop = false,
-  bool last = false,
-}) {
-  return AppSection(
-    title: title,
-    isEmpty: items.isEmpty,
-    child: _sectionBody(
-      title: title,
-      items: items,
-      actions: actions,
-      footer: footer,
-      atTop: atTop,
-      last: last,
-    ),
-  );
-}
-
-Widget _sectionBody({
   String? title,
   required Iterable<Widget> items,
   List<IconButtonData> actions = const [],

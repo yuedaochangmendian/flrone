@@ -22,11 +22,11 @@ void main() {
     }
   });
 
-  testWidgets('a focused tool icon lights in its entry colour', (tester) async {
-    final states = WidgetStatesController();
-    final focus = WidgetStatesController()..update(WidgetState.focused, true);
+  testWidgets('a pressed tool icon lights in its entry colour', (tester) async {
+    // The entry publishes its own pointer events to the controller; nothing
+    // else drives the glyph's colour.
+    final states = WidgetStatesController()..update(WidgetState.pressed, true);
     addTearDown(states.dispose);
-    addTearDown(focus.dispose);
     await tester.pumpWidget(
       Theme(
         data: ThemeData(brightness: Brightness.light),
@@ -38,7 +38,6 @@ void main() {
               glyph: AppGlyphs.settings,
               color: ToolColors.blue,
               states: states,
-              focusStates: focus,
             ),
           ),
         ),

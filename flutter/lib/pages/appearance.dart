@@ -246,8 +246,8 @@ class _AccentColors extends ConsumerWidget {
             glyph: AppGlyphs.palette,
           ),
           actions: [
-            IconButton(
-              icon: const GlyphIcon(AppGlyphs.reset),
+            IconButtonData(
+              glyph: AppGlyphs.reset,
               tooltip: context.tr('Reset'),
               onPressed: () async {
                 if (await confirm(
@@ -267,7 +267,7 @@ class _AccentColors extends ConsumerWidget {
           ],
         ),
         Padding(
-          padding: listCaptionPaddingOf(context),
+          padding: context.listInsets.page(top: infoSectionContentGap),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
@@ -405,15 +405,15 @@ class _TextScaleControlState extends ConsumerState<_TextScaleControl> {
           ),
           actions: [
             if (enabled && scale != 1)
-              IconButton(
-                icon: const GlyphIcon(AppGlyphs.reset),
+              IconButtonData(
+                glyph: AppGlyphs.reset,
                 tooltip: context.tr('Reset'),
                 onPressed: () => box.setPreference('fontScale', 1),
               ),
           ],
         ),
         Padding(
-          padding: listCaptionPaddingOf(context),
+          padding: context.listInsets.page(top: infoSectionContentGap),
           child: Column(
             spacing: 8,
             children: [

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:material_new_shapes/material_new_shapes.dart';
+import 'package:flrone/ui/shapes/shapes.dart';
 
 import '../widgets.dart';
 import 'shape_badge.dart';
@@ -248,70 +248,80 @@ class _StartToggleState extends State<StartToggle>
         button: true,
         enabled: enabled,
         label: tooltip,
-        child: PressRegion(
-          onTap: enabled ? _toggle : null,
-          onHover: (value) => setState(() => _hovered = value),
-          onPressedChanged: (value) => setState(() => _pressed = value),
-          onFocusChange: (value) => setState(() => _focused = value),
-          child: ElasticPress(
-            enabled: enabled,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: _overlay),
-              duration: stateDuration,
-              builder: (_, overlay, child) => AnimatedBuilder(
-                animation: _progress,
-                builder: (_, child) {
-                  final progress = _progress.value;
-                  final color = Color.alphaBlend(
-                    ink.withValues(alpha: overlay),
-                    fill,
-                  );
-                  return CustomPaint(
-                    painter: _MorphPainter(
-                      progress: progress,
-                      color: glass ? null : color,
-                      shadow: enabled
-                          ? colorScheme.primary.withValues(alpha: 0.3)
-                          : Colors.transparent,
-                      ring: _focused
-                          ? focusRingSide(colorScheme, standsOff: true)
-                          : null,
-                    ),
-                    child: glass
-                        ? ClipPath(
-                            clipper: _MorphClipper(progress),
-                            child: LiquidGlass(
-                              style: LiquidGlassStyle.tinted(colorScheme, color),
-                              pressed: _pressed,
-                              child: child,
-                            ),
-                          )
-                        : child,
-                  );
-                },
-                child: child,
-              ),
-              child: SizedBox.square(
-                dimension: size,
-                child: Center(
-                  child: widget.suspended
-                      ? GlyphIcon(
-                          AppGlyphs.wifiOff,
-                          size: size * 0.34,
-                          color: ink,
-                          fill: 1,
-                        )
-                      : TweenAnimationBuilder<double>(
-                          tween: Tween(end: widget.running ? 1 : 0),
-                          duration: context.motionDuration(_morphDuration),
-                          curve: Curves.easeOutBack,
-                          builder: (_, progress, _) => GlyphIcon(
-                            AppGlyphs.playPause(progress),
+        // Prism's press region keeps its press state to itself, so the glass
+        // pane's own press glow follows the pointer from here: a Listener
+        // sees every pointer event without joining the gesture arena.
+        child: Listener(
+          onPointerDown: (_) => setState(() => _pressed = true),
+          onPointerUp: (_) => setState(() => _pressed = false),
+          onPointerCancel: (_) => setState(() => _pressed = false),
+          child: PressRegion(
+            onTap: enabled ? _toggle : null,
+            onHover: (value) => setState(() => _hovered = value),
+            onFocusChange: (value) => setState(() => _focused = value),
+            child: ElasticPress(
+              enabled: enabled,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: _overlay),
+                duration: stateDuration,
+                builder: (_, overlay, child) => AnimatedBuilder(
+                  animation: _progress,
+                  builder: (_, child) {
+                    final progress = _progress.value;
+                    final color = Color.alphaBlend(
+                      ink.withValues(alpha: overlay),
+                      fill,
+                    );
+                    return CustomPaint(
+                      painter: _MorphPainter(
+                        progress: progress,
+                        color: glass ? null : color,
+                        shadow: enabled
+                            ? colorScheme.primary.withValues(alpha: 0.3)
+                            : Colors.transparent,
+                        ring: _focused
+                            ? focusRingSide(colorScheme, standsOff: true)
+                            : null,
+                      ),
+                      child: glass
+                          ? ClipPath(
+                              clipper: _MorphClipper(progress),
+                              child: LiquidGlass(
+                                style: LiquidGlassStyle.tinted(
+                                  colorScheme,
+                                  color,
+                                ),
+                                pressed: _pressed,
+                                child: child,
+                              ),
+                            )
+                          : child,
+                    );
+                  },
+                  child: child,
+                ),
+                child: SizedBox.square(
+                  dimension: size,
+                  child: Center(
+                    child: widget.suspended
+                        ? GlyphIcon(
+                            AppGlyphs.wifiOff,
                             size: size * 0.34,
                             color: ink,
                             fill: 1,
+                          )
+                        : TweenAnimationBuilder<double>(
+                            tween: Tween(end: widget.running ? 1 : 0),
+                            duration: context.motionDuration(_morphDuration),
+                            curve: Curves.easeOutBack,
+                            builder: (_, progress, _) => GlyphIcon(
+                              AppGlyphs.playPause(progress),
+                              size: size * 0.34,
+                              color: ink,
+                              fill: 1,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
             ),

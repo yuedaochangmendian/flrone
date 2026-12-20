@@ -7,7 +7,6 @@ import 'package:flrone/pages/logs_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:super_sliver_list/super_sliver_list.dart';
 
 /// Two tails with interleaved timestamps, so every assertion is also an ordering check.
 /// The screen shows each line as it was written: the core's own level prefix is part of
@@ -259,10 +258,11 @@ void main() {
   ) async {
     await mount(tester);
     await emit(tester, kernel: _kernel, logcat: _logcat);
-    // The keyword strip is a horizontal ListView too; the log rows live in the vertical one.
+    // The facet strip is a horizontal ListView; the log rows live in the page's
+    // vertical PrismListView.
     final rows = find.byWidgetPredicate(
       (widget) =>
-          widget is SuperListView && widget.scrollDirection == Axis.vertical,
+          widget is PrismListView && widget.scrollDirection == Axis.vertical,
     );
     final list = tester.getRect(rows);
     final page = tester.getRect(find.byType(Scaffold).first);
@@ -294,10 +294,10 @@ void main() {
         },
     ];
     await emit(tester, logcat: many);
-    final list = tester.widget<SuperListView>(
+    final list = tester.widget<PrismListView>(
       find.byWidgetPredicate(
         (widget) =>
-            widget is SuperListView && widget.scrollDirection == Axis.vertical,
+            widget is PrismListView && widget.scrollDirection == Axis.vertical,
       ),
     );
     expect(
@@ -458,7 +458,7 @@ void main() {
     await tester.drag(
       find.byWidgetPredicate(
         (widget) =>
-            widget is SuperListView && widget.scrollDirection == Axis.vertical,
+            widget is PrismListView && widget.scrollDirection == Axis.vertical,
       ),
       const Offset(0, 120),
     );

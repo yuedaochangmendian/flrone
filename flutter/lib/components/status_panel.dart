@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, ValueNotifier, listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
+import 'package:flrone/ui/shapes/shapes.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
@@ -676,9 +676,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
   /// this and the type chip the rest, so a long label is rendered in full instead
   /// of being ellipsized by a half-width slot.
   double _latencyChipWidth(BuildContext context, NodeLatency latency) {
-    final style = AppTextStyle.caption1
-        .of(context, emphasized: true)
-        .toTabular;
+    final style = AppTextStyle.caption1.of(context, emphasized: true).toTabular;
     final painter = TextPainter(
       text: TextSpan(text: _latencyLabel(context, latency), style: style),
       textDirection: Directionality.of(context),
@@ -712,7 +710,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // reported as unfinished while the host still completes it. The display
     // run's own budget is the proxy page's 8 s floor, single attempt, plus a
     // 2 s stop allowance; 15 s covers that tail.
-    final budget = auto ? const Duration(seconds: 15) : const Duration(seconds: 60);
+    final budget = auto
+        ? const Duration(seconds: 15)
+        : const Duration(seconds: 60);
     try {
       final ran = await box
           .groupTest(
@@ -1089,7 +1089,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                 // The threshold matches the
                                                 // skeleton's own 48 dp: a slot
                                                 // of 40 could not hold it.
-                                                final showType = typeWidth >= 48;
+                                                final showType =
+                                                    typeWidth >= 48;
                                                 return Row(
                                                   spacing: 6,
                                                   children: [
@@ -1104,17 +1105,17 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                       ConstrainedBox(
                                                         constraints:
                                                             BoxConstraints(
-                                                              maxWidth: typeWidth,
+                                                              maxWidth:
+                                                                  typeWidth,
                                                             ),
                                                         child:
                                                             info?['type']
                                                                 is String
                                                             ? DashboardChip(
-                                                                label: context
-                                                                    .tr(
-                                                                      info!['type']
-                                                                          as String,
-                                                                    ),
+                                                                label: context.tr(
+                                                                  info!['type']
+                                                                      as String,
+                                                                ),
                                                                 large: true,
                                                               )
                                                             : networkLoading
@@ -1162,16 +1163,14 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                                     height: 28,
                                                                   )
                                                                 : DashboardChip(
-                                                                    padding:
-                                                                        const EdgeInsets.symmetric(
-                                                                          horizontal:
-                                                                              _latencyChipHPad,
-                                                                        ),
-                                                                    label:
-                                                                        _latencyLabel(
-                                                                          context,
-                                                                          latency,
-                                                                        ),
+                                                                    padding: const EdgeInsets.symmetric(
+                                                                      horizontal:
+                                                                          _latencyChipHPad,
+                                                                    ),
+                                                                    label: _latencyLabel(
+                                                                      context,
+                                                                      latency,
+                                                                    ),
                                                                     large: true,
                                                                     // Neutral surface, band-coloured
                                                                     // ink: the capsule reads like the
@@ -1699,7 +1698,8 @@ class EgressDetails extends StatelessWidget {
       ],
       children: [
         DetailRows({
-          'IP': info['ip'], 'Country': info['countryName'] ?? info['country'],
+          'IP': info['ip'],
+          'Country': info['countryName'] ?? info['country'],
           if (info['city'] != null) 'City': info['city'],
           if (info['region'] != null) 'Region': info['region'],
           'Organization': info['organization'],

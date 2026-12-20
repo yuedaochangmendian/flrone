@@ -1,10 +1,11 @@
-// The page spacing contract: a caption under a list must share the rows' side
-// insets, and a page body must use the same insets, so a wide view does not leave
-// text or cards hanging inside the list's margin.
+// The page spacing contract: a block a page draws under an InfoHeader shares
+// the rows' side insets, and a page body uses the same insets, so a wide view
+// does not leave text or cards hanging inside the list's margin. Both are
+// Prism's own expressions now — `ListInsets.page` with `infoSectionContentGap`,
+// as FlClash's views pad them — plus the app's `boxPagePadding` for a body that
+// draws its own list.
 
-import 'package:flrone/ui/metrics.dart';
-import 'package:flrone/ui/view_scope.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flrone/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -33,7 +34,7 @@ void main() {
     return captured!;
   }
 
-  testWidgets('a caption shares the list insets on a wide view', (
+  testWidgets('a block under a header shares the list insets on a wide view', (
     tester,
   ) async {
     final context = await contextOf(tester, 800);
@@ -43,28 +44,39 @@ void main() {
       greaterThan(16),
       reason: 'a wide view widens the inset',
     );
-    final caption = listCaptionPaddingOf(context);
-    expect(caption.left, insets.margin);
-    expect(caption.right, insets.margin);
-    expect(caption.top, 8);
-    expect(caption.bottom, 0);
+    final block = context.listInsets.page(top: infoSectionContentGap);
+    expect(block.left, insets.margin);
+    expect(block.right, insets.margin);
+    expect(block.top, 8);
+    expect(block.bottom, 0);
   });
 
   testWidgets('a page body uses the list insets, not a fixed 16', (
     tester,
   ) async {
     final context = await contextOf(tester, 800);
-    final body = pageBodyPaddingOf(context, top: 12);
+    final body = boxPagePadding(context);
     final insets = ListInsets.of(context);
     expect(body.left, insets.margin);
     expect(body.right, insets.margin);
-    expect(body.top, 12);
+    expect(body.top, context.contentTopPadding);
     expect(body.bottom, greaterThanOrEqualTo(24));
+  });
+
+  testWidgets('a hand-laid sheet starts where a page of sections would', (
+    tester,
+  ) async {
+    final context = await contextOf(tester, 800);
+    // A header brings its own gap above, so the block before it gives up that
+    // much of the content top: the header's line lands at the content top.
+    final top = sectionsTopPaddingOf(context);
+    expect(top, context.contentTopPadding - listHeaderPaddingOf(context).top);
+    expect(top, lessThan(context.contentTopPadding));
   });
 
   testWidgets('a compact view keeps the 16 inset', (tester) async {
     final context = await contextOf(tester, 360);
-    expect(listCaptionPaddingOf(context).left, 16);
-    expect(pageBodyPaddingOf(context).left, 16);
+    expect(context.listInsets.page().left, 16);
+    expect(boxPagePadding(context).left, 16);
   });
 }

@@ -174,18 +174,7 @@ class BannerHostState extends State<BannerHost> {
       _startTimers(merged);
       return true;
     }
-    // A merge into the buffer must carry the newest message: a buffered
-    // banner's tap action is the one the reader sees when it finally appears.
-    final queued = _buffer.toList();
-    final buffered = queued.indexWhere((previous) => previous.repeats(message));
-    if (buffered != -1) {
-      queued[buffered] = message;
-      _buffer
-        ..clear()
-        ..addAll(queued);
-      return true;
-    }
-    return false;
+    return _buffer.any((buffered) => buffered.repeats(message));
   }
 
   void _trimBuffer() {
@@ -558,9 +547,7 @@ class _BannerState extends State<_Banner> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final child = IgnorePointer(
-      // A notice has no action: it must not stand between a press and the page
-      // under it while it hangs there.
-      ignoring: !widget.visible || widget.onTap == null,
+      ignoring: !widget.visible,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
@@ -664,24 +651,17 @@ class _BannerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A transient notice has no focusable control; a live region is what tells
-    // a screen reader it appeared, and the container keeps each banner its own
-    // announcement rather than merging it into the page behind.
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            message.text,
-            maxLines: 3,
-            style: AppTextStyle.subheadline
-                .of(context, emphasized: true)
-                .copyWith(color: message.level.contentOf(context.colorScheme)),
-            overflow: TextOverflow.ellipsis,
-          ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          message.text,
+          maxLines: 3,
+          style: AppTextStyle.subheadline
+              .of(context, emphasized: true)
+              .copyWith(color: message.level.contentOf(context.colorScheme)),
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );

@@ -155,17 +155,14 @@ DYNAMIC_SITES: dict[str, set[str]] = {
     # host.call) names it as a literal.
 }
 
-# Generated code is not dispatch-site territory; only its literal calls count.
 # The `KernelHost.call(String method)` declaration is an interface/impl
 # signature, not a dispatch site: a literal call through the interface is
 # already counted by CALL_RE at the call site (kernel_service.dart). Exempt the
 # declaration file from site gating while still letting its literal calls count.
-DYNAMIC_EXEMPT = (
-    "flutter/lib/ui/generated/",
-    "flutter/lib/core/kernel_control.dart",
-)
-# Generated bindings hold no hand-written channel declarations.
-CHANNEL_EXEMPT = ("flutter/lib/ui/generated/",)
+DYNAMIC_EXEMPT = ("flutter/lib/core/kernel_control.dart",)
+# Generated bindings hold no hand-written channel declarations; none is
+# vendored now, so nothing is exempt from the declaration scan.
+CHANNEL_EXEMPT: tuple[str, ...] = ()
 
 # The retired Room seed chain is gone from both sides of the bridge
 # (LegacyRoomReader deleted, its Dart migration deleted). `data.legacyRows` must

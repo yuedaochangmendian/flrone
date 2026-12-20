@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app_view_scope.dart';
 import 'common/refresh_gate.dart';
 import 'common/vpn_watch_armer.dart';
 import 'providers/box_providers.dart';
@@ -96,7 +97,7 @@ class BoxApp extends StatefulWidget {
 class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
   late final AppControllerOwner _owner;
   late final bool _ownsOwner;
-  final _banner = GlobalKey<BannerHostState>();
+  final _banner = GlobalKey<_BannerBridgeState>();
   final _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<BoxMessageEvent>? _messages;
   StreamSubscription<Json>? _reports;
@@ -272,7 +273,7 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     _owner.attachUi(_releaseVpnAuthHost);
     WidgetsBinding.instance.addObserver(this);
     _messages = widget.controller.messageEvents.listen((message) {
-      _banner.currentState?.show(
+      _banner.currentState?.host?.show(
         message.text,
         level: switch (message.level) {
           BoxMessageLevel.info => BannerLevel.info,
@@ -421,7 +422,7 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
   }
 
   void _showBootNotice(BootDecision decision, [int attempt = 0]) {
-    final state = _banner.currentState;
+    final state = _banner.currentState?.host;
     final context = state?.context;
     if (state == null || context == null) {
       // The guard runs as soon as the host answers `ready`, which can be before
@@ -571,13 +572,12 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     );
     return _themes.putIfAbsent(
       key,
+      // The theme takes its elevated scheme from the color scheme itself, as
+      // upstream's does; a dark mode no longer opts in by hand.
       () => ThemeData(
         colorScheme: scheme,
         fontFamily: family,
         fontFamilyFallback: fallback,
-        elevatedColorScheme: brightness == Brightness.dark
-            ? scheme.elevated
-            : null,
       ),
     );
   }
@@ -631,7 +631,15 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
             stackedBanners: media.size.width >= 600,
             // Banners hang below the page bar so they never cover its buttons.
             bannerTopInset: media.padding.top + pageToolbarHeight,
-            bannerKey: _banner,
+            // Prism no longer derives the viewport scope or hands out its
+            // banner host: the app's builder owns both, as FlClash's does.
+            builder: (context, child) => withAppViewScope(
+              context,
+              _BannerBridge(
+                key: _banner,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
             home: widget.controller.ready
                 ? const HomePage()
                 : Surface(
@@ -842,4 +850,24 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
     );
   }
+}
+
+/// Reaches Prism's banner host from the controller's listeners, which stand
+/// outside the widget tree. Upstream's `PrismApp` has no key for its host
+/// (FlClash shows a notice from a context under it), so this state sits under
+/// the host through the app's `builder` and looks the host up by ancestor.
+class _BannerBridge extends StatefulWidget {
+  const _BannerBridge({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_BannerBridge> createState() => _BannerBridgeState();
+}
+
+class _BannerBridgeState extends State<_BannerBridge> {
+  BannerHostState? get host => BannerHost.maybeOf(context);
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -69,10 +69,15 @@ radius from the parent's inset when the parent has a fixed token. An alert is
 not a sizing reference for a normal card.
 
 Use `boxPagePadding` for ordinary page bodies: 16 dp horizontal gutters,
-`contentTopPadding`, and 24 dp plus `bottomInset` at the foot. A page starting
-with a grouped section may use `sectionsTopPadding` instead. Preserve intentional
-maximum content widths and grid-column calculations; unify the gutters rather
-than forcing every information-dense page into one column.
+`contentTopPadding`, and 24 dp plus `bottomInset` at the foot. `BoxPage` lays
+its sections in Prism's `SectionsView`, which lands a page's first card at one
+height under the bar whether or not the page opens on a caption; a sheet that
+cannot be one (its first child is not a section) asks for
+`sectionsTopPaddingOf(context)`, and a block a page draws under an
+`InfoHeader` uses `context.listInsets.page(top: infoSectionContentGap)`.
+Preserve intentional maximum content widths and grid-column calculations;
+unify the gutters rather than forcing every information-dense page into one
+column.
 
 Use `AppTextStyle` and the semantic `listTitleStyle`, `listSubtitleStyle`,
 `listCaptionStyle`, `cardHeaderStyle` and `listValueStyle`. Tabular figures are
@@ -142,24 +147,22 @@ below.
   `widgets.dart`; Batch E removed the last internal imports from the dialog
   field host and page scaffold (both now use Prism surfaces), deleted the
   direct dependency, and confirmed `flutter/lib` has no `material_ui` import.
-- **`material_new_shapes` — kept, registered as dependency debt (artwork).**
-  `lib/ui/shapes/` is a complete, self-contained vendored implementation (MIT,
-  `shapes.dart` + parts) exposing every symbol the six consumer components use:
-  `MaterialShapes` (`circle`, `cookie6Sided`, `cookie9Sided`, `cookie12Sided`,
-  `clover4Leaf`), `Morph`, `RoundedPolygon`, `CornerRounding`, `Cubic`, and the
+- **`material_new_shapes` — removed from the app (2026-12-20).** The six
+  consumer components and `test/status_panel_start_test.dart` import
+  `package:flrone/ui/shapes/shapes.dart`, the vendored copy (MIT,
+  `shapes.dart` + parts), which exposes every symbol they use: `MaterialShapes`
+  (`circle`, `cookie6Sided`, `cookie9Sided`, `cookie12Sided`, `clover4Leaf`),
+  `Morph`, `RoundedPolygon`, `CornerRounding`, `Cubic`, and the
   `MorphToPathExtension`/`RoundedPolygonToPathExtension` path helpers. The
-  package is therefore replaceable: each consumer only needs its
-  `import 'package:material_new_shapes/material_new_shapes.dart'` pointed at
-  `package:flrone/ui/shapes/shapes.dart`. That redirect touches the same
-  component files as the Material-control batch, so it is deliberately left to
-  that batch instead of being forced here. Until then the package stays in
-  `pubspec.yaml` and is treated as an artwork-shape exception.
-- **`super_sliver_list` — kept as a performance exception.** It powers the
-  virtualised list engine (`ui/prism_list.dart`, `ui/sliver_list/*`) and the
-  logs page (`pages/logs.dart`), which renders unbounded log output. Replacing
-  it with the default `SliverList` would regress scroll/latency performance on
-  large logs, so it is retained on purpose and is not part of the Material
-  de-scoping.
+  package remains a **dev** dependency for one file: the frozen parity oracle
+  below calls `toPath(progress, rotationPivotX:, rotationPivotY:)`, an argument
+  list the vendored copy never had, and that file is kept as FlClash v0.9.2
+  wrote it.
+- **`super_sliver_list` — removed (2026-12-20).** The virtualised list engine
+  is the vendored `ui/prism_list.dart` + `ui/sliver_list/*`, and the logs page
+  (`pages/logs_page.dart`), which renders unbounded log output, builds its rows
+  with Prism's `PrismListView` over that engine — the same laziness `SuperListView`
+  gave it.
 - **Frozen parity oracle — test-only Material exception.**
   `test/support/flclash_status_reference.dart` is the frozen FlClash v0.9.2
   presentation oracle used by `status_panel_parity_test.dart`. It keeps a
@@ -215,3 +218,26 @@ pass; backup/restore still has no cancel path (the platform calls are not
 cancellable, so a UI-only cancel would lie). Notification landing is fixed for
 core notices without a URL. Copy/terminology review was not extended beyond the
 strings these fixes touched.
+
+## Prism sync (2026-12-20)
+
+The vendored kit was replaced by prism_ui `821e7a1eda` with no local patch kept
+(`docs/prism-upstream.md` has the table of patches and where each went). Three
+of the 2026-12-01 outcomes above were local patches on Prism and ended with it;
+they are Prism's behaviour now, as FlClash v0.9.7-pre.2 ships it:
+
+- **Banners.** A notice banner is no longer a live region, and while it shows
+  it takes the presses beneath it (a reader can swipe it away). The page's own
+  error block (`BoxPage.error`) is still a live region: it is FlClash's
+  `ErrorBanner`, the app's to keep.
+- **Toggle rows.** A row's switch is a semantics node of its own and is not
+  merged with the row's title.
+- **Accent ink.** `onPrimary` follows upstream's tone threshold; the
+  contrast-measured ink and `test/theme_contrast_test.dart` are gone (28 of the
+  72 accent/mode/style combinations measure under 4.5:1).
+
+Two more conventions changed with it: the first two bar buttons share one
+capsule group (a form's confirmation among them, no longer a standalone
+button), and an input row shows its title alone — the app's `InputListItem`
+(`components/settings_controls.dart`) passes the stored value back as the
+row's trailing text, which is how a form here reads "title … value".

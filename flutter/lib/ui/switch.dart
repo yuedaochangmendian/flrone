@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/context.dart';
+import 'package:flrone/ui/lens_content.dart';
 import 'package:flrone/ui/liquid_glass.dart';
 import 'package:flrone/ui/shape.dart';
 import 'package:flrone/ui/surface.dart';
@@ -212,25 +213,20 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
             colorScheme.surface,
             on,
           )!;
-    final shadows = [
-      if (lift > 0)
-        BoxShadow(
-          color: colorScheme.shadow.withValues(alpha: 0.2 * lift),
-          offset: const Offset(0, 2),
-          blurRadius: 6,
-        ),
-    ];
-    final lens = LiquidGlassScope.of(context) && lift > 0;
-    final thumbFill = lens
-        ? thumbColor.withValues(alpha: thumbColor.a * (1 - lift))
-        : Color.lerp(thumbColor, Colors.white, lift)!;
-    final thumb = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: thumbFill,
-        shape: AppShape.full,
-        shadows: lens ? null : shadows,
-      ),
+    BoxShadow shadow(double strength) => BoxShadow(
+      color: colorScheme.shadow.withValues(alpha: 0.2 * strength),
+      offset: const Offset(0, 2),
+      blurRadius: 6,
     );
+    final thumb = LiquidGlassScope.of(context)
+        ? LensGlass(lift: lift, fill: thumbColor, shadow: shadow(1))
+        : DecoratedBox(
+            decoration: ShapeDecoration(
+              color: Color.lerp(thumbColor, Colors.white, lift),
+              shape: AppShape.full,
+              shadows: [if (lift > 0) shadow(lift)],
+            ),
+          );
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -243,16 +239,7 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
             ),
           ),
         ),
-        Positioned.fromRect(
-          rect: _thumbIn(track, rtl),
-          child: lens
-              ? LiquidGlass(
-                  style: LiquidGlassStyle.lens(colorScheme).scale(lift),
-                  shadows: shadows,
-                  child: thumb,
-                )
-              : thumb,
-        ),
+        Positioned.fromRect(rect: _thumbIn(track, rtl), child: thumb),
         if (_focused)
           Positioned.fromRect(
             rect: track,
@@ -271,8 +258,9 @@ class _SwitchState extends State<Switch> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onChanged != null;
-    final size = Size(Switch.trackWidth + _inset * 2, switch (Theme.of(context)
-        .tapTargetSize) {
+    final size = Size(Switch.trackWidth + _inset * 2, switch (Theme.of(
+      context,
+    ).tapTargetSize) {
       TapTargetSize.padded => kMinInteractiveDimension,
       TapTargetSize.shrinkWrap => kMinInteractiveDimension - 8,
     });

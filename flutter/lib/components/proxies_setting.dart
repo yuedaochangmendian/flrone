@@ -1,56 +1,13 @@
 // FlClash's ProxiesSetting sheet: every display choice in one place.
 //
-// The exclusive choices are the navigation dock itself in label-only mode: the
-// floating surface, lens, springs, drag/fling and haptics are the bottom bar's,
-// while the destinations carry text instead of glyph + label. The behaviour
-// switches are Prism list toggles.
+// The exclusive choices are Prism option rows, as FlClash's own proxies menu
+// offers them: the row names the choice, its end shows the current value, and a
+// tap opens the value's menu. The behaviour switches are Prism list toggles.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
-
-/// One exclusive choice: a label and the dock bar under it.
-class _DockSliderRow extends StatelessWidget {
-  const _DockSliderRow({
-    required this.title,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String title;
-  final String value;
-  final List<String> options;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final index = options.indexOf(value);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: context.listCaptionStyle),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 62,
-            child: FloatingNavigationBar(
-              labelOnly: true,
-              destinations: [
-                for (final option in options)
-                  NavigationDockDestination(label: context.tr(option)),
-              ],
-              selectedIndex: index < 0 ? 0 : index,
-              onSelected: (selected) => onChanged(options[selected]),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// Shows the display settings; every tap writes through `box.setPreference` so
 /// the page behind re-renders live, which is how FlClash's sheet behaves.
@@ -67,6 +24,24 @@ class ProxiesSettingSheet extends ConsumerWidget {
     String read(String key, String fallback) =>
         (prefs[key] ?? fallback).toString();
     void write(String key, String value) => box.setPreference(key, value);
+    // A stored value the options no longer list shows as the first one rather
+    // than as a value no menu entry is checked for.
+    ListItem<String> choice(
+      String title,
+      String key,
+      String fallback,
+      List<String> options,
+    ) {
+      final stored = read(key, fallback);
+      final value = options.contains(stored) ? stored : options.first;
+      return ListItem<String>.options(
+        title: Text(context.tr(title)),
+        options: options,
+        value: value,
+        textBuilder: (option) => context.tr(option),
+        onChanged: (option) => write(key, option),
+      );
+    }
 
     return BoxPage(
       title: 'Proxies settings',
@@ -74,24 +49,21 @@ class ProxiesSettingSheet extends ConsumerWidget {
         generateSection(
           title: context.tr('Appearance'),
           items: [
-            _DockSliderRow(
-              title: context.tr('Sort'),
-              value: read('proxySort', 'Default'),
-              options: const ['Default', 'Latency', 'Name'],
-              onChanged: (value) => write('proxySort', value),
-            ),
-            _DockSliderRow(
-              title: context.tr('Layout'),
-              value: read('proxyDensity', 'Standard'),
-              options: const ['Tight', 'Standard', 'Loose'],
-              onChanged: (value) => write('proxyDensity', value),
-            ),
-            _DockSliderRow(
-              title: context.tr('Size'),
-              value: read('proxyCardSize', 'Standard'),
-              options: const ['Compact', 'Standard', 'Loose'],
-              onChanged: (value) => write('proxyCardSize', value),
-            ),
+            choice('Sort', 'proxySort', 'Default', const [
+              'Default',
+              'Latency',
+              'Name',
+            ]),
+            choice('Layout', 'proxyDensity', 'Standard', const [
+              'Tight',
+              'Standard',
+              'Loose',
+            ]),
+            choice('Size', 'proxyCardSize', 'Standard', const [
+              'Compact',
+              'Standard',
+              'Loose',
+            ]),
           ],
         ),
         generateSection(

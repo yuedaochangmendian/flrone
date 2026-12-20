@@ -203,12 +203,14 @@ class _HistorySheetState extends State<_HistorySheet> {
   @override
   Widget build(BuildContext context) {
     // A sheet's own header and a shrink-wrapping list: scrolling comes from
-    // Prism's sheet route, not a Material isScrollControlled flag.
+    // Prism's sheet route, not a Material isScrollControlled flag. The sheet
+    // opens on a title of its own rather than on a section, so it places that
+    // title by hand where a first section would land.
     return ListView(
       shrinkWrap: true,
       padding: EdgeInsets.fromLTRB(
         16,
-        context.sectionsTopPadding,
+        sectionsTopPaddingOf(context),
         16,
         24 + context.bottomInset,
       ),

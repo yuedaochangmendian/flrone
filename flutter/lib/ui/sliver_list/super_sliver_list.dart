@@ -69,10 +69,8 @@ class ListController {
   }
 }
 
-typedef ExtentEstimationProvider = double Function(
-  int? index,
-  double crossAxisExtent,
-);
+typedef ExtentEstimationProvider =
+    double Function(int? index, double crossAxisExtent);
 
 class SuperSliverList extends SliverMultiBoxAdaptorWidget {
   const SuperSliverList({

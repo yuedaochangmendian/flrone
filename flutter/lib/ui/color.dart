@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show clampDouble;
+import 'package:flutter/foundation.dart' show clampDouble, listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/hct/dynamic_color.dart';
 import 'package:flrone/ui/hct/dynamic_scheme.dart';
@@ -59,35 +59,21 @@ ColorScheme seededColorScheme({
     ColorStyle.soft || ColorStyle.monochrome => null,
   };
   final primaryColor = accent?.primary ?? role(MaterialDynamicColors.primary);
+  final onPrimary = accent?.onPrimary ?? role(MaterialDynamicColors.onPrimary);
   return ColorScheme(
     brightness: brightness,
     primary: primaryColor,
-    onPrimary: accent?.onPrimary ?? role(MaterialDynamicColors.onPrimary),
-    surfaceTint: primaryColor,
+    onPrimary: onPrimary,
+    glyphFills: _glyphFills(source, scheme, primaryColor, onPrimary),
     primaryContainer: Color(container.get(dark ? 30 : 90)),
     onPrimaryContainer: Color(container.get(dark ? 90 : 30)),
     primaryFixed: role(MaterialDynamicColors.primaryFixed),
-    primaryFixedDim: role(MaterialDynamicColors.primaryFixedDim),
-    onPrimaryFixed: role(MaterialDynamicColors.onPrimaryFixed),
-    onPrimaryFixedVariant: role(MaterialDynamicColors.onPrimaryFixedVariant),
     secondary: role(MaterialDynamicColors.secondary),
-    onSecondary: role(MaterialDynamicColors.onSecondary),
     secondaryContainer: role(MaterialDynamicColors.secondaryContainer),
     onSecondaryContainer: role(MaterialDynamicColors.onSecondaryContainer),
-    secondaryFixed: role(MaterialDynamicColors.secondaryFixed),
-    secondaryFixedDim: role(MaterialDynamicColors.secondaryFixedDim),
-    onSecondaryFixed: role(MaterialDynamicColors.onSecondaryFixed),
-    onSecondaryFixedVariant: role(
-      MaterialDynamicColors.onSecondaryFixedVariant,
-    ),
     tertiary: role(MaterialDynamicColors.tertiary),
-    onTertiary: role(MaterialDynamicColors.onTertiary),
     tertiaryContainer: role(MaterialDynamicColors.tertiaryContainer),
     onTertiaryContainer: role(MaterialDynamicColors.onTertiaryContainer),
-    tertiaryFixed: role(MaterialDynamicColors.tertiaryFixed),
-    tertiaryFixedDim: role(MaterialDynamicColors.tertiaryFixedDim),
-    onTertiaryFixed: role(MaterialDynamicColors.onTertiaryFixed),
-    onTertiaryFixedVariant: role(MaterialDynamicColors.onTertiaryFixedVariant),
     error: role(MaterialDynamicColors.error),
     onError: role(MaterialDynamicColors.onError),
     errorContainer: role(MaterialDynamicColors.errorContainer),
@@ -108,7 +94,6 @@ ColorScheme seededColorScheme({
     scrim: role(MaterialDynamicColors.scrim),
     surface: neutral(MaterialDynamicColors.surface, paperChroma),
     surfaceBright: neutral(MaterialDynamicColors.surfaceBright, paperChroma),
-    surfaceDim: neutral(MaterialDynamicColors.surfaceDim, _surfaceChroma),
     surfaceContainerLowest: neutral(
       MaterialDynamicColors.surfaceContainerLowest,
       _surfaceChroma,
@@ -143,6 +128,95 @@ ColorScheme seededColorScheme({
             onError: role(MaterialDynamicColors.onError),
           )
         : StatusFills.vivid(brightness),
+  );
+}
+
+/// The color role a glyph badge takes its plate from.
+enum GlyphTone { connection, data, settings, system }
+
+typedef GlyphFill = (Color, Color);
+
+/// A plate and the ink on it for each [GlyphTone].
+@immutable
+class GlyphFills {
+  GlyphFills(GlyphFill Function(GlyphTone tone) fill)
+    : _fills = [for (final tone in GlyphTone.values) fill(tone)];
+
+  final List<GlyphFill> _fills;
+
+  GlyphFill of(GlyphTone tone) => _fills[tone.index];
+
+  static GlyphFills lerp(GlyphFills a, GlyphFills b, double t) {
+    if (identical(a, b)) return a;
+    return GlyphFills((tone) {
+      final (plate, ink) = a.of(tone);
+      final (toPlate, toInk) = b.of(tone);
+      return (Color.lerp(plate, toPlate, t)!, Color.lerp(ink, toInk, t)!);
+    });
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is GlyphFills && listEquals(other._fills, _fills);
+
+  @override
+  int get hashCode => Object.hashAll(_fills);
+}
+
+GlyphFills _glyphFills(
+  Hct seed,
+  DynamicScheme scheme,
+  Color primary,
+  Color onPrimary,
+) {
+  if (scheme.variant == Variant.monochrome) {
+    final shift = clampDouble((seed.tone - 50) / 10, -2, 2);
+    GlyphFill shade(double light, double dark) => (
+      Color(
+        Hct.from(seed.hue, 6, (scheme.isDark ? dark : light) + shift).toInt(),
+      ),
+      scheme.isDark ? Colors.black : Colors.white,
+    );
+    return GlyphFills(
+      (tone) => switch (tone) {
+        GlyphTone.connection => shade(12, 95),
+        GlyphTone.data => shade(29, 82),
+        GlyphTone.settings => shade(45, 69),
+        GlyphTone.system => shade(58, 56),
+      },
+    );
+  }
+
+  final main = Hct.fromInt(primary.toARGB32());
+  final chroma = clampDouble(main.chroma, 32, 100);
+  final inkTone = scheme.variant == Variant.tonalSpot ? 20.0 : 10.0;
+  GlyphFill fill(double hue, double chroma, double tone) => (
+    Color(Hct.from(hue, chroma, tone).toInt()),
+    onPrimary == Colors.white
+        ? onPrimary
+        : Color(Hct.from(hue, chroma, inkTone).toInt()),
+  );
+  GlyphFill rotated(double offset) {
+    final hue = (seed.hue + offset) % 360;
+    final error = scheme.errorPalette.hue;
+    final distance = (hue - error + 180) % 360 - 180;
+    final safeHue = distance.abs() < 35
+        ? (error + offset.sign * 45) % 360
+        : hue;
+    return fill(safeHue, chroma, main.tone);
+  }
+
+  // A near-gray primary needs a tone step to separate it from the neutral.
+  final neutralTone = main.chroma < 24
+      ? main.tone + (onPrimary == Colors.white ? -14 : 14)
+      : main.tone;
+  return GlyphFills(
+    (tone) => switch (tone) {
+      GlyphTone.connection => (primary, onPrimary),
+      GlyphTone.data => rotated(108),
+      GlyphTone.settings => rotated(-60),
+      GlyphTone.system => fill(seed.hue, min(chroma / 4, 12), neutralTone),
+    },
   );
 }
 
@@ -181,50 +255,21 @@ const _maxDarkAccentTone = 75.0;
 typedef _Accent = ({Color primary, Color onPrimary});
 
 _Accent _accent(Color seedColor, Hct seed, bool dark) {
-  var tone = dark
+  final tone = dark
       ? clampDouble(
           seed.tone + _darkAccentLift,
           _minDarkAccentTone,
           _maxDarkAccentTone,
         )
       : clampDouble(seed.tone, _minAccentTone, _maxAccentTone);
-  Color primaryAt(double tone) => tone == seed.tone
-      ? seedColor
-      : Color(Hct.from(seed.hue, seed.chroma, tone).toInt());
-  var primary = primaryAt(tone);
-  final darkInk = Color(TonalPalette.of(seed.hue, seed.chroma).get(10));
-  // Pick the ink by measured contrast, not by a tone threshold: a clamped
-  // light accent (yellow, green, grey) at tone 60 is too bright for white
-  // text, while the same tone on blue still is not. White is kept on a near
-  // tie so the brand accents keep their usual white label.
-  final whiteContrast = _contrastRatio(primary, Colors.white);
-  final darkContrast = _contrastRatio(primary, darkInk);
-  final useWhite = whiteContrast >= darkContrast - _inkTieMargin;
-  final ink = useWhite ? Colors.white : darkInk;
-  // Move the tone toward the ink (darker under white, lighter under the dark
-  // ink) until the pair reaches body-text contrast. The nudge is at most a
-  // few tones for the shipped accents.
-  for (
-    var i = 0;
-    i < _maxInkAdjustments && _contrastRatio(primary, ink) < _minInkContrast;
-    i++
-  ) {
-    final next = clampDouble(tone + (useWhite ? -1 : 1), 10, 95);
-    if (next == tone) break;
-    tone = next;
-    primary = primaryAt(tone);
-  }
-  return (primary: primary, onPrimary: ink);
-}
-
-const _inkTieMargin = 0.4;
-const _minInkContrast = 4.5;
-const _maxInkAdjustments = 40;
-
-double _contrastRatio(Color a, Color b) {
-  final la = a.computeLuminance();
-  final lb = b.computeLuminance();
-  return (max(la, lb) + 0.05) / (min(la, lb) + 0.05);
+  return (
+    primary: tone == seed.tone
+        ? seedColor
+        : Color(Hct.from(seed.hue, seed.chroma, tone).toInt()),
+    onPrimary: tone <= _maxAccentTone
+        ? Colors.white
+        : Color(TonalPalette.of(seed.hue, seed.chroma).get(10)),
+  );
 }
 
 DynamicScheme? _lastScheme;
@@ -418,7 +463,6 @@ extension ColorSchemeExtension on ColorScheme {
 
     return copyWith(
       surface: Colors.black,
-      surfaceDim: Colors.black,
       surfaceContainerLowest: Colors.black,
       surfaceContainerLow: lower(surfaceContainerLow),
       surfaceContainer: lower(surfaceContainer),
