@@ -4,40 +4,37 @@
 The Flrone JSON editor loads assets/schema/sing-box.json (see
 flutter/lib/ui/json/engine/schema_store.dart); that single asset must describe
 the kernel Flrone ships: github.com/MiChongs/sing-box
-v1.15.0-alpha.16-xiaobaf14g.2 (throneproj alpha.16 base + MiChongs REALITY /
-XHTTP / VLESS-encryption, with anyx/quicx/nowhere/smart/easytier and the
-masque/openvpn/openconnect/tailscale/wireguard endpoints).
+v1.15.0-beta.3-xiaobaf14g.1, used as published (a SagerNet 1.15.0-beta.3 base
+with MiChongs REALITY / XHTTP / VLESS-encryption, with
+anyx/quicx/nowhere/smart/mieru/easytier and the
+masque/openvpn/openconnect/ikev2/sstp/tailscale/wireguard endpoints).
 
 Base
 ----
-`make schema` in the fork runs:
+`apply-core-patch.sh` pins that kernel in the Throne checkout; with the
+script/build_android.sh TAGS the checkout's own generator produces the base:
 
-    go run --tags "$(cat release/DEFAULT_BUILD_TAGS_OTHERS)" \
-        ./cmd/sing-box schema -o docs/schema.json
+    CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 \
+        -tags "$(sed -n 's/^TAGS="\(.*\)"$/\1/p' ../script/build_android.sh),with_purego" \
+        ./cmd/schemagen -o build/schema/xiaoba-schema.json
 
 Pass that document as --base. Every container variant the script writes comes
-from the kernel registry walk; the script never invents a protocol. Two
-generator gaps are compensated:
+from the kernel registry walk; the script never invents a protocol. One
+generator gap is compensated:
 
   * xhttp - option.V2RayTransportOptions.DescribeSchema hard-codes the five
     classic variants and ignores option.RegisterV2RayTransportOptions, so the
     generated schema never contains xhttp even with with_xhttp. The variant and
     its V2RayXHTTPOptions / XHTTPRange / V2RayXHTTPXmuxOptions /
     V2RayXHTTPDownloadOptions $defs are added from option/v2rayxhttp.go.
-  * auto-selector - the fork port adds option.AutoSelectorOutboundOptions but
-    its include/registry.go registration is pending (t16). Generate the base
-    with that one line applied (a go build -overlay) and the registry walk
-    emits the variant itself; this script refuses a base without it unless
-    --allow-missing-auto-selector is passed, so a stale base cannot ship.
 
-mKCP is NOT compensated: the fork has no V2RayKCPOptions / mkcp transport (its
-README claim is stale), so kcp/mkcp must stay absent and is asserted absent.
+mKCP is NOT compensated: the kernel has no V2RayKCPOptions / mkcp transport, so
+kcp/mkcp must stay absent and is asserted absent.
 
-Future-only contract: the sbextend kernel is retired. juicity, mieru and
-trusttunnel must not appear anywhere, and wireguard/masque/openvpn/openconnect
-must not appear as outbounds (they are endpoints in this kernel: wireguard,
-tailscale, easytier, masque-client/server, openvpn-client/server, openconnect).
-CHANGELOG release history is intentionally not touched.
+Contract: juicity and trusttunnel must not appear anywhere, and
+wireguard/masque/openvpn/openconnect must not appear as outbounds (they are
+endpoints in this kernel). CHANGELOG release history is intentionally not
+touched.
 
 The MiChongs docs-site examples 01-minimal .. 08-chain are validated against
 the generated asset with a built-in JSON-Schema subset validator (no
@@ -123,24 +120,24 @@ TOP_LEVEL = [
     "outbounds", "providers", "route", "services", "experimental",
 ]
 OUTBOUNDS = [
-    "anytls", "anyx", "auto-selector", "block", "bridge", "direct", "http",
-    "hysteria", "hysteria2", "loadbalance", "naive", "nested", "nowhere", "pass",
-    "quicx", "selector", "shadowsocks", "shadowtls", "smart", "smart-loadbalance",
-    "smart-region", "snell", "socks", "ssh", "tailcat", "tor", "trojan", "tuic",
-    "urltest", "vless", "vmess",
+    "anytls", "anyx", "block", "bridge", "direct", "http",
+    "hysteria", "hysteria2", "loadbalance", "mieru", "naive", "nested",
+    "nowhere", "pass", "quicx", "selector", "shadowsocks", "shadowtls", "smart",
+    "smart-loadbalance", "smart-region", "snell", "socks", "ssh", "tailcat",
+    "tor", "trojan", "tuic", "urltest", "vless", "vmess",
 ]
 INBOUNDS = [
     "anytls", "anyx", "cloudflared", "direct", "ebpf", "http", "hysteria",
-    "hysteria2", "mixed", "naive", "nowhere", "nowhere-egress", "quicx",
-    "redirect", "shadowsocks", "shadowtls", "snell", "socks", "tailcat", "tproxy",
-    "trojan", "tuic", "tun", "vless", "vmess",
+    "hysteria2", "mieru", "mixed", "naive", "nowhere", "nowhere-egress",
+    "quicx", "redirect", "shadowsocks", "shadowtls", "snell", "socks", "tailcat",
+    "tproxy", "trojan", "tuic", "tun", "vless", "vmess",
 ]
 ENDPOINTS = [
     "easytier", "masque-client", "masque-server", "openconnect",
     "openvpn-client", "openvpn-server", "tailscale", "wireguard",
 ]
 SERVICES = [
-    "api", "ccm", "derp", "hysteria-realm", "ocm", "oom-killer",
+    "api", "derp", "hysteria-realm", "oom-killer",
     "resolved", "ssm-api", "usbip-client", "usbip-server",
 ]
 DNS_SERVERS = [
@@ -148,19 +145,20 @@ DNS_SERVERS = [
     "mdns", "openconnect", "openvpn", "quic", "resolved", "tailscale", "tcp",
     "tls", "udp",
 ]
-FORBIDDEN_OUTBOUNDS = ["juicity", "mieru", "trusttunnel", "wireguard", "masque", "openvpn", "openconnect"]
-FORBIDDEN_EVERYWHERE = ["juicity", "mieru", "trusttunnel"]
+# mieru is a kernel type again (inbound and outbound); the auto-selector group
+# the retired fork carried is not in any kernel this app ships.
+FORBIDDEN_OUTBOUNDS = ["juicity", "trusttunnel", "wireguard", "masque", "openvpn", "openconnect"]
+FORBIDDEN_EVERYWHERE = ["juicity", "trusttunnel"]
 REQUIRED_TRANSPORTS = ["http", "ws", "quic", "grpc", "httpupgrade", "xhttp"]
 BASE_NOTE = (
-    "go run --tags <release/DEFAULT_BUILD_TAGS_OTHERS> ./cmd/sing-box schema "
-    "inside the published module github.com/yuedaochangmendian/sbextend "
-    "v1.15.0-alpha.16-xiaobaf14g.2-flrone.1 (t16; tree e0721650 + "
-    "group.RegisterAutoSelector), so the auto-selector variant comes from the "
-    "registry walk and no overlay is involved"
+    "CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags "
+    "<script/build_android.sh TAGS>,with_purego ./cmd/schemagen inside the "
+    "patched Throne checkout, with the kernel replaced by the published module "
+    "github.com/MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1"
 )
 FORBIDDEN_TRANSPORTS = ["mkcp", "kcp"]
 REQUIRED_DEFS = [
-    "AutoSelectorPassiveOptions", "AutoSelectorWarmEntry", "SmartOptions",
+    "SmartOptions",
     "SmartBalanceOptions", "SmartLightGBMOptions", "SmartCollectorOptions",
     "SmartRegionOptions", "EasyTierProxyNetworkOptions", "AnyXEncryptionOptions",
     "OpenVPNRemoteOptions", "OpenConnectTLSOptions", "WireGuardPeer", "Rule",
@@ -469,20 +467,15 @@ def validate_examples(schema, directory):
     return results, problems
 
 
-def verify(schema, require_auto_selector):
+def verify(schema):
     problems = []
     defs = schema.get("$defs", {})
     properties = schema.get("properties", {})
     for name in TOP_LEVEL:
         if name not in properties:
             problems.append("top-level property missing: " + name)
-    required_outbounds = OUTBOUNDS
-    required_defs = REQUIRED_DEFS
-    if not require_auto_selector:
-        required_outbounds = [name for name in OUTBOUNDS if name != "auto-selector"]
-        required_defs = [name for name in REQUIRED_DEFS if not name.startswith("AutoSelector")]
     expected = {
-        "Outbound": required_outbounds,
+        "Outbound": OUTBOUNDS,
         "Inbound": INBOUNDS,
         "Endpoint": ENDPOINTS,
         "Service": SERVICES,
@@ -512,7 +505,7 @@ def verify(schema, require_auto_selector):
     for name in FORBIDDEN_TRANSPORTS:
         if name in transports:
             problems.append("transport must stay absent: " + name)
-    for name in required_defs:
+    for name in REQUIRED_DEFS:
         if name not in defs:
             problems.append("missing $defs/" + name)
     for name, fields in REQUIRED_DEF_PROPS.items():
@@ -532,8 +525,6 @@ def verify(schema, require_auto_selector):
             for field in fields:
                 if field not in variant.get("properties", {}):
                     problems.append("missing " + container + "[type=" + const + "]." + field)
-    if require_auto_selector and "auto-selector" not in outbound:
-        problems.append("auto-selector is missing; generate the base with the fork include registration applied (see the docstring) or pass --allow-missing-auto-selector")
     return problems
 
 
@@ -546,7 +537,6 @@ def main(argv):
     parser.add_argument("--report", default=None, help="write the JSON generation report here")
     parser.add_argument("--examples", default=None, help="docs-site/src/examples directory")
     parser.add_argument("--additional-properties", choices=["allow", "strict"], default="allow")
-    parser.add_argument("--allow-missing-auto-selector", action="store_true")
     args = parser.parse_args(argv)
     base = load_json(args.base)
     defs = base.get("$defs", {})
@@ -557,7 +547,7 @@ def main(argv):
     relax_additional_properties(base, args.additional_properties, stats)
     remaining_ap = count_closed_objects(base, "additionalProperties")
     remaining_unev = count_closed_objects(base, "unevaluatedProperties")
-    problems = verify(base, not args.allow_missing_auto_selector)
+    problems = verify(base)
     check_refs(base, base, problems)
     examples = {}
     if args.examples:
@@ -599,7 +589,6 @@ def main(argv):
         "xhttp_fields": len(XHTTP_FIELDS),
         "xhttp_xmux_fields": len(XMUX_FIELDS),
         "kcp_absent": not any(name in type_consts(defs.get("V2RayTransport")) for name in FORBIDDEN_TRANSPORTS),
-        "auto_selector": "auto-selector" in type_consts(defs.get("Outbound")),
         "examples": examples,
         "additional_properties_policy": args.additional_properties,
         "additional_properties_relaxed": stats,

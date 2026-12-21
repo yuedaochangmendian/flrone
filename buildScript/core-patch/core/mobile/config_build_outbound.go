@@ -516,9 +516,6 @@ func configBuildChain(
 		if outbound.profileType == "chain" {
 			return ingress, fmt.Errorf("Chain in Chain is not allowed")
 		}
-		if outbound.profileType == "autoselector" {
-			return ingress, fmt.Errorf("An auto selector cannot be used as a hop; it is not a fixed server")
-		}
 		if configOutboundIsCustomFullConfig(outbound) {
 			hasCustomFullConfig = true
 		}

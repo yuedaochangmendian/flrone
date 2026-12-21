@@ -31,7 +31,6 @@
 
     <string name="always_on_vpn_no_profile">لا يوجد ملف تعريف لـ VPN دائم التشغيل</string>
     <string name="always_on_vpn_no_profile_text">حدد ملف تعريف في Throne؛ حتى ذلك الحين لا يمكن لـ VPN دائم التشغيل الاتصال.</string>
-    <string name="autosel_notice_not_running">لا يعمل أي منقي تلقائي.</string>
     <string name="backup_open_label">استعادة نسخة Throne الاحتياطية</string>
     <string name="battery_prompt_allow">السماح</string>
     <string name="battery_prompt_later">يمكنك السماح لاحقًا في الإعدادات › عام › تحسين البطارية</string>

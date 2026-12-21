@@ -41,6 +41,5 @@ internal object FlroneGroupsWire {
         "type" to node.type,
         "delay" to node.delay,
         "testedAt" to node.testedAt,
-        "isSelector" to node.isSelector,
     )
 }

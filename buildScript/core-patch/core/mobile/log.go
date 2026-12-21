@@ -164,8 +164,7 @@ func (stdLogWriter) Write(p []byte) (int, error) {
 var _ log.PlatformWriter = platformLogWriter{}
 
 // Always handed to box.New for the main instance, sink or not: a non-nil PlatformLogWriter is what
-// switches on trafficcontrol, clash mode and the cache file, which Status()/Groups()/QueryOutboundStats()
-// read. Probe boxes pass nil so they never share cache.db or pay for accounting, and get a testLogWriter.
+// switches on trafficcontrol, clash mode and the cache file, which Status()/Groups() read. Probe boxes pass nil so they never share cache.db or pay for accounting, and get a testLogWriter.
 // Like testLogWriter it keeps only the config's own level, so lines the sink would drop are neither
 // formatted nor cross into Kotlin.
 type platformLogWriter struct {

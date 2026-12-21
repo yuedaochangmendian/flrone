@@ -1461,10 +1461,10 @@ class KernelService implements KernelControl, ActionInvoker {
   }
 
   /// Device doze hint from the Android host (PowerManager idle + screen off).
-  /// Unlike setScreenOff (a UI-lifecycle backgrounding hint), this really does
-  /// pause/wake the running instance's periodic work. The desired value is
-  /// remembered so a command arriving before FFI attach is re-applied there,
-  /// and so a kernel started while dozing comes up paused (Go persists it).
+  /// It pauses and wakes the running instance's periodic work. The desired
+  /// value is remembered so a command arriving before FFI attach is re-applied
+  /// there, and so a kernel started while dozing comes up paused (Go persists
+  /// it).
   Future<bool> setDoze(bool enabled) async {
     _dozeWanted = enabled;
     _dozeSeen = true;

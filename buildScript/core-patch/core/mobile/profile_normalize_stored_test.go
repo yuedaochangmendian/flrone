@@ -255,17 +255,6 @@ func TestProfileNormalizeStoredCanonicalForms(t *testing.T) {
 				`"transport":{"early_data_header_name":"Sec-WebSocket-Protocol","max_early_data":2048,"path":"/ws","type":"ws"},` +
 				`"type":"vless","uuid":"u"}`,
 		},
-		{
-			name:     "autoselector normalises ids and clamps",
-			document: `{"type":"autoselector","name":"a","gids":[5,5,-1],"pool_cap":10,"build_limit":20,"expected":4,"active_size":2}`,
-			want: `{"active_size":4,"balance":false,"balance_interval_sec":30,"balance_mode":"rotate",` +
-				`"bench_interval_sec":600,"build_limit":10,"connectivity_url":"","country_filter":"",` +
-				`"dial_retries":2,"exclude_unavailable":true,"expected":4,"gid":5,"gids":[5],"history":[],` +
-				`"interrupt_on_switch":true,"interval_sec":300,"last_built":[],"last_built_at":0,` +
-				`"max_rtt_ms":0,"name":"a","name_filter":"","pinned_id":-1,"pool":[],"pool_cap":10,` +
-				`"pool_ranked_at":0,"result_validity_mins":1440,"sampling":10,"test_url":"",` +
-				`"tolerance_ms":300,"type":"autoselector","watch_interval_sec":15}`,
-		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -284,7 +273,6 @@ func TestProfileNormalizeStoredCanonicalForms(t *testing.T) {
 		})
 	}
 }
-
 
 // TestProfileNormalizeStoredVpnDatabaseLoad pins the two places where the
 // database-loader gate differs from an import: an invalid optional value is

@@ -280,10 +280,10 @@ internal object FlroneProfileActions {
     fun renameStored(json: String, name: String): StoredNormalize = try {
         val objectValue = JsonInput.parseObjectOrNull(json)
             ?: return StoredNormalize.Refused("the stored document is not a JSON object")
-        // `tag` is the kernel-shaped name key; the three stored-only constructs
+        // `tag` is the kernel-shaped name key; the stored-only constructs
         // export their name as `name` and their normalizer refuses the other key.
         val nameKey = when (canonicalType(objectValue.string("type"))) {
-            "custom", "chain", "autoselector" -> "name"
+            "custom", "chain" -> "name"
             else -> "tag"
         }
         if (name.isEmpty()) objectValue.remove(nameKey) else objectValue[nameKey] = name
@@ -306,14 +306,14 @@ internal object FlroneProfileActions {
 
     /**
      * The display name a stored document carries: `tag` for the kernel-shaped
-     * types, `name` for the three Throne stored-only constructs (`custom`,
-     * `chain`, `autoselector`), whose model writes that key.
+     * types, `name` for the Throne stored-only constructs (`custom`, `chain`),
+     * whose model writes that key.
      */
     fun storedName(objectValue: JsonObject, type: String): String {
         val tag = objectValue.string("tag")
         if (tag.isNotEmpty()) return tag
         return when (canonicalType(type.ifBlank { objectValue.string("type") })) {
-            "custom", "chain", "autoselector" -> objectValue.string("name")
+            "custom", "chain" -> objectValue.string("name")
             else -> ""
         }
     }
@@ -338,27 +338,6 @@ internal object FlroneProfileActions {
     } catch (failure: Throwable) {
         rethrowCancellation(failure)
         StoredExport.Unavailable(failure.message ?: failure.javaClass.simpleName)
-    }
-
-    /** `autoSelectorStatus`: the running core's selector status as JSON text, null when no core answers. */
-    fun autoSelectorStatus(): String? = try {
-        val data = invoke("autoSelectorStatus", JsonObject())
-        data.string("status").ifBlank { data.toCompact() }
-    } catch (failure: Throwable) {
-        rethrowCancellation(failure)
-        null
-    }
-
-    /** `autoSelectorAction`: pin/recheck the running selector; false when the action bus cannot answer. */
-    fun autoSelectorAction(action: String, memberId: Long): Boolean = try {
-        val data = invoke("autoSelectorAction", JsonObject().apply {
-            this["action"] = action
-            this["memberId"] = memberId
-        })
-        data.bool("ok")
-    } catch (failure: Throwable) {
-        rethrowCancellation(failure)
-        false
     }
 
     // ------------------------------------------------------------------------------------------------ shapes
@@ -397,7 +376,7 @@ internal object FlroneProfileActions {
     /**
      * The stored name alone, else the address. `decode` asks this (the old
      * editor's draft name did not fall back to the type label for a nameless
-     * Chain/AutoSelector document).
+     * Chain document).
      */
     fun storedDisplayName(type: String, name: String, json: String): String =
         name.ifEmpty { displayAddress(type, json) }
@@ -409,8 +388,8 @@ internal object FlroneProfileActions {
     /**
      * `Outbound.displayAddress()` from the stored document, the model-free
      * [StoredProfile] port: `server:port` (IPv6 bracketed), Hysteria's realm
-     * address, Direct's binding label, custom's inner server and the selector's
-     * tracked group names. Empty when the document cannot answer.
+     * address, Direct's binding label and custom's inner server. Empty when
+     * the document cannot answer.
      */
     fun displayAddress(type: String, json: String): String {
         val effective = type.ifBlank { JsonInput.parseObjectOrNull(json)?.string("type").orEmpty() }

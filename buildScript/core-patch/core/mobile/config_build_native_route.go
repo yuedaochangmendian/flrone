@@ -27,8 +27,8 @@ func (builder *configBuilder) routeOutboundTag(id int64, suffix int) string {
 
 // nativeRouteOutboundID resolves a native rule's `outbound` tag to the profile
 // id the build has to materialise. `proxy` and `direct` are the fixed tags;
-// `route-<id>` names a profile. Anything else (a stale id, a selector, an
-// unknown tag) cannot be a route outbound.
+// `route-<id>` names a profile. Anything else (a stale id, an unknown tag)
+// cannot be a route outbound.
 func nativeRouteOutboundID(tag string, profiles []simpleConfigProfile) (int64, string) {
 	switch tag {
 	case tagProxy:
@@ -53,9 +53,6 @@ func nativeRouteOutboundID(tag string, profiles []simpleConfigProfile) (int64, s
 	profile := configFindProfile(profiles, id)
 	if profile == nil {
 		return 0, "targets a profile that no longer exists"
-	}
-	if strings.TrimSpace(profile.Type) == "autoselector" {
-		return 0, "targets an auto-selector, which is not a fixed server"
 	}
 	return id, ""
 }

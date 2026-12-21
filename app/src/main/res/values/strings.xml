@@ -127,16 +127,6 @@
     <string name="test_engine_fg_busy">Working in the background…</string>
     <string name="test_engine_fg_subscriptions">Updating subscriptions…</string>
 
-    <!-- auto selector -->
-    <!-- Add menu and editor (edit_autoselector.ui / .cpp) -->
-
-    <!-- Runtime (:bg) -->
-    <string name="autosel_notice_not_running">No auto selector is running.</string>
-
-    <!-- Status line (AutoSelectorView::summary / detail) -->
-
-    <!-- Stats screen (DialogAutoSelector) -->
-
     <!-- WARP -->
     <!-- Settings › Routing › WARP (the desktop Warp tab) -->
 

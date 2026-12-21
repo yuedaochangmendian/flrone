@@ -98,7 +98,7 @@ object ProfileManager {
 
     /**
      * The running config was built from [profileId]: the started profile, or one of the profiles it pulled in (chain
-     * hops, the group's landing / front proxy, auto-selector members, route outbounds), RunningUsesProfile.
+     * hops, the group's landing / front proxy, route outbounds), RunningUsesProfile.
      */
     fun runningUses(profileId: Long): Boolean {
         val running = runningProfileId()

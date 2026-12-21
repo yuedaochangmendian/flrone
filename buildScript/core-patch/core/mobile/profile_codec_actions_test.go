@@ -340,24 +340,15 @@ func TestProfileNewOutboundTemplates(t *testing.T) {
 		"hysteria":    `{"tls":{},"type":"hysteria"}`,
 		// OutboundFactory.canonicalType maps the alias to Hysteria, whose blank
 		// protocol_version is "1": the exported type is "hysteria".
-		"hysteria2":   `{"tls":{},"type":"hysteria"}`,
-		"tuic":        `{"type":"tuic"}`,
-		"anytls":      `{"idle_session_check_interval":"30s","idle_session_timeout":"30s","min_idle_session":5,"tls":{},"type":"anytls"}`,
-		"snell":       `{"type":"snell","version":4}`,
-		"shadowtls":   `{"type":"shadowtls","version":1}`,
-		"ssh":         `{"type":"ssh"}`,
-		"naive":       `{"tls":{"enabled":true},"type":"naive"}`,
-		"custom":      `{"config":"","name":"","subtype":"","type":"custom"}`,
-		"chain":       `{"list":[],"name":"","type":"chain"}`,
-		"autoselector": `{"active_size":8,"balance":false,"balance_interval_sec":30,` +
-			`"balance_mode":"rotate","bench_interval_sec":600,"build_limit":300,` +
-			`"connectivity_url":"","country_filter":"","dial_retries":2,` +
-			`"exclude_unavailable":true,"expected":3,"gid":-1,"gids":[],"history":[],` +
-			`"interrupt_on_switch":true,"interval_sec":300,"last_built":[],` +
-			`"last_built_at":0,"max_rtt_ms":0,"name":"","name_filter":"","pinned_id":-1,` +
-			`"pool":[],"pool_cap":1000,"pool_ranked_at":0,"result_validity_mins":1440,` +
-			`"sampling":10,"test_url":"","tolerance_ms":300,"type":"autoselector",` +
-			`"watch_interval_sec":15}`,
+		"hysteria2": `{"tls":{},"type":"hysteria"}`,
+		"tuic":      `{"type":"tuic"}`,
+		"anytls":    `{"idle_session_check_interval":"30s","idle_session_timeout":"30s","min_idle_session":5,"tls":{},"type":"anytls"}`,
+		"snell":     `{"type":"snell","version":4}`,
+		"shadowtls": `{"type":"shadowtls","version":1}`,
+		"ssh":       `{"type":"ssh"}`,
+		"naive":     `{"tls":{"enabled":true},"type":"naive"}`,
+		"custom":    `{"config":"","name":"","subtype":"","type":"custom"}`,
+		"chain":     `{"list":[],"name":"","type":"chain"}`,
 	}
 	for outboundType, want := range templates {
 		t.Run(outboundType, func(t *testing.T) {
@@ -389,8 +380,8 @@ func TestProfileNewOutboundTemplates(t *testing.T) {
 		})
 	}
 	// The table and the advertised list are the same closed set (aliases aside).
-	if len(profileNewOutboundTypes) != 18 {
-		t.Fatalf("profileNewOutboundTypes has %d entries, want 18", len(profileNewOutboundTypes))
+	if len(profileNewOutboundTypes) != 17 {
+		t.Fatalf("profileNewOutboundTypes has %d entries, want 17", len(profileNewOutboundTypes))
 	}
 	for _, outboundType := range profileNewOutboundTypes {
 		canonical := outboundType
@@ -415,7 +406,7 @@ func TestProfileNewOutboundRefusesUnsupportedTypes(t *testing.T) {
 			}
 			if _, err := handleProfileNewOutbound(payload); err == nil {
 				t.Fatalf("%s was templated", outboundType)
-			} else if !strings.Contains(err.Error(), "direct") || !strings.Contains(err.Error(), "autoselector") {
+			} else if !strings.Contains(err.Error(), "direct") || !strings.Contains(err.Error(), "chain") {
 				t.Fatalf("error does not list the supported types: %v", err)
 			}
 		})

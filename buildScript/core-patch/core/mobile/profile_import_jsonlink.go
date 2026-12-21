@@ -1,7 +1,7 @@
 // JSON link import: `throne://add/<base64>` and `json://#<base64url>` carry
 // one stored document (Parser::jsonLink in SubscriptionParser.cpp). They are
 // what the node page's Copy link/QR emits for the protocols without a share
-// URI (direct, custom, chain, autoselector), so the importer must read them
+// URI (direct, custom, chain), so the importer must read them
 // back through the same normalizer the rest of the profile codec uses.
 package mobile
 
@@ -73,7 +73,7 @@ func profileImportJSONLink(link string, throneAdd bool) (*profileImportedNode, e
 	name := configJSONString(canonical, "tag")
 	if name == "" {
 		switch nodeType {
-		case "custom", "chain", "autoselector":
+		case "custom", "chain":
 			name = configJSONString(canonical, "name")
 		}
 	}

@@ -1636,13 +1636,12 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
               for (final value in (_get(field.path) as List? ?? const []))
                 if (value is num) value.toInt(),
             ];
-            // A hop has to be a fixed server: a selector resolves to a different
-            // member over time, and ChainBuilder refuses chain-in-chain, so both
-            // stay out of the list. The profile being edited is out too.
+            // A hop has to be a fixed server: ChainBuilder refuses chain-in-chain,
+            // so a chain proxy stays out of the list. The profile being edited
+            // is out too.
             final hops = [
               for (final node in nodes)
-                if (node['isSelector'] != true &&
-                    node['type'] != 'Chain Proxy' &&
+                if (node['type'] != 'Chain Proxy' &&
                     (node['id'] as num?)?.toInt() != widget.id)
                   node,
             ];

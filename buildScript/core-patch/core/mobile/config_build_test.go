@@ -138,11 +138,11 @@ func TestConfigTestQuoteMatchesOrgJSON(t *testing.T) {
 	}
 }
 
-func TestBuildTestSkipsAutoSelectorAndKeepsOrder(t *testing.T) {
+func TestBuildTestSkipsUnsupportedCandidateAndKeepsOrder(t *testing.T) {
 	inputs := &simpleConfigInputs{
 		Settings: simpleConfigSettings{DirectDNS: "223.5.5.5", DNSCacheCapacity: 65536, DNSQueryTimeout: "5s"},
 		Profiles: []simpleConfigProfile{
-			{ID: 1, Type: "autoselector"},
+			{ID: 1, Type: "nosuchtype"},
 			{ID: 2, Type: "shadowsocks", OutboundJSON: `{"type":"shadowsocks","tag":"s","server":"198.51.100.33","server_port":8388,"method":"aes-256-gcm","password":"pw"}`},
 		},
 	}
@@ -154,7 +154,7 @@ func TestBuildTestSkipsAutoSelectorAndKeepsOrder(t *testing.T) {
 		t.Fatalf("build failed: %s", *result.failure)
 	}
 	if len(result.skipped) != 1 || result.skipped[0].profileID != 1 ||
-		result.skipped[0].reason != "Skipping auto selector conf (test its members instead)" {
+		result.skipped[0].reason != "Unsupported profile type: nosuchtype" {
 		t.Fatalf("skipped = %#v", result.skipped)
 	}
 	if !reflect.DeepEqual(result.outboundTags, []string{"proxy-2-0"}) {

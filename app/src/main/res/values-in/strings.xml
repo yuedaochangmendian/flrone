@@ -60,7 +60,6 @@
     <string name="test_engine_ip_current_unsupported">Tes IP koneksi yang sedang berjalan tidak didukung</string>
     <string name="test_engine_fg_busy">Bekerja di latar belakang…</string>
     <string name="test_engine_fg_subscriptions">Memperbarui langganan…</string>
-    <string name="autosel_notice_not_running">Tidak ada pemilih otomatis yang berjalan.</string>
     <string name="backup_open_label">Pulihkan cadangan Throne</string>
     <string name="update_channel_stable">Kanal: rilis stabil</string>
     <string name="update_channel_beta">Kanal: rilis stabil dan prarilis</string>

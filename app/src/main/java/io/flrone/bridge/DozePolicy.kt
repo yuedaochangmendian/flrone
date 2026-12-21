@@ -6,9 +6,8 @@ package io.flrone.bridge
  * and asks this object whether the instance should be paused.
  *
  * Doze requires BOTH conditions — the screen off (not merely the app
- * backgrounded) and the device in idle maintenance. A screen-off alone is the
- * ordinary app-backgrounding hint handled by setScreenOff (auto-selector only);
- * pausing there would starve auto-selector/URLTest/WireGuard periodic recovery.
+ * backgrounded) and the device in idle maintenance. Pausing on screen-off
+ * alone would starve URLTest/WireGuard periodic recovery.
  */
 object DozePolicy {
     @JvmStatic

@@ -204,9 +204,6 @@ type Instance struct {
 	statusSampled     bool
 	lastUplinkTotal   int64
 	lastDownlinkTotal int64
-
-	outboundTrafficAccess sync.Mutex
-	outboundTraffic       map[string]pendingTraffic
 }
 
 // Mirrors rpc.Start + boxmain.Create without the sidecars: build the box, then start it.

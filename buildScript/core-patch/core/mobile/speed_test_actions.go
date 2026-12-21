@@ -14,7 +14,7 @@
 // document, and a missing document is an error rather than a silent empty list:
 //
 //   speedTestOutbounds -> {"outbounds": ["tag", ...]}        (running box)
-//   groupNodes         -> {"nodes": [{"id","tag","type","isSelector"}, ...]}
+//   groupNodes         -> {"nodes": [{"id","tag","type"}, ...]}
 //
 // `speedTestServers` is NOT revived here. Its producer (the latency-ranked
 // speedtest.net server list) lived in the 1680-line Bettbox `speedtest.go` that
@@ -70,7 +70,7 @@ func handleSpeedTestOutbounds(_ json.RawMessage) (any, error) {
 // alone could not start a session, so the current screen reads this catalog
 // instead. It is identical to FlroneGroupsWire.nodes:
 //
-//	{"nodes": [{"id": 7, "tag": "Node A", "type": "shadowsocks", "isSelector": false}, ...]}
+//	{"nodes": [{"id": 7, "tag": "Node A", "type": "shadowsocks"}, ...]}
 //
 // The rows come from the Dart-owned profiles document (profiles_doc.go): Room's
 // profile/group tables are no longer written, so reading them here would hide
@@ -94,10 +94,9 @@ func handleGroupNodes(_ json.RawMessage) (any, error) {
 			tag := rowString(profile, "name")
 			typeName := rowString(profile, "type")
 			nodes = append(nodes, map[string]any{
-				"id":         rowInt64(profile, "id"),
-				"tag":        tag,
-				"type":       typeName,
-				"isSelector": typeName == "autoselector",
+				"id":   rowInt64(profile, "id"),
+				"tag":  tag,
+				"type": typeName,
 			})
 		}
 	}

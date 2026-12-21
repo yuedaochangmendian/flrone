@@ -180,16 +180,8 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     ValueNotifier<VpnChallenge?>(null),
   );
 
-  /// Last screen-off value actually sent to the core. `inactive` is still on
-  /// screen (a shade/dialog), so it must not flip this: only a hidden app makes
-  /// the auto-selectors probe less often. This is a UI-lifecycle backgrounding
-  /// hint only — device doze is driven by the Android host via setDoze.
-  /// Tracked here so a burst of lifecycle callbacks cannot spam the action bus
-  /// with repeated identical writes.
-  bool _screenOffSent = false;
-
   /// Whether the background memory trim was already sent for this
-  /// backgrounding. Like [_screenOffSent] this is a transition guard: `hidden`
+  /// backgrounding. This is a transition guard: `hidden`
   /// arrives before `paused`, and a burst of lifecycle callbacks must not
   /// spam the action bus (or fight the service engine's own trim cooldown).
   bool _backgroundTrimSent = false;
@@ -484,7 +476,6 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
     // The host keeps its 1 s ticker running either way; this only tells it
     // whether a snapshot is worth building (FlClash's UI-only dashboard poll).
     widget.controller.setUiVisible(!suspended);
-    _syncScreenOff(state);
     _syncBackgroundMemoryTrim(state);
     if (suspended) {
       widget.controller.suspendRefreshes();
@@ -500,26 +491,6 @@ class _BoxAppState extends State<BoxApp> with WidgetsBindingObserver {
       _missedSubscriptions.cancel();
     }
     _syncAutoRefreshTimer(state: state);
-  }
-
-  /// Sends the screen-off hint only on a real transition. The kernel may not
-  /// have attached yet (a cold start, or no VPN has ever run); that is not an
-  /// error worth surfacing to the user, but the flag is still updated so a
-  /// later resumed callback does not replay a stale "on" write.
-  void _syncScreenOff(AppLifecycleState state) {
-    final off = switch (state) {
-      AppLifecycleState.paused ||
-      AppLifecycleState.hidden ||
-      AppLifecycleState.detached => true,
-      AppLifecycleState.resumed => false,
-      // `inactive` is visible: keep the last value.
-      AppLifecycleState.inactive => _screenOffSent,
-    };
-    if (off == _screenOffSent) return;
-    _screenOffSent = off;
-    unawaited(
-      widget.controller.setScreenOff(off).then((_) {}, onError: (_) {}),
-    );
   }
 
   /// One idle-only kernel trim when the app goes to background (the

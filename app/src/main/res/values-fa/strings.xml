@@ -48,7 +48,6 @@
 
     <string name="always_on_vpn_no_profile">VPN همیشه‌روشن پروفایلی ندارد</string>
     <string name="always_on_vpn_no_profile_text">در Throne یک پروفایل انتخاب کنید؛ تا آن زمان VPN همیشه‌روشن نمی‌تواند متصل شود.</string>
-    <string name="autosel_notice_not_running">هیچ انتخابگر خودکاری در حال اجرا نیست.</string>
     <string name="backup_open_label">بازیابی پشتیبان Throne</string>
     <string name="battery_prompt_allow">اجازه بده</string>
     <string name="battery_prompt_later">بعداً می‌توانید این را در تنظیمات › عمومی › بهینه‌سازی باتری اجازه دهید</string>

@@ -57,7 +57,6 @@
     <string name="test_engine_ip_current_unsupported">IP-test van de actieve verbinding wordt niet ondersteund</string>
     <string name="test_engine_fg_busy">Bezig op de achtergrond…</string>
     <string name="test_engine_fg_subscriptions">Abonnementen bijwerken…</string>
-    <string name="autosel_notice_not_running">Er draait geen automatische selector.</string>
     <string name="backup_open_label">Throne-back-up herstellen</string>
     <string name="update_channel_stable">Kanaal: stabiele versies</string>
     <string name="update_channel_beta">Kanaal: stabiele en pre-release-versies</string>

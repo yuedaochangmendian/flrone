@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestProfileValidateStoredConstructs pins the save gate for the three
+// TestProfileValidateStoredConstructs pins the save gate for the two
 // Throne-only stored constructs: the normalizer supplies the canonical
 // document, and the validator adds exactly the checks the deleted Kotlin
 // models answered.
@@ -77,51 +77,6 @@ func TestProfileValidateStoredConstructs(t *testing.T) {
 			document: `{"config":"{}","future":1,"subtype":"outbound","type":"custom"}`,
 			ok:       false, normalized: false,
 		},
-		{
-			name:     "autoselector defaults are accepted",
-			document: `{"type":"autoselector"}`,
-			ok:       true, normalized: true,
-		},
-		{
-			name:     "autoselector valid filters and urls are accepted",
-			document: `{"country_filter":"!RU,US","name_filter":"HK|TW","test_url":"https://example.com","type":"autoselector"}`,
-			ok:       true, normalized: true,
-		},
-		{
-			name:     "autoselector trailing comma in countries is accepted",
-			document: `{"country_filter":"CN,","type":"autoselector"}`,
-			ok:       true, normalized: true,
-		},
-		{
-			name:     "autoselector invalid regex is rejected",
-			document: `{"name_filter":"(","type":"autoselector"}`,
-			ok:       false, field: "name_filter", normalized: true,
-		},
-		{
-			name:     "autoselector three-letter country is rejected",
-			document: `{"country_filter":"CHN","type":"autoselector"}`,
-			ok:       false, field: "country_filter", normalized: true,
-		},
-		{
-			name:     "autoselector bare exclusion marker is rejected",
-			document: `{"country_filter":"!","type":"autoselector"}`,
-			ok:       false, field: "country_filter", normalized: true,
-		},
-		{
-			name:     "autoselector non-http url is rejected",
-			document: `{"test_url":"ftp://example.com","type":"autoselector"}`,
-			ok:       false, field: "test_url", normalized: true,
-		},
-		{
-			name:     "autoselector hostless url is rejected",
-			document: `{"connectivity_url":"https://","type":"autoselector"}`,
-			ok:       false, field: "connectivity_url", normalized: true,
-		},
-		{
-			name:     "autoselector out-of-range url port is rejected",
-			document: `{"test_url":"https://example.com:99999","type":"autoselector"}`,
-			ok:       false, field: "test_url", normalized: true,
-		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -161,12 +116,11 @@ func TestProfileValidateStoredConstructs(t *testing.T) {
 }
 
 // TestProfileValidateStoredConstructCanonical pins that the validator and the
-// normalizer answer the same bytes for the three constructs.
+// normalizer answer the same bytes for the two constructs.
 func TestProfileValidateStoredConstructCanonical(t *testing.T) {
 	for _, document := range []string{
 		`{"list":[3],"name":"c","type":"chain"}`,
 		`{"config":"{\"server\":\"x\",\"type\":\"vless\"}","name":"n","subtype":"outbound","type":"custom"}`,
-		`{"type":"autoselector"}`,
 	} {
 		normalized, err := handleProfileNormalizeStored(document)
 		if err != nil {

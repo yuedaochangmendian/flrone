@@ -162,11 +162,11 @@ internal class TestSession(
         }
     }
 
-    /** The requested profiles that exist, in order, without auto-selectors (withoutAutoSelectors, TestRunner.cpp:25-35). */
+    /** The requested profiles that exist, in order. */
     private fun resolve(): List<ProxyEntity> {
         val ids = spec.profileIds.distinct()
         val rows = ProfileManager.getProfiles(ids).associateBy { it.id }
-        return ids.mapNotNull { rows[it] }.filter { it.type != TYPE_AUTO_SELECTOR }
+        return ids.mapNotNull { rows[it] }
     }
 
     private fun started(count: Int) {
@@ -341,8 +341,6 @@ internal class TestSession(
     }
 
     companion object {
-        const val TYPE_AUTO_SELECTOR = "autoselector"
-
         /** ProxyEntity.displayName, read from the stored columns ([StoredProfile]) instead of a parsed outbound. */
         fun displayNameOf(profile: ProxyEntity): String =
             StoredProfile.displayName(profile.name, profile.type, profile.outboundJson)

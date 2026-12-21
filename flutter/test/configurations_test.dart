@@ -1,13 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flrone/data/auto_selector_document.dart';
 import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flrone/components/configuration_card.dart';
-import 'package:flrone/pages/auto_selector_page.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flrone/pages/node_json_page.dart';
 import 'package:flrone/pages/nodes_page.dart';
@@ -1206,65 +1204,6 @@ void main() {
       // already mounted, so a settle timeout is expected here.
     }
     expect(find.byType(NodeJsonPage), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a selector row keeps its own editor beside the JSON one', (
-    tester,
-  ) async {
-    final store = _memoryStore();
-    await store.replaceAll(
-      ProfilesDocument(
-        nextProfileId: 13,
-        nextGroupId: 4,
-        groups: [
-          const ConfigurationRow(
-            id: 3,
-            name: 'Single nodes',
-            displayOrder: 0,
-            single: true,
-          ),
-        ],
-        profiles: [
-          NodeRow(
-            id: 12,
-            type: autoSelectorType,
-            name: 'Selector',
-            gid: 3,
-            outboundJson:
-                (AutoSelectorDocument.defaults()
-                      ..gids = <int>[3]
-                      ..name = 'Selector')
-                    .encode(),
-          ),
-        ],
-      ),
-    );
-    await _mount(
-      tester,
-      profileStore: store,
-      profiles: const [
-        _remote,
-        {'id': 3, 'name': 'Single nodes', 'remote': false, 'single': true},
-      ],
-      handler: (call) async {
-        if (dutyOp(call) == 'autoSelectorStatus') {
-          return {'phase': 'idle', 'driver': 'ffi'};
-        }
-        return null;
-      },
-    );
-    await _profiles(tester);
-    await tester.tap(find.byKey(const ValueKey('profiles-mode-switch')));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('More').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Edit as JSON'), findsOneWidget);
-    // Edit still routes a selector to its own editor; the JSON entry is additive.
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AutoSelectorPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

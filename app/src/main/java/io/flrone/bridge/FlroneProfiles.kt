@@ -10,13 +10,11 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SortInput
 import io.nekohasekai.sagernet.database.StoredProfile
 import io.nekohasekai.sagernet.database.isSingleNodeGroup
-import io.nekohasekai.sagernet.document.json.JsonInput
 import io.nekohasekai.sagernet.database.SendHwid
 import io.nekohasekai.sagernet.database.SubHttpVersion
 import io.nekohasekai.sagernet.database.SubTlsVersion
 import io.nekohasekai.sagernet.database.SubUserInfo
 import io.nekohasekai.sagernet.database.SubscriptionOptions
-import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
 import io.nekohasekai.sagernet.group.GroupRevisions
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.app
@@ -34,7 +32,7 @@ import kotlinx.coroutines.withContext
  *
  * The configuration editor's group manifest (`config`/`read`/`write`) is no longer here: it only reads and edits the
  * same `profiles.json` document Dart owns, so it moved to Dart's `ProfileDocumentService` (its revision guard, key
- * whitelist and membership equality live there). What remains here needs the auto-selector runtime and the narrow side
+ * whitelist and membership equality live there). What remains here needs the narrow side
  * effects the duty table names (`revision.edit` before a configuration save; the URL-edit refresh enqueue lives in
  * Dart's subscription runtime, so there is no `subscription.schedule` arm any more).
  * Every subscription fetch/refresh is dispatched to the UI engine's Dart
@@ -380,7 +378,7 @@ object FlroneProfiles {
                         exported.node.link.takeIf { it.contains("://") }.orEmpty()
                             .ifBlank { exported.node.jsonLink }
                     // Types the stored exporter has no share URI for (custom,
-                    // chain, autoselector) keep the loss-less JSON link.
+                    // chain) keep the loss-less JSON link.
                     is FlroneProfileActions.StoredExport.Refused,
                     is FlroneProfileActions.StoredExport.Unavailable,
                     -> jsonLinkOf(profile)
@@ -393,7 +391,7 @@ object FlroneProfiles {
     /**
      * The editor's seed for one node: its name, type and the share link it can be
      * edited from. S8: the Go `profileExport` exporter answers every link-bearing
-     * type; a type it has no URI for (custom, chain, autoselector) keeps the
+     * type; a type it has no URI for (custom, chain) keeps the
      * loss-less JSON link of its stored document.
      */
     private suspend fun nodeInfo(id: Long): Map<String, Any?> = withContext(Dispatchers.IO) {
@@ -790,64 +788,6 @@ object FlroneProfiles {
         // hidden configuration the profile grid never shows.
         pruneEmptyNodeContainer()
         FlroneBridge.scheduleRefresh(immediate = true)
-    }
-
-    // ------------------------------------------------------------------------------------- auto selector
-
-    /**
-     * The running selector's status (AutoSelectorStatus.toJson); the phase is "idle" when nothing runs.
-     *
-     * S7: the editor's document state (`info`/`save`/`pin`/`create`) moved to Dart's
-     * `ProfileDocumentService` — the selector row is the same `profiles.json` document Dart owns.
-     * What remains here is only the runtime shadow: this status read, [autoSelectorRuntimePin] and
-     * [autoSelectorRecheck] ask the kernel (hosted by the UI engine's single process).
-     */
-    suspend fun autoSelectorStatus(): Any? = withContext(Dispatchers.IO) {
-        // The UI engine's attached kernel owns the box in FFI mode; the host shadow below
-        // cannot see it. Ask the kernel first and only fall back to the shadow
-        // when it answers idle (no running selector / no core).
-        val live = FlroneProfileActions.autoSelectorStatus()
-        if (live != null) {
-            val answer = JsonInput.parseObjectOrNull(live)
-            if (answer != null && answer.string("phase") != "idle") {
-                return@withContext live
-            }
-        }
-        val json = AutoSelectorRuntime.statusJson(withMembers = true)
-        val text = if (!FlroneKernel.ffiMode) {
-            json
-        } else {
-            // In ffiMode the selector runs inside the box Dart owns: this runtime never attaches to
-            // it, so the status is idle even while the core is ranking. Say who holds it instead of
-            // letting the page report "not running" for a selector that is working.
-            runCatching {
-                val root = org.json.JSONObject(json)
-                if (root.optString("phase") == "idle") root.put("driver", "ffi").toString() else json
-            }.getOrDefault(json)
-        }
-        // The platform channel encodes maps, not JSON text: the status page
-        // reads the reply as a document (`json(raw)`).
-        JsonInput.parseObjectOrNull(text) ?: text
-    }
-
-    /**
-     * Tells the runtime shadow that a pin was chosen. The pin itself is stored first by Dart in
-     * `profiles.json`; there is no host-owned core to take it now (as in FFI mode before), so the
-     * shadow only reports the result as a status notice. A negative [memberId] returns to automatic.
-     */
-    suspend fun autoSelectorRuntimePin(memberId: Long): Unit = withContext(Dispatchers.IO) {
-        // The kernel owns the running selector in FFI mode; the shadow only has
-        // a notice to post when the action bus cannot answer.
-        if (!FlroneProfileActions.autoSelectorAction("select", memberId)) {
-            AutoSelectorRuntime.select(memberId)
-        }
-    }
-
-    /** Re-probes every member of the running selector now. */
-    suspend fun autoSelectorRecheck(): Unit = withContext(Dispatchers.IO) {
-        if (!FlroneProfileActions.autoSelectorAction("recheck", -1L)) {
-            AutoSelectorRuntime.recheck()
-        }
     }
 
     // The node page's mux/fragment/TLS-tricks overrides live in FlroneNodeTuning:

@@ -27,6 +27,31 @@ formats are intentionally not migrated.
 
 This line reworks the node editor and consolidates the release lineup.
 
+**Kernel is the published MiChongs sing-box (preview 65)**
+
+* **The kernel is `MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1`, used as
+  published.** It replaces the retired `yuedaochangmendian/sbextend` fork, which
+  no longer exists; nothing is patched into the kernel. Its base is SagerNet
+  1.15.0-beta.3 with MiChongs REALITY / XHTTP / VLESS-encryption.
+* **The auto-selector is removed.** The kernel has no `auto-selector` outbound,
+  so the feature is gone from the app: the editor, the runtime status and pin
+  actions, the config builder's planner and the Go action handlers. A stored
+  profile of that type now fails the build with the generic "type is not
+  supported" error; other profiles are untouched.
+* **`setScreenOff` is removed with it.** It only told the kernel's auto-selector
+  to probe less often while the app was backgrounded, and the kernel has no such
+  hook. Device doze (`setDoze`) is unchanged.
+* **The JSON editor's schema is regenerated from the new kernel.** It no longer
+  offers `auto-selector`; `ccm`/`ocm` services are gone with the kernel's own
+  removal, and the IKEv2/SSTP endpoints appear only in the editor's schema (the
+  app's kernel is built without those tags and rejects them at start).
+* **VPN sign-in runs on the kernel's unified VPN interface.** OpenVPN and
+  OpenConnect challenges come from `adapter.VPNEndpoint`; the app's dialogs are
+  unchanged.
+* **No module source ships any more.** Every module the kernel's `go.mod`
+  replaces is a published Go module, so the vendored `utls` and `localmods` trees
+  are deleted (about 21 MB).
+
 **UI sync with FlClash v0.9.7-pre.2 (preview 65)**
 
 * **Prism UI replaced wholesale by `821e7a1eda`**, the commit FlClash v0.9.7-pre.2

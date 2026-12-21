@@ -7,9 +7,8 @@ Two suites share one gate, selected with ``--suite main|test`` (default ``main``
     ``app/src/test/resources/config-golden/<case>/`` with
     ``profiles.json`` / ``settings.json`` / ``route_object.json`` /
     ``build.json``. ``build.json`` may pin
-    ``outboundMode`` (rule/global/direct), ``clockUnixSeconds`` (auto-selector
-    freshness / warm ages) and ``expectError`` (the build must fail with the
-    pinned ``error`` text).
+    ``outboundMode`` (rule/global/direct) and ``expectError`` (the build must
+    fail with the pinned ``error`` text).
   * ``test`` — the buildTest envelope. Fixtures live in
     ``app/src/test/resources/config-test-golden/<case>/`` and pin
     ``coreConfig`` + SHA-256, the ordered ``outboundTags`` / ``tagToProfileId`` /
@@ -246,15 +245,6 @@ def validate_main_case(case: Path, require_expected: bool = True) -> None:
         requires = build["requires"]
         if not isinstance(requires, list) or not all(isinstance(item, str) for item in requires):
             raise FixtureError(f"{case.name}: build.json requires must be an array of strings")
-    has_selector = any(
-        isinstance(row, dict) and row.get("type") == "autoselector" for row in profile_rows
-    )
-    if has_selector and "clockUnixSeconds" not in build:
-        raise FixtureError(
-            f"{case.name}: an auto-selector fixture must pin build.json clockUnixSeconds "
-            "(freshness and warm ages are otherwise wall-clock dependent)"
-        )
-
     if require_expected:
         expected = load_json(case / "expected.json")
         validate_oracle_document(SUITES["main"], case.name, expected, "expected.json")

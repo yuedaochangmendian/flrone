@@ -93,8 +93,8 @@ class SubscriptionEngine {
   /// refresh. The host command fails loudly when no runner was wired.
   final SubscriptionCreateRunner? runCreate;
 
-  /// Auto-selector / catalog follow-up for a successful refresh. Kept as a
-  /// callback because the host bridge lives with the caller.
+  /// Catalog follow-up for a successful refresh. Kept as a callback because
+  /// the host bridge lives with the caller.
   final Future<void> Function(int gid, List<int> disturbed)? onGroupChanged;
 
   /// Foreground-service promotion/de-promotion, supplied by the host through

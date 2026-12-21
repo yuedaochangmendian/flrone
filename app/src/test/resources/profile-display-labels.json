@@ -161,13 +161,6 @@
     "address": ""
   },
   {
-    "type": "autoselector",
-    "outboundJson": "{\"type\":\"autoselector\",\"name\":\"a\",\"gids\":[]}",
-    "kotlinLabel": "Auto Selector",
-    "dartLabel": "Auto Selector",
-    "address": "no group"
-  },
-  {
     "type": "direct",
     "outboundJson": "{\"type\":\"direct\",\"bind_interface\":\"wlan0\"}",
     "kotlinLabel": "Direct",

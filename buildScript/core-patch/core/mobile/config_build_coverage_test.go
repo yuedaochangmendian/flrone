@@ -17,10 +17,10 @@ func TestCoverageConfigRegistry(t *testing.T) {
 		if !configGoBuildableType(typeName) {
 			t.Fatalf("%s is Kotlin-buildable but missing from configGoBuildableType", typeName)
 		}
-		// chain/autoselector/direct/custom are dispatched before the key-set
+		// chain/direct/custom are dispatched before the key-set
 		// lookup and intentionally have no per-type key list.
 		switch typeName {
-		case "chain", "autoselector", "direct", "custom":
+		case "chain", "direct", "custom":
 			continue
 		}
 		if configOutboundTypeKeys(typeName) == nil {
@@ -83,7 +83,7 @@ func TestCoverageTestKnownTypesMatchesRegistry(t *testing.T) {
 }
 
 // TestCoverageProfileNewOutboundMatchesRegistry pins the editor's creatable
-// list to the canonical registry: every configOutboundSpecs entry plus the four
+// list to the canonical registry: every configOutboundSpecs entry plus the three
 // stored-only constructs, with no extras. The factory order itself stays local
 // to profile_new_stored.go (it is pinned byte-wise by the Kotlin parity test).
 func TestCoverageProfileNewOutboundMatchesRegistry(t *testing.T) {

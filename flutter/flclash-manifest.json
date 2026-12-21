@@ -349,9 +349,6 @@
     "lib/pages/access_page.dart": {
       "changes": "Per-app proxy rules (PROXY_APPS / BYPASS_MODE / INDIVIDUAL)."
     },
-    "lib/pages/auto_selector_page.dart": {
-      "changes": "Auto-selector nodes and their status."
-    },
     "lib/pages/configuration_details_page.dart": {
       "changes": "The group's manifest page: nodes and the app-settings links."
     },
@@ -469,6 +466,9 @@
       },
       "lib/pages/throne.dart": {
         "changes": "Throne's settings pages (inbound/TUN/DNS/routing/WARP/core/testing/presets/subscriptions/updates)."
+      },
+      "lib/pages/auto_selector_page.dart": {
+        "changes": "Auto-selector nodes and their status."
       }
     }
   }

@@ -38,16 +38,14 @@ line — is owned here.
 - **Xray is no longer supported**: the Xray core, the Xray-shaped VLESS profile type, the Xray multiplex
   settings, the geo data files and the XDRIVE transport are gone. VLESS — including XHTTP, mKCP and VLESS
   Encryption — runs on sing-box.
-- **Kernel is the MiChongs xiaoba fork**: sing-box comes from
-  [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-xiaobaf14g.2-flrone.1` — a throneproj `75157d58` alpha.16 base that adds
-  MiChongs REALITY / XHTTP / VLESS-encryption and the v2ray/mKCP transport, on top of
-  which this tree carries the app-facing API it needs (auto-selector group,
-  per-outbound traffic counters, the rule-set update surface). The pin lives in
-  `buildScript/apply-core-patch.sh` (`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`);
-  `utls` is vendored from `MiChongs/utls@77cc72a5b3e6`, and the three reF1nd modules
-  no proxy can serve (sing, sing-tun, tailscale) are vendored as source under
-  `buildScript/core-patch/localmods` and replaced by filesystem path. There is one
+- **Kernel is the MiChongs xiaoba fork, used as published**: sing-box comes from
+  [MiChongs/sing-box](https://github.com/MiChongs/sing-box)
+  `v1.15.0-beta.3-xiaobaf14g.1` — a SagerNet 1.15.0-beta.3 base that adds
+  MiChongs REALITY / XHTTP / VLESS-encryption. Nothing is patched into the kernel;
+  the bridge this tree layers on top of it lives under
+  `buildScript/core-patch/core`. The pin lives in `buildScript/apply-core-patch.sh`
+  (`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`), which repeats every replace the
+  fork declares for itself; all of them are published Go modules. There is one
   kernel: there is exactly one, and the previous two-kernel selection is gone.
   `buildScript/build-cshared.sh`
   appends the fork's `with_xhttp` tag to both packaging presets.

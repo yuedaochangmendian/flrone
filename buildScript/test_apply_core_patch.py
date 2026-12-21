@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Regression tests for the go.mod rewriting in buildScript/apply-core-patch.sh.
 
-There is one kernel: the patched sbextend ref based on MiChongs xiaobaf14g.2. The script
-rewrites core/go.mod in place, so these tests pin the replace set that makes the
-checkout buildable: the fork itself, the in-tree uTLS source, and the three
-reF1nd modules no proxy serves (sing, sing-tun, tailscale), which are shipped as
-source under core-patch/localmods and replaced by filesystem path.
+There is one kernel: github.com/MiChongs/sing-box at v1.15.0-beta.3-xiaobaf14g.1,
+used as published. The script rewrites core/go.mod in place, so these tests pin
+the replace set that makes the checkout buildable: the fork itself plus every
+replace the fork's own go.mod declares (a replace inside a dependency is ignored,
+so each one is repeated in the main module). None is shipped as source any more.
 
 Run: python buildScript/test_apply_core_patch.py
 """
@@ -21,12 +21,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "buildScript" / "apply-core-patch.sh"
-SING_BOX = "replace github.com/sagernet/sing-box => github.com/yuedaochangmendian/sbextend v1.15.0-alpha.16-xiaobaf14g.2-flrone.1"
-UTLS = "replace github.com/metacubex/utls => ./utls"
-LOCALMODS = (
-    ("github.com/sagernet/sing", "./localmods/sing"),
-    ("github.com/sagernet/sing-tun", "./localmods/sing-tun"),
-    ("github.com/sagernet/tailscale", "./localmods/tailscale"),
+SING_BOX = "replace github.com/sagernet/sing-box => github.com/MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1"
+# Modules the fork's go.mod replaces, with the owner they are replaced by.
+FORK_OWNERS = (
+    ("github.com/easytier/easytier/easytier-go", "github.com/MiChongs/easytier-go"),
+    ("github.com/metacubex/utls", "github.com/MiChongs/utls"),
+    ("github.com/metacubex/wazero", "github.com/MiChongs/wazero"),
+    ("github.com/sagernet/quic-go", "github.com/MiChongs/quic-go"),
+    ("github.com/sagernet/sing", "github.com/MiChongs/sing"),
+    ("github.com/sagernet/sing-anytls", "github.com/reF1nd/sing-anytls"),
+    ("github.com/sagernet/sing-quic", "github.com/MiChongs/sing-quic"),
+    ("github.com/sagernet/sing-snell", "github.com/reF1nd/sing-snell"),
+    ("github.com/sagernet/sing-tun", "github.com/MiChongs/sing-tun"),
+    ("github.com/sagernet/tailscale", "github.com/reF1nd/tailscale"),
+    ("github.com/sagernet/wireguard-go", "github.com/MiChongs/wireguard-go"),
+    ("github.com/sagernet/cronet-go", "github.com/MiChongs/cronet-go"),
+    ("github.com/sagernet/cronet-go/all", "github.com/MiChongs/cronet-go/all"),
+    ("github.com/sagernet/cronet-go/lib/android_arm64", "github.com/MiChongs/cronet-go/lib/android_arm64"),
+    ("github.com/sagernet/cronet-go/lib/windows_arm64", "github.com/MiChongs/cronet-go/lib/windows_arm64"),
 )
 GO_MOD = """module ThroneCore
 
@@ -71,29 +83,18 @@ class KernelPatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
         return (self.tree / "core" / "go.mod").read_text(encoding="utf-8")
 
-    def test_pins_the_fork_and_its_in_tree_modules(self) -> None:
+    def test_pins_the_fork_and_every_replace_it_declares(self) -> None:
         text = self.apply()
         self.assertIn(SING_BOX, text)
-        self.assertIn(UTLS, text)
-        for module, target in LOCALMODS:
-            self.assertIn(f"replace {module} => {target}", text)
-        # Every fork replace the MiChongs/sing-box go.mod declares must be
-        # repeated in core/go.mod (a replace inside a dependency is ignored).
-        for module, target in (
-            ("github.com/sagernet/quic-go", "github.com/MiChongs/quic-go"),
-            ("github.com/metacubex/wazero", "github.com/MiChongs/wazero"),
-            ("github.com/sagernet/wireguard-go", "github.com/reF1nd/wireguard-go"),
-            ("github.com/easytier/easytier/easytier-go", "github.com/MiChongs/easytier-go"),
-            ("github.com/sagernet/cronet-go/all", "github.com/MiChongs/cronet-go/all"),
-        ):
-            self.assertIn(f"replace {module} => {target}", text)
+        for module, target in FORK_OWNERS:
+            self.assertIn(f"replace {module} => {target} ", text)
+        # A filesystem path would mean a module is still shipped as source.
+        self.assertNotIn("=> ./", text)
 
-    def test_ships_the_unservable_modules_as_source(self) -> None:
+    def test_ships_no_module_source(self) -> None:
         self.apply()
-        for name in ("sing", "sing-tun", "tailscale"):
-            go_mod = self.tree / "core" / "localmods" / name / "go.mod"
-            self.assertTrue(go_mod.is_file(), msg=str(go_mod))
-        self.assertTrue((self.tree / "core" / "utls" / "go.mod").is_file())
+        self.assertFalse((self.tree / "core" / "localmods").exists())
+        self.assertFalse((self.tree / "core" / "utls").exists())
 
     def test_reapplying_is_byte_identical(self) -> None:
         first = self.apply()
@@ -106,7 +107,7 @@ class KernelPatchTest(unittest.TestCase):
         self.assertNotIn('THRONE_KERNEL="', script)
         self.assertNotIn("THRONE_KERNEL=${", script)
         self.assertNotIn("sing-box-ext", script)
-        self.assertNotIn("reF1nd/sing ", script)
+        self.assertNotIn("yuedaochangmendian/sbextend", script)
 
 
 if __name__ == "__main__":

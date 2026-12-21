@@ -84,56 +84,65 @@ compile error. Treat each logical change as its own reviewable commit:
 
 ## 3. Kernel pin alignment
 
-There is exactly one kernel: `yuedaochangmendian/sbextend` at tag
-`v1.15.0-alpha.16-xiaobaf14g.2-flrone.1` (branch `flrone/xiaobaf14g.2`) — the
-MiChongs xiaoba tree plus the auto-selector group and the app adapter surface.
-Its pin lives in `buildScript/apply-core-patch.sh`:
+There is exactly one kernel: `MiChongs/sing-box` at tag
+`v1.15.0-beta.3-xiaobaf14g.1`, used as published — a SagerNet 1.15.0-beta.3 base
+with MiChongs REALITY / XHTTP / VLESS-encryption. Nothing is patched into it; the
+app's bridge is layered on top under `buildScript/core-patch/core`. Its pin lives
+in `buildScript/apply-core-patch.sh`:
 
 ```text
-SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-xiaobaf14g.2-flrone.1}"
+SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/MiChongs/sing-box}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-beta.3-xiaobaf14g.1}"
 ```
 
 The script rewrites `core/go.mod` in place and repeats every replace the fork
-declares for itself. Three of those modules (`sing`, `sing-tun`, `tailscale`) are
-not resolvable from any proxy — their pins are on no advertised ref and the
-proxy 404s them — so their source is shipped under
-`buildScript/core-patch/localmods` and replaced by filesystem path; `utls` is
-shipped the same way from `MiChongs/utls`. When the fork moves:
+declares for itself; all of them are published Go modules. It also drops Throne's
+own `replace github.com/sagernet/sing-openvpn => github.com/throneproj/sing-openvpn`
+line: nothing in the checkout imports that module directly, and the kernel's
+OpenVPN code does not build against that fork. Finally
+`buildScript/core-patch/port-michongs-kernel.py` brings the handful of Throne
+files that were written against the retired fork's kernel interfaces over to the
+published kernel's (`tlsfragment.NewConn`, the unified `adapter.VPNEndpoint`
+surface, `adapter.PlatformInterface.UnderAppStore`, the removed per-outbound
+traffic counter and auto-selector files); each edit is an exact text match, so a
+Throne bump that changes those files fails there instead of silently losing the
+port. When the fork moves:
 
-1. Bump `SINGBOX_FORK_VERSION` (and `SINGBOX_FORK_UTLS_VERSION` if the fork's own
-   `go.mod` moved its uTLS pin), then refresh `core-patch/utls` and
-   `core-patch/localmods` from the new fork's `go.mod`.
+1. Bump `SINGBOX_FORK_VERSION` and refresh `REPLACES` in `apply-core-patch.sh`
+   from the new tag's own `go.mod` (a replace inside a dependency is ignored).
 2. Re-run `apply-core-patch.sh` and confirm the resulting
    `replace github.com/sagernet/sing-box => …` line names the new tag.
 3. `go mod tidy` in the patched core must succeed; only the self-owned forks are
    outside sum.golang.org (`GONOSUMDB`/`GOPRIVATE` cover `github.com/MiChongs/*`
    and `github.com/reF1nd/*`).
-4. Update the README / changelog line that names the fork tag.
+4. Update the README / changelog line that names the fork tag, and regenerate
+   the bundled schema (below).
 
 ### Module replace set
 
 | Module | Fork | Version |
 |---|---|---|
-| `github.com/sagernet/sing-box` | `github.com/MiChongs/sing-box` | `v1.15.0-alpha.16-xiaobaf14g.2` (throneproj alpha.16 base + MiChongs REALITY / XHTTP / VLESS-encryption + v2ray/mKCP) |
-| `github.com/metacubex/utls` | `buildScript/core-patch/utls` (from `github.com/MiChongs/utls`) | `v0.0.0-20261204161730-77cc72a5b3e6`, in-tree |
-| `github.com/sagernet/sing` | `buildScript/core-patch/localmods/sing` (reF1nd fork) | in-tree |
-| `github.com/sagernet/sing-tun` | `buildScript/core-patch/localmods/sing-tun` (reF1nd fork) | in-tree |
-| `github.com/sagernet/tailscale` | `buildScript/core-patch/localmods/tailscale` (reF1nd fork) | in-tree |
+| `github.com/sagernet/sing-box` | `github.com/MiChongs/sing-box` | `v1.15.0-beta.3-xiaobaf14g.1` (SagerNet 1.15.0-beta.3 base + MiChongs REALITY / XHTTP / VLESS-encryption) |
+| `github.com/metacubex/utls` | `github.com/MiChongs/utls` | `v0.0.0-20261204161730-77cc72a5b3e6` |
+| `github.com/sagernet/sing` | `github.com/MiChongs/sing` | `v0.0.0-20261219063012-c243a09b575e` |
+| `github.com/sagernet/sing-tun` | `github.com/MiChongs/sing-tun` | `v0.0.0-20261218091341-4e7edcc20cc5` |
+| `github.com/sagernet/tailscale` | `github.com/reF1nd/tailscale` | `v1.106.3-sing-box-1.15-mod.1.0.20261204143253-d8e0fd9281c1` |
+| `github.com/sagernet/wireguard-go` | `github.com/MiChongs/wireguard-go` | `v0.0.0-20261218091946-7092b6a312db` |
+| `github.com/sagernet/sing-quic` | `github.com/MiChongs/sing-quic` | `v0.0.0-20261211120808-c78c5794c157` |
+| `github.com/sagernet/cronet-go` (and `all`, every `lib/*`) | `github.com/MiChongs/cronet-go` | `v0.0.0-20261204183906-fa3ef4acdef0` (`lib/*` at `v0.0.0-20261204182903-e7c850b35976`) |
 
-`wazero`, `quic-go`, `sing-quic`, `sing-anytls`, `sing-snell`, `wireguard-go`,
-`easytier-go` and every `cronet-go` module resolve to the MiChongs/reF1nd forks
-from the fork's own `go.mod` (a replace in a dependency is ignored, so this repo
-repeats them). The three in-tree modules are the ones no proxy can serve.
+`wazero`, `quic-go`, `sing-anytls`, `sing-snell` and `easytier-go` resolve to the
+MiChongs/reF1nd forks from the fork's own `go.mod` (a replace in a dependency is
+ignored, so this repo repeats them).
 
-The pin is parameterised, never a hard-coded path: `SINGBOX_FORK_REPO`,
-`SINGBOX_FORK_VERSION` and `SINGBOX_FORK_UTLS_VERSION`. For local validation
-against an unpublished tree, point `SINGBOX_FORK_REPO` at the on-disk fork path —
-a path replace carries no version and the script drops it. The self-owned forks
-are not in sum.golang.org, so `go mod tidy` runs with `GONOSUMDB`/`GOPRIVATE`
-covering `github.com/MiChongs/*` and `github.com/reF1nd/*`. The cached-tree stamp
-includes the fork pin (and hashes a local fork path's tree), so a pin bump
-rebuilds automatically (`--force-core` only forces one).
+The pin is parameterised, never a hard-coded path: `SINGBOX_FORK_REPO` and
+`SINGBOX_FORK_VERSION`. For local validation against an unpublished tree, point
+`SINGBOX_FORK_REPO` at the on-disk fork path — a path replace carries no version
+and the script drops it. The self-owned forks are not in sum.golang.org, so
+`go mod tidy` runs with `GONOSUMDB`/`GOPRIVATE` covering `github.com/MiChongs/*`
+and `github.com/reF1nd/*`. The cached-tree stamp includes the fork pin (and
+hashes a local fork path's tree), so a pin bump rebuilds automatically
+(`--force-core` only forces one).
 
 ### Schema
 
@@ -144,6 +153,22 @@ gitignored and the tracked `flutter/assets/schema/sing-box.json` is the same
 generated schema, so a build leaves `git status` clean; `local-release.sh` still
 restores the tracked copy before publishing (and on `EXIT`, via a trap). To
 re-prepare it by hand: `bash tools/local-build/local-inputs.sh --only=schema`.
+
+The committed asset is generated by `tools/gen_michongs_schema.py` from the
+patched checkout's own generator, with the tags `script/build_android.sh`
+declares:
+
+```bash
+T=$(ls -d /path/to/Throne-checkout)
+( cd "$T/core" && CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 \
+    -tags "$(sed -n 's/^TAGS="\(.*\)"$/\1/p' ../script/build_android.sh),with_purego" \
+    ./cmd/schemagen -o "$OLDPWD/build/schema/xiaoba-schema.json" )
+python tools/gen_michongs_schema.py --base build/schema/xiaoba-schema.json \
+    --out flutter/assets/schema/sing-box.michongs.json \
+    --runtime flutter/assets/schema/sing-box.json \
+    --mirror app/src/main/assets/schema/sing-box.michongs.json \
+    --report flutter/assets/schema/sing-box.michongs.report.json
+```
 
 ## 4. Gates — all required before merge
 

@@ -7,52 +7,11 @@ import (
 )
 
 // The tests here pin the wire codecs without needing a running box: parsing is
-// pure and the screen-off/doze calls are swapped for recorders.
+// pure and the doze calls are swapped for recorders.
 
 func performanceRaw(t *testing.T, payload string) json.RawMessage {
 	t.Helper()
 	return json.RawMessage(payload)
-}
-
-func TestHandleSetScreenOff(t *testing.T) {
-	previous := applyScreenOff
-	t.Cleanup(func() { applyScreenOff = previous })
-	var seen []bool
-	applyScreenOff = func(off bool) { seen = append(seen, off) }
-
-	if result, err := handleSetScreenOff(performanceRaw(t, `{"off":true}`)); err != nil || result != true {
-		t.Fatalf("off=true: result = %v, err = %v", result, err)
-	}
-	if result, err := handleSetScreenOff(performanceRaw(t, `{"off":false}`)); err != nil || result != true {
-		t.Fatalf("off=false: result = %v, err = %v", result, err)
-	}
-	if got := strings.Join([]string{boolString(seen[0]), boolString(seen[1])}, ","); got != "true,false" {
-		t.Fatalf("applied = %q, want true,false", got)
-	}
-	// Screen-off (a Flutter app-backgrounding hint) must never pause the
-	// instance. Device doze is the separate setDoze action: pausing here would
-	// starve auto-selector/URLTest/WireGuard periodic recovery.
-	if dozeMode.Load() {
-		t.Fatal("setScreenOff changed the doze flag")
-	}
-}
-
-// setScreenOff must not call the doze pause seam at all: install a seam that
-// fails the test on any call, then drive both transitions.
-func TestHandleSetScreenOffDoesNotPause(t *testing.T) {
-	previousScreenOff := applyScreenOff
-	previousDoze := applyDozePause
-	t.Cleanup(func() {
-		applyScreenOff = previousScreenOff
-		applyDozePause = previousDoze
-	})
-	applyScreenOff = func(bool) {}
-	applyDozePause = func(bool) { t.Fatal("setScreenOff applied doze pause") }
-	for _, raw := range []string{`{"off":true}`, `{"off":false}`} {
-		if _, err := handleSetScreenOff(performanceRaw(t, raw)); err != nil {
-			t.Fatalf("%s: %v", raw, err)
-		}
-	}
 }
 
 func TestHandleSetDozeAppliesAndPersists(t *testing.T) {
@@ -265,23 +224,8 @@ func boolString(value bool) string {
 	return "false"
 }
 
-func TestHandleSetScreenOffRejectsBadInput(t *testing.T) {
-	previous := applyScreenOff
-	t.Cleanup(func() { applyScreenOff = previous })
-	called := false
-	applyScreenOff = func(bool) { called = true }
-	for _, raw := range []string{``, `null`, `{`, `{}`, `{"off":"yes"}`} {
-		if _, err := handleSetScreenOff(performanceRaw(t, raw)); err == nil {
-			t.Fatalf("expected an error for %q", raw)
-		}
-	}
-	if called {
-		t.Fatal("applyScreenOff was called for a malformed request")
-	}
-}
-
 func TestPerformanceActionMethodsAreRegistered(t *testing.T) {
-	for _, method := range []Method{setScreenOffMethod, setDozeMethod} {
+	for _, method := range []Method{setDozeMethod} {
 		if _, ok := actionHandlers[method]; !ok {
 			t.Errorf("method %q is not registered", method)
 		}

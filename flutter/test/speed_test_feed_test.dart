@@ -26,8 +26,8 @@ import 'support/fake_session_kernel.dart';
 
 /// The node rows the `groupNodes` bus action answers, ids and tags.
 const _nodes = <Map<String, Object?>>[
-  {'id': 7, 'tag': 'Node A', 'type': 'shadowsocks', 'isSelector': false},
-  {'id': 8, 'tag': 'Node B', 'type': 'shadowsocks', 'isSelector': false},
+  {'id': 7, 'tag': 'Node A', 'type': 'shadowsocks'},
+  {'id': 8, 'tag': 'Node B', 'type': 'shadowsocks'},
 ];
 
 /// The catalog's group rows: group 42 selects node 8.

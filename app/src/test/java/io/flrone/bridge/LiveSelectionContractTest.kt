@@ -13,7 +13,7 @@ import org.junit.Test
  * client and no channel arm may come back. Kotlin keeps only the persistence half, split in
  * two so a live switch cannot trigger the reload it exists to avoid.
  *
- * These are source contracts, like [AutoSelectorPinRefreshTest]: the functions need Android
+ * These are source contracts: the functions need Android
  * data (the Dart-owned profiles document, a running service) that a JVM test cannot build.
  */
 class LiveSelectionContractTest {

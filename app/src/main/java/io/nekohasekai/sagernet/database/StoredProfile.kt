@@ -20,8 +20,8 @@ import io.nekohasekai.sagernet.document.link.LinkParser
  * - the type label is a property of the type, a static table (the desktop's untranslated display
  *   strings); `custom` is the only type whose label also reads the row's own config;
  * - the address is per type: the plain `server:port`, or the type's own shape (a direct profile's
- *   bind fields, a chain's empty address, an auto selector's tracked group names, a custom config's
- *   own server, a wireguard peer, a hysteria realm's rendezvous host, an openconnect URL);
+ *   bind fields, a chain's empty address, a custom config's own server, a wireguard peer, a
+ *   hysteria realm's rendezvous host, an openconnect URL);
  * - the security verdict follows `GetSecurity` (per type: TLS state, cipher, host key, TLS pins,
  *   AMNEZIA, encryption) plus `EffectiveSecurity` (the global skip_cert setting and a private
  *   server address), so sorting and the sync filters agree with the old model.
@@ -86,7 +86,6 @@ object StoredProfile {
         "ssh" to "SSH",
         "naive" to "Naive",
         "chain" to "Chain Proxy",
-        "autoselector" to "Auto Selector",
         "direct" to "Direct",
     )
 
@@ -95,7 +94,7 @@ object StoredProfile {
 
     /** The types `OutboundFactory.newByType` resolves to a real outbound (ALL_TYPES minus UNSUPPORTED_TYPES). */
     private val KNOWN_TYPES = setOf(
-        "socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan", "vless", "hysteria",
+        "socks", "http", "shadowsocks", "chain", "vmess", "trojan", "vless", "hysteria",
         "tuic", "juicity", "trusttunnel", "anytls", "mieru", "snell", "shadowtls", "wireguard", "masque",
         "openvpn", "openconnect", "ssh", "custom", "naive", "direct",
     )
@@ -200,7 +199,6 @@ object StoredProfile {
         return when (canonicalType(type)) {
             // chain.h:14.
             "chain" -> ""
-            "autoselector" -> autoSelectorAddress(document)
             "direct" -> directAddress(document)
             "custom" -> customAddress(document)
             "hysteria" -> hysteriaAddress(document)
@@ -223,7 +221,7 @@ object StoredProfile {
         "custom" -> if (document.string("subtype").trim() == "outbound") configObject(document).string("server") else ""
         // WireGuard::getAddress.
         "wireguard" -> firstPeer(document).string("address")
-        "chain", "autoselector", "direct" -> ""
+        "chain", "direct" -> ""
         "openconnect" -> openConnectServer(document)
         else -> Hosts.toAceHost(document.string("server"))
     }
@@ -235,36 +233,6 @@ object StoredProfile {
     private fun firstPeer(document: JsonObject): JsonObject {
         val peers = document.array("peers")
         return if (peers.isEmpty()) JsonObject() else peers[0] as? JsonObject ?: JsonObject()
-    }
-
-    /** autoselector.cpp:9-15: the tracked groups' names, "" tracked, "no group" / "missing group". */
-    private fun autoSelectorAddress(document: JsonObject): String {
-        // autoselector.h ParseFromJson: "gids" wins over the older single "gid"; ids below 0 are dropped.
-        val gids: List<Long> = if (document.contains("gids")) {
-            document.array("gids").mapNotNull { longOr(it).takeIf { id -> id >= 0 } }
-        } else if (document.contains("gid")) {
-            longOr(document["gid"]).takeIf { it >= 0 }?.let(::listOf).orEmpty()
-        } else {
-            emptyList()
-        }
-        if (gids.isEmpty()) return "no group"
-        // The old model read this through the group-names hook, GroupRepo.get(gid)?.displayName().
-        // A document read failure renders "missing group" instead of aborting the caller (the
-        // catalog and the sort worker both call this while the document is the failing part).
-        val names = gids.mapNotNull { runCatching { GroupRepo.get(it)?.displayName() }.getOrNull() }
-        return if (names.isEmpty()) "missing group" else names.joinToString(", ")
-    }
-
-    /** autoSelector's QJsonValue::toInt(id, -1): a whole number or the default. */
-    private fun longOr(value: Any?): Long = when (value) {
-        is Long -> value
-        is Double -> if (value == Math.rint(value) && value >= Long.MIN_VALUE.toDouble() && value < Long.MAX_VALUE.toDouble()) {
-            value.toLong()
-        } else {
-            -1L
-        }
-
-        else -> -1L
     }
 
     /** direct.h:13-18 (the missing ": " after "Bind Addr6" is the desktop's). */
@@ -485,8 +453,8 @@ object StoredProfile {
 
     /** `Outbound.security()` per type. */
     private fun ownSecurity(canonical: String, document: JsonObject): Security = when (canonical) {
-        // Direct/chain/autoselector give no verdict of their own.
-        "direct", "chain", "autoselector" -> Security()
+        // Direct/chain give no verdict of their own.
+        "direct", "chain" -> Security()
         "mieru", "snell" -> Security(Level.Secure, "Encrypted", "")
         // wireguard::GetSecurity.
         "wireguard" -> Security(

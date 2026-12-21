@@ -137,21 +137,6 @@ extension BridgePerformanceApi on BoxController {
           unanswered: true,
         ));
   }
-
-  /// Tells the core whether the app is backgrounded: auto-selectors probe less
-  /// often. This deliberately does not pause the instance — doing so would
-  /// suppress the auto-selector/URLTest/WireGuard periodic recovery the tunnel
-  /// needs. Device doze is the separate setDoze action, driven by the host.
-  ///
-  /// Process-wide and idempotent: the lifecycle observer only sends on a real
-  /// state transition, so a resume/pause pair is one action each.
-  Future<bool> setScreenOff(bool off) async {
-    final reply = await (await _performanceKernel()).invoke<Object?>(
-      ActionMethod.setScreenOff,
-      data: {'off': off},
-    );
-    return reply is bool ? reply : true;
-  }
 }
 
 /// Go runtime memory accounting on the JSON action bus.

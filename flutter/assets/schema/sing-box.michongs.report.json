@@ -1,13 +1,13 @@
 {
   "base": "build/schema/xiaoba-schema.json",
-  "base_note": "go run --tags <release/DEFAULT_BUILD_TAGS_OTHERS> ./cmd/sing-box schema inside the published module github.com/yuedaochangmendian/sbextend v1.15.0-alpha.16-xiaobaf14g.2-flrone.1 (t16; tree e0721650 + group.RegisterAutoSelector), so the auto-selector variant comes from the registry walk and no overlay is involved",
+  "base_note": "CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags <script/build_android.sh TAGS>,with_purego ./cmd/schemagen inside the patched Throne checkout, with the kernel replaced by the published module github.com/MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1",
   "kernel_schema_id": "https://raw.githubusercontent.com/reF1nd/sing-box/reF1nd-testing/docs/schema.json",
   "outputs": [
     "flutter/assets/schema/sing-box.michongs.json",
     "flutter/assets/schema/sing-box.json",
     "app/src/main/assets/schema/sing-box.michongs.json"
   ],
-  "defs_count": 146,
+  "defs_count": 150,
   "top_level_properties": [
     "$schema",
     "certificate",
@@ -31,7 +31,6 @@
     "Outbound": [
       "anytls",
       "anyx",
-      "auto-selector",
       "block",
       "bridge",
       "direct",
@@ -39,6 +38,7 @@
       "hysteria",
       "hysteria2",
       "loadbalance",
+      "mieru",
       "naive",
       "nested",
       "nowhere",
@@ -70,6 +70,7 @@
       "http",
       "hysteria",
       "hysteria2",
+      "mieru",
       "mixed",
       "naive",
       "nowhere",
@@ -90,20 +91,22 @@
     ],
     "Endpoint": [
       "easytier",
+      "ikev2-client",
+      "ikev2-server",
       "masque-client",
       "masque-server",
       "openconnect",
       "openvpn-client",
       "openvpn-server",
+      "sstp-client",
+      "sstp-server",
       "tailscale",
       "wireguard"
     ],
     "Service": [
       "api",
-      "ccm",
       "derp",
       "hysteria-realm",
-      "ocm",
       "oom-killer",
       "resolved",
       "ssm-api",
@@ -118,12 +121,14 @@
       "h3",
       "hosts",
       "https",
+      "ikev2",
       "local",
       "mdns",
       "openconnect",
       "openvpn",
       "quic",
       "resolved",
+      "sstp",
       "tailscale",
       "tcp",
       "tls",
@@ -141,20 +146,10 @@
   "xhttp_fields": 32,
   "xhttp_xmux_fields": 6,
   "kcp_absent": true,
-  "auto_selector": true,
-  "examples": {
-    "01-minimal.json": "ok",
-    "02-tuned.json": "ok",
-    "03-lightgbm.json": "ok",
-    "04-asn-geox.json": "ok",
-    "05-service-keys.json": "ok",
-    "06-nested.json": "ok",
-    "07-smart-loadbalance.json": "ok",
-    "08-chain.json": "ok"
-  },
+  "examples": {},
   "additional_properties_policy": "allow",
   "additional_properties_relaxed": {
-    "additionalProperties": 267,
+    "additionalProperties": 276,
     "unevaluatedProperties": 4
   },
   "closed_objects_remaining": {

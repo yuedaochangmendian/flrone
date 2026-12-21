@@ -72,15 +72,8 @@ List<Widget> _legalAndLicenceLinks(BuildContext context) => [
   _aboutLink(
     context,
     AppGlyphs.star,
-    'Kernel: sbextend fork',
-    'yuedaochangmendian/sbextend · GPL-3.0 + name/association term',
-    'https://github.com/yuedaochangmendian/sbextend',
-  ),
-  _aboutLink(
-    context,
-    AppGlyphs.star,
-    'Ported from MiChongs/sing-box',
-    'MiChongs/sing-box · GPL-3.0 · REALITY / XHTTP / VLESS-encryption',
+    'Kernel: MiChongs/sing-box',
+    'MiChongs/sing-box · GPL-3.0 + name/association term',
     'https://github.com/MiChongs/sing-box',
   ),
   _aboutLink(

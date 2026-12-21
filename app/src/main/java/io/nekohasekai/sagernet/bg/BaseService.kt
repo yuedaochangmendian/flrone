@@ -12,7 +12,6 @@ import io.nekohasekai.sagernet.BootReceiver
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.appwidget.Widgets
-import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.ktx.*
@@ -129,7 +128,6 @@ class BaseService {
                 Action.SWITCH_PREVIOUS -> service.switchRelative(-1)
                 Action.SWITCH_PROFILE -> service.switchProfile(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
                 Action.REFRESH_WIFI_STATE -> afterStart { io.flrone.bridge.FlroneKernel.onWifiChanged?.invoke() }
-                Action.AUTO_SELECTOR_AUTOMATIC -> AutoSelectorRuntime.releasePin(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
 
                 // The running core belongs to Dart, so the reset goes through the
                 // process-wide action bus. This used to only collapse the shade and
@@ -471,9 +469,6 @@ class BaseService {
                     data.changeState(State.Stopped, originalMessage)
                 } catch (error: Throwable) {
                     recordCleanupFailure("state-stopped", error)
-                }
-                if (!finishRestart) {
-                    AutoSelectorRuntime.serviceStopped()
                 }
 
                 try {
@@ -945,7 +940,6 @@ class BaseService {
                     addAction(Action.SWITCH_PREVIOUS)
                     addAction(Action.SWITCH_PROFILE)
                     addAction(Action.REFRESH_WIFI_STATE)
-                    addAction(Action.AUTO_SELECTOR_AUTOMATIC)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     registerReceiver(

@@ -27,8 +27,7 @@
 // (`ConfigGenerator.build`), so a normal group has no selector outbound at all —
 // its members are `config-N` hops of a single chain. The switchable groups are the
 // ones the running config itself declares (`selector` outbounds, e.g. from a custom
-// full config); the auto-selector is a different outbound type whose member state is
-// the pin owned by `autoSelectorPin`, so it is deliberately NOT switched here.
+// full config).
 package mobile
 
 import (

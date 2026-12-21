@@ -7,14 +7,14 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 - 模块：`:app`（Kotlin 宿主/桥接）、`:core`（JNI/`libcore.so`）、`:model`（纯 Kotlin 模型）、`flutter/`（预编译 AAR `io.flrone.ui:flutter_release:1.0`，被 gitignore；Dart 改动后必须重建）。
 - 内核：`THRONE_CORE_REF`（`nb4a.properties`）钉上游 throneproj/Throne；patch 在 `buildScript/core-patch/`；内核日志噪音不在本仓库修；热路径 Go，不引入 Rust（ADR 0007）。
 - 数据单写者（ADR 0005/0006）：无 Room，每份数据一个文件、一个写者。Dart 独占 `documents/profiles.json` 与 `profile_selection.json`；Kotlin `SettingsJsonStore` 独占 `settings.json` / `markers.json`；Go 独占 `documents/route_*.json`。`.thrbackup` 恢复仍是支持路径。
-- 跨语言数据面：Go action bus（`profile*`、`configBuild`、`autoSelector*` 等）+ `profiles.platform` ops。新增/改名 op 必须同步 Dart/Kotlin/Go，并跑 `action_contract` / `platform_duty_audit`。
+- 跨语言数据面：Go action bus（`profile*`、`configBuild` 等）+ `profiles.platform` ops。新增/改名 op 必须同步 Dart/Kotlin/Go，并跑 `action_contract` / `platform_duty_audit`。
 - 规则集：`srslist.h` 由 `gen_srslist.py` 从固定 bett-rules 提交生成（仅 bett-rules，2,290 条）；`check_routeprofiles.py` 校验条数；运行时 `seedIfChanged` 覆盖旧目录。
 - 首次启动默认：缺 `global_route_rules.json` 时 Go 返回 7 条默认规则（DNS/屏蔽 QUIC/私有 IP/私有域名/resolve/AI/China）；FakeDNS、DNS object 与 TUN/端口默认对齐模板；已有 settings/规则文档优先。
 - 目录：`app/src/main/java/io/flrone/`（桥接/宿主）、`flutter/lib/`（UI/服务/数据；`lib/ui/` 为 vendored Prism）、`buildScript/core-patch/`、`tools/diagnostics/`、`tools/local-build/`、`docs/adr/`。
 
 ## 当前状态（2026-12-02）
 
-- `main`：Throne `8cf3333e` + `yuedaochangmendian/sbextend v1.15.0-alpha.16-xiaobaf14g.2-flrone.1`（throneproj alpha.16 基底 + MiChongs REALITY/XHTTP/VLESS Encryption/mKCP；sing/sing-tun/tailscale 以源码放在 `buildScript/core-patch/localmods`），`VERSION_NAME=4.18.0` / `VERSION_CODE=200`。
+- `main`：Throne `8cf3333e` + `MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1`（SagerNet 1.15.0-beta.3 基底 + MiChongs REALITY/XHTTP/VLESS Encryption；按上游原样使用，内核不补任何东西，它替换的模块全部是已发布的 Go 模块），`VERSION_NAME=4.18.0` / `VERSION_CODE=200`。
 - 发布：stable `v4.17.5`（`releases/latest`）；最新已发布预览 `v4.18.0-pre.16`（`0bf1d9ed`）。预览只保留最新一个。
 - 门禁：1692 个 Flutter 测试 / 671 个 JVM 测试；Kotlin JaCoCo 约 24.7%（地板 18%）；三 ABI、Go mobile 与 audit 全绿。
 - 内核归属：运行时**不创建 service engine**（不 install、不 prewarm）。UI 引擎始终通过进程级 `NativeCoreOwner` 启动/接管内核并用 `KernelWorker.adopt`；磁贴/开机/always-on 在 accepted config 仍匹配时直接原生启动，否则 Kotlin `NativeConfigBuild`（`ConfigPrepare` + `Core.runAction("configBuild")`）首次构建。UI 不在时，通知/磁贴的 reload 与切节点走 `BaseService.reloadNative()` 原生重建（`close` → `NativeConfigBuild` → `start`）。**订阅自动更新与 Bettbox 同款**：UI 前台时由 24 h profiles 定时器把到期订阅交给 UI 的 Dart 队列（多订阅间隔 2 s）；UI 关闭/不在前台时没有后台轮询，下次前台 resume 由 missed-update 检查（5 s 延迟、60 s 节流，`subscription.due`，只按成功更新时间 + 1 分钟宽限判定）补齐到期订阅。仍不新建 document-only service engine（其 KernelService 会抢进程级 Go message port）。旧 service engine 类、`ServiceBridge`、`service_entry.dart` 与 `KernelProxy` 已物理删除（2026-12-02）；`KernelProxyException` 保留在 `kernel_control.dart`。磁贴/开机原生启动若带 `deferRuleSets=true`，由 `NativeRuleSetUpdate` 按 15/60/300 s 重试 `instance_update_rule_sets`，不再留下空规则集。

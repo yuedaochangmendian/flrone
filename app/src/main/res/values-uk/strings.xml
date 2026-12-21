@@ -43,7 +43,6 @@
 
     <string name="always_on_vpn_no_profile">У завжди активного VPN немає профілю</string>
     <string name="always_on_vpn_no_profile_text">Виберіть профіль у Throne; доти завжди активний VPN не зможе підключитися.</string>
-    <string name="autosel_notice_not_running">Автовибір не запущено.</string>
     <string name="backup_open_label">Відновити резервну копію Throne</string>
     <string name="battery_prompt_allow">Дозволити</string>
     <string name="battery_prompt_later">Пізніше це можна дозволити в Налаштування › Основні › Оптимізація батареї</string>

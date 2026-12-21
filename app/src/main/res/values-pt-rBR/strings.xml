@@ -57,7 +57,6 @@
     <string name="test_engine_ip_current_unsupported">O teste de IP da conexão em execução não é suportado</string>
     <string name="test_engine_fg_busy">Trabalhando em segundo plano…</string>
     <string name="test_engine_fg_subscriptions">Atualizando assinaturas…</string>
-    <string name="autosel_notice_not_running">Nenhum seletor automático está em execução.</string>
     <string name="backup_open_label">Restaurar backup do Throne</string>
     <string name="update_channel_stable">Canal: versões estáveis</string>
     <string name="update_channel_beta">Canal: versões estáveis e pré-lançamento</string>

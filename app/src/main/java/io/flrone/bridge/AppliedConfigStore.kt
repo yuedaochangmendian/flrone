@@ -111,7 +111,7 @@ object AppliedConfigStore {
     // The build options are a flat map of strings, booleans, integers, string lists and the
     // optional integer list `involvedProfileIds` (see the Go `configBuild` reply).
     // Encoding them one by one keeps the round trip type-exact: the Dart side reads
-    // `autoSelectorIntervalSec` and the profile ids as ints.
+    // the options and the profile ids as ints.
 
     internal fun encode(options: Map<String, Any?>): String? = runCatching {
         val json = JSONObject()

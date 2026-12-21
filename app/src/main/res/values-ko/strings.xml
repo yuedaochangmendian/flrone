@@ -32,7 +32,6 @@
 
     <string name="always_on_vpn_no_profile">상시 VPN에 프로필이 없습니다</string>
     <string name="always_on_vpn_no_profile_text">Throne에서 프로필을 선택하세요. 그 전까지 상시 VPN은 연결할 수 없습니다.</string>
-    <string name="autosel_notice_not_running">실행 중인 자동 선택이 없습니다.</string>
     <string name="backup_open_label">Throne 백업 복원</string>
     <string name="battery_prompt_allow">허용</string>
     <string name="battery_prompt_later">나중에 설정 › 일반 › 배터리 최적화에서 허용할 수 있습니다</string>

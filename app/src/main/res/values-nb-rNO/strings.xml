@@ -60,7 +60,6 @@
     <string name="test_engine_ip_current_unsupported">IP-test av den kjørende tilkoblingen støttes ikke</string>
     <string name="test_engine_fg_busy">Jobber i bakgrunnen …</string>
     <string name="test_engine_fg_subscriptions">Oppdaterer abonnementer …</string>
-    <string name="autosel_notice_not_running">Ingen automatisk velger kjører.</string>
     <string name="backup_open_label">Gjenopprett Throne-sikkerhetskopi</string>
     <string name="update_channel_stable">Kanal: stabile utgivelser</string>
     <string name="update_channel_beta">Kanal: stabile og forhåndsutgivelser</string>

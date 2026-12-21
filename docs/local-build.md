@@ -166,9 +166,9 @@ concurrently and keeps the cross-APK validation sequential.
 ## The kernel
 
 There is one kernel: `MiChongs/sing-box`, pinned by `SINGBOX_FORK_REPO` /
-`SINGBOX_FORK_VERSION` in `buildScript/apply-core-patch.sh`. `utls` and the three
-modules no proxy serves (`sing`, `sing-tun`, `tailscale`) ship as source under
-`buildScript/core-patch/{utls,localmods}` and are replaced by filesystem path.
+`SINGBOX_FORK_VERSION` in `buildScript/apply-core-patch.sh` and used as published;
+every module its `go.mod` replaces is a published Go module, so nothing is shipped
+as source.
 `buildScript/build-cshared.sh` appends `with_xhttp` to both tag presets (an
 explicit `THRONE_TAGS` still overrides). The patch edits `core/go.mod` in place,
 so keep one cached checkout per Throne ref. The core content stamp includes the

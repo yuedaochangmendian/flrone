@@ -57,15 +57,6 @@ Map<String, dynamic> _socks(int id, int gid) => <String, dynamic>{
   'outbound_json': '{"type":"socks","tag":"node-$id"}',
 };
 
-Map<String, dynamic> _selector(int id, int gid) => <String, dynamic>{
-  'id': id,
-  'type': 'autoselector',
-  'name': 'sel-$id',
-  'gid': gid,
-  'user_order': 0,
-  'outbound_json': '{"name":"sel-$id","gids":[$gid]}',
-};
-
 Map<String, dynamic> _group(int id, String name) => <String, dynamic>{
   'id': id,
   'name': name,
@@ -243,81 +234,6 @@ void main() {
 
     expect(result['groupId'], 2);
     expect((result['nodes'] as List).single['id'], 1);
-  });
-
-  group('the auto-selector editor ops', () {
-    test('autoSelectorSave applies the editor fields', () async {
-      await seed(
-        _document(profiles: [_selector(1, 2)], groups: [_group(2, 'Sub')]),
-      );
-
-      final result = Map<String, dynamic>.from(
-        await owner.perform('autoSelectorSave', <String, dynamic>{
-          'id': 1,
-          'value': <String, dynamic>{'name': 'Edited', 'name_filter': 'hk'},
-        }) as Map,
-      );
-
-      expect(result['id'], 1);
-      expect(result['name'], 'Edited');
-      final doc = await (await owner.store).document;
-      expect(doc.profiles.single.name, 'Edited');
-    });
-
-    test('autoSelectorPin stores the hand-picked member', () async {
-      await seed(
-        _document(
-          profiles: [_selector(1, 2), _socks(3, 2)],
-          groups: [_group(2, 'Sub')],
-        ),
-      );
-
-      final result = Map<String, dynamic>.from(
-        await owner.perform('autoSelectorPin', <String, dynamic>{
-          'id': 1,
-          'memberId': 3,
-        }) as Map,
-      );
-
-      expect(result['id'], 1);
-      expect(result['pinnedId'], 3);
-    });
-
-    test('autoSelectorCreate lands in the first group when unscoped', () async {
-      await seed(_document(profiles: [], groups: [_group(2, 'Sub')]));
-
-      final result = Map<String, dynamic>.from(
-        await owner.perform('autoSelectorCreate', <String, dynamic>{
-          'groupId': null,
-          'name': 'Auto',
-        }) as Map,
-      );
-
-      expect(result['name'], 'Auto');
-      final doc = await (await owner.store).document;
-      expect(doc.profiles.single.type, 'autoselector');
-      expect(doc.profiles.single.gid, 2);
-    });
-
-    test('a save on a missing selector fails with the same sentence', () async {
-      await seed(
-        _document(profiles: [_socks(1, 2)], groups: [_group(2, 'Sub')]),
-      );
-
-      await expectLater(
-        owner.perform('autoSelectorSave', <String, dynamic>{
-          'id': 99,
-          'value': <String, dynamic>{},
-        }),
-        throwsA(
-          isA<Exception>().having(
-            (error) => '$error',
-            'message',
-            contains('No auto selector with id 99'),
-          ),
-        ),
-      );
-    });
   });
 
   test('an unknown document op is an UnsupportedError', () async {

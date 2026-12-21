@@ -12,7 +12,7 @@
 - **16 KB page size 已实测通过**（2026-11-18，v4.12.1 arm64 APK）：`libthrone.so`/`libcore.so` 及两个 JNI 库 LOAD align `0x4000`，`libapp.so`/`libflutter.so` 为 `0x10000`。targetSdk 36 不需要改 gomobile 链接参数。
 - 原生库体积仍是主要成本：`libthrone.so` 未压缩约 80 MB，arm64 APK 约 46 MB。
 - 工具链已随 M1 抬到 Flutter 3.50.0 / AGP 8.13.2 + Gradle 8.14.7 / Kotlin 2.4.21 + KSP 2.3.14 / targetSdk 36（compileSdk 37），`ffi` 2.2.0，`material_color_utilities` 保持 Flutter 钉版 0.13.0；详见 `docs/toolchain-upgrade.md`。
-- 核心 pin 已包含但 UI 尚未接入的能力：service availability check、multi-DNS、`IPProvider`、auto-selector status；route tester 已随 M2 接入。
+- 核心 pin 已包含但 UI 尚未接入的能力：service availability check、multi-DNS、`IPProvider`；route tester 已随 M2 接入。
 
 ## 2. 方向
 
@@ -52,7 +52,7 @@
 
 - [x] ~~**路由测试**~~：按用户要求**整体删除**（2026-11-22）——Dart 页面/工具入口/`ActionMethod.routeTest`/`box_api` 包装、Go `core/mobile/route_test_actions.go`、README/CHANGELOG 条目一并移除；上游 `Instance.TestRoute` 留在核心内但不再有调用方。
 - [x] ~~**服务可用性检查**~~：已被 Bettbox 风格的 **Connectivity test** 取代（首页卡片 + 完整页面 + 设置，服务列表和图标来自 Bettbox）；`serviceTest` action 与旧的 Service check 页面已删除。
-- [x] **自动选择器状态**：`auto_selector.dart` 已展示阶段、当前选择、排名（rank/state/平均延迟/样本数）、最近切换与停止排名原因。
+- [x] ~~**自动选择器状态**~~：`auto_selector.dart` 曾展示阶段、当前选择、排名（rank/state/平均延迟/样本数）、最近切换与停止排名原因；2026-12-20 随内核换成已发布的 MiChongs/sing-box（没有 `auto-selector` 出站类型）整体移除。
 - [x] **出口查询 provider**（2026-11-29）：`exit_lookup_provider` 设置同时用于出口卡（`FlroneEgress.endpointsFor`）与 IP 测试批次（`IpTestRunner` 把 `DataStore.exitLookupProvider` 写进 `CoreTestRequest.ipProvider`）；「自动」由核心多源竞速。
 - [x] **多 DNS**（2026-11-29 决策）：不做专用 UI。DNS object（`useDnsObject` + `dnsObject` JSON）已覆盖多服务器/策略，JSON 编辑器可直接编辑；核心 settings schema 无 `respect_rules`/`cache_algorithm`，因此不添加无效开关。
 - [x] **v4.15.0 FlClash 0.9.4/0.9.5 同步轮**：连接行应用图标/名称/协议筛选、连接计数、详情分组、仪表盘连接卡片、更新提示、规则集状态、搜索自动聚焦、分段控件 reduce-motion、出口卡片标题。mihomo 专属（MITM、DNS 查询流、Provider/图标集/脚本、失败连接原因）不引入。

@@ -11,15 +11,14 @@ this page summarises it so the chain is easy to audit.
 | Layer | Project | Licence |
 |---|---|---|
 | Base / upstream | `sagernet/sing-box` (SagerNet/sing-box) | GPL-3.0 |
-| Throne base pin | `throneproj/Throne` / `throneproj/sing-box`, commit `75157d58` (sing-box v1.15.0-alpha.16) | GPL-3.0 + additional term |
-| Feature source | `MiChongs/sing-box` (ported REALITY / XHTTP / VLESS-encryption) | GPL-3.0 |
-| Kernel (the only one) | `MiChongs/sing-box` v1.15.0-alpha.16-xiaobaf14g.2 (`c9efd37`): throneproj alpha.16 base + MiChongs REALITY / XHTTP / VLESS-encryption + v2ray/mKCP, with this tree's auto-selector group and per-outbound counters | GPL-3.0 + additional term |
-| uTLS fork | `MiChongs/utls` (fork of refraction-networking/utls) | BSD-3-Clause |
+| Bridge host | `throneproj/Throne` (commit `8cf3333e`): the checkout the bridge is applied to | GPL-3.0 |
+| Kernel (the only one) | `MiChongs/sing-box` v1.15.0-beta.3-xiaobaf14g.1 (`72913052`), used as published: a SagerNet 1.15.0-beta.3 base + MiChongs REALITY / XHTTP / VLESS-encryption | GPL-3.0 + additional term |
+| uTLS fork | `MiChongs/utls` (fork of refraction-networking/utls), a Go module dependency of the kernel | BSD-3-Clause |
 
 Remaining Go module dependencies (quic-go, sing-quic, sing-anytls, sing-snell,
 cloudflare/circl, and others) are used unmodified at their pinned versions under
-each project's own upstream licence. sing, sing-tun and tailscale come from the
-reF1nd forks and are vendored as source under `buildScript/core-patch/localmods`.
+each project's own upstream licence. sing, sing-tun, wireguard-go and tailscale
+come from the MiChongs and reF1nd forks as published Go modules.
 
 ## Additional GPLv3 §7 term carried by the kernel forks
 

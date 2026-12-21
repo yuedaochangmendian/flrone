@@ -10,7 +10,6 @@
     <string name="always_on_vpn_no_profile">У заўсёды ўключанага VPN няма профілю</string>
     <string name="always_on_vpn_no_profile_text">Выберыце профіль у Throne; да гэтага часу заўсёды ўключаны VPN не можа падлучыцца.</string>
     <string name="apply">Ужыць</string>
-    <string name="autosel_notice_not_running">Ніводны аўтаматычны выбар не запушчаны.</string>
     <string name="backup_open_label">Аднавіць рэзервовую копію Throne</string>
     <string name="battery_prompt_allow">Дазволіць</string>
     <string name="battery_prompt_later">Вы можаце дазволіць гэта пазней у Налады › Агульныя › Аптымізацыя батарэі</string>

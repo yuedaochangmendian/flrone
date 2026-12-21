@@ -1,12 +1,10 @@
 // Bridge-performance actions on the Bettbox-style JSON bus.
 //
-// The new core pin exposes mobile.SetScreenOff(off): it tells every auto-selector
-// to probe less often while the screen is off (a process-wide setting, not an
-// instance one). It deliberately does NOT pause the instance: Flutter's
-// paused/hidden lifecycle means the app is backgrounded, not that the device is
-// in doze, and pausing here would suppress the auto-selector/URLTest/WireGuard
-// periodic recovery the tunnel needs. Device doze is the separate setDoze
-// action, driven by the Android host from PowerManager state.
+// setDoze pauses and wakes the instance on the Android host's PowerManager
+// state; it is the only action here now. The screen-off hint that used to sit
+// beside it asked the kernel's auto-selector to probe less often while the app
+// was backgrounded; the kernel this app ships has no such hook, so the hint
+// went with the auto-selector.
 //
 // None of these need a new typed C export: Dart already has the single
 // throne_invoke_action entry point, and Kotlin has Core.runAction. Keeping them
@@ -16,7 +14,6 @@
 //
 // Wire shapes (the Dart ActionMethod member IS the wire name):
 //
-//	setScreenOff {"off":true}     -> true  (auto-selector only)
 //	setDoze      {"enabled":true} -> true  (pause/wake instance)
 package mobile
 
@@ -27,20 +24,11 @@ import (
 	"sync/atomic"
 )
 
-const (
-	setScreenOffMethod Method = "setScreenOff"
-	setDozeMethod      Method = "setDoze"
-)
+const setDozeMethod Method = "setDoze"
 
 func init() {
-	register(setScreenOffMethod, handleSetScreenOff)
 	register(setDozeMethod, handleSetDoze)
 }
-
-// applyScreenOff is the production seam: tests swap it for a recorder so the
-// handler can be exercised without changing the process-wide auto-selector
-// state. It is only assigned here and in tests; the bus never sends a function.
-var applyScreenOff = SetScreenOff
 
 // dozeMode is the desired device-doze state, independent of any instance. It is
 // set by the host (PowerManager idle + screen off) and persists across instance
@@ -95,23 +83,6 @@ var applyDozeResume = func(i *Instance) {
 // live box. applyPersistedDoze checks dozeMode before calling this.
 var applyDozeOnStart = func(i *Instance) {
 	i.Pause()
-}
-
-func handleSetScreenOff(raw json.RawMessage) (any, error) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, errors.New("setScreenOff: missing payload")
-	}
-	var request struct {
-		Off *bool `json:"off"`
-	}
-	if err := json.Unmarshal(raw, &request); err != nil {
-		return nil, fmt.Errorf("setScreenOff: parse payload: %w", err)
-	}
-	if request.Off == nil {
-		return nil, errors.New("setScreenOff: off is required")
-	}
-	applyScreenOff(*request.Off)
-	return true, nil
 }
 
 // parseSetDozeRequest validates the payload strictly: enabled is required and

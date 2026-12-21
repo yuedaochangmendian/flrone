@@ -2,6 +2,24 @@
 
 这一线重构了节点编辑器，并统一了发布形态。
 
+**内核换成已发布的 MiChongs sing-box（preview 65）**
+
+* **内核是 `MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1`，按上游原样使用。** 它取代了已不存在
+  的 `yuedaochangmendian/sbextend` 分支；内核不做任何补丁。基底为 SagerNet 1.15.0-beta.3
+  加 MiChongs REALITY / XHTTP / VLESS-encryption。
+* **自动选择器已移除。** 内核没有 `auto-selector` 出站类型，应用侧整体移除：编辑器、运行时
+  状态与 pin 操作、配置构建器的规划器以及 Go 动作处理器。存量该类型配置在构建时会报通用的
+  「类型不支持」错误，其他配置不受影响。
+* **`setScreenOff` 随之移除。** 它只负责在应用退到后台时让内核的自动选择器少探测，新内核没有
+  这个钩子。设备 doze（`setDoze`）不变。
+* **JSON 编辑器的 schema 已按新内核重新生成。** 不再提供 `auto-selector`；`ccm`/`ocm` 服务随
+  内核一并移除；IKEv2/SSTP 端点只出现在编辑器 schema 中（应用内核不带这两个构建标签，启动时
+  会拒绝）。
+* **VPN 登录改走内核的统一 VPN 接口。** OpenVPN 与 OpenConnect 的认证质询来自
+  `adapter.VPNEndpoint`；应用侧对话框不变。
+* **不再随仓库分发任何模块源码。** 内核 `go.mod` 替换的模块全部是已发布的 Go 模块，
+  `utls` 与 `localmods` 源码副本已删除（约 21 MB）。
+
 **UI 同步 FlClash v0.9.7-pre.2（preview 65）**
 
 * **Prism UI 整体替换为 `821e7a1eda`**（FlClash v0.9.7-pre.2 所钉的提交，`753da5f8` 之后

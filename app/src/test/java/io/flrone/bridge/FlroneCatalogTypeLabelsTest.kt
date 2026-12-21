@@ -59,12 +59,4 @@ class FlroneCatalogTypeLabelsTest {
         assertEquals("trojan", node("trojan", "Bad", "not json").type)
         assertEquals("xrayvless", node("xrayvless", "Legacy", """{"protocol":"vless"}""").type)
     }
-
-    @Test
-    fun `a selector row is marked as one`() {
-        val node = node("autoselector", "Auto", """{"type":"autoselector","name":"Auto","gids":[2]}""")
-
-        assertEquals("Auto Selector", node.type)
-        assertEquals(true, node.isSelector)
-    }
 }

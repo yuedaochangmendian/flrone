@@ -57,7 +57,6 @@
     <string name="test_engine_ip_current_unsupported">IP-Test der laufenden Verbindung wird nicht unterstützt</string>
     <string name="test_engine_fg_busy">Arbeitet im Hintergrund…</string>
     <string name="test_engine_fg_subscriptions">Aktualisiere Abonnements…</string>
-    <string name="autosel_notice_not_running">Es läuft kein Auto-Selektor.</string>
     <string name="backup_open_label">Throne-Sicherung wiederherstellen</string>
     <string name="update_channel_stable">Kanal: stabile Versionen</string>
     <string name="update_channel_beta">Kanal: stabile und Vorabversionen</string>

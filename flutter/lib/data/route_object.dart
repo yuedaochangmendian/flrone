@@ -661,12 +661,10 @@ bool routeHasOption(Json rule) {
 }
 
 /// Normalises the outbound tag choices for a profile list: proxy and direct
-/// first, then every fixed node (auto-selectors are not route outbounds) under
-/// its stable `route-<id>` tag.
+/// first, then every fixed node under its stable `route-<id>` tag.
 List<(String, String)> routeOutboundChoices(List<Json> nodes) {
   final choices = <(String, String)>[('Proxy', 'proxy'), ('Direct', 'direct')];
   for (final node in nodes) {
-    if (node['isSelector'] == true) continue;
     final id = (node['id'] as num?)?.toInt() ?? 0;
     final tag = node['tag']?.toString().trim() ?? '';
     if (id > 0 && tag.isNotEmpty) {

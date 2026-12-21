@@ -52,24 +52,23 @@ type profileStoredNormalizer func(object map[string]any) (canonical string, reas
 // the coverage test (TestCoverageStoredNormalizersMatchRegistry in
 // config_build_coverage_test.go).
 var profileStoredNormalizers = map[string]profileStoredNormalizer{
-	"direct":       profileStoredNormalizeSimple,
-	"http":         profileStoredNormalizeSimple,
-	"socks":        profileStoredNormalizeSimple,
-	"shadowsocks":  profileStoredNormalizeSimple,
-	"vmess":        profileStoredNormalizeAdvanced,
-	"vless":        profileStoredNormalizeAdvanced,
-	"trojan":       profileStoredNormalizeAdvanced,
-	"hysteria":     profileStoredNormalizeAdvanced,
-	"hysteria2":    profileStoredNormalizeAdvanced,
-	"tuic":         profileStoredNormalizeTuic,
-	"anytls":       profileStoredNormalizeAnyTLS,
-	"shadowtls":    profileStoredNormalizeShadowTLS,
-	"snell":        profileStoredNormalizeSnell,
-	"ssh":          profileStoredNormalizeSSH,
-	"naive":        profileStoredNormalizeNaive,
-	"custom":       profileStoredNormalizeCustom,
-	"chain":        profileStoredNormalizeChain,
-	"autoselector": profileStoredNormalizeAutoSelector,
+	"direct":      profileStoredNormalizeSimple,
+	"http":        profileStoredNormalizeSimple,
+	"socks":       profileStoredNormalizeSimple,
+	"shadowsocks": profileStoredNormalizeSimple,
+	"vmess":       profileStoredNormalizeAdvanced,
+	"vless":       profileStoredNormalizeAdvanced,
+	"trojan":      profileStoredNormalizeAdvanced,
+	"hysteria":    profileStoredNormalizeAdvanced,
+	"hysteria2":   profileStoredNormalizeAdvanced,
+	"tuic":        profileStoredNormalizeTuic,
+	"anytls":      profileStoredNormalizeAnyTLS,
+	"shadowtls":   profileStoredNormalizeShadowTLS,
+	"snell":       profileStoredNormalizeSnell,
+	"ssh":         profileStoredNormalizeSSH,
+	"naive":       profileStoredNormalizeNaive,
+	"custom":      profileStoredNormalizeCustom,
+	"chain":       profileStoredNormalizeChain,
 }
 
 // handleProfileNormalizeStored canonicalises one stored document. Malformed
@@ -483,7 +482,6 @@ var profileStoredJuicityFields = map[string]bool{
 	"uuid": true, "password": true, "tls": true,
 }
 
-
 func profileStoredNormalizeAnyTLS(object map[string]any) (string, string, error) {
 	// profileStoredAnyTLSFields is the importer's field table (it reads tls
 	// separately), so the normalizer adds the shared block key itself.
@@ -627,13 +625,11 @@ var profileStoredMieruFields = map[string]bool{
 	"multiplexing": true, "traffic_pattern": true, "server_ports": true,
 }
 
-
 var profileStoredTrustTunnelFields = map[string]bool{
 	"username": true, "password": true, "health_check": true, "quic": true,
 	"quic_congestion_control": true, "custom_sni": true, "client_random": true,
 	"tls": true,
 }
-
 
 var profileStoredSSHFields = map[string]bool{
 	"user": true, "password": true, "private_key": true,
@@ -787,7 +783,7 @@ func profileStoredNormalizePEMLines(value any) []string {
 	return lines
 }
 
-// The three stored-only constructs write their own keys (no server/dial base).
+// The two stored-only constructs write their own keys (no server/dial base).
 var profileStoredCustomFields = map[string]bool{
 	"type": true, "name": true, "subtype": true, "config": true,
 }
@@ -822,256 +818,4 @@ func profileStoredNormalizeChain(object map[string]any) (string, string, error) 
 		"name": configJSONString(object, "name"),
 		"type": "chain",
 	})
-}
-
-var profileStoredAutoSelectorFields = map[string]bool{
-	"type": true, "name": true, "gid": true, "gids": true,
-	"name_filter": true, "country_filter": true, "exclude_unavailable": true,
-	"pool_cap": true, "build_limit": true, "result_validity_mins": true,
-	"test_url": true, "connectivity_url": true, "interval_sec": true,
-	"bench_interval_sec": true, "watch_interval_sec": true, "active_size": true,
-	"sampling": true, "tolerance_ms": true, "max_rtt_ms": true, "expected": true,
-	"dial_retries": true, "interrupt_on_switch": true, "balance": true,
-	"balance_mode": true, "balance_interval_sec": true, "pool": true,
-	"pool_ranked_at": true, "pinned_id": true, "last_built": true,
-	"last_built_at": true, "history": true,
-}
-
-func profileStoredNormalizeAutoSelector(object map[string]any) (string, string, error) {
-	if reason := profileStoredNormalizeCheckKeys(object, profileStoredAutoSelectorFields, "autoselector"); reason != "" {
-		return "", reason, nil
-	}
-	// AutoSelector.parseFromJson's defaults, then normalize()'s clamps.
-	gids := []int64{}
-	if value, present := object["gids"]; present {
-		if list, ok := value.([]any); ok {
-			for _, item := range list {
-				if id := profileStoredNormalizeLongOr(item, -1); id >= 0 {
-					gids = append(gids, id)
-				}
-			}
-		}
-	} else if value, present := object["gid"]; present {
-		if id := profileStoredNormalizeLongOr(value, -1); id >= 0 {
-			gids = append(gids, id)
-		}
-	}
-	name := configJSONString(object, "name")
-	intOr := func(key string, fallback int) int {
-		if _, present := object[key]; !present {
-			return fallback
-		}
-		return profileStoredNormalizeIntOr(object[key], fallback)
-	}
-	poolCap := intOr("pool_cap", 1000)
-	buildLimit := intOr("build_limit", 300)
-	resultValidity := intOr("result_validity_mins", 1440)
-	intervalSec := intOr("interval_sec", 300)
-	benchInterval := intOr("bench_interval_sec", 600)
-	watchInterval := intOr("watch_interval_sec", 15)
-	activeSize := intOr("active_size", 8)
-	sampling := intOr("sampling", 10)
-	tolerance := intOr("tolerance_ms", 300)
-	maxRTT := intOr("max_rtt_ms", 0)
-	expected := intOr("expected", 3)
-	dialRetries := intOr("dial_retries", 2)
-	balanceInterval := intOr("balance_interval_sec", 30)
-	excludeUnavailable := profileStoredNormalizeBoolOr(object["exclude_unavailable"], true)
-	interruptOnSwitch := profileStoredNormalizeBoolOr(object["interrupt_on_switch"], true)
-	balance := profileStoredNormalizeBoolOr(object["balance"], false)
-	balanceMode := "rotate"
-	if value, ok := object["balance_mode"].(string); ok {
-		balanceMode = value
-	}
-	pool := []any{}
-	if list, ok := object["pool"].([]any); ok {
-		for _, item := range list {
-			pool = append(pool, configJSONInteger(item))
-		}
-	}
-	pinned := int64(-1)
-	if value, present := object["pinned_id"]; present {
-		pinned = profileStoredNormalizeLongOr(value, -1)
-	}
-	lastBuilt := []any{}
-	if list, ok := object["last_built"].([]any); ok {
-		for _, item := range list {
-			lastBuilt = append(lastBuilt, configJSONInteger(item))
-		}
-	}
-	history := []any{}
-	if list, ok := object["history"].([]any); ok {
-		history = list
-	}
-
-	// AutoSelector.normalize(): unique non-negative gids, then the clamps in the
-	// model's order.
-	unique := make([]int64, 0, len(gids))
-	seen := map[int64]bool{}
-	for _, id := range gids {
-		if id >= 0 && !seen[id] {
-			seen[id] = true
-			unique = append(unique, id)
-		}
-	}
-	gids = unique
-	if poolCap < 1 {
-		poolCap = 1
-	}
-	if poolCap > 3000 {
-		poolCap = 3000
-	}
-	if buildLimit < 1 {
-		buildLimit = 1
-	}
-	if buildLimit > 500 {
-		buildLimit = 500
-	}
-	if buildLimit > poolCap {
-		buildLimit = poolCap
-	}
-	if resultValidity < 0 {
-		resultValidity = 0
-	}
-	if intervalSec < 10 {
-		intervalSec = 10
-	}
-	if benchInterval < intervalSec {
-		benchInterval = intervalSec
-	}
-	if watchInterval < 5 {
-		watchInterval = 5
-	}
-	if watchInterval > intervalSec {
-		watchInterval = intervalSec
-	}
-	if activeSize < 1 {
-		activeSize = 1
-	}
-	if expected < 1 {
-		expected = 1
-	}
-	if activeSize < expected {
-		activeSize = expected
-	}
-	if activeSize > buildLimit {
-		activeSize = buildLimit
-	}
-	if sampling < 2 {
-		sampling = 2
-	}
-	if sampling > 60 {
-		sampling = 60
-	}
-	if tolerance < 0 {
-		tolerance = 0
-	}
-	if maxRTT < 0 {
-		maxRTT = 0
-	}
-	if expected > buildLimit {
-		expected = buildLimit
-	}
-	if dialRetries < 0 {
-		dialRetries = 0
-	}
-	if dialRetries > 5 {
-		dialRetries = 5
-	}
-	if balanceInterval < 5 {
-		balanceInterval = 5
-	}
-	if balanceMode != "connection" {
-		balanceMode = "rotate"
-	}
-
-	gid := int64(-1)
-	if len(gids) > 0 {
-		gid = gids[0]
-	}
-	out := map[string]any{
-		"active_size":          activeSize,
-		"balance":              balance,
-		"balance_interval_sec": balanceInterval,
-		"balance_mode":         balanceMode,
-		"bench_interval_sec":   benchInterval,
-		"build_limit":          buildLimit,
-		"connectivity_url":     configJSONString(object, "connectivity_url"),
-		"country_filter":       configJSONString(object, "country_filter"),
-		"dial_retries":         dialRetries,
-		"exclude_unavailable":  excludeUnavailable,
-		"expected":             expected,
-		"gid":                  gid,
-		"history":              history,
-		"interrupt_on_switch":  interruptOnSwitch,
-		"interval_sec":         intervalSec,
-		"last_built_at":        profileStoredNormalizeDoubleLong(object["last_built_at"]),
-		"max_rtt_ms":           maxRTT,
-		"name":                 name,
-		"name_filter":          configJSONString(object, "name_filter"),
-		"pinned_id":            pinned,
-		"pool":                 pool,
-		"pool_cap":             poolCap,
-		"pool_ranked_at":       profileStoredNormalizeDoubleLong(object["pool_ranked_at"]),
-		"result_validity_mins": resultValidity,
-		"sampling":             sampling,
-		"test_url":             configJSONString(object, "test_url"),
-		"tolerance_ms":         tolerance,
-		"type":                 "autoselector",
-		"watch_interval_sec":   watchInterval,
-	}
-	gidsOut := make([]any, 0, len(gids))
-	for _, id := range gids {
-		gidsOut = append(gidsOut, id)
-	}
-	out["gids"] = gidsOut
-	out["last_built"] = lastBuilt
-	return profileStoredNormalizeEncode(out)
-}
-
-// profileStoredNormalizeLongOr is AutoSelector.longOr: integral numbers keep
-// their value, anything else the fallback.
-func profileStoredNormalizeLongOr(value any, fallback int64) int64 {
-	switch typed := value.(type) {
-	case int64:
-		return typed
-	case float64:
-		if typed == math.Trunc(typed) && typed >= math.MinInt64 && typed < math.MaxInt64 {
-			return int64(typed)
-		}
-	}
-	return fallback
-}
-
-// profileStoredNormalizeIntOr is AutoSelector.intOr.
-func profileStoredNormalizeIntOr(value any, fallback int) int {
-	switch typed := value.(type) {
-	case int64:
-		if typed >= math.MinInt32 && typed <= math.MaxInt32 {
-			return int(typed)
-		}
-	case float64:
-		if typed == math.Trunc(typed) && typed >= math.MinInt32 && typed <= math.MaxInt32 {
-			return int(typed)
-		}
-	}
-	return fallback
-}
-
-// profileStoredNormalizeBoolOr is AutoSelector.boolOr.
-func profileStoredNormalizeBoolOr(value any, fallback bool) bool {
-	if boolean, ok := value.(bool); ok {
-		return boolean
-	}
-	return fallback
-}
-
-// profileStoredNormalizeDoubleLong is JsonValues.toDouble(value).toLong():
-// numbers only, truncated toward zero.
-func profileStoredNormalizeDoubleLong(value any) int64 {
-	number := configJSONNumber(value)
-	if number == 0 {
-		return 0
-	}
-	return int64(number)
 }

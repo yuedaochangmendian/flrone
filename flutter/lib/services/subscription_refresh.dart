@@ -21,9 +21,9 @@
 // in [SubscriptionRefreshResult.skippedFeatures] and reported through
 // [SubscriptionRefreshService.onUnsupportedFeature], so a later slice can add
 // them without silently approximating their behaviour: route rebinding,
-// auto-selector runtime updates, URL-test follow-ups, multi-selector sticky
-// rows, dynamic device HWID and HTTP/2/TLS pinning. Name include/exclude filters
-// are ported here (`filterSubscriptionNodeNames`).
+// URL-test follow-ups, multi-selector sticky rows, dynamic device HWID and
+// HTTP/2/TLS pinning. Name include/exclude filters are ported here
+// (`filterSubscriptionNodeNames`).
 //
 // `content://` URLs and front/landing-proxy groups ARE served now: when a
 // [SubscriptionHostFetcher] is injected (the service engine injects the
@@ -361,7 +361,6 @@ enum SubscriptionRefreshOutcome {
 /// host `subscription.fetch` seam, and only reported when that seam is absent.
 enum SubscriptionUnsupportedFeature {
   routeRebinding,
-  autoSelectorRuntime,
   urlTestFollowUp,
   frontLandingProxy,
   multiSelectorStickyRows,

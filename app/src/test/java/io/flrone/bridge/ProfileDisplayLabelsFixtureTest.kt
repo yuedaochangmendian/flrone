@@ -27,7 +27,7 @@ class ProfileDisplayLabelsFixtureTest {
         val rows = rows()
         val canonical = rows.map { StoredProfile.canonicalType(it.type) }.toSet()
         for (type in listOf(
-            "socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan", "vless",
+            "socks", "http", "shadowsocks", "chain", "vmess", "trojan", "vless",
             "hysteria", "tuic", "juicity", "trusttunnel", "anytls", "mieru", "snell", "shadowtls",
             "wireguard", "masque", "openvpn", "openconnect", "ssh", "custom", "naive", "direct",
         )) {

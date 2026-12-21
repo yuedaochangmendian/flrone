@@ -37,23 +37,21 @@ fd already fed through `throne_start_tun` (VpnService `establish()` →
 exactly the bettbox flow. The tun section for `VpnService.Builder` comes from
 `throne_getAndroidVpnOptions(configJson)`.
 
-## Vendored uTLS fork (offline kernel build)
+## Kernel pin (published modules only)
 
-The `michongs` kernel is built from `github.com/MiChongs/sing-box`, whose own
-`go.mod` replaces `github.com/metacubex/utls` with
-`github.com/MiChongs/utls@v0.0.0-20261204161730-77cc72a5b3e6`. A replace in a
-dependency's go.mod is ignored, so `buildScript/core-patch/utls/` carries the
-exact MiChongs/utls source at that commit (module directive
-`github.com/metacubex/utls`). `apply-core-patch.sh` copies it to `core/utls/`
-and rewrites `core/go.mod` to `replace github.com/metacubex/utls => ./utls`,
-so the kernel build never fetches the uTLS module. The `ext` kernel drops the
-tree and keeps upstream uTLS.
+The kernel is `github.com/MiChongs/sing-box@v1.15.0-beta.3-xiaobaf14g.1`, used as
+published. Its own `go.mod` replaces a family of modules with MiChongs/reF1nd
+forks (utls, sing, sing-tun, sing-quic, wireguard-go, tailscale, cronet-go and
+more). A replace in a dependency's go.mod is ignored, so `apply-core-patch.sh`
+repeats every one of them in `core/go.mod`. All of them are published modules, so
+no module source is shipped in this repository any more; a build resolves them
+from the Go module cache or proxy.
 
-`SINGBOX_FORK_UTLS_VERSION` records the provenance; re-copy the source tree
-whenever that pin changes. Upstream uTLS dependencies
-(`brotli`, `klauspost/compress`, `x/crypto`, `x/exp`, `circl`, `x/sys`) are
-still resolved from the Go module cache or proxy; only the uTLS module itself
-is local, so a `GOPROXY=off` build succeeds when those modules are cached.
+`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION` carry the pin;
+`buildScript/test_apply_core_patch.py` pins the replace set. Throne's own
+`sing-openvpn` replace is dropped (the kernel does not build against that fork),
+and `core-patch/port-michongs-kernel.py` ports the Throne files that were written
+against the retired fork's kernel interfaces.
 
 ## Verification
 

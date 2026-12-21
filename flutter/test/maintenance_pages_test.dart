@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flrone/data/auto_selector_document.dart';
-import 'package:flrone/data/configuration_store.dart';
 import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/app.dart';
 import 'package:flrone/pages/configurations.dart';
 import 'package:flrone/pages/protocol_form_page.dart';
-import 'package:flrone/pages/auto_selector_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,60 +83,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Edit settings'), findsWidgets);
     expect(find.text('Node A'), findsWidgets);
-    expect(find.byTooltip('Save'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('auto selector renders idle status and its filters', (
-    tester,
-  ) async {
-    // S7: the seed is the Dart-owned profiles document, not a profiles.platform
-    // reply. Seed one selector row plus the group the picker ticks.
-    final fs = MemoryConfigurationStoreFs();
-    final store = ConfigurationStore(
-      path: '/app/files/documents/profiles.json',
-      fs: fs,
-    );
-    await store.replaceAll(
-      ProfilesDocument(
-        groups: const [ConfigurationRow(id: 1, name: 'Source')],
-        profiles: [
-          NodeRow(
-            id: 9,
-            type: autoSelectorType,
-            name: 'Auto',
-            gid: 1,
-            outboundJson:
-                (AutoSelectorDocument.defaults()
-                      ..gids = <int>[1]
-                      ..name = 'Auto')
-                    .encode(),
-          ),
-        ],
-      ),
-    );
-    await mount(
-      tester,
-      (call) async {
-        if (dutyOp(call) == 'autoSelectorStatus') {
-          return {'phase': 'idle', 'driver': 'ffi'};
-        }
-        return null;
-      },
-      store: ConfigurationStoreSource(
-        resolvePath: () async => {'path': '/app/databases/sager_net.db'},
-        store: store,
-      ),
-    );
-    unawaited(
-      openPage(
-        tester.element(find.byType(HomePage)),
-        const AutoSelectorPage(id: 9),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Auto selector'), findsWidgets);
-    expect(find.text('Filters'), findsWidgets);
     expect(find.byTooltip('Save'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

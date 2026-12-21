@@ -16,19 +16,17 @@ in a way that implies such association or endorsement.
 * sagernet/sing-box — https://github.com/SagerNet/sing-box — GPL-3.0 —
   Copyright (C) 2022 nekohasekai <contact-sagernet@sekai.icu> and contributors.
 * throneproj/Throne (and throneproj/sing-box) — https://github.com/throneproj/Throne —
-* yuedaochangmendian/sbextend — https://github.com/yuedaochangmendian/sbextend —
-  GPL-3.0 (see the fork LICENSE) — v1.15.0-alpha.16-xiaobaf14g.2-flrone.1 (branch
-  flrone/xiaobaf14g.2): the shipped kernel. MiChongs/sing-box
-  (https://github.com/MiChongs/sing-box, commit c9efd37) is its upstream tree: a
-  throneproj alpha.16 base with MiChongs REALITY / XHTTP / VLESS-encryption and the
-  v2ray/mKCP transport; this repository adds the auto-selector group, the
-  DialFailureListener hook and the per-outbound traffic counter the app uses.
+* MiChongs/sing-box — https://github.com/MiChongs/sing-box — GPL-3.0 (see the
+  fork LICENSE) — v1.15.0-beta.3-xiaobaf14g.1 (commit 72913052): the shipped
+  kernel, used as published; a SagerNet 1.15.0-beta.3 base with MiChongs REALITY /
+  XHTTP / VLESS-encryption. The bridge in this repository is layered on top of it;
+  nothing is patched into the kernel.
 * MiChongs/utls — https://github.com/MiChongs/utls — BSD-3-Clause (uTLS) — fork of
-  refraction-networking/utls; used only by the michongs kernel (RealityConfig).
+  refraction-networking/utls; a Go module dependency of the kernel (RealityConfig).
 * The remaining Go module dependencies (quic-go, sing-quic, sing-anytls, sing-snell,
   cloudflare/circl and others) are used unmodified at their pinned versions and remain
-  under each project's own upstream licence. sing, sing-tun and tailscale come from the
-  reF1nd forks and are vendored as source under buildScript/core-patch/localmods.
+  under each project's own upstream licence. sing, sing-tun, wireguard-go and tailscale
+  come from the MiChongs and reF1nd forks as published Go modules.
 
 ### Flutter UI
 

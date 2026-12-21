@@ -47,9 +47,8 @@ MICHONGS_SCHEMA="$ROOT/flutter/assets/schema/sing-box.michongs.json"
 # Kernel fork pin parameters (THRONE_KERNEL=michongs). Keep in sync with the
 # defaults in buildScript/apply-core-patch.sh; the core/schema stamps hash these
 # so a pin bump (or a local fork path content change) forces a rebuild.
-SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/yuedaochangmendian/sbextend}"
-SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-alpha.16-xiaobaf14g.2-flrone.1}"
-SINGBOX_FORK_UTLS_VERSION="${SINGBOX_FORK_UTLS_VERSION:-v0.0.0-20261204161730-77cc72a5b3e6}"
+SINGBOX_FORK_REPO="${SINGBOX_FORK_REPO:-github.com/MiChongs/sing-box}"
+SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-beta.3-xiaobaf14g.1}"
 CORE_DEST="$ROOT/deployment/android-cshared"
 if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
 CORE_STAMP="$CORE_DEST/.input-stamp"
@@ -124,7 +123,7 @@ core_input_stamp() {
             "singbox=${SINGBOX_FORK_REPO}:${SINGBOX_FORK_VERSION}" \
             "abis=${ABIS:-arm64-v8a}" "pgo=$pgo_key" "flavor=$THRONE_FLAVOR" \
             "kernel=$THRONE_KERNEL"
-        printf 'fork-utls=%s\nfork-key=%s\n' "$SINGBOX_FORK_UTLS_VERSION" "$(kernel_fork_stamp_key)"
+        printf 'fork-key=%s\n' "$(kernel_fork_stamp_key)"
     } | sha256sum | cut -d' ' -f1
 }
 

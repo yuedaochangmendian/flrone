@@ -27,7 +27,6 @@ import kotlinx.coroutines.withContext
  *    are settings (Kotlin-owned) and a running service must hot-switch;
  *  * **group deletion** — stops the service and drops the routing profile the
  *    subscription provided;
- *  * **the auto-selector runtime** — it runs inside the kernel;
  *  * **narrow document side effects** — a document write cannot perform them
  *    itself: the GroupSort reposition after a test-result clear
  *    (`sort.reposition`) and the newest-intent bump before a configuration save
@@ -38,12 +37,7 @@ import kotlinx.coroutines.withContext
  * editor's `config`/`read`/`write` — are Dart-owned now
  * (`ConfigurationDocumentService`,
  * `flutter/lib/data/configuration_document_service.dart`).
- * S7 moved the auto-selector editor's document ops there as well
- * (`autoSelectorInfo`/`Save`/`Pin`/`Create`); only the runtime shadow
- * (`autoSelectorStatus`, `autoSelectorRuntimePin`, `autoSelectorRecheck`) stays
- * on this boundary. They never needed the Throne model for the read/write
- * itself, only the same `profiles.json` document Dart owns. What remains as
- * narrow duties are the side effects a document write cannot perform itself:
+ * What remains as narrow duties are the side effects a document write cannot perform itself:
  * the GroupSort reposition after a test-result clear (`sort.reposition`) and
  * the newest-intent bump before a configuration save (`revision.edit`,
  * `GroupRevisions.edit`). The URL-edit hook is no longer one of them: the
@@ -151,21 +145,6 @@ object FlroneProfileDuty {
         "nodeTuningInfo" to { payload -> FlroneNodeTuning.info(payload.requireLong("id")) },
         "nodeTuningSave" to { payload ->
             FlroneNodeTuning.save(payload.requireLong("id"), payload.valueMap("value"))
-        },
-
-        // --- auto selector ---------------------------------------------------
-        // The editor's document ops (info/save/pin/create) are Dart-owned now
-        // (S7, ProfileDocumentService): the selector row is the same
-        // `profiles.json` Dart writes. Only the runtime shadow stays here —
-        // the live status, the pin notice and a recheck request.
-        "autoSelectorStatus" to { _ -> FlroneProfiles.autoSelectorStatus() },
-        "autoSelectorRuntimePin" to { payload ->
-            FlroneProfiles.autoSelectorRuntimePin(payload.requireLong("memberId"))
-            null
-        },
-        "autoSelectorRecheck" to { _ ->
-            FlroneProfiles.autoSelectorRecheck()
-            null
         },
     )
 

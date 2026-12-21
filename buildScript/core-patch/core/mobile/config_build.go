@@ -8,9 +8,9 @@
 // (config_build_golden_test.go); nothing in production calls this yet.
 //
 // Scope is deliberately narrow: a build either reproduces the Kotlin sections
-// exactly or returns an error naming what it cannot represent (auto selectors,
-// mux presets, profile types beyond the Stage-3 matrix). It never emits a config
-// that silently omits an input.
+// exactly or returns an error naming what it cannot represent (mux presets,
+// profile types beyond the Stage-3 matrix). It never emits a config that
+// silently omits an input.
 package mobile
 
 import (
@@ -20,7 +20,6 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
-	"time"
 )
 
 const (
@@ -41,10 +40,6 @@ type configBuildRequest struct {
 	// not fill this field". The golden harness and config.prepare always set it;
 	// a caller that leaves it false falls back to inputs.DeferRuleSets.
 	deferRuleSetsSet bool
-	// clock / clockSet are unix seconds for an auto-selector's freshness and
-	// warm ages; clockSet false mirrors ConfigGenerator's wall-clock default.
-	clock    int64
-	clockSet bool
 	// ctx is the action deadline for production builds. The golden harness
 	// leaves it nil, so frozen fixtures never depend on wall-clock deadlines.
 	ctx context.Context
@@ -137,13 +132,6 @@ type configBuilder struct {
 	// experimental/services section, no proxy tag and a DNS section that falls
 	// through to dns-direct. buildSimpleCoreConfig leaves it false.
 	forTest bool
-	// clock is ConfigGenerator's clock: unix seconds, used by the auto-selector
-	// group for result freshness and warm-health ages.
-	clock int64
-	// selectorPlan / selector are set when the selected profile is an
-	// auto-selector; the group built in buildOutboundsSection reads them.
-	selectorPlan *configSelectorPlan
-	selector     *configAutoSelector
 	// deferRuleSets is GeneratorSettings.deferRuleSets: the golden harness passes
 	// its build.json copy and the production action passes inputs.DeferRuleSets;
 	// neither consumes the consent marker.
@@ -167,13 +155,6 @@ type configBuilder struct {
 	// record before the connection they unlock, so the DNS section names them.
 	echQueryNames []string
 	echResolvers  map[string]string
-
-	// selectorProfileID / selectorMembers are set by buildAutoSelectorGroup when
-	// the generated group is emitted: the selector's profile id and the accepted
-	// members with their kernel tag indexes. buildCoreConfig copies them into the
-	// outcome.
-	selectorProfileID int64
-	selectorMembers   []configSelectorBuiltMember
 }
 
 // configBuildOutcome is one successful build: the exact coreConfig bytes and
@@ -182,18 +163,9 @@ type configBuilder struct {
 type configBuildOutcome struct {
 	coreConfig string
 	// droppedRouteRules names the native route rules the build dropped because
-	// their outbound is an auto-selector: a selector is not a fixed server, so a
-	// single-hop route chain cannot carry it. The action logs each one; a
-	// selector-target rule must never fail the whole build (t6/t12).
+	// their outbound cannot be built as a route outbound. The action logs each
+	// one; a rule targeting an unusable outbound must never fail the whole build.
 	droppedRouteRules []string
-	// selectorProfileID / selectorMembers describe the generated auto-selector
-	// group this build emitted: the selector's profile id and its accepted members
-	// with the plan index their kernel tag carries (`pool-<index>-0`). The
-	// production action records them for the status/pin actions, so a
-	// profiles.json reorder after the build cannot make them map the running
-	// kernel's tags to the wrong profiles. Zero / nil for any other build.
-	selectorProfileID int64
-	selectorMembers   []configSelectorBuiltMember
 }
 
 // buildSimpleCoreConfig is ConfigGenerator.build: the exact coreConfig string
@@ -243,32 +215,9 @@ func buildCoreConfig(
 	// RecordingProfiles.get(profileId) runs first and before the invalid check,
 	// so the selected id leads the set even when the build then fails.
 	reads.record(request.profileID)
-	clock := request.clock
-	if !request.clockSet {
-		clock = time.Now().Unix()
-	}
-	var (
-		profile      configOutbound
-		selector     *configAutoSelector
-		selectorPlan *configSelectorPlan
-	)
-	if strings.TrimSpace(profileRow.Type) == "autoselector" {
-		// AutoSelector.parseFromJson only understands selector fields; the row's
-		// type is the profile's type (ProxyEntity.type), so it is read here
-		// instead of through the strict per-type outbound parser.
-		parsed, invalid := configParseSelectorProfile(*profileRow)
-		if invalid {
-			return configBuildOutcome{}, fmt.Errorf("Profile %d has a type this build cannot use: %s", request.profileID, profileRow.Type)
-		}
-		selector = &parsed
-		selectorPlan = configPlanSelector(request.profileID, *selector, inputs.Profiles, inputs.Groups, clock)
-		profile = configOutbound{id: request.profileID, profileType: "autoselector", name: profileRow.Name}
-	} else {
-		parsed, err := configParseOutboundJSON(*profileRow)
-		if err != nil {
-			return configBuildOutcome{}, err
-		}
-		profile = parsed
+	profile, err := configParseOutboundJSON(*profileRow)
+	if err != nil {
+		return configBuildOutcome{}, err
 	}
 	// The custom full-config profile is gone. It replaced the whole core config,
 	// so WARP and the app route table were silently not applied; nothing has been
@@ -304,9 +253,6 @@ func buildCoreConfig(
 		request:       request,
 		settings:      inputs.Settings,
 		vpnMode:       inputs.Mode == serviceModeVPN,
-		clock:         clock,
-		selectorPlan:  selectorPlan,
-		selector:      selector,
 		nativeRoute:   nativeRoute,
 		deferRuleSets: deferRuleSets,
 		reads:         reads,
@@ -366,8 +312,6 @@ func buildCoreConfig(
 	}
 	return configBuildOutcome{
 		coreConfig:        string(encoded),
-		selectorProfileID: builder.selectorProfileID,
-		selectorMembers:   builder.selectorMembers,
 		droppedRouteRules: droppedRouteRules,
 	}, nil
 }
@@ -785,52 +729,39 @@ func (builder *configBuilder) routeExcludeAddresses() []string {
 // `direct`.
 func (builder *configBuilder) buildOutboundsSection(profile configOutbound, route configRouteProfile) error {
 	warpWrap := builder.settings.EnableWarp
-	if builder.selectorPlan != nil && builder.selector != nil {
-		// An auto-selector ignores the request's landing / front pair: every
-		// member is built with the pair of the group it came from.
-		if err := builder.buildAutoSelectorGroup(*builder.selector, builder.selectorPlan); err != nil {
-			return err
-		}
-		if warpWrap {
-			if err := builder.buildWarpInFrontOfSelector(); err != nil {
-				return err
-			}
-		}
+	hopIDs := make([]int64, 0, len(profile.hops)+3)
+	if builder.request.landingProxyID > 0 {
+		hopIDs = append(hopIDs, builder.request.landingProxyID)
+	}
+	if profile.profileType == "chain" {
+		hopIDs = append(hopIDs, configUnwrapChain(profile)...)
 	} else {
-		hopIDs := make([]int64, 0, len(profile.hops)+3)
-		if builder.request.landingProxyID > 0 {
-			hopIDs = append(hopIDs, builder.request.landingProxyID)
-		}
-		if profile.profileType == "chain" {
-			hopIDs = append(hopIDs, configUnwrapChain(profile)...)
-		} else {
-			hopIDs = append(hopIDs, profile.id)
-		}
-		if builder.request.frontProxyID > 0 {
-			hopIDs = append(hopIDs, builder.request.frontProxyID)
-		}
-		if len(hopIDs) == 0 {
-			return fmt.Errorf("The chain has no hops")
-		}
-		if warpWrap {
-			// Exit first: WARP becomes `proxy` and dials the first stored hop, which
-			// takes the `warp-bypass` tag.
-			hopIDs = append([]int64{configWarpProfileID}, hopIDs...)
-		}
-		origin := &configHopOrigin{
-			groupName: builder.request.groupName,
-			landingID: builder.request.landingProxyID,
-			frontID:   builder.request.frontProxyID,
-		}
-		if profile.profileType == "chain" {
-			origin.profileName = profile.name
-			origin.profileHops = profile.hops
-		}
-		if _, err := configBuildChain(builder.inputs.Profiles, builder.settings, hopIDs,
-			tagMainChainPrefix, true, true, warpWrap, 0, &builder.outbounds, &builder.endpoints,
-			builder.ctx.directDomainStrategy(), builder.collectECHQueryName, origin, builder.reads); err != nil {
-			return err
-		}
+		hopIDs = append(hopIDs, profile.id)
+	}
+	if builder.request.frontProxyID > 0 {
+		hopIDs = append(hopIDs, builder.request.frontProxyID)
+	}
+	if len(hopIDs) == 0 {
+		return fmt.Errorf("The chain has no hops")
+	}
+	if warpWrap {
+		// Exit first: WARP becomes `proxy` and dials the first stored hop, which
+		// takes the `warp-bypass` tag.
+		hopIDs = append([]int64{configWarpProfileID}, hopIDs...)
+	}
+	origin := &configHopOrigin{
+		groupName: builder.request.groupName,
+		landingID: builder.request.landingProxyID,
+		frontID:   builder.request.frontProxyID,
+	}
+	if profile.profileType == "chain" {
+		origin.profileName = profile.name
+		origin.profileHops = profile.hops
+	}
+	if _, err := configBuildChain(builder.inputs.Profiles, builder.settings, hopIDs,
+		tagMainChainPrefix, true, true, warpWrap, 0, &builder.outbounds, &builder.endpoints,
+		builder.ctx.directDomainStrategy(), builder.collectECHQueryName, origin, builder.reads); err != nil {
+		return err
 	}
 
 	routeSuffix := 0

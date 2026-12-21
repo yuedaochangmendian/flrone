@@ -85,7 +85,7 @@ void main() {
           'Privacy policy',
           'Terms of service',
           'Full licence text & NOTICE',
-          'Kernel: sbextend fork',
+          'Kernel: MiChongs/sing-box',
           'sing-box upstream',
         ];
         for (final label in obligations) {

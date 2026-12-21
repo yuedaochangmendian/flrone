@@ -6,7 +6,6 @@ import '../widgets.dart';
 import '../core/proxy_memory.dart';
 import 'node_json_page.dart';
 import 'protocol_form_page.dart';
-import 'auto_selector_page.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -160,9 +159,7 @@ class _NodeRow extends ConsumerWidget {
 
   Future<void> _edit(BuildContext context) async {
     final typeKey = node['typeKey']?.toString() ?? '';
-    if (node['isSelector'] == true || typeKey == 'autoselector') {
-      await openPage(context, AutoSelectorPage(id: _id));
-    } else if (typeKey == 'custom') {
+    if (typeKey == 'custom') {
       // The typed form has no custom editor; the JSON page is its only editor.
       await openPage(context, NodeJsonPage(id: _id));
     } else {
@@ -172,7 +169,7 @@ class _NodeRow extends ConsumerWidget {
   }
 
   /// The raw-document editor beside the typed one: every row keeps a JSON form,
-  /// including the selector and custom rows whose Edit already lands on it.
+  /// including custom rows whose Edit lands on it.
   Future<void> _editJson(BuildContext context) async {
     await openPage(context, NodeJsonPage(id: _id));
     await onChanged();

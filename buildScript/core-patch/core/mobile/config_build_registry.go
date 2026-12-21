@@ -5,8 +5,8 @@
 // builder's dispatch, the test-config skip list, the new-outbound template list
 // and the coverage test read it (through the derived sets below) instead of
 // maintaining parallel switches. Types whose parse/build happen before the
-// table (direct, custom, chain, autoselector) stay in config_build_outbound.go
-// and are carried here as configStoredConstructs.
+// table (direct, custom, chain) stay in config_build_outbound.go and are
+// carried here as configStoredConstructs.
 package mobile
 
 import "fmt"
@@ -26,6 +26,7 @@ type configOutboundSpec struct {
 //
 //   - hysteria2: the factory maps it to Hysteria, but this builder keeps a
 //     separate spec because its parser selects protocol version 2.
+//
 // The openvpn-client row alias was removed with the endpoint outbound types (t14).
 var configFactoryAliases = map[string]string{
 	"hysteria2": "hysteria",
@@ -36,7 +37,7 @@ var configFactoryAliases = map[string]string{
 // (parse/build happen before the table lookup in config_build_outbound.go).
 // They are creatable in the factory and testable as candidates, so every
 // derived "known type" set includes them.
-var configStoredConstructs = []string{"custom", "direct", "chain", "autoselector"}
+var configStoredConstructs = []string{"custom", "direct", "chain"}
 
 // configCanonicalStoredType is OutboundFactory.canonicalType for the remaining
 // stored alias; the derived registries below canonicalise through it.

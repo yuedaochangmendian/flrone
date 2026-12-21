@@ -115,7 +115,6 @@ object FlroneCatalog {
         type = StoredProfile.displayType(profile.type, profile.outboundJson),
         delay = profile.latency,
         testedAt = profile.latencyAt * 1000L,
-        isSelector = profile.type == "autoselector",
     )
 
     /** Internal for the JVM tests that pin the card's effective refresh interval. */

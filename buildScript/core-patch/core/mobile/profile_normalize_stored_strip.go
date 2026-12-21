@@ -102,8 +102,6 @@ func profileStoredStripTopKeys(rawType string) map[string]bool {
 		return profileStoredCustomFields
 	case "chain":
 		return profileStoredChainFields
-	case "autoselector":
-		return profileStoredAutoSelectorFields
 	}
 	return nil
 }

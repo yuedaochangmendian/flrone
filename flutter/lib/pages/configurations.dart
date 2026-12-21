@@ -10,7 +10,6 @@ import 'configuration_editor.dart';
 import 'configuration_details_page.dart';
 import 'protocol_form_page.dart';
 import 'nodes_page.dart';
-import 'auto_selector_page.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -1175,19 +1174,6 @@ class _AddConfigurationMenuState extends ConsumerState<AddConfigurationMenu> {
     }
   }
 
-  Future<void> _createSelector() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      // The new selector tracks the group the user is looking at, not whichever group happens to be first.
-      if (mounted) await openPage(context, const AutoSelectorPage(id: 0));
-    } catch (error) {
-      if (mounted) ref.read(boxControllerProvider).report(error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _createNode(String type) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -1251,11 +1237,6 @@ class _AddConfigurationMenuState extends ConsumerState<AddConfigurationMenu> {
               context,
               const ConfigurationForm(initial: {'content': '{}'}),
             ),
-          ),
-          PopupMenuItem(
-            glyph: AppGlyphs.shuffle,
-            label: context.tr('Auto selector'),
-            onPressed: _createSelector,
           ),
         ],
       ),
@@ -1342,19 +1323,6 @@ class _AddConfigurationPageState extends ConsumerState<AddConfigurationPage> {
     }
   }
 
-  Future<void> _createSelector() async {
-    if (_loading) return;
-    setState(() => _loading = true);
-    try {
-      // The new selector tracks the group the user is looking at, not whichever group happens to be first.
-      if (mounted) await openPage(context, const AutoSelectorPage(id: 0));
-    } catch (error) {
-      if (mounted) ref.read(boxControllerProvider).report(error);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
   Future<void> _createNode(String type) async {
     if (_loading) return;
     setState(() => _loading = true);
@@ -1428,11 +1396,6 @@ class _AddConfigurationPageState extends ConsumerState<AddConfigurationPage> {
             title: Text(context.tr('New profile')),
             widget: const ConfigurationForm(initial: {'content': '{}'}),
             forceFull: false,
-          ),
-          ListItem(
-            leading: const GlyphIcon(AppGlyphs.shuffle),
-            title: Text(context.tr('Auto selector')),
-            onTap: _loading ? null : _createSelector,
           ),
         ],
         footer: context.tr(

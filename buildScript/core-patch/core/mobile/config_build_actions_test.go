@@ -166,36 +166,6 @@ const configBuildSelectedChainProfiles = `{
   ]
 }`
 
-const configBuildSelectorProfiles = `{
-  "version": 1,
-  "nextProfileId": 10,
-  "nextGroupId": 3,
-  "profiles": [
-    {"id": 1, "type": "autoselector", "name": "Selector", "gid": 0, "user_order": 0,
-     "outbound_json": "{\"type\":\"autoselector\",\"gids\":[1,2]}"},
-    {"id": 2, "type": "shadowsocks", "name": "Node Alpha", "gid": 1, "user_order": 0,
-     "outbound_json": "{\"type\":\"shadowsocks\",\"server\":\"198.51.100.21\",\"server_port\":8388,\"method\":\"aes-256-gcm\",\"password\":\"alpha\"}"},
-    {"id": 3, "type": "shadowsocks", "name": "Node Bravo", "gid": 1, "user_order": 1,
-     "outbound_json": "{\"type\":\"shadowsocks\",\"server\":\"198.51.100.22\",\"server_port\":8389,\"method\":\"aes-256-gcm\",\"password\":\"bravo\"}"},
-    {"id": 4, "type": "http", "name": "Node Charlie", "gid": 2, "user_order": 0,
-     "outbound_json": "{\"type\":\"http\",\"server\":\"198.51.100.23\",\"server_port\":8443,\"username\":\"user\",\"password\":\"pass\"}"},
-    {"id": 5, "type": "http", "name": "Not a member", "gid": 0, "user_order": 1,
-     "outbound_json": "{\"type\":\"http\",\"server\":\"198.51.100.24\",\"server_port\":8443,\"username\":\"user\",\"password\":\"pass\"}"},
-    {"id": 6, "type": "http", "name": "Landing One", "gid": 0, "user_order": 2,
-     "outbound_json": "{\"type\":\"http\",\"server\":\"198.51.100.25\",\"server_port\":8443,\"username\":\"user\",\"password\":\"pass\"}"},
-    {"id": 7, "type": "socks", "name": "Front One", "gid": 0, "user_order": 3,
-     "outbound_json": "{\"type\":\"socks\",\"server\":\"198.51.100.26\",\"server_port\":1080,\"version\":\"5\"}"},
-    {"id": 8, "type": "http", "name": "Landing Two", "gid": 0, "user_order": 4,
-     "outbound_json": "{\"type\":\"http\",\"server\":\"198.51.100.27\",\"server_port\":8443,\"username\":\"user\",\"password\":\"pass\"}"},
-    {"id": 9, "type": "socks", "name": "Front Two", "gid": 0, "user_order": 5,
-     "outbound_json": "{\"type\":\"socks\",\"server\":\"198.51.100.28\",\"server_port\":1080,\"version\":\"5\"}"}
-  ],
-  "groups": [
-    {"id": 1, "name": "Group One", "display_order": 0, "landing_proxy_id": 6, "front_proxy_id": 7},
-    {"id": 2, "name": "Group Two", "display_order": 1, "landing_proxy_id": 8, "front_proxy_id": 9}
-  ]
-}`
-
 func TestConfigBuildActionIsRegistered(t *testing.T) {
 	if configBuildMethod != Method("configBuild") {
 		t.Fatalf("wire name = %q, want configBuild", configBuildMethod)
@@ -330,22 +300,6 @@ func TestConfigBuildInvolvedProfilesSelectedChain(t *testing.T) {
 	}
 	_, _, involved := configBuildReplyDecode(t, data)
 	if want := []int64{1, 5, 3, 2, 6}; !reflect.DeepEqual(involved, want) {
-		t.Fatalf("involvedProfileIds = %v, want %v", involved, want)
-	}
-}
-
-// An auto selector records every build member first (rejectedMembers reads them
-// all before any chain is built), then each member's own group landing / front
-// pair. Non-members never appear.
-func TestConfigBuildInvolvedProfilesAutoSelector(t *testing.T) {
-	writeConfigBuildFixture(t, configBuildSelectorProfiles, baseSettingsJSON(t, "1", nil), `[]`)
-
-	data, code := configBuildActionWire(t, `{}`)
-	if code != actionCodeSuccess {
-		t.Fatalf("action code = %d", code)
-	}
-	_, _, involved := configBuildReplyDecode(t, data)
-	if want := []int64{1, 2, 3, 4, 6, 7, 8, 9}; !reflect.DeepEqual(involved, want) {
 		t.Fatalf("involvedProfileIds = %v, want %v", involved, want)
 	}
 }

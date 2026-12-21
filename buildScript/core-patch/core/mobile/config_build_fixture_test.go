@@ -25,9 +25,6 @@ type configFixtureBuildFile struct {
 	LandingProxyID    *int64 `json:"landingProxyId"`
 	FrontProxyID      *int64 `json:"frontProxyId"`
 	GroupName         string `json:"groupName"`
-	// ClockUnixSeconds pins ConfigGenerator's clock for an auto-selector case
-	// (result freshness and warm-health ages); absent means wall time.
-	ClockUnixSeconds *int64 `json:"clockUnixSeconds"`
 	// OutboundMode is ConfigGeneratorGoldenTest's case-level FlroneMode override
 	// (rule / global / direct). Absent means rule, exactly like the Kotlin
 	// oracle's optString default; the settings document's flrone_outbound_mode is
@@ -136,10 +133,6 @@ func loadConfigBuildFixture(caseDir string) (*simpleConfigInputs, configBuildReq
 		groupName:        buildFile.GroupName,
 		deferRuleSets:    buildFile.DeferRuleSets,
 		deferRuleSetsSet: true,
-	}
-	if buildFile.ClockUnixSeconds != nil {
-		request.clock = *buildFile.ClockUnixSeconds
-		request.clockSet = true
 	}
 	inputs := &simpleConfigInputs{
 		Selection:      selection,

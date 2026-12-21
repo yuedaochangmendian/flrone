@@ -44,7 +44,6 @@ class StoredProfileTest {
             "ssh" to "SSH",
             "naive" to "Naive",
             "chain" to "Chain Proxy",
-            "autoselector" to "Auto Selector",
             "direct" to "Direct",
         )
         for ((type, label) in expected) {
@@ -161,13 +160,6 @@ class StoredProfileTest {
         assertEquals("h.example:443", StoredProfile.displayAddress("hysteria", """{"type":"hysteria","server":"h.example","server_port":443}"""))
     }
 
-    @Test
-    fun `an auto selector shows the groups it tracks`() {
-        // No document store in this test: the lookup answers null for every group id.
-        assertEquals("missing group", StoredProfile.displayAddress("autoselector", """{"gids":[7]}"""))
-        assertEquals("no group", StoredProfile.displayAddress("autoselector", """{"gids":[]}"""))
-    }
-
     // ------------------------------------------------------------------------------------------------ security
 
     @Test
@@ -267,7 +259,6 @@ class StoredProfileTest {
 
     @Test
     fun `the validator keeps the types this core cannot judge`() {
-        assertFalse(StoredProfile.isInvalidDocument("autoselector", """{"gids":[]}"""))
         assertFalse(StoredProfile.isInvalidDocument("hysteria2", """{"type":"hysteria2"}"""))
         // Unsupported/unknown types reach parseOutbound as InvalidOutbound, which the validator keeps.
         assertTrue(StoredProfile.isInvalidDocument("tailscale", """{}"""))

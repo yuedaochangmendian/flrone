@@ -48,8 +48,7 @@ type profileSelection struct {
 // because a fallback could silently start a profile other than the one the UI
 // showed. There is no production fallback to settings — the fixture and
 // buildTest entries that keep the settings selection are test-only sources, not
-// a migration path. The auto-selector status read treats absence/invalid as
-// "no selection" because it only decorates a status.
+// a migration path.
 func readProfileSelection(dir string) (*profileSelection, error) {
 	path := filepath.Join(dir, profileSelectionDocumentName)
 	data, err := os.ReadFile(path)

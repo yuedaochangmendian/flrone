@@ -160,7 +160,6 @@ func TestGetRouteObjectAnswersDefaultsWhenMissing(t *testing.T) {
 func nativeRouteTestProfiles() []simpleConfigProfile {
 	return []simpleConfigProfile{
 		{ID: 2, Type: "vless", Name: "Node"},
-		{ID: 3, Type: "autoselector", Name: "Selector"},
 	}
 }
 
@@ -168,7 +167,6 @@ func TestNativeRouteProfileMapsTagsAndDropsUnbuildableRules(t *testing.T) {
 	route := testNativeRouteObject()
 	route["rules"] = []any{
 		map[string]any{"action": "route", "outbound": "route-2", "domain_suffix": []any{"cn.test"}},
-		map[string]any{"action": "route", "outbound": "route-3"},
 		map[string]any{"action": "route", "outbound": "route-99"},
 		map[string]any{"action": "route", "outbound": "nowhere-tag"},
 	}
@@ -183,11 +181,11 @@ func TestNativeRouteProfileMapsTagsAndDropsUnbuildableRules(t *testing.T) {
 	if !reflect.DeepEqual(ids, []int64{2}) {
 		t.Fatalf("used outbound ids = %v, want [2]", ids)
 	}
-	if len(dropped) != 3 {
-		t.Fatalf("dropped = %#v, want three messages", dropped)
+	if len(dropped) != 2 {
+		t.Fatalf("dropped = %#v, want two messages", dropped)
 	}
 	joined := strings.Join(dropped, "\n")
-	for _, want := range []string{"auto-selector", "no longer exists", "unknown outbound"} {
+	for _, want := range []string{"no longer exists", "unknown outbound"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("dropped messages do not mention %q: %s", want, joined)
 		}

@@ -85,11 +85,6 @@ func handleConfigBuildContext(ctx context.Context, raw json.RawMessage) (any, er
 		// inbound and the family guard), so the override belongs on the inputs.
 		inputs.Mode = serviceMode(request.Mode)
 	}
-	// SettingsMapper.routingInput attaches CoreMemberCheck in a background
-	// process; the golden harness leaves it nil. Without it a member the core
-	// refuses would stay in the group and fail the whole start instead of being
-	// dropped the way Kotlin drops it.
-	inputs.MemberCheck = configCoreMemberCheck
 	buildRequest := configBuildRequestFromSelection(inputs)
 	if request.DeferRuleSets != nil {
 		buildRequest.deferRuleSets = *request.DeferRuleSets
@@ -102,20 +97,11 @@ func handleConfigBuildContext(ctx context.Context, raw json.RawMessage) (any, er
 		// pins them); wrapping them here would break that comparison.
 		return nil, err
 	}
-	// A global-table rule that names an auto-selector cannot be built (a route
-	// outbound is a single-hop chain and a selector is not a fixed server). The
-	// builder drops it so the rest of the table still routes; name it here so the
-	// drop is visible in the kernel log instead of silently changing the policy.
+	// A global-table rule whose outbound cannot be built is dropped by the
+	// builder so the rest of the table still routes; name it here so the drop is
+	// visible in the kernel log instead of silently changing the policy.
 	for _, dropped := range outcome.droppedRouteRules {
-		pump.push(LogLevelWarn, "config.build: dropped route rule "+dropped+
-			": an auto-selector is not a fixed server and cannot be a route outbound")
-	}
-	// Remember the generated auto-selector's member order for the status/pin
-	// actions. profiles.json is Dart's and keeps moving (latency results reorder
-	// the plan); only this build-time record still describes what the running
-	// kernel carries. The record is in-process, like the kernel itself.
-	if outcome.selectorProfileID > 0 && len(outcome.selectorMembers) > 0 {
-		recordConfigSelectorBuild(outcome.selectorProfileID, outcome.selectorMembers)
+		pump.push(LogLevelWarn, "config.build: dropped route rule "+dropped)
 	}
 	deferRuleSets := buildRequest.deferRuleSets
 	reply := configBuildReply{
@@ -145,15 +131,6 @@ func configBuildLogLine(
 		" involved=" + strconv.Itoa(len(involved)) +
 		" defer=" + strconv.FormatBool(deferRuleSets) +
 		" took=" + elapsed.Round(time.Microsecond).String()
-}
-
-// configCoreMemberCheck is SettingsMapper.CoreMemberCheck: IsValid's core half
-// for one auto-selector member. The builder has already built the exact object
-// it would emit, so only the core's option parser can still refuse it. An empty
-// string means accepted. The verdict is memoised by the exact canonical payload
-// (see configCoreMemberCheckWith); a nil/blank config is never cached.
-func configCoreMemberCheck(id int64, outbound configOutbound, object map[string]any) string {
-	return configCoreMemberCheckWith(configMemberVerdicts, CheckConfig, id, outbound, object)
 }
 
 // parseConfigBuildActionRequest accepts an absent payload (`{}`, `null`, empty)

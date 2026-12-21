@@ -60,7 +60,6 @@
     <string name="test_engine_ip_current_unsupported">Çalışan bağlantının IP testi desteklenmiyor</string>
     <string name="test_engine_fg_busy">Arka planda çalışıyor…</string>
     <string name="test_engine_fg_subscriptions">Abonelikler güncelleniyor…</string>
-    <string name="autosel_notice_not_running">Çalışan bir otomatik seçici yok.</string>
     <string name="backup_open_label">Throne yedeğini geri yükle</string>
     <string name="update_channel_stable">Kanal: kararlı sürümler</string>
     <string name="update_channel_beta">Kanal: kararlı ve ön sürümler</string>

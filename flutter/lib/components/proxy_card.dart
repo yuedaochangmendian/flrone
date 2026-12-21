@@ -316,13 +316,6 @@ class ProxyNodeCard extends ConsumerWidget {
           glyph: AppGlyphs.edit,
           label: context.tr('Edit'),
           onPressed: () async {
-            if (node['isSelector'] == true) {
-              await openPage(
-                context,
-                AutoSelectorPage(id: (node['id'] as num?)?.toInt() ?? 0),
-              );
-              return;
-            }
             // Throne's node Edit opens the typed editor; the JSON document is the secondary entry.
             await openForm(
               context,

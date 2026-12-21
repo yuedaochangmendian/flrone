@@ -21,7 +21,7 @@
 //     outbound and the endpoint registry in this build refuses the template, so
 //     a kernel without (say) QUIC cannot seed a node it could never start.
 //
-// `custom`, `chain` and `autoselector` are Throne's own stored constructs, not
+// `custom` and `chain` are Throne's own stored constructs, not
 // kernel outbound types; the config builder expands them, so they carry no
 // registry check.
 package mobile
@@ -38,12 +38,12 @@ import (
 
 // profileNewOutboundTypes is OutboundFactory.ALL_TYPES minus tailscale/extracore,
 // in the factory's order, with the hysteria2 alias kept as an input name. That is
-// 18 types: the 14 configOutboundSpecs entries (hysteria2 included) plus the
-// four stored-only constructs (configStoredConstructs). The membership equality
+// 17 types: the 14 configOutboundSpecs entries (hysteria2 included) plus the
+// three stored-only constructs (configStoredConstructs). The membership equality
 // with the canonical registry is pinned by the coverage test
 // (TestCoverageProfileNewOutboundMatchesRegistry in config_build_coverage_test.go).
 var profileNewOutboundTypes = []string{
-	"socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan",
+	"socks", "http", "shadowsocks", "chain", "vmess", "trojan",
 	"vless", "hysteria", "hysteria2", "tuic", "anytls",
 	"snell", "shadowtls",
 	"ssh", "custom", "naive", "direct",
@@ -75,27 +75,18 @@ var profileNewOutboundTemplates = map[string]string{
 	// Snell/ShadowTLS always write their version/transport.
 	"snell":     `{"type":"snell","version":4}`,
 	"shadowtls": `{"type":"shadowtls","version":1}`,
-	"ssh":         `{"type":"ssh"}`,
+	"ssh":       `{"type":"ssh"}`,
 	// naive's constructor turns TLS on; naiveTls() always writes enabled.
 	"naive": `{"tls":{"enabled":true},"type":"naive"}`,
-	// The three Throne stored-only shapes write every key, empty values included.
+	// The two Throne stored-only shapes write every key, empty values included.
 	"custom": `{"config":"","name":"","subtype":"","type":"custom"}`,
 	"chain":  `{"list":[],"name":"","type":"chain"}`,
-	"autoselector": `{"active_size":8,"balance":false,"balance_interval_sec":30,` +
-		`"balance_mode":"rotate","bench_interval_sec":600,"build_limit":300,` +
-		`"connectivity_url":"","country_filter":"","dial_retries":2,` +
-		`"exclude_unavailable":true,"expected":3,"gid":-1,"gids":[],"history":[],` +
-		`"interrupt_on_switch":true,"interval_sec":300,"last_built":[],` +
-		`"last_built_at":0,"max_rtt_ms":0,"name":"","name_filter":"","pinned_id":-1,` +
-		`"pool":[],"pool_cap":1000,"pool_ranked_at":0,"result_validity_mins":1440,` +
-		`"sampling":10,"test_url":"","tolerance_ms":300,"type":"autoselector",` +
-		`"watch_interval_sec":15}`,
 }
 
 // profileNewOutboundKernel says where the kernel registers a type: "outbound",
 // "endpoint", or "" for a Throne stored-only construct the config builder
-// expands itself. It keeps the registry check honest without pretending chain,
-// custom and autoselector are kernel types.
+// expands itself. It keeps the registry check honest without pretending chain
+// and custom are kernel types.
 //
 // Endpoint protocol types (wireguard/masque/openvpn/openconnect) are retired
 // from the outbound surface in this build; t11 reintroduces endpoints under
@@ -106,23 +97,22 @@ type profileNewOutboundKernelEntry struct {
 }
 
 var profileNewOutboundKernel = map[string]profileNewOutboundKernelEntry{
-	"direct":       {registry: "outbound", name: "direct"},
-	"http":         {registry: "outbound", name: "http"},
-	"socks":        {registry: "outbound", name: "socks"},
-	"shadowsocks":  {registry: "outbound", name: "shadowsocks"},
-	"vmess":        {registry: "outbound", name: "vmess"},
-	"vless":        {registry: "outbound", name: "vless"},
-	"trojan":       {registry: "outbound", name: "trojan"},
-	"hysteria":     {registry: "outbound", name: "hysteria"},
-	"tuic":         {registry: "outbound", name: "tuic"},
-	"anytls":       {registry: "outbound", name: "anytls"},
-	"shadowtls":    {registry: "outbound", name: "shadowtls"},
-	"snell":        {registry: "outbound", name: "snell"},
-	"ssh":          {registry: "outbound", name: "ssh"},
-	"naive":        {registry: "outbound", name: "naive"},
-	"custom":       {},
-	"chain":        {},
-	"autoselector": {},
+	"direct":      {registry: "outbound", name: "direct"},
+	"http":        {registry: "outbound", name: "http"},
+	"socks":       {registry: "outbound", name: "socks"},
+	"shadowsocks": {registry: "outbound", name: "shadowsocks"},
+	"vmess":       {registry: "outbound", name: "vmess"},
+	"vless":       {registry: "outbound", name: "vless"},
+	"trojan":      {registry: "outbound", name: "trojan"},
+	"hysteria":    {registry: "outbound", name: "hysteria"},
+	"tuic":        {registry: "outbound", name: "tuic"},
+	"anytls":      {registry: "outbound", name: "anytls"},
+	"shadowtls":   {registry: "outbound", name: "shadowtls"},
+	"snell":       {registry: "outbound", name: "snell"},
+	"ssh":         {registry: "outbound", name: "ssh"},
+	"naive":       {registry: "outbound", name: "naive"},
+	"custom":      {},
+	"chain":       {},
 }
 
 // profileNewOutboundTemplateContext carries the two registries the capability

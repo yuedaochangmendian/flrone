@@ -2,7 +2,7 @@ package io.flrone.bridge
 
 // App-level doze detection. The kernel action bus used to tie device doze to
 // Flutter's paused/hidden lifecycle, which only means the app was backgrounded:
-// that paused the instance and starved auto-selector/URLTest/WireGuard periodic
+// that paused the instance and starved URLTest/WireGuard periodic
 // recovery. Here the host watches the real PowerManager facts instead — the
 // screen must be off AND the device must be in idle maintenance — and forwards
 // the result to the process-wide kernel action bus (KernelActions.setDoze).

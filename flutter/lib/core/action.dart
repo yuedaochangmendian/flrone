@@ -39,10 +39,9 @@ enum ActionMethod {
   // ADR 0005 final stage: the profile data surface left the action bus. Go no
   // longer reads Room's profile/group tables (they stopped being written when
   // Dart became the authority), and the model-bound operations are platform
-  // duties now (`profiles.platform` -> FlroneProfileDuty). The nine
-  // profileStats/profileNode*/configurationReorder/nodeDelete/profileClear*/
-  // autoSelectorSave methods that used to be here are gone with
-  // profile_actions.go and autoselector_actions.go.
+  // duties now (`profiles.platform` -> FlroneProfileDuty). The
+  // profileStats/profileNode*/configurationReorder/nodeDelete/profileClear*
+  // methods that used to be here are gone with profile_actions.go.
   //
   // The speed-test metadata and the test-session control plane remain on the
   // bus. The progress feed is still a channel push; the five
@@ -50,11 +49,6 @@ enum ActionMethod {
   // speed_test_actions.go and test_session_actions.go.
   speedTestOutbounds,
   groupNodes,
-  // The running selector's live status (auto_selector_status_action.go): the
-  // service engine owns the box in FFI mode, so the host shadow cannot read it.
-  autoSelectorStatus,
-  // Pin/recheck the running selector through the kernel (auto_selector_action.go).
-  autoSelectorAction,
 
   // The profile editor's document codec (profile_codec_actions.go). These are
   // pure functions over one sing-box outbound string: they parse and re-emit it
@@ -138,7 +132,6 @@ enum ActionMethod {
 
   // Bridge performance controls (performance_actions.go); wire names are pinned
   // by action_contract.py.
-  setScreenOff,
   setDoze,
 
   // OpenVPN/OpenConnect sign-in challenges (vpn_auth_actions.go). The status

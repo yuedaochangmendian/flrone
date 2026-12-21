@@ -800,8 +800,8 @@ class FlronePlatformBridge(
                 // through `profiles.applyDocument` into Dart's ProfileStore. The named
                 // `profiles.*` arms this file used to carry are ONE duty boundary now:
                 // what is left needs the Throne outbound model (parsing/validation),
-                // the subscription queue, a Kotlin-owned selection setting, or the
-                // auto-selector runtime. `FlroneProfileDuty` lists every op, and
+                // the subscription queue, or a Kotlin-owned selection setting.
+                // `FlroneProfileDuty` lists every op, and
                 // tools/diagnostics/platform_duty_audit.py holds it to the Dart call
                 // sites. `profiles.list`, `profiles.scan` and `profiles.scan.close`
                 // were dead (no Dart caller; QR scanning uses `scan.qr` +

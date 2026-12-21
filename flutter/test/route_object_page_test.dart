@@ -95,8 +95,7 @@ void main() {
         };
       case ActionMethod.groupNodes:
         return <Object?>[
-          <String, dynamic>{'id': 7, 'tag': 'Node Seven', 'isSelector': false},
-          <String, dynamic>{'id': 3, 'tag': 'Selector', 'isSelector': true},
+          <String, dynamic>{'id': 7, 'tag': 'Node Seven'},
         ];
       default:
         return null;

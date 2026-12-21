@@ -20,7 +20,6 @@ const _pageLibraries = {
   'pages/settings_pages.dart',
   'pages/routing_page.dart',
   'pages/route_object_page.dart',
-  'pages/auto_selector_page.dart',
   'pages/speed_test_page.dart',
   'pages/node_tuning_page.dart',
 };

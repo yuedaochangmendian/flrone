@@ -26,7 +26,7 @@ import (
 //	    profiles.json           Dart-owned profile document
 //	    settings.json           Kotlin-owned settings document
 //	    route_object.json       native sing-box route document (Go-owned fixture input)
-//	    build.json              build call overrides (selectedProfileId / mode / clock / expectError)
+//	    build.json              build call overrides (selectedProfileId / mode / expectError)
 //	    expected.json           exact coreConfig string produced by ConfigGeneratorGoldenTest
 //
 // ConfigGeneratorGoldenTest (app/src/test/java/io/nekohasekai/sagernet/outbound/config/)
@@ -67,8 +67,8 @@ type configGoldenDocument struct {
 // only documentation now: every committed fixture must hard-compare, so a
 // `goStage` / `requires` marker in build.json is a stale escape hatch the harness
 // refuses instead of honouring. Stages 0-4 are in (Stage 3 = WARP and custom full
-// configs, Stage 4 = the DNS / route surface), Stage 5 adds auto-selectors.
-const configGoBuilderStage = 5
+// configs, Stage 4 = the DNS / route surface).
+const configGoBuilderStage = 4
 
 // configGoldenFixtureRoot answers the fixture directory and whether it came
 // from FLRONE_CONFIG_GOLDEN_DIR. The patched core tree is normally assembled

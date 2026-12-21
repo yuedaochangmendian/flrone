@@ -598,7 +598,6 @@ UI_SUBSCRIPTION_COMMANDS = {
 PROFILES_DOC_OPS = {
     "applyDocument", "configurationWrite", "configurationClearTestResults",
     "nodeReorder", "configurationReorder", "configurationNodeList",
-    "autoSelectorSave", "autoSelectorPin", "autoSelectorCreate",
     "applyRestoredProfiles",
 }
 PAYLOAD_KEYS = {

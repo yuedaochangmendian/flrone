@@ -1,7 +1,7 @@
 """The `profiles.platform` duty contract (ADR 0005 final stage).
 
 The profile editor's Kotlin-only work — parsing, validation, the subscription
-queue, the selection settings, the auto-selector runtime — crosses the bridge as
+queue, the selection settings — crosses the bridge as
 ONE channel method, `profiles.platform` with `{op, payload}`. That keeps the
 channel surface small, but it also hides the op names and their payload keys from
 the method-level channel audit: a renamed op or key would surface only as a
@@ -19,9 +19,7 @@ This script closes that gap by checking the two tables against each other:
     `nodeList`, `nodeReorder`, and the configuration editor's `config`, `read`,
     `write`) are listed in DART_DOCUMENT_OPS, the four selection ops that moved
     to Dart in ADR 0008 S4 (`select`, `persistSelection`, `selectMember`,
-    `switchRelative`) are listed in DART_SELECTION_OPS, and S7's auto-selector
-    editor ops (`autoSelectorInfo`, `autoSelectorSave`, `autoSelectorPin`,
-    `autoSelectorCreate`) are listed in DART_AUTO_SELECTOR_OPS. None may reappear
+    `switchRelative`) are listed in DART_SELECTION_OPS. None may reappear
     in the Kotlin table or cross `profiles.platform` again — a leftover handler
     or call would be a second reader/writer of the same document/selection, not
     a harmless duplicate. Partial ownership is thereby a gate, not an omission.
@@ -116,19 +114,6 @@ DART_SELECTION_OPS: frozenset[str] = frozenset({
     "persistSelection",
     "selectMember",
     "switchRelative",
-})
-
-# S7: the auto-selector editor's document ops moved to Dart's
-# ProfileDocumentService (the selector row is the same profiles.json document).
-# `info` reads it, `save`/`pin`/`create` relay through the document owner. Only
-# the runtime shadow (`autoSelectorStatus`, `autoSelectorRuntimePin`,
-# `autoSelectorRecheck`) stays on the platform boundary. A handler for any of
-# these four would be a second reader/writer of the same selector row.
-DART_AUTO_SELECTOR_OPS: frozenset[str] = frozenset({
-    "autoSelectorInfo",
-    "autoSelectorSave",
-    "autoSelectorPin",
-    "autoSelectorCreate",
 })
 
 
@@ -279,9 +264,7 @@ def dart_calls(text: str) -> dict[str, set[str] | None]:
 def audit_text(
     duty_text: str,
     dart_texts: dict[str, str],
-    dart_ops: frozenset[str] = (
-        DART_DOCUMENT_OPS | DART_SELECTION_OPS | DART_AUTO_SELECTOR_OPS
-    ),
+    dart_ops: frozenset[str] = DART_DOCUMENT_OPS | DART_SELECTION_OPS,
 ) -> tuple[list[str], dict[str, set[str]], dict[str, set[str] | None]]:
     """Pure core: problems, the Kotlin table, and the merged Dart calls."""
     table = kotlin_table(duty_text)
@@ -413,16 +396,6 @@ def self_test() -> int:
         "switchRelative",
     }, sorted(DART_SELECTION_OPS)
 
-    # The S7 selector document ops have their own contract set; pin it so a
-    # typo cannot quietly let a second selector reader/writer back on the
-    # platform boundary.
-    assert DART_AUTO_SELECTOR_OPS == {
-        "autoSelectorInfo",
-        "autoSelectorSave",
-        "autoSelectorPin",
-        "autoSelectorCreate",
-    }, sorted(DART_AUTO_SELECTOR_OPS)
-
     # Partial ownership is a gate: an op declared Dart-owned must not have a
     # Kotlin handler and must not cross profiles.platform any more.
     problems, _, _ = audit_text(duty, {"fixture.dart": dart}, frozenset({"gamma"}))
@@ -468,7 +441,7 @@ def main() -> int:
     print(
         f"platform duty contract OK: {len(table)} ops, {checked} with audited payload keys, "
         f"{len(OPAQUE_PAYLOADS)} opaque, {len(DART_DOCUMENT_OPS)} Dart-owned document ops, "
-        f"{len(DART_AUTO_SELECTOR_OPS)} Dart-owned selector ops"
+        f"{len(DART_SELECTION_OPS)} Dart-owned selection ops"
     )
     return 0
 

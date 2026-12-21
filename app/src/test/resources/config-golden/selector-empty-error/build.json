@@ -1,7 +1,0 @@
-{
-  "selectedProfileId": 1,
-  "deferRuleSets": false,
-  "mode": "vpn",
-  "clockUnixSeconds": 1800000000,
-  "expectErrorText": "Auto selector has no usable members"
-}

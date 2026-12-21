@@ -30,15 +30,13 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 
 - **单一界面**：自 3.0.0 起 Flutter UI 是应用唯一界面，旧 Fragment 界面全部退役（VPN 通知、分享/打开意图、快捷设置磁贴都落到其中）。
 - **不再支持 Xray**：Xray 内核、Xray 形态的 VLESS 配置类型、Xray 多路复用设置、geo 数据与 XDRIVE 传输均已移除；VLESS（含 XHTTP、mKCP、VLESS Encryption）全部走 sing-box。
-- **内核是 MiChongs xiaoba 分支**：sing-box 来自
-  [yuedaochangmendian/sbextend](https://github.com/yuedaochangmendian/sbextend)
-  `v1.15.0-alpha.16-xiaobaf14g.2-flrone.1`——基于 throneproj `75157d58` alpha.16，加入 MiChongs
-  REALITY / XHTTP / VLESS-encryption 与 v2ray/mKCP 传输，并在本仓库补齐应用所需的接口
-  （auto-selector 组、按出站的流量计数、规则集更新接口）。pin 位于
-  `buildScript/apply-core-patch.sh`（`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`）；
-  `utls` 由 `MiChongs/utls@77cc72a5b3e6` 以源码形式随仓库提供，代理无法提供的三个 reF1nd
-  模块（sing、sing-tun、tailscale）以源码形式放在 `buildScript/core-patch/localmods` 并按
-  文件路径替换。现在只有一个内核，此前的双内核选择已移除。
+- **内核是 MiChongs xiaoba 分支，按上游原样使用**：sing-box 来自
+  [MiChongs/sing-box](https://github.com/MiChongs/sing-box)
+  `v1.15.0-beta.3-xiaobaf14g.1`——基于 SagerNet 1.15.0-beta.3，加入 MiChongs
+  REALITY / XHTTP / VLESS-encryption。内核不做任何补丁，本仓库的桥接层叠在
+  `buildScript/core-patch/core` 之下。pin 位于 `buildScript/apply-core-patch.sh`
+  （`SINGBOX_FORK_REPO` / `SINGBOX_FORK_VERSION`），脚本会把该分支自己声明的每条 replace
+  重复到主模块，全部为已发布的 Go 模块。现在只有一个内核，此前的双内核选择已移除。
   `buildScript/build-cshared.sh` 会在两个打包预设后追加该分支的 `with_xhttp` 标签。
 - 上游自身的发行版、文档（[throneproj.github.io](https://throneproj.github.io)）与捐赠渠道仍在上游仓库。
 

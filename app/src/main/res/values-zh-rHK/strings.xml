@@ -11,7 +11,6 @@
 
     <string name="always_on_vpn_no_profile">始終開啟的 VPN 沒有配置</string>
     <string name="always_on_vpn_no_profile_text">在 Throne 中選擇一個配置；在此之前始終開啟的 VPN 無法連線。</string>
-    <string name="autosel_notice_not_running">沒有正在執行的自動選擇。</string>
     <string name="backup_open_label">恢復 Throne 備份</string>
     <string name="battery_prompt_allow">允許</string>
     <string name="battery_prompt_later">之後可在「設定 › 通用 › 電池最佳化」中允許</string>

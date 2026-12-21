@@ -175,7 +175,6 @@ void main() {
   test('the outbound picker keeps proxy/direct and fixed nodes only', () {
     final choices = routeOutboundChoices(<Map<String, dynamic>>[
       <String, dynamic>{'id': 7, 'tag': 'Node Seven'},
-      <String, dynamic>{'id': 3, 'tag': 'Selector', 'isSelector': true},
     ]);
     expect(choices, <(String, String)>[
       ('Proxy', 'proxy'),

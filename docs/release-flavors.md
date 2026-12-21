@@ -49,12 +49,9 @@ THRONE_FLAVOR=lite bash buildScript/build-cshared.sh "$THRONE_DIR"    # lite
 THRONE_FLAVOR=lite bash tools/local-build/local-release.sh --allow-dirty --build 23
 ```
 
-The replaced uTLS fork is shipped as source, not vendored: the kernel fork has
-`third_party/utls` with `replace github.com/metacubex/utls => ./third_party/utls`,
-and `apply-core-patch.sh` copies the same tree from `buildScript/core-patch/utls/`
-to the Throne checkout's `core/utls/` and rewrites `core/go.mod` to `./utls` for
-`THRONE_KERNEL=michongs`. No build path fetches the uTLS mirror; only uTLS' own
-dependencies come from the module cache. See `buildScript/README.md`.
+No module source is shipped: every module the kernel's `go.mod` replaces (the
+MiChongs uTLS fork among them) is a published Go module that
+`apply-core-patch.sh` repeats in `core/go.mod`. See `buildScript/README.md`.
 
 `local-inputs.sh` scopes the kernel directory + core stamp by flavor; `local-release.sh`
 passes `THRONE_FLAVOR` through, appends `-lite` to the tag, and names the APK

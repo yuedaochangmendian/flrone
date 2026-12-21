@@ -165,8 +165,8 @@ var configSettingDefinitions = []configSettingDefinition{
 	configStringSetting("dns_object", "", nil),
 
 	// -------------------------------------------------------------- testing
-	// The auto-selector group's fallbacks: test_url when the selector has none,
-	// direct_test_url for the direct outage probe when it has no connectivity_url.
+	// Probe URL defaults: test_url is the target URL, direct_test_url the direct
+	// outage probe URL.
 	configStringSetting("test_url", "http://cp.cloudflare.com/", configNonBlank),
 	configStringSetting("direct_test_url", "", nil),
 
@@ -592,7 +592,7 @@ type simpleConfigSettings struct {
 	UseDNSObject         bool
 	DNSObject            string
 
-	// testing: test_url, direct_test_url (auto-selector fallbacks)
+	// testing: test_url, direct_test_url
 	TestURL       string
 	DirectTestURL string
 

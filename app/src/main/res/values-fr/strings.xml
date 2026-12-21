@@ -57,7 +57,6 @@
     <string name="test_engine_ip_current_unsupported">Le test IP de la connexion en cours n\'est pas pris en charge</string>
     <string name="test_engine_fg_busy">Travail en arrière-plan…</string>
     <string name="test_engine_fg_subscriptions">Mise à jour des abonnements…</string>
-    <string name="autosel_notice_not_running">Aucun sélecteur automatique n\'est en cours.</string>
     <string name="backup_open_label">Restaurer une sauvegarde Throne</string>
     <string name="update_channel_stable">Canal : versions stables</string>
     <string name="update_channel_beta">Canal : versions stables et préliminaires</string>

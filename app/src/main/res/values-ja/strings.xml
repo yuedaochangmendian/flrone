@@ -33,7 +33,6 @@
 
     <string name="always_on_vpn_no_profile">常時 VPN にプロファイルがありません</string>
     <string name="always_on_vpn_no_profile_text">Throne でプロファイルを選択してください。それまで常時 VPN は接続できません。</string>
-    <string name="autosel_notice_not_running">自動選択は稼働していません。</string>
     <string name="backup_open_label">Throne バックアップを復元</string>
     <string name="battery_prompt_allow">許可</string>
     <string name="battery_prompt_later">後で「設定 › 一般 › バッテリー最適化」で許可できます</string>

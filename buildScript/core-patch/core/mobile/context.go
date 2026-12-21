@@ -143,6 +143,12 @@ func (s *platformInterfaceStub) UnderNetworkExtension() bool {
 	return false
 }
 
+// The kernel asks this to refuse `loopback_address` in App Store builds. This
+// app is not distributed through one, so the stub answers as the platform does.
+func (s *platformInterfaceStub) UnderAppStore() bool {
+	return false
+}
+
 func (s *platformInterfaceStub) NetworkExtensionIncludeAllNetworks() bool {
 	return false
 }

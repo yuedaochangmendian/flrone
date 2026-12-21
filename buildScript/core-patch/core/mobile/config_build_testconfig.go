@@ -109,7 +109,7 @@ func configTestKnownOutboundType(profileType string) bool {
 // unmeasured) instead of failing the whole batch.
 func configGoBuildableType(profileType string) bool {
 	switch configTestCanonicalType(profileType) {
-	case "direct", "custom", "chain", "autoselector":
+	case "direct", "custom", "chain":
 		return true
 	}
 	_, ok := configOutboundSpecFor(profileType)
@@ -323,9 +323,6 @@ func configTestClassifyCandidate(row simpleConfigProfile, profiles []simpleConfi
 	if profileType == "tailscale" {
 		return "Skipping Tailscale conf"
 	}
-	if profileType == "autoselector" {
-		return "Skipping auto selector conf (test its members instead)"
-	}
 	if configTestKnownOutboundType(profileType) && !configGoBuildableType(profileType) {
 		return "Unsupported profile type: " + row.Type
 	}
@@ -357,9 +354,6 @@ func configTestCandidateError(
 		}
 		if profileType == "chain" {
 			return "Chain in Chain is not allowed", nil
-		}
-		if profileType == "autoselector" {
-			return "An auto selector cannot be used as a hop; it is not a fixed server", nil
 		}
 		hop, err := configParseOutboundJSON(*row)
 		if err != nil {

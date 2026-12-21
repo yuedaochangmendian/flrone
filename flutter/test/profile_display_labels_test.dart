@@ -26,10 +26,44 @@ const _fixturePath = '../app/src/test/resources/profile-display-labels.json';
 
 const _profilesPath = '/app/files/documents/profiles.json';
 
+/// The row types Dart still labels. The shared fixture can also carry rows for
+/// types the Dart store has retired; those are skipped here because the
+/// Kotlin side owns the fixture and may still list them.
+const _dartTypes = <String>{
+  'socks',
+  'http',
+  'shadowsocks',
+  'vmess',
+  'vless',
+  'trojan',
+  'hysteria',
+  'tuic',
+  'juicity',
+  'trusttunnel',
+  'anytls',
+  'mieru',
+  'snell',
+  'shadowtls',
+  'wireguard',
+  'masque',
+  'openvpn',
+  'openconnect',
+  'ssh',
+  'naive',
+  'chain',
+  'direct',
+  'custom',
+  'hysteria2',
+  'openvpn-client',
+  'xrayvless',
+};
+
 ConfigurationDocumentService _service(ConfigurationStore store) =>
     ConfigurationDocumentService(
       storeSource: ConfigurationStoreSource(
-        resolvePath: () async => <String, Object?>{'path': '/app/databases/sager_net.db'},
+        resolvePath: () async => <String, Object?>{
+          'path': '/app/databases/sager_net.db',
+        },
         store: store,
       ),
       refreshCatalog: () async {},
@@ -45,7 +79,8 @@ List<Map<String, dynamic>> _rows() {
   expect(
     file.existsSync(),
     isTrue,
-    reason: 'the shared fixture must stay at $_fixturePath (the Kotlin suite reads the same file)',
+    reason:
+        'the shared fixture must stay at $_fixturePath (the Kotlin suite reads the same file)',
   );
   return (jsonDecode(file.readAsStringSync()) as List)
       .cast<Map<String, dynamic>>();
@@ -54,41 +89,15 @@ List<Map<String, dynamic>> _rows() {
 void main() {
   test('the fixture records every known type and both fallback shapes', () {
     final types = <String>{for (final row in _rows()) row['type'] as String};
-    for (final type in <String>[
-      'socks',
-      'http',
-      'shadowsocks',
-      'vmess',
-      'vless',
-      'trojan',
-      'hysteria',
-      'tuic',
-      'juicity',
-      'trusttunnel',
-      'anytls',
-      'mieru',
-      'snell',
-      'shadowtls',
-      'wireguard',
-      'masque',
-      'openvpn',
-      'openconnect',
-      'ssh',
-      'naive',
-      'chain',
-      'autoselector',
-      'direct',
-      'custom',
-    ]) {
+    for (final type in _dartTypes) {
       expect(types, contains(type), reason: 'the fixture must cover $type');
     }
-    expect(types, contains('hysteria2'));
-    expect(types, contains('openvpn-client'));
-    expect(types, contains('xrayvless'));
   });
 
   test('nodeList renders the fixture dartLabel for every row', () async {
-    final rows = _rows();
+    final rows = _rows()
+        .where((row) => _dartTypes.contains(row['type']))
+        .toList();
     final store = ConfigurationStore(
       path: _profilesPath,
       fs: MemoryConfigurationStoreFs(),
@@ -126,8 +135,7 @@ void main() {
       expect(
         rendered[index + 1],
         row['dartLabel'],
-        reason:
-            'row $index (${row['type']}): $row',
+        reason: 'row $index (${row['type']}): $row',
       );
     }
   });
@@ -142,7 +150,9 @@ void main() {
     // side from quietly "fixing" a difference the other side still renders. The
     // seven protocol labels that used to diverge are folded into one table.
     expect(
-      differing.map((row) => '${row['type']}:${row['kotlinLabel']}>${row['dartLabel']}'),
+      differing.map(
+        (row) => '${row['type']}:${row['kotlinLabel']}>${row['dartLabel']}',
+      ),
       unorderedEquals(<String>[
         'custom:custom>Custom',
         'custom:custom>Custom',

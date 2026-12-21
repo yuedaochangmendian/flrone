@@ -14,9 +14,7 @@
 //   - the selected profile, first;
 //   - every route outbound and its chain hops (:133, :149);
 //   - the main chain's landing proxy, chain hops and front proxy (:522-529);
-//   - a chain per route outbound group (:536-543);
-//   - an auto-selector's every build member (:658 via rejectedMembers, :575) and
-//     each member's own group landing / front proxies (:577-580).
+//   - a chain per route outbound group (:536-543).
 //
 // The WARP pseudo profile is deliberately absent on both sides: WarpHop.PROFILE_ID
 // and configWarpProfileID are resolved from the settings before any provider read.

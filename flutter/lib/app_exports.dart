@@ -25,7 +25,6 @@ export 'components/settings_controls.dart';
 export 'pages/settings_pages.dart';
 export 'pages/routing_page.dart';
 export 'pages/route_object_page.dart';
-export 'pages/auto_selector_page.dart';
 export 'pages/speed_test_page.dart';
 export 'pages/node_tuning_page.dart';
 export 'ui/ui.dart';

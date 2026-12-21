@@ -104,7 +104,9 @@ case "$TAGS" in
 esac
 
 cd "$THRONE_DIR/core"
-VERSION_SINGBOX="$("$GO" list -m -f '{{.Version}}' github.com/sagernet/sing-box 2>/dev/null || true)"
+# The version the binary reports is the one actually compiled: for a replaced
+# module `.Version` is the require line's, `.Replace.Version` the fork's tag.
+VERSION_SINGBOX="$("$GO" list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' github.com/sagernet/sing-box 2>/dev/null || true)"
 # A filesystem replace (the documented michongs local-validation flow) reports no
 # version; a sentinel keeps the binary's reported version from being empty.
 if [ -z "$VERSION_SINGBOX" ]; then

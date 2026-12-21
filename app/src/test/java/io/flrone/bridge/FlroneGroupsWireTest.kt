@@ -3,7 +3,6 @@ package io.flrone.bridge
 import io.flrone.model.ProxyGroup
 import io.flrone.model.ProxyNode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,7 +17,7 @@ class FlroneGroupsWireTest {
     private val nodes = listOf(
         ProxyNode(id = 1, tag = "🇭🇰 香港 01", type = "shadowsocks", delay = 40, testedAt = 1_793_030_400_000),
         ProxyNode(id = 2, tag = "🇯🇵 东京 01", type = "vless", delay = 0, testedAt = 1_793_030_400_000),
-        ProxyNode(id = 3, tag = "Auto", type = "Auto Selector", testedAt = 0, isSelector = true),
+        ProxyNode(id = 3, tag = "🇸🇬 新加坡 01", type = "trojan", testedAt = 0),
     )
     private val groups = listOf(
         ProxyGroup(id = 7, tag = "Primary", type = "group", selected = "🇭🇰 香港 01", selectedId = 1, nodes = nodes),
@@ -57,7 +56,5 @@ class FlroneGroupsWireTest {
         assertEquals("vless", items[1]["type"])
         assertEquals(0, items[1]["delay"])
         assertEquals(1_793_030_400_000L, items[1]["testedAt"])
-        assertFalse(items[1]["isSelector"] as Boolean)
-        assertTrue(items[2]["isSelector"] as Boolean)
     }
 }
