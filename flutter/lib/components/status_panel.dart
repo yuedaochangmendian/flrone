@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart'
-    show ValueListenable, ValueNotifier, listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flrone/ui/shapes/shapes.dart';
@@ -14,7 +13,9 @@ import '../core/kernel_control.dart';
 import '../core/turn_profiler.dart';
 import 'start_toggle.dart';
 import 'shape_badge.dart';
+import 'dashboard_card.dart';
 import 'dashboard_chip.dart';
+import 'dashboard_editor.dart' show DashboardShadows;
 import '../common/egress_cache.dart';
 import '../common/status_probe_machine.dart';
 
@@ -801,25 +802,29 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     ].where((part) => part.isNotEmpty).join(' ');
     // FlClash's dashboard cards use a 34 dp corner on phones and 32 dp on
     // desktop-width windows; the old 24 dp xl surface read as a normal panel.
-    final cardRadius = MediaQuery.sizeOf(context).width >= 600 ? 32.0 : 34.0;
+    // The metrics carry that radius, the padding, the gaps, the button slot and
+    // the decoration placement per density, so the card reads as one layout
+    // instead of a dozen literals.
+    final metrics = StatusCardMetrics.of(StatusCardMetrics.densityOf(context));
+    final cardRadius = dashboardCardRadius(
+      StatusCardMetrics.densityOf(context),
+    );
     // FlClash's `_OutboundMetrics.cellGap`: 24 dp on phones, 28 dp on desktop.
-    // Flrone also supports 1.4 text scaling; at large text a fixed 24 dp gap
-    // overflows the row on a narrow phone, so keep the original 16 dp there.
+    // Flrone also supports 1.4 text scaling, and a 360 dp-wide phone at large
+    // text cannot hold two cells at that gap — the row overflowed by a few
+    // pixels — so a narrow or large-text layout keeps 16 dp. This is the one
+    // place the density metrics do not decide on their own.
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final narrowCell =
         MediaQuery.sizeOf(context).width < 360 || textScale > 1.2;
-    final cellGap = narrowCell
-        ? 16.0
-        : MediaQuery.sizeOf(context).width >= 600
-        ? 28.0
-        : 24.0;
+    final cellGap = narrowCell ? 16.0 : metrics.cellGap;
     return Semantics(
       container: true,
       label: context.tr('Status'),
       child: CustomPaint(
-        painter: _StatusCardShadowPainter(
+        painter: DashboardCardShadowPainter(
           shape: AppShape.all(cardRadius),
-          shadows: _statusCardShadows(context),
+          shadows: DashboardShadows.e1(context),
           textDirection: Directionality.of(context),
         ),
         child: BoxPanel(
@@ -838,8 +843,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                     clipBehavior: Clip.none,
                     children: [
                       PositionedDirectional(
-                        end: -60,
-                        top: -66,
+                        end: metrics.decorationEnd,
+                        top: metrics.decorationTop,
                         child: TweenAnimationBuilder<double>(
                           // The tap intent, like the button itself (FlClash's `isStart`):
                           // core truth here made the 240dp badge spring seconds after the
@@ -856,7 +861,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                               scale: 1 + .12 * progress,
                               child: ShapeBadge(
                                 shape: MaterialShapes.cookie12Sided,
-                                size: 240,
+                                size: metrics.decorationSize,
                                 color: Color.lerp(
                                   SurfaceLevel.block.colorOf(color),
                                   Color.alphaBlend(
@@ -875,66 +880,26 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                 ),
               ),
               Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(20, 18, 16, 18),
+                padding: metrics.padding,
                 child: Row(
-                  spacing: 10,
+                  spacing: metrics.gap,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            height: 26 * scale,
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                GlyphIcon(
-                                  AppGlyphs.status,
-                                  size: 18,
-                                  color: color.onSurfaceVariant,
-                                ),
-                                Expanded(
-                                  child: LayoutBuilder(
-                                    builder: (context, constraints) => Row(
-                                      spacing: 8,
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            context.tr('Status'),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppTextStyle.subheadline.of(
-                                              context,
-                                              emphasized: true,
-                                            ),
-                                          ),
-                                        ),
-                                        ConstrainedBox(
-                                          constraints: BoxConstraints(
-                                            maxWidth: math.max(
-                                              0,
-                                              constraints.maxWidth - 8,
-                                            ),
-                                          ),
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: AlignmentDirectional
-                                                .centerStart,
-                                            child: DashboardChip(
-                                              label: context.tr(status),
-                                              tone: runTarget
-                                                  ? DashboardChipTone.ok
-                                                  : DashboardChipTone.idle,
-                                              dot: runTarget,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                          DashboardCardHeader(
+                            glyph: AppGlyphs.status,
+                            title: context.tr('Status'),
+                            leading: [
+                              DashboardChip(
+                                label: context.tr(status),
+                                tone: runTarget
+                                    ? DashboardChipTone.ok
+                                    : DashboardChipTone.idle,
+                                dot: runTarget,
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 12),
                           Row(
@@ -1003,8 +968,8 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                                           ),
                                                         ),
                                                         shape: AppShape.xs,
-                                                        child: _IpText(
-                                                          ip: ip,
+                                                        child: DashboardFitText(
+                                                          ip,
                                                           style: ipStyle,
                                                         ),
                                                       ),
@@ -1292,86 +1257,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
       ),
     );
   }
-}
-
-/// FlClash's `DashboardShadows.e1` for the status card. CSS blur is twice its
-/// sigma; Flutter turns blur radius r into sigma 0.577r+0.5, so convert it.
-List<BoxShadow> _statusCardShadows(BuildContext context) {
-  double blur(double cssBlur) => cssBlur <= 1 ? 0 : (cssBlur / 2 - .5) / .57735;
-  BoxShadow shadow(int alpha, double y, double cssBlur, [double spread = 0]) =>
-      BoxShadow(
-        color: Color.fromARGB(alpha, 0, 0, 0),
-        offset: Offset(0, y),
-        blurRadius: blur(cssBlur),
-        spreadRadius: spread,
-      );
-  return context.colorScheme.brightness == Brightness.dark
-      ? [shadow(0x80, 1, 2), shadow(0x8C, 10, 28, -6)]
-      : [shadow(0x0D, .5, 1), shadow(0x0A, 2, 6), shadow(0x17, 12, 32, -6)];
-}
-
-/// `ShapeDecoration`'s shadows double-darken beneath an opaque superellipse;
-/// FlClash paints each shadow through the border's interior and lets the card
-/// fill cover the centre, so the rim stays clean under Impeller.
-class _StatusCardShadowPainter extends CustomPainter {
-  const _StatusCardShadowPainter({
-    required this.shape,
-    required this.shadows,
-    required this.textDirection,
-  });
-
-  final RoundedSuperellipseBorder shape;
-  final List<BoxShadow> shadows;
-  final TextDirection textDirection;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    for (final shadow in shadows) {
-      shape.paintInterior(
-        canvas,
-        rect.shift(shadow.offset).inflate(shadow.spreadRadius),
-        shadow.toPaint(),
-        textDirection: textDirection,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StatusCardShadowPainter oldDelegate) =>
-      oldDelegate.shape != shape ||
-      !listEquals(oldDelegate.shadows, shadows) ||
-      oldDelegate.textDirection != textDirection;
-}
-
-/// FlClash stops shrinking at 75% so a long IPv6 address remains readable.
-class _IpText extends StatelessWidget {
-  const _IpText({required this.ip, required this.style});
-  final String ip;
-  final TextStyle style;
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final width = MeasureScope.of(context)
-          .computeTextSize(Text(ip, style: style))
-          .width;
-      if (width * .75 <= constraints.maxWidth) {
-        return FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(ip, maxLines: 1, style: style),
-        );
-      }
-      return TooltipText(
-        text: Text(
-          ip,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        ),
-      );
-    },
-  );
 }
 
 /// The regional-indicator emoji for a two-letter ISO code, the way Bettbox's network card shows the flag.

@@ -48,7 +48,16 @@ internal class NativeCoreChannel(
 
     private fun runAsync(block: () -> Unit) {
         executor.execute {
-            runCatching(block).onFailure {
+            runCatching {
+                // The engine that queued this may be gone; the executor outlives
+                // it, and a new engine may already have adopted the same process
+                // handle. Refuse to touch the owner on a dead engine's behalf.
+                if (closed) {
+                    Logs.w("nativeCore: dropped a queued call from a closed engine")
+                    return@runCatching
+                }
+                block()
+            }.onFailure {
                 Logs.w("nativeCore: async channel block failed: ${it.javaClass.simpleName}")
             }
         }
@@ -56,11 +65,25 @@ internal class NativeCoreChannel(
 
     private val channel = MethodChannel(messenger, CHANNEL)
 
+    /**
+     * Set by [close]. The executor is a process-scoped singleton, so a task
+     * queued by this engine can still run after the engine is destroyed — and a
+     * new engine may already have adopted the same process handle. Without this
+     * gate a queued `core.nativeClose` from the dead engine closed the core the
+     * new engine was using, and a queued `core.nativeStart` started a core with
+     * no UI attached. A task that finds this set answers the (dead) caller with
+     * an error instead of touching the owner.
+     */
+    @Volatile
+    private var closed = false
+
     fun attach() {
+        closed = false
         channel.setMethodCallHandler(this)
     }
 
     fun close() {
+        closed = true
         channel.setMethodCallHandler(null)
     }
 

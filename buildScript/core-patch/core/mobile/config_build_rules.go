@@ -242,14 +242,18 @@ func configRuleJSON(rule simpleConfigRouteRule, outboundTag string) map[string]a
 		if port := configQtToInt(rule.OverridePort); port > 0 {
 			object["override_port"] = port
 		}
-		if rule.TLSFragment {
+		// Same exclusivity as the outbound's TLS block (option/rule_action.go
+		// mergeRecordFragment, prefix "tls_"): a rule that turns both on gets the
+		// record split, and the segment fields — including the fallback delay,
+		// which only the segment path reads — are left out so the kernel does not
+		// refuse the whole route object.
+		if rule.TLSRecordFragment {
+			object["tls_record_fragment"] = true
+		} else if rule.TLSFragment {
 			object["tls_fragment"] = true
 			if strings.TrimSpace(rule.TLSFragmentFallbackDelay) != "" {
 				object["tls_fragment_fallback_delay"] = strings.TrimSpace(rule.TLSFragmentFallbackDelay)
 			}
-		}
-		if rule.TLSRecordFragment {
-			object["tls_record_fragment"] = true
 		}
 		if strings.TrimSpace(rule.TLSSpoof) != "" {
 			object["tls_spoof"] = strings.TrimSpace(rule.TLSSpoof)

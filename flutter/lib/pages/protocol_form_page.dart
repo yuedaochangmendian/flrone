@@ -286,6 +286,12 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'transport.type',
       'Transport type',
       'choice',
+      // The pinned kernel has no mKCP transport: option.V2RayTransportOptions
+      // rejects any type outside http/ws/quic/grpc/httpupgrade and the
+      // registered plugins (xhttp), so a profile that used it could never
+      // start. It is not offered; a stored profile that already carries
+      // `mkcp` keeps showing that value as its current choice (the picker
+      // appends an unknown current value) so the user can switch it away.
       choices: const [
         ('tcp', 'TCP'),
         ('ws', 'WebSocket'),
@@ -293,7 +299,6 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
         ('grpc', 'gRPC'),
         ('httpupgrade', 'HTTPUpgrade'),
         ('xhttp', 'XHTTP'),
-        ('mkcp', 'mKCP'),
       ],
     ),
     _Field(
@@ -503,8 +508,11 @@ class _ProtocolFormPageState extends ConsumerState<ProtocolFormPage> {
       'text',
       showIf: ('transport.type', 'xhttp'),
     ),
-    // mKCP (sing-box V2RayKCPOptions); zero values are the core defaults, so leaving a field empty
-    // omits it from the document.
+    // mKCP (V2RayKCPOptions) is no longer offered as a transport type: the
+    // pinned kernel has no such transport and refuses the config at decode.
+    // These fields stay for a profile that already carries `mkcp` — they show
+    // what the node has, so the user can see why it cannot start and switch the
+    // transport type away. A new profile never reaches them.
     _Field('transport.mtu', 'MTU', 'int', showIf: ('transport.type', 'mkcp')),
     _Field('transport.tti', 'TTI', 'int', showIf: ('transport.type', 'mkcp')),
     _Field(

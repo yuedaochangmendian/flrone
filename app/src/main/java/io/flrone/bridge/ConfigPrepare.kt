@@ -104,6 +104,12 @@ object ConfigPrepare {
      * a derived write — the mirror is never consulted here.
      */
     private fun resolveProfile(): ProxyEntity? {
+        // A fresh install has no profiles.json yet, and "no document" means "no
+        // profiles" here — the caller refuses the start rather than inventing
+        // one. Reading strictly would throw ProfilesDocumentUnavailable and
+        // surface as a platform error instead of that refusal, which is what
+        // the fallback below exists to avoid. A corrupt document still throws.
+        if (!DartProfileStore.documentExists()) return null
         val resolvedId = resolveSelection(
             documentMemberId = ProfileSelectionStore.selectedProfileId(DartProfileStore.directory),
             profileExists = { DartProfileStore.profile(it) != null },

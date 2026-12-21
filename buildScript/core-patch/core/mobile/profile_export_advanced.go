@@ -946,7 +946,7 @@ func profileExportXHTTP(raw, transport map[string]any) (map[string]any, error) {
 		"x_padding_key", "x_padding_header", "x_padding_placement", "x_padding_method",
 		"uplink_http_method", "session_placement", "session_key", "seq_placement", "seq_key",
 		"uplink_data_placement", "uplink_data_key", "uplink_chunk_size", "session_id_table",
-		"session_id_length", "congestion_controller"} {
+		"session_id_length", "user_agent", "quic_congestion"} {
 		if item := configJSONString(raw, key); item != "" {
 			transport[key] = item
 		}
@@ -954,8 +954,11 @@ func profileExportXHTTP(raw, transport map[string]any) (map[string]any, error) {
 	if value := configJSONInt(raw["sc_max_buffered_posts"]); value > 0 {
 		transport["sc_max_buffered_posts"] = value
 	}
-	if value := configJSONInt(raw["cwnd"]); value > 0 {
-		transport["cwnd"] = value
+	if value := configJSONInt(raw["server_max_header_bytes"]); value > 0 {
+		transport["server_max_header_bytes"] = value
+	}
+	if value := configJSONInteger(raw["quic_up"]); value > 0 {
+		transport["quic_up"] = value
 	}
 	if value, present := raw["headers"]; present {
 		headers, ok := value.(map[string]any)
@@ -969,6 +972,18 @@ func profileExportXHTTP(raw, transport map[string]any) (map[string]any, error) {
 				copied[key] = configJSONStringValue(headers[key])
 			}
 			transport["headers"] = copied
+		}
+	}
+	if value, present := raw["download_settings"]; present && value != nil {
+		// A nested outbound of its own (server / tls / dialer plus an embedded
+		// xhttp block). Nothing here rewrites it, so it is carried through as the
+		// stored object instead of being silently dropped by the known-key check.
+		download, ok := value.(map[string]any)
+		if !ok {
+			return nil, profileUnsupported("transport.xhttp.download_settings is not an object")
+		}
+		if len(download) > 0 {
+			transport["download_settings"] = download
 		}
 	}
 	if value, present := raw["xmux"]; present && value != nil {
@@ -997,8 +1012,9 @@ var profileExportXHTTPKnown = map[string]bool{
 	"x_padding_method": true, "uplink_http_method": true, "session_placement": true,
 	"session_key": true, "seq_placement": true, "seq_key": true,
 	"uplink_data_placement": true, "uplink_data_key": true, "uplink_chunk_size": true,
-	"session_id_table": true, "session_id_length": true, "congestion_controller": true,
-	"cwnd": true, "headers": true, "xmux": true,
+	"session_id_table": true, "session_id_length": true, "server_max_header_bytes": true,
+	"user_agent": true, "quic_congestion": true, "quic_up": true, "download_settings": true,
+	"headers": true, "xmux": true,
 }
 
 func profileExportMKCP(raw, transport map[string]any) (map[string]any, error) {
@@ -1802,7 +1818,6 @@ func profileExportXHTTPExtra(transport map[string]any) map[string]any {
 		{"uplink_chunk_size", "uplinkChunkSize"},
 		{"session_id_table", "sessionIDTable"},
 		{"session_id_length", "sessionIDLength"},
-		{"congestion_controller", "congestionController"},
 	} {
 		if value := configJSONString(transport, pair[0]); value != "" {
 			obj[pair[1]] = value
@@ -1811,8 +1826,16 @@ func profileExportXHTTPExtra(transport map[string]any) map[string]any {
 	if value := configJSONInt(transport["sc_max_buffered_posts"]); value > 0 {
 		obj["scMaxBufferedPosts"] = value
 	}
-	if value := configJSONInt(transport["cwnd"]); value > 0 {
-		obj["cwnd"] = value
+	// The kernel's Xray parser reads serverMaxHeaderBytes from the extra object
+	// (provider/parser/xhttp.go). quic_congestion, quic_up and user_agent have no
+	// Xray spelling — the kernel documents user_agent as a sing-box extension —
+	// so they stay out of a link: Xray would reject the unknown keys. Neither
+	// does download_settings: Xray's downloadSettings is a whole streamSettings
+	// block (address / port / network / tlsSettings ...), not the stored
+	// sing-box object, so carrying the stored object over would emit keys Xray
+	// does not know. Both remain in the stored profile.
+	if value := configJSONInt(transport["server_max_header_bytes"]); value > 0 {
+		obj["serverMaxHeaderBytes"] = value
 	}
 	if headers, ok := transport["headers"].(map[string]any); ok && len(headers) > 0 {
 		obj["headers"] = headers

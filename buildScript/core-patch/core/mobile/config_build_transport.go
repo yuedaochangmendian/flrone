@@ -4,10 +4,13 @@
 // ws Host promotion, the xhttp and mkcp sub-objects) and Transport.build writes
 // it back the way sing-box takes it: an http comma list becomes an array, keys
 // belonging to another transport type are dropped, and xhttp always carries a
-// non-zero x_padding_bytes range.
+// non-zero x_padding_bytes range. mkcp is read but never written: the kernel
+// has no such transport, so a stored mkcp profile fails the build with a named
+// error instead of a config the kernel rejects at decode.
 package mobile
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -27,7 +30,7 @@ var configTransportKeys = map[string][]string{
 		"x_padding_obfs_mode", "x_padding_key", "x_padding_header", "x_padding_placement", "x_padding_method",
 		"uplink_http_method", "session_placement", "session_key", "seq_placement", "seq_key",
 		"uplink_data_placement", "uplink_data_key", "uplink_chunk_size", "session_id_table", "session_id_length",
-		"congestion_controller", "cwnd", "xmux",
+		"server_max_header_bytes", "user_agent", "quic_congestion", "quic_up", "download_settings", "xmux",
 	},
 	"mkcp": {
 		"mtu", "tti", "uplink_capacity", "downlink_capacity", "congestion",
@@ -71,8 +74,11 @@ type configTransportParams struct {
 	uplinkChunkSize      string
 	sessionIDTable       string
 	sessionIDLength      string
-	congestionController string
-	cwnd                 int
+	serverMaxHeaderBytes int
+	userAgent            string
+	quicCongestion       string
+	quicUp               int64
+	downloadSettings     map[string]any
 	xmux                 map[string]any
 
 	// mkcp (V2RayKCPOptions)
@@ -115,7 +121,8 @@ func configTransportParse(object map[string]any) (configTransportParams, error) 
 		"x_padding_obfs_mode", "x_padding_key", "x_padding_header", "x_padding_placement",
 		"x_padding_method", "uplink_http_method", "session_placement", "session_key", "seq_placement",
 		"seq_key", "uplink_data_placement", "uplink_data_key", "uplink_chunk_size", "session_id_table",
-		"session_id_length", "congestion_controller", "cwnd", "xmux",
+		"session_id_length", "server_max_header_bytes", "user_agent", "quic_congestion", "quic_up",
+		"download_settings", "xmux",
 		// mkcp
 		"mtu", "tti", "uplink_capacity", "downlink_capacity", "congestion", "read_buffer_size",
 		"write_buffer_size", "header_type", "seed",
@@ -270,11 +277,24 @@ func configTransportParseXHTTP(object map[string]any, transport *configTransport
 	if _, present := object["session_id_length"]; present {
 		transport.sessionIDLength = strings.TrimSpace(configJSONString(object, "session_id_length"))
 	}
-	if _, present := object["congestion_controller"]; present {
-		transport.congestionController = configJSONString(object, "congestion_controller")
+	if _, present := object["server_max_header_bytes"]; present {
+		transport.serverMaxHeaderBytes = configJSONInt(object["server_max_header_bytes"])
 	}
-	if _, present := object["cwnd"]; present {
-		transport.cwnd = configJSONInt(object["cwnd"])
+	if _, present := object["user_agent"]; present {
+		transport.userAgent = strings.TrimSpace(configJSONString(object, "user_agent"))
+	}
+	if _, present := object["quic_congestion"]; present {
+		transport.quicCongestion = strings.TrimSpace(configJSONString(object, "quic_congestion"))
+	}
+	if _, present := object["quic_up"]; present {
+		transport.quicUp = configJSONInteger(object["quic_up"])
+	}
+	// download_settings is a nested outbound of its own (server / tls / dialer
+	// plus an embedded xhttp block). This builder does not generate one, so a
+	// stored block is carried through verbatim: the kernel decodes it strictly
+	// itself, and rewriting it here would be a second, untested generator.
+	if download := configJSONObjectValue(object["download_settings"]); download != nil {
+		transport.downloadSettings = download
 	}
 	if xmux := configJSONObjectValue(object["xmux"]); xmux != nil {
 		transport.xmux = xmux
@@ -396,11 +416,20 @@ func configTransportExport(transport configTransportParams) (map[string]any, err
 		if transport.sessionIDLength != "" {
 			object["session_id_length"] = transport.sessionIDLength
 		}
-		if transport.congestionController != "" {
-			object["congestion_controller"] = transport.congestionController
+		if transport.serverMaxHeaderBytes > 0 {
+			object["server_max_header_bytes"] = transport.serverMaxHeaderBytes
 		}
-		if transport.cwnd > 0 {
-			object["cwnd"] = transport.cwnd
+		if transport.userAgent != "" {
+			object["user_agent"] = transport.userAgent
+		}
+		if transport.quicCongestion != "" {
+			object["quic_congestion"] = transport.quicCongestion
+		}
+		if transport.quicUp > 0 {
+			object["quic_up"] = transport.quicUp
+		}
+		if len(transport.downloadSettings) > 0 {
+			object["download_settings"] = configCopyJSONValue(transport.downloadSettings)
 		}
 		if len(transport.headers) > 0 {
 			object["headers"] = configHeadersObject(transport.headers)
@@ -410,36 +439,17 @@ func configTransportExport(transport configTransportParams) (map[string]any, err
 		}
 		return object, nil
 	}
+	// mKCP is not a transport the pinned kernel has: option.V2RayTransportOptions
+	// rejects any type outside http/ws/quic/grpc/httpupgrade and the registered
+	// plugins (xhttp), and constant/v2ray.go declares no kcp type at all. Emitting
+	// it produced a config the kernel refuses at decode, which surfaces as a
+	// start failure far from the profile that caused it — so the build says so
+	// here, where the profile is known. A stored mkcp profile keeps its fields
+	// (the parser and the importer still read them) and only fails to build.
 	if transport.typeName == "mkcp" {
-		object["type"] = "mkcp"
-		if transport.mtu > 0 {
-			object["mtu"] = transport.mtu
-		}
-		if transport.tti > 0 {
-			object["tti"] = transport.tti
-		}
-		if transport.uplinkCapacity > 0 {
-			object["uplink_capacity"] = transport.uplinkCapacity
-		}
-		if transport.downlinkCapacity > 0 {
-			object["downlink_capacity"] = transport.downlinkCapacity
-		}
-		if transport.congestion {
-			object["congestion"] = true
-		}
-		if transport.readBufferSize > 0 {
-			object["read_buffer_size"] = transport.readBufferSize
-		}
-		if transport.writeBufferSize > 0 {
-			object["write_buffer_size"] = transport.writeBufferSize
-		}
-		if transport.headerType != "" {
-			object["header_type"] = transport.headerType
-		}
-		if transport.seed != "" {
-			object["seed"] = transport.seed
-		}
-		return object, nil
+		return nil, fmt.Errorf(
+			"the mKCP transport is not supported by this kernel; change the profile's transport type",
+		)
 	}
 	object["type"] = transport.typeName
 	if strings.Contains(transport.path, "?ed=") {

@@ -1306,6 +1306,100 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a single node imported without a host screen opens the node page', (
+    tester,
+  ) async {
+    final store = _memoryStore();
+    await store.replaceAll(
+      ProfilesDocument(
+        nextProfileId: 13,
+        nextGroupId: 4,
+        groups: [
+          const ConfigurationRow(
+            id: 3,
+            name: 'Single nodes',
+            displayOrder: 0,
+            single: true,
+          ),
+        ],
+        profiles: const [],
+      ),
+    );
+    final saved = <String, dynamic>{};
+    await _mount(
+      tester,
+      profileStore: store,
+      profiles: const [
+        _remote,
+        {'id': 3, 'name': 'Single nodes', 'remote': false, 'single': true},
+      ],
+      handler: (call) async {
+        switch (dutyOp(call)) {
+          case 'save':
+            saved.addAll(dutyPayload(call));
+            final document = await store.document;
+            await store.replaceAll(
+              ProfilesDocument(
+                nextProfileId: 14,
+                nextGroupId: 4,
+                groups: document.groups,
+                profiles: [
+                  ...document.profiles,
+                  NodeRow(id: 13, type: 'shadowsocks', name: 'Node A', gid: 3),
+                ],
+              ),
+            );
+            return 3;
+        }
+        return null;
+      },
+    );
+    addTearDown(() => ConfigurationForm.pendingSingleNodeImport.value = false);
+    // A platform import intent (a share link, a file the system handed the app)
+    // opens the form from outside the configurations screen, so it has no
+    // callback to switch that screen's page. It leaves a note instead; the node
+    // is in the hidden container, so the import only ends somewhere visible
+    // when the configurations screen picks the note up and opens its node page.
+    // The configurations screen is the shell's Profiles tab; it has to be the
+    // visible page for its build to consume the note.
+    await _profiles(tester);
+    unawaited(
+      openForm(
+        tester.element(find.byType(HomePage)),
+        const ConfigurationForm(
+          initial: {
+            'name': 'Node A',
+            'url': '',
+            'remote': false,
+            'autoUpdate': false,
+            'interval': 0,
+            'content': 'ss://node-a',
+            'nodeCount': 1,
+          },
+        ),
+      ),
+    );
+    await _pumpUntil(tester, find.byType(ConfigurationForm));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save').last);
+    await _pumpUntil(tester, find.byType(NodesView));
+    await tester.pumpAndSettle();
+
+    expect(saved['content'], 'ss://node-a');
+    expect(
+      ConfigurationForm.pendingSingleNodeImport.value,
+      isFalse,
+      reason: 'the note is consumed, not left to switch a later screen',
+    );
+    expect(
+      find.byType(NodesView),
+      findsOneWidget,
+      reason: 'the import ends on the node page, where the node is visible',
+    );
+    expect(find.text('Node A'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the profiles/nodes mode is remembered across launches', (
     tester,
   ) async {

@@ -800,9 +800,15 @@ object FlroneProfiles {
      * The document flag is the marker; a container created before it existed is
      * recognised by the default name and backfilled on first use, so the name
      * match never has to survive a rename or a translation change.
+     *
+     * A fresh install has no profiles.json yet. Every single-node path (the
+     * typed create, the clipboard import, a single node imported through the
+     * profile form) resolves its container here, so this lookup is an explicit
+     * create and treats a genuinely absent document as "no container" the way
+     * `GroupRepo`'s create paths do; a corrupt document still throws.
      */
     private suspend fun defaultGroup(): ProxyGroup {
-        val existing = GroupRepo.rawGroups().firstOrNull { it.isSingleNodeGroup() }
+        val existing = GroupRepo.groupsForCreate().firstOrNull { it.isSingleNodeGroup() }
         if (existing != null) {
             if (!existing.single) {
                 existing.single = true

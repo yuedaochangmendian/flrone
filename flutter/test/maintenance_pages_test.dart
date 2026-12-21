@@ -132,51 +132,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('typed protocol form shows the mKCP transport fields', (
-    tester,
-  ) async {
-    await mount(tester, (call) async {
-      if (dutyOp(call) == 'nodeConfig') {
-        return {
-          'name': 'KCP node',
-          'json': jsonEncode({
-            'type': 'vless',
-            'tag': 'KCP node',
-            'server': 'example.com',
-            'server_port': 443,
-            'uuid': 'b831381d-6324-4d53-ad4f-8cda48b30811',
-            'encryption': 'none',
-            'packet_encoding': 'xudp',
-            'transport': {
-              'type': 'mkcp',
-              'mtu': 1350,
-              'tti': 50,
-              'congestion': true,
-              'header_type': 'srtp',
-              'seed': 'abc',
-            },
-          }),
-        };
-      }
-      return null;
-    });
-    unawaited(
-      openPage(
-        tester.element(find.byType(HomePage)),
-        const ProtocolFormPage(id: 3),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('MTU'), findsOneWidget);
-    expect(find.text('TTI'), findsOneWidget);
-    expect(find.text('Uplink capacity'), findsOneWidget);
-    expect(find.text('Downlink capacity'), findsOneWidget);
-    expect(find.text('Header type'), findsOneWidget);
-    expect(find.text('Seed'), findsOneWidget);
-    // The XHTTP block stays hidden for an mKCP transport.
-    expect(find.text('X-Padding bytes'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'a stored mKCP profile still shows its fields, but mKCP is not offered',
+    (tester) async {
+      await mount(tester, (call) async {
+        if (dutyOp(call) == 'nodeConfig') {
+          return {
+            'name': 'KCP node',
+            'json': jsonEncode({
+              'type': 'vless',
+              'tag': 'KCP node',
+              'server': 'example.com',
+              'server_port': 443,
+              'uuid': 'b831381d-6324-4d53-ad4f-8cda48b30811',
+              'encryption': 'none',
+              'packet_encoding': 'xudp',
+              'transport': {
+                'type': 'mkcp',
+                'mtu': 1350,
+                'tti': 50,
+                'congestion': true,
+                'header_type': 'srtp',
+                'seed': 'abc',
+              },
+            }),
+          };
+        }
+        return null;
+      });
+      unawaited(
+        openPage(
+          tester.element(find.byType(HomePage)),
+          const ProtocolFormPage(id: 3),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // A profile that already carries mKCP still shows what it has, so the user
+      // can see why it cannot start and switch the transport away.
+      expect(find.text('MTU'), findsOneWidget);
+      expect(find.text('TTI'), findsOneWidget);
+      expect(find.text('Uplink capacity'), findsOneWidget);
+      expect(find.text('Downlink capacity'), findsOneWidget);
+      expect(find.text('Header type'), findsOneWidget);
+      expect(find.text('Seed'), findsOneWidget);
+      // The XHTTP block stays hidden for an mKCP transport.
+      expect(find.text('X-Padding bytes'), findsNothing);
+      // The kernel has no mKCP transport, so it is no longer offered: the picker
+      // lists the supported types plus this profile's current value (kept
+      // selectable so it can be shown), and nothing else.
+      await tester.tap(find.text('Transport type'));
+      await tester.pumpAndSettle();
+      expect(find.text('TCP'), findsOneWidget);
+      expect(find.text('XHTTP'), findsOneWidget);
+      expect(find.text('mKCP'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test('the manual protocol picker offers only the sing-box VLESS', () {
     final vless = manualProtocols

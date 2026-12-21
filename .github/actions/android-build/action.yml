@@ -82,21 +82,23 @@ runs:
           echo "::warning::artifact ${{ inputs.inputs-artifact }} was built from other inputs; rebuilding"
           exit 1
         fi
-        rm -rf flutter/build/host/outputs/repo deployment/android-cshared
-        mkdir -p flutter/build/host/outputs/repo deployment/android-cshared app/src/main/assets/schema
+        rm -rf flutter/build/host/outputs/repo deployment/android-cshared deployment/android-cshared-lite
+        mkdir -p flutter/build/host/outputs/repo deployment/android-cshared deployment/android-cshared-lite
         cp -a "$root/flutter-aar/." flutter/build/host/outputs/repo/
         cp -a "$root/android-cshared/." deployment/android-cshared/
-        cp -a "$root/sing-box.json" app/src/main/assets/schema/sing-box.json
+        cp -a "$root/android-cshared-lite/." deployment/android-cshared-lite/
         # The cache-miss build verifies the kernel symbols and the 16 KB alignment; a
-        # reused artifact skips that step, so the essentials are re-checked here.
-        for abi in arm64-v8a armeabi-v7a x86_64; do
-          so="deployment/android-cshared/$abi/libthrone.so"
-          test -s "$so" || { echo "::error::reused inputs are missing $so"; exit 1; }
-          for symbol in throne_register_callbacks throne_host_call throne_run_action throne_invoke_action; do
-            grep -aq "$symbol" "$so" || { echo "::error::$so has no $symbol"; exit 1; }
+        # reused artifact skips that step, so the essentials are re-checked here — for
+        # both flavours, since the lite kernel is what previews ship.
+        for flavour in android-cshared android-cshared-lite; do
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            so="deployment/$flavour/$abi/libthrone.so"
+            test -s "$so" || { echo "::error::reused inputs are missing $so"; exit 1; }
+            for symbol in throne_register_callbacks throne_host_call throne_run_action throne_invoke_action; do
+              grep -aq "$symbol" "$so" || { echo "::error::$so has no $symbol"; exit 1; }
+            done
           done
         done
-        python3 -c 'import json, sys; json.load(open(sys.argv[1]))' app/src/main/assets/schema/sing-box.json
         echo "reused the Flutter AAR and ThroneCore c-shared from ${{ inputs.inputs-artifact }}"
     # The NDK and CMake are SDK components, not Gradle/JDK caches; setup-gradle and
     # setup-java do not touch them. Cache both directories on their pinned versions
@@ -166,17 +168,36 @@ runs:
     - name: ThroneCore c-shared and schema
       if: steps.inputs-restore.outcome != 'success'
       uses: ./.github/actions/throne-core
-    - name: Sync the Flutter schema
+    - name: Check the Flutter schema assets
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p flutter/assets/schema
-        cp app/src/main/assets/schema/sing-box.json flutter/assets/schema/sing-box.json
-        # The Flutter tests can run in a parallel job against the committed copy.
-        # Fail the build here when the generated schema differs, so the two copies
-        # can never silently drift (ci.yml's flutter-tests job consumes this copy).
-        if ! git diff --exit-code -- flutter/assets/schema/sing-box.json; then
-          echo "::error::generated sing-box schema differs from flutter/assets/schema/sing-box.json; regenerate both (local-inputs --only=schema) and commit"
+        # This gate used to copy the raw `cmd/schemagen` output over
+        # flutter/assets/schema/sing-box.json and require `git diff --exit-code`.
+        # That compares the wrong pair: the committed asset is the POST-PROCESSED
+        # one tools/gen_michongs_schema.py writes (xhttp injected, every
+        # additionalProperties:false relaxed), so the raw output can never match
+        # it — the gate either failed forever or, worse, someone would commit the
+        # raw document to make it green and ship an editor schema that rejects
+        # xhttp and enforces fields the kernel does not.
+        #
+        # The real drift check is the generator itself, which needs the pinned
+        # kernel plus the docs-site examples directory and therefore runs locally
+        # (`local-inputs --only=schema`), not here. What CI can hold is the
+        # invariant the editor actually depends on: the runtime copy and the
+        # tracked michongs asset are byte-identical, both parse, and neither
+        # carries a strict container the kernel would reject xhttp with.
+        runtime=flutter/assets/schema/sing-box.json
+        tracked=flutter/assets/schema/sing-box.michongs.json
+        test -s "$runtime" || { echo "::error::missing $runtime"; exit 1; }
+        test -s "$tracked" || { echo "::error::missing $tracked"; exit 1; }
+        cmp -s "$runtime" "$tracked" || {
+          echo "::error::$runtime and $tracked differ; regenerate both (local-inputs --only=schema) and commit"
+          exit 1
+        }
+        python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$runtime"
+        if grep -q '"additionalProperties": false' "$runtime"; then
+          echo "::error::$runtime carries additionalProperties:false; the generator relaxes those for the pinned kernel"
           exit 1
         fi
     # The app links io.flrone.ui:flutter_release:1.0 from flutter/build/host/outputs/repo, which the
@@ -229,11 +250,11 @@ runs:
         key="$(bash buildScript/ci/build-inputs-key.sh)"
         root="$RUNNER_TEMP/build-inputs-upload"
         rm -rf "$root"
-        mkdir -p "$root/flutter-aar" "$root/android-cshared"
+        mkdir -p "$root/flutter-aar" "$root/android-cshared" "$root/android-cshared-lite"
         bash buildScript/ci/build-inputs-key.sh --manifest "$root/build-inputs.key" >/dev/null
         cp -a flutter/build/host/outputs/repo/. "$root/flutter-aar/"
         cp -a deployment/android-cshared/. "$root/android-cshared/"
-        cp app/src/main/assets/schema/sing-box.json "$root/sing-box.json"
+        cp -a deployment/android-cshared-lite/. "$root/android-cshared-lite/"
         echo "name=build-inputs-$key" >> "$GITHUB_OUTPUT"
         echo "staged the build inputs of build-inputs-$key"
     - name: Upload build inputs

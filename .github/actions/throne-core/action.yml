@@ -1,10 +1,12 @@
 name: Build ThroneCore c-shared
 description: >-
-  Builds deployment/android-cshared/<abi>/libthrone.so and generates
-  app/src/main/assets/schema/sing-box.json (with the Android build tags) from
-  throneproj/Throne at the THRONE_CORE_REF pinned in nb4a.properties. The
-  c-shared library/schema are cached on production inputs only; the patched
-  checkout is cached separately (Go tests included).
+  Builds deployment/android-cshared/<abi>/libthrone.so (full) and
+  deployment/android-cshared-lite/<abi>/libthrone.so (the lite kernel previews
+  ship) from throneproj/Throne at the THRONE_CORE_REF pinned in nb4a.properties.
+  The c-shared libraries are cached on production inputs only; the patched
+  checkout is cached separately (Go tests included). It no longer generates the
+  raw sing-box schema: that output had no consumer, and comparing it against the
+  committed post-processed asset was a gate that could never pass.
 runs:
   using: composite
   steps:
@@ -59,10 +61,12 @@ runs:
       with:
         path: |
           deployment/android-cshared
-          app/src/main/assets/schema/sing-box.json
+          deployment/android-cshared-lite
         # -abi3: the default ABI set changed to arm64-only for local previews; CI builds
         # all three Gradle splits, so an old arm64-only cache must not be reused.
-        key: throne-core-${{ runner.os }}-${{ env.THRONE_CORE_REF }}-${{ env.PROD_HASH }}-abi3
+        # -flavors: the lite kernel joined this artifact set, so a cache written before
+        # it must not be reused either (its lite directory would be missing).
+        key: throne-core-${{ runner.os }}-${{ env.THRONE_CORE_REF }}-${{ env.PROD_HASH }}-abi3-flavors
     # Go and its module cache feed the tests on EVERY run, including a full AAR+tree
     # cache hit, so these two steps are intentionally ungated.
     - name: Install Golang
@@ -186,7 +190,18 @@ runs:
       run: |
         set -euo pipefail
         # -count=1 bypasses the result cache so an unchanged commit still reports.
-        go test ./mobile/ -count=1 -v
+        #
+        # The build tags matter: the golden harness asserts that the pinned kernel
+        # ACCEPTS each generated config, and without the tags the QUIC / uTLS /
+        # naive / xhttp registries are stubs that answer "not included in this
+        # build", which the harness turns into a skip. Untagged, CI therefore
+        # validated the kernel on only the fixtures whose protocols happen to be
+        # unconditional — hysteria2, tuic, REALITY and naive configs were never
+        # checked. This is the full flavour's tag set (build-cshared.sh FULL_TAGS
+        # plus with_xhttp), which is the superset the fixtures need.
+        go test ./mobile/ -count=1 -v \
+          -tags with_quic,with_utls,with_clash_api,with_wireguard,with_openvpn,with_openconnect,with_naive_outbound,with_xhttp,badlinkname,tfogo_checklinkname0 \
+          -ldflags=-checklinkname=0
     - name: Build ThroneCore c-shared
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -199,20 +214,31 @@ runs:
         set -euo pipefail
         DEST="$GITHUB_WORKSPACE/deployment/android-cshared" \
           bash "$GITHUB_WORKSPACE/buildScript/build-cshared.sh" "$THRONE_DIR"
-    # Same registries as the AAR: the Android TAGS of script/build_android.sh (cf. script/gen_schema.sh). with_purego and
-    # CGO_ENABLED=0 only keep cronet-go from linking its static library; option registration does not depend on them.
-    - name: Generate sing-box schema
+    # The lite kernel is what previews actually ship (tools/local-build/local-release.sh
+    # defaults THRONE_FLAVOR=lite), so it must be built here too: a green CI that only
+    # ever built full says nothing about the .so a preview carries, and a lite-only
+    # break (a tag-gated protocol, a stub path) would reach users unreviewed. Same
+    # three ABIs; the lite tag set lives in build-cshared.sh.
+    - name: Build ThroneCore c-shared (lite)
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      working-directory: ${{ env.THRONE_DIR }}/core
+      working-directory: ${{ env.THRONE_DIR }}
+      env:
+        ABIS: arm64-v8a,armeabi-v7a,x86_64
+        THRONE_FLAVOR: lite
       run: |
         set -euo pipefail
-        TAGS=$(sed -n 's/^TAGS="\(.*\)"$/\1/p' ../script/build_android.sh)
-        test -n "$TAGS"
-        OUT="$GITHUB_WORKSPACE/app/src/main/assets/schema/sing-box.json"
-        mkdir -p "$(dirname "$OUT")"
-        CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags "$TAGS,with_purego" ./cmd/schemagen -o "$OUT"
-    - name: Verify ThroneCore c-shared and schema
+        THRONE_FLAVOR=lite DEST="$GITHUB_WORKSPACE/deployment/android-cshared-lite" \
+          bash "$GITHUB_WORKSPACE/buildScript/build-cshared.sh" "$THRONE_DIR"
+    # The raw `cmd/schemagen` step that used to sit here produced
+    # app/src/main/assets/schema/sing-box.json, and android-build copied it over
+    # flutter/assets/schema/sing-box.json behind a `git diff --exit-code` gate.
+    # Both halves were wrong: the committed asset is the post-processed one
+    # tools/gen_michongs_schema.py writes, so the raw output could never match it,
+    # and nothing consumed the raw artifact (app/src/main/assets/schema/ is
+    # gitignored; the editor loads the Flutter asset). The raw schema is only the
+    # generator's `--base`, which runs locally against the docs-site examples.
+    - name: Verify ThroneCore c-shared
       shell: bash
       run: |
         set -euo pipefail
@@ -221,23 +247,26 @@ runs:
         NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_HOME}/ndk/28.2.13676358}"
         READELF="${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
         test -x "$READELF" || { echo "::error::llvm-readelf not found at $READELF"; exit 1; }
-        # The APK splits (buildSrc Helpers.kt) must match the core targets.
-        for abi in arm64-v8a armeabi-v7a x86_64; do
-          so="deployment/android-cshared/$abi/libthrone.so"
-          test -s "$so" || { echo "::error::missing $so"; exit 1; }
-          for symbol in throne_register_callbacks throne_host_call throne_run_action throne_invoke_action; do
-            grep -aq "$symbol" "$so" \
-              || { echo "::error::$so has no $symbol"; exit 1; }
+        # The APK splits (buildSrc Helpers.kt) must match the core targets. Both
+        # flavours ship, so both are checked: full under android-cshared, the lite
+        # preview kernel under android-cshared-lite.
+        for flavour in android-cshared android-cshared-lite; do
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            so="deployment/$flavour/$abi/libthrone.so"
+            test -s "$so" || { echo "::error::missing $so"; exit 1; }
+            for symbol in throne_register_callbacks throne_host_call throne_run_action throne_invoke_action; do
+              grep -aq "$symbol" "$so" \
+                || { echo "::error::$so has no $symbol"; exit 1; }
+            done
+            case "$abi" in
+              arm64-v8a|x86_64)
+                # Android 15+ 16 KB-page devices require LOAD align 0x4000.
+                if ! "$READELF" -l "$so" | awk '/LOAD/ && /0x4000/ { found = 1 } END { exit !found }'; then
+                  echo "::error::$so has no 16 KB-aligned LOAD segment"
+                  "$READELF" -l "$so" | grep -a LOAD || true
+                  exit 1
+                fi
+                ;;
+            esac
           done
-          case "$abi" in
-            arm64-v8a|x86_64)
-              # Android 15+ 16 KB-page devices require LOAD align 0x4000.
-              if ! "$READELF" -l "$so" | awk '/LOAD/ && /0x4000/ { found = 1 } END { exit !found }'; then
-                echo "::error::$so has no 16 KB-aligned LOAD segment"
-                "$READELF" -l "$so" | grep -a LOAD || true
-                exit 1
-              fi
-              ;;
-          esac
         done
-        python3 -c 'import json, sys; json.load(open(sys.argv[1]))' app/src/main/assets/schema/sing-box.json

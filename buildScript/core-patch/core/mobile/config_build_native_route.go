@@ -364,6 +364,13 @@ func (builder *configBuilder) prepareNativeRule(rule map[string]any, mode outbou
 	if prepared == nil {
 		return nil, false
 	}
+	// `name` is the editor's own label for a rule — the route page renders it in
+	// the list and deliberately keeps it when saving — but it is not a field of
+	// the kernel's rule structs (option/rule.go), whose strict decoder refuses
+	// the whole route object with `route.rules[0].name: json: unknown field
+	// "name"`. Any rule the user named therefore made every build fail. The
+	// label stays in the stored document; it just never reaches the kernel.
+	delete(prepared, "name")
 	action := nativeRuleAction(prepared)
 	if (mode == outboundModeGlobal || mode == outboundModeDirect) &&
 		(action == "route" || action == "bypass" || action == "route-options") {

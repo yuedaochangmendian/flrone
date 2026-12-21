@@ -85,8 +85,15 @@ object GroupRepo {
      * seed the document (the single-node import used to fail with "profiles.json is missing").
      * A corrupt document still throws: only genuine absence is tolerated.
      */
-    private fun groupsForCreate(): List<ProxyGroup> =
+    fun groupsForCreate(): List<ProxyGroup> =
         if (DartProfileStore.documentExists()) DartProfileStore.groups() else emptyList()
+
+    /**
+     * One group by id for a path that is about to create something. An absent
+     * document answers null (there is nothing to find), a corrupt one still throws.
+     */
+    private fun getForCreate(id: Long): ProxyGroup? =
+        if (id > 0 && DartProfileStore.documentExists()) DartProfileStore.group(id) else null
 
     /** Every group in tab order, without creating the Default group of an empty document. */
     fun all(): List<ProxyGroup> = rawGroups()
@@ -98,10 +105,15 @@ object GroupRepo {
 
     /** current_group when it names a group, else the first group, which then becomes current.
      *  An empty document gets the Default group here, on the explicit path that needs a group
-     *  to be the current one (never from a pure listing). */
+     *  to be the current one (never from a pure listing).
+     *
+     *  The stored current_group is resolved through [getForCreate], not [get]: this runs on the
+     *  create paths, and a settings store that still names a group from before the document was
+     *  removed used to throw here — [get] reads strictly, so the absent document surfaced as
+     *  "profiles.json is missing" before the Default group could be seeded. */
     fun currentId(): Long {
         val stored = SettingsRegistry.CURRENT_GROUP.read(store())
-        if (stored > 0 && get(stored) != null) return stored
+        if (stored > 0 && getForCreate(stored) != null) return stored
         val first = groupsForCreate().firstOrNull() ?: ensureDefault()
         setCurrent(first.id)
         return first.id
@@ -109,7 +121,7 @@ object GroupRepo {
 
     fun current(): ProxyGroup {
         val stored = SettingsRegistry.CURRENT_GROUP.read(store())
-        if (stored > 0) get(stored)?.let { return it }
+        if (stored > 0) getForCreate(stored)?.let { return it }
         val first = groupsForCreate().firstOrNull() ?: ensureDefault()
         setCurrent(first.id)
         return first

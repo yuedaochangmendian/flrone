@@ -1,27 +1,64 @@
 #### 4.20.0 (preview)
 
-This line replaces the kernel and rebuilds the configuration surfaces from it; old
-formats are intentionally not migrated.
+This line hardens the surfaces the kernel switch exposed: a fresh install can import
+a single node again, the config builder stops emitting what the pinned kernel
+rejects, and CI stops reporting green on checks it never ran.
 
 **Changes**
 
-* **Kernel: MiChongs sing-box xiaobaf14g.2 (patched).** The app now ships the patched
-  `sbextend` ref `v1.15.0-alpha.16-xiaobaf14g.2-flrone.1` (MiChongs `c9efd37`) with
-  auto-selector registration and per-outbound traffic. The old `ext` kernel, the old
-  fork pin and the external uTLS mirror are gone; uTLS source is carried in-tree and
-  the unfetchable reF1nd modules ship as `localmods`.
-* **Native routing and DNS.** The route surface is a native sing-box route object
-  (providers, native rules/actions, final/default resolver/strategy) with
-  `getRouteObject`/`saveRouteObject`; backups carry it forward-only. DNS is a full
-  kernel DNS document (all server types, rules, cache/optimistic) instead of the
-  retired DNS object.
-* **New protocol surfaces.** anyx, quicx, nowhere, smart, smart-loadbalance and
-  smart-region forms; endpoint/service/experimental rows are exposed through
-  forward-only platform JSON settings. juicity/mieru/trusttunnel and the outbound
-  forms of wireguard/masque/openvpn/openconnect are removed (those are endpoints).
-* **Future-only cleanup.** Legacy route/DNS migrations, profile merge, custom
-  full-config profiles, the old rule table/store, WARP-MASQUE and eBPF are removed;
-  no historical config is migrated.
+* **A fresh install no longer fails the single-node import.** `profiles.json` does
+  not exist until the first write, and the create paths read it strictly, so the
+  very import that would seed it answered "profiles.json is missing (migration has
+  not run)". Genuine absence is now tolerated on the create paths — the current
+  group lookup, the profile resolution `config.prepare` does, and the member lookup
+  the first insert needs — while a corrupt document still throws. `GroupRepo`'s
+  pure reads stay strict: they never fall back to the retired Room rows.
+* **A single imported node lands where the user can see it.** The node goes into
+  the single-node container, which the profile grid never lists, and four import
+  paths ended on a screen that does not show it: a pasted single node, a pasted
+  batch, the add page's file/clipboard/QR imports, and a platform import intent
+  (a share link or a file the system hands the app). All four now switch to the
+  node page.
+* **The config builder no longer emits what the pinned kernel rejects.** Its decode
+  is strict, so one unknown key refuses the whole config. Fixed: TLS `fragment` and
+  `record_fragment` are mutually exclusive in the kernel and were both emitted;
+  the same for a route action's `tls_fragment` / `tls_record_fragment`; xhttp no
+  longer carries the removed `congestion_controller` / `cwnd` and gained the
+  kernel's `quic_congestion` / `quic_up` / `server_max_header_bytes` / `user_agent`
+  / `download_settings`; an empty NTP `interval` is left out instead of failing
+  duration parsing; and a rule's editor `name` — which the route page keeps as its
+  label — is dropped before it reaches the kernel, which has no such field.
+* **mKCP is no longer offered.** The pinned kernel has no such transport, so a
+  profile that used it could never start. The build now says so by name instead of
+  producing a config the kernel refuses, and the editor no longer offers it; an
+  existing profile keeps showing its fields so the transport can be switched away.
+* **TLS `spoof` / `spoof_method` take effect.** Both were parsed and then never
+  written, so a profile carrying them — the juicity importer stores both — silently
+  ran without its TLS spoof.
+* **The status card is built from a shared skeleton.** `DashboardCard`,
+  `DashboardCardHeader`, `DashboardCappedRow`, `DashboardFitText`,
+  `DashboardDensity` and `StatusCardMetrics` replace the card's own header row,
+  shadow list and scattered literals.
+* **CI builds the kernel that previews ship.** No workflow set `THRONE_FLAVOR`, so
+  CI only ever built full while previews carry lite; lite is now built and verified
+  alongside it. The schema gate compared the raw `cmd/schemagen` output against the
+  committed post-processed asset — a pair that can never match — and is replaced by
+  the invariant the editor depends on. The golden config harness no longer skips
+  kernel validation silently: run without the build tags, 30 of 37 fixtures were
+  never checked, and that gap is now reported.
+* **Four runtime fixes.** A failed interface-monitor start released neither its
+  handle nor its map entry; `stopTun` could delete the tun's JNI global ref while a
+  dial goroutine was still calling `protect` through it; a `core.nativeClose`
+  queued by a destroyed engine could close the core a new engine had adopted; and
+  five `restore` / `set` methods treated a missing key as "clear it" and answered
+  success, which for `settings.documents.restore` deleted both live documents.
+
+**Known gap**
+
+* The Dart writer flushes `profiles.json`'s bytes but cannot fsync the directory
+  after the rename: `dart:io`'s `Directory` exposes no handle to fsync. A power cut
+  in that window can leave the previous name or a zero-length file. Closing it
+  needs a platform channel.
 
 #### 4.19.0
 

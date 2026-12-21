@@ -156,11 +156,19 @@ build_abi() {
     esac
     mkdir -p "$out"
     echo "building $abi ($goarch${extra:+ $extra})"
-    env GOOS=android GOARCH="$goarch" GOARM="${extra#GOARM=}" CGO_ENABLED=1 GOTOOLCHAIN=local \
+    # A failed build must not leave the previous kernel behind for the caller to
+    # stamp as this build's: remove it first, and check go's status explicitly.
+    # This function is called in a `||` list, where `set -e` does not apply, so
+    # an unchecked `go build` failure would be swallowed.
+    rm -f "$out/libthrone.so"
+    if ! env GOOS=android GOARCH="$goarch" GOARM="${extra#GOARM=}" CGO_ENABLED=1 GOTOOLCHAIN=local \
         CC="$TOOLCHAIN/$cc" \
         "$GO" build -buildmode=c-shared -trimpath -tags "$TAGS" -ldflags "$ldflags" \
         "${PGO_FLAGS[@]}" \
-        -o "$out/libthrone.so" ./cgoentry
+        -o "$out/libthrone.so" ./cgoentry; then
+        echo "error: the c-shared build of $abi failed; no kernel was produced" >&2
+        return 1
+    fi
     stage_libcpp "$abi" "$out"
 }
 

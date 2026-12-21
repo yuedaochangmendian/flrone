@@ -664,7 +664,6 @@ func profileXHTTPExtra(extra map[string]any, transport map[string]any, xPadding,
 		{[]string{"uplinkChunkSize", "uplink_chunk_size"}, "uplink_chunk_size"},
 		{[]string{"sessionIDTable", "session_id_table"}, "session_id_table"},
 		{[]string{"sessionIDLength", "session_id_length"}, "session_id_length"},
-		{[]string{"congestionController", "congestion_controller"}, "congestion_controller"},
 	}
 	for _, field := range stringsList {
 		if value := strings.TrimSpace(str(field.keys...)); value != "" {
@@ -676,7 +675,7 @@ func profileXHTTPExtra(extra map[string]any, transport map[string]any, xPadding,
 		stored string
 	}{
 		{[]string{"scMaxBufferedPosts", "sc_max_buffered_posts"}, "sc_max_buffered_posts"},
-		{[]string{"cwnd"}, "cwnd"},
+		{[]string{"serverMaxHeaderBytes", "server_max_header_bytes"}, "server_max_header_bytes"},
 	} {
 		for _, key := range field.keys {
 			if value, ok := extra[key]; ok {

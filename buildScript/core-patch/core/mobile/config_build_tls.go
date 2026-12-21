@@ -77,6 +77,18 @@ type configTLSParams struct {
 	reality                    configRealityParams
 }
 
+// configTLSSpoofMethods is the kernel's `spoof_method` enum
+// (option/tls.go: wrong-sequence, wrong-checksum, wrong-ack, wrong-md5,
+// wrong-timestamp). A stored method outside it would make the kernel refuse the
+// whole outbound, so only a value it accepts is emitted.
+var configTLSSpoofMethods = []string{
+	"wrong-sequence",
+	"wrong-checksum",
+	"wrong-ack",
+	"wrong-md5",
+	"wrong-timestamp",
+}
+
 // configTLSDefault is a fresh Tls() (the three tri-states are Keep Default).
 func configTLSDefault() configTLSParams {
 	return configTLSParams{
@@ -447,18 +459,41 @@ func configTLSBuild(tls configTLSParams, settings simpleConfigSettings, customFr
 	if tls.clientKeyPath != "" {
 		object["client_key_path"] = tls.clientKeyPath
 	}
-	if tls.fragmentEffectivelyOn(settings) && settings.FragmentImplementation != "custom" {
+	// The kernel's `fragment` and `record_fragment` are mutually exclusive: both
+	// end up as one option.TLSFragment method (option/tls.go mergeRecordFragment
+	// errors when `fragment` is already set), and common/tlsfragment picks
+	// writeSegments or writeRecords from that one method — the record split is
+	// the other way of cutting the ClientHello, not a superset of the segment
+	// split. A profile that turns both on therefore gets the record split, and
+	// the segment fields (including the fallback delay, which only the segment
+	// path reads) are left out instead of making the kernel refuse the outbound.
+	if tls.recordFragment {
+		object["record_fragment"] = true
+	} else if tls.fragmentEffectivelyOn(settings) && settings.FragmentImplementation != "custom" {
 		object["fragment"] = true
 		if tls.fragmentFallbackDelay != "" {
 			object["fragment_fallback_delay"] = tls.fragmentFallbackDelay
 		}
 	}
-	if tls.recordFragment {
-		object["record_fragment"] = true
-	}
 	// `tls_tricks` is not a field of the pinned kernel's TLS options: emitting it
 	// made the kernel refuse the whole outbound. The mixed-case-SNI trick has no
 	// equivalent here, so nothing is written for it.
+	//
+	// `spoof` and `spoof_method` ARE fields the kernel declares
+	// (option/tls.go: Spoof, SpoofMethod). They used to be parsed here and then
+	// never written, so a profile that carried them — the juicity importer stores
+	// both — silently ran without its TLS spoof. `spoof` is the fake SNI host the
+	// ClientHello carries (tlsspoof.ParseOptions) and must differ from
+	// `server_name`; `spoof_method` is the enum below and is only meaningful
+	// alongside `spoof`. The kernel rejects a method it does not know, and it
+	// rejects `spoof` under REALITY and under the system TLS engine, so an
+	// unusable combination is left out rather than emitted to fail at connect.
+	if tls.spoof != "" && !tls.reality.enabled && tls.spoof != tls.serverName {
+		object["spoof"] = tls.spoof
+		if tls.spoofMethod != "" && configContainsString(configTLSSpoofMethods, tls.spoofMethod) {
+			object["spoof_method"] = tls.spoofMethod
+		}
+	}
 	ech, err := configECHBuild(tls.ech)
 	if err != nil {
 		return nil, err

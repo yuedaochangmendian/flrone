@@ -1,3 +1,50 @@
+#### 4.20.0 (preview)
+
+这一线加固了内核切换暴露出来的几个面：全新安装能再次导入单节点，配置构建器不再输出
+内核会拒绝的字段，CI 也不再对从未真正跑过的检查报绿。
+
+**变更**
+
+* **全新安装不再让单节点导入失败。** `profiles.json` 在首次写入前并不存在，而创建路径
+  严格读取它，于是本该播种这份文档的那次导入得到「profiles.json is missing (migration
+  has not run)」。现在创建路径上容忍「确实不存在」——当前分组的查找、`config.prepare`
+  的 profile 解析、首次插入所需的成员查找——而损坏的文档仍然抛错。`GroupRepo` 的纯读
+  取保持严格：绝不回退到已退役的 Room 行。
+* **导入的单节点落在用户看得见的地方。** 节点进的是单节点容器，而订阅网格从不列出它，
+  此前有四条导入路径停在不显示它的界面上：粘贴的单节点、粘贴的批量、添加页的文件/
+  剪贴板/二维码导入，以及平台意图（分享链接或系统交给应用的文件）。四条现在都会切到
+  节点页。
+* **配置构建器不再输出内核会拒绝的字段。** 内核解码是严格的，一个未知键就会拒绝整份
+  配置。已修：TLS 的 `fragment` 与 `record_fragment` 在内核里互斥却同时输出；路由动作的
+  `tls_fragment` / `tls_record_fragment` 同理；xhttp 不再带已移除的
+  `congestion_controller` / `cwnd`，并补上内核的 `quic_congestion` / `quic_up` /
+  `server_max_header_bytes` / `user_agent` / `download_settings`；空的 NTP `interval`
+  不再输出（否则时长解析失败）；规则的编辑器 `name`——路由页把它当标签保留——在到达
+  内核前被剥掉，内核没有这个字段。
+* **不再提供 mKCP。** 内核没有这个传输，用它的 profile 永远起不来。现在构建会点名报错，
+  而不是生成一份内核拒绝的配置；编辑器也不再提供它，存量 profile 仍显示其字段以便
+  改掉传输类型。
+* **TLS `spoof` / `spoof_method` 真正生效。** 两者此前被解析后从不写出，带它们的
+  profile（juicity 导入器会存这两个）就静默地不带 TLS 伪装运行。
+* **状态卡片改用共享骨架。** `DashboardCard`、`DashboardCardHeader`、
+  `DashboardCappedRow`、`DashboardFitText`、`DashboardDensity` 与 `StatusCardMetrics`
+  取代了卡片自带的头部行、阴影列表和散落的硬编码。
+* **CI 构建预览版实际交付的内核。** 此前没有任何 workflow 设置 `THRONE_FLAVOR`，CI 只
+  构建 full 而预览版带的是 lite；现在 lite 与 full 一同构建并校验。schema 门禁原本拿
+  原始 `cmd/schemagen` 输出去比提交的后处理资产——这一对永远不可能相同——已改为校验
+  编辑器真正依赖的不变式。golden 配置测试不再静默跳过内核校验：不带 build tag 运行时
+  37 个夹具里有 30 个从未被检查过，现在这个缺口会被报告出来。
+* **四处运行时修复。** 接口监视器启动失败时既不释放 handle 也不清 map 项；`stopTun`
+  可能在拨号 goroutine 仍通过它调用 `protect` 时删掉 tun 的 JNI 全局引用；已销毁引擎
+  排队的 `core.nativeClose` 可能关掉新引擎刚接管的内核；五处 `restore` / `set` 把缺键
+  当成「清空」并返回成功，其中 `settings.documents.restore` 会删掉两个实时文档。
+
+**已知缺口**
+
+* Dart 写入器会 flush `profiles.json` 的字节，但无法在 rename 之后 fsync 目录：
+  `dart:io` 的 `Directory` 不暴露可 fsync 的句柄。在这个窗口里断电可能留下旧文件名或
+  零长度文件。补上它需要平台通道。
+
 #### 4.19.0
 
 这一线重构了节点编辑器，并统一了发布形态。

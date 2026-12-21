@@ -699,15 +699,9 @@ func clashXHTTPTransport(p clashProxy, xhttp clashProxy) (map[string]any, bool, 
 		{"sc-min-posts-interval-ms", "sc_min_posts_interval_ms"},
 		{"x-padding-key", "x_padding_key"}, {"x-padding-header", "x_padding_header"},
 		{"x-padding-placement", "x_padding_placement"}, {"x-padding-method", "x_padding_method"},
-		{"congestion-controller", "congestion_controller"},
 	} {
 		if value := strings.TrimSpace(xhttp.String(field.key)); value != "" {
 			transport[field.stored] = value
-		}
-	}
-	if xhttp.Has("cwnd") {
-		if value := xhttp.Int("cwnd"); value > 0 {
-			transport["cwnd"] = value
 		}
 	}
 	// Kotlin copies these from the headers map as a pair list; exportToJson

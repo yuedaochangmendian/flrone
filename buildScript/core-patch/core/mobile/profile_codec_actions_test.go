@@ -203,19 +203,24 @@ func TestProfileValidateRejectsDocuments(t *testing.T) {
 }
 
 func TestProfileValidateToleratesWhatTheCoreTolerates(t *testing.T) {
-	// The core decodes the TLS container leniently, so an undeclared key inside
-	// `tls` is accepted there and accepted here. This action reports the kernel's
-	// acceptance, not a stricter policy of its own; the key is dropped from the
-	// normalized document, which is why the editor should prefer normalize's
-	// output when it saves.
+	// An undeclared key inside `tls` reaches the same preserve-unknown branch as
+	// one on the outbound itself (TestProfileValidatePreservesUnknownField): the
+	// kernel's strict decoder refuses it, and this action answers the kernel's
+	// acceptance as a warning with the original document kept, so saving does not
+	// fail and does not strip the field. An earlier kernel decoded the TLS
+	// container leniently and dropped the key here; the pin no longer does, and
+	// the editor must not lose a field the user wrote.
 	document := `{"type":"http","server":"example.com","server_port":8080,` +
 		`"tls":{"enabled":true,"made_up":1}}`
 	result := validateProfileDocument(t, document)
 	if !result.OK {
 		t.Fatalf("document rejected: %+v", result.Issues)
 	}
-	if strings.Contains(result.Normalized, "made_up") {
-		t.Fatalf("normalized document kept an undeclared key: %s", result.Normalized)
+	if len(result.Issues) != 1 || result.Issues[0].Severity != "warning" {
+		t.Fatalf("issues = %+v, want one warning", result.Issues)
+	}
+	if result.Normalized != document {
+		t.Fatalf("normalized = %q, want the original document", result.Normalized)
 	}
 }
 

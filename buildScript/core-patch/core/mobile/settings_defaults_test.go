@@ -89,7 +89,7 @@ var handCheckedSettingDefaults = map[string]string{
 	"fragment_size":                   "10-100",
 	"fragment_sleep":                  "2-5",
 	"tls_tricks_default_on":           "false",
-	"utlsFingerprint":                 "",
+	"utls_fingerprint":                "",
 	"h2_idle_timeout":                 "",
 	"h2_keep_alive_period":            "",
 	"h2_stream_receive_window":        "",

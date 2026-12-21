@@ -1346,8 +1346,9 @@ var (
 		"x_padding_placement": true, "x_padding_method": true, "uplink_http_method": true,
 		"session_placement": true, "session_key": true, "seq_placement": true, "seq_key": true,
 		"uplink_data_placement": true, "uplink_data_key": true, "uplink_chunk_size": true,
-		"session_id_table": true, "session_id_length": true, "congestion_controller": true,
-		"cwnd": true, "xmux": true,
+		"session_id_table": true, "session_id_length": true, "server_max_header_bytes": true,
+		"user_agent": true, "quic_congestion": true, "quic_up": true, "download_settings": true,
+		"xmux": true,
 		// V2RayKCPOptions (mkcp).
 		"mtu": true, "tti": true, "uplink_capacity": true, "downlink_capacity": true,
 		"congestion": true, "read_buffer_size": true, "write_buffer_size": true,

@@ -527,6 +527,58 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
     }
     _pages = PageController(initialPage: _page);
     _appliedPage = _page;
+    // A single node imported by a form outside this screen raises the note; the
+    // import itself does not rebuild this screen (it is a host write, and the
+    // catalog refresh that follows is debounced), so the switch has to be
+    // driven by the note rather than by a build.
+    ConfigurationForm.pendingSingleNodeImport.addListener(
+      _onPendingSingleNodeImport,
+    );
+    // A note raised while this screen did not exist yet (the import form opened
+    // before this screen was built) is still waiting: consume it now.
+    if (ConfigurationForm.pendingSingleNodeImport.value) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onPendingSingleNodeImport(),
+      );
+    }
+  }
+
+  /// The node page is reachable as soon as there is something to attach nodes
+  /// to — a profile card, or the single-node container itself. A picker and a
+  /// remote session have no node page at all.
+  bool get _hasNodePage {
+    if (widget.picker || ref.read(boxControllerProvider).remote) return false;
+    return true;
+  }
+
+  void _onPendingSingleNodeImport() {
+    if (!ConfigurationForm.pendingSingleNodeImport.value) return;
+    // Nothing to switch to on a picker or a remote session; drop the note
+    // rather than leave it raised for a screen that can never consume it.
+    if (!_hasNodePage) {
+      ConfigurationForm.pendingSingleNodeImport.value = false;
+      return;
+    }
+    // The container reaches box.configurations with the host's debounced
+    // catalog refresh, which may not have landed yet; switching before then
+    // would leave the node page empty. Wait for the refresh by retrying on the
+    // next frames until the container is listed.
+    _switchWhenNodeContainerLands();
+  }
+
+  Future<void> _switchWhenNodeContainerLands() async {
+    for (var attempt = 0; attempt < 40; attempt++) {
+      if (!mounted) return;
+      final box = ref.read(boxControllerProvider);
+      if (box.configurations.any((profile) => profile['single'] == true)) {
+        ConfigurationForm.pendingSingleNodeImport.value = false;
+        if (_page != 1) await _showPage(1);
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    // The refresh never listed a container (the import did not land): keep the
+    // note raised, so a later build of this screen can still consume it.
   }
 
   /// Makes the single-node container the current configuration and loads its
@@ -687,14 +739,19 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
       }
       if (parsed.length == 1) {
         // One node is a review, not a bulk write: open the typed form on it. The
-        // host puts it in the single-node container, not in a profile.
-        await openForm(
+        // host puts it in the single-node container, not in a profile, and that
+        // container is hidden from this grid — so a saved node has to bring the
+        // node page forward, the way _createNode does. Without this the import
+        // ended on a page that does not show what was just imported.
+        final saved = await openForm<bool>(
           context,
           ProtocolFormPage(id: 0, draft: {'id': 0, ...parsed.single}),
         );
+        if (saved == true && mounted) _showPage(1);
         return;
       }
       final failures = <String>[];
+      var added = 0;
       try {
         final result = json(
           await box.nodeCreateBatch([
@@ -702,6 +759,7 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
               <String, dynamic>{'name': node['name'], 'content': node['json']},
           ]),
         );
+        added = (result['added'] as num?)?.toInt() ?? 0;
         for (final failure in (result['failures'] as List? ?? const [])) {
           failures.add('$failure');
         }
@@ -719,6 +777,11 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
               ),
         level: failures.isNotEmpty ? BannerLevel.warning : BannerLevel.info,
       );
+      // A batch lands in the single-node container too, which this grid does not
+      // show; the node page is where the imported nodes are. Only when the host
+      // actually added rows — a paste whose every node was refused (or that
+      // threw) leaves nothing to look at.
+      if (added > 0 && mounted) _showPage(1);
     } catch (error) {
       box.report(error);
     } finally {
@@ -798,6 +861,9 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
 
   @override
   void dispose() {
+    ConfigurationForm.pendingSingleNodeImport.removeListener(
+      _onPendingSingleNodeImport,
+    );
     _pages.dispose();
     _flash.dispose();
     super.dispose();
@@ -1316,11 +1382,25 @@ class _AddConfigurationPageState extends ConsumerState<AddConfigurationPage> {
   Future<void> _import(String source) async {
     if (_loading) return;
     setState(() => _loading = true);
+    var singleNode = false;
     try {
-      await _importProfile(context, ref.read(boxControllerProvider), source);
+      // A single imported node lands in the hidden single-node container, which
+      // neither this sheet nor the profile grid lists. This sheet is not the
+      // configurations screen, so it cannot switch that screen's page itself;
+      // the callback is how the import says it ended in the node container.
+      await _importProfile(
+        context,
+        ref.read(boxControllerProvider),
+        source,
+        onNodeImported: () => singleNode = true,
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+    if (!singleNode || !mounted) return;
+    // End on the node page — the same place the typed create below ends — so
+    // the import is visible instead of a silent no-op.
+    await openForm(context, const ConfigurationsPage(nodes: true));
   }
 
   Future<void> _createNode(String type) async {
@@ -1425,6 +1505,22 @@ class ConfigurationForm extends ConsumerStatefulWidget {
   /// grid, so without the switch the just-imported node would land nowhere the
   /// user can see.
   final VoidCallback? onNodeImported;
+
+  /// Raised when a single node was imported by a form that has no
+  /// [onNodeImported] callback to call — a platform import intent (a share
+  /// link, a file the system handed the app) opens this form from outside the
+  /// configurations screen, which owns the page switch. The node is in the
+  /// hidden container, so the import only ends somewhere visible if that screen
+  /// switches to its node page.
+  ///
+  /// A notifier rather than a flag the screen reads on its next build: the
+  /// import does not rebuild the screen (it is a host write, and the catalog
+  /// refresh that follows is debounced), so a build-time flag could sit
+  /// unread. The screen listens and switches; the value stays raised so a
+  /// screen that was not mounted yet still sees it on its first build.
+  static final ValueNotifier<bool> pendingSingleNodeImport =
+      ValueNotifier<bool>(false);
+
   @override
   ConsumerState<ConfigurationForm> createState() => _ConfigurationFormState();
 }
@@ -1513,7 +1609,15 @@ class _ConfigurationFormState extends ConsumerState<ConfigurationForm> {
       // A single node goes into the hidden node container, not into the grid: the host that opened this
       // form switches to its node page so the import ends where the node is visible. Switch before the
       // pop: the callback belongs to the page under this sheet, and popping first can unmount it.
-      if (imported == 1 && !_remote) widget.onNodeImported?.call();
+      if (imported == 1 && !_remote) {
+        if (widget.onNodeImported != null) {
+          widget.onNodeImported!.call();
+        } else {
+          // No host screen to tell (a platform import intent): raise the note
+          // the configurations screen listens for.
+          ConfigurationForm.pendingSingleNodeImport.value = true;
+        }
+      }
       if (!mounted) return;
       // Clear the guard before closing: BoxEditGuard.busy vetoes a pop while a
       // save is in flight, so popping first left the subscription sheet open.

@@ -51,7 +51,11 @@ def edit(path: Path, old: str, new: str) -> str:
     if not path.is_file():
         raise SystemExit(f"port-michongs-kernel: {path} is missing")
     text = read(path)
-    if new in text and old not in text:
+    # "Already ported" is checked first. Where the new text contains the old one
+    # (UnderAppStore is appended right after UnderNetworkExtension), a ported
+    # file still matches `old`, and applying the edit again would declare the
+    # method twice.
+    if new in text:
         return "already ported"
     count = text.count(old)
     if count != 1:

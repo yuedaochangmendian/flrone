@@ -467,7 +467,15 @@ object DartProfileWriter {
         // real cause (no writer). The bounded election window below still
         // applies to the write itself.
         if (!writableAfterElection()) throw noOwner("addProfiles")
-        val existing = DartProfileStore.memberIds(gid)
+        // A fresh install has no document yet, and this is the write that seeds
+        // it: an absent document has no members, so the lookup must answer empty
+        // instead of throwing the reader's ProfilesDocumentUnavailable and
+        // masking the create. A corrupt document still throws.
+        val existing = if (DartProfileStore.documentExists()) {
+            DartProfileStore.memberIds(gid)
+        } else {
+            emptyList()
+        }
         // Captured BEFORE the ids are rewritten to temporary negatives — the
         // old order captured after the rewrite, so the failure path "restored"
         // -1/-2 and leaked them into the caller's entities.

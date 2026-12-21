@@ -597,13 +597,21 @@ func (builder *configBuilder) buildNTPSection() map[string]any {
 	if !builder.forTest && builder.settings.NTPOutbound == tagProxy {
 		detour = tagProxy
 	}
-	return map[string]any{
+	object := map[string]any{
 		"enabled":     true,
 		"server":      builder.settings.NTPServer,
 		"server_port": builder.settings.NTPServerPort,
-		"interval":    builder.settings.NTPInterval,
 		"detour":      detour,
 	}
+	// The interval setting defaults to the empty string, and the kernel decodes
+	// it as a duration (option.NTPOptions.Interval): "" is not a duration, so
+	// emitting it made the kernel refuse the whole config as soon as NTP was on
+	// with no interval filled in. Leaving the key out lets the kernel apply its
+	// own default (the setting is optional, its validator allows empty).
+	if interval := strings.TrimSpace(builder.settings.NTPInterval); interval != "" {
+		object["interval"] = interval
+	}
+	return object
 }
 
 // buildCertificateSection is buildCertificateSection (:773-776).

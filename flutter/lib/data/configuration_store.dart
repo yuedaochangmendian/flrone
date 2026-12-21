@@ -701,6 +701,14 @@ class IoConfigurationStoreFs implements ConfigurationStoreFs {
       // land while the new bytes are still in the page cache.
       await temp.writeAsString(content, flush: true);
       await temp.rename(path);
+      // Known gap, not an oversight: Kotlin's DocumentAtomicWrite fsyncs the parent
+      // directory after the rename (payload -> syncFile -> move -> syncDirectory), which
+      // is what makes the new NAME durable. dart:io cannot do it — Directory exposes no
+      // open/flush, so there is no handle to fsync. A power cut between the rename and
+      // the directory metadata reaching disk can therefore leave the previous name, a
+      // missing file or a zero-length one even though the payload was flushed. Closing
+      // it needs a platform channel (a small Kotlin fsync on the documents directory),
+      // not Dart code.
     } finally {
       if (await temp.exists()) {
         try {

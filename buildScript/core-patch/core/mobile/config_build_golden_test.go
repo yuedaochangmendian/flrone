@@ -128,6 +128,11 @@ func TestConfigBuildGoldenFixtures(t *testing.T) {
 	}
 
 	executed := 0
+	// Fixtures whose kernel validation could not run because the host test binary
+	// lacks a protocol's build tag. CI runs with the full tag set and expects this
+	// to stay empty; a local untagged run collects them here and says so below, so
+	// a tag gap can never again read as "the kernel accepted everything".
+	var tagGap []string
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -185,10 +190,20 @@ func TestConfigBuildGoldenFixtures(t *testing.T) {
 				t.Logf("kernel validation skipped: %s", buildMeta.KernelValidateReason)
 			} else if err := CheckConfig(actual); err != nil {
 				// A protocol the host test binary was not built with is a build-tag
-				// gap, not a config defect: the shipped APK carries it. Name it and
-				// skip rather than reporting a false defect.
+				// gap, not a config defect — but skipping it silently made the gate
+				// meaningless: run without the tags, the QUIC / uTLS / naive / xhttp
+				// registries are stubs that answer exactly this, so every fixture
+				// using hysteria2, tuic, REALITY or naive was skipped (30 of 37 on
+				// an untagged run) and CI stayed green without ever checking that
+				// the kernel accepts those configs. A local `go test ./mobile/`
+				// still works (the reason the skip existed), but it must not pass
+				// quietly: the run reports which fixtures it could not validate.
+				// CI runs with the full tag set on Linux and gets zero here; the
+				// remaining local gaps are naive (cronet-go excludes its files on a
+				// Windows host, so with_naive_outbound cannot compile there).
 				if strings.Contains(err.Error(), "not included in this build") {
-					t.Skipf("the host test binary lacks this protocol: %v", err)
+					tagGap = append(tagGap, entry.Name()+": "+err.Error())
+					t.Skipf("the host test binary lacks this protocol (run with the full tag set to validate it): %v", err)
 				}
 				t.Fatalf("the pinned kernel rejected the built config: %v", err)
 			}
@@ -201,6 +216,15 @@ func TestConfigBuildGoldenFixtures(t *testing.T) {
 	}
 	if executed != cases {
 		t.Fatalf("compared %d fixture(s), but %d directories were validated under %s", executed, cases, root)
+	}
+	if len(tagGap) > 0 {
+		// Not a failure: an untagged local run is still useful. But it must be
+		// loud, because the kernel never validated these configs.
+		t.Logf("WARNING: %d of %d fixture(s) were NOT validated against the kernel (build-tag gap):", len(tagGap), cases)
+		for _, line := range tagGap {
+			t.Logf("  - %s", line)
+		}
+		t.Logf("run with the full tag set to validate them: go test ./mobile/ -tags with_quic,with_utls,with_clash_api,with_wireguard,with_openvpn,with_openconnect,with_naive_outbound,with_xhttp,badlinkname,tfogo_checklinkname0 -ldflags=-checklinkname=0")
 	}
 }
 

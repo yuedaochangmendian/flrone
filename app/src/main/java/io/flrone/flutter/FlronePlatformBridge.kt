@@ -927,7 +927,18 @@ class FlronePlatformBridge(
                     }
                 }
                 "settings.reset" -> {
-                    val keys = call.argument<List<Any>>("keys").orEmpty().filterIsInstance<String>()
+                    // KB-14: an absent `keys` argument is malformed and must fail
+                    // loudly. The old `orEmpty()` made it an empty list, and an
+                    // empty list is the caller's deliberate "reset everything" —
+                    // so a malformed call silently reset every setting. An EMPTY
+                    // list stays legal (Dart sends it for "all"); a list holding a
+                    // non-string is malformed too, because filterIsInstance would
+                    // drop it and shrink the reset to the remaining keys.
+                    val rawKeys = call.argument<List<Any?>>("keys")
+                        ?: invalidArgument("settings.reset requires keys (an empty list resets every key)")
+                    val keys = rawKeys.map {
+                        it as? String ?: invalidArgument("settings.reset keys must be strings")
+                    }
                     result.respondIo {
                         // One transaction: an empty list still resets every key, and an explicit
                         // list resets just those, but both commit in a single document write.
@@ -1235,7 +1246,13 @@ class FlronePlatformBridge(
                 // "Restore complete" must mean the documents are on disk, not in the apply queue.
                 "data.applyBackupUi" -> result.respondIo {
                     @Suppress("UNCHECKED_CAST")
-                    val ui = call.argument<Map<String, Any?>>("ui") ?: emptyMap<String, Any?>()
+                    // KB-14: a malformed payload must fail loudly. The old
+                    // `?: emptyMap()` wrote nothing, still emitted the state
+                    // events and answered success — "Restore complete" with no UI
+                    // preferences restored. Dart sends `ui` on both restore paths
+                    // (dashboard_api.dart applyBackupUi).
+                    val ui = call.mapArgument("ui")
+                        ?: invalidArgument("data.applyBackupUi requires ui as a map")
                     (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferencesSync(it.mapKeys { (key, _) -> key.toString() }) }
                     // No `ui["settings"]` write: that was the retirement-time overlay, and
                     // the real settings document is restored by `settings.restore`.
@@ -1432,9 +1449,16 @@ class FlronePlatformBridge(
                     val args = (call.arguments as? Map<String, Any?>).orEmpty()
                     restoreSettingsAndPublish(args)
                 }
+                // KB-14: a malformed call must fail loudly. The old `orEmpty()`
+                // turned a missing payload into `rows = null`, and tableRows(null)
+                // is an empty list — so `replaceMarkers` wrote an empty markers
+                // document over the live one and answered success. Dart always
+                // sends `rows` (room_snapshot_host.dart restoreMarkers).
                 "markers.restore" -> result.respondIo {
                     @Suppress("UNCHECKED_CAST")
-                    val args = (call.arguments as? Map<String, Any?>).orEmpty()
+                    val args = (call.arguments as? Map<String, Any?>)
+                        ?: invalidArgument("markers.restore arguments must be a map")
+                    if (!args.containsKey("rows")) invalidArgument("markers.restore requires rows")
                     FlroneRoomSnapshot.restoreMarkers(args)
                     null
                 }
@@ -1446,8 +1470,23 @@ class FlronePlatformBridge(
                 "settings.documents.snapshot" -> result.respondIo {
                     FlroneRoomSnapshot.snapshotDocuments() + uiStore.uiDocSnapshot()
                 }
+                // KB-14: a malformed call must fail loudly. The old `orEmpty()`
+                // let a payload with no `settings`/`markers` key through, and
+                // restoreDocuments treats a missing key exactly like an explicit
+                // null — which SettingsJsonStore.restoreRaw turns into DELETING the
+                // live document. One absent key destroyed both documents and still
+                // answered success. A key that is PRESENT and null stays legal: it
+                // means "this document did not exist before", which is how the
+                // rollback restores an absent-before file (Dart always sends both
+                // keys; see room_snapshot_host.dart restoreDocuments).
                 "settings.documents.restore" -> result.respondIo {
-                    val args = (call.arguments as? Map<String, Any?>).orEmpty()
+                    val args = (call.arguments as? Map<String, Any?>)
+                        ?: invalidArgument("settings.documents.restore arguments must be a map")
+                    for (name in listOf("settings", "markers")) {
+                        if (!args.containsKey(name)) {
+                            invalidArgument("settings.documents.restore requires the $name key (null means it was absent)")
+                        }
+                    }
                     val documents = FlroneRoomSnapshot.restoreDocuments(args)
                     val result = uiStore.restoreUiDocSet(args)
                     if (result.restored != null) {
@@ -1518,12 +1557,16 @@ class FlronePlatformBridge(
                     if (fingerprint == null || options == null) null
                     else mapOf("fingerprint" to fingerprint, "options" to options)
                 }
+                // KB-14: a malformed record must fail loudly. The old guard stored
+                // nothing and answered success, so the caller believed it had
+                // saved the applied config while the relaunch/silent-start cache
+                // stayed empty. Dart always sends both (applied_config_record.dart).
                 "config.appliedSet" -> result.respondIo {
                     val fingerprint = call.argument<String>("fingerprint")
-                    val options = call.argument<Map<String, Any?>>("options")
-                    if (!fingerprint.isNullOrEmpty() && options != null) {
-                        AppliedConfigStore.store(fingerprint, options)
-                    }
+                    if (fingerprint.isNullOrEmpty()) invalidArgument("config.appliedSet requires a fingerprint")
+                    val options = call.mapArgument("options")
+                        ?: invalidArgument("config.appliedSet requires options as a map")
+                    AppliedConfigStore.store(fingerprint, options)
                     null
                 }
                 "config.appliedClear" -> result.respondIo { AppliedConfigStore.clear(); null }
