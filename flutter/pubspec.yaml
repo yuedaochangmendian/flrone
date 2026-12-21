@@ -14,6 +14,8 @@ dependencies:
   flutter_riverpod: ^2.6.1
   flutter_localizations:
     sdk: flutter
+  circle_flags: 7.0.0
+  vector_graphics: 1.3.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -33,6 +35,7 @@ flutter:
   shaders:
     - shaders/liquid_glass.frag
     - shaders/ink_sparkle.frag
+    - shaders/flag_globe.frag
   fonts:
     - family: JetBrainsMono
       fonts:

@@ -150,6 +150,30 @@ The tests that pinned the dropped patches went with them
 cases of `accessibility_semantics_test.dart`); `app_bar_confirmation_test.dart`
 and the popup anchor cases were rewritten on upstream's behaviour.
 
+## 2026-12-21: the bar-item paint gate restored
+
+The table above records the presence overlay's paint gate as taken over by
+upstream. It was not: upstream gates a lifted bar item with `IgnorePointer`
+alone, which stops taps but still paints. That left the bug the gate was
+written for — a page's bar buttons painted over whatever page came next, "the
+three icons on every tools page" — and it came back with this sync.
+
+So three kit files carry a local patch again, restored from `c4c591b7` and
+`cb127895` against `821e7a1eda`:
+
+- `bar_item_presence.dart` — `_mayPaint` (the source tab's ticker off, or any
+  carrying route not current, means paint nothing), read live at paint time
+  through `_LiftedItem.shouldPaint`; `_RenderLiftedItem.paint` no longer falls
+  back to the last placement when the source box cannot be located;
+  `BarPresenceRouteObserver` and the route epoch that repaints a gate a dialog
+  changed without moving the route; and `LiftedBarItemScope`.
+- `app.dart` — `PrismApp` installs the observer on its navigator.
+- `popup.dart` — a popup anchored inside a lifted item resolves no rect, as
+  the lifted copy is laid out at the overlay's origin and painted at the slot.
+
+`bar_presence_route_test.dart` pins both halves again.
+`tools/diagnostics/prism_diff.py --record` was re-run, so the baseline knows.
+
 ## Why vendored
 
 The kit is vendored the way FlClash vendors it, as source inside the app rather

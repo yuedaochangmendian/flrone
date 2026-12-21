@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flrone/ui/banner.dart';
+import 'package:flrone/ui/bar_item_presence.dart';
 import 'package:flrone/ui/focus.dart';
 import 'package:flrone/ui/liquid_glass.dart';
 import 'package:flrone/ui/measure.dart';
@@ -86,6 +87,7 @@ class PrismApp extends StatefulWidget {
 
 class _PrismAppState extends State<PrismApp> {
   final _heroController = HeroController();
+  final _barPresenceObserver = BarPresenceRouteObserver();
 
   @override
   void dispose() {
@@ -166,6 +168,7 @@ class _PrismAppState extends State<PrismApp> {
         controller: _heroController,
         child: WidgetsApp(
           navigatorKey: widget.navigatorKey,
+          navigatorObservers: [_barPresenceObserver],
           home: widget.home,
           onGenerateRoute: widget.onGenerateRoute,
           onNavigationNotification: widget.onNavigationNotification,

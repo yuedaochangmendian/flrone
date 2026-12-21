@@ -37,6 +37,7 @@ Future<void> main() async {
       'ulikunitz/xz': 'xz-LICENSE',
       'JetBrains Mono': 'JetBrainsMono-OFL.txt',
       'Twemoji (Mozilla)': 'Twemoji-Mozilla.txt',
+      'circle_flags': 'circle_flags-LICENSE.txt',
     }.entries) {
       yield LicenseEntryWithLineBreaks([
         entry.key,

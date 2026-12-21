@@ -21,21 +21,14 @@ void main() {
     },
   );
 
-  testWidgets('a known country renders its region flag instead of the code', (
+  testWidgets('a known country renders its round flag instead of the code', (
     tester,
   ) async {
     final dashboard = DashboardHarness();
     await dashboard.mount(tester);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('country-badge-flag')), findsOneWidget);
-    final flag = tester.widget<Text>(
-      find.byKey(const Key('country-badge-flag')),
-    );
-    expect(
-      flag.style?.fontFamily,
-      'Twemoji',
-      reason: 'flags use the bundled Twemoji font, not the device emoji font',
-    );
+    // The flag is `circle_flags`' round SVG, not an emoji from a font.
+    expect(find.byKey(const ValueKey('gb')), findsOneWidget);
     expect(find.text('GB'), findsNothing);
     expect(tester.takeException(), isNull);
   });

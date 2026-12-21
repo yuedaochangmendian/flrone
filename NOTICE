@@ -32,6 +32,9 @@ in a way that implies such association or endorsement.
 
 * chen08209/prism_ui — https://github.com/chen08209/prism_ui — GPL-3.0 — vendored
   under flutter/lib/ui (see docs/prism-upstream.md).
+* cedvdb/circle_flags — https://github.com/cedvdb/flutter_circle_flags — MIT —
+  the round flag SVGs the status card's country badge draws, used as a package
+  dependency (its licence ships in the app as `assets/licenses/circle_flags-LICENSE.txt`).
 
 ## Additional licence term carried by the kernel fork
 

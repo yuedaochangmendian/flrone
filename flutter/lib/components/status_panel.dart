@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flrone/ui/shapes/shapes.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
@@ -14,10 +13,10 @@ import '../core/turn_profiler.dart';
 import 'bloom_start_toggle.dart';
 import 'glow_backdrop.dart';
 import 'start_toggle.dart';
-import 'shape_badge.dart';
 import 'dashboard_card.dart';
 import 'dashboard_chip.dart';
 import 'dashboard_editor.dart' show DashboardShadows;
+import 'country_badge.dart';
 import '../common/egress_cache.dart';
 import '../common/status_probe_machine.dart';
 
@@ -898,8 +897,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                           Row(
                             spacing: 12,
                             children: [
-                              _CountryBadge(
-                                country: info?['country'] as String?,
+                              CountryBadge(
+                                flag: exitFlagOf(info?['country'] as String?),
+                                size: metrics.badgeSize,
                                 active: runTarget,
                                 // A lookup already in flight keeps its state but
                                 // holds the spin while the button turns: the
@@ -1260,143 +1260,6 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The regional-indicator emoji for a two-letter ISO code, the way Bettbox's network card shows the flag.
-String _countryCodeToEmoji(String? code) {
-  if (code == null || code.length != 2) return code ?? '';
-  final first = code.codeUnitAt(0) - 0x41 + 0x1F1E6;
-  final second = code.codeUnitAt(1) - 0x41 + 0x1F1E6;
-  return String.fromCharCodes([first, second]);
-}
-
-class _CountryBadge extends StatefulWidget {
-  const _CountryBadge({
-    this.country,
-    required this.active,
-    required this.checking,
-    this.onRefresh,
-  });
-  final String? country;
-  final bool active, checking;
-  final VoidCallback? onRefresh;
-  @override
-  State<_CountryBadge> createState() => _CountryBadgeState();
-}
-
-class _CountryBadgeState extends State<_CountryBadge>
-    with SingleTickerProviderStateMixin {
-  late final _turn = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1500),
-  );
-  bool _hovered = false, _focused = false;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _spin();
-  }
-
-  @override
-  void didUpdateWidget(_CountryBadge oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.checking != widget.checking) _spin();
-  }
-
-  void _spin() {
-    if (context.disableAnimations) {
-      _turn.value = 0;
-    } else if (widget.checking) {
-      _turn.repeat();
-    } else {
-      final rest = (_turn.value * 4).ceil() / 4;
-      _turn.animateTo(
-        rest,
-        duration: const Duration(milliseconds: 1500) * (rest - _turn.value),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _turn.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.active
-        ? context.colorScheme.onSurface
-        : context.colorScheme.onSurfaceVariant;
-    final enabled = widget.onRefresh != null;
-    final country = widget.country?.trim();
-    final code = country == null || country.isEmpty
-        ? null
-        : country.toUpperCase();
-    // Two-letter ISO codes render as regional-indicator emoji; anything else keeps its text.
-    final showsFlag = code != null && code.length == 2;
-    final background = Color.alphaBlend(
-      color.withValues(alpha: enabled && _hovered ? .08 : 0),
-      SurfaceLevel.inset.colorOf(context.colorScheme),
-    );
-    return Tooltip(
-      message: context.tr('Retry'),
-      child: Semantics(
-        button: true,
-        label: context.tr('Retry'),
-        enabled: enabled,
-        child: PressRegion(
-          onTap: widget.onRefresh,
-          onHover: (value) => setState(() => _hovered = value),
-          onFocusChange: (value) => setState(() => _focused = value),
-          child: ElasticPress(
-            enabled: enabled,
-            child: AnimatedBuilder(
-              animation: _turn,
-              builder: (_, child) {
-                final rotation = _turn.value * 2 * math.pi;
-                return ShapeBadge(
-                  shape: MaterialShapes.clover4Leaf,
-                  color: background,
-                  size: 48,
-                  rotation: rotation,
-                  ring: _focused ? focusRingSide(context.colorScheme) : null,
-                  child: child,
-                );
-              },
-              child: code == null
-                  ? GlyphIcon(AppGlyphs.proxies, size: 48 * .42, color: color)
-                  : showsFlag
-                  ? FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        _countryCodeToEmoji(code),
-                        key: const Key('country-badge-flag'),
-                        // Bundled Twemoji: Android ROMs without flag emoji in their
-                        // system font would otherwise render two boxed letters.
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontFamily: 'Twemoji',
-                          fontFamilyFallback: ['Twemoji'],
-                        ),
-                      ),
-                    )
-                  : Text(
-                      code,
-                      maxLines: 1,
-                      style: AppTextStyle.footnote
-                          .of(context, emphasized: true)
-                          .copyWith(
-                            color: color,
-                            letterSpacing: .04 * AppTextStyle.footnote.size,
-                          ),
-                    ),
-            ),
           ),
         ),
       ),

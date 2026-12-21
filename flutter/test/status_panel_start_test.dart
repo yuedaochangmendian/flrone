@@ -126,7 +126,7 @@ void main() {
     );
     expect(dashboard.ids, hasLength(1));
     expect(find.text('203.0.113.9'), findsOneWidget);
-    expect(find.byKey(const Key('country-badge-flag')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gb')), findsOneWidget);
     expect(find.textContaining('London'), findsOneWidget);
     expect(find.text('120 ms'), findsOneWidget);
     expect(find.text('Not running'), findsOneWidget);

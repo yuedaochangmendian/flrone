@@ -136,6 +136,24 @@ rejects, and CI stops reporting green on checks it never ran.
   `BloomStartToggle` join the classic cookie backdrop and `StartToggle`, and
   `bloom` is the default, matching upstream. Appearance and motion only: no new
   preference, no settings entry, no behaviour change.
+* **A page's bar buttons no longer outlive it.** A card route lifts a page's app
+  bar items into the root overlay so they hold still while the page moves. The
+  2026-12-20 Prism sync dropped the paint-time gate that kept a lifted copy
+  from painting after its page stopped being current, and the reported symptom
+  came back with it: the previous page's buttons sitting on every tools page.
+  `bar_item_presence.dart` gates the copy at paint time again (an inactive tab
+  or a route that is no longer current paints nothing, and a copy whose source
+  box cannot be located paints nothing rather than at its last placement);
+  `PrismApp` installs the route observer that repaints a gate a dialog changed
+  without moving the route; and a popup opened from a lifted item resolves no
+  anchor, since that copy is laid out at the overlay's origin. This is the one
+  kit file the sync's patch table wrongly recorded as taken over by upstream.
+* **The status card's country badge is FlClash's round flag.** The four-leaf
+  badge with a Twemoji flag inside, spinning while a lookup ran, is now a round
+  `circle_flags` SVG; a change of exit country turns it like a globe through
+  `shaders/flag_globe.frag` instead of swapping the image. Retry, the pending
+  skeleton and the unknown-country placeholder are unchanged, and a country the
+  host names in full still shows its text, as no flag stands for it.
 
 **Documentation**
 
