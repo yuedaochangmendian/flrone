@@ -1,4 +1,4 @@
-#### 4.20.0 (preview)
+#### 4.20.0
 
 This line hardens the surfaces the kernel switch exposed: a fresh install can import
 a single node again, the config builder stops emitting what the pinned kernel
