@@ -6,17 +6,17 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 
 - 模块：`:app`（Kotlin 宿主/桥接）、`:core`（JNI/`libcore.so`）、`:model`（纯 Kotlin 模型）、`flutter/`（预编译 AAR `io.flrone.ui:flutter_release:1.0`，被 gitignore；Dart 改动后必须重建）。
 - 内核：`THRONE_CORE_REF`（`nb4a.properties`）钉上游 throneproj/Throne；patch 在 `buildScript/core-patch/`；内核日志噪音不在本仓库修；热路径 Go，不引入 Rust（ADR 0007）。
-- 数据单写者（ADR 0005/0006）：无 Room，每份数据一个文件、一个写者。Dart 独占 `documents/profiles.json` 与 `profile_selection.json`；Kotlin `SettingsJsonStore` 独占 `settings.json` / `markers.json`；Go 独占 `documents/route_*.json`。`.thrbackup` 恢复仍是支持路径。
+- 数据单写者（ADR 0005/0006）：无 Room，每份数据一个文件、一个写者。Dart 独占 `documents/profiles.json` 与 `profile_selection.json`；Kotlin `SettingsJsonStore` 独占 `settings.json` / `markers.json`，`HostFactsStore` 独占 `host_facts.json`，`BootGate` 独占 `boot_guard.json`；Go 独占 `documents/route_object.json`（version-2 profile 库，按 `current_route_id` 选表），另登记的回退写者是 Dart `flutter/lib/services/route_documents.dart`（bus-offline 备份恢复直写）。`.thrbackup` 恢复仍是支持路径。
 - 跨语言数据面：Go action bus（`profile*`、`configBuild` 等）+ `profiles.platform` ops。新增/改名 op 必须同步 Dart/Kotlin/Go，并跑 `action_contract` / `platform_duty_audit`。
 - 规则集：`srslist.h` 由 `gen_srslist.py` 从固定 bett-rules 提交生成（仅 bett-rules，2,290 条）；`check_routeprofiles.py` 校验条数；运行时 `seedIfChanged` 覆盖旧目录。
-- 首次启动默认：缺 `global_route_rules.json` 时 Go 返回 7 条默认规则（DNS/屏蔽 QUIC/私有 IP/私有域名/resolve/AI/China）；FakeDNS、DNS object 与 TUN/端口默认对齐模板；已有 settings/规则文档优先。
+- 首次启动默认：缺 `documents/route_object.json` 时 Go 的 `defaultRouteObject`（`buildScript/core-patch/core/mobile/route_object.go`）返回 7 条规则：sniff、DNS hijack-dns、DNS 入站 reject、UDP/443 QUIC reject、私有 IP direct、私有域名 direct、中国域名/IP direct（`final: proxy`）。没有 `resolve` 规则（钉版内核把查询失败当致命错误，不会回落到 final），也没有 AI 域名规则（原本就路由到 `proxy`，与 `final` 相同）；FakeDNS、DNS object 与 TUN/端口默认对齐模板；已有 settings/规则文档优先。
 - 目录：`app/src/main/java/io/flrone/`（桥接/宿主）、`flutter/lib/`（UI/服务/数据；`lib/ui/` 为 vendored Prism）、`buildScript/core-patch/`、`tools/diagnostics/`、`tools/local-build/`、`docs/adr/`。
 
-## 当前状态（2026-12-02）
+## 当前状态（2026-12-21 工作树）
 
-- `main`：Throne `8cf3333e` + `MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1`（SagerNet 1.15.0-beta.3 基底 + MiChongs REALITY/XHTTP/VLESS Encryption；按上游原样使用，内核不补任何东西，它替换的模块全部是已发布的 Go 模块），`VERSION_NAME=4.18.0` / `VERSION_CODE=200`。
-- 发布：stable `v4.17.5`（`releases/latest`）；最新已发布预览 `v4.18.0-pre.16`（`0bf1d9ed`）。预览只保留最新一个。
-- 门禁：1692 个 Flutter 测试 / 671 个 JVM 测试；Kotlin JaCoCo 约 24.7%（地板 18%）；三 ABI、Go mobile 与 audit 全绿。
+- `main`：Throne `8cf3333e` + `MiChongs/sing-box v1.15.0-beta.3-xiaobaf14g.1`（SagerNet 1.15.0-beta.3 基底 + MiChongs REALITY/XHTTP/VLESS Encryption；按上游原样使用，内核不补任何东西，它替换的模块全部是已发布的 Go 模块），`VERSION_NAME=4.20.0` / `VERSION_CODE=202`（`nb4a.properties`）。本地 HEAD 为 `7bf93309`（changelog 文档提交）；工作树含未提交的 Go/Dart/Kotlin 改动，勿当作已发布状态。
+- 发布：工作树离线，**无法核实 GitHub 上的 `releases/latest` 或最新预览号**；不要凭猜测写发行版号。已发布版本以 `CHANGELOG.md` / `CHANGELOG.zh-CN.md` 与 GitHub Releases 为准；本树 `CHANGELOG.md` 顶部为 4.20.0 条目，预览只保留最新一个。
+- 门禁（按当前树粗略计数）：`flutter/test` 中 `testWidgets(` 524 + `test(` 1097 ≈ 1621 个 Flutter 用例，`app/src/test` 中 `@Test` 947 个 JVM 用例；Kotlin JaCoCo 地板 18%（`app/build.gradle.kts`，当前覆盖率数值未从树中核实）；三 ABI、Go mobile 与 audit 全绿。
 - 内核归属：运行时**不创建 service engine**（不 install、不 prewarm）。UI 引擎始终通过进程级 `NativeCoreOwner` 启动/接管内核并用 `KernelWorker.adopt`；磁贴/开机/always-on 在 accepted config 仍匹配时直接原生启动，否则 Kotlin `NativeConfigBuild`（`ConfigPrepare` + `Core.runAction("configBuild")`）首次构建。UI 不在时，通知/磁贴的 reload 与切节点走 `BaseService.reloadNative()` 原生重建（`close` → `NativeConfigBuild` → `start`）。**订阅自动更新与 Bettbox 同款**：UI 前台时由 24 h profiles 定时器把到期订阅交给 UI 的 Dart 队列（多订阅间隔 2 s）；UI 关闭/不在前台时没有后台轮询，下次前台 resume 由 missed-update 检查（5 s 延迟、60 s 节流，`subscription.due`，只按成功更新时间 + 1 分钟宽限判定）补齐到期订阅。仍不新建 document-only service engine（其 KernelService 会抢进程级 Go message port）。旧 service engine 类、`ServiceBridge`、`service_entry.dart` 与 `KernelProxy` 已物理删除（2026-12-02）；`KernelProxyException` 保留在 `kernel_control.dart`。磁贴/开机原生启动若带 `deferRuleSets=true`，由 `NativeRuleSetUpdate` 按 15/60/300 s 重试 `instance_update_rule_sets`，不再留下空规则集。
 - Prism vendored 截至 `821e7a1eda`（FlClash v0.9.7-pre.2 所钉提交；2026-12-20 整体替换，零本地补丁）：kit 文件保持上游字节（仅 `package:prism_ui/` → `package:flrone/ui/` 与着色器路径两处机械改写），`lib/ui/` 里的 `json/` 与 FlClash 胶水文件除外；应用需求一律写在 `lib/ui` 之外（如 `app_view_scope.dart`、`InputListItem`）。来源与各补丁去向见 `docs/prism-upstream.md`，同步后跑 `python tools/diagnostics/prism_diff.py --record`。
 - 路线见 `docs/roadmap.md`，逐轮变更见 `CHANGELOG.md`；本文件只保留操作约定。
@@ -30,7 +30,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 
 ## 构建与测试
 
-- 钉版：Flutter **3.50.0**（`E:\hu\toolchain\flutter-3.50.0`；共享 `flutter` 为 3.47.8，勿混用）、Go **1.27.4**、JDK 21、compileSdk 37 / targetSdk 36 / minSdk 24、NDK 28.2.13676358、Gradle 8.14.7（不支持 Gradle 9）。
+- 钉版：Flutter **3.50.0**（`E:\hu\toolchain\flutter-3.50.0`；共享 `flutter` 为 3.47.8，勿混用）、Go **1.27.4**、JDK **17（CI：`.github/actions/android-build/action.yml`）／21（本地：`tools/local-build/local-env.sh`）**、compileSdk 37 / targetSdk 36 / minSdk 24、NDK 28.2.13676358、Gradle 8.14.7（不支持 Gradle 9）。
 - 本地入口：`source tools/local-build/local-env.sh`；`bash tools/local-build/local-inputs.sh`（`--check` 校验，`--only=flutter,core,schema,...` 跑子集，`--force*` 重建；kernel/AAR 按内容 stamp 复用）。`CORE_JOBS=3` 可并行 3 ABI。
 - schema 双写：`local-inputs --only=schema` 同时写 app 与 flutter 两份；CI 先建 ThroneCore 再建 AAR。
 - Dart 改动后必须重建 AAR（`local-inputs --only=flutter`）。
@@ -101,4 +101,4 @@ python tools/diagnostics/import_cycle_audit.py --self-test
 
 ## 文档索引
 
-`docs/architecture.md`、`docs/atomic-write-protocol.md`、`docs/backup-restore.md`、`docs/roadmap.md`、`docs/release-runbook.md`、`docs/github-workflow.md`、`docs/local-build.md`、`docs/device-checklist.md`、`docs/transport-invariants.md`、`docs/prism-upstream.md`、`docs/core-upgrade.md`、`docs/perf/perf-baseline.md`、`docs/naming.md`、`docs/adr/`（0001–0008，0003 空号）、`README.md` / `README.zh-CN.md`、`CHANGELOG.md` / `CHANGELOG.zh-CN.md`。
+`docs/architecture.md`、`docs/atomic-write-protocol.md`、`docs/backup-restore.md`、`docs/roadmap.md`、`docs/release-runbook.md`、`docs/github-workflow.md`、`docs/local-build.md`、`docs/device-checklist.md`、`docs/transport-invariants.md`、`docs/prism-upstream.md`、`docs/core-upgrade.md`、`docs/perf/perf-baseline.md`、`docs/naming.md`、`docs/adr/`（0001–0009；0003 是占位文件 `0003-never-used.md`，保留编号不再使用）、`README.md` / `README.zh-CN.md`、`CHANGELOG.md` / `CHANGELOG.zh-CN.md`。

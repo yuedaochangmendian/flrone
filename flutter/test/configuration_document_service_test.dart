@@ -193,6 +193,148 @@ void main() {
     );
   });
 
+  group('the real default route reader', () {
+    late Directory documentsDir;
+    late ConfigurationDocumentService service;
+
+    File routeFile() =>
+        File('${documentsDir.path}${Platform.pathSeparator}route_object.json');
+    File settingsFile() =>
+        File('${documentsDir.path}${Platform.pathSeparator}settings.json');
+
+    Map<String, Object?> routeWith(String suffix) => <String, Object?>{
+      'rules': <Object?>[
+        <String, Object?>{
+          'action': 'route',
+          'domain_suffix': <String>[suffix],
+        },
+      ],
+    };
+
+    Map<String, Object?> profile(int id, String suffix) => <String, Object?>{
+      'id': id,
+      'name': 'profile-$id',
+      'route': routeWith(suffix),
+    };
+
+    void writeLibrary(List<Object?> profiles) {
+      routeFile().writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'version': 2,
+          'name': 'route_object',
+          'profiles': profiles,
+          'revision': 3,
+        }),
+      );
+    }
+
+    void writeCurrentRouteId(int id) {
+      settingsFile().writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'version': 1,
+          'name': 'settings',
+          'written': true,
+          'rows': <Object?>[
+            <String, Object?>{'key': 'current_route_id', 'value': '$id'},
+          ],
+        }),
+      );
+    }
+
+    int ruleCount() => (routeWith('x')['rules'] as List).length;
+
+    setUp(() {
+      documentsDir = Directory.systemTemp.createTempSync('config-route-test-');
+      final profilesPath =
+          '${documentsDir.path}${Platform.pathSeparator}profiles.json';
+      // No seam: use the real default reader over the temp documents directory.
+      service = ConfigurationDocumentService(
+        storeSource: ConfigurationStoreSource(
+          resolvePath: () async => {'path': _dbPath},
+          store: ConfigurationStore(path: profilesPath),
+        ),
+        refreshCatalog: () async {},
+        repositionTestResults: (groupId) async {},
+        beginGroupEdit: (groupId) async {},
+        rescheduleSubscriptions: (groupId) async {},
+      );
+    });
+
+    tearDown(() {
+      try {
+        documentsDir.deleteSync(recursive: true);
+      } on Object {
+        // best-effort cleanup
+      }
+    });
+
+    test(
+      'a v2 library selects the profile named by current_route_id',
+      () async {
+        writeLibrary(<Object?>[profile(1, 'first'), profile(2, 'second')]);
+        writeCurrentRouteId(2);
+        final rules = (await service.stats(1))['rules'] as int;
+        expect(rules, ruleCount());
+        // The count alone cannot tell which profile was chosen; read the same
+        // document through the reader's selection contract by checking that a
+        // second profile with a different rule count is the one used.
+        writeLibrary(<Object?>[
+          profile(1, 'first'),
+          <String, Object?>{
+            'id': 2,
+            'name': 'profile-2',
+            'route': <String, Object?>{
+              'rules': <Object?>[
+                <String, Object?>{'action': 'reject'},
+                <String, Object?>{'action': 'sniff'},
+                <String, Object?>{'action': 'resolve'},
+              ],
+            },
+          },
+        ]);
+        expect((await service.stats(1))['rules'], 3);
+      },
+    );
+
+    test('without settings the first profile is selected', () async {
+      writeLibrary(<Object?>[
+        <String, Object?>{
+          'id': 1,
+          'name': 'first',
+          'route': <String, Object?>{
+            'rules': <Object?>[
+              <String, Object?>{'action': 'reject'},
+              <String, Object?>{'action': 'sniff'},
+            ],
+          },
+        },
+        profile(2, 'second'),
+      ]);
+      expect(settingsFile().existsSync(), isFalse);
+      expect((await service.stats(1))['rules'], 2);
+    });
+
+    test('a v1 file keeps its bare route', () async {
+      routeFile().writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'version': 1,
+          'name': 'route_object',
+          'route': routeWith('v1'),
+          'revision': 0,
+        }),
+      );
+      expect((await service.stats(1))['rules'], ruleCount());
+    });
+
+    test('a missing or corrupt document counts zero rules', () async {
+      expect((await service.stats(1))['rules'], 0);
+      routeFile().writeAsStringSync('{');
+      expect((await service.stats(1))['rules'], 0);
+      settingsFile().writeAsStringSync('{');
+      expect((await service.stats(1))['rules'], 0);
+    });
+  });
+
   group('reorderGroups', () {
     test(
       'puts the listed groups first, ignores unknown ids and refreshes',

@@ -146,10 +146,10 @@ void main() {
         final doc = await restoredDocument(target.path);
         expect(doc.profiles.single.name, 'B-node');
         expect(doc.groups.single.name, 'B-Group');
-        final route = jsonDecode(
+        final route = backupRouteFromRow(
           routeDocuments(target.path).readTable('route_object').single['json']
               as String,
-        ) as Map;
+        );
         expect(
           ((route['rules'] as List).single as Map)['domain_suffix'],
           <String>['B-rule'],

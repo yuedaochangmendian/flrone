@@ -19,7 +19,7 @@ Bettbox 的答案就是本 ADR 的原则：**每份数据一个文件、一个�
 | --- | --- | --- | --- |
 | profiles/groups | `documents/profiles.json` | Dart（ProfileStore） | ✅ 已收敛（ADR 0005） |
 | route_profiles/route_rules | `documents/route_*.json` | Go（action wire） | ✅ 已收敛（ADR 0002 3c），**备份/恢复 stage A 接通** |
-| global_route_rules | `documents/global_route_rules.json` | Go | ✅ 已入备份（与另外两份 route 文档同路径；旧容器不带该表时保留现存池） |
+| ~~`global_route_rules`~~（已退役） | `documents/global_route_rules.json`（当时）→ 现为 `documents/route_object.json`（version-2 profile 库） | Go（现另有 Dart `route_documents.dart` bus-offline 恢复回退写者） | ✅ 已入备份（原与另外两份 route 文档同路径；旧容器不带该表时保留现存池。现备份表名为 `route_object`，旧 `global_route_rules` 文档已不读写） |
 | settings/markers | `documents/settings.json`/`markers.json` | Kotlin（`SettingsStore` → `SettingsJsonStore`） | ✅ Stage C2b（Room 实体/DAO 已删，schema 21） |
 | UI 设置文档 | `documents/ui_*.json` | — | 已退役（本次清理：SharedPreferences 的死重复；宿主事实改由 `HostFactsStore` 写 `host_facts.json`） |
 | 备份机械 | `backup.container`（容器文件 SQL 传输）/`settings.snapshot`·`markers.snapshot`/`settings.restore`·`markers.restore`/THRN staged-table；旧库只读读 `LegacyRoomReader` | — | settings/markers 不再经 Room（C2b）；`data.roomSql` 已由 `backup.container` 取代且无 `openRoom`（C2c1）；**C2c2a 起备份/旧库数据面完全不读写 Room**：导出从 `profiles.json`、内核 route 文档与两个设置文档取行，恢复写回文档，`data.roomSnapshot`/`applyRoomSnapshot`/`data.roomProfiles` 退役 |

@@ -186,7 +186,7 @@ object SettingsRegistry {
      * `testingcf.jsdelivr.net`, downloading a rule-set timed out, which failed the whole start before the empty
      * initial copy existed and left the background download permanently failing afterwards.
      */
-    @JvmField val RULESET_MIRROR = int("ruleset_mirror", 1) { it in 0..5 }
+    @JvmField val RULESET_MIRROR = int("ruleset_mirror", 0) { it in 0..5 }
     @JvmField val ADBLOCK_ENABLE = bool("adblock_enable", false)
 
     /** Which routing table in the route_object library is active. */

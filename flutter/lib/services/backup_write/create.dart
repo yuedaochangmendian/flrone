@@ -110,7 +110,11 @@ Future<Map<String, Object?>> createBackup({
       thrnAndroidMeta(
         parts: ThrnParts(
           profiles: profilesPresent,
-          routes: selection.routes,
+          // A route part is only true when the container actually carries a
+          // route_object row: a fresh install has no document, and claiming
+          // routes with an empty table would make a restore overwrite the
+          // target's live library with nothing.
+          routes: selection.routes && snapshot.routeObject != null,
           settings: selection.settings,
         ),
         appVersion: env.appVersion,

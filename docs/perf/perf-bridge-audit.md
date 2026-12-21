@@ -2,6 +2,8 @@
 
 > 历史说明（2026-12-02）：本文测于 service engine 时代；该引擎、`ServiceEngineManager`、`ServiceBridge` 与 `KernelProxy` 已删除，文中跨 engine 的描述仅作历史基线。
 
+> **已 superseded（历史基准记录，数字与表名勿当现状）**：本文的 `getGlobalRules` / `saveGlobalRules` / `saveGlobalRulesPatch` / `deleteGlobalRule` 与 `route_actions.go` 均属已退役的全局规则表时代；当前路由写入在 `route_object.go`（`saveRouteObject` / `restoreRouteObject` / `saveRouteProfile` / `deleteRouteProfile`），文档为 `documents/route_object.json`。下表的方法名/大小估算仅作历史基准，不随代码更新；现状以 `flutter/lib/core/action.dart` 与 `buildScript/core-patch/core/mobile/*.go` 为准。
+
 本文盘点 Dart ↔ Go 桥上每一条 action 方法和 Go→Dart 事件，并标注后续优化项的**实施状态**。Phase 1 只新增了默认关闭的 Dart 侧计数器（见文末「如何读计数器」）；此后 Top 5 中的多项已落地——全局规则增量（`version`/`etag` + `saveGlobalRulesPatch`）、FLS1 状态帧、`speedTestResult` 增量、`groupNodes` 缓存与 channel fallback 移除，详见「三」的实施状态列。所有「估算」字样的数据都是从 handler 字段/调用点推导的**数量级估计**，不是实测采样；实测请用 `BridgeMetrics`。
 
 ## 范围与三条通道

@@ -24,9 +24,6 @@
         ]
     },
     {
-        "action": "resolve"
-    },
-    {
         "action": "route",
         "outbound": "direct",
         "rule_set": [

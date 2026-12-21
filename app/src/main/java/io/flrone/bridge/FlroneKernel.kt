@@ -32,6 +32,26 @@ object FlroneKernel {
     }
 
     /**
+     * The same, but a `false` only drops THIS engine's claim.
+     *
+     * A late `driver.ready(ready=false)` from an engine that has already been
+     * replaced used to clear the NEW engine's claim: [setFfiMode] ignores
+     * [owner] when [ready] is false, so after a fast engine swap `ffiMode`
+     * flipped false and the rates/tick/host paths behaved as if no driver were
+     * attached until the new engine sent `ready` again. [releaseEngineHooks] is
+     * identity-guarded for exactly this reason (KB-05); the claim must be too.
+     */
+    fun setFfiModeForOwner(ready: Boolean, owner: Any?) = synchronized(ffiLock) {
+        if (ready) {
+            ffiMode = true
+            ffiModeOwner = owner
+        } else if (ffiModeOwner === owner) {
+            ffiMode = false
+            ffiModeOwner = null
+        }
+    }
+
+    /**
      * Drops only this engine's hooks and FFI claim. An identity check matters
      * during a fast engine swap: the new bridge may already have rebound a
      * callback, and clearing it here would leave the live engine with no Wi-Fi

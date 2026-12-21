@@ -95,6 +95,35 @@ void seedRouteDocuments(
 RouteDocuments routeDocuments(String databasePath) =>
     RouteDocuments(Directory(documentsDirFromDatabasePath(databasePath)));
 
+/// The native route object the backup row carries: the row's `json` is a v2
+/// library, so pick the selected profile (the first one when the settings
+/// document names no current id).
+Map<String, Object?> backupRouteFromRow(String json) {
+  final decoded = jsonDecode(json) as Map<String, Object?>;
+  final profiles = decoded['profiles'];
+  if (profiles is List && profiles.isNotEmpty) {
+    final current = decoded['current_route_id'];
+    for (final entry in profiles) {
+      if (entry is! Map) continue;
+      if (current is num && entry['id'] is num) {
+        if ((entry['id'] as num).toInt() != current.toInt()) continue;
+      } else if (entry != profiles.first) {
+        continue;
+      }
+      final route = entry['route'];
+      if (route is Map) return Map<String, Object?>.from(route);
+    }
+    final first = profiles.first;
+    if (first is Map) {
+      final route = first['route'];
+      if (route is Map) return Map<String, Object?>.from(route);
+    }
+  }
+  // A legacy v1 envelope still carries a bare route.
+  final route = decoded['route'];
+  return route is Map ? Map<String, Object?>.from(route) : <String, Object?>{};
+}
+
 /// The container's embedded database as a queryable file.
 Future<SqliteDatabase> writeContainerBytes(List<int> bytes) async {
   final dir = await Directory.systemTemp.createTemp('thrn-inspect-');

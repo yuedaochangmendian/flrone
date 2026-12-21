@@ -173,8 +173,11 @@ var configSettingDefinitions = []configSettingDefinition{
 	// ---------------------------------------------------------------- route
 	configStringSetting("outbound_domain_strategy", "", configOneOf("", "ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6")),
 	configStringSetting("domain_strategy", "", configOneOf("", "ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6")),
-	// 0 GitHub, 1 jsDelivr, 2 Gcore, 3 Quantil, 4 Fastly, 5 CDN.
-	configIntSetting("ruleset_mirror", 1, func(value int) bool { return value >= 0 && value <= 5 }),
+	// 0 GitHub, 1 jsDelivr, 2 Gcore, 3 Quantil, 4 Fastly, 5 CDN. 0 means "no
+	// mirror": the rule-set URL is used as written. It is the default because the
+	// jsDelivr mirrors time out on networks that block them, which used to fail a
+	// whole start before the empty initial copy existed.
+	configIntSetting("ruleset_mirror", 0, func(value int) bool { return value >= 0 && value <= 5 }),
 	configBoolSetting("adblock_enable", false),
 	// Rule-set auto update: minutes, negative means "on start".
 	// Which routing table in the route_object library is active.

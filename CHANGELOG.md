@@ -53,6 +53,99 @@ rejects, and CI stops reporting green on checks it never ran.
   five `restore` / `set` methods treated a missing key as "clear it" and answered
   success, which for `settings.documents.restore` deleted both live documents.
 
+**Upgrading from v4.19.0 or earlier**
+
+* **A v1 route document no longer blocks the config build.** The route document
+  became a version-2 library of routing tables on 2026-12-08, after v4.19.0
+  shipped, and the reader refused every file whose version was not 2 — so an
+  upgrade failed the whole build and no tunnel could start. A v1 document is now
+  read as a one-profile library (id 1, named Default) and rewritten as v2 at
+  startup; the revision is preserved and a newer-than-this-build version is still
+  refused.
+
+**Routing**
+
+* **A backup carries every routing table again.** The Dart route-document layer
+  still read the retired v1 shape, so every export dropped the user's routing
+  tables while the container still claimed to carry them and a restore skipped
+  them silently. Export now carries the whole v2 library, the container claims
+  routes only when a row is really present, the attached restore replaces the
+  whole library (the kernel accepts `{"profiles": [...]}` alongside the legacy
+  `{"route": ...}`), and the profile card's rule count reads the active table.
+* **The default route no longer rejects a connection when DNS fails.** Its bare
+  `{"action":"resolve"}` rule is gone: the pinned kernel makes a failed lookup
+  fatal and has no tolerant resolve (`match_only` only redirects a success), and
+  naming a `server` would still be fatal and would break under `use_dns_object`,
+  where none of the builder's DNS tags exist. `geoip-cn` still matches IP
+  destinations; a domain only `geoip-cn` would have caught now falls to
+  `final: proxy`. The bundled `Split_CN_Direct` preset lost the same rule.
+* **The default route's QUIC reject is a QUIC reject.** It rejected every UDP/443
+  packet, including HTTP/3 to private and China destinations the following rules
+  send direct; it now carries `protocol: quic`.
+* **The default route's dead AI rule is gone**, with the rule-set only it
+  referenced — it routed AI domains to `proxy`, which `final` already is.
+* **A named rule no longer breaks every build** — the editor's `name` label
+  reached the kernel, which has no such field.
+* **The mirror and the outbound-domain strategy reach the default route.** The
+  `rulesetMirror` setting only rewrote the adblock and prerequisite URLs, so the
+  default route fetched straight from `raw.githubusercontent.com`; every remote
+  provider goes through the mirror now. The default resolver dropped the
+  strategy the setting supplies, so "Outbound domain strategy" had no effect on
+  it; the build fills the gap and a document that spells a strategy out still
+  wins. `rulesetMirror` also defaults to 0 (GitHub itself), which is what its own
+  comment says — the previous default was the mirror that comment warns times out
+  — and the picker's labels now match the mirrors the builder actually uses.
+* **Selecting a rule's IP version no longer fails the save.** The editor stored
+  `ip_version` as the string "4"/"6" and the kernel declares an int.
+
+**Host bridge**
+
+* **Ten more channel methods fail loudly on a malformed payload** instead of
+  treating a missing key as a real value: `markers.restore` (`rows: null` wiped
+  every marker), `backup.container writeBytes` (a missing `bytes` truncated the
+  container to zero bytes), `settings.set` (a missing `value` silently flipped
+  security switches), `dashboard.lan.set`, `systemProxy.set`, `wifi.watch`,
+  `subscription.foreground`, `driver.ready` and the four `*.visible` feeds.
+* **A timed-out document write no longer looks like a success.** `addProfiles` /
+  `addGroups` caught the 60 s timeout as a plain cancellation and returned
+  normally, so the caller went on with a temporary negative id while the write
+  could still land; a retry duplicated it.
+* **A failed start can no longer tear down the next one.** `start()` did not
+  advance the generation counter on its own failure, so the retry reserved the
+  same number a stale tun token still carried.
+* **An old engine can no longer drop a new engine's FFI claim** — the drop is
+  identity-guarded now, like the hooks beside it.
+* **The kernel no longer deletes another writer's temp file.** Its startup
+  cleanup accepted anything ending in `.tmp` and containing `.json.`, which also
+  matched Kotlin's `settings.json.<nano>-0.tmp` and Dart's
+  `profiles.json.<micros>.tmp`; it now only removes its own
+  `route_object.json.*.tmp`.
+
+**Settings and UI**
+
+* **"Restore defaults" covers every row it shows.** The TUN page omitted its two
+  TUN address rows, Core omitted the log level, and Presets omitted the three
+  TLS spoof rows while still carrying the key of a row the kernel no longer has.
+  A test now pins the row↔key parity for all nine lists.
+* **Switching configuration no longer lands on the wrong node.** The member to
+  prefer was read from the currently selected group rather than the one being
+  switched to, so the fallback silently picked the group's first member.
+* **Capabilities refresh after a reconnect** — the manifest object was compared by
+  identity, so a changed capability never rebuilt the navigation.
+* **The status card gains FlClash's bloom style.** `GlowBackdrop` and
+  `BloomStartToggle` join the classic cookie backdrop and `StartToggle`, and
+  `bloom` is the default, matching upstream. Appearance and motion only: no new
+  preference, no settings entry, no behaviour change.
+
+**Documentation**
+
+* Seventeen statements that the code contradicted were corrected: the default
+  rule list and document name, the version and test counts, the CI/local JDK
+  pins, the ADR index, the ownership list (`host_facts.json`, `boot_guard.json`,
+  and the declared Dart fallback writer for `route_object.json`), the atomic-write
+  protocol's document/lock names and lock coverage, mKCP in the README credits and
+  the device checklist, and the routing spec.
+
 **Known gap**
 
 * The Dart writer flushes `profiles.json`'s bytes but cannot fsync the directory

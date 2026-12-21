@@ -59,17 +59,25 @@ var (
 )
 
 // cleanupDocumentTemps drops temp files a previous process left between
-// CreateTemp and Rename. Only the kernel's own `name.json.*.tmp` pattern is
-// touched: another writer's scratch file in the same directory is not ours.
+// CreateTemp and Rename. Only the kernel's own `route_object.json.*.tmp` is
+// touched.
+//
+// It used to accept anything ending in `.tmp` and containing `.json.`, which
+// also matches the OTHER writers' scratch files in the same directory: Kotlin's
+// `settings.json.<nano>-0.tmp` / `markers.json.<nano>-0.tmp` (DocumentAtomicWrite)
+// and Dart's `profiles.json.<micros>.tmp` / `profile_selection.json.<micros>.tmp`.
+// Setup runs concurrently with the host's own cold-start writes, so deleting one
+// of those between its write and its rename made the real write fail.
 func cleanupDocumentTemps(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
+	prefix := routeObjectDocumentName + ".json."
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".tmp") ||
-			!strings.Contains(name, ".json.") {
+			!strings.HasPrefix(name, prefix) {
 			continue
 		}
 		_ = os.Remove(filepath.Join(dir, name))

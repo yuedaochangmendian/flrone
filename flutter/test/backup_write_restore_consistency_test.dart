@@ -167,10 +167,10 @@ void main() {
           result.warnings.join(' '),
           contains('kernel action bus was unavailable'),
         );
-        final route = jsonDecode(
+        final route = backupRouteFromRow(
           routeDocuments(target.path).readTable('route_object').single['json']
               as String,
-        ) as Map;
+        );
         expect(
           ((route['rules'] as List).single as Map)['domain_suffix'],
           <String>['from-source'],
@@ -306,7 +306,10 @@ void main() {
           failed = error;
         }
         expect(failed, isA<BackupWriteException>());
-        expect(RestoreJournal.exists(documentsDirFromDatabasePath(target.path)), isTrue);
+        expect(
+          RestoreJournal.exists(documentsDirFromDatabasePath(target.path)),
+          isTrue,
+        );
         // The synchronous rollback already put the old catalog back.
         final rolledBack = await documentStore(target.path).readFresh();
         expect(rolledBack.profiles.single.name, contains('old'));
@@ -324,7 +327,10 @@ void main() {
           result.warnings.join(' '),
           contains('previous restore was interrupted'),
         );
-        expect(RestoreJournal.exists(documentsDirFromDatabasePath(target.path)), isFalse);
+        expect(
+          RestoreJournal.exists(documentsDirFromDatabasePath(target.path)),
+          isFalse,
+        );
         final doc = await documentStore(target.path).readFresh();
         expect(doc.groups.map((g) => g.name), ['Default', 'Sub']);
       },

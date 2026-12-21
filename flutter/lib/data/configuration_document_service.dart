@@ -989,6 +989,11 @@ class ConfigurationDocumentService {
   /// The default reader: `<documents>/route_object.json`, the native document Go
   /// writes. Missing/unreadable is null, which the caller treats as no rules.
   ///
+  /// A version-2 document holds a library of profiles; the active one is chosen
+  /// by `current_route_id` from the Kotlin-owned `settings.json` (the same key
+  /// Go's `routeCurrentID` reads), falling back to the first profile. A version-1
+  /// document's bare `route` is still accepted as the single profile.
+  ///
   /// Synchronous like `RouteDocuments.readTable` (the backup path's reader of
   /// the same document): this read happens when the profile card's counts are
   /// requested, not per frame. It also keeps the call fake-time-safe in widget
@@ -996,21 +1001,66 @@ class ConfigurationDocumentService {
   static Future<Map<String, Object?>?> _readRouteObjectFromDisk(
     String documentsDir,
   ) async {
-    final file = File(
-      '$documentsDir${Platform.pathSeparator}route_object.json',
-    );
     try {
+      final file = File(
+        '$documentsDir${Platform.pathSeparator}route_object.json',
+      );
       if (!file.existsSync()) return null;
       final decoded = jsonDecode(file.readAsStringSync());
       if (decoded is! Map) return null;
+      final profiles = decoded['profiles'];
+      if (profiles is List) {
+        if (profiles.isEmpty) return null;
+        final current = _readCurrentRouteId(documentsDir);
+        Map<String, Object?>? fallback;
+        for (final profile in profiles) {
+          if (profile is! Map) continue;
+          final candidate = Map<String, Object?>.from(profile);
+          fallback ??= candidate;
+          if (current != 0 && candidate['id'] is num) {
+            if ((candidate['id'] as num).toInt() == current) {
+              final active = candidate['route'];
+              return active is Map ? Map<String, Object?>.from(active) : null;
+            }
+          }
+        }
+        // No profile matched the id (or the default 0): Go selects the first.
+        if (fallback == null) return null;
+        final route = fallback['route'];
+        return route is Map ? Map<String, Object?>.from(route) : null;
+      }
       final route = decoded['route'];
-      if (route is! Map) return null;
-      return Map<String, Object?>.from(route);
+      return route is Map ? Map<String, Object?>.from(route) : null;
     } on FileSystemException {
       return null;
     } on FormatException {
       return null;
     }
+  }
+
+  /// Read-only `settings.json` (`SettingsRegistry.CURRENT_ROUTE_ID`). Kotlin owns
+  /// that document; the default is 0, which selects the first profile.
+  static int _readCurrentRouteId(String documentsDir) {
+    try {
+      final file = File('$documentsDir${Platform.pathSeparator}settings.json');
+      if (!file.existsSync()) return 0;
+      final decoded = jsonDecode(file.readAsStringSync());
+      if (decoded is! Map) return 0;
+      final rows = decoded['rows'];
+      if (rows is! List) return 0;
+      for (final row in rows) {
+        if (row is! Map || row['key'] != 'current_route_id') continue;
+        final value = row['value'];
+        if (value is num) return value.toInt();
+        if (value is String) return int.tryParse(value) ?? 0;
+        return 0;
+      }
+    } on FileSystemException {
+      return 0;
+    } on FormatException {
+      return 0;
+    }
+    return 0;
   }
 
   /// `<files>/documents` is the parent of the profiles document the store owns.

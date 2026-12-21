@@ -36,8 +36,10 @@ line — is owned here.
 - **One interface**: the Flutter UI is the app's only screen as of 3.0.0; the legacy Fragment interface retired
   entirely (the VPN notification, share/open intents and the quick settings tile all land in it).
 - **Xray is no longer supported**: the Xray core, the Xray-shaped VLESS profile type, the Xray multiplex
-  settings, the geo data files and the XDRIVE transport are gone. VLESS — including XHTTP, mKCP and VLESS
-  Encryption — runs on sing-box.
+  settings, the geo data files and the XDRIVE transport are gone. VLESS — including XHTTP and VLESS
+  Encryption — runs on sing-box. mKCP is not a transport the pinned kernel has: the editor no longer
+  offers it and the build fails with a named error; an existing profile keeps its fields so the
+  transport can be switched away.
 - **Kernel is the MiChongs xiaoba fork, used as published**: sing-box comes from
   [MiChongs/sing-box](https://github.com/MiChongs/sing-box)
   `v1.15.0-beta.3-xiaobaf14g.1` — a SagerNet 1.15.0-beta.3 base that adds
@@ -154,8 +156,8 @@ that must not be disclosed in public, follow [SECURITY.md](SECURITY.md) instead.
 
 ## Credits
 
-- [MiChongs/sing-box](https://github.com/MiChongs/sing-box), this app's kernel: throneproj alpha.16 base + MiChongs REALITY / XHTTP / VLESS-encryption + v2ray/mKCP
-- [MiChongs/utls](https://github.com/MiChongs/utls), vendored uTLS source used by the `michongs` kernel
+- [MiChongs/sing-box](https://github.com/MiChongs/sing-box), this app's kernel: SagerNet 1.15.0-beta.3 base + MiChongs REALITY / XHTTP / VLESS-encryption, used as published
+- [MiChongs/utls](https://github.com/MiChongs/utls), a published Go module the kernel replaces (no vendored uTLS source in this tree)
 - [throneproj/sing-box](https://github.com/throneproj/sing-box), a fork of [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
 - [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid), the engine and data model this project follows
 

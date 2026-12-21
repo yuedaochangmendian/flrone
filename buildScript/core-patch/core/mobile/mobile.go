@@ -5,6 +5,7 @@
 package mobile
 
 import (
+	stdlog "log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -71,7 +72,14 @@ func Setup(options *SetupOptions) error {
 	// GO-09: a process killed between CreateTemp and Rename leaves a
 	// `route_object.json.*.tmp` behind; drop the stale ones before any
 	// handler can see them.
-	cleanupDocumentTemps(filepath.Join(options.BasePath, documentsDirName))
+	documentsDir := filepath.Join(options.BasePath, documentsDirName)
+	cleanupDocumentTemps(documentsDir)
+	// Best effort: rewrite a version-1 route document as the version-2 library
+	// before the first build reads it. The reader accepts v1 on its own, so a
+	// failure here is only logged and never blocks startup.
+	if err := migrateRouteObjectLibraryAt(documentsDir); err != nil {
+		stdlog.Printf("[route] migrate route_object.json: %v", err)
+	}
 	setupMu.Lock()
 	sBasePath = options.BasePath
 	sWorkingPath = options.WorkingPath

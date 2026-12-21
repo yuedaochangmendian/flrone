@@ -358,15 +358,20 @@ internal class NativeCoreOwner private constructor(
     }
 
     /**
-     * Clears the in-flight flag of a failed start. The reservation is dropped:
-     * nothing was published, and a close that raced the crossing already
-     * bumped the generation counter, which is all the invalidation a failed
-     * start needs.
+     * Clears the in-flight flag of a failed start.
+     *
+     * The generation counter is advanced too. A close that raced the crossing
+     * already bumped it, but a start that failed on its own (the kernel rejected
+     * the config, or `startInstance` threw) left it where it was — so the NEXT
+     * start reserved the same generation the failed one had published to
+     * VpnService as a tun token. A delayed `releaseTun`/`closeProcess` from the
+     * failed attempt then matched the retry and tore down the live tunnel.
      */
     private fun finishStart() {
         synchronized(stateLock) {
             // This thread owns `starting` exclusively; no close ever writes it.
             starting = false
+            generationCounter += 1
         }
     }
 

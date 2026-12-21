@@ -357,11 +357,20 @@ extension ConfigurationsApi on BoxController {
     dynamic id, {
     bool rememberNodeMode = true,
   }) async {
+    final groupId = _idOf(id);
+    // The member to prefer is the one the TARGET group reports as selected, not
+    // the currently selected group's member: a profile card passes a group id
+    // the user is switching TO, whose own selectedId is a different id space.
+    // Reading the current group's member here made a switch to another group
+    // prefer an id that group does not contain, so selectionTargetForGroup fell
+    // back to `members.first` and the tunnel moved to whichever node happened to
+    // be first. It also returned 0 when the groups wire had no row for the
+    // current group yet, with the same silent fallback.
     final ConfigurationSelectionTarget? target;
     try {
       target = await profileDocuments.selectionTargetForGroup(
-        _idOf(id),
-        preferredProfileId: selectedMemberId,
+        groupId,
+        preferredProfileId: _selectedMemberOf(groupId),
       );
     } catch (error) {
       report(error);
@@ -369,6 +378,18 @@ extension ConfigurationsApi on BoxController {
     }
     if (target == null) return false;
     return _applySelectionTarget(target, rememberNodeMode: rememberNodeMode);
+  }
+
+  /// The member [groupId] reports as selected on the groups wire, or 0 when the
+  /// wire has no row for it yet.
+  int _selectedMemberOf(int groupId) {
+    if (groupId <= 0) return 0;
+    for (final group in groups) {
+      if ((group['id'] as num?)?.toInt() == groupId) {
+        return (group['selectedId'] as num?)?.toInt() ?? 0;
+      }
+    }
+    return 0;
   }
 
   /// Selects a member row by its profile id. The speed panel's ranking passes

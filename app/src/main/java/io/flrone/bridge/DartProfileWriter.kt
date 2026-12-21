@@ -491,7 +491,20 @@ object DartProfileWriter {
         val ack = try {
             applyDocument(profiles = rows, allocateIds = true)
         } catch (cancelled: CancellationException) {
+            // `callOwner` bounds the crossing with withTimeout(60s), and a timeout
+            // throws TimeoutCancellationException — a CancellationException. This
+            // used to restore the ids and RETURN NORMALLY, so a timed-out write
+            // looked like a success: the caller went on with the temporary
+            // negative ids (a group id of -1, a profile id of 0) while Dart may
+            // still have committed the rows, and a retry appended them twice.
+            // Only a genuine caller cancellation may return quietly; a timeout
+            // must fail loudly like any other lost write.
             profiles.forEachIndexed { i, p -> p.id = originalIds[i] }
+            if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                throw ProfilesDocumentOwnerUnavailable(
+                    "profiles document write timed out; it may still land, so a retry can duplicate it",
+                )
+            }
             return profiles
         } catch (failure: Throwable) {
             profiles.forEachIndexed { i, p -> p.id = originalIds[i] }
@@ -525,7 +538,15 @@ object DartProfileWriter {
         val ack = try {
             applyDocument(groups = rows, allocateIds = true)
         } catch (cancelled: CancellationException) {
+            // Same timeout hazard as addProfiles: a timed-out write used to
+            // return normally, so the caller went on with the temporary negative
+            // id. `defaultGroup()` passes it to addProfiles as a group id.
             groups.forEachIndexed { i, g -> g.id = originalIds[i] }
+            if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                throw ProfilesDocumentOwnerUnavailable(
+                    "profiles document write timed out; it may still land, so a retry can duplicate it",
+                )
+            }
             return groups
         } catch (failure: Throwable) {
             groups.forEachIndexed { i, g -> g.id = originalIds[i] }

@@ -134,10 +134,10 @@ void main() {
       expect(doc.nextProfileId, greaterThanOrEqualTo(5));
 
       // Routes: the native route document was replaced whole-set.
-      final route = jsonDecode(
+      final route = backupRouteFromRow(
         routeDocuments(target.path).readTable('route_object').single['json']
             as String,
-      ) as Map;
+      );
       final routeRules = route['rules'] as List;
       expect(routeRules, hasLength(1));
       expect((routeRules.single as Map)['action'], 'route');
@@ -327,10 +327,10 @@ void main() {
         expect(targetSink.settings['remote_dns'], 'mine');
         expect(targetSink.markers.single['key'], 'keep');
         expect(targetSink.markerRestores, 0);
-        final route = jsonDecode(
+        final route = backupRouteFromRow(
           routeDocuments(target.path).readTable('route_object').single['json']
               as String,
-        ) as Map;
+        );
         expect(((route['rules'] as List).single as Map)['action'], 'sniff');
       },
     );

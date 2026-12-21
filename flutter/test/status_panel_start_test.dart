@@ -3,7 +3,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flrone/widgets.dart';
-import 'package:flrone/components/start_toggle.dart';
+import 'package:flrone/components/bloom_start_toggle.dart';
 import 'package:flrone/components/shape_badge.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,14 +179,14 @@ void main() {
         'value': {'status': 'Started', 'selectedProfileId': 1},
       });
       await tester.pumpAndSettle();
-      StartToggle button() =>
-          tester.widget<StartToggle>(find.byType(StartToggle));
+      BloomStartToggle button() =>
+          tester.widget<BloomStartToggle>(find.byType(BloomStartToggle));
       expect(button().running, isTrue);
       expect(button().enabled, isTrue);
 
       // Tap to stop: the shape flips on the tap frame — before any service
       // event has arrived — and the button stays enabled.
-      await tester.tap(find.byType(StartToggle));
+      await tester.tap(find.byType(BloomStartToggle));
       await tester.pump();
       expect(button().running, isFalse, reason: 'the tap frame owns the morph');
       expect(
@@ -205,7 +205,7 @@ void main() {
       });
       await tester.pump();
       expect(button().enabled, isTrue);
-      await tester.tap(find.byType(StartToggle));
+      await tester.tap(find.byType(BloomStartToggle));
       await tester.pump();
       expect(
         button().running,

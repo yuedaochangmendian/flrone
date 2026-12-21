@@ -264,12 +264,12 @@ void main() {
         expect(sink.settings['remote_dns'], 'old');
         expect(sink.markers.single['key'], 'old-marker');
         expect(
-          ((jsonDecode(
+          (backupRouteFromRow(
                     routeDocuments(target.path)
                             .readTable('route_object')
                             .single['json']
                         as String,
-                  ) as Map)['rules']
+                  )['rules']
                   as List)
               .single,
           isA<Map>().having((rule) => rule['action'], 'action', 'sniff'),

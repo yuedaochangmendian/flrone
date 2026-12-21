@@ -10,9 +10,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
+import '../ui/shapes/shapes.dart';
 import '../widgets.dart';
 import 'dashboard_chip.dart';
 import 'dashboard_editor.dart' show DashboardShadows;
+import 'shape_badge.dart';
 
 // ---------------------------------------------------------------------------------------------
 // density
@@ -103,6 +105,79 @@ abstract final class DashboardText {
 
   static TextStyle rowTitle(BuildContext context) =>
       AppTextStyle.subheadline.of(context, emphasized: true);
+}
+
+// ---------------------------------------------------------------------------------------------
+// style
+// ---------------------------------------------------------------------------------------------
+
+/// How the status card's backdrop and start button look: FlClash's
+/// `StatusCardStyle` (`enum/enum.dart:476`). Its config default is [bloom]
+/// (`models/config.dart:306`), so with no persisted preference the card is
+/// drawn in bloom unless a caller passes [classic].
+enum StatusCardStyle {
+  classic,
+  bloom;
+
+  /// The compile-time default for a status card with no [style] given.
+  static const defaultValue = bloom;
+}
+
+const _cookieMorphDuration = Duration(milliseconds: 450);
+
+/// The classic style's twelve-lobed shape behind the start button, which turns
+/// and takes the primary tint as the tunnel starts. FlClash's `CookieBackdrop`
+/// (`status_backdrop.dart:18-69`).
+class CookieBackdrop extends StatelessWidget {
+  const CookieBackdrop({
+    super.key,
+    required this.running,
+    required this.size,
+    required this.end,
+    required this.top,
+  });
+
+  final bool running;
+  final double size;
+  final double end;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        PositionedDirectional(
+          end: end,
+          top: top,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: running ? 1 : 0),
+            duration: context.motionDuration(_cookieMorphDuration),
+            curve: Curves.easeOutBack,
+            builder: (_, progress, _) => Transform.rotate(
+              angle: math.pi / 6 * progress,
+              child: Transform.scale(
+                scale: 1 + .12 * progress,
+                child: ShapeBadge(
+                  shape: MaterialShapes.cookie12Sided,
+                  color: Color.lerp(
+                    SurfaceLevel.block.colorOf(colorScheme),
+                    Color.alphaBlend(
+                      colorScheme.primary.withValues(alpha: 0.1),
+                      SurfaceLevel.card.colorOf(colorScheme),
+                    ),
+                    progress.clamp(0, 1),
+                  )!,
+                  size: size,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -217,6 +292,7 @@ class DashboardCardHeader extends StatelessWidget {
     this.leading = const [],
     this.trailing = const [],
     this.chevron = false,
+    this.scalesDown = false,
   });
 
   static const height = 24.0;
@@ -229,6 +305,10 @@ class DashboardCardHeader extends StatelessWidget {
   final List<Widget> leading;
   final List<Widget> trailing;
   final bool chevron;
+
+  /// A title and [leading] too wide for the row shrink together, where
+  /// otherwise the title alone is cut short.
+  final bool scalesDown;
 
   @override
   Widget build(BuildContext context) {
@@ -248,36 +328,61 @@ class DashboardCardHeader extends StatelessWidget {
           color: colorScheme.onSurfaceVariant,
         ),
     ];
-    // The title takes what it needs and ellipsizes; the leading widgets may use
-    // the rest but never more, and shrink rather than overflow the row. Without
-    // the cap a long title plus a chip overflows by a few pixels at large text
-    // scales — the status card's own header used to carry this constraint.
-    final start = LayoutBuilder(
-      builder: (context, constraints) => Row(
-        spacing: 8,
-        children: [
-          Flexible(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
-          ),
-          if (leading.isNotEmpty)
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: math.max(0, constraints.maxWidth - 8),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Row(mainAxisSize: MainAxisSize.min, children: leading),
+    final Widget start;
+    if (scalesDown) {
+      // Together the title and leading widgets shrink to fit rather than the
+      // title alone eating the ellipsis (FlClash's `DashboardCardHeader`).
+      start = FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
               ),
             ),
-        ],
-      ),
-    );
+            ...leading,
+          ],
+        ),
+      );
+    } else {
+      // The title takes what it needs and ellipsizes; the leading widgets may use
+      // the rest but never more, and shrink rather than overflow the row. Without
+      // the cap a long title plus a chip overflows by a few pixels at large text
+      // scales — the status card's own header used to carry this constraint.
+      start = LayoutBuilder(
+        builder: (context, constraints) => Row(
+          spacing: 8,
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ),
+            if (leading.isNotEmpty)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(0, constraints.maxWidth - 8),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: leading),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return SizedBox(
       height: (mobile ? 26 : height) * scale,
       child: Row(
@@ -449,6 +554,18 @@ class StatusCardMetrics {
   final double decorationSize;
   final double decorationEnd;
   final double decorationTop;
+
+  /// The distance from the card's end edge to the start button's center: the
+  /// card's end inset plus half the button slot. FlClash centers the bloom
+  /// glow at `button.end + button.slot / 2`; this derives the same point from
+  /// the existing metrics.
+  double buttonCenterFromEnd(TextDirection textDirection) {
+    final resolved = padding.resolve(textDirection);
+    final end = textDirection == TextDirection.rtl
+        ? resolved.left
+        : resolved.right;
+    return end + buttonSlot / 2;
+  }
 
   /// The density the status card lays out at: the viewport's, so the metrics
   /// come from one place. The narrow / large-text exception for the cell gap is

@@ -29,7 +29,7 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 本仓库是 [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid) 的**下游发行版**：内核（sing-box、协议与配置面）按 `nb4a.properties` 的 `THRONE_CORE_REF` 逐版本固定并由 CI 构建；其上的界面、桥接层、发布线由本仓库维护。
 
 - **单一界面**：自 3.0.0 起 Flutter UI 是应用唯一界面，旧 Fragment 界面全部退役（VPN 通知、分享/打开意图、快捷设置磁贴都落到其中）。
-- **不再支持 Xray**：Xray 内核、Xray 形态的 VLESS 配置类型、Xray 多路复用设置、geo 数据与 XDRIVE 传输均已移除；VLESS（含 XHTTP、mKCP、VLESS Encryption）全部走 sing-box。
+- **不再支持 Xray**：Xray 内核、Xray 形态的 VLESS 配置类型、Xray 多路复用设置、geo 数据与 XDRIVE 传输均已移除；VLESS（含 XHTTP、VLESS Encryption）全部走 sing-box。mKCP 不在钉版内核中，编辑器不再提供、构建会报明确错误；已有配置的字段保留以便把传输改掉。
 - **内核是 MiChongs xiaoba 分支，按上游原样使用**：sing-box 来自
   [MiChongs/sing-box](https://github.com/MiChongs/sing-box)
   `v1.15.0-beta.3-xiaobaf14g.1`——基于 SagerNet 1.15.0-beta.3，加入 MiChongs
@@ -105,9 +105,8 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 
 ## 致谢
 
-- [MiChongs/sing-box](https://github.com/MiChongs/sing-box)：本应用的内核——throneproj alpha.16 基座 + MiChongs REALITY / XHTTP / VLESS-encryption + v2ray/mKCP
-- [MiChongs/sing-box](https://github.com/MiChongs/sing-box)：随包提供的 `michongs` 内核分支——throneproj alpha.16 基座 + MiChongs REALITY / XHTTP / VLESS-encryption + v2ray/mKCP
-- [MiChongs/utls](https://github.com/MiChongs/utls)：`michongs` 内核随仓库提供的 uTLS 源码
+- [MiChongs/sing-box](https://github.com/MiChongs/sing-box)：本应用的内核——基于 SagerNet 1.15.0-beta.3，加入 MiChongs REALITY / XHTTP / VLESS-encryption，按上游原样使用
+- [MiChongs/utls](https://github.com/MiChongs/utls)：内核替换的已发布 Go 模块（本仓库不含 vendored uTLS 源码）
 - [throneproj/sing-box](https://github.com/throneproj/sing-box)：[SagerNet/sing-box](https://github.com/SagerNet/sing-box) 的分支
 - [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid)：本项目沿用的引擎与数据模型
 

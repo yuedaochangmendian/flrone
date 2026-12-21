@@ -52,15 +52,14 @@ CI 证明「构建得出、测试过」，本清单补充「真机好用」。�
 - [ ] 导入订阅（URL/剪贴板/二维码）各一次成功
 - [ ] 手动更新订阅 + 到期自动更新（观察一次即可）产生变更报告
 - [ ] 节点 typed 表单新建/编辑/删除（至少覆盖 Shadowsocks、VLESS、Hysteria2 三协议）
-- [ ] VLESS 只走 sing-box：导入 `vless://` 链接/Clash 订阅后节点类型为 `vless`（含 XHTTP、mKCP、VLESS Encryption），设置页 Core 里没有 Xray 相关条目；Xray 专属的 XDRIVE 传输不再支持，导入时应报错而不是回退
-- [ ] 设置页 Core 只剩「版本」一组：Log level / Log buffer 已移除，等级只在日志页调整
+- [ ] VLESS 只走 sing-box：导入 `vless://` 链接/Clash 订阅后节点类型为 `vless`（含 XHTTP、VLESS Encryption；mKCP 已从钉版内核移除、编辑器不再提供、构建会报「mKCP transport is not supported by this kernel」），设置页 Core 里没有 Xray 相关条目；Xray 专属的 XDRIVE 传输不再支持，导入时应报错而不是回退
+- [ ] 设置页 Core 保留「版本」组并含「Logging」区块的 `Log level` 行（等级设置仍存在，等级调整也可在日志页做）；Log buffer 行已移除
 - [ ] 仅代理模式 Inbound 页不显示「System proxy」段；VPN 模式可见且切换生效（不再报 unsupported）
 - [ ] 批量测速面板：进度、直方图、连最快
 - [ ] 测速页打开期间启动/停止内核：外发卡片「路由」行随状态更新，运行中即使暂无路由也显示「—」而不是「内核未启动」
 - [ ] 测速超时/失败且未解析出服务器时，Server 行显示「—」而不是「内核未启动」
-- [ ] 路由规则导入：导入 sing-box 规则片段与 DNS `dns.rules` 片段后保存成功、规则可编辑且命中行为正确；列表字段可逐行增删改
-- [ ] 工具箱 → 路由测试：输入域名/IP 与端口，返回命中的规则、最终出站与步骤；内核未运行时给出明确提示；可选包名用于 per-app 规则
-- [ ] 工具箱 → 服务可用性检测：连接后点「开始检测」，按分类返回各服务的状态/地区/备注及出口 IP 信息；内核未运行时给出明确提示，检测中按钮禁用且结果可重新检测
+- [ ] 路由规则导入：导入 sing-box 规则对象（含 `rule_set` provider）与 DNS `dns.rules` 片段后保存成功、规则可编辑且命中行为正确；列表字段可逐行增删改
+- [ ] 工具箱 → Connectivity test（原「服务可用性检测」）：连接后点「开始检测」，按分类返回各服务的状态/地区/备注及出口 IP 信息；内核未运行时给出明确提示，检测中按钮禁用且结果可重新检测（路由测试已按用户要求整体删除，不在工具箱内）
 
 ## 通知定制（3.3.1）
 

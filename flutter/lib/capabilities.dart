@@ -26,4 +26,28 @@ class BoxCapabilities {
   bool get known => values.isNotEmpty;
 
   bool of(String capability) => !known || values[capability] == true;
+
+  /// Value equality: the host hands a freshly parsed instance on every `ready`,
+  /// and Riverpod compares a provider's value structurally. Without this every
+  /// reconnect replaced the object while comparing unequal-by-identity, so a
+  /// capability that appeared or disappeared never rebuilt the navigation that
+  /// prunes itself from the manifest.
+  @override
+  bool operator ==(Object other) =>
+      other is BoxCapabilities && _mapEquals(other.values, values);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(
+    values.entries.map((entry) => Object.hash(entry.key, entry.value)),
+  );
+
+  static bool _mapEquals(Map<String, dynamic> a, Map<String, dynamic> b) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (!b.containsKey(entry.key) || b[entry.key] != entry.value) {
+        return false;
+      }
+    }
+    return true;
+  }
 }

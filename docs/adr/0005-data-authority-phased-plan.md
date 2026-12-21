@@ -70,6 +70,8 @@
 
 ## 阶段 3：routes（2 + routes.list/presets/ruleSets，共约 14 个方法）
 
+> **已 superseded（历史方案，勿按原文执行）**：本节描述的 `RouteJsonStore`、Room `RouteManager` 三表与 Go `route_actions.go` 并行格局早已不存在。当前权威是 `documents/route_object.json`（version-2 profile 库，按 `current_route_id` 选表），Go 的写入在 `route_object.go`（`saveRouteObject` / `restoreRouteObject` / `saveRouteProfile` / `deleteRouteProfile`）；Dart 只有 bus-offline 备份恢复回退写者（`services/route_documents.dart`）。下述步骤仅作历史决策记录。
+
 **边界**：`RouteJsonStore`（Kotlin，读写 `<filesDir>/documents/routes.json` 等文件）与 `RouteManager`（Room 三表）已并行存在；Go 侧 `route_actions.go` 注册 `getRouteProfiles`/`saveRouteProfile`/`getRouteRules`/`saveRouteRules`/`setCurrentRoute` 等 action（已由 `action_contract.py` 三向校验）。Dart 已通过 action bus 调用它们（`box_api.dart` 的 `RoutesApi`）；`routes.list` 仅作无 FFI 时的 channel fallback，`RouteProfilesSource` 已用 `data.path` + `dart:ffi` 直接复现 Room 读。
 
 **能否把 CRUD 移到 Dart JSON 文件而 Go 继续读**：可以，但要改 Go 的文档路径与 Dart 写同一份文件——当前 Go 是唯一写者，README/ADR 明确「kernel owns the route documents」。若 Dart 也写，就必须把 `__current` 标记、`state.setCurrentRoute` 的 `DataStore.currentRouteId`（Room）同步写入，否则配置生成仍读旧选择（见 `routeSetCurrentHost` 注释）。因此**不建议再开第二个写者**；正解是完成既有 action bus 迁移后，把 `routes.list` fallback 降级为「仅诊断」并最终删除，让 Go 文档成为单一权威，Dart 只读其 JSON（`RouteJsonStore.directory` 指向的同一路径）。

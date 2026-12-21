@@ -72,15 +72,47 @@ extension DataApi on BoxController {
       restoreRouteObject: (rows) async {
         final invoker = kernel.attached;
         if (invoker == null) return null;
-        final raw = rows.isEmpty ? null : rows.first['json'];
+        if (rows.isEmpty) {
+          throw const FormatException('The backup carries no route object.');
+        }
+        final raw = rows.first['json'];
         if (raw is! String || raw.isEmpty) {
           throw const FormatException(
             'The backup carries no native route object.',
           );
         }
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) {
+          throw const FormatException(
+            'The backup route object is not a JSON object.',
+          );
+        }
+        final payload = <String, dynamic>{};
+        final profiles = decoded['profiles'];
+        if (profiles is List) {
+          if (profiles.isEmpty) {
+            throw const FormatException(
+              'The backup route object has no profiles.',
+            );
+          }
+          // A v2 library: send every profile so a restore replaces the whole
+          // library, not just the active table.
+          payload['profiles'] = profiles;
+          final name = decoded['name'];
+          if (name != null) payload['name'] = name;
+        } else {
+          // An old container's v1 envelope: preserve the legacy wire form.
+          final route = decoded['route'];
+          if (route is! Map) {
+            throw const FormatException(
+              'The backup route object carries no route or profiles.',
+            );
+          }
+          payload['route'] = route;
+        }
         return invoker.invoke<Object?>(
           ActionMethod.restoreRouteObject,
-          data: <String, dynamic>{'route': jsonDecode(raw)},
+          data: payload,
         );
       },
     );

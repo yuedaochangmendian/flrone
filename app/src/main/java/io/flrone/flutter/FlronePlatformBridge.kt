@@ -793,7 +793,10 @@ class FlronePlatformBridge(
                 // this bridge's EventChannel sink, so it stays on this channel — it must work
                 // even with no core attached.
                 "groups.testSession.visible" -> {
-                    FlroneTestSessions.setVisible(call.argument<Boolean>("visible") == true)
+                    FlroneTestSessions.setVisible(
+                        call.argument<Boolean>("visible")
+                            ?: invalidArgument("groups.testSession.visible requires visible"),
+                    )
                     result.success(null)
                 }
                 // ADR 0005 final stage: profiles/groups are Dart-owned data, written
@@ -871,6 +874,15 @@ class FlronePlatformBridge(
                     // that the SharedPreferences overlay is retired. Fail loudly instead of
                     // resurrecting a second store for it.
                     if (!ThroneSettings.has(key)) invalidArgument("unknown setting key: $key")
+                    // KB-14: `value` must be PRESENT. It used to be read as a
+                    // nullable Any and handed straight to the setters, which
+                    // coerce a null their own way — a boolean became `false`, text
+                    // became "", serviceMode became VPN, perAppList became an
+                    // empty list — so a malformed call silently flipped
+                    // security-relevant switches and still answered success.
+                    // `null` is a legitimate value for some keys, so only an
+                    // ABSENT key is refused.
+                    if (!call.hasArgument("value")) invalidArgument("settings.set requires value")
                     val value = call.argument<Any>("value")
                     // applySettings rewrites the settings document and settingsWire re-reads it: both
                     // are disk work. reloadService only posts a broadcast, so it is safe here too.
@@ -1021,7 +1033,10 @@ class FlronePlatformBridge(
                 // The Proxies screen asks for the node rows on open and gives them back on close;
                 // `ready` and every other screen only get the counts.
                 "groups.visible" -> result.respond {
-                    setGroupsVisible(call.argument<Boolean>("visible") == true)
+                    setGroupsVisible(
+                        call.argument<Boolean>("visible")
+                            ?: invalidArgument("groups.visible requires visible"),
+                    )
                     null
                 }
                 // The outbound picker's node catalog moved to the JSON action bus
@@ -1071,7 +1086,10 @@ class FlronePlatformBridge(
                     null
                 }
                 "logs.visible" -> {
-                    setLogsVisible(call.argument<Boolean>("visible") == true)
+                    setLogsVisible(
+                        call.argument<Boolean>("visible")
+                            ?: invalidArgument("logs.visible requires visible"),
+                    )
                     result.success(null)
                 }
                 "logs.clear" -> result.respond {
@@ -1141,7 +1159,10 @@ class FlronePlatformBridge(
                     null
                 }
                 "dashboard.memory.visible" -> {
-                    setMemoryVisible(call.argument<Boolean>("visible") == true)
+                    setMemoryVisible(
+                        call.argument<Boolean>("visible")
+                            ?: invalidArgument("dashboard.memory.visible requires visible"),
+                    )
                     result.success(null)
                 }
                 "dashboard.releaseMemory" -> result.respond {
@@ -1174,7 +1195,10 @@ class FlronePlatformBridge(
                     FlroneProfileDuty.invoke("revision.holds", payload)
                 }
                 "subscription.foreground" -> result.respond {
-                    val active = call.argument<Boolean>("active") == true
+                    // KB-14: an absent `active` used to read as false and release the
+                    // foreground hold, which can get the subscription queue killed.
+                    val active = call.argument<Boolean>("active")
+                        ?: invalidArgument("subscription.foreground requires active")
                     if (active) {
                         CoreForeground.acquire("subscriptions")
                     } else {
@@ -1195,7 +1219,11 @@ class FlronePlatformBridge(
                 // --- LAN access to the running proxy
                 "dashboard.lan.refresh" -> result.respondIo { lanWire() }
                 "dashboard.lan.set" -> {
-                    val enabled = call.argument<Boolean>("enabled") == true
+                    // KB-14: an absent `enabled` used to read as false and silently
+                    // turn LAN access OFF (writing the loopback inbound address and
+                    // reloading the running service). Dart always sends it.
+                    val enabled = call.argument<Boolean>("enabled")
+                        ?: invalidArgument("dashboard.lan.set requires enabled")
                     val port = call.argument<Int>("port")
                     // The form's optimistic-lock value, as transport invariant 4
                     // promises; without it a stale form silently overwrote a
@@ -1423,8 +1451,14 @@ class FlronePlatformBridge(
                         }
                         "writeBytes" -> {
                             val file = FlroneRoomSnapshot.confinedContainerFile(args["path"] as? String ?: "")
-                            val bytes = android.util.Base64.decode(
-                                args["bytes"] as? String ?: "", android.util.Base64.DEFAULT)
+                            // KB-14: a missing/non-string `bytes` used to decode as
+                            // "" — Base64.decode("") returns an EMPTY array without
+                            // throwing — and then writeBytes(empty) truncated the
+                            // staged container to zero bytes and answered success.
+                            // A malformed write must not destroy the file.
+                            val encoded = args["bytes"] as? String
+                                ?: invalidArgument("backup.container writeBytes requires bytes as a base64 string")
+                            val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
                             // The same bound on the way in: the decoded payload is the heap spike.
                             FlroneImports.requireFileCap(
                                 bytes.size.toLong(), "The backup container is too large to write",
@@ -1445,8 +1479,18 @@ class FlronePlatformBridge(
                 "settings.snapshot" -> result.respondIo { FlroneRoomSnapshot.settingsSnapshot() }
                 "markers.snapshot" -> result.respondIo { FlroneRoomSnapshot.markersSnapshot() }
                 "settings.restore" -> result.respondIo {
+                    // KB-14: a malformed call must fail loudly. The old `orEmpty()`
+                    // turned absent/non-map arguments into `{}`, and restoreSettings
+                    // reads `hasSettings` as false then — its "selection repair
+                    // only" branch — so a restore silently did nothing and still
+                    // answered success. Dart always sends a real map
+                    // (room_snapshot_host.dart restoreSettings).
                     @Suppress("UNCHECKED_CAST")
-                    val args = (call.arguments as? Map<String, Any?>).orEmpty()
+                    val args = (call.arguments as? Map<String, Any?>)
+                        ?: invalidArgument("settings.restore arguments must be a map")
+                    if (!args.containsKey("hasSettings")) {
+                        invalidArgument("settings.restore requires hasSettings")
+                    }
                     restoreSettingsAndPublish(args)
                 }
                 // KB-14: a malformed call must fail loudly. The old `orEmpty()`
@@ -1459,6 +1503,14 @@ class FlronePlatformBridge(
                     val args = (call.arguments as? Map<String, Any?>)
                         ?: invalidArgument("markers.restore arguments must be a map")
                     if (!args.containsKey("rows")) invalidArgument("markers.restore requires rows")
+                    // The key's PRESENCE is not enough: tableRows answers an empty
+                    // list for anything that is not a staged table or a list of
+                    // maps, so `rows: null`, a string, or a list of non-maps still
+                    // reached replaceMarkers(emptyList()) and wiped every marker.
+                    val rows = args["rows"]
+                    if (rows !is List<*> || rows.any { it !is Map<*, *> }) {
+                        invalidArgument("markers.restore rows must be a list of row objects")
+                    }
                     FlroneRoomSnapshot.restoreMarkers(args)
                     null
                 }
@@ -1520,7 +1572,10 @@ class FlronePlatformBridge(
                 // state and enables the monitor here. Only the Android callback stays on this
                 // side; every change is announced so the core re-reads the SSID/BSSID.
                 "wifi.watch" -> {
-                    val enabled = call.argument<Boolean>("enabled") == true
+                    // KB-14: an absent `enabled` used to read as false and clear the
+                    // Wi-Fi change hook silently.
+                    val enabled = call.argument<Boolean>("enabled")
+                        ?: invalidArgument("wifi.watch requires enabled")
                     // One stable sink per engine; a disable only clears ours, so
                     // a newer engine that already rebound the hook survives.
                     FlroneKernel.onWifiChanged = when {
@@ -1577,9 +1632,13 @@ class FlronePlatformBridge(
                 // phantom driver cannot disable rates / no-op every kernel op.
                 // The old service bridge served the same arm.
                 "driver.ready" -> {
-                    // Claim the FFI fact for this engine so close() can clear
-                    // only its own claim (KB-05).
-                    FlroneKernel.setFfiMode(call.argument<Boolean>("ready") == true, kernelClaim)
+                    // KB-14: an absent `ready` used to read as false and drop the
+                    // FFI claim. And the drop must be identity-guarded: a late
+                    // `ready=false` from a replaced engine must not clear the new
+                    // engine's claim (see FlroneKernel.setFfiModeForOwner).
+                    val ready = call.argument<Boolean>("ready")
+                        ?: invalidArgument("driver.ready requires ready")
+                    FlroneKernel.setFfiModeForOwner(ready, kernelClaim)
                     result.success(null)
                 }
                 // A native UI kernel has no service bridge to install the
@@ -1640,7 +1699,10 @@ class FlronePlatformBridge(
                 "systemProxy.set" -> {
                     // Upstream's switch: the VPN service writes its mixed inbound into the system
                     // settings, which API 29 allows and the proxy-only mode cannot do at all.
-                    val enabled = call.argument<Boolean>("enabled") == true
+                    // KB-14: an absent `enabled` used to read as false and disable the system
+                    // HTTP proxy silently.
+                    val enabled = call.argument<Boolean>("enabled")
+                        ?: invalidArgument("systemProxy.set requires enabled")
                     if (!systemProxyAvailable()) {
                         result.error("unsupported", "The system HTTP proxy needs VPN mode and Android 10 or newer", null)
                     } else {

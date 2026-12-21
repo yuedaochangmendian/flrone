@@ -4,9 +4,11 @@ package mobile
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -40,10 +42,16 @@ func TestDefaultRouteObjectIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provider tags: %v", err)
 	}
-	for _, tag := range []string{"geosite-private", "geoip-cn", "geosite-category-ai-!cn"} {
+	for _, tag := range []string{"geosite-private", "geoip-cn", "geosite-cn", "geosite-geolocation-cn"} {
 		if !providers[tag] {
 			t.Fatalf("default providers missing %q: %v", tag, providers)
 		}
+	}
+	// The AI set is deliberately not a default provider any more: its only rule
+	// routed to `proxy`, which `final` already does, so nothing referenced it and
+	// every install downloaded a rule-set for it.
+	if providers["geosite-category-ai-!cn"] {
+		t.Fatalf("the default route must not carry an unreferenced provider: %v", providers)
 	}
 
 	if err := routeObjectCheckRuleSets(route["rules"], providers); err != nil {
@@ -319,16 +327,209 @@ func TestRouteLibrarySelectsByCurrentID(t *testing.T) {
 	}
 }
 
-// A version-1 document is refused, not migrated: this build reads only the
-// version-2 library.
-func TestRouteLibraryRefusesVersionOne(t *testing.T) {
+// A version-1 (or version-0, which the old reader accepted the same way)
+// document held one bare `route`. It is read as the single default profile so
+// an upgrading device keeps its route, and the build succeeds.
+func TestRouteLibraryReadsLegacyDocumentAsDefaultProfile(t *testing.T) {
+	for _, version := range []int{1, 0} {
+		t.Run(fmt.Sprintf("version %d", version), func(t *testing.T) {
+			withRouteStore(t)
+			dir, err := documentsDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			payload, err := json.Marshal(map[string]any{
+				"version":  version,
+				"name":     routeObjectDocumentName,
+				"route":    map[string]any{"rules": []any{}, "final": "direct"},
+				"revision": 3,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(routeObjectPath(dir), payload, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			profiles, revision, err := readRouteLibraryAt(dir)
+			if err != nil {
+				t.Fatalf("a version-%d document must be readable: %v", version, err)
+			}
+			if revision != 3 {
+				t.Fatalf("revision = %d, want 3", revision)
+			}
+			if len(profiles) != 1 || profiles[0].ID != 1 || profiles[0].Name != "Default" || profiles[0].Route["final"] != "direct" {
+				t.Fatalf("profiles = %#v, want one Default profile with the legacy route", profiles)
+			}
+			selected, selectedRevision, err := readRouteObjectSelectedAt(dir, 1)
+			if err != nil {
+				t.Fatalf("selected read: %v", err)
+			}
+			if selected["final"] != "direct" || selectedRevision != 3 {
+				t.Fatalf("selected = %v at revision %d, want the legacy route at 3", selected, selectedRevision)
+			}
+			built, err := readRouteObjectForBuild(simpleRuleSetCatalog{}, 1)
+			if err != nil {
+				t.Fatalf("build read must accept a version-%d document: %v", version, err)
+			}
+			if built["final"] != "direct" {
+				t.Fatalf("build route = %v, want the legacy route", built)
+			}
+		})
+	}
+}
+
+// Migration rewrites a version-1 document as the version-2 library with the
+// same revision (a migration is not an edit), and a second call changes nothing.
+func TestMigrateRouteObjectLibraryRewritesVersionOne(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(routeObjectPath(dir),
-		[]byte(`{"version":1,"name":"route_object","route":{},"revision":3}`), 0o644); err != nil {
+	payload, err := json.Marshal(map[string]any{
+		"version":  1,
+		"name":     routeObjectDocumentName,
+		"route":    map[string]any{"rules": []any{}, "final": "direct"},
+		"revision": 7,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readRouteLibraryAt(dir); err == nil {
-		t.Fatal("a version-1 document must be refused")
+	if err := os.WriteFile(routeObjectPath(dir), payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateRouteObjectLibraryAt(dir); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	data, err := os.ReadFile(routeObjectPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc routeObjectDocument
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("migrated document does not parse: %v", err)
+	}
+	if doc.Version != routeObjectVersion || doc.Revision != 7 {
+		t.Fatalf("migrated document version = %d, revision = %d; want %d, 7", doc.Version, doc.Revision, routeObjectVersion)
+	}
+	if len(doc.Profiles) != 1 || doc.Profiles[0].ID != 1 || doc.Profiles[0].Name != "Default" || doc.Profiles[0].Route["final"] != "direct" {
+		t.Fatalf("migrated profiles = %#v, want one Default profile with the legacy route", doc.Profiles)
+	}
+	if err := migrateRouteObjectLibraryAt(dir); err != nil {
+		t.Fatalf("second migration: %v", err)
+	}
+	again, err := os.ReadFile(routeObjectPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(again) != string(data) {
+		t.Fatalf("a second migration must change nothing:\nfirst:  %s\nsecond: %s", data, again)
+	}
+}
+
+// Absent, current, newer and unparseable files are left alone by the startup
+// migration: the read path owns rejecting the ones it cannot read.
+func TestMigrateRouteObjectLibraryLeavesOtherStatesAlone(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		absent  bool
+	}{
+		{name: "absent", absent: true},
+		{name: "version 2", payload: `{"version":2,"name":"route_object","profiles":[{"id":1,"name":"Default","route":{"rules":[],"final":"proxy"}}],"revision":4}`},
+		{name: "version 3", payload: `{"version":3,"name":"route_object","profiles":[],"revision":5}`},
+		{name: "corrupt", payload: `{`},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := routeObjectPath(dir)
+			if !testCase.absent {
+				if err := os.WriteFile(path, []byte(testCase.payload), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := migrateRouteObjectLibraryAt(dir); err != nil {
+				t.Fatalf("migrate: %v", err)
+			}
+			data, err := os.ReadFile(path)
+			if testCase.absent {
+				if !os.IsNotExist(err) {
+					t.Fatalf("an absent document must stay absent, got data %q, err %v", data, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != testCase.payload {
+				t.Fatalf("migration must leave the file unchanged:\ngot:  %s\nwant: %s", data, testCase.payload)
+			}
+		})
+	}
+}
+
+// Two processes (or two goroutines) racing the startup migration must both
+// succeed and leave one version-2 document at the original revision.
+func TestMigrateRouteObjectLibraryIsSafeConcurrently(t *testing.T) {
+	dir := t.TempDir()
+	payload, err := json.Marshal(map[string]any{
+		"version":  1,
+		"name":     routeObjectDocumentName,
+		"route":    map[string]any{"rules": []any{}, "final": "direct"},
+		"revision": 9,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(routeObjectPath(dir), payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var wait sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			if err := migrateRouteObjectLibraryAt(dir); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wait.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent migration: %v", err)
+	}
+	profiles, revision, err := readRouteLibraryAt(dir)
+	if err != nil {
+		t.Fatalf("read migrated: %v", err)
+	}
+	if revision != 9 || len(profiles) != 1 || profiles[0].Route["final"] != "direct" {
+		t.Fatalf("migrated library = %#v at revision %d, want one profile at 9", profiles, revision)
+	}
+}
+
+// A version newer than this build is refused, not downgraded; a corrupt file
+// stays an error for the reader to report.
+func TestRouteLibraryRefusesNewerVersionAndCorruptFile(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		want    string
+	}{
+		{name: "version 3", payload: `{"version":3,"profiles":[],"revision":1}`, want: "has version 3"},
+		{name: "corrupt", payload: `{`, want: "read route_object.json"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(routeObjectPath(dir), []byte(testCase.payload), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := readRouteLibraryAt(dir); err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("read error = %v, want one containing %q", err, testCase.want)
+			}
+		})
 	}
 }
 

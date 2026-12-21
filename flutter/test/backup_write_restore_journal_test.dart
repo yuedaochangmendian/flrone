@@ -86,7 +86,10 @@ void main() {
         // route write must leave them alone.
         await seedDocument(databasePath, sampleDocument());
         seedRouteDocuments(databasePath, route: routeWith('later-rule'));
-        RestoreJournal.advance(documentsDirFromDatabasePath(databasePath), phase);
+        RestoreJournal.advance(
+          documentsDirFromDatabasePath(databasePath),
+          phase,
+        );
 
         final healed = await heal(databasePath);
 
@@ -96,16 +99,19 @@ void main() {
           profilesRolledBack ? 'old-node' : 'node-a',
           reason: 'phase "$phase"',
         );
-        final route = jsonDecode(
+        final route = backupRouteFromRow(
           routeDocuments(databasePath).readTable('route_object').single['json']
               as String,
-        ) as Map;
+        );
         expect(
           ((route['rules'] as List).single as Map)['domain_suffix'],
           <String>[routesRolledBack ? 'before-rule' : 'later-rule'],
           reason: 'phase "$phase"',
         );
-        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
+        expect(
+          RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)),
+          isFalse,
+        );
         if (profilesRolledBack || routesRolledBack) {
           expect(healed.note, contains('previous restore was interrupted'));
         } else {
@@ -128,7 +134,10 @@ void main() {
           routesBefore: routeDocuments(databasePath).snapshot().contents,
         );
         await seedDocument(databasePath, sampleDocument());
-        RestoreJournal.advance(documentsDirFromDatabasePath(databasePath), RestoreJournal.profilesPhase);
+        RestoreJournal.advance(
+          documentsDirFromDatabasePath(databasePath),
+          RestoreJournal.profilesPhase,
+        );
 
         var attempts = 0;
         final failed = await heal(
@@ -160,7 +169,10 @@ void main() {
           (await documentStore(databasePath).readFresh()).profiles.single.name,
           'old-node',
         );
-        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
+        expect(
+          RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)),
+          isFalse,
+        );
       },
     );
 
@@ -182,26 +194,35 @@ void main() {
         profilesBefore: jsonEncode(sampleDocument().toJson()),
         routesBefore: {'route_object': raw},
       );
-      RestoreJournal.advance(documentsDirFromDatabasePath(databasePath), RestoreJournal.routesPhase);
+      RestoreJournal.advance(
+        documentsDirFromDatabasePath(databasePath),
+        RestoreJournal.routesPhase,
+      );
 
       final failed = await heal(databasePath);
       expect(failed.incomplete, isTrue);
       expect(failed.note, contains('route documents could not be rolled back'));
-      expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isTrue);
+      expect(
+        RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)),
+        isTrue,
+      );
 
       // The blocker clears: the retry puts the document back and drops the
       // journal.
       Directory(routePath).deleteSync(recursive: true);
       final healed = await heal(databasePath);
       expect(healed.incomplete, isFalse);
-      expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
       expect(
-        ((jsonDecode(
+        RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)),
+        isFalse,
+      );
+      expect(
+        (backupRouteFromRow(
                   routeDocuments(databasePath)
                           .readTable('route_object')
                           .single['json']
                       as String,
-                ) as Map)['rules']
+                )['rules']
                 as List)
             .single,
         isA<Map>().having(
@@ -239,7 +260,10 @@ void main() {
         routesBefore: routeDocuments(target.path).snapshot().contents,
       );
       await seedDocument(target.path, sampleDocument());
-      RestoreJournal.advance(documentsDirFromDatabasePath(target.path), RestoreJournal.profilesPhase);
+      RestoreJournal.advance(
+        documentsDirFromDatabasePath(target.path),
+        RestoreJournal.profilesPhase,
+      );
 
       Object? failed;
       try {
@@ -312,7 +336,10 @@ void main() {
           routesBefore: routeDocuments(target.path).snapshot().contents,
         );
         await seedDocument(target.path, sampleDocument());
-        RestoreJournal.advance(documentsDirFromDatabasePath(target.path), RestoreJournal.profilesPhase);
+        RestoreJournal.advance(
+          documentsDirFromDatabasePath(target.path),
+          RestoreJournal.profilesPhase,
+        );
 
         Set<String> stagedDirs() => {
           for (final entity in stagingRoot.listSync())
@@ -521,19 +548,22 @@ void main() {
           failed = error;
         }
         expect(failed, isA<BackupWriteException>());
-        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isTrue);
+        expect(
+          RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)),
+          isTrue,
+        );
 
         // The next restore heals the journal. The route document was never
         // written by the settings-only restore, so the kernel's rows survive.
         final healed = await heal(databasePath);
         expect(healed.incomplete, isFalse);
         expect(
-          ((jsonDecode(
+          (backupRouteFromRow(
                     routeDocuments(databasePath)
                             .readTable('route_object')
                             .single['json']
                         as String,
-                  ) as Map)['rules']
+                  )['rules']
                   as List)
               .single,
           isA<Map>().having(
@@ -542,7 +572,10 @@ void main() {
             <String>['before-rule'],
           ),
         );
-        expect(RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)), isFalse);
+        expect(
+          RestoreJournal.exists(documentsDirFromDatabasePath(databasePath)),
+          isFalse,
+        );
       },
     );
   });

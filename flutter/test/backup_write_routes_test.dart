@@ -41,7 +41,7 @@ void writeRoute(String path, Map<String, Object?> value, {int revision = 0}) {
 Map<String, Object?> readRoute(String path) {
   final rows = routeDocuments(path).readTable(routeObjectDocumentTable);
   expect(rows, hasLength(1), reason: 'one native route document row');
-  return jsonDecode(rows.single['json'] as String) as Map<String, Object?>;
+  return backupRouteFromRow(rows.single['json'] as String);
 }
 
 void main() {
@@ -101,7 +101,10 @@ void main() {
       addTearDown(embedded.close);
       final rows = embedded.query('SELECT json, revision FROM route_object');
       expect(rows, hasLength(1));
-      expect(jsonDecode(rows.single['json'] as String)['final'], 'proxy');
+      expect(
+        backupRouteFromRow(rows.single['json'] as String)['final'],
+        'proxy',
+      );
 
       final target = await RoomFixture.create(
         openBackupSqlite(),

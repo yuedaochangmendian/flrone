@@ -40,6 +40,7 @@
 
 - 边界上只传**一个路径字符串**（`thrPath`），不传容器字节：Dart 与宿主各自流式读同一份磁盘文件，内存峰值与容器大小脱钩。
 - 所有权契约：`stageFile` / `stage` 成功后文件归 Dart，`restorePayload` 负责删除（成功/失败都删）；宿主侧放弃确认的残留按 6 h TTL 有界清理。
+- 路由文档（`route_object.json`）是**两写者**文档：日常写者固定为 Go 内核（`writeRouteObject` / `restoreRouteObject`，持 `documents/route_object.json.lock`）；Dart `flutter/lib/services/route_documents.dart` 是已登记的 bus-offline 备份恢复直写回退（整表替换 + 发布前重读 revision）。备份容器里的表名是 `route_object`，不是已退役的 `global_route_rules`；两写者的锁/残余窗口见 `docs/atomic-write-protocol.md` §5.2。
 - 失败即删残片的纪律贯穿全链（`copyCapped`、`downloadToFile`、`stage` 的拒绝路径、`thrnDecodeFromFile` 的半写 staged database）：半写容器不留给解码边。
 - §1 的上限契约不变，只收紧不放宽；宿主 64 MiB 容器上限是兼容面（换钥/升级路径依赖它的稳定语义）。
 - 后续方向（未纳入本批）：WebDAV create 的 raw-bytes + 流式 PUT，消除上传侧最后一次 base64 往返（§2 残余第一条）。

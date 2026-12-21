@@ -112,12 +112,18 @@ String _strategyName(String value) => switch (value) {
   _ => 'Prefer IPv6',
 };
 
+/// The mirror names, in the order `configMirrorLink`
+/// (buildScript/core-patch/core/mobile/config_build_rules.go) selects them:
+/// 0 leaves a `raw.githubusercontent.com` rule-set URL as written, 1..5 rewrite
+/// it through that jsDelivr host. This table used to name three of them after
+/// something else (3 said "GitHub", 4 "Cloudflare Pages", 5 "Throne mirror"),
+/// so the row showed a CDN the build never used.
 String _mirrorName(int value) => switch (value) {
   1 => 'jsDelivr · Cloudflare',
-  2 => 'jsDelivr',
-  3 => 'GitHub',
-  4 => 'Cloudflare Pages',
-  5 => 'Throne mirror',
+  2 => 'jsDelivr · Gcore',
+  3 => 'jsDelivr · Quantil',
+  4 => 'jsDelivr · Fastly',
+  5 => 'jsDelivr · CDN',
   _ => 'GitHub raw',
 };
 

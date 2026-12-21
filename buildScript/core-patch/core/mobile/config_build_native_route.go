@@ -312,7 +312,25 @@ func (builder *configBuilder) buildNativeRouteSection() (map[string]any, error) 
 	}
 	resolver := any(builder.directDomainResolver())
 	if value, present := builder.nativeRoute["default_domain_resolver"]; present && value != nil {
+		// A document resolver replaces the computed one, but only its server: the
+		// outbound-domain strategy comes from the setting, not from the document.
+		// The default route names dns-direct with no strategy, so taking it
+		// verbatim left the "Outbound domain strategy" setting with no effect on
+		// the route's resolver at all. A document that spells a strategy out
+		// still wins — the setting only fills the gap.
 		resolver = value
+		object, isObject := value.(map[string]any)
+		computed := builder.directDomainResolver()
+		if isObject && computed != nil {
+			_, documentHasStrategy := object["strategy"]
+			strategy, computedHasStrategy := computed["strategy"]
+			if !documentHasStrategy && computedHasStrategy {
+				if merged, isMap := configDeepCopyJSON(object).(map[string]any); isMap {
+					merged["strategy"] = strategy
+					resolver = merged
+				}
+			}
+		}
 	}
 	// A user DNS object owns its servers: neither the computed dns-direct nor a
 	// document naming it exists then, and the kernel refuses a dangling resolver.
@@ -418,7 +436,8 @@ func (builder *configBuilder) prepareNativeRule(rule map[string]any, mode outbou
 }
 
 // nativeRuleSetProviders copies the document's provider list and applies the
-// build-time download policy: deferred starts need a detour for remote sets.
+// build-time download policy: deferred starts need a detour for remote sets, and
+// every remote URL goes through the configured mirror.
 func (builder *configBuilder) nativeRuleSetProviders() ([]any, error) {
 	copyValue, _ := configDeepCopyJSON(builder.nativeRoute["rule_set"]).([]any)
 	providers := make([]any, 0, len(copyValue)+1)
@@ -426,6 +445,22 @@ func (builder *configBuilder) nativeRuleSetProviders() ([]any, error) {
 		provider, ok := item.(map[string]any)
 		if !ok {
 			continue
+		}
+		// The mirror setting used to apply only to the adblock set and the
+		// prerequisite sets, so the default route's own providers were fetched
+		// straight from raw.githubusercontent.com whatever the user chose — on a
+		// network that blocks it the kernel starts with empty rule-sets and the
+		// private / CN / AI split silently does nothing. Every remote provider
+		// goes through configMirrorLink now; it leaves a URL it cannot rewrite
+		// (not raw.githubusercontent.com) exactly as written.
+		if typeName, _ := provider["type"].(string); typeName == "remote" {
+			if url, isString := provider["url"].(string); isString && url != "" {
+				mirrored, err := configMirrorLink(url, builder.settings.RuleSetMirror)
+				if err != nil {
+					return nil, err
+				}
+				provider["url"] = mirrored
+			}
 		}
 		if typeName, _ := provider["type"].(string); typeName == "remote" && builder.deferRuleSets {
 			_, hasClient := provider["http_client"]

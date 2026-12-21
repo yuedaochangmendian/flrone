@@ -73,16 +73,23 @@ type routeProfile struct {
 	Route map[string]any `json:"route"`
 }
 
-// routeObjectDocument is the version-2 library. Version 1 held one bare `route`;
-// that format is not read or migrated — a v1 file is replaced by the default.
+// routeObjectDocument is the on-disk envelope. Version 2 holds the `profiles`
+// library; version 1 (and version 0, which the old reader accepted the same
+// way) held one bare `route`, which readRouteLibraryAt maps in memory to the
+// single default profile and migrateRouteObjectLibraryAt rewrites as version 2.
 type routeObjectDocument struct {
 	Version  int            `json:"version"`
 	Name     string         `json:"name"`
+	Route    map[string]any `json:"route"`
 	Profiles []routeProfile `json:"profiles"`
 	Revision uint64         `json:"revision"`
 }
 
-const routeObjectVersion = 2
+const (
+	routeObjectVersion            = 2
+	routeObjectDefaultProfileID   = 1
+	routeObjectDefaultProfileName = "Default"
+)
 
 // routeCurrentID reads `current_route_id`. A missing settings document answers 0,
 // which selects the first profile.
@@ -109,7 +116,10 @@ func selectRouteProfile(profiles []routeProfile, current int64) map[string]any {
 }
 
 // readRouteLibraryAt loads every profile. A missing file answers an empty library
-// at revision 0; a version this build does not know is refused, not migrated.
+// at revision 0. A version-1 document (one bare `route`) is read as a one-profile
+// library so an upgrading device keeps its route; startup rewrites it through
+// migrateRouteObjectLibraryAt. A version newer than this build is refused, not
+// downgraded.
 func readRouteLibraryAt(dir string) ([]routeProfile, uint64, error) {
 	data, err := os.ReadFile(routeObjectPath(dir))
 	if errors.Is(err, os.ErrNotExist) {
@@ -122,10 +132,58 @@ func readRouteLibraryAt(dir string) ([]routeProfile, uint64, error) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, 0, fmt.Errorf("read %s.json: %w", routeObjectDocumentName, err)
 	}
-	if doc.Version != routeObjectVersion {
+	if doc.Version > routeObjectVersion {
 		return nil, 0, fmt.Errorf("%s.json has version %d, this build reads %d", routeObjectDocumentName, doc.Version, routeObjectVersion)
 	}
+	if doc.Version < routeObjectVersion {
+		route := doc.Route
+		if route == nil {
+			route = map[string]any{}
+		}
+		return []routeProfile{{
+			ID:    routeObjectDefaultProfileID,
+			Name:  routeObjectDefaultProfileName,
+			Route: route,
+		}}, doc.Revision, nil
+	}
 	return doc.Profiles, doc.Revision, nil
+}
+
+// migrateRouteObjectLibraryAt rewrites a version-1 `route_object.json` (one
+// bare `route`) as the version-2 library, preserving its revision: a migration
+// is not an edit. It holds the same route document lock as the other route
+// writers, so a concurrent writer sees one whole rewrite, and a second run
+// finds version 2 and changes nothing. An absent, current, newer or unparseable
+// file is left alone — the read path owns reporting those.
+func migrateRouteObjectLibraryAt(dir string) error {
+	path := routeObjectPath(dir)
+	if _, err := os.Stat(path); err != nil {
+		return nil
+	}
+	release := lockRouteObjectDocumentAt(dir)
+	defer release()
+	routeStoreMu.Lock()
+	defer routeStoreMu.Unlock()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var doc routeObjectDocument
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil
+	}
+	if doc.Version >= routeObjectVersion {
+		return nil
+	}
+	route := doc.Route
+	if route == nil {
+		route = map[string]any{}
+	}
+	return writeRouteLibraryAt(dir, []routeProfile{{
+		ID:    routeObjectDefaultProfileID,
+		Name:  routeObjectDefaultProfileName,
+		Route: route,
+	}}, doc.Revision)
 }
 
 // routeObjectPath is `<documents>/route_object.json`.
@@ -181,7 +239,7 @@ func writeRouteObject(route map[string]any, revision uint64) error {
 	}
 	current := routeCurrentID()
 	if len(profiles) == 0 {
-		profiles = []routeProfile{{ID: current, Name: "Default", Route: route}}
+		profiles = []routeProfile{{ID: current, Name: routeObjectDefaultProfileName, Route: route}}
 	} else {
 		index := 0
 		for i, profile := range profiles {
@@ -260,6 +318,10 @@ func lockRouteObjectDocument() func() {
 	if err != nil {
 		return func() {}
 	}
+	return lockRouteObjectDocumentAt(dir)
+}
+
+func lockRouteObjectDocumentAt(dir string) func() {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return func() {}
 	}
@@ -340,7 +402,6 @@ func defaultRouteObject(catalog simpleRuleSetCatalog) map[string]any {
 		"geosite-cn",
 		"geosite-geolocation-cn",
 		"geoip-cn",
-		"geosite-category-ai-!cn",
 	} {
 		providers = append(providers, remoteRuleSetProvider(catalog, tag))
 	}
@@ -348,12 +409,26 @@ func defaultRouteObject(catalog simpleRuleSetCatalog) map[string]any {
 		map[string]any{"action": "sniff"},
 		map[string]any{"protocol": "dns", "action": "hijack-dns"},
 		map[string]any{"inbound": tagDNSIn, "action": "reject"},
-		map[string]any{"action": "reject", "network": "udp", "port": []any{443}},
+		map[string]any{"action": "reject", "network": "udp", "port": []any{443}, "protocol": "quic"},
 		map[string]any{"action": "route", "outbound": "direct", "ip_is_private": true},
 		map[string]any{"action": "route", "outbound": "direct", "rule_set": []any{"geosite-private"}},
-		map[string]any{"action": "resolve"},
+		// No `resolve` rule. The pinned kernel makes a failed lookup FATAL
+		// (route.go:1158-1160 returns the error; the pre-match path turns it into
+		// PreMatchReject at :573-578, the match path into a fatalErr at :901-905),
+		// and it has no tolerant resolve: `match_only` only redirects a SUCCESS to
+		// CacheIPs, its error check comes first. Naming a `server` would not help
+		// (a failure is still fatal) and would be worse under `use_dns_object`,
+		// where none of the builder's DNS tags exist and the kernel refuses the
+		// whole route object at startup. So a DNS failure on a domain destination
+		// dropped the connection instead of falling through to `final`. Without
+		// the rule `geoip-cn` still matches IP destinations (rule_item_cidr.go:
+		// 88-90); a domain only geoip-cn would have caught now falls to
+		// `final: proxy`, which is a mis-route rather than a disconnection.
 		map[string]any{"action": "route", "outbound": "direct", "rule_set": []any{"geosite-cn", "geosite-geolocation-cn", "geoip-cn"}},
-		map[string]any{"action": "route", "outbound": "proxy", "rule_set": []any{"geosite-category-ai-!cn"}},
+		// No AI-domain rule: routing them to `proxy` is exactly what `final`
+		// already does, so the rule changed nothing and its rule-set was a
+		// download every install paid for. The `geosite-category-ai-!cn` set is
+		// still what the bundled Split_CN_Direct preset uses.
 	}
 	return map[string]any{
 		"rules":                   rules,
@@ -632,17 +707,26 @@ func handleGetRouteObject(_ json.RawMessage) (any, error) {
 // handleRestoreRouteObject is the backup restore's whole-set replace: unlike a
 // normal save it has no base revision to guard (the backup is the truth the
 // user asked to restore), so it reads the current revision itself and writes
-// revision+1. The route object is validated and normalised exactly like a save;
-// no legacy document is read or migrated.
+// revision+1. The route object is validated and normalised exactly like a save.
+//
+// Two payload shapes are accepted. `{"profiles":[...]}` replaces the whole
+// library (the Dart backup path, since a backup carries every routing table);
+// `{"route":{...}}` is the legacy single-route form and replaces the active
+// profile only. Either way every profile is validated first, so a bad table
+// never leaves a half-applied library behind.
 func handleRestoreRouteObject(data json.RawMessage) (any, error) {
 	var payload struct {
-		Route map[string]any `json:"route"`
+		Route    map[string]any `json:"route"`
+		Profiles []routeProfile `json:"profiles"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return nil, err
 	}
+	if len(payload.Profiles) > 0 {
+		return restoreRouteLibrary(payload.Profiles)
+	}
 	if payload.Route == nil {
-		return nil, errors.New("restoreRouteObject: the payload has no \"route\" field")
+		return nil, errors.New("restoreRouteObject: the payload has no \"route\" or \"profiles\" field")
 	}
 	if err := normalizeRouteObject(payload.Route); err != nil {
 		return nil, err
@@ -658,6 +742,42 @@ func handleRestoreRouteObject(data json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return routeObjectPayload(payload.Route, revision+1), nil
+}
+
+// restoreRouteLibrary replaces the whole library with [profiles], preserving
+// their ids, names and order. Every profile's route is validated before
+// anything is written; a duplicate id is refused because the library's ids are
+// what current_route_id selects from.
+func restoreRouteLibrary(profiles []routeProfile) (any, error) {
+	seen := make(map[int64]bool, len(profiles))
+	for index := range profiles {
+		profile := &profiles[index]
+		if profile.Route == nil {
+			return nil, fmt.Errorf("restoreRouteObject: profile %d has no route", index)
+		}
+		if err := normalizeRouteObject(profile.Route); err != nil {
+			return nil, err
+		}
+		if seen[profile.ID] {
+			return nil, fmt.Errorf("restoreRouteObject: duplicate profile id %d", profile.ID)
+		}
+		seen[profile.ID] = true
+	}
+	defer lockRouteObjectDocument()()
+	routeStoreMu.Lock()
+	defer routeStoreMu.Unlock()
+	dir, err := documentsDir()
+	if err != nil {
+		return nil, err
+	}
+	_, revision, err := readRouteLibraryAt(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeRouteLibraryAt(dir, profiles, revision+1); err != nil {
+		return nil, err
+	}
+	return routeObjectPayload(selectRouteProfile(profiles, routeCurrentID()), revision+1), nil
 }
 
 // handleSaveRouteObject replaces the document under a revision guard.

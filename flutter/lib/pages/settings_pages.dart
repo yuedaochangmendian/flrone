@@ -113,6 +113,9 @@ class TunPage extends ConsumerWidget {
     return BoxPage(
       title: 'TUN',
       actions: [
+        // One key per row this page renders: a row the list omits keeps its
+        // value through a "Restore defaults", which reads as the button being
+        // broken (the TUN address rows were added back without their keys).
         restoreDefaultsAction(context, const [
           'vpnMtu',
           'vpnIpv6',
@@ -120,6 +123,8 @@ class TunPage extends ConsumerWidget {
           'vpnPrivateRanges',
           'enableTunRouting',
           'vpnAllowBypass',
+          'vpnTunIpv4Cidr',
+          'vpnTunIpv6Cidr',
         ]),
       ],
       children: [
@@ -243,6 +248,9 @@ class CorePage extends ConsumerWidget {
           'boxApiSecret',
           'enableNtp',
           'ntpServerAddress',
+          // The Logging section's own row; it was missing, so a restore left
+          // the log level at whatever the user had picked.
+          'logLevel',
         ]),
       ],
       children: [
@@ -425,7 +433,13 @@ class PresetsPage extends ConsumerWidget {
           'fragmentImplementation',
           'fragmentSize',
           'fragmentSleep',
-          'tlsTricksDefaultOn',
+          // The TLS tricks switch is gone (the pinned kernel has no tls_tricks
+          // field), so its key had no row left to restore. The three TLS spoof
+          // rows that replaced it were missing here, which left them untouched by
+          // a restore.
+          'tlsSpoofDefaultOn',
+          'tlsSpoof',
+          'tlsSpoofMethod',
           'utlsFingerprint',
         ]),
       ],

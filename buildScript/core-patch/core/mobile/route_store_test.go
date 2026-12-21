@@ -74,17 +74,35 @@ func TestCleanupDocumentTempsRemovesOnlyTheKernelPattern(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	stale := filepath.Join(dir, routeStoreTestDoc+".json.12345-0.tmp")
+	// The kernel's own stale temp: route_object is the only document it writes
+	// (writeDocument has no production caller).
+	stale := filepath.Join(dir, routeObjectDocumentName+".json.12345-0.tmp")
 	if err := os.WriteFile(stale, []byte("half-written"), 0o644); err != nil {
 		t.Fatalf("seed stale temp: %v", err)
 	}
-	keep := filepath.Join(dir, routeStoreTestDoc+".json")
-	if err := os.WriteFile(keep, []byte(`{"version":2,"rows":[],"revision":3}`), 0o644); err != nil {
+	keep := filepath.Join(dir, routeObjectDocumentName+".json")
+	if err := os.WriteFile(keep, []byte(`{"version":2,"profiles":[],"revision":3}`), 0o644); err != nil {
 		t.Fatalf("seed document: %v", err)
 	}
 	foreign := filepath.Join(dir, "unrelated.tmp")
 	if err := os.WriteFile(foreign, []byte("not ours"), 0o644); err != nil {
 		t.Fatalf("seed foreign temp: %v", err)
+	}
+	// The other writers' in-flight scratch files in the same directory. They
+	// used to be deleted too: the old filter accepted anything ending in `.tmp`
+	// and containing `.json.`, which matches all of these, and Setup runs
+	// concurrently with the host's own cold-start writes.
+	others := []string{
+		"settings.json.1763630000000000000-0.tmp",   // Kotlin DocumentAtomicWrite
+		"markers.json.1763630000000000000-0.tmp",    // Kotlin DocumentAtomicWrite
+		"host_facts.json.1763630000000000000-0.tmp", // Kotlin HostFactsStore
+		"profiles.json.1763630000000000000.tmp",     // Dart ConfigurationStore
+		"profile_selection.json.1763630000000000000.tmp",
+	}
+	for _, name := range others {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("in flight"), 0o644); err != nil {
+			t.Fatalf("seed %s: %v", name, err)
+		}
 	}
 
 	cleanupDocumentTemps(dir)
@@ -97,5 +115,10 @@ func TestCleanupDocumentTempsRemovesOnlyTheKernelPattern(t *testing.T) {
 	}
 	if _, err := os.Stat(foreign); err != nil {
 		t.Fatalf("another writer's scratch file is not ours to delete: %v", err)
+	}
+	for _, name := range others {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("another writer's in-flight temp %s must survive: %v", name, err)
+		}
 	}
 }

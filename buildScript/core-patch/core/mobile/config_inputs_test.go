@@ -250,7 +250,7 @@ func TestLoadSimpleConfigInputsMissingOptionalDocuments(t *testing.T) {
 		t.Fatal("missing startWithoutRuleSets must be false")
 	}
 	rules := nativeRuleObjects(inputs.RouteObject)
-	if len(rules) != 9 {
+	if len(rules) != 7 {
 		t.Fatalf("a missing route object must yield the bundled default rules, got %d", len(rules))
 	}
 	if got := rules[0]["action"]; got != "sniff" {
@@ -264,8 +264,13 @@ func TestLoadSimpleConfigInputsMissingOptionalDocuments(t *testing.T) {
 		!reflect.DeepEqual(nativeStringList(quic["port"]), []string{"443"}) {
 		t.Fatalf("default QUIC rule = %#v, want reject udp/443", quic)
 	}
-	if got := rules[6]["action"]; got != "resolve" {
-		t.Fatalf("default rule 6 action = %v", got)
+	// No `resolve` rule: the pinned kernel makes a failed lookup fatal and has no
+	// tolerant resolve, so a DNS failure on a domain destination dropped the
+	// connection instead of falling through to `final`.
+	for index, rule := range rules {
+		if rule["action"] == "resolve" {
+			t.Fatalf("default rule %d is a resolve rule; a failed lookup is fatal in this kernel", index)
+		}
 	}
 	if got := inputs.RouteObject["final"]; got != "proxy" {
 		t.Fatalf("default route final = %v", got)

@@ -218,8 +218,9 @@ python tools/diagnostics/settings_contract.py
 ```
 
 Expected on a clean checkout: `analyze` clean, the full Flutter suite green
-(≈1,200 `test`/`testWidgets` cases), the JVM suite green (≈520 `@Test` cases,
-ADR 0008 records 1,240 Flutter / 523 JVM at S8), a debug APK per ABI under
+(roughly 1,600 `test`/`testWidgets` cases — 524 `testWidgets` + 1,097 `test` in
+`flutter/test` at this tree), the JVM suite green (roughly 950 `@Test` cases in
+`app/src/test`; ADR 0008 records 1,240 Flutter / 523 JVM at S8), a debug APK per ABI under
 `app/build/outputs/apk/`.
 
 ## Pitfalls this environment handles

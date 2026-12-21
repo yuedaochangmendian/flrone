@@ -39,6 +39,73 @@
   排队的 `core.nativeClose` 可能关掉新引擎刚接管的内核；五处 `restore` / `set` 把缺键
   当成「清空」并返回成功，其中 `settings.documents.restore` 会删掉两个实时文档。
 
+**从 v4.19.0 或更早升级**
+
+* **v1 路由文档不再让配置构建失败。** 路由文档在 2026-12-08（v4.19.0 发布之后）变成
+  版本 2 的多路由表库，而读取端拒绝任何版本号不是 2 的文件——于是升级后整个构建失败、
+  隧道起不来。现在 v1 文档被读作单 profile 库（id 1，名为 Default），并在启动时重写为
+  v2；revision 保留，比本构建更新的版本仍然拒绝。
+
+**路由**
+
+* **备份重新带上全部路由表。** Dart 路由文档层还在读已退役的 v1 形状，所以每次导出都
+  丢掉用户的路由表，而容器仍声称带有路由、恢复时静默跳过。现在导出带上整个 v2 库，
+  容器只在确实有路由行时才声称带路由；挂载总线的恢复替换整个库（内核同时接受
+  `{"profiles": [...]}` 与旧的 `{"route": ...}`）；配置卡片的规则数读活跃表。
+* **默认路由不再因 DNS 失败而断开连接。** 裸的 `{"action":"resolve"}` 规则已删除：内核
+  让失败的解析成为致命错误且没有容错 resolve（`match_only` 只改变成功结果的用途），
+  而指定 `server` 仍然致命，且在 `use_dns_object` 下会因构建器的 DNS tag 都不存在而
+  破坏配置。`geoip-cn` 仍匹配 IP 目的；仅靠 `geoip-cn` 匹配的域名现在落到
+  `final: proxy`。内置 `Split_CN_Direct` 预设同样删掉了这条规则。
+* **默认路由的 QUIC 拒绝现在真的是 QUIC。** 此前它拒绝所有 UDP/443 包，包括后面规则
+  会直连的私有地址与国内地址的 HTTP/3；现在带 `protocol: quic`。
+* **默认路由的死 AI 规则已删除**，连同只有它引用的规则集——它把 AI 域名路由到
+  `proxy`，而 `final` 本来就是 `proxy`。
+* **给规则起名不再让每次构建失败**——编辑器的 `name` 标签会到达内核，而内核没有这个字段。
+* **镜像与出站域名策略作用到默认路由。** `rulesetMirror` 此前只改写 adblock 与前置
+  规则集的 URL，默认路由仍直连 `raw.githubusercontent.com`；现在每个 remote provider
+  都走镜像。默认解析器丢掉了设置提供的 strategy，所以「出站域名策略」对它无效；构建
+  会补上这个空缺，文档自己写了 strategy 时仍以文档为准。`rulesetMirror` 的默认值也改为
+  0（GitHub 本身）——这才是它自己注释所说的，而此前的默认值正是注释警告会超时的那个
+  镜像——选择器的名称现在与构建器实际使用的镜像一致。
+* **选择规则的 IP 版本不再让保存失败。** 编辑器把 `ip_version` 存成字符串 "4"/"6"，
+  而内核声明的是 int。
+
+**宿主桥接**
+
+* **又有十个通道方法对畸形载荷大声失败**，不再把缺键当成真实值：`markers.restore`
+  （`rows: null` 会清空所有 markers）、`backup.container writeBytes`（缺 `bytes` 会把
+  容器截成 0 字节）、`settings.set`（缺 `value` 会静默翻转安全开关）、
+  `dashboard.lan.set`、`systemProxy.set`、`wifi.watch`、`subscription.foreground`、
+  `driver.ready` 与四个 `*.visible` feed。
+* **超时的文档写入不再看起来像成功。** `addProfiles` / `addGroups` 把 60 秒超时当作普通
+  取消捕获并正常返回，调用方拿着临时负 id 继续，而写入仍可能落盘；重试会重复插入。
+* **失败的启动不再拆掉下一次启动。** `start()` 自身失败时不推进 generation 计数器，
+  于是重试拿到了陈旧 tun token 仍携带的同一个编号。
+* **旧引擎不再清掉新引擎的 FFI 声明**——该清除现在与旁边的 hooks 一样做身份校验。
+* **内核不再删除其他写入者的临时文件。** 它的启动清理接受任何以 `.tmp` 结尾且含
+  `.json.` 的文件，这同样匹配 Kotlin 的 `settings.json.<nano>-0.tmp` 与 Dart 的
+  `profiles.json.<micros>.tmp`；现在只删自己的 `route_object.json.*.tmp`。
+
+**设置与界面**
+
+* **「恢复默认」覆盖它显示的每一行。** TUN 页漏了两个 TUN 地址行，Core 漏了日志级别，
+  Presets 漏了三个 TLS spoof 行却仍带着内核已不再有的那一行的键。测试现在钉住全部
+  九个列表的行↔键对应。
+* **切换配置不再落到错误节点。** 优先成员取自当前选中的组而非正在切过去的组，
+  于是回退会静默选中该组的第一个成员。
+* **重连后能力集刷新**——清单对象此前按身份比较，能力变化从不重建导航。
+* **状态卡片加入 FlClash 的 bloom 风格。** `GlowBackdrop` 与 `BloomStartToggle` 与
+  classic 的 cookie 背景和 `StartToggle` 并存，且默认 `bloom`，与上游一致。仅外观与
+  动效：不新增偏好项、不新增设置入口、不改变行为。
+
+**文档**
+
+* 修正了 17 处与代码矛盾的陈述：默认规则列表与文档名、版本号与测试数、CI/本机 JDK
+  钉版、ADR 索引、所有权清单（`host_facts.json`、`boot_guard.json`，以及 `route_object.json`
+  的 Dart 离线回退写入者）、原子写协议的文档/锁名称与锁覆盖范围、README 署名与设备清单
+  里的 mKCP、路由规范。
+
 **已知缺口**
 
 * Dart 写入器会 flush `profiles.json` 的字节，但无法在 rename 之后 fsync 目录：

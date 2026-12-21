@@ -488,6 +488,16 @@ class _RouteRulePageState extends ConsumerState<RouteRulePage> {
       selected: current,
     );
     if (picked == null || !mounted) return;
+    // The kernel declares `ip_version` as an int (option/rule.go:
+    // `IPVersion int json:"ip_version,omitempty" enum:"4,6"`), and its decoder
+    // refuses a JSON string for an int field — so picking "4" or "6" here used
+    // to make the whole route save fail. The option list stays strings because
+    // that is what the picker renders; only the stored value is numeric.
+    if (key == 'ip_version') {
+      final numeric = int.tryParse(picked);
+      _set(key, numeric ?? (picked.isEmpty ? null : picked));
+      return;
+    }
     _set(key, picked);
   }
 

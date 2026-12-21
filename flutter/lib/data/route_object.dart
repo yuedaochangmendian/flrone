@@ -248,16 +248,19 @@ const routeTlsSpoofMethods = <String>[
 const routeRuleSetTypes = <String>['inline', 'local', 'remote'];
 const routeRuleSetFormats = <String>['', 'source', 'binary'];
 
-/// DNS server tags the generated config can carry. The default resolver may
+/// DNS server tags the generated config always carries. The default resolver may
 /// name any of them; a custom tag stays selectable through the free-text field.
-const routeDnsServerTags = <String>[
-  'dns-direct',
-  'dns-remote',
-  'udp-dns',
-  'local',
-  'fakeip',
-  'hosts',
-];
+///
+/// This list used to carry `udp-dns`, `local`, `fakeip` and `hosts` as well, and
+/// none of them is a tag the Go builder emits (config_build_outbound.go
+/// tagDNSRemote / tagDNSDirect / tagDNSLocal / tagDNSBootstrap / tagDNSFake /
+/// tagDNSHosts). Picking one wrote a resolver with a dangling `dns_server`
+/// reference, which the kernel refuses for the whole config. `dns-hosts`,
+/// `dns-fake` and `dns-bootstrap` exist only under a setting (DNSUseHosts,
+/// FakeDNS, a name-addressed dns-local), so they are not offered either: a
+/// resolver naming one of those is just as dangling while the setting is off.
+/// The free-text field still accepts them for a user who knows the setting is on.
+const routeDnsServerTags = <String>['dns-direct', 'dns-remote', 'dns-local'];
 
 /// The stable outbound tag of one profile. The kernel's route outbound is
 /// emitted under this tag, so a saved rule survives a rebuild.

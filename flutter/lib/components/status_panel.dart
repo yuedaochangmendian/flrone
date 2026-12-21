@@ -11,6 +11,8 @@ import '../widgets.dart';
 import '../pages/configurations.dart';
 import '../core/kernel_control.dart';
 import '../core/turn_profiler.dart';
+import 'bloom_start_toggle.dart';
+import 'glow_backdrop.dart';
 import 'start_toggle.dart';
 import 'shape_badge.dart';
 import 'dashboard_card.dart';
@@ -20,6 +22,7 @@ import '../common/egress_cache.dart';
 import '../common/status_probe_machine.dart';
 
 export '../common/status_probe_machine.dart';
+export 'dashboard_card.dart' show CookieBackdrop, StatusCardStyle;
 
 /// The transport half of the egress key: everything that can move the exit
 /// without being named by the selected profile and group memberships.
@@ -34,7 +37,13 @@ String egressTransportContext(BoxController box) => [
 
 /// Mobile layout from FlClash's current_outbound.dart, with sing-box data.
 class StatusPanel extends ConsumerStatefulWidget {
-  const StatusPanel({super.key});
+  const StatusPanel({super.key, this.style});
+
+  /// Drawn in place of the compile-time default ([StatusCardStyle.bloom]):
+  /// [StatusCardStyle.classic] keeps the cookie-12 backdrop and [StartToggle],
+  /// [StatusCardStyle.bloom] uses [GlowBackdrop] and [BloomStartToggle].
+  final StatusCardStyle? style;
+
   @override
   ConsumerState<StatusPanel> createState() => _StatusPanelState();
 }
@@ -809,6 +818,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     final cardRadius = dashboardCardRadius(
       StatusCardMetrics.densityOf(context),
     );
+    final style = widget.style ?? StatusCardStyle.defaultValue;
     // FlClash's `_OutboundMetrics.cellGap`: 24 dp on phones, 28 dp on desktop.
     // Flrone also supports 1.4 text scaling, and a 360 dp-wide phone at large
     // text cannot hold two cells at that gap — the row overflowed by a few
@@ -839,44 +849,26 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                     shape: AppShape.all(cardRadius),
                     textDirection: Directionality.of(context),
                   ),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      PositionedDirectional(
-                        end: metrics.decorationEnd,
-                        top: metrics.decorationTop,
-                        child: TweenAnimationBuilder<double>(
-                          // The tap intent, like the button itself (FlClash's `isStart`):
-                          // core truth here made the 240dp badge spring seconds after the
-                          // 88dp button — "it moved, then hitched" — whenever the two
-                          // 450 ms timelines diverged during Starting.
-                          tween: Tween(end: runTarget ? 1 : 0),
-                          duration: context.motionDuration(
-                            const Duration(milliseconds: 450),
-                          ),
-                          curve: Curves.easeOutBack,
-                          builder: (_, progress, _) => Transform.rotate(
-                            angle: math.pi / 6 * progress,
-                            child: Transform.scale(
-                              scale: 1 + .12 * progress,
-                              child: ShapeBadge(
-                                shape: MaterialShapes.cookie12Sided,
-                                size: metrics.decorationSize,
-                                color: Color.lerp(
-                                  SurfaceLevel.block.colorOf(color),
-                                  Color.alphaBlend(
-                                    color.primary.withValues(alpha: .1),
-                                    SurfaceLevel.card.colorOf(color),
-                                  ),
-                                  progress.clamp(0, 1),
-                                )!,
-                              ),
-                            ),
-                          ),
-                        ),
+                  child: switch (style) {
+                    StatusCardStyle.classic => CookieBackdrop(
+                      // The tap intent, like the button itself (FlClash's
+                      // `isStart`): core truth here made the 240dp badge spring
+                      // seconds after the 88dp button — "it moved, then
+                      // hitched" — whenever the two 450 ms timelines diverged
+                      // during Starting.
+                      running: runTarget,
+                      size: metrics.decorationSize,
+                      end: metrics.decorationEnd,
+                      top: metrics.decorationTop,
+                    ),
+                    StatusCardStyle.bloom => GlowBackdrop(
+                      running: runTarget,
+                      centerFromEnd: metrics.buttonCenterFromEnd(
+                        Directionality.of(context),
                       ),
-                    ],
-                  ),
+                      buttonSize: metrics.buttonSize,
+                    ),
+                  },
                 ),
               ),
               Padding(
@@ -900,6 +892,7 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                 dot: runTarget,
                               ),
                             ],
+                            scalesDown: true,
                           ),
                           const SizedBox(height: 12),
                           Row(
@@ -1216,7 +1209,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                       ),
                     ),
                     SizedBox(
-                      width: 88,
+                      width: style == StatusCardStyle.classic
+                          ? 88
+                          : metrics.buttonSlot,
                       child: Center(
                         // FlClash's `_StartToggle` gets `enabled: hasProfile` —
                         // the button stays blue and pressable through the whole
@@ -1233,17 +1228,30 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                                   size: 60,
                                 )
                               : RepaintBoundary(
-                                  child: StartToggle(
-                                    key: const ValueKey('toggle'),
-                                    size: 88,
-                                    enabled:
-                                        running ||
-                                        selectedConfiguration != null,
-                                    running: runTarget,
-                                    suspended: false,
-                                    onTap: _toggle,
-                                    onTurnChanged: _onTurnChanged,
-                                  ),
+                                  child: switch (style) {
+                                    StatusCardStyle.classic => StartToggle(
+                                      key: const ValueKey('toggle'),
+                                      size: 88,
+                                      enabled:
+                                          running ||
+                                          selectedConfiguration != null,
+                                      running: runTarget,
+                                      suspended: false,
+                                      onTap: _toggle,
+                                      onTurnChanged: _onTurnChanged,
+                                    ),
+                                    StatusCardStyle.bloom => BloomStartToggle(
+                                      key: const ValueKey('toggle'),
+                                      size: metrics.buttonSize,
+                                      enabled:
+                                          running ||
+                                          selectedConfiguration != null,
+                                      running: runTarget,
+                                      suspended: false,
+                                      onTap: _toggle,
+                                      onTurnChanged: _onTurnChanged,
+                                    ),
+                                  },
                                 ),
                         ),
                       ),
