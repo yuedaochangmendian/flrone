@@ -1,0 +1,38 @@
+// Repository mirrors for shared CI egress.
+//
+// The Flutter module's generated .android project resolves the Kotlin plugin
+// classpath through Google Maven, Maven Central and the Gradle Plugin Portal.
+// Maven Central rate-limits shared GitHub runner IPs with HTTP 429 (seen
+// 2026-12-22: kotlin-gradle-plugins-bom and kotlin-stdlib), and the generated
+// project has no Aliyun-first ordering like repositories.gradle.kts. Gradle
+// loads init.d/*.gradle for every build, so rewriting the same coordinates to
+// Aliyun here covers both flutter build aar and the main build.
+//
+// Deliberately leave Google Maven and Flutter's storage.googleapis.com downloads
+// alone: the Google hosts are reachable from CI, and flutter-io.cn was the
+// source of a 522 that commit 61a5de86 removed from repositories.gradle.kts.
+def rewrite = { handler ->
+    handler.all { repo ->
+        if (repo instanceof MavenArtifactRepository) {
+            def url = repo.url.toString()
+            if (url.startsWith('https://repo.maven.apache.org') || url.startsWith('https://repo1.maven.org')) {
+                repo.url = 'https://maven.aliyun.com/repository/public'
+            } else if (url.startsWith('https://plugins.gradle.org/m2')) {
+                repo.url = 'https://maven.aliyun.com/repository/gradle-plugin'
+            }
+        }
+    }
+}
+
+settingsEvaluated { settings ->
+    settings.pluginManagement.repositories(rewrite)
+    try {
+        settings.dependencyResolutionManagement.repositories(rewrite)
+    } catch (ignored) {
+    }
+}
+
+allprojects { p ->
+    p.buildscript.repositories(rewrite)
+    p.repositories(rewrite)
+}

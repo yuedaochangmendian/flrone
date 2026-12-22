@@ -53,6 +53,17 @@ runs:
       with:
         distribution: temurin
         java-version: '17'
+    # Shared GitHub runner egress gets HTTP 429 from Maven Central (2026-12-22,
+    # flutter build aar resolving the Kotlin plugin classpath). Gradle loads
+    # init.d scripts for every build, including the generated Flutter module
+    # project, so this puts the same Aliyun-first mirrors in front of it before
+    # any Gradle invocation.
+    - name: Install Gradle repository mirrors
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.gradle/init.d"
+        cp buildScript/ci/gradle-mirrors.init.gradle "$HOME/.gradle/init.d/throne-mirrors.gradle"
     # Reuse: download the inputs a previous job in this run published, before the
     # SDK installs -- a job that reuses them needs neither the Flutter SDK nor a
     # fresh AAR build. Both steps are best-effort: a miss, or a manifest that does
@@ -235,7 +246,19 @@ runs:
         cd flutter
         flutter pub get
         if [ "${{ steps.flutter-aar-cache.outputs.cache-hit }}" != "true" ]; then
-          flutter build aar --no-debug --no-profile
+          # Maven Central throttles shared runner egress with 429; the mirror
+          # init script avoids that host, and a short backoff rides out a
+          # transient mirror 5xx that would otherwise fail the whole release.
+          for attempt in 1 2 3; do
+            if flutter build aar --no-debug --no-profile; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "::error::flutter build aar failed three times"
+              exit 1
+            fi
+            sleep $((attempt * 20))
+          done
         else
           echo "Flutter AAR restored from cache"
         fi
