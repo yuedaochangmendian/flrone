@@ -262,7 +262,7 @@ class FfiHardeningTests(unittest.TestCase):
                       "the URL probe must resolve test_url through effectiveTestUrl")
         spec = (ROOT / "app" / "src" / "main" / "java" / "io" / "nekohasekai" /
                 "sagernet" / "bg" / "test" / "TestSpec.kt").read_text(encoding="utf-8")
-        self.assertIn('internal const val DEFAULT_TEST_URL = "https://cp.cloudflare.com/"', spec,
+        self.assertIn('internal const val DEFAULT_TEST_URL = "http://cp.cloudflare.com/"', spec,
                       "the documented probe fallback must stay pinned")
         self.assertIn("configured.trim().ifEmpty { DEFAULT_TEST_URL }", spec,
                       "a blank test_url must fall back to the documented default")
