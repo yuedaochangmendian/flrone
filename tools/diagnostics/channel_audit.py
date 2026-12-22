@@ -258,7 +258,11 @@ def kotlin_handlers() -> set[str]:
 
 
 def emitted_events() -> set[str]:
-    return set(EMIT_RE.findall(BRIDGE.read_text(encoding="utf-8")))
+    # Host events are emitted both from the bridge and from the domain handler
+    # files its dispatch arms delegate to (FlroneBridge*Handlers.kt); reading
+    # only FlronePlatformBridge.kt would silently stop auditing moved arms.
+    files = [BRIDGE, *sorted(BRIDGE.parent.glob("FlroneBridge*Handlers.kt"))]
+    return set(EMIT_RE.findall("\n".join(path.read_text(encoding="utf-8") for path in files)))
 
 
 def consumed_events() -> set[str]:

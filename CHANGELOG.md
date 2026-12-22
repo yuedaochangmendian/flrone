@@ -79,6 +79,12 @@ rejects, and CI stops reporting green on checks it never ran.
   `settings_pages.dart`) are split into their `*_page.dart` files plus shared
   non-page form/action helpers; `naming_audit.py` now reports zero page-file
   anomalies.
+* **Bridge and settings plumbing split by domain.** The 2.4k-line
+  `FlronePlatformBridge` delegates its settings, backup/document and
+  platform/live handlers to `FlroneBridge*Handlers.kt`; the Go settings defaults
+  table is generated from `SettingsRegistry.kt` by `tools/gen_settings_defaults.py`
+  (shared rows only, Android-only rows stay hand-written); and CI now gates
+  vendored Prism drift with `prism_diff.py --strict`.
 
 **Upgrading from v4.19.0 or earlier**
 

@@ -1,12 +1,8 @@
 package io.flrone.flutter
 
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
-import android.provider.Settings
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import io.flutter.plugin.common.BinaryMessenger
@@ -16,40 +12,18 @@ import io.flutter.plugin.common.MethodChannel
 import io.flrone.core.CoreHost
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.SagerNet
-import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Debug
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
-import io.nekohasekai.sagernet.Key
-import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.utils.CrashStore
-import io.nekohasekai.sagernet.database.DnsServerHistory
-import io.nekohasekai.sagernet.database.RouteRepo
-import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.streamUri
 import io.nekohasekai.sagernet.ktx.triggerFullRestart
-import io.nekohasekai.sagernet.ui.json.engine.JsonTree
-import io.nekohasekai.sagernet.ui.json.engine.JsonType
-import io.nekohasekai.sagernet.update.UpdateChecker
-import io.nekohasekai.sagernet.update.UpdateManager
-import io.nekohasekai.sagernet.update.UpdateVerifier
-import moe.matsuri.nb4a.utils.LogRedactor
 import io.flrone.bridge.AppliedConfigStore
 import io.flrone.bridge.BulkWire
-import io.flrone.bridge.ChinaApps
-import io.flrone.bridge.FlroneApps
-import io.flrone.bridge.FlroneBackup
 import io.flrone.bridge.FlroneBridge
 import io.flrone.bridge.FlroneCommands
-import io.flrone.bridge.HostFactsStore
 import io.flrone.bridge.LowRamDevice
-import io.flrone.bridge.FlroneImports
-import io.flrone.bridge.FlroneEgress
 import io.flrone.bridge.FlroneGroupsWire
 import io.flrone.bridge.FlroneKernel
 import io.flrone.bridge.FlroneLogcat
@@ -58,8 +32,6 @@ import io.flrone.bridge.FlroneMemory
 import io.flrone.bridge.FlroneMode
 import io.flrone.bridge.FlroneProfileWire
 import io.flrone.bridge.FlroneProfileDuty
-import io.flrone.bridge.FlroneProfiles
-import io.flrone.bridge.FlroneRoomSnapshot
 import io.flrone.bridge.FlroneTestSessions
 import io.flrone.bridge.FlroneUiPush
 import io.flrone.bridge.DartProfileStore
@@ -69,10 +41,6 @@ import io.flrone.bridge.DartProfileWriter
 import io.flrone.bridge.Capabilities
 import io.flrone.bridge.Apply
 import io.flrone.bridge.EventPump
-import io.flrone.bridge.NOTIFICATION_LIVE_KEYS
-import io.flrone.bridge.UI_ONLY_KEYS
-// Aliased: this file also uses android.provider.Settings for the battery-optimisation intents.
-import io.flrone.bridge.Settings as ThroneSettings
 import io.flrone.model.FlroneUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -84,7 +52,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import java.io.Closeable
-import java.net.NetworkInterface
 
 /**
  * The two halves of the dashboard push key (D2).
@@ -164,21 +131,21 @@ internal fun crashRecordName(raw: String?): String {
  * rendering something invented.
  */
 class FlronePlatformBridge(
-    private val activity: FragmentActivity,
+    internal val activity: FragmentActivity,
     private val messenger: BinaryMessenger,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler, Closeable {
 
     private val channel = MethodChannel(messenger, "io.flrone/box")
     private val events = EventChannel(messenger, "io.flrone/events")
 
-    private val scope = activity.lifecycleScope
+    internal val scope = activity.lifecycleScope
 
     /**
      * Single-threaded worker for building log payloads. FlroneLogs/Logcat can emit up to 1500
      * entries per batch; mapping those to wire maps on Main stalled frames. One worker keeps
      * the (reset/firstId-ordered) sequence of emitted batches intact while running off Main.
      */
-    private val logWireDispatcher = Dispatchers.Default.limitedParallelism(1)
+    internal val logWireDispatcher = Dispatchers.Default.limitedParallelism(1)
 
     /**
      * One worker for the `StandardMessageCodec` encoding of bulk feeds. The
@@ -186,7 +153,7 @@ class FlronePlatformBridge(
      * enqueued here instead; a single thread keeps the bulk lane's arrival
      * order stable when several producers fire in one frame (KB-03).
      */
-    private val bulkWireDispatcher = io.flrone.bridge.BridgeThreads.bulkWire
+    internal val bulkWireDispatcher = io.flrone.bridge.BridgeThreads.bulkWire
     private var sink: EventChannel.EventSink? = null
     private var stateJob: Job? = null
 
@@ -210,7 +177,7 @@ class FlronePlatformBridge(
     private var ratesTick: Job? = null
 
     /** B-box keeps its interface preferences in a store of its own; so does the port. */
-    private val uiStore = FlroneUiStore(activity)
+    internal val uiStore = FlroneUiStore(activity)
 
     // Written by `ready` (on IO, see respondIo) and read by pushState on main, hence @Volatile.
     @Volatile private var lastDashboard: Map<String, Any?>? = null
@@ -249,16 +216,16 @@ class FlronePlatformBridge(
      * resume arm pushes one immediately so the totals that moved while hidden are not stale.
      */
     @Volatile
-    private var uiVisible = true
+    internal var uiVisible = true
 
     /** The memory panel and the log screen each hold one subscription while they are open. */
-    private var memoryJob: Job? = null
+    internal var memoryJob: Job? = null
 
     /** Detaches the trim listener `attach` installs; null while the bridge is closed. */
     private var stopTrimObserver: (() -> Unit)? = null
 
     /** The batch test panel's state feed, polled only while the panel shows it. */
-    private var testSessionJob: Job? = null
+    internal var testSessionJob: Job? = null
 
     /**
      * One stable instance: `FlroneTestSessions` compares the hook by identity when the
@@ -286,7 +253,7 @@ class FlronePlatformBridge(
     private val startWantedSink: () -> Unit = { runCatching { emit("serviceStartWanted", true) } }
 
     @Volatile
-    private var lastTestSession: Map<String, Any?>? = null
+    internal var lastTestSession: Map<String, Any?>? = null
 
     /**
      * The URI the app was opened with, handed to the UI once.
@@ -308,11 +275,11 @@ class FlronePlatformBridge(
     private var intentAvailablePending = false
 
     @Volatile
-    private var lanBusy = false
+    internal var lanBusy = false
 
     /** Set when a write only takes effect on a process restart, cleared once the UI was told. */
     @Volatile
-    private var restartPending = false
+    internal var restartPending = false
 
     /**
      * Elects this UI engine as the profiles document owner. Idempotent: a
@@ -489,7 +456,7 @@ class FlronePlatformBridge(
      * would repeat (dashboard, rates, profiles, the counts-only groups snapshot, notices,
      * probes); the bulk feeds go through [emitBulk].
      */
-    private fun emit(type: String, value: Any?, lane: EventPump.Lane = EventPump.Lane.PRIORITY) {
+    internal fun emit(type: String, value: Any?, lane: EventPump.Lane = EventPump.Lane.PRIORITY) {
         eventPump.enqueue(type, value, lane)
     }
 
@@ -504,7 +471,7 @@ class FlronePlatformBridge(
      * skipped. The UI decodes it where it can afford to — inline for a small batch, on a
      * background isolate above 50 KiB (see [BulkWire]).
      */
-    private fun emitBulk(type: String, value: Any?) {
+    internal fun emitBulk(type: String, value: Any?) {
         // A null value encodes to nothing; an empty frame would only fail on the UI side with a
         // generic codec error, so refuse it here, where the cause is still known.
         if (value == null) {
@@ -616,15 +583,6 @@ class FlronePlatformBridge(
     // ------------------------------------------------------------------------------------------------ calls
 
     /**
-     * A malformed call: a missing or unparsable argument, distinct from a failure while handling a
-     * well-formed one. Answered with the `invalid_argument` platform code so the UI can tell
-     * "this screen sent something wrong" apart from "the operation failed".
-     */
-    private class InvalidArgument(message: String) : Exception(message)
-
-    private fun invalidArgument(message: String): Nothing = throw InvalidArgument(message)
-
-    /**
      * Runs [block] on the scope's dispatcher (the main thread) and answers the call with whatever it
      * produces. A thrown exception becomes the platform error whose message the UI shows, so a
      * failure is never a silent empty screen. A block that does I/O must switch dispatchers itself.
@@ -635,7 +593,7 @@ class FlronePlatformBridge(
      * process down. Same failure class as the historical `NoSuchMethodError` / ICU
      * `ExceptionInInitializerError` crashes.
      */
-    private fun MethodChannel.Result.respond(block: suspend () -> Any?) {
+    internal fun MethodChannel.Result.respond(block: suspend () -> Any?) {
         if (!scope.isActive) {
             error("cancelled", "Activity closed", null)
             return
@@ -673,7 +631,7 @@ class FlronePlatformBridge(
      * [respond] for blocks that touch UI, services or
      * single-threaded host state; blocks that mix both should take [respond] and switch inside.
      */
-    private fun MethodChannel.Result.respondIo(block: suspend () -> Any?) {
+    internal fun MethodChannel.Result.respondIo(block: suspend () -> Any?) {
         if (!scope.isActive) {
             error("cancelled", "Activity closed", null)
             return
@@ -795,184 +753,34 @@ class FlronePlatformBridge(
                     val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
                     result.respond { FlroneProfileDuty.invoke(op, payload) }
                 }
-                "files.open" -> {
-                    val uri = call.argument<String>("uri").orEmpty()
-                    result.respond { FlroneProfiles.decodeFile(uri) }
-                }
+                "files.open" -> handleFilesOpen(call, result)
                 // SAF file picker (platform UI): the dialog is the platform's, and
                 // the picked text is decoded by the same importer behind
                 // `profiles.platform/decodeIntent`.
-                "files.pickProfile" -> result.respond { importFile() }
+                "files.pickProfile" -> handleFilesPickProfile(call, result)
                 "notifications.state" -> result.respond { notificationPermissionState() }
-                "notifications.openSettings" -> result.respond { openNotificationSettings(); true }
+                "notifications.openSettings" -> result.respond { openNotificationSettings(activity); true }
                 // Preferences are one JSON document under one key: every write re-serialises the
                 // whole map and rewrites the file, so this is disk IO like ready.
-                "preferences.set" -> {
-                    // KB-14: a malformed value must fail loudly; the old `orEmpty()`
-                    // wrote an empty document and answered success.
-                    val values = call.mapArgument("value") ?: invalidArgument("value must be a map")
-                    result.respondIo { uiStore.writePreferences(values) }
-                }
+                "preferences.set" -> handlePreferencesSet(call, result)
                 // ADR 0005 phase 2: settings.get is gone. The one settings view (the document
                 // plus the derived keys) is delivered on `ready` and on every `settings` event,
                 // and Dart layers its own UI-only preferences over it on each read instead of
                 // caching a whole map. The host has ONE authority: a UI-only key must never
                 // reach this channel (Dart splits it out first), and a key the schema does not
                 // know is rejected rather than written into a second store. Every write method
-                // is one document transaction.
-                "settings.set" -> {
-                    val key = call.argument<String>("key") ?: invalidArgument("Missing key")
-                    if (key in UI_ONLY_KEYS) invalidArgument("UI-only setting must not cross the channel: $key")
-                    // Single authority: a key the schema does not know has nowhere to go now
-                    // that the SharedPreferences overlay is retired. Fail loudly instead of
-                    // resurrecting a second store for it.
-                    if (!ThroneSettings.has(key)) invalidArgument("unknown setting key: $key")
-                    // KB-14: `value` must be PRESENT. It used to be read as a
-                    // nullable Any and handed straight to the setters, which
-                    // coerce a null their own way — a boolean became `false`, text
-                    // became "", serviceMode became VPN, perAppList became an
-                    // empty list — so a malformed call silently flipped
-                    // security-relevant switches and still answered success.
-                    // `null` is a legitimate value for some keys, so only an
-                    // ABSENT key is refused.
-                    if (!call.hasArgument("value")) invalidArgument("settings.set requires value")
-                    val value = call.argument<Any>("value")
-                    // applySettings rewrites the settings document and settingsWire re-reads it: both
-                    // are disk work. reloadService only posts a broadcast, so it is safe here too.
-                    result.respondIo {
-                        val answer = applyAndAnswerSettings(mapOf(key to value))
-                        when {
-                            // A tunnel-shape write needs a new descriptor, not just a core rebuild.
-                            answer.apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
-                            // A Reload-level write applies itself: the user asked for settings
-                            // changes to take effect without a manual Apply badge. AppRestart
-                            // keys fall through and apply on the next process start.
-                            answer.apply == Apply.Reload && DataStore.serviceState.canStop -> {
-                                SagerNet.reloadService()
-                                FlroneBridge.routeMoved()
-                            }
-                            key in NOTIFICATION_LIVE_KEYS && DataStore.serviceState.canStop -> {
-                                // The General page promises these apply on the next notification
-                                // update without a restart — push them to the live notification.
-                                KernelServiceActions.applyNotificationSettings()
-                            }
-                        }
-                        answer.wire
-                    }
-                }
-                "settings.patch" -> {
-                    // KB-14: a malformed value must fail loudly; the old `orEmpty()`
-                    // merged an empty patch and answered success.
-                    val values = call.mapArgument("value") ?: invalidArgument("value must be a map")
-                    val overlay = values.keys.filter { it in UI_ONLY_KEYS }
-                    if (overlay.isNotEmpty()) {
-                        invalidArgument("UI-only settings must not cross the channel: $overlay")
-                    }
-                    // Single authority: every key must be a Throne setting. The whole patch
-                    // is then one document transaction inside applyAndAnswerSettings.
-                    for (key in values.keys) {
-                        if (!ThroneSettings.has(key)) invalidArgument("unknown setting key: $key")
-                    }
-                    result.respondIo {
-                        val answer = applyAndAnswerSettings(values)
-                        // Both Reload and TunnelRestart must be triggered here: AccessPage
-                        // saves through settings.patch, and the old patch arm only pushed
-                        // notification settings, so nothing rebuilt the running core.
-                        when {
-                            answer.apply == Apply.TunnelRestart -> KernelServiceActions.restartTunnel()
-                            answer.apply == Apply.Reload && DataStore.serviceState.canStop -> {
-                                SagerNet.reloadService()
-                                FlroneBridge.routeMoved()
-                            }
-                            values.keys.any { it in NOTIFICATION_LIVE_KEYS } && DataStore.serviceState.canStop -> {
-                                KernelServiceActions.applyNotificationSettings()
-                            }
-                        }
-                        answer.wire
-                    }
-                }
-                "settings.reset" -> {
-                    // KB-14: an absent `keys` argument is malformed and must fail
-                    // loudly. The old `orEmpty()` made it an empty list, and an
-                    // empty list is the caller's deliberate "reset everything" —
-                    // so a malformed call silently reset every setting. An EMPTY
-                    // list stays legal (Dart sends it for "all"); a list holding a
-                    // non-string is malformed too, because filterIsInstance would
-                    // drop it and shrink the reset to the remaining keys.
-                    val rawKeys = call.argument<List<Any?>>("keys")
-                        ?: invalidArgument("settings.reset requires keys (an empty list resets every key)")
-                    val keys = rawKeys.map {
-                        it as? String ?: invalidArgument("settings.reset keys must be strings")
-                    }
-                    result.respondIo {
-                        // One transaction: an empty list still resets every key, and an explicit
-                        // list resets just those, but both commit in a single document write.
-                        val need = ThroneSettings.resetAll(if (keys.isEmpty()) ThroneSettings.allKeys() else keys)
-                            ?: Apply.None
-                        // On demand only: a reset that changed nothing leaves the running core alone,
-                        // a Reload rebuilds its config, a tunnel-shape reset re-establishes it,
-                        // and AppRestart raises the badge only a process restart clears.
-                        when {
-                            need == Apply.AppRestart -> {
-                                restartPending = true
-                                emit("applyRequired", "Restart")
-                            }
-                            need == Apply.TunnelRestart && DataStore.serviceState.canStop -> {
-                                KernelServiceActions.restartTunnel()
-                            }
-                            need == Apply.Reload && DataStore.serviceState.canStop -> {
-                                SagerNet.reloadService()
-                                FlroneBridge.routeMoved()
-                            }
-                        }
-                        // reset() writes through ThroneSettings, not applySettings, so this arm
-                        // still pushes the event itself — once, and answers with the same map.
-                        // State lane: it is the one push of the reset, not a repeat of a poll.
-                        // A reset that touched a live notification key (the high-priority
-                        // channel or the buttons) applies to the running service now, not on
-                        // the next reconnect — the same promise settings.set keeps.
-                        val notificationReset = keys.isEmpty() ||
-                            keys.any { it in NOTIFICATION_LIVE_KEYS }
-                        if (notificationReset && DataStore.serviceState.canStop) {
-                            KernelServiceActions.applyNotificationSettings()
-                        }
-                        publishSettings()
-                    }
-                }
+                // is one document transaction (see FlroneBridgeSettingsHandlers.kt).
+                "settings.set" -> handleSettingsSet(call, result)
+                "settings.patch" -> handleSettingsPatch(call, result)
+                "settings.reset" -> handleSettingsReset(call, result)
                 // The DNS server fields offer presets plus the servers typed before (DnsServerHistory::Fill).
-                "dns.suggestions" -> result.respondIo {
-                    mapOf(
-                        "remote" to DnsServerHistory.remoteSuggestions(),
-                        "direct" to DnsServerHistory.directSuggestions(),
-                    )
-                }
-                // A kernel-side write to the Room profile/group tables cannot fire
-                // GroupRepo's listeners, so the catalog Dart renders would stay stale.
-                // W1: the document owner's host fact. The UI engine hosts the
-                // profiles document writer (flutter/lib/ui_engine.dart), and the
-                // owner resolves its store path from this answer: the documents
-                // directory plus the localized default group name. Failing loudly
-                // when the store is not mounted is the same contract the old
-                // service arm had: a missing directory fact must fail the write,
-                // never hand out a wrong path.
-                // The bundled routing-table presets. The asset holds native kernel
-                // rules only; saveRouteProfile derives the providers, so the picker
-                // never needs a URL or the rule-set mirror.
-                "route.presets" -> result.respondIo {
-                    mapOf(
-                        "presets" to io.nekohasekai.sagernet.database.RouteRepo.presets()
-                            .map { (name, text) -> mapOf("name" to name, "json" to text) },
-                    )
-                }
-                "document.path" -> result.respond {
-                    val dir = DartProfileStore.directory
-                        ?: throw IllegalStateException("documents directory is not mounted")
-                    mapOf(
-                        "directory" to dir.absolutePath,
-                        "defaultGroupName" to
-                            io.nekohasekai.sagernet.database.GroupRepo.defaultGroupName(),
-                    )
-                }
+                "dns.suggestions" -> handleDnsSuggestions(call, result)
+                // The bundled routing-table presets: the asset holds native kernel rules
+                // only; saveRouteProfile derives the providers.
+                "route.presets" -> handleRoutePresets(call, result)
+                // W1: the document owner's host fact — the documents directory plus the
+                // localized default group name (the write path must fail loudly when unmounted).
+                "document.path" -> handleDocumentPath(call, result)
                 "data.refresh" -> {
                     // A Dart-side document write (the one-time migration, a backup
                     // restore's replaceAll) does not pass through
@@ -998,19 +806,9 @@ class FlronePlatformBridge(
                 // one source of truth, no duplicate read.
                 // The scan screen asks for the camera before the host's scan activity opens:
                 // a refusal comes back as false rather than an activity that closes with no reason.
-                "permissions.camera" -> result.respond {
-                    (activity as? FlroneActivity)?.ensureCameraPermission() ?: false
-                }
-                // The scan screen opens the host's ZXing activity; the decoded payload comes
-                // back when the activity closes (null when it was dismissed).
-                "scan.qr" -> result.respond {
-                    (activity as? FlroneActivity)?.scanQrCode()
-                }
-                "url.open" -> {
-                    val url = call.argument<String>("url").orEmpty()
-                    FlroneCommands.openUrl(url)
-                    result.success(null)
-                }
+                "permissions.camera" -> handlePermissionsCamera(call, result)
+                "scan.qr" -> handleScanQr(call, result)
+                "url.open" -> handleUrlOpen(call, result)
                 "intent.take" -> result.success(takeIntent())
 
                 // The connections feed and its close controls are kernel actions now
@@ -1039,88 +837,16 @@ class FlronePlatformBridge(
                     )
                     result.success(null)
                 }
-                "logs.clear" -> result.respond {
-                    val batch = withContext(Dispatchers.IO) {
-                        FlroneLogs.clear()
-                        FlroneLogs.Batch(reset = true, defaultLogLevel = FlroneLogs.level())
-                    }
-                    emitBulk("logs", FlroneLogs.wire(batch))
-                    null
-                }
-                // The system logcat tab: same shape as the core log's events, a different source.
-                // The durable crash records: core.log rotates, these files survive until pruned.
-                "crashes.list" -> result.respond {
-                    withContext(Dispatchers.IO) {
-                        // Prune on read too: records older than the window otherwise
-                        // survive until the next crash happens to fire.
-                        CrashStore.prune()
-                        CrashStore.list().map { file ->
-                            mapOf("name" to file.name, "size" to file.length(), "time" to file.lastModified())
-                        }
-                    }
-                }
-                "crashes.read" -> result.respond {
-                    val name = crashRecordName(call.argument<String>("name"))
-                    withContext(Dispatchers.IO) { mapOf("name" to name, "content" to CrashStore.read(name)) }
-                }
-                // The diagnostics bundle's host-side facts: everything Dart cannot derive
-                // (versionCode, the build flavor, the device build, the applied-config
-                // stamps). Values only — no identifiers beyond the model strings, no
-                // settings, no credentials; the stamps are size:mtime marks, not content.
-                "diagnostics.facts" -> result.respond {
-                    mapOf(
-                        "versionCode" to BuildConfig.VERSION_CODE,
-                        "flavor" to BuildConfig.FLAVOR,
-                        "manufacturer" to Build.MANUFACTURER,
-                        "model" to Build.MODEL,
-                        "sdk" to Build.VERSION.SDK_INT,
-                        "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: ""),
-                        // What the last accepted start was built from, and what the inputs
-                        // stamp as now: a mismatch means a change is waiting to be applied.
-                        "appliedFingerprint" to AppliedConfigStore.appliedFingerprint(),
-                        "configFingerprint" to AppliedConfigStore.fingerprint(),
-                    )
-                }
-                "logs.logcat.visible" -> {
-                    // Capture is opt-in (openLogs): with it off no reader process
-                    // is spawned at all. The UI gates the subscription too; this
-                    // is the host-side belt for a caller that asks anyway.
-                    if (call.argument<Boolean>("visible") == true &&
-                        io.flrone.bridge.LogCapture.enabled
-                    ) {
-                        // The level arrives with the subscription and becomes logcat's filter
-                        // spec, so the ring records at the floor the screen shows.
-                        // wire() maps up to 1500 entries: build it on the ordered log worker
-                        // (off Main), then emit posts to UI. The single-thread dispatcher keeps
-                        // batch order and reset/firstId semantics identical.
-                        FlroneLogcat.start(scope, call.argument<String>("level")) { batch ->
-                            scope.launch(logWireDispatcher) { emitBulk("logcat", FlroneLogcat.wire(batch)) }
-                        }
-                    } else {
-                        FlroneLogcat.stop()
-                    }
-                    result.success(null)
-                }
-                "logs.logcat.clear" -> result.respond {
-                    withContext(Dispatchers.IO) { FlroneLogcat.clear() }
-                    null
-                }
-                "dashboard.memory.visible" -> {
-                    setMemoryVisible(
-                        call.argument<Boolean>("visible")
-                            ?: invalidArgument("dashboard.memory.visible requires visible"),
-                    )
-                    result.success(null)
-                }
-                "dashboard.releaseMemory" -> result.respond {
-                    // ART + decoded-image trim only. Run the complete trim on IO (it notifies the
-                    // UI to drop decoded images, then ART gc/trimHeap) and answer true only when it
-                    // actually ran. The Go heap is NOT collected here: the memory page pairs this
-                    // with the core's `forceGc(full=true)` so it can measure freed Go bytes; a
-                    // caller invoking this alone must not report a whole-process release.
-                    withContext(Dispatchers.IO) { FlroneMemory.release() }
-                    true
-                }
+                "logs.clear" -> handleLogsClear(call, result)
+                // The system logcat tab and the durable crash records.
+                "crashes.list" -> handleCrashesList(call, result)
+                "crashes.read" -> handleCrashesRead(call, result)
+                // The diagnostics bundle's host-side facts — values only.
+                "diagnostics.facts" -> handleDiagnosticsFacts(call, result)
+                "logs.logcat.visible" -> handleLogcatVisible(call, result)
+                "logs.logcat.clear" -> handleLogcatClear(call, result)
+                "dashboard.memory.visible" -> handleDashboardMemoryVisible(call, result)
+                "dashboard.releaseMemory" -> handleDashboardReleaseMemory(call, result)
 
                 // --- the subscription runtime's host seams (W1: the queue moved
                 // to the UI engine with the document owner). These arms call
@@ -1131,28 +857,9 @@ class FlronePlatformBridge(
                     val arguments = (call.arguments as? Map<*, *>) ?: emptyMap<Any?, Any?>()
                     withContext(Dispatchers.IO) { SubscriptionHostFetch.fetch(arguments) }
                 }
-                "revision.ticket" -> result.respond {
-                    @Suppress("UNCHECKED_CAST")
-                    val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
-                    FlroneProfileDuty.invoke("revision.ticket", payload)
-                }
-                "revision.holds" -> result.respond {
-                    @Suppress("UNCHECKED_CAST")
-                    val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
-                    FlroneProfileDuty.invoke("revision.holds", payload)
-                }
-                "subscription.foreground" -> result.respond {
-                    // KB-14: an absent `active` used to read as false and release the
-                    // foreground hold, which can get the subscription queue killed.
-                    val active = call.argument<Boolean>("active")
-                        ?: invalidArgument("subscription.foreground requires active")
-                    if (active) {
-                        CoreForeground.acquire("subscriptions")
-                    } else {
-                        CoreForeground.release("subscriptions")
-                    }
-                    null
-                }
+                "revision.ticket" -> handleRevisionTicket(call, result)
+                "revision.holds" -> handleRevisionHolds(call, result)
+                "subscription.foreground" -> handleSubscriptionForeground(call, result)
 
                 // The subscription queue COMMANDS do not cross the box
                 // channel: Kotlin's SubscriptionRouter delivers them on
@@ -1161,49 +868,15 @@ class FlronePlatformBridge(
                 // runtime directly. No arm here on purpose.
 
                 // --- the status card's exit-IP probe
-                "dashboard.egress" -> result.respond { egressWire(force = call.argument<Boolean>("force") == true) }
-
+                "dashboard.egress" -> handleDashboardEgress(call, result)
                 // --- LAN access to the running proxy
-                "dashboard.lan.refresh" -> result.respondIo { lanWire() }
-                "dashboard.lan.set" -> {
-                    // KB-14: an absent `enabled` used to read as false and silently
-                    // turn LAN access OFF (writing the loopback inbound address and
-                    // reloading the running service). Dart always sends it.
-                    val enabled = call.argument<Boolean>("enabled")
-                        ?: invalidArgument("dashboard.lan.set requires enabled")
-                    val port = call.argument<Int>("port")
-                    // The form's optimistic-lock value, as transport invariant 4
-                    // promises; without it a stale form silently overwrote a
-                    // newer change.
-                    val revision = call.argument<String>("revision")
-                    result.respond { lanSet(enabled, port, revision) }
-                }
-
+                "dashboard.lan.refresh" -> handleDashboardLanRefresh(call, result)
+                "dashboard.lan.set" -> handleDashboardLanSet(call, result)
                 // --- per-app access control
-                "apps.list" -> {
-                    val refresh = call.argument<Boolean>("refresh") == true
-                    val system = call.argument<Boolean>("system") == true
-                    val nonInternet = call.argument<Boolean>("nonInternet") == true
-                    // Package-manager scans belong off the main thread (the channel thread is it).
-                    result.respond {
-                        withContext(Dispatchers.IO) { FlroneApps.list(refresh, system, nonInternet) }
-                            .map(FlroneApps.App::wire)
-                    }
-                }
-                "apps.icon" -> result.respond {
-                    withContext(Dispatchers.IO) { FlroneApps.icon(call.argument<String>("package").orEmpty()) }
-                }
-                // connections rows: path -> {package,label,icon} in one IO round trip, cached per path.
-                "apps.process" -> result.respondIo {
-                    FlroneApps.process(call.argument<String>("path").orEmpty())
-                }
-                // The access screen's smart selection: every installed package the mainland
-                // rules call domestic. One query per app at most, cached per install.
-                "apps.china" -> result.respond {
-                    withContext(Dispatchers.IO) { ChinaApps.packages() }
-                }
-                // The traffic ledger's attribution feed is a core push now
-                // (`connectionsWatch` with feed=attribution); nothing to arm here.
+                "apps.list" -> handleAppsList(call, result)
+                "apps.icon" -> handleAppsIcon(call, result)
+                "apps.process" -> handleAppsProcess(call, result)
+                "apps.china" -> handleAppsChina(call, result)
 
                 // --- backup, restore and WebDAV -----------------------------------------------------
                 // ADR 0005 phase 4: `backup.create` / `backup.restore` are gone. The Room snapshot and
@@ -1212,309 +885,30 @@ class FlronePlatformBridge(
                 // device's name/id) through the retained data-plane handlers below. `backup.open` —
                 // the SAF picker's read-only decode — stays native; it returns the staged envelope
                 // the confirmation dialog reads directly.
-                "backup.open" -> result.respond { openBackupDocument() }
-                // The UI documents a full-scope restore brings back. The native `backup.restore` used
-                // to write these inline after the Room commit; with the Room write in Dart, the host
-                // keeps only this narrow, idempotent writer around the same private helpers. The
-                // WebDAV account is stripped by the caller and is never restored from a backup.
-                // D-09: these are the restore path's only UI writes, so they commit synchronously —
-                // "Restore complete" must mean the documents are on disk, not in the apply queue.
-                "data.applyBackupUi" -> result.respondIo {
-                    @Suppress("UNCHECKED_CAST")
-                    // KB-14: a malformed payload must fail loudly. The old
-                    // `?: emptyMap()` wrote nothing, still emitted the state
-                    // events and answered success — "Restore complete" with no UI
-                    // preferences restored. Dart sends `ui` on both restore paths
-                    // (dashboard_api.dart applyBackupUi).
-                    val ui = call.mapArgument("ui")
-                        ?: invalidArgument("data.applyBackupUi requires ui as a map")
-                    (ui["preferences"] as? Map<*, *>)?.let { uiStore.writePreferencesSync(it.mapKeys { (key, _) -> key.toString() }) }
-                    // No `ui["settings"]` write: that was the retirement-time overlay, and
-                    // the real settings document is restored by `settings.restore`.
-                    // State lane: a restore replaces the document wholesale and nothing
-                    // re-reads them afterwards, so a lost push leaves the screens on the
-                    // pre-restore values until the app is restarted.
-                    emit("preferences", uiStore.readPreferences(), EventPump.Lane.STATE)
-                    emit("settings", settingsWire(), EventPump.Lane.STATE)
-                    null
-                }
-                // ADR 0005 phases 0/1/4: all WebDAV channel methods are gone.
-                // `webdav.check`, `webdav.get`/`webdav.set` moved to Dart earlier; phase 4 moved
-                // `webdav.upload`/`webdav.read` to `services/backup_webdav.dart` (transport + index)
-                // over the Dart-owned `backup.create` bytes (`services/backup_write.dart`). The four
-                // Room rows remain only as the legacy-account fold on ready and the mirror of Dart
-                // account writes.
-
+                "backup.open" -> handleBackupOpen(call, result)
+                // D-09: the UI documents a full-scope restore brings back commit
+                // synchronously — "Restore complete" must mean on disk.
+                "data.applyBackupUi" -> handleApplyBackupUi(call, result)
                 // --- documents and the share sheet
-                "document.save" -> {
-                    val name = call.argument<String>("name").orEmpty()
-                    val content = call.argument<String>("content").orEmpty()
-                    // Log exports carry credentials (URLs, keys); the native export always redacts
-                    // (LogExport.build with redact = true), and so must anything that asks for it here.
-                    val redact = call.argument<Boolean>("redact") == true
-                    result.respond {
-                        val text = withContext(Dispatchers.IO) {
-                            if (!redact) content else {
-                                // S-09: native log exports hide destinations by default.
-                                val redactor = LogRedactor(hideDestinations = true)
-                                content.lineSequence().joinToString("\n", transform = redactor::redact)
-                            }
-                        }
-                        saveDocument(name, text)
-                    }
-                }
-                // The same redactor the save path uses, offered on its own so a caller
-                // that assembles a document from parts can redact the untrusted parts
-                // and keep a section it has already made safe. The diagnostics bundle
-                // needs exactly that: its [settings] keys are allow-listed, and a
-                // blanket pass at save time turned every long camelCase key into <key>.
-                "text.redact" -> {
-                    val content = call.argument<String>("content").orEmpty()
-                    result.respond {
-                        withContext(Dispatchers.IO) {
-                            val redactor = LogRedactor(hideDestinations = true)
-                            content.lineSequence().joinToString("\n", transform = redactor::redact)
-                        }
-                    }
-                }
-                "share.text" -> {
-                    val content = call.argument<String>("content").orEmpty()
-                    result.respond { shareText(content) }
-                }
-                "config.check" -> result.respond { checkConfig(call.argument<String>("content").orEmpty()) }
-
-                // --- the FFI path's slim surface (FlroneKernel): Dart drives the kernel
-                // directly over dart:ffi and only DB/build work crosses here. ---
-                // The one platform fact Dart cannot derive: where Room keeps its file.
-                // `/data/data/<pkg>/databases` needs the package name, which the Dart side
-                // has no way to learn, so it asks once at startup and then opens the file
-                // itself. This is the last data-plane call on the channel.
-                // The retired `routes.list` channel fallback is gone: the routing
-                // data plane is the kernel's single table, with no legacy import.
-                "data.path" -> {
-                    // ADR 0006 stage C2c2b2: nothing here opens a database — the live data
-                    // plane is documents. The answer names the real directories directly
-                    // (`filesDir`, `documentsDir`); deriving them from a dead Room database
-                    // path was a coupling that would break the day Key.DB_PROFILE was cleaned up.
-                    result.respondIo {
-                        // ADR 0002 phase 3c: the kernel owns the route documents and writes
-                        // them under its base path, which the host sets to filesDir in
-                        // CoreRuntime.setup. This side only reads, so the two must name the
-                        // same directory.
-                        val documentsDir =
-                            java.io.File(activity.filesDir, "documents")
-                        // ADR 0006 stage C1: the settings/markers documents live
-                        // in the same directory. The mount is NOT here (stage C2):
-                        // SagerNet.onCreate names it in every process, so a service
-                        // that starts before any Dart engine reads the same store.
-                        // ADR 0005 final stage: the same directory holds the
-                        // Dart-owned profiles.json. Set the read view here so the
-                        // first config.build after ready sees the document.
-                        DartProfileStore.directory = documentsDir
-                        // ADR 0005 phase 3: the rule-set picker reads srslist.h
-                        // in pure Dart from filesDir/routeprofiles. Materialize
-                        // the APK's bundled catalog first — the runtime copy is
-                        // missing on a fresh install and stale after an update,
-                        // and the Dart reader has no asset access.
-                        RouteRepo.ensureCatalog()
-                        // ADR 0005 phase 4: the backup write path is Dart-owned. These are the
-                        // facts Dart cannot derive (app version, this device's id/name for the
-                        // THRN meta, the localised default group name, and the preferences
-                        // document the envelope embeds). Read-only; the `data.applyBackupUi`
-                        // handler is the only writer, and the WebDAV credential is stripped by
-                        // the caller.
-                        mapOf(
-                            "filesDir" to activity.filesDir.absolutePath,
-                            "documentsDir" to documentsDir.absolutePath,
-                            "appVersion" to BuildConfig.VERSION_NAME,
-                            "deviceId" to DataStore.deviceId,
-                            "deviceName" to DataStore.effectiveDeviceName(),
-                            "defaultGroupName" to io.nekohasekai.sagernet.database.GroupRepo.defaultGroupName(),
-                            "backupUi" to mapOf(
-                                "preferences" to uiStore.readPreferencesForBackup(),
-                            ),
-                        )
-                    }
-                }
-                // In-app diagnostics: the *Kotlin* view of the Dart-owned
-                // profiles document. Dart's own status can say "1 group / 1
-                // profile" while this process sees nothing (a missing directory,
-                // a parse failure, a stale file); the data page shows both so a
-                // "imported but not displayed" report is diagnosable without
-                // logcat. Read-only; no cache is mutated.
-                "data.profilesView" -> result.respondIo {
-                    val groups = runCatching { DartProfileStore.groups().size }
-                    val profiles = runCatching { DartProfileStore.profiles().size }
-                    mapOf(
-                        "directory" to (DartProfileStore.directory?.absolutePath ?: ""),
-                        "exists" to DartProfileStore.documentExists(),
-                        "groups" to groups.getOrDefault(-1),
-                        "profiles" to profiles.getOrDefault(-1),
-                        "error" to (groups.exceptionOrNull() ?: profiles.exceptionOrNull())
-                            ?.let { error ->
-                                // The exception this read actually threw first;
-                                // `lastError` is a global "most recent parse
-                                // failure" and can describe an unrelated
-                                // earlier read.
-                                error.message?.takeIf { it.isNotEmpty() }
-                                    ?: DartProfileStore.lastError.orEmpty()
-                            }
-                            .orEmpty(),
-                    )
-                }
-                // ADR 0006 stage C2c1: the backup container's SQL transport. It
-                // replaces `data.roomSql`, whose `openRoom` op handed Dart a live
-                // Room connection; this arm has no live-database handle at all and
-                // only opens files in the app's own storage (see
-                // FlroneRoomSnapshot.confinedContainerFile — `sager_net.db`, the
-                // documents directory and the rule-set catalog are refused).
-                // Stage C2c2a: the DAO row pumps are gone too; the backup's data
-                // plane reads the documents (profiles.json, the kernel route
-                // documents, settings.json/markers.json) and uses this arm only as
-                // the container's SQL transport.
-                "backup.container" -> result.respondIo {
-                    @Suppress("UNCHECKED_CAST")
-                    val args = (call.arguments as? Map<String, Any?>).orEmpty()
-                    when (args["op"]) {
-                        "open" -> FlroneRoomSnapshot.openContainer(args)
-                        "close" -> { FlroneRoomSnapshot.closeContainer(args); null }
-                        "exec" -> FlroneRoomSnapshot.exec(args)
-                        "query" -> FlroneRoomSnapshot.query(args)
-                        // NO_WRAP on the encode: dart's base64Decode rejects
-                        // DEFAULT's 76-column newlines (decode below stays
-                        // DEFAULT — it accepts either form).
-                        // The path is Dart's; the object confines it to the app's
-                        // own storage before anything is read or written (see
-                        // FlroneRoomSnapshot.confinedContainerFile).
-                        "readBytes" -> {
-                            val file = FlroneRoomSnapshot.confinedContainerFile(args["path"] as? String ?: "")
-                            // Bounded before the read: the whole file would otherwise be a byte
-                            // array and a base64 string on this process's heap at the same time.
-                            FlroneImports.requireFileCap(
-                                file.length(), "The backup container is too large to read",
-                            )
-                            mapOf("bytes" to android.util.Base64.encodeToString(
-                                file.readBytes(), android.util.Base64.NO_WRAP))
-                        }
-                        "writeBytes" -> {
-                            val file = FlroneRoomSnapshot.confinedContainerFile(args["path"] as? String ?: "")
-                            // KB-14: a missing/non-string `bytes` used to decode as
-                            // "" — Base64.decode("") returns an EMPTY array without
-                            // throwing — and then writeBytes(empty) truncated the
-                            // staged container to zero bytes and answered success.
-                            // A malformed write must not destroy the file.
-                            val encoded = args["bytes"] as? String
-                                ?: invalidArgument("backup.container writeBytes requires bytes as a base64 string")
-                            val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
-                            // The same bound on the way in: the decoded payload is the heap spike.
-                            FlroneImports.requireFileCap(
-                                bytes.size.toLong(), "The backup container is too large to write",
-                            )
-                            file.writeBytes(bytes)
-                            null
-                        }
-                        else -> error("unknown backup.container op: ${args["op"]}")
-                    }
-                }
-                // ADR 0006 stage C2c2a: the backup's settings/markers documents.
-                // The export reads the live settings/markers documents through the
-                // snapshot ops (the host is their only writer, and the Dart side
-                // cannot read the documents directory through `backup.container`).
-                // A restore merges/replaces them in one call each: the merge rules
-                // (device-local, Android-only, selection repair) live in
-                // FlroneRoomSnapshot.restoreSettings, so the writer stays singular.
-                "settings.snapshot" -> result.respondIo { FlroneRoomSnapshot.settingsSnapshot() }
-                "markers.snapshot" -> result.respondIo { FlroneRoomSnapshot.markersSnapshot() }
-                "settings.restore" -> result.respondIo {
-                    // KB-14: a malformed call must fail loudly. The old `orEmpty()`
-                    // turned absent/non-map arguments into `{}`, and restoreSettings
-                    // reads `hasSettings` as false then — its "selection repair
-                    // only" branch — so a restore silently did nothing and still
-                    // answered success. Dart always sends a real map
-                    // (room_snapshot_host.dart restoreSettings).
-                    @Suppress("UNCHECKED_CAST")
-                    val args = (call.arguments as? Map<String, Any?>)
-                        ?: invalidArgument("settings.restore arguments must be a map")
-                    if (!args.containsKey("hasSettings")) {
-                        invalidArgument("settings.restore requires hasSettings")
-                    }
-                    restoreSettingsAndPublish(args)
-                }
-                // KB-14: a malformed call must fail loudly. The old `orEmpty()`
-                // turned a missing payload into `rows = null`, and tableRows(null)
-                // is an empty list — so `replaceMarkers` wrote an empty markers
-                // document over the live one and answered success. Dart always
-                // sends `rows` (room_snapshot_host.dart restoreMarkers).
-                "markers.restore" -> result.respondIo {
-                    @Suppress("UNCHECKED_CAST")
-                    val args = (call.arguments as? Map<String, Any?>)
-                        ?: invalidArgument("markers.restore arguments must be a map")
-                    if (!args.containsKey("rows")) invalidArgument("markers.restore requires rows")
-                    // The key's PRESENCE is not enough: tableRows answers an empty
-                    // list for anything that is not a staged table or a list of
-                    // maps, so `rows: null`, a string, or a list of non-maps still
-                    // reached replaceMarkers(emptyList()) and wiped every marker.
-                    val rows = args["rows"]
-                    if (rows !is List<*> || rows.any { it !is Map<*, *> }) {
-                        invalidArgument("markers.restore rows must be a list of row objects")
-                    }
-                    FlroneRoomSnapshot.restoreMarkers(args)
-                    null
-                }
-                // Symmetric rollback for a failed restore: capture the two
-                // settings documents and the three UI documents before the
-                // first write, put them back on failure (settings/markers as
-                // raw bytes so an absent document stays absent; UI documents
-                // as the raw JSON strings the bridge stores them as).
-                "settings.documents.snapshot" -> result.respondIo {
-                    FlroneRoomSnapshot.snapshotDocuments() + uiStore.uiDocSnapshot()
-                }
-                // KB-14: a malformed call must fail loudly. The old `orEmpty()`
-                // let a payload with no `settings`/`markers` key through, and
-                // restoreDocuments treats a missing key exactly like an explicit
-                // null — which SettingsJsonStore.restoreRaw turns into DELETING the
-                // live document. One absent key destroyed both documents and still
-                // answered success. A key that is PRESENT and null stays legal: it
-                // means "this document did not exist before", which is how the
-                // rollback restores an absent-before file (Dart always sends both
-                // keys; see room_snapshot_host.dart restoreDocuments).
-                "settings.documents.restore" -> result.respondIo {
-                    val args = (call.arguments as? Map<String, Any?>)
-                        ?: invalidArgument("settings.documents.restore arguments must be a map")
-                    for (name in listOf("settings", "markers")) {
-                        if (!args.containsKey(name)) {
-                            invalidArgument("settings.documents.restore requires the $name key (null means it was absent)")
-                        }
-                    }
-                    val documents = FlroneRoomSnapshot.restoreDocuments(args)
-                    val result = uiStore.restoreUiDocSet(args)
-                    if (result.restored != null) {
-                        emit("preferences", result.restored, EventPump.Lane.STATE)
-                        emit("settings", settingsWire(), EventPump.Lane.STATE)
-                    }
-                    listOf(documents, result.note).filter { it.isNotEmpty() }.joinToString(" ")
-                }
-                // Attaching the documents directory: establish the read-only views of
-                // the Go/Dart-owned documents and publish host facts (batteryExempt)
-                // that Go's settingsWire reads. No legacy route format exists: a
-                // missing `route_object.json` is the kernel's native default route
-                // object.
-                "data.documents" -> result.respondIo {
-                    val dir = java.io.File(activity.filesDir, "documents")
-                    // ADR 0005 phase 3: the routing screen no longer takes the
-                    // `data.path` -> SQLite path, so establish the read-only view
-                    // of the Go-owned documents here (this runs on every attach,
-                    // before any config.build). DartProfileStore must name the same
-                    // directory as route_store.go's documentsDir or the config builder
-                    // and the route picker read a stale snapshot.
-                    DartProfileStore.directory = dir
-                    // SettingsJsonStore is already mounted here: SagerNet.onCreate
-                    // names it in every process (ADR 0006 stage C2), before any
-                    // settings read in this one.
-                    HostFactsStore.directory = dir
-                    publishHostFacts(dir)
-                    null
-                }
+                "document.save" -> handleDocumentSave(call, result)
+                "text.redact" -> handleTextRedact(call, result)
+                "share.text" -> handleShareText(call, result)
+                "config.check" -> handleConfigCheck(call, result)
+                // --- the FFI path's slim surface: facts Dart cannot derive
+                "data.path" -> handleDataPath(call, result)
+                "data.profilesView" -> handleDataProfilesView(call, result)
+                // ADR 0006 stage C2c2a: the backup container's SQL transport and the
+                // settings/markers snapshot/restore documents.
+                "backup.container" -> handleBackupContainer(call, result)
+                "settings.snapshot" -> handleSettingsSnapshot(call, result)
+                "markers.snapshot" -> handleMarkersSnapshot(call, result)
+                "settings.restore" -> handleSettingsRestore(call, result)
+                "markers.restore" -> handleMarkersRestore(call, result)
+                "settings.documents.snapshot" -> handleSettingsDocumentsSnapshot(call, result)
+                "settings.documents.restore" -> handleSettingsDocumentsRestore(call, result)
+                // Attaching the documents directory: establish the read-only views of the
+                // Go/Dart-owned documents and publish host facts (batteryExempt).
+                "data.documents" -> handleDataDocuments(call, result)
                 // Wi-Fi rules in ffiMode: Dart asks the core whether the config needs Wi-Fi
                 // state and enables the monitor here. Only the Android callback stays on this
                 // side; every change is announced so the core re-reads the SSID/BSSID.
@@ -1627,43 +1021,16 @@ class FlronePlatformBridge(
                     )
                     result.success(null)
                 }
-                "updates.check" -> result.respond { updatesWire() }
+                "updates.check" -> handleUpdatesCheck(call, result)
                 // The Dart updater's install step: the UI has downloaded and checksum-verified
                 // the APK into the update directory; this re-derives the offer and hands the
-                // file to the PackageInstaller session. See updatesInstall().
-                "updates.install" -> result.respondIo { updatesInstall(call.argument<String>("path")) }
-                "battery.open" -> result.respondIo {
-                    openBatterySettings()
-                    settingsWire()
-                }
+                // file to the PackageInstaller session.
+                "updates.install" -> handleUpdatesInstall(call, result)
+                "battery.open" -> handleBatteryOpen(call, result)
                 // The General page's "Background restrictions" row: the vendor's own
-                // autostart screen, else the app details page. Answering with the
-                // settings wire refreshes batteryExempt/batteryRestricted on return.
-                "system.autostart" -> result.respondIo {
-                    openAutostartSettings()
-                    settingsWire()
-                }
-                "systemProxy.set" -> {
-                    // Upstream's switch: the VPN service writes its mixed inbound into the system
-                    // settings, which API 29 allows and the proxy-only mode cannot do at all.
-                    // KB-14: an absent `enabled` used to read as false and disable the system
-                    // HTTP proxy silently.
-                    val enabled = call.argument<Boolean>("enabled")
-                        ?: invalidArgument("systemProxy.set requires enabled")
-                    if (!systemProxyAvailable()) {
-                        result.error("unsupported", "The system HTTP proxy needs VPN mode and Android 10 or newer", null)
-                    } else {
-                        // DataStore is a Room row: the write and the read-back are both queries.
-                        result.respondIo {
-                            DataStore.appendHttpProxy = enabled
-                            if (DataStore.serviceState.canStop) {
-                                SagerNet.reloadService()
-                                FlroneBridge.routeMoved()
-                            }
-                            mapOf("available" to true, "enabled" to DataStore.appendHttpProxy)
-                        }
-                    }
-                }
+                // autostart screen, else the app details page.
+                "system.autostart" -> handleSystemAutostart(call, result)
+                "systemProxy.set" -> handleSystemProxySet(call, result)
                 else -> result.error(
                     "unsupported",
                     "This screen is not wired to Throne yet: ${call.method}",
@@ -1688,18 +1055,6 @@ class FlronePlatformBridge(
 
     // -------------------------------------------------------------------------------------------- live views
 
-    private fun setLogsVisible(visible: Boolean) {
-        // Capture is opt-in: with openLogs off the core writes nothing, so there
-        // is no tail to poll. The UI gates the subscription too; this is the
-        // host-side belt for a caller that asks anyway.
-        if (!visible || !io.flrone.bridge.LogCapture.enabled) {
-            FlroneLogs.stop()
-            return
-        }
-        // wire() now runs inside FlroneLogs on a background dispatcher; emit posts to UI.
-        FlroneLogs.start(scope) { emitBulk("logs", it) }
-    }
-
     /**
      * The client publishes its model every 100 ms; the panel's feed relays at 400 ms and only what
      * changed, which is what the native panel's diffing achieved on a slower path.
@@ -1721,457 +1076,6 @@ class FlronePlatformBridge(
                 delay(400)
             }
         }
-    }
-
-    /** Memory is cheap to read but not free on a television, so it is sampled only while a panel shows it. */
-    private fun setMemoryVisible(visible: Boolean) {
-        memoryJob?.cancel()
-        memoryJob = null
-        if (!visible) return
-        memoryJob = scope.launch {
-            while (isActive) {
-                // memoryWire() only calls Debug.getMemoryInfo and Runtime (no HTTP
-                // any more), but a 2 s sample still belongs off the main looper.
-                emit("memory", withContext(Dispatchers.IO) { memoryWire() })
-                delay(2000)
-            }
-        }
-    }
-
-    /**
-     * What the memory panel shows, all of it from Android's own accounting.
-     *
-     * `Debug.MemoryInfo` reports PSS — what the process actually has resident — and splits it by
-     * allocator: `dalvikPss` for the ART heap, `nativePss` for native allocations (the Go runtime is
-     * one) and `otherPss` for the rest. The three add up to `totalPss`, so the panel can show four
-     * numbers that agree with each other without any arithmetic of its own.
-     *
-     * The core used to grade itself instead: `Status().Memory` is the heap the Go runtime has
-     * *mapped*, which is a different quantity from resident memory and can exceed RSS. On a 286 MB
-     * process it read 319 MB, and every way of folding it into the panel produced a part larger
-     * than the whole.
-     *
-     * `heapInuse`/`heapIdle` stay the ART heap's own counters: they answer "how full is the heap",
-     * which PSS cannot.
-     */
-    private fun memoryWire(): Map<String, Any?> {
-        val runtime = Runtime.getRuntime()
-        val heapUsed = runtime.totalMemory() - runtime.freeMemory()
-        val info = Debug.MemoryInfo()
-        Debug.getMemoryInfo(info)
-        fun kb(value: Int) = value.toLong() * 1024
-        return mapOf(
-            "total" to runtime.maxMemory(),
-            "app" to kb(info.dalvikPss),
-            "core" to kb(info.nativePss),
-            "other" to kb(info.otherPss),
-            "rss" to kb(info.totalPss),
-            "running" to DataStore.serviceState.connected,
-            "remote" to false,
-            "heapInuse" to heapUsed,
-            "heapIdle" to (runtime.totalMemory() - heapUsed),
-        )
-    }
-
-    // -------------------------------------------------------------------------------------------- egress
-
-    private suspend fun egressWire(force: Boolean = false): Map<String, Any?> = withContext(Dispatchers.IO) {
-        // The probe reaches the internet through the mixed inbound, which nothing answers until the core is up. Rather
-        // than leaving the card blank while stopped, ask over the phone's own connection: the answer is the address
-        // this device appears as without the tunnel, and `direct` tells the screen which of the two it is looking at.
-        // A connected session with no mixed inbound (disabled in VPN mode, no port) has no route at all: the probe
-        // fails and the error reaches the card. It must not answer over the device network, because `direct: false`
-        // would then present the phone's own address as the tunnel's exit.
-        val direct = !DataStore.serviceState.connected
-        val cachedAt = FlroneEgress.cachedAt(direct)
-        var failure: String? = null
-        // A forced tap joins an in-flight probe instead of cancelling and starting a
-        // second race (see EgressProbeGate); a double tap therefore costs one check.
-        val info = FlroneEgress.probe(force = force, direct = direct) { failure = it }
-        val checkedAt = FlroneEgress.cachedAt(direct)
-        // `failure` is a mutable capture, so narrowing it into a local (rather than `!!` on the
-        // var) stays correct if `onError` ever becomes asynchronous.
-        val forcedFailure = if (force && checkedAt == cachedAt) failure else null
-        if (forcedFailure != null) error(forcedFailure)
-        if (info.isEmpty) error(failure ?: "Unreachable")
-        if (force) FlroneEgress.touch(direct)
-        val reportedAt = FlroneEgress.cachedAt(direct)
-        // "Look up exit country" (General → Exit detection) turns the country
-        // off at the card, not at the probe: the address and ISP still come
-        // from the same answer, only the country fields are withheld. Without
-        // this the toggle was stored and never read.
-        val countryOn = DataStore.exitCountryLookup
-        // Bettbox's normalization: a domestic provider labels a Hong Kong, Macau or Taiwan
-        // address CN (or supplies only the region text), so the flag and country row derive
-        // the real region before the card sees them.
-        val countryCode = FlroneEgress.normalizeCountryCode(
-            info.country,
-            info.countryName,
-            info.region,
-        )
-        val countryName = FlroneEgress.normalizeCountry(
-            info.countryName,
-            countryCode,
-            info.region,
-        )
-        // S7: the route version this answer belongs to, read after the probe finished. A route
-        // that moved while the request was in flight (a proxy switch, a mode change, a reload)
-        // stamps a newer version here than the one the card started under, so the card discards
-        // this address instead of painting the old exit under the new selection.
-        val routeVersion = FlroneBridge.routeVersion()
-        mapOf(
-            "ip" to info.ip,
-            "country" to countryCode.takeIf { countryOn && it.isNotEmpty() },
-            "countryName" to countryName?.takeIf { countryOn },
-            "region" to info.region,
-            "city" to info.city,
-            "isp" to info.isp,
-            "organization" to info.organization,
-            "asn" to info.asn,
-            "type" to info.type,
-            // Honest by construction: the probe only fills this slot over the mixed inbound, so a cached answer from
-            // an earlier connected session is not shown as a direct one, and a failed tunnel probe never lands here.
-            "direct" to direct,
-            "ipSource" to (info.source?.substringAfter("://")?.substringBefore('/') ?: "ip-api.com"),
-            // A fresh probe carries the moment it was measured; a normal cache hit keeps that
-            // honest time, while a forced failure above never reaches this wire at all.
-            "checkedAt" to (reportedAt.takeIf { it > 0 } ?: System.currentTimeMillis()),
-            "routeVersion" to routeVersion,
-        )
-    }
-
-    // ------------------------------------------------------------------------------------------------ LAN access
-
-    /**
-     * Whether the running service answers on the LAN.
-     *
-     * Throne's mixed inbound binds to a configured address; loopback keeps the proxy private to the device and a
-     * wildcard address shares it with everything on the same network. That choice *is* the LAN switch, so this reads
-     * and writes the same setting the core configuration is built from.
-     */
-    private fun lanWire(): Map<String, Any?> {
-        val shared = isSharedInbound()
-        val port = DataStore.inboundSocksPort
-        val addresses = lanAddresses()
-        val endpoints = if (shared && DataStore.serviceState.connected) {
-            addresses.map { "$it:$port" }
-        } else {
-            emptyList()
-        }
-        return mapOf(
-            "addresses" to addresses,
-            "canToggle" to true,
-            "running" to (shared && DataStore.serviceState.connected),
-            "enabled" to shared,
-            "profileId" to (FlroneBridge.catalog.selectedGroupId.takeIf { it > 0 } ?: -1),
-            "revision" to io.flrone.bridge.LanRevision.current(port, DataStore.inboundAddress),
-            "stamp" to io.flrone.bridge.LanRevision.current(port, DataStore.inboundAddress),
-            "error" to null,
-            "bindings" to listOf(
-                mapOf(
-                    "tag" to "mixed",
-                    "type" to "mixed",
-                    "tls" to false,
-                    "authentication" to false,
-                    "port" to port,
-                    "endpoints" to endpoints,
-                    "lan" to shared,
-                )
-            ),
-            "activeBindings" to if (endpoints.isEmpty()) emptyList<Map<String, Any?>>() else listOf(
-                mapOf("tag" to "mixed", "type" to "mixed", "port" to port, "endpoints" to endpoints, "lan" to true)
-            ),
-        )
-    }
-
-    private suspend fun lanSet(enabled: Boolean, port: Int?, revision: String?): Map<String, Any?> = withContext(Dispatchers.IO) {
-        if (lanBusy) error("Already switching the LAN listener")
-        lanBusy = true
-        try {
-            // The form's revision guard: a save over a change it never saw is
-            // refused instead of overwriting it. An empty revision is an older
-            // UI and keeps last-write-wins.
-            val current = io.flrone.bridge.LanRevision.current(
-                DataStore.inboundSocksPort, DataStore.inboundAddress
-            )
-            if (!io.flrone.bridge.LanRevision.matches(revision, current)) {
-                error("The LAN listener changed since this form was opened; reload and try again")
-            }
-            if (port != null) DataStore.inboundSocksPort = port
-            // One "on" value for the whole app: SettingsRegistry.LAN_ADDRESS ("::"),
-            // the same literal the settings schema writes and the consumers
-            // (FlroneEgress, Nets) special-case. Writing "0.0.0.0"
-            // here made every `if (it == "::")` check miss and left the LAN
-            // listener bound to an address the rest of the code did not expect.
-            val address = if (enabled) SettingsRegistry.LAN_ADDRESS else SettingsRegistry.LOOPBACK_ADDRESS
-            if (address != DataStore.inboundAddress) {
-                DataStore.inboundAddress = address
-                if (DataStore.serviceState.canStop) SagerNet.reloadService()
-            }
-            lanWire().also { emit("lan", it) }
-        } finally {
-            lanBusy = false
-        }
-    }
-
-    private fun isSharedInbound(): Boolean {
-        val address = DataStore.inboundAddress
-        return address.isNotBlank() && address != SettingsRegistry.LOOPBACK_ADDRESS && address != "127.0.0.1" && address != "::1"
-    }
-
-    private fun lanAddresses(): List<String> = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }
-            .filter { !it.isLoopbackAddress && it.hostAddress?.contains(':') != true }
-            .mapNotNull { it.hostAddress }
-    }.getOrDefault(emptyList())
-
-    // ------------------------------------------------------------------------------------------------ documents
-
-    private suspend fun saveDocument(name: String, content: String): Boolean? {
-        val host = activity as? FlroneActivity ?: return false
-        val mime = when {
-            name.endsWith(".json", ignoreCase = true) -> "application/json"
-            name.endsWith(".log", ignoreCase = true) -> "text/plain"
-            else -> "application/octet-stream"
-        }
-        val uri = host.pickSaveTarget(name, mime) ?: return null
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                // A null stream means nothing was written; reporting success here would let the
-                // UI confirm an export that did not happen.
-                val output = host.contentResolver.openOutputStream(uri) ?: error("cannot open $uri")
-                output.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-                true
-            }.onFailure { Logs.w(it) }.getOrDefault(false)
-        }
-    }
-
-    private suspend fun shareText(content: String): Boolean {
-        if (content.isBlank()) return false
-        return runCatching {
-            activity.startActivity(
-                Intent.createChooser(
-                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, content),
-                    null,
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            true
-        }.onFailure { Logs.w(it) }.getOrDefault(false)
-    }
-
-    /**
-     * The local "Restore" entry: the user picks the file, and either the JSON envelope the local
-     * "Backup" entry wrote or a `.thrbackup` container ends up as the same staged payload the WebDAV
-     * read produces. A cancelled picker answers null, which the page treats as "nothing chosen"
-     * rather than "no backup"; a file that is neither is an error the page can show.
-     */
-    private suspend fun openBackupDocument(): Map<String, Any?>? {
-        val host = activity as? FlroneActivity ?: error("The file picker is unavailable")
-        val uri = host.pickDocument() ?: return null
-        // S-07: the picker's content URI is streamed into a private container
-        // file, never buffered whole. THRN containers reach Dart by path
-        // (`thrPath`); a non-container is read as text under the smaller cap.
-        return withContext(Dispatchers.IO) {
-            val container = FlroneBackup.newContainerFile()
-            var handedOver = false
-            try {
-                val size = host.contentResolver.openInputStream(uri)?.use {
-                    FlroneImports.copyCapped(
-                        it,
-                        container,
-                        FlroneImports.MAX_BACKUP_BYTES,
-                        "The backup is too large to open",
-                    )
-                } ?: error("The selected file cannot be read")
-                if (FlroneBackup.hasMagic(container)) {
-                    val envelope = FlroneBackup.stageFileBlocking(container)
-                        ?: error("This is not a Throne backup")
-                    // Dart owns the container file from here: restore deletes it
-                    // on success and on failure, and the TTL prune catches a
-                    // confirmation the user abandoned.
-                    handedOver = true
-                    envelope
-                } else {
-                    FlroneImports.requireTextCap(size.toInt(), "The file is too large to import")
-                    val text = container.readText(Charsets.UTF_8)
-                    FlroneBackup.openJson(text) ?: error("This is not a Throne backup")
-                }
-            } finally {
-                if (!handedOver) runCatching { container.delete() }
-            }
-        }
-    }
-
-    /** A picked file becomes the same draft a pasted link becomes, so both open the same editor. */
-    private suspend fun importFile(): Map<String, Any?>? {
-        val host = activity as? FlroneActivity ?: return null
-        val uri = host.pickDocument() ?: return null
-        val text = withContext(Dispatchers.IO) {
-            // A read failure stays "nothing chosen" (the old behaviour); a cap breach is a
-            // diagnosable refusal and is reported instead of silently swallowed.
-            runCatching {
-                host.contentResolver.openInputStream(uri)?.use {
-                    String(
-                        FlroneImports.readCapped(it, FlroneImports.MAX_IMPORT_BYTES, "The file is too large to import"),
-                        Charsets.UTF_8,
-                    )
-                }
-            }.getOrElse { error -> if (error is FlroneImports.TooLarge) throw error else null }.orEmpty()
-        }
-        if (text.isBlank()) return null
-        return FlroneProfiles.decodeIntent(text.trim())
-    }
-
-    // ------------------------------------------------------------------------------------------------ JSON editing
-
-    /** The document keys a group's configuration may carry; everything else is an app setting. */
-    private val CONFIG_KEYS = setOf("name", "url", "autoUpdate", "updateIntervalMinutes", "nodes")
-
-    /** "DNS, routing rules and log settings are app settings": the Throne split the document follows. */
-    private fun refuseForeignConfigKey(key: String): Nothing =
-        error("\"$key\" is not part of the configuration; DNS, routing rules and log settings are app settings")
-
-    /**
-     * The configuration is the group's manifest — name, url, autoUpdate, updateIntervalMinutes and its nodes.
-     * DNS and routing live in the app settings as in Throne, so those keys are refused here instead of being
-     * dropped by a save that only reads the manifest.
-     */
-    private suspend fun checkConfig(content: String): Any? = withContext(Dispatchers.IO) {
-        val parsed = JsonTree.parse(content)
-        val root = parsed.root ?: error(parsed.error.ifBlank { "Not valid JSON" })
-        if (root.type != JsonType.Object) error("The configuration must be a JSON object")
-        for (key in root.keys) if (key !in CONFIG_KEYS) refuseForeignConfigKey(key)
-        root.member("name")?.takeIf { it.type != JsonType.String }?.let { error("\"name\" must be a string") }
-        root.member("url")?.takeIf { it.type != JsonType.String }?.let { error("\"url\" must be a string") }
-        root.member("autoUpdate")?.takeIf { it.type != JsonType.Bool }?.let { error("\"autoUpdate\" must be true or false") }
-        root.member("updateIntervalMinutes")?.takeIf { it.type != JsonType.Number }?.let { error("\"updateIntervalMinutes\" must be a number") }
-        root.member("nodes")?.takeIf { it.type != JsonType.Array }?.let { error("\"nodes\" must be an array") }
-        null
-    }
-
-    // ------------------------------------------------------------------------------------------------ updates
-
-    private suspend fun updatesWire(): Map<String, Any?> = withContext(Dispatchers.IO) {
-        when (val result = UpdateChecker.check(app, withNotes = true)) {
-            is UpdateChecker.Result.UpToDate -> mapOf(
-                "available" to false,
-                "version" to BuildConfig.VERSION_NAME,
-                "hasMetadata" to true,
-            )
-            is UpdateChecker.Result.Available -> {
-                val offer = result.offer
-                mapOf(
-                    "available" to true,
-                    "version" to offer.versionName,
-                    "notes" to offer.notes,
-                    "notesZh" to offer.notesZh,
-                    "hasMetadata" to true,
-                    "downloadUrl" to offer.apk?.url,
-                    "url" to offer.release.htmlUrl,
-                    // The installable offer's manifest facts (throne-update.json, already parsed
-                    // by the checker): Dart downloads the APK and verifies it against this
-                    // digest before it may call updates.install. All null on a browser-only
-                    // offer, which stays download-in-browser.
-                    "sha256" to offer.expected?.sha256,
-                    "size" to offer.expected?.size,
-                    "apkName" to offer.expected?.name,
-                    "abi" to offer.abi,
-                    "updateDir" to UpdateManager.updateDirectory().absolutePath,
-                )
-            }
-            is UpdateChecker.Result.Failed -> mapOf(
-                "available" to false,
-                "version" to BuildConfig.VERSION_NAME,
-                "hasMetadata" to false,
-            )
-        }
-    }
-
-    /**
-     * `updates.install`: the loop's last step. Dart has downloaded the APK into
-     * [UpdateManager.updateDirectory] and verified its SHA-256 against the manifest digest the
-     * checker sent on `updates.check`; this side does not take Dart's word for it — it validates
-     * the path, re-derives the offer (a fresh manifest read, so the expected digest is the live
-     * one), re-runs the full verifier (size, digest, package identity, version, signatures,
-     * signer pin) and commits the PackageInstaller session. The session's own result — the
-     * confirm dialog while the app is foreground, cancelled/failed notifications otherwise —
-     * flows back through [UpdateManager.onInstallStatus].
-     */
-    private suspend fun updatesInstall(path: String?): Map<String, Any?> = withContext(Dispatchers.IO) {
-        val file = UpdateManager.downloadedFile(
-            UpdateManager.updateDirectory(),
-            path ?: invalidArgument("Missing path"),
-        )
-        val offer = when (val result = UpdateChecker.check(app)) {
-            is UpdateChecker.Result.Available -> result.offer.takeIf { it.installable }
-                ?: error(app.getString(R.string.update_reason_no_manifest))
-            is UpdateChecker.Result.UpToDate -> error(app.getString(R.string.update_up_to_date))
-            is UpdateChecker.Result.Failed -> error(result.message)
-        }
-        UpdateVerifier.verify(app, file, offer)
-        UpdateManager.installVerified(offer, file)
-        mapOf("started" to true, "version" to offer.versionName)
-    }
-
-    private fun openBatterySettings() {
-        runCatching {
-            activity.startActivity(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                    .setData(Uri.parse("package:${app.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }.onFailure {
-            runCatching {
-                activity.startActivity(
-                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }.onFailure { Logs.w(it) }
-        }
-    }
-
-    /** The vendor autostart screen (BatteryOptimizations falls back to app details). */
-    private fun openAutostartSettings() {
-        runCatching {
-            activity.startActivity(io.nekohasekai.sagernet.utils.BatteryOptimizations.autostartIntent(app))
-        }.onFailure {
-            Logs.w("autostart screen refused: ${it.message}")
-            openBatterySettings()
-        }
-    }
-
-    private fun notificationPermissionState(): Map<String, Any?> {
-        val granted = if (Build.VERSION.SDK_INT >= 33) {
-            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else true
-        val enabled = NotificationManagerCompat.from(app).areNotificationsEnabled()
-        return mapOf("granted" to granted, "enabled" to enabled, "sdk" to Build.VERSION.SDK_INT)
-    }
-
-    private fun openNotificationSettings() {
-        runCatching {
-            activity.startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.onFailure { Logs.w(it) }
-    }
-
-    /** The system HTTP proxy is written by the VPN service, so proxy-only mode cannot offer it. */
-    private fun systemProxyAvailable(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && DataStore.serviceMode == Key.MODE_VPN
-
-    private fun batteryExempt(): Boolean = runCatching {
-        val power = activity.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-        power.isIgnoringBatteryOptimizations(activity.packageName)
-    }.getOrDefault(false)
-
-    /** Publishes host facts (batteryExempt) so Go's settingsWire can read them. */
-    private fun publishHostFacts(dir: java.io.File) {
-        HostFactsStore.writeHostFacts(mapOf("batteryExempt" to batteryExempt()))
     }
 
     /**
@@ -2364,102 +1268,4 @@ class FlronePlatformBridge(
      */
     private fun groupsWire(state: FlroneUiState, withItems: Boolean): List<Map<String, Any?>> =
         FlroneGroupsWire.groups(state.dashboard.groups, withItems)
-
-    /**
-     * The settings map, from one authority: [ThroneSettings.read] plus the derived/read-only
-     * keys. ADR 0005 phase 2: the UI-only overlay keys ([UI_ONLY_KEYS]) are Dart-owned and
-     * layered on top by the UI on every read, so the host does not carry them as authority.
-     * The old SharedPreferences overlay under `flrone_ui["settings"]` is retired — it is not
-     * read here, so a stale overlay value can never shadow a native setting; unknown keys
-     * written through the old channel were folded into the document once at startup
-     * ([migrateSettingsOverlay]) and then dropped. This wire is sent on `ready` and on every
-     * `settings` event — there is no `settings.get` channel any more.
-     */
-    private fun settingsWire(): Map<String, Any?> {
-        val result = LinkedHashMap<String, Any?>()
-        result.putAll(ThroneSettings.read())
-        result["fontSize"] = 0
-        result["perAppManaged"] = false
-        result["perAppManagedList"] = emptyList<String>()
-        result["batteryExempt"] = batteryExempt()
-        return result
-    }
-
-    /**
-     * Folds the retired SharedPreferences overlay into the settings document exactly once.
-     *
-     * Old installs may still carry `flrone_ui["settings"]`: `settings.set`/`settings.patch`
-     * used to write a key the schema did not know into that second store. A key that is now
-     * part of the schema is promoted into the document — but only when the document does not
-     * already store it, so a live value wins over the stale overlay — and keys the schema
-     * still does not know were only ever echoed back to Dart, so they are dropped. The overlay
-     * is then cleared, which makes the fold idempotent and cheap: an empty overlay (the normal
-     * state after the first start) costs one read and nothing else.
-     */
-    private fun migrateSettingsOverlay() {
-        val overlay = uiStore.readMap(FlroneUiStore.SETTINGS_KEY)
-        if (overlay.isEmpty()) return
-        val known = LinkedHashMap<String, Any?>()
-        for ((key, value) in overlay) {
-            if (ThroneSettings.has(key)) known[key] = value
-        }
-        ThroneSettings.foldOverlay(known)
-        uiStore.writeMapSync(FlroneUiStore.SETTINGS_KEY, emptyMap())
-    }
-
-    /**
-     * Applies [values] to the one settings document as ONE transaction and returns the heaviest
-     * follow-up action. Unknown keys never reach a second store: the callers reject them, and
-     * anything that still slips through is dropped by [ThroneSettings.setAll].
-     *
-     * A key that only applies on a process restart is remembered in [restartPending] so `ready`
-     * can tell the UI to show the badge; a typed DNS server joins its suggestion list
-     * (RouteProfileActivity's save does the same).
-     */
-    private fun applySettings(values: Map<String, Any?>): Apply {
-        val apply = ThroneSettings.setAll(values) ?: Apply.None
-        if (apply == Apply.AppRestart) restartPending = true
-        values.forEach { (key, value) ->
-            when (key) {
-                "remoteDns" -> (value as? String)?.let(DnsServerHistory::rememberRemote)
-                "directDns" -> (value as? String)?.let(DnsServerHistory::rememberDirect)
-            }
-        }
-        return apply
-    }
-
-    /**
-     * One settings write plus the single read that answers both the caller and every other
-     * listener: the map is computed once and both emitted and returned (previously
-     * `applySettings` emitted one read and each caller read again, i.e. two full 158-key
-     * passes per save). [SettingsAnswer.apply] is the same decision the write made, so the
-     * caller acts on it instead of recomputing it from the keys.
-     */
-    private fun applyAndAnswerSettings(values: Map<String, Any?>): SettingsAnswer {
-        val apply = applySettings(values)
-        return SettingsAnswer(apply, publishSettings())
-    }
-
-    private data class SettingsAnswer(val apply: Apply, val wire: Map<String, Any?>)
-
-    /**
-     * A restore's `settings.restore` is a whole-document replacement. `data.applyBackupUi`
-     * pushes the same event for a full-scope restore, but a profiles/routes/settings-scope
-     * restore does not call it — without this push the UI kept the pre-restore settings until
-     * a restart. Delegates to [restoreAndPublishSettings] so the ordering is JVM-testable.
-     */
-    private fun restoreSettingsAndPublish(args: Map<String, Any?>): Map<String, Any?> =
-        restoreAndPublishSettings(
-            restore = { FlroneRoomSnapshot.restoreSettings(args) },
-            wire = { settingsWire() },
-            publish = { wire -> emit("settings", wire, EventPump.Lane.STATE) },
-        )
-
-    private fun publishSettings(): Map<String, Any?> {
-        val wire = settingsWire()
-        // State lane: the settings document is a whole snapshot, and a listener that misses
-        // it keeps rendering the pre-write values with no correction on the way.
-        emit("settings", wire, EventPump.Lane.STATE)
-        return wire
-    }
 }

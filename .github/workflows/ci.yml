@@ -264,6 +264,9 @@ jobs:
           # Phase 3e's generated Go schema must still match SettingsSchema.kt:
           # it is a contract, even though settings itself is channel-owned.
           python3 tools/diagnostics/settings_contract.py
+          # The runtime Go defaults table is generated from SettingsRegistry.kt;
+          # the checked-in output must match the generator's current output.
+          python3 tools/gen_settings_defaults.py --check
           # C-05: SettingsRegistry.kt defaults and settings_defaults.go (the
           # table configBuild actually reads) must agree, including the
           # settings_schema.go row kinds. The self-test injects drift so a
@@ -308,6 +311,13 @@ jobs:
           # Kernel-switch replace handling and the optional-toolchain local env.
           python3 buildScript/test_apply_core_patch.py
           python3 tools/local-build/test_local_env.py
+      # Vendored Prism kit: the committed inventory is the contract, so an
+      # accidental kit edit or a sync that forgot `prism_diff.py --record`
+      # fails before review. Deliberate local patches stay allowed after a
+      # recorded baseline update; unrelated files are not.
+      - name: Prism vendor drift
+        if: ${{ needs.changes.outputs.code == 'true' }}
+        run: python3 tools/diagnostics/prism_diff.py --strict
       # Locale completeness is a ratchet, not a gate on the absolute count: 885
       # known gaps across 19 locales predate this job, so failing on any gap
       # would block every unrelated change. `--ratchet` compares the *set* of

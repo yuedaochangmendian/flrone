@@ -199,22 +199,24 @@ rewrites above are the only difference). A need Prism's public API does not
 meet is met outside `lib/ui`. Upstream remains the source of every kit file;
 the next sync replaces the tree again.
 
-## Sync aid (not a gate)
+## Sync aid (CI-gated baseline)
 
 `tools/diagnostics/prism_diff.py` records the tree and answers "what changed
 since the last sync", so the next upstream pass is reviewable instead of
-guesswork. It never blocks anything:
+guesswork. CI runs `--strict` on code changes, so any unrecorded drift fails
+the PR; a deliberate kit patch must re-record the baseline in the same change:
 
 ```sh
-python tools/diagnostics/prism_diff.py --record   # after a sync: rewrite the baseline
+python tools/diagnostics/prism_diff.py --record   # after a sync or a recorded local patch: rewrite the baseline
 python tools/diagnostics/prism_diff.py            # added / removed / changed vs the baseline
 python tools/diagnostics/prism_diff.py --json     # the same report as JSON
-python tools/diagnostics/prism_diff.py --strict   # one-off check, exits 1 on any difference
+python tools/diagnostics/prism_diff.py --strict   # CI gate: exits 1 on any difference
 ```
 
 `tools/prism_baseline.json` is the committed inventory (path → sha256 plus the
-upstream commit read from this document). CI does not run the script: by the
-ownership rule above, drift is expected and legitimate.
+upstream commit read from this document). A kit edit that is not accompanied by
+a baseline re-record is drift, not an upstream sync; the recorded local
+patches above are the only sanctioned exceptions.
 
 ## License obligations
 

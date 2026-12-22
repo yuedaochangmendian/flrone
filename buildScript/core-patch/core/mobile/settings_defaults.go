@@ -1,21 +1,18 @@
-// SettingsRegistry's default and decoding table, ported for the settings a
-// simple config build reads (log / certificate / mixed / TUN / DNS / route /
-// API / cache).
+// SettingsRegistry's default and decoding table for the settings the config
+// build reads (log / certificate / mixed / TUN / DNS / route / API / cache).
 //
 // Kotlin owns the settings document (ADR 0006 stage C2): SettingsJsonStore
 // stores every row as desktop-encoded text, and SettingsRegistry.Setting.read()
 // decodes the row, falling back to the registered default when the row is
 // missing or the stored value fails its validator. This file mirrors that
-// contract for the subset the Go config input layer consumes. Keys outside the
-// table are never read here; a future builder that needs one must add its
-// definition and its default here first.
+// contract for the subset the Go config input layer consumes.
 //
-// Deliberately not covered by the config-build subset: mux/TLS presets, testing
-// and URL-test, subscription, traffic graph settings and every Android-only
-// UI/notification key. `enable_warp` decides whether the built-in WARP hop wraps
-// the main chain and the warp_* keys are that hop's identity; `mux_default_on`
-// is read only so the builder can refuse a config whose mux preset it does not
-// reproduce.
+// The rows SettingsRegistry declares are generated into
+// settings_defaults_table.go by tools/gen_settings_defaults.py, so kind,
+// default and validator come from one Kotlin source. This file keeps the value
+// helpers and decoders, plus the Android-only rows DataStore declares directly
+// (they are not SettingsRegistry members). A key the builder needs must exist
+// in one of those two tables; keys outside them are never read.
 package mobile
 
 import (
@@ -79,169 +76,30 @@ func configStringListSetting(key string, def []string, valid func([]string) bool
 // configSettingDefinitions follows SettingsRegistry.kt's declaration order for
 // the desktop keys, then the Android-only keys this layer needs. Adding a key
 // here is the only way a simple-config input read can mention it.
-var configSettingDefinitions = []configSettingDefinition{
-	// ------------------------------------------------------------------ log
-	// Android "warn" (decision D9; desktop "info").
-	configStringSetting("log_level", "warn", configOneOf("trace", "debug", "info", "warn", "error", "fatal", "panic")),
+// configSettingDefinitions is the table configBuild reads. The rows that mirror
+// SettingsRegistry.kt are generated into settings_defaults_table.go by
+// tools/gen_settings_defaults.py; only the Android-only rows SettingsRegistry
+// does not declare stay hand-written here.
+var configSettingDefinitions = append(
+	append([]configSettingDefinition(nil), generatedConfigSettingDefinitions...),
+	androidOnlyConfigSettingDefinitions...,
+)
 
-	// ------------------------------------------------------------------ ntp
-	configBoolSetting("enable_ntp", false),
-	configStringSetting("ntp_server_address", "", nil),
-	configIntSetting("ntp_server_port", 0, func(value int) bool { return value >= 0 && value <= 65535 }),
-	configStringSetting("ntp_interval", "", configDurationOrEmpty),
-	configStringSetting("ntp_outbound", "direct", configOneOf("direct", "proxy")),
-
-	// ---------------------------------------------------------- certificate
-	configBoolSetting("skip_cert", false),
-	configBoolSetting("use_mozilla_certs", false),
-
-	// -------------------------------------------------------- mixed inbound
-	configStringSetting("inbound_address", "127.0.0.1", configNonBlank),
-	configIntSetting("inbound_socks_port", 2080, configPort),
-	configBoolSetting("disable_mixed_inbound", false),
-	configBoolSetting("random_inbound_port", false),
-	configBoolSetting("inbound_auth", false),
-	configStringSetting("inbound_user", "", nil),
-	configStringSetting("inbound_pass", "", nil),
-
-	// ------------------------------------------------ per-app / HTTP proxy
-	// Android-only keys (Constants.kt): the tun inbound's package lists and the
-	// opt-in system HTTP proxy handed to VpnService.openTun.
+// androidOnlyConfigSettingDefinitions are rows DataStore declares directly
+// rather than through SettingsRegistry; they are read from settings.json like
+// every other row.
+var androidOnlyConfigSettingDefinitions = []configSettingDefinition{
+	// ------------------------------------------------------------------ tun
 	configBoolSetting("proxyApps", false),
 	configBoolSetting("bypassMode", true),
 	configStringSetting("individual", "", nil),
 	configBoolSetting("appendHttpProxy", false),
 	configStringSetting("httpProxyBypass", "", nil),
 
-	// ------------------------------------------------------------------ tun
-	// Android 9000 (decision D2; desktop 1500).
-	configIntSetting("vpn_mtu", 9000, func(value int) bool { return value >= 1000 && value <= 10000 }),
-	configBoolSetting("vpn_ipv6", false),
-	configStringSetting("vpn_tun_ipv4_cidr", "172.19.0.1/30", configCIDR(false)),
-	configStringSetting("vpn_tun_ipv6_cidr", "fdfe:dcba:9876::1/126", configCIDR(true)),
-	configBoolSetting("disable_private_range_bypass", false),
-	configStringListSetting("vpn_private_ranges", []string{
-		"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4",
-		"fc00::/7", "fe80::/10", "ff00::/8",
-	}, configAllPrivateRanges),
-	configBoolSetting("enable_tun_routing", false),
-	configBoolSetting("enable_warp", false),
-	configBoolSetting("mux_default_on", false),
-
-	// ------------------------------------------------------------------ dns
-	configStringSetting("remote_dns", "https://8.8.8.8/dns-query", nil),
-	configBoolSetting("remote_dns_disable_ipv6", false),
-	configStringSetting("direct_dns", "localhost", nil),
-	configBoolSetting("direct_dns_disable_ipv6", false),
-	configStringSetting("core_box_underlying_dns", "", nil),
-	configStringSetting("dns_final_out", "remote", configOneOf("remote", "direct")),
-	configBoolSetting("enable_dns_routing", true),
-	configBoolSetting("fakedns", false),
-	configBoolSetting("fakeip_disable_ipv6", false),
-	// A/B flag (default off): scope FakeIP to proxy-rule sites so direct DNS
-	// and site DNS rules resolve before the fake address family.
-	configBoolSetting("dns_use_hosts", false),
-	configBoolSetting("dns_predefined_enable", true),
-	configStringListSetting("dns_predefined_rules", []string{
-		"127.0.0.1 localhost",
-		"223.5.5.5 dns.alidns.com",
-		"223.6.6.6 dns.alidns.com",
-		"8.8.8.8 dns.google",
-		"8.8.4.4 dns.google",
-	}, configPredefinedDNS),
-	configIntSetting("dns_cache_capacity", 65536, func(value int) bool { return value >= 0 }),
-	configStringSetting("dns_query_timeout", "", configDurationOrEmpty),
-	configBoolSetting("dns_optimistic", false),
-	configStringSetting("dns_optimistic_timeout", "", configDurationOrEmpty),
-	configBoolSetting("dns_disable_cache", false),
-	configBoolSetting("dns_disable_expire", false),
-	configBoolSetting("dns_persist_cache", false),
-	configBoolSetting("dns_reverse_mapping", false),
-	// The legacy use_dns_object / dns_object rows are no longer written or purged
-	// (t13 removed the migration). Keep the retired switch off by default so a
-	// leftover row cannot revive the stale object and shadow every structured DNS
-	// setting.
-	configBoolSetting("use_dns_object", false),
-	configStringSetting("dns_object", "", nil),
-
-	// -------------------------------------------------------------- testing
-	// Probe URL defaults: test_url is the target URL, direct_test_url the direct
-	// outage probe URL.
-	configStringSetting("test_url", "http://cp.cloudflare.com/", configNonBlank),
-	configStringSetting("direct_test_url", "", nil),
-
-	// ---------------------------------------------------------------- route
-	configStringSetting("outbound_domain_strategy", "", configOneOf("", "ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6")),
-	configStringSetting("domain_strategy", "", configOneOf("", "ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6")),
-	// 0 GitHub, 1 jsDelivr, 2 Gcore, 3 Quantil, 4 Fastly, 5 CDN. 0 means "no
-	// mirror": the rule-set URL is used as written. It is the default because the
-	// jsDelivr mirrors time out on networks that block them, which used to fail a
-	// whole start before the empty initial copy existed.
-	configIntSetting("ruleset_mirror", 0, func(value int) bool { return value >= 0 && value <= 5 }),
-	configBoolSetting("adblock_enable", false),
-	// Rule-set auto update: minutes, negative means "on start".
-	// Which routing table in the route_object library is active.
-	configLongSetting("current_route_id", 1, nil),
-	configIntSetting("route_auto_update", -1440, nil),
-	// TLS spoofing: option/rule_action.go carries tls_spoof / tls_spoof_method.
-	configStringSetting("tls_spoof", "", nil),
-	configStringSetting("tls_spoof_method", "", configOneOf("", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")),
-	configBoolSetting("tls_spoof_default_on", false),
-
-	// --------------------------------------------------------------- presets
-	// SettingsRegistry "presets": the sing-box multiplex preset, the TLS
-	// fragment / uTLS / tricks globals and the QUIC overrides every outbound
-	// build consults through BuildContext.
-	configStringSetting("mux_protocol", "smux", configOneOf("h2mux", "smux", "yamux")),
-	configStringSetting("mux_mode", "max_streams", configOneOf("max_streams", "max_connections")),
-	configIntSetting("mux_concurrency", 8, func(value int) bool { return value >= 0 }),
-	configIntSetting("mux_max_connections", 4, func(value int) bool { return value >= 0 }),
-	configIntSetting("mux_min_streams", 4, func(value int) bool { return value >= 0 }),
-	configBoolSetting("mux_padding", false),
-	configBoolSetting("mux_brutal", false),
-	configIntSetting("mux_brutal_up_mbps", 0, func(value int) bool { return value >= 0 }),
-	configIntSetting("mux_brutal_down_mbps", 0, func(value int) bool { return value >= 0 }),
-	configBoolSetting("fragment_default_on", false),
-	configStringSetting("fragment_implementation", "built-in", configOneOf("built-in", "custom")),
-	configStringSetting("fragment_size", "10-100", configRangeOrEmpty),
-	configStringSetting("fragment_sleep", "2-5", configRangeOrEmpty),
-	configBoolSetting("tls_tricks_default_on", false),
-	configStringSetting("utls_fingerprint", "", nil),
-	configStringSetting("h2_idle_timeout", "", configDurationOrEmpty),
-	configStringSetting("h2_keep_alive_period", "", configDurationOrEmpty),
-	configStringSetting("h2_stream_receive_window", "", nil),
-	configStringSetting("h2_connection_receive_window", "", nil),
-	configIntSetting("h2_max_concurrent_streams", 0, func(value int) bool { return value >= 0 }),
-	configIntSetting("quic_initial_packet_size", 0, func(value int) bool { return value >= 0 }),
-	configBoolSetting("quic_disable_path_mtu_discovery", false),
-
-	// ------------------------------------------------------------------ warp
-	// warp_mode picks the WireGuard identity the built-in WARP hop reads (plain or
-	// AmneziaWG). enable_warp lives with the tun keys above.
-	configStringSetting("warp_mode", "wireguard", configOneOf("wireguard", "amnezia")),
-	configStringSetting("warp_ep", "", nil),
-	configStringSetting("warp_private_key", "", nil),
-	configStringSetting("warp_public_key", "", nil),
-	configStringListSetting("warp_ifc_addrs", []string{}, nil),
-	configStringListSetting("warp_reserved", []string{}, nil),
-	configStringListSetting("warp_amnezia_packets", []string{}, nil),
-
-	// ------------------------------------------------------------------ api
-	// Sign-encoded (at most 0 is off); Android's dashboard default is 9091.
-	configIntSetting("core_box_api_port", 9091, func(value int) bool { return value >= -65535 && value <= 65535 }),
-	configStringSetting("core_box_api_secret", "", nil),
-	configIntSetting("core_box_clash_api", -9090, func(value int) bool { return value >= -65535 && value <= 65535 }),
-	configStringSetting("core_box_clash_listen_addr", "127.0.0.1", configNonBlank),
-	configStringSetting("core_box_clash_api_secret", "", nil),
-	configIntSetting("core_dns_in_port", 5533, configPort),
-
 	// ------------------------------------------------------ Android-only keys
-	// Not SettingsRegistry members: DataStore declares them directly, but the
-	// build reads them from the same settings.json rows.
 	configStringSetting("serviceMode", "vpn", configOneOf("vpn", "proxy")),
 	configStringSetting("flrone_outbound_mode", "rule", configOneOf("rule", "global", "direct")),
 	configLongSetting("profileId", 0, nil),
-	configLongSetting("current_group", 0, func(value int64) bool { return value >= 0 }),
 	configLongSetting("startWithoutRuleSets", 0, nil),
 }
 

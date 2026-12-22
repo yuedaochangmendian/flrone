@@ -17,3 +17,13 @@ internal fun MethodCall.mapArgument(name: String): Map<String, Any?>? {
     val map = value as? Map<*, *> ?: return null
     return map.entries.associate { (key, entry) -> key.toString() to entry }
 }
+
+/**
+ * A malformed call: a missing or unparsable argument, distinct from a failure
+ * while handling a well-formed one. Answered with the `invalid_argument`
+ * platform code so the UI can tell "this screen sent something wrong" apart
+ * from "the operation failed".
+ */
+internal class InvalidArgument(message: String) : Exception(message)
+
+internal fun invalidArgument(message: String): Nothing = throw InvalidArgument(message)

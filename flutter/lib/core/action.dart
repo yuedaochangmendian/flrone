@@ -60,8 +60,8 @@ enum ActionMethod {
   // canonical compact document (deterministic for one core pin, not byte-stable
   // across a bump); `profileNewOutbound` seeds the new-node form for
   // direct/http/socks only — a shadowsocks or VMess template would have to
-  // invent a security default. No UI caller yet: Kotlin keeps the editor until
-  // the editor itself moves over.
+  // invent a security default. The edit surface reaches these through Kotlin's
+  // FlroneProfileActions (the Dart enum lists them for the four-way contract).
   profileValidate,
   profileNormalize,
   profileNewOutbound,
@@ -69,30 +69,15 @@ enum ActionMethod {
   // The stored-form exporter's first slice (profile_export_simple.go): direct,
   // http, socks and shadowsocks only, answering `supported:false` for every
   // document that needs TLS/transport/multiplex so the caller can fall back to
-  // the Kotlin exporter. No UI caller yet.
+  // the Kotlin exporter. The share-link editor calls it through FlroneProfileActions.
   profileExport,
 
   // The share-link importer's first slice (profile_import_*.go): one link in,
   // one stored node out for http/socks/shadowsocks without TLS/transport/
   // multiplex. A refusal answers supported:false with a reason and no nodes,
   // so the caller can fall back to Kotlin without a half-imported node.
-  // No UI caller yet; corpus/import orchestration comes later.
+  // The subscription/import orchestration calls it through FlroneProfileActions.
   profileImport,
-
-  // S5d: the stored-row Xray migration (profile_migrate_xray.go). One stored
-  // Xray row in, one sing-box stored node out (or a plain source-string
-  // refusal), so S8 can delete LegacyXray. The production caller is the
-  // service engine's DocumentOwner: its one-time `LegacyXrayMigration` scan
-  // rewrites `documents/profiles.json` rows before Kotlin reads them, because
-  // ProxyEntity.parseOutbound no longer converts stored Xray rows.
-
-  // The profile merge (profile_merge_actions.go): the selected profiles'
-  // stored sing-box documents combined into one whole-config document. The
-  // kernel reads profiles.json itself and never writes a row — the caller
-  // creates the merged profile through the Dart document service, so the
-  // document stays Dart-owned (ADR 0005/0006). A refusal answers
-  // {supported:false, reason}; a merge answers {json, warnings, outbounds,
-  // rules} with the canonical bytes, so tests can byte-pin it.
 
   // The proxies screen's in-place selector switch (groups_actions.go): the
   // running core's outbound manager flips the selector, no HTTP and no Clash

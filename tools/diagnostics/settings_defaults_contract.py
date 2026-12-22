@@ -7,8 +7,10 @@ configBuild defaults: `buildScript/core-patch/core/mobile/settings_defaults.go`.
 This audit adds that missing gate:
 
   * SettingsRegistry.kt entry kind / default / validator category
-  * settings_defaults.go config*Setting definition kind / default / validator
+  * settings_defaults.go + settings_defaults_table.go config*Setting definition
+    kind / default / validator (the shared rows are generated from Kotlin)
   * settings_schema.go row mapping kind for direct-codec specs
+  * every row the Go builder reads by literal name exists in that Go table
 
 Only the intersection of the registry and Go defaults is compared: the Kotlin
 registry intentionally carries UI-only and host-fact keys that Go never reads.
@@ -31,6 +33,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = Path("app/src/main/java/io/nekohasekai/sagernet/database/SettingsRegistry.kt")
 DEFAULTS = Path("buildScript/core-patch/core/mobile/settings_defaults.go")
+GENERATED_TABLE = Path("buildScript/core-patch/core/mobile/settings_defaults_table.go")
+GO_MOBILE_DIR = Path("buildScript/core-patch/core/mobile")
 SCHEMA = Path("buildScript/core-patch/core/mobile/settings_schema.go")
 
 CONST_RE = re.compile(
@@ -56,6 +60,21 @@ SCHEMA_KIND_TO_GO = {
     "Bool": "Bool", "Int": "Int", "Text": "String", "List": "StringList",
     "Long": "Long",
 }
+GO_USE_RE = re.compile(
+    r'configSetting(?:Bool|Int|Long|String|StringList)Value\(\s*\w+\s*,\s*"([A-Za-z0-9_]+)"'
+)
+
+
+def go_used_keys(root: Path) -> set[str]:
+    directory = root / GO_MOBILE_DIR
+    if not directory.is_dir():
+        return set()
+    used: set[str] = set()
+    for path in sorted(directory.glob("*.go")):
+        if path.name.endswith("_test.go"):
+            continue
+        used.update(GO_USE_RE.findall(path.read_text(encoding="utf-8")))
+    return used
 
 
 def read(path: Path) -> str:
@@ -190,13 +209,17 @@ def schema_direct_kinds(text: str) -> dict[str, str]:
 def audit(root: Path) -> tuple[list[str], dict[str, int]]:
     problems: list[str] = []
     paths = {name: root / rel for name, rel in
-             (("registry", REGISTRY), ("defaults", DEFAULTS), ("schema", SCHEMA))}
+             (("registry", REGISTRY), ("defaults", DEFAULTS),
+              ("generated", GENERATED_TABLE), ("schema", SCHEMA))}
     missing = [name for name, path in paths.items() if not path.is_file()]
     if missing:
         return [f"settings defaults contract inputs missing: {missing}"], {}
 
     registry = parse_kotlin(read(paths["registry"]))
-    defaults = parse_go(read(paths["defaults"]))
+    defaults = {
+        **parse_go(read(paths["generated"])),
+        **parse_go(read(paths["defaults"])),
+    }
     schema_kinds = schema_direct_kinds(read(paths["schema"]))
     if not registry or not defaults or not schema_kinds:
         return ["one of registry/defaults/schema parsed empty; fix the parser, "
@@ -218,6 +241,13 @@ def audit(root: Path) -> tuple[list[str], dict[str, int]]:
             problems.append(
                 f"{key}: validator {kt_validator} != settings_defaults.go {go_validator}")
 
+    used = go_used_keys(root)
+    missing_definitions = sorted(used - set(defaults))
+    if missing_definitions:
+        problems.append(
+            "Go reads settings rows missing from its defaults table: "
+            + ", ".join(missing_definitions))
+
     schema_overlap = sorted(set(schema_kinds) & set(defaults))
     if not schema_overlap:
         problems.append("settings_schema.go direct rows have no settings_defaults.go counterpart")
@@ -231,6 +261,7 @@ def audit(root: Path) -> tuple[list[str], dict[str, int]]:
         "registry": len(registry),
         "defaults": len(defaults),
         "overlap": len(overlap),
+        "used": len(used),
         "schema_rows": len(schema_kinds),
         "schema_overlap": len(schema_overlap),
     }
@@ -254,11 +285,15 @@ def _self_test() -> int:
         defaults_path = root / DEFAULTS
         defaults_path.parent.mkdir(parents=True, exist_ok=True)
         defaults_path.write_text(
-            "var configSettingDefinitions = []configSettingDefinition{\n"
+            "var androidOnlyConfigSettingDefinitions = []configSettingDefinition{\n"
             "  configBoolSetting(\"a_enabled\", false),\n"
             "  configIntSetting(\"b_port\", 7890, func(value int) bool { return value > 0 }),\n"
             "  configStringSetting(\"c_addr\", \"127.0.0.1\", configNonBlank),\n"
             "}\n", encoding="utf-8")
+        generated_path = root / GENERATED_TABLE
+        generated_path.write_text(
+            "var generatedConfigSettingDefinitions = []configSettingDefinition{}\n",
+            encoding="utf-8")
         schema_path = root / SCHEMA
         schema_path.parent.mkdir(parents=True, exist_ok=True)
         schema_path.write_text(
@@ -294,6 +329,12 @@ def _self_test() -> int:
         problems, _ = audit(root)
         if not any("no shared key" in p or "parsed empty" in p for p in problems):
             failures.append("empty registry intersection was not detected")
+
+        # A missing generated table must fail closed, not look like a clean tree.
+        generated_path.unlink()
+        problems, _ = audit(root)
+        if not any("generated" in p and "missing" in p for p in problems):
+            failures.append("missing generated table was not rejected")
 
     if failures:
         for failure in failures:

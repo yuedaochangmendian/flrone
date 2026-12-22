@@ -56,6 +56,11 @@
   `configurations.dart`、`settings.dart`、`settings_pages.dart`）拆分为各自的
   `*_page.dart` 文件及共享的非页面表单/操作辅助文件；`naming_audit.py` 的页面后缀
   异常归零。
+* **桥接与设置管线按域拆分。** `FlronePlatformBridge` 将设置、备份/文档、平台/实时
+  处理分别委托给 `FlroneBridge*Handlers.kt`；Go 设置默认表由
+  `tools/gen_settings_defaults.py` 从 `SettingsRegistry.kt` 生成（共享行自动生成，
+  Android-only 行保留手写）；CI 新增 `prism_diff.py --strict` 门禁拦截未记录的
+  Prism 漂移。
 
 **从 v4.19.0 或更早升级**
 

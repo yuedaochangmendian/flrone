@@ -1,11 +1,14 @@
-// The Go config builder: ConfigGenerator.build (BuildSingBoxConfig) for
-// one selected profile and the single global route table.
+// The Go config builder: the production replacement for the retired Kotlin
+// ConfigGenerator, building the sing-box config for the selected profile and
+// the native route object.
 //
 // Sections are emitted in the Kotlin generator's order (log, ntp, certificate,
 // inbounds, outbounds/endpoints, dns, route, experimental, services) and the
 // object is serialised through MarshalCanonicalJSON, which is byte-compatible
-// with the Kotlin JsonWriter. The first consumer is the golden harness
-// (config_build_golden_test.go); nothing in production calls this yet.
+// with the Kotlin JsonWriter. The golden harness (config_build_golden_test.go)
+// pins those bytes; the production caller is the `configBuild` action
+// (config_build_actions.go), with NativeConfigBuild driving the same action on
+// the headless start path.
 //
 // Scope is deliberately narrow: a build either reproduces the Kotlin sections
 // exactly or returns an error naming what it cannot represent (mux presets,
@@ -28,8 +31,8 @@ const (
 )
 
 // configBuildRequest is build.json / ConfigGenerator.build's arguments. The
-// golden harness reads it from the case directory; a production cutover would
-// take the same fields from the selection state.
+// golden harness reads it from fixture files; production fills the same fields
+// from the settled selection through configBuildRequestFromSelection.
 type configBuildRequest struct {
 	profileID      int64
 	landingProxyID int64

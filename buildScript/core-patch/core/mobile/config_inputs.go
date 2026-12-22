@@ -1,7 +1,7 @@
-// Read-only inputs for a future Go config builder.
+// Read-only inputs for the Go config builder.
 //
-// The builder will generate a simple sing-box config from the same documents
-// the Kotlin ConfigGenerator reads today:
+// The builder generates a sing-box config from the same documents that are
+// authoritative for the running app:
 //
 //   - Dart owns documents/profiles.json (profiles and groups, Room column names);
 //   - Go owns documents/route_object.json (the native sing-box route object);
@@ -54,7 +54,7 @@ const (
 
 // simpleConfigProfile is one profiles.json row with only the fields a config
 // build reads. The columns are Room's own names; outbound_json is the stored
-// outbound object the future builder will parse.
+// outbound object the builder parses.
 type simpleConfigProfile struct {
 	ID           int64
 	Type         string

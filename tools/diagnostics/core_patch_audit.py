@@ -123,6 +123,7 @@ GENERATED = {
     "mobile/dartbridge.go": "tools/bindgen/bindgen.py",
     "mobile/bridge_symbols.h": "tools/bindgen/bindgen.py",
     "mobile/settings_schema.go": "tools/gen_settings_schema.py",
+    "mobile/settings_defaults_table.go": "tools/gen_settings_defaults.py",
 }
 
 

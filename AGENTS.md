@@ -18,7 +18,7 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 - 发布：工作树离线，**无法核实 GitHub 上的 `releases/latest` 或最新预览号**；不要凭猜测写发行版号。已发布版本以 `CHANGELOG.md` / `CHANGELOG.zh-CN.md` 与 GitHub Releases 为准；本树 `CHANGELOG.md` 顶部为 4.20.0 条目，预览只保留最新一个。
 - 门禁（按当前树粗略计数）：`flutter/test` 中 `testWidgets(` 524 + `test(` 1097 ≈ 1621 个 Flutter 用例，`app/src/test` 中 `@Test` 947 个 JVM 用例；Kotlin JaCoCo 地板 18%（`app/build.gradle.kts`，当前覆盖率数值未从树中核实）；三 ABI、Go mobile 与 audit 全绿。
 - 内核归属：运行时**不创建 service engine**（不 install、不 prewarm）。UI 引擎始终通过进程级 `NativeCoreOwner` 启动/接管内核并用 `KernelWorker.adopt`；磁贴/开机/always-on 在 accepted config 仍匹配时直接原生启动，否则 Kotlin `NativeConfigBuild`（`ConfigPrepare` + `Core.runAction("configBuild")`）首次构建。UI 不在时，通知/磁贴的 reload 与切节点走 `BaseService.reloadNative()` 原生重建（`close` → `NativeConfigBuild` → `start`）。**订阅自动更新与 Bettbox 同款**：UI 前台时由 24 h profiles 定时器把到期订阅交给 UI 的 Dart 队列（多订阅间隔 2 s）；UI 关闭/不在前台时没有后台轮询，下次前台 resume 由 missed-update 检查（5 s 延迟、60 s 节流，`subscription.due`，只按成功更新时间 + 1 分钟宽限判定）补齐到期订阅。仍不新建 document-only service engine（其 KernelService 会抢进程级 Go message port）。旧 service engine 类、`ServiceBridge`、`service_entry.dart` 与 `KernelProxy` 已物理删除（2026-12-02）；`KernelProxyException` 保留在 `kernel_control.dart`。磁贴/开机原生启动若带 `deferRuleSets=true`，由 `NativeRuleSetUpdate` 按 15/60/300 s 重试 `instance_update_rule_sets`，不再留下空规则集。
-- Prism vendored 截至 `821e7a1eda`（FlClash v0.9.7-pre.2 所钉提交；2026-12-20 整体替换，零本地补丁）：kit 文件保持上游字节（仅 `package:prism_ui/` → `package:flrone/ui/` 与着色器路径两处机械改写），`lib/ui/` 里的 `json/` 与 FlClash 胶水文件除外；应用需求一律写在 `lib/ui` 之外（如 `app_view_scope.dart`、`InputListItem`）。来源与各补丁去向见 `docs/prism-upstream.md`，同步后跑 `python tools/diagnostics/prism_diff.py --record`。
+- Prism vendored 截至 `821e7a1eda`（FlClash v0.9.7-pre.2 所钉提交；2026-12-20 整体替换，2026-12-21 恢复 3 个本地补丁）：kit 文件保持上游字节（仅 `package:prism_ui/` → `package:flrone/ui/` 与着色器路径两处机械改写；已记录补丁除外），`lib/ui/` 里的 `json/` 与 FlClash 胶水文件除外；应用需求一律写在 `lib/ui` 之外（如 `app_view_scope.dart`、`InputListItem`）。来源与各补丁去向见 `docs/prism-upstream.md`，同步或加本地补丁后跑 `python tools/diagnostics/prism_diff.py --record`（CI 以 `--strict` 拦截未记录漂移）。
 - 路线见 `docs/roadmap.md`，逐轮变更见 `CHANGELOG.md`；本文件只保留操作约定。
 
 ## 协作约定
@@ -48,6 +48,8 @@ python tools/diagnostics/action_contract.py
 python tools/diagnostics/channel_audit.py
 python tools/diagnostics/platform_duty_audit.py
 python tools/diagnostics/settings_contract.py
+python tools/gen_settings_defaults.py --check
+python tools/diagnostics/settings_defaults_contract.py
 python tools/diagnostics/settings_key_lists_contract.py
 python tools/diagnostics/symbol_audit.py
 python tools/diagnostics/ffi_regression_test.py
@@ -58,7 +60,7 @@ python tools/diagnostics/import_cycle_audit.py
 python tools/diagnostics/import_cycle_audit.py --self-test
 ```
 
-- 其余审计（`settings_audit`、`i18n_coverage`、`core_patch_audit`、`coverage_gate`、`aar_channel_audit`、`workflow_path_audit`、`legacy_reader_audit` 等）由 `ci.yml` 跑；`prism_diff.py` / `core_pin_report.py` 为手工工具。
+- 其余审计（`settings_audit`、`i18n_coverage`、`core_patch_audit`、`coverage_gate`、`aar_channel_audit`、`workflow_path_audit`、`legacy_reader_audit`、`prism_diff --strict` 漂移门禁等）由 `ci.yml` 跑；`prism_diff.py` 记录与详情、`core_pin_report.py` 为手工工具。
 - `flutter/lib`（vendored `lib/ui/**` 除外）不得有 import 环；迭代按改动面跑测试，提交/发版前跑全量；不要删测试。
 - dart format 排除 `lib/ui/**` 与 `lib/core/throne_ffi.dart`；其余 `lib`/`test` 必须干净。
 - lint：`app/lint-baseline.xml` 只许缩小；新增 error 会使 `:app:lintOssDebug` 失败。
