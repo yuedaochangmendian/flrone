@@ -58,7 +58,7 @@ JNI_KOTLIN_FILES = [
 
 EXPORT_RE = re.compile(r"^//export (throne_\w+)\s*$", re.M)
 HEADER_RE = re.compile(r"^\s*[\w ]+?\s*\*?\s*(throne_\w+)\s*\([^;]*\);\s*$", re.M)
-LOOKUP_RE = re.compile(r"_lookup<.*?>\('(throne_\w+)'\)")
+LOOKUP_RE = re.compile(r"_lookup<.*?>\s*\(\s*'(throne_\w+)'\s*,?\s*\)", re.S)
 CLASS_RE = re.compile(r"^class (Throne\w+) \{$", re.M)
 JAVA_EXPORT_RE = re.compile(r"(Java_io_flrone_core_\w+)\s*\(")
 KOTLIN_EXTERNAL_RE = re.compile(r"^\s*(?:private\s+)?external\s+fun\s+(\w+)\s*\(", re.M)

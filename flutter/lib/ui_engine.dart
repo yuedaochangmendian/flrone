@@ -236,9 +236,7 @@ ConfigurationDocumentOwner installDocumentOwner(
   });
 
   // UI-originated structural writes go to the local owner directly — no
-  // `profiles.relay` round trip through Kotlin and back. The old relay arm on
-  // the Kotlin side stays: it forwards to the same writer through
-  // DartProfileWriter, so both entry points converge on one owner.
+  // round trip through Kotlin and back.
   controller.documentRelay = (method, args) async {
     final result = await owner.perform(method, args);
     controller.configurationStore.invalidate();

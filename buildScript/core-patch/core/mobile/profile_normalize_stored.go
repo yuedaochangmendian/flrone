@@ -225,18 +225,6 @@ func profileStoredNormalizeStringItems(value any) []string {
 	return []string{}
 }
 
-// profileStoredNormalizeTrimmedItems is QtStrings.splitSkipEmpty(text, sep) with
-// each item trimmed: the Mieru server_ports / Hysteria ports shape.
-func profileStoredNormalizeTrimmedItems(text, separator string) []string {
-	out := []string{}
-	for _, part := range strings.Split(text, separator) {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
-}
-
 func profileStoredNormalizeStringsAny(items []string) []any {
 	out := make([]any, 0, len(items))
 	for _, item := range items {
@@ -476,12 +464,6 @@ func profileStoredNormalizeTuic(object map[string]any) (string, string, error) {
 	return profileStoredNormalizeEncode(out)
 }
 
-// profileStoredJuicityFields is Juic.exportToJson's stored field set on top of
-// baseExportToJson. The strict normalizer and the stored-strip pass share it.
-var profileStoredJuicityFields = map[string]bool{
-	"uuid": true, "password": true, "tls": true,
-}
-
 func profileStoredNormalizeAnyTLS(object map[string]any) (string, string, error) {
 	// profileStoredAnyTLSFields is the importer's field table (it reads tls
 	// separately), so the normalizer adds the shared block key itself.
@@ -618,17 +600,6 @@ func profileStoredNormalizeSnell(object map[string]any) (string, string, error) 
 		}
 	}
 	return profileStoredNormalizeEncode(out)
-}
-
-var profileStoredMieruFields = map[string]bool{
-	"transport": true, "username": true, "password": true,
-	"multiplexing": true, "traffic_pattern": true, "server_ports": true,
-}
-
-var profileStoredTrustTunnelFields = map[string]bool{
-	"username": true, "password": true, "health_check": true, "quic": true,
-	"quic_congestion_control": true, "custom_sni": true, "client_random": true,
-	"tls": true,
 }
 
 var profileStoredSSHFields = map[string]bool{

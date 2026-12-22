@@ -151,14 +151,6 @@ extension BoxStateWatch on WidgetRef {
   }
 }
 
-/// [Ref] form of [BoxStateWatch] for `ConsumerState` subclasses.
-extension BoxStateWatchRef on Ref {
-  BoxController watchBoxState() {
-    watch(boxAspectsChangesProvider(_stateAspects));
-    return read(boxControllerProvider);
-  }
-}
-
 /// Re-evaluate [select] fresh from the injected controller whenever one of
 /// [aspects] changes.
 ///

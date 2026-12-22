@@ -48,7 +48,6 @@ object Key {
 
     const val PROFILE_DIRTY = "profileDirty"
     const val PROFILE_ID = "profileId"
-    const val PROFILE_GROUP = "profileGroup"
     const val PROFILE_CURRENT = "profileCurrent"
     const val RUNNING_PROFILES = "runningProfiles"
 

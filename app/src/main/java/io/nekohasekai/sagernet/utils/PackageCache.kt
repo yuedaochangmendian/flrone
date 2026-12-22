@@ -15,7 +15,6 @@ import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -188,18 +187,6 @@ object PackageCache {
         runOnIoDispatcher {
             if (current != null) return@runOnIoDispatcher
             loaded.withLock {
-                if (current == null) runCatching { reload() }.onFailure { Logs.w(it) }
-            }
-        }
-    }
-
-    /** Blocking wait for the first load; UI callers must suspend in [awaitSnapshot] instead. */
-    fun awaitLoadSync() {
-        if (current != null) return
-        register()
-        runBlocking {
-            loaded.withLock {
-                // The first caller builds it; everyone else finds it published and returns.
                 if (current == null) runCatching { reload() }.onFailure { Logs.w(it) }
             }
         }

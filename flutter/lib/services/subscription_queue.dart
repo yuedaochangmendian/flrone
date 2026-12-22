@@ -108,8 +108,6 @@ class SubscriptionQueue {
 
   bool get isDisposed => _disposed;
   bool get isIdle => _outstanding == 0;
-  bool get isDraining => _draining;
-  int get runningGid => _runningGid;
   int get outstanding => _outstanding;
   Set<int> get pendingGids => Set<int>.unmodifiable(_pending);
   int get pendingBatch => _pendingBatch;
@@ -383,7 +381,3 @@ class SubscriptionQueue {
 
   static Future<void> _noop() async {}
 }
-
-/// The process-wide default queue. Tests construct their own instances so
-/// state and listeners never leak between cases.
-final SubscriptionQueue subscriptionQueue = SubscriptionQueue();

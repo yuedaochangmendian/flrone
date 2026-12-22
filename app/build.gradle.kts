@@ -74,12 +74,6 @@ afterEvaluate {
     }
 }
 
-val generatedLicenseAssets = layout.buildDirectory.dir("generated/assets/rootLicense")
-val generateRootLicenseAsset by tasks.registering(Copy::class) {
-    from(rootProject.layout.projectDirectory.file("LICENSE"))
-    into(generatedLicenseAssets)
-}
-
 android {
     lint {
         // Historical findings are frozen in app/lint-baseline.xml; the baseline may only shrink.
@@ -122,13 +116,6 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
-    sourceSets.named("main") {
-        assets.srcDir(generatedLicenseAssets)
-    }
-}
-
-tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(generateRootLicenseAsset)
 }
 
 dependencies {

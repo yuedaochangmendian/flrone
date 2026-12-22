@@ -4,8 +4,7 @@
   "kernel_schema_id": "https://raw.githubusercontent.com/reF1nd/sing-box/reF1nd-testing/docs/schema.json",
   "outputs": [
     "flutter/assets/schema/sing-box.michongs.json",
-    "flutter/assets/schema/sing-box.json",
-    "app/src/main/assets/schema/sing-box.michongs.json"
+    "flutter/assets/schema/sing-box.json"
   ],
   "defs_count": 150,
   "top_level_properties": [

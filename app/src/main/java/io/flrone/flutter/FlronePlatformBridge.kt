@@ -334,26 +334,6 @@ class FlronePlatformBridge(
         }
     }
 
-    /**
-     * The bounded wait a racing write gives the startup election before it
-     * fails closed. The Dart handler is installed by `installSingleEngine`
-     * moments after the engine comes up, so a write in that window resolves
-     * here rather than reporting an unavailable owner. Mutable so a JVM test
-     * need not sleep.
-     */
-    @Volatile
-    internal var ownerElectionTimeoutMs: Long = 2_000L
-
-    private suspend fun ensureDocumentOwnerBounded(): Boolean {
-        if (DartProfileWriter.attached()) return true
-        val deadline = System.currentTimeMillis() + ownerElectionTimeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            delay(25)
-            if (DartProfileWriter.attached()) return true
-        }
-        return false
-    }
-
     fun attach() {
         channel.setMethodCallHandler(this)
         events.setStreamHandler(this)
@@ -815,33 +795,6 @@ class FlronePlatformBridge(
                     val payload = call.argument<Map<String, Any?>>("payload").orEmpty()
                     result.respond { FlroneProfileDuty.invoke(op, payload) }
                 }
-                // Single-engine phase 2: the UI engine hosts the document owner
-                // itself (`flutter/lib/ui_engine.dart`), so UI-originated
-                // structural writes land on the local owner directly — Dart's
-                // BoxController no longer routes through this arm. It stays as
-                // the self-check/legacy path: one opaque envelope, through the
-                // same single writer, no Kotlin profile logic. A missing owner
-                // fails loudly (no silent null for a write).
-                "profiles.relay" -> {
-                    val method = call.argument<String>("method") ?: invalidArgument("Missing method")
-                    @Suppress("UNCHECKED_CAST")
-                    val args = call.argument<Map<String, Any?>>("args").orEmpty()
-                    result.respond {
-                        // This engine's attach() already elected it as owner;
-                        // a write racing the startup waits the bounded election
-                        // window instead of failing instantly.
-                        if (!DartProfileWriter.attached() &&
-                            !ensureDocumentOwnerBounded()
-                        ) {
-                            throw io.flrone.bridge.ProfilesDocumentOwnerUnavailable(
-                                "profiles document owner is unavailable",
-                            )
-                        }
-                        // The owner's answer (Map/Boolean/null) is the relay's
-                        // reply; the wrapper must not replace it with Unit.
-                        DartProfileWriter.relay(method, args)
-                    }
-                }
                 "files.open" -> {
                     val uri = call.argument<String>("uri").orEmpty()
                     result.respond { FlroneProfiles.decodeFile(uri) }
@@ -1043,12 +996,6 @@ class FlronePlatformBridge(
                 // (Go `groupNodes` reads the Dart-owned profiles.json). The old
                 // `groups.nodes` channel arm read the same file, so it is gone —
                 // one source of truth, no duplicate read.
-                // What Wi-Fi rules need (location, background, services): the native walk-through
-                // runs its dialogs and answers whether everything was granted. The caller saves the
-                // rule either way — a refusal leaves the rules inactive, as in the native editor.
-                "wifiPermissions.ensure" -> result.respond {
-                    (activity as? FlroneActivity)?.ensureWifiPermissions() ?: false
-                }
                 // The scan screen asks for the camera before the host's scan activity opens:
                 // a refusal comes back as false rather than an activity that closes with no reason.
                 "permissions.camera" -> result.respond {

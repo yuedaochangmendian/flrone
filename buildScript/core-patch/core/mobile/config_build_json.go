@@ -7,7 +7,6 @@
 package mobile
 
 import (
-	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
@@ -142,86 +141,6 @@ func configIsASCII(text string) bool {
 		}
 	}
 	return true
-}
-
-// configBase64Lenient is Base64Strict.decodeLenient: base64 alphabet values
-// accumulate, everything else is skipped.
-func configBase64Lenient(input string, urlSafe bool) []byte {
-	out := make([]byte, 0, len(input)*3/4+3)
-	var buffer uint32
-	var bits uint
-	for index := 0; index < len(input); index++ {
-		value := -1
-		character := input[index]
-		switch {
-		case character >= 'A' && character <= 'Z':
-			value = int(character - 'A')
-		case character >= 'a' && character <= 'z':
-			value = int(character-'a') + 26
-		case character >= '0' && character <= '9':
-			value = int(character-'0') + 52
-		case character == '+':
-			if !urlSafe {
-				value = 62
-			}
-		case character == '/':
-			if !urlSafe {
-				value = 63
-			}
-		case character == '-':
-			if urlSafe {
-				value = 62
-			}
-		case character == '_':
-			if urlSafe {
-				value = 63
-			}
-		}
-		if value < 0 {
-			continue
-		}
-		buffer = (buffer << 6) | uint32(value)
-		bits += 6
-		if bits >= 8 {
-			bits -= 8
-			out = append(out, byte(buffer>>bits))
-			buffer &= (1 << bits) - 1
-		}
-	}
-	return out
-}
-
-// configBase64KeyValid is Validation.base64Key(text, bytes) for the standard
-// alphabet with padding: exactly the expected length, base64 characters, and a
-// decode of the requested size.
-func configBase64KeyValid(text string, bytes int) bool {
-	trimmed := strings.TrimSpace(text)
-	remainder := bytes % 3
-	dataChars := bytes / 3 * 4
-	if remainder != 0 {
-		dataChars += remainder + 1
-	}
-	total := dataChars
-	if remainder != 0 {
-		total += 3 - remainder
-	}
-	if len(trimmed) != total {
-		return false
-	}
-	for index := 0; index < total; index++ {
-		if index < dataChars {
-			character := trimmed[index]
-			base64Char := (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z') ||
-				(character >= '0' && character <= '9') || character == '+' || character == '/'
-			if !base64Char {
-				return false
-			}
-		} else if trimmed[index] != '=' {
-			return false
-		}
-	}
-	decoded, err := base64.StdEncoding.DecodeString(trimmed)
-	return err == nil && len(decoded) == bytes
 }
 
 // configCheckKeys refuses any stored key the per-type parser does not read:

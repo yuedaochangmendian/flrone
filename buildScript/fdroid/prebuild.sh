@@ -5,7 +5,7 @@ set -euo pipefail
 # tools/, app/src) is repo-relative, and the script may be invoked from any CWD.
 cd "$(dirname "$0")/../.."
 
-# Build deployment/android-cshared/<abi>/libthrone.so and the sing-box schema asset from
+# Build deployment/android-cshared/<abi>/libthrone.so from
 # throneproj/Throne at the ref pinned in nb4a.properties (Go + ANDROID_HOME/ANDROID_NDK_HOME
 # set), the same as .github/actions/throne-core. No gomobile/gobind.
 THRONE_CORE_REF=$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.properties | tr -d '\r[:space:]')
@@ -32,21 +32,6 @@ bash buildScript/apply-core-patch.sh "$THRONE_DIR"
 
 DEST="$PWD/deployment/android-cshared"
 bash buildScript/build-cshared.sh "$THRONE_DIR" "$DEST"
-
-SCHEMA="$PWD/app/src/main/assets/schema/sing-box.json"
-mkdir -p "$(dirname "$SCHEMA")"
-TAGS=$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$THRONE_DIR/script/build_android.sh")
-test -n "$TAGS"
-# The michongs fork's with_xhttp tag is appended by build-cshared.sh, not present in
-# the patched script's TAGS=, so add it here too: otherwise the shipped kernel has
-# XHTTP and the schema does not (the drift docs/michongs-schema-p0.md prevents).
-THRONE_KERNEL_RESOLVED="${THRONE_KERNEL:-}"
-if [ -z "$THRONE_KERNEL_RESOLVED" ]; then
-    THRONE_KERNEL_RESOLVED="$(sed -n 's/^THRONE_KERNEL=//p' nb4a.properties | tr -d '\r[:space:]')"
-fi
-THRONE_KERNEL_RESOLVED="${THRONE_KERNEL_RESOLVED:-ext}"
-if [ "$THRONE_KERNEL_RESOLVED" = michongs ]; then TAGS="$TAGS,with_xhttp"; fi
-(cd "$THRONE_DIR/core" && CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags "$TAGS,with_purego" ./cmd/schemagen -o "$SCHEMA")
 
 # The three remote inputs must use the SAME immutable SHAs CI and local builds
 # use. Fetching a moving branch head made the F-Droid APK bundle a different

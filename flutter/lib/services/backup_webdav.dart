@@ -36,8 +36,6 @@ const String backupIndexFile = 'throne_backups.json';
 const String partProfiles = 'profiles';
 const String partRoutes = 'routes';
 const String partSettings = 'settings';
-const String partOtp = 'otp';
-const String partIcons = 'icons';
 
 const int _indexFormat = 1;
 const int _indexRounds = 4;

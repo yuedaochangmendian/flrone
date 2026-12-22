@@ -146,20 +146,6 @@ func readDocumentAt(dir, name string) ([]row, uint64, error) {
 	return doc.Rows, doc.Revision, nil
 }
 
-// documentExistsAt distinguishes a missing document from an existing one that
-// happens to carry an empty (or null) rows array. The global rule reader uses
-// it to serve the bundled defaults only before the document exists.
-func documentExistsAt(dir, name string) (bool, error) {
-	_, err := os.Stat(filepath.Join(dir, name+".json"))
-	if err == nil {
-		return true, nil
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	return false, err
-}
-
 // writeDocument replaces one document atomically: temp file, flush, rename, parent-dir fsync.
 // A crash mid-write leaves the previous file intact, which is the only way a half-written set
 // cannot be read back as truth. The durability order is `sync(file) -> rename -> sync(dir)`
@@ -279,28 +265,10 @@ func rowBool(r row, key string) bool {
 	return false
 }
 
-func rowIntOr(r row, key string, fallback int64) int64 {
-	if _, ok := r[key]; !ok {
-		return fallback
-	}
-	return rowInt64(r, key)
-}
-
 // --- JSON value helpers ------------------------------------------------------
 //
 // Action payloads arrive as decoded JSON, where every number is a float64 and an absent key
 // is nil. These read the typed value the handlers expect without repeating the switches.
-
-func jsonList(raw string) []any {
-	if raw == "" {
-		return []any{}
-	}
-	var out []any
-	if json.Unmarshal([]byte(raw), &out) != nil {
-		return []any{}
-	}
-	return out
-}
 
 // intOf reads a JSON number as int64.
 //
@@ -340,18 +308,6 @@ func floatToInt64(value float64) int64 {
 		return math.MinInt64
 	}
 	return int64(value)
-}
-
-func int64Of(value any) int64 {
-	switch typed := value.(type) {
-	case float64:
-		return int64(typed)
-	case int64:
-		return typed
-	case int:
-		return int64(typed)
-	}
-	return -1
 }
 
 func boolOf(value any) bool {

@@ -238,31 +238,6 @@ class FlroneActivity : FlutterFragmentActivity(), OnPreferenceDataStoreChangeLis
     }
 
     /**
-     * Walks the user through what Wi-Fi rules need (WifiPermissionFlow); false when nothing was
-     * granted or another walk-through already runs. Never blocking: the rule saves either way, the
-     * same "a refusal leaves the rules inactive" contract the native rule editor keeps.
-     */
-    suspend fun ensureWifiPermissions(): Boolean {
-        if (wifiWaiting) return false
-        wifiWaiting = true
-        return try {
-            suspendCancellableCoroutine { continuation ->
-                val started = wifiFlow.run { granted ->
-                    wifiWaiting = false
-                    if (continuation.isActive) continuation.resume(granted)
-                }
-                if (!started) {
-                    wifiWaiting = false
-                    if (continuation.isActive) continuation.resume(false)
-                }
-            }
-        } catch (e: Throwable) {
-            wifiWaiting = false
-            throw e
-        }
-    }
-
-    /**
      * Asks for the camera permission before the host's scan activity opens. The activity asks on
      * its own too, but a refusal there just closes it with no reason to show; asking here first
      * returns `false` so the screen can tell the user to grant it in the system settings.

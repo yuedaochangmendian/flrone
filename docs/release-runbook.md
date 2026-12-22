@@ -14,15 +14,14 @@
 
 1. （开新版本线时）在 `nb4a.properties` 递增 `VERSION_NAME` / `VERSION_CODE`，在 `CHANGELOG.md` 顶部补对应版本段落（`buildScript/release_notes.sh` 会从这里取正文，缺失会在发布前失败）。同一版本线内连续发预览由脚本自动递增 `N`，无需 bump。
 2. 合并到 `main`（PR CI 全绿后）。合并本身不产生 release。
-3. 本地构建并上传：
+3. 本地构建并上传（脚本自行刷新全部构建输入并校验，无需先跑 `local-inputs.sh`）：
 
    ```bash
    source tools/local-build/local-env.sh
-   bash tools/local-build/local-inputs.sh      # 首次或输入缺失时
    bash tools/local-build/local-release.sh   # builds and uploads by default
    ```
 
-   脚本以 `channel=preview` / `build-number=N` 构建（签名密钥见 `docs/local-build.md`），`N` 从 GitHub 已有预览 tag 自动递增（读取失败即中止），且要求提交已在 `main` 上。
+   脚本先做预检（`gh` 登录、干净工作树、`VERSION_NAME`/`VERSION_CODE`、`N` 从 GitHub 已有预览 tag 自动递增——读取失败即中止、签名密钥），再以 `channel=preview` / `build-number=N` 构建（签名密钥见 `docs/local-build.md`），且要求提交已在 `main` 上。
 4. `buildScript/publish_release.sh` 创建/复用 prerelease（每次写操作重试 3 次、间隔 15s，带 `--prerelease`），**不**标记 `--latest`。
 5. 核对：`gh release view <tag> --json tagName,name,isPrerelease,isDraft,targetCommitish,assets`。必须是 prerelease、名称等于 tag、默认 2 个 preview 资产（arm64-v8a APK + `SHA256SUMS`；`THRONE_ABIS` 可改列表，**无** `throne-update.json`），且 `releases/latest` 仍指向上一个正式版。
 
@@ -82,8 +81,7 @@ gh release view "$TAG" --json tagName,isDraft,targetCommitish,assets
 ### 可选的清理
 
 若补发时已有同名草稿（如本地创建过但没上传资产），优先复用它（`gh release upload <tag> dist/* --clobber` + `gh release edit <tag> --draft=false`），或先 `gh release delete <tag> --yes` 再走上面的流程。
-## 预览：仅本地构建（不再有 tag 触发的 CI 发布）
 
-原 Bettbox 式的 tag 触发预览工作流（`.github/workflows/preview-release.yml`）已删除：推送 `vX.Y.Z-pre.N` 标签不再触发任何 GitHub Actions，也不会发布 full 预发布。所有预览（full 与 lite）都只在本地用 `tools/local-build/local-release.sh` 构建、签名并上传；`--build-only` 只构建不上传。GitHub Actions 仅保留正式版路径（`stable-release.yml` → `ci.yml` 门禁 → stable 构建）。
+## 发布资产
 
 发布资产必须随包附带仓库根的 `LICENSE` 与 `NOTICE`（内核 GPLv3 + 上游附加条款），详见 NOTICE 的 Redistribution 一节。`release_assets.py` 在生成 `dist/` 时自动复制这两个文件并计入 `SHA256SUMS`，`--build-only` 即可在 `dist/` 内验证。

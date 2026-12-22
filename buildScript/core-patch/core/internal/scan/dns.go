@@ -6,28 +6,14 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"sync"
 	"time"
 
-	"github.com/sagernet/sing-box/include"
 	M "github.com/sagernet/sing/common/metadata"
-)
-
-const (
-	DNSProtocolDNSTT     = "dnstt"
-	DNSProtocolMasterDNS = "masterdns"
-
-	DNSLevelPoll      = "poll"
-	DNSLevelQName     = "qname"
-	DNSLevelHandshake = "handshake"
-	DNSLevelQuick     = "quick"
-	DNSLevelFull      = "full"
 )
 
 const (
 	dnsDefaultPort    = 53
 	defaultDNSTimeout = 5 * time.Second
-	maxDNSTimeout     = 5 * time.Minute
 )
 
 type DNSOptions struct {
@@ -82,11 +68,6 @@ func (e *dnsStageError) Unwrap() error {
 	return e.err
 }
 
-// DNSMs 0 means the resolver never answered, so an answer faster than the clock resolution still counts.
-func answeredMs(latency time.Duration) int32 {
-	return int32(min(max(latency.Milliseconds(), 1), int64(maxDNSTimeout/time.Millisecond)))
-}
-
 func listenUDP(ctx context.Context, egress Egress, destination netip.Addr) (net.PacketConn, error) {
 	controlFunc, err := egress.Control()
 	if err != nil {
@@ -129,7 +110,3 @@ func (dryRunDialer) DialContext(context.Context, string, M.Socksaddr) (net.Conn,
 func (dryRunDialer) ListenPacket(context.Context, M.Socksaddr) (net.PacketConn, error) {
 	return nil, errDryRun
 }
-
-var boxContext = sync.OnceValue(func() context.Context {
-	return include.Context(context.Background())
-})

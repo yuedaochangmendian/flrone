@@ -164,9 +164,6 @@ ANDROID_OMITTED = {
     "fakeipDisableIpv6",
     "remoteDnsDisableIpv6",
     "dnsCacheCapacity",
-    # A/B-only scoped FakeIP switch: deliberately absent from the UI until the
-    # rollout decision; it stays a valid bridge/backup key.
-    "dnsFakeipScoped",
     "dnsDisableCache",
     "dnsDisableExpire",
     "dnsOptimistic",
@@ -201,6 +198,15 @@ ANDROID_OMITTED = {
     # TUN address override; changing them still requires a tunnel restart.
     "vpnTunIpv4Cidr",
     "vpnTunIpv6Cidr",
+    # Host-only notification and status settings: ServiceNotification reads the
+    # notification templates and speed toggles; settings_defaults.go reads
+    # tlsTricksDefaultOn for the config generator. No Flutter settings control
+    # edits them, but restores and old installs still round-trip.
+    "notificationContentTemplate",
+    "notificationTitleTemplate",
+    "showProxySpeed",
+    "showTrafficTotal",
+    "tlsTricksDefaultOn",
 }
 
 # Every book the three-way diff consults before it names a store key as a gap.

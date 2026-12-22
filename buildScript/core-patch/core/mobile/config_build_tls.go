@@ -310,17 +310,6 @@ func (tls configTLSParams) fragmentEffectivelyOn(settings simpleConfigSettings) 
 	return false
 }
 
-// configTLSTricksEffectivelyOn is TLS::TlsTricksEffectivelyOn.
-func (tls configTLSParams) tlsTricksEffectivelyOn(settings simpleConfigSettings) bool {
-	if tls.tlsTricks {
-		return true
-	}
-	if tls.tlsTricksUnspecified {
-		return settings.TLSTricksDefaultOn
-	}
-	return false
-}
-
 // configUTLSBuild is UTls::Build: the global fingerprint fills in whenever the
 // profile has no usable one, and "unsafe" turns uTLS off.
 func configUTLSBuild(utls configUTLSParams, settings simpleConfigSettings) map[string]any {

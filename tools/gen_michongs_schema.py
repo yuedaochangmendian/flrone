@@ -47,16 +47,14 @@ Usage:
         --examples E:/hu/Temp/kernel-port/michongs-xiaoba/docs-site/src/examples \
         --out flutter/assets/schema/sing-box.michongs.json \
         --runtime flutter/assets/schema/sing-box.json \
-        --mirror app/src/main/assets/schema/sing-box.michongs.json \
         --report flutter/assets/schema/sing-box.michongs.report.json
 
 The base is the kernel checkout's docs/schema.json copied to the gitignored local
 base path build/schema/xiaoba-schema.json (the same pattern the retired sbextend
 base used), so the committed report names a repo-stable path.
 
-app/src/main/assets/ is gitignored; flutter/assets/schema/ is tracked and ships
-inside the Flutter AAR, so the tracked michongs asset and the runtime copy are
-written with identical bytes.
+flutter/assets/schema/ is tracked and ships inside the Flutter AAR, so the
+tracked michongs asset and the runtime copy are written with identical bytes.
 """
 
 import argparse

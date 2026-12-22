@@ -37,7 +37,6 @@ const _zh = <String, String>{
       '以下安全敏感设置保留本机取值：{keys}。',
   'Device-local data in this backup is not restored: {keys}.':
       '此备份中的本机数据不会被恢复：{keys}。',
-  'HTTPS is required for this connection': '此连接必须使用 HTTPS',
   'Cleartext HTTP needs an explicit local-network opt-in':
       '明文 HTTP 需要显式开启本地网选项',
   'Cleartext HTTP is only allowed for loopback or private network hosts':

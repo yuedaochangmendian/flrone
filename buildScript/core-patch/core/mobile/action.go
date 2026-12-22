@@ -200,13 +200,6 @@ func RunAction(actionJSON string) string {
 	return string(encodeActionResult(result))
 }
 
-// runActionSynchronously is RunAction without a caller-supplied context. It
-// keeps the same panic fence the exported handlers use: a panic here crosses a
-// gobind (JNI) boundary, which must not abort the process.
-func runActionSynchronously(actionJSON string) ActionResult {
-	return runActionWithContext(context.Background(), actionJSON)
-}
-
 // runActionWithContext is the one dispatch implementation shared by the gobind
 // and message-port faces. Context-aware handlers receive the deadline; classic
 // handlers keep their original signature and are called unchanged.

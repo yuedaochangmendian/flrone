@@ -216,7 +216,6 @@ const routeStrategies = <String>[
   'prefer_ipv6',
 ];
 const routeNetworkStrategies = <String>['', 'default', 'hybrid', 'fallback'];
-const routeInterfaceTypes = <String>['wifi', 'cellular', 'ethernet', 'other'];
 const routeFallbackDelays = <String>[
   '',
   '50ms',

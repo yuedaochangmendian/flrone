@@ -1,7 +1,5 @@
 package moe.matsuri.nb4a.utils
 
-import android.content.Context
-
 // Copy form v2rayNG to parse their stupid format
 
 object NGUtil {
@@ -20,16 +18,6 @@ object NGUtil {
             addr = addr.dropLast(addr.count() - addr.lastIndexOf("]"))
         }
         return regV6.matches(addr)
-    }
-
-    /**
-     * readTextFromAssets
-     */
-    fun readTextFromAssets(context: Context, fileName: String): String {
-        val content = context.assets.open(fileName).bufferedReader().use {
-            it.readText()
-        }
-        return content
     }
 
 }

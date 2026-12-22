@@ -18,19 +18,28 @@ and Gradle then runs the same tasks CI runs.
 | JDK | 21 (Temurin) locally (see `local-env.sh`); CI pins JDK 17 in `.github/actions/android-build/action.yml`. The build compiles to JVM 17 (`buildSrc/…/Helpers.kt`) | `/e/hu/toolchain/jdk21` |
 | Gradle | **8.14.7** — the version `gradle/wrapper/gradle-wrapper.properties` pins (AGP 8.13.2 needs ≥ 8.13; Gradle 9 is not supported). Use `./gradlew`, which downloads that exact distribution; do not substitute the older `gradle-8.14.5` alias | `./gradlew` (wrapper distribution) |
 | Android SDK | platform 37, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1 | `/e/hu/toolchain/android-sdk` |
-| Go | **1.27.4** — the version CI pins in `.github/actions/throne-core/action.yml` and the toolchain Throne 1.5.0-dev builds with; `build-cshared.sh` runs `GOTOOLCHAIN=local` | `/e/hu/toolchain/go-1.27.4` (versioned); `/e/hu/toolchain/go` is the shared alias |
+| Go | CI pins **1.27.4** in `.github/actions/throne-core/action.yml`; `build-cshared.sh` runs `GOTOOLCHAIN=local` and needs 1.26+ | `/e/hu/toolchain/go1.27.5` (the zip layout); `local-env.sh` finds any `go*/bin/go` or `go-*/bin/go` 1.26+ under the root, prefers the exact CI pin, and warns when the chosen version is not it |
 | Flutter | `3.50.0` — the version CI pins in `.github/actions/android-build/action.yml` | `/e/hu/toolchain/flutter-3.50.0` (versioned); `/e/hu/toolchain/flutter` is the shared alias and may be older |
 
-`local-env.sh` picks the Go 1.26+ and Flutter 3.50.0 installs when they exist and
-prints every resolved path; it warns when the Flutter in use is not the CI pin.
+`local-env.sh` reads both version pins from those CI actions (and the NDK version
+from `buildSrc/…/Helpers.kt`), prints every resolved path, and warns when the Go
+or Flutter in use is not the CI pin. Everything defaults under one override,
+`LOCAL_TOOLCHAIN_ROOT` (`E:/hu/toolchain`); existing `go-home`/`go-cache`/
+`pub-cache`/`android-home` directories under it supply `GOPATH`/`GOCACHE`/
+`PUB_CACHE`/`ANDROID_USER_HOME` defaults so a clean shell reuses the shared
+caches. Run
+`bash tools/local-build/local-env.sh --check` to validate the resolved toolchain
+without building; it exits non-zero when a required component is missing and
+warns when no host C compiler is present (`go vet/test ./mobile/` needs cgo; the
+kernel cross-build itself uses the NDK clang).
 
 Installing the two versioned SDKs (one-off):
 
 ```bash
-# Go 1.27.4 — https://go.dev/dl/go1.27.4.windows-amd64.zip
+# Go 1.27.4 — https://go.dev/dl/go1.27.4.windows-amd64.zip (extract anywhere under the root)
 # Flutter 3.50.0 — https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.0-stable.zip
 # both live under the shared toolchain (2026-11-26, real directories, no junctions):
-#   E:/hu/toolchain/go-1.27.4 (go-1.27 keeps the old 1.27.0 install)
+#   E:/hu/toolchain/go1.27.5 (the zip's own directory name; go-* also works)
 #   E:/hu/toolchain/flutter-3.50.0
 ```
 
@@ -38,6 +47,7 @@ Installing the two versioned SDKs (one-off):
 
 ```bash
 source tools/local-build/local-env.sh          # pins JAVA_HOME, SDK, NDK, Gradle home, Flutter, Go
+bash tools/local-build/local-env.sh --check    # (optional) verify the resolved toolchain and exit
 bash tools/local-build/local-inputs.sh         # Flutter AAR + kernel + schema + rule sets + dashboard
 ./gradlew app:testOssDebugUnitTest app:assembleOssDebug
 ```
@@ -79,23 +89,28 @@ bash tools/local-build/local-release.sh --build-only # build + package into dist
 
 `local-release.sh` mirrors what the removed release workflow did:
 
-1. requires a clean tree; `--allow-dirty` builds a dirty tree but implies `--build-only`: an uncommitted APK must never be published;
-2. refreshes only the stale build inputs, in dependency order `core -> schema ->
-   flutter`: each `local-inputs.sh --only=...` step is a no-op when its content
-   stamp matches (the release cannot ship a kernel or schema built before the
-   current overlay/pin). Schema runs before the Flutter AAR because the AAR input
-   stamp hashes `flutter/assets`, which ships the schema. `--help` and invalid
-   arguments exit before this block, so they have no side effects;
-3. reads `VERSION_NAME` / `VERSION_CODE` from `nb4a.properties` and takes
-   `N = highest existing vX.Y.Z-pre.N tag + 1` from GitHub (`--build N` overrides;
-   a failed lookup aborts rather than reusing a tag);
-4. signs with the release key and passes `THRONE_CHANNEL=preview THRONE_BUILD=N`
+1. preflight before any expensive work: requires `gh` auth, an account token,
+   a clean tree (`--allow-dirty` builds a dirty tree but implies `--build-only`:
+   an uncommitted APK must never be published), `VERSION_NAME` / `VERSION_CODE`
+   from `nb4a.properties`, `N = highest existing vX.Y.Z-pre.N tag + 1` from
+   GitHub (`--build N` overrides; a failed lookup aborts rather than reusing a
+   tag) and the release signing key;
+2. refreshes every build input with one `local-inputs.sh` run, in dependency
+   order `core -> schema -> flutter AAR -> routeprofiles -> dashboard`, ending
+   with its own `--check`; unchanged inputs are content-stamped no-ops, so there
+   is no separate pre-step. `--help` and invalid arguments exit before this
+   block, so they have no side effects;
+3. signs with the release key and passes `THRONE_CHANNEL=preview THRONE_BUILD=N`
    to `app:assembleOssRelease`, so `versionName` is `X.Y.Z-pre.N` and `versionCode`
    is `VERSION_CODE*1000+N` — identical metadata to the old CI previews;
-5. runs `buildScript/release_assets.py ... preview` (arm64-v8a APK + `SHA256SUMS`,
+4. runs `buildScript/release_assets.py ... preview` (arm64-v8a APK + `SHA256SUMS`,
    no `throne-update.json`; `THRONE_ABIS` overrides the ABI list);
-6. verifies the commit is on `main` and calls `buildScript/publish_release.sh`
+5. verifies the commit is on `main` and calls `buildScript/publish_release.sh`
    (`--prerelease`, never `--latest`); `--build-only` stops before this step.
+
+`local-release.sh` and `local-stable.sh` share those helpers through
+`tools/local-build/release-lib.sh` (version read, `gh` auth/proxy, clean-tree
+check, one-call input refresh, signing setup).
 
 Signing material (not in the repository):
 
@@ -116,7 +131,7 @@ over an existing release. `dist/` is gitignored and rewritten on every run.
 | `flutter` | `flutter/build/host/outputs/repo/io/flrone/ui/flutter_release/1.0` | `android-build` → “Flutter AAR” |
 | `core` | `deployment/android-cshared/<abi>/libthrone.so` (arm64-v8a, armeabi-v7a, x86_64) | `throne-core` → c-shared build |
 | `core` (staging) | `core/build/generated/throneJniLibs/<abi>/libthrone.so` (`:core:copyNativeLibs`, cacheable) | Gradle-side staging of the row above |
-| `schema` | `app/src/main/assets/schema/sing-box.json` **and** `flutter/assets/schema/sing-box.json` (the JSON editor's bundled copy; `--only=schema` writes both; `--check` compares them, except `THRONE_KERNEL=michongs` checks `SCHEMA_SOURCE_STAMP` because the tracked copy is the shipped MiChongs schema) | `throne-core` → “Generate sing-box schema” |
+| `schema` | `flutter/assets/schema/sing-box.json` (the only schema asset the app carries; `--only=schema` installs the committed MiChongs schema there; `--check` also verifies `SCHEMA_SOURCE_STAMP`) | `throne-core` → “Generate sing-box schema” |
 | `routeprofiles` | `app/src/main/assets/routeprofiles/srslist.h` (generated from bett-rules) + `profile/` | `routeprofiles` action |
 | `dashboard` | `app/src/main/assets/sb-dashboard/` | `sing-box-dashboard` action |
 
@@ -191,10 +206,12 @@ For CI the fork must be pushed to its remote and tagged; neither it nor
 fork table.
 
 Schema: `local-inputs.sh` installs the committed
-`flutter/assets/schema/sing-box.michongs.json` into both schema paths (it never
-regenerates from the kernel); `local-release.sh` restores the tracked
-`flutter/assets/schema/sing-box.json` before publishing (and on exit), leaving a
-clean tree. See [`core-upgrade.md`](core-upgrade.md#schema).
+`flutter/assets/schema/sing-box.michongs.json` over the tracked runtime copy
+(`flutter/assets/schema/sing-box.json`, which is the only schema asset the app
+carries) and never regenerates from the kernel. The two committed copies are
+byte-identical (the CI gate asserts it), so refreshing the schema leaves a clean
+tree; there is no backup/restore step in the release scripts. See
+[`core-upgrade.md`](core-upgrade.md#schema).
 
 ## Verification
 
@@ -229,17 +246,19 @@ Expected on a clean checkout: `analyze` clean, the full Flutter suite green
 |---|---|---|
 | `Could not find io.flrone.ui:flutter_release:1.0` | The AAR is a build product and is gitignored | `local-inputs.sh --only=flutter` (or run the whole script) |
 | `FileNotFoundException … srslist.h` / `cannot write` on Windows | `File.renameTo` cannot replace an existing file on Windows | `RuleSetCatalog.seedIfChanged` falls back to a direct write; keep that fallback |
-| 35 backup/import tests fail locally | Windows has no `libsqlite3.so` | `BACKUP_TEST_SQLITE='C:\Windows\System32\winsqlite3.dll' flutter test` |
+| 35 backup/import tests fail locally | Windows has no `libsqlite3.so` | `local-env.sh` defaults `BACKUP_TEST_SQLITE` to `$LOCAL_TOOLCHAIN_ROOT/sqlite3/sqlite3.dll` when that file exists; otherwise set it explicitly |
 | Gradle: `Connection refused` for an uncached artifact | A stale `systemProp.*.proxyPort` in `$GRADLE_USER_HOME/gradle.properties` | That file sets `127.0.0.1:7890`; keep it pointing at the active proxy |
-| `go.mod requires go >= 1.26.0 (running go 1.25.5; GOTOOLCHAIN=local)` | `build-cshared.sh` pins the local toolchain for the cross build | Install Go 1.27.4 as `E:/hu/toolchain/go-1.27.4`; `local-env.sh` prefers it |
+| `go.mod requires go >= 1.26.0 (running go 1.25.5; GOTOOLCHAIN=local)` | `build-cshared.sh` pins the local toolchain for the cross build | Put a Go 1.27.x under `E:/hu/toolchain/go*/` (or `go-*/`); `local-env.sh` finds the newest 1.26+ automatically and prefers the exact CI pin |
 | `invalid flag in #cgo LDFLAGS: -l:libcronet.a` | Go 1.26 rejects that link-flag form; CI builds with 1.27 | Use Go 1.27 (see above) |
 | `schemagen` fails after a core cache hit | Missing `script/build_android.sh` in the checkout | Re-run `--only=core`, which re-applies the overlay |
+| `go vet ./mobile/` fails looking for `gcc`/`cc` | Host cgo tests need a C compiler on PATH; the kernel cross-build uses the NDK clang | Install a host C compiler for `go vet/test`; `local-env.sh --check` warns when it is missing |
 
 ## Not reproduced locally
 
 * **Stable release signing** — the stable artifacts are still built and signed
-  by `stable-release.yml` with the repository `SIGNING_*` secrets. A preview is
-  built and signed locally (above); the two use the same key, so they are
-  upgrade-compatible.
+  by `stable-release.yml` with the repository `SIGNING_*` secrets; the script
+  `local-stable.sh` builds the same full set locally plus the lite arm64 extra.
+  A preview is built and signed locally (above); the two use the same key, so
+  they are upgrade-compatible.
 * **Dry runs** — publishing is the default. Use `--build-only`, inspect `dist/`,
   then rerun without it (or with `--build N`) when the artifacts look right.

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"hash/crc32"
 	"net/netip"
-	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,23 +50,6 @@ const (
 )
 
 var configSelectorPrefixes = []string{"ruleset:", "domain:", "suffix:", "keyword:", "regex:", "ip:"}
-
-var configRejectMethods = []string{"default", "drop", "reply"}
-
-// configRouteOptionKeys are the JSON fields of RawRouteOptionsActionOptions
-// that keep a route-options rule from being empty.
-var configRouteOptionKeys = []string{
-	"override_address", "override_port", "network_strategy", "fallback_delay", "udp_disable_domain_unmapping",
-	"udp_connect", "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof",
-	"tls_spoof_method",
-}
-
-var configActionKeys = map[string]bool{
-	"action": true, "outbound": true, "method": true, "no_drop": true, "override_address": true,
-	"override_port": true, "tls_fragment": true, "tls_fragment_fallback_delay": true,
-	"tls_record_fragment": true, "tls_spoof": true, "tls_spoof_method": true, "sniffer": true,
-	"override_destination": true, "strategy": true,
-}
 
 // configQtToInt is QtStrings.toInt: surrounding whitespace tolerated, optional
 // sign, ASCII digits only; 0 on any failure or overflow.
@@ -122,15 +104,6 @@ func configRuleType(ruleType int) int {
 	}
 }
 
-func configIsSimpleAddressRule(ruleType int) bool {
-	switch ruleType {
-	case configRuleTypeSimpleAddrProxy, configRuleTypeSimpleAddrBypass,
-		configRuleTypeSimpleAddrBlock, configRuleTypeSimpleAddrWarp:
-		return true
-	}
-	return false
-}
-
 func configBlankList(values []string) bool {
 	for _, value := range values {
 		if strings.TrimSpace(value) != "" {
@@ -154,224 +127,6 @@ func configPutStrings(target map[string]any, key string, values []string) {
 	}
 }
 
-func configPutInts(target map[string]any, key string, values []string) {
-	array := make([]any, 0, len(values))
-	for _, value := range values {
-		if strings.TrimSpace(value) == "" {
-			continue
-		}
-		array = append(array, configQtToInt(value))
-	}
-	if len(array) > 0 {
-		target[key] = array
-	}
-}
-
-// configRuleJSON is RouteRule.toRuleJson(forView = false): the rule as the core
-// takes it. outboundTag is the tag the route outbound map assigned, empty for the
-// bare id path.
-func configRuleJSON(rule simpleConfigRouteRule, outboundTag string) map[string]any {
-	object := map[string]any{}
-	if strings.TrimSpace(rule.IPVersion) != "" {
-		object["ip_version"] = configQtToInt(rule.IPVersion)
-	}
-	if strings.TrimSpace(rule.Network) != "" {
-		object["network"] = strings.TrimSpace(rule.Network)
-	}
-	if strings.TrimSpace(rule.Protocol) != "" {
-		object["protocol"] = strings.TrimSpace(rule.Protocol)
-	}
-	configPutStrings(object, "inbound", rule.Inbound)
-	configPutStrings(object, "domain", rule.Domain)
-	configPutStrings(object, "domain_suffix", rule.DomainSuffix)
-	configPutStrings(object, "domain_keyword", rule.DomainKeyword)
-	configPutStrings(object, "domain_regex", rule.DomainRegex)
-	configPutStrings(object, "source_ip_cidr", rule.SourceIPCIDR)
-	if rule.SourceIPIsPrivate {
-		object["source_ip_is_private"] = true
-	}
-	configPutStrings(object, "ip_cidr", rule.IPCIDR)
-	if rule.IPIsPrivate {
-		object["ip_is_private"] = true
-	}
-	configPutInts(object, "source_port", rule.SourcePort)
-	configPutStrings(object, "source_port_range", rule.SourcePortRange)
-	configPutInts(object, "port", rule.Port)
-	configPutStrings(object, "port_range", rule.PortRange)
-	configPutStrings(object, "process_name", rule.ProcessName)
-	configPutStrings(object, "process_path", rule.ProcessPath)
-	configPutStrings(object, "process_path_regex", rule.ProcessPathRegex)
-	configPutStrings(object, "package_name", rule.PackageName)
-	configPutStrings(object, "package_name_regex", rule.PackageNameRegex)
-	configPutStrings(object, "network_type", rule.NetworkType)
-	if rule.NetworkIsExpensive {
-		object["network_is_expensive"] = true
-	}
-	configPutStrings(object, "wifi_ssid", rule.WifiSSID)
-	configPutStrings(object, "wifi_bssid", rule.WifiBSSID)
-	ruleSets := make([]any, 0, len(rule.RuleSet))
-	for _, entry := range rule.RuleSet {
-		trimmed := strings.TrimSpace(entry)
-		if trimmed == "" {
-			continue
-		}
-		ruleSets = append(ruleSets, configRuleSetTagFor(trimmed))
-	}
-	if len(ruleSets) > 0 {
-		object["rule_set"] = ruleSets
-	}
-	if rule.Invert {
-		object["invert"] = true
-	}
-
-	action := configEffectiveAction(rule)
-	object["action"] = action
-	if action == "reject" {
-		method := strings.ToLower(strings.TrimSpace(rule.RejectMethod))
-		if configContainsString(configRejectMethods, method) {
-			object["method"] = method
-		}
-		if rule.NoDrop && method != "drop" {
-			object["no_drop"] = true
-		}
-	}
-	if action == "route" || action == "route-options" || action == "bypass" {
-		if strings.TrimSpace(rule.OverrideAddress) != "" {
-			object["override_address"] = strings.TrimSpace(rule.OverrideAddress)
-		}
-		if port := configQtToInt(rule.OverridePort); port > 0 {
-			object["override_port"] = port
-		}
-		// Same exclusivity as the outbound's TLS block (option/rule_action.go
-		// mergeRecordFragment, prefix "tls_"): a rule that turns both on gets the
-		// record split, and the segment fields — including the fallback delay,
-		// which only the segment path reads — are left out so the kernel does not
-		// refuse the whole route object.
-		if rule.TLSRecordFragment {
-			object["tls_record_fragment"] = true
-		} else if rule.TLSFragment {
-			object["tls_fragment"] = true
-			if strings.TrimSpace(rule.TLSFragmentFallbackDelay) != "" {
-				object["tls_fragment_fallback_delay"] = strings.TrimSpace(rule.TLSFragmentFallbackDelay)
-			}
-		}
-		if strings.TrimSpace(rule.TLSSpoof) != "" {
-			object["tls_spoof"] = strings.TrimSpace(rule.TLSSpoof)
-			if strings.TrimSpace(rule.TLSSpoofMethod) != "" {
-				object["tls_spoof_method"] = strings.TrimSpace(rule.TLSSpoofMethod)
-			}
-		}
-		if action == "route" || action == "bypass" {
-			if outboundTag != "" {
-				object["outbound"] = outboundTag
-			} else {
-				object["outbound"] = rule.OutboundID
-			}
-		}
-	}
-	if action == "sniff" {
-		// The editor's sniffers list is the core's `sniffer` protocol list
-		// (option.RuleAction.Sniffer, enum tls/http/quic/...); an empty list leaves the
-		// core's default sniffers in place, so only a non-empty selection is emitted.
-		configPutStrings(object, "sniffer", rule.Sniffers)
-		if rule.SniffOverrideDest {
-			// The kernel spells this as its own action, not a boolean on `sniff`:
-			// option/rule_action.go has no override_destination field, and
-			// constant.RuleActionTypeSniffOverrideDestination is the form it reads.
-			object["action"] = "sniff-override-destination"
-		}
-	}
-	if action == "resolve" && strings.TrimSpace(rule.Strategy) != "" {
-		object["strategy"] = strings.TrimSpace(rule.Strategy)
-	}
-	return object
-}
-
-// configRuleConfigJSON is RouteRule.toConfigJson: apps and package regexes are
-// one OR condition, and an unidentified-app entry becomes an inverted `.*`
-// package_name_regex, all and-ed with the rule's other conditions.
-func configRuleConfigJSON(rule simpleConfigRouteRule, outboundTag string) (map[string]any, error) {
-	flat := configRuleJSON(rule, outboundTag)
-	apps, _ := flat["package_name"].([]any)
-	regexes, _ := flat["package_name_regex"].([]any)
-	packages := make([]any, 0, len(apps))
-	unknown := false
-	for _, value := range apps {
-		text, _ := value.(string)
-		if text == "unknown" {
-			unknown = true
-			continue
-		}
-		packages = append(packages, text)
-	}
-	if !unknown && (len(packages) == 0 || len(regexes) == 0) {
-		return flat, nil
-	}
-	delete(flat, "package_name")
-	delete(flat, "package_name_regex")
-	invert := flat["invert"] == true
-	delete(flat, "invert")
-	logical := map[string]any{"type": "logical", "mode": "and"}
-	own := map[string]any{}
-	for key, value := range flat {
-		if configActionKeys[key] {
-			logical[key] = value
-		} else {
-			own[key] = value
-		}
-	}
-	appRules := make([]any, 0, 3)
-	if len(packages) > 0 {
-		appRules = append(appRules, map[string]any{"package_name": packages})
-	}
-	if len(regexes) > 0 {
-		appRules = append(appRules, map[string]any{"package_name_regex": regexes})
-	}
-	if unknown {
-		appRules = append(appRules, map[string]any{"package_name_regex": []any{".*"}, "invert": true})
-	}
-	var appMatch any
-	if len(appRules) == 1 {
-		appMatch = appRules[0]
-	} else {
-		appMatch = map[string]any{"type": "logical", "mode": "or", "rules": appRules}
-	}
-	rules := make([]any, 0, 2)
-	if len(own) > 0 {
-		rules = append(rules, own)
-	}
-	rules = append(rules, appMatch)
-	logical["rules"] = rules
-	if invert {
-		logical["invert"] = true
-	}
-	return logical, nil
-}
-
-// configRuleIsEmpty is RouteRule.isEmpty judged on the effective action. For a
-// custom rule it builds the JSON without any outbound tag and counts keys.
-func configRuleIsEmpty(rule simpleConfigRouteRule) bool {
-	ruleType := configRuleType(rule.Type)
-	if ruleType != configRuleTypeCustom {
-		if ruleType == configRuleTypeEndpointPref {
-			return false
-		}
-		if configIsSimpleAddressRule(ruleType) {
-			return configBlankList(rule.Domain) && configBlankList(rule.DomainSuffix) &&
-				configBlankList(rule.DomainKeyword) && configBlankList(rule.DomainRegex) &&
-				configBlankList(rule.RuleSet) && configBlankList(rule.IPCIDR)
-		}
-		return configBlankList(rule.ProcessName) && configBlankList(rule.ProcessPath)
-	}
-	size := len(configRuleJSON(rule, ""))
-	switch configEffectiveAction(rule) {
-	case "route", "route-options", "hijack-dns":
-		return size <= 1
-	default:
-		return false
-	}
-}
-
 // --- the route profile (RouteProfile.defaultProfile + the global table) ------
 
 // configRouteProfile is the build's view of the Default profile: the Route DNS
@@ -381,40 +136,6 @@ type configRouteProfile struct {
 	name              string
 	defaultOutboundID int64
 	rules             []simpleConfigRouteRule
-}
-
-func configDefaultRouteRule() simpleConfigRouteRule {
-	return simpleConfigRouteRule{
-		Name:       "Route DNS",
-		Type:       configRuleTypeCustom,
-		Action:     "hijack-dns",
-		Protocol:   "dns",
-		OutboundID: outboundIDDirect,
-	}
-}
-
-// configDuplicatesDefaultDNSHijack reports whether a stored row adds nothing to
-// the implicit Route DNS rule. A hijack rule carrying any extra condition is a
-// different rule and is kept.
-func configDuplicatesDefaultDNSHijack(rule simpleConfigRouteRule) bool {
-	if configEffectiveAction(rule) != "hijack-dns" {
-		return false
-	}
-	return reflect.DeepEqual(configRuleJSON(rule, ""), configRuleJSON(configDefaultRouteRule(), ""))
-}
-
-// configKeptGlobalPolicyReject is the policy drop Global/Direct must retain
-// after the table is replaced: the bundled Block QUIC rule (reject udp/443).
-func configKeptGlobalPolicyReject(rule simpleConfigRouteRule, action string) bool {
-	if action != "reject" || strings.TrimSpace(strings.ToLower(rule.Network)) != "udp" {
-		return false
-	}
-	for _, port := range rule.Port {
-		if strings.TrimSpace(port) == "443" {
-			return true
-		}
-	}
-	return false
 }
 
 // configUsedOutboundIDs is RouteProfile.usedOutboundIds: deduplicated, limited

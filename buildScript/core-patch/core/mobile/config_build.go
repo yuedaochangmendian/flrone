@@ -458,36 +458,6 @@ func configParseDomainSelectors(items []string, sink *configDomainSelectors) {
 	})
 }
 
-func (builder *configBuilder) addRuleSet(raw, where string) error {
-	pre := &builder.pre
-	entry := strings.TrimSpace(raw)
-	if entry == "" {
-		return nil
-	}
-	tag := configRuleSetTagFor(entry)
-	if pre.ruleSetTags[tag] {
-		return nil
-	}
-	listed := ""
-	if configIsRuleSetURL(entry) {
-		listed = entry
-	} else if entry == configAdblockTag {
-		listed = configAdblockURL
-	} else if catalogURL, ok := builder.inputs.RuleSetCatalog.URLOf(entry); ok {
-		listed = catalogURL
-	}
-	if listed == "" {
-		return fmt.Errorf("Unknown rule-set %q in %s", entry, where)
-	}
-	mirrored, err := configMirrorLink(listed, builder.settings.RuleSetMirror)
-	if err != nil {
-		return fmt.Errorf("Rule-set %q in %s: %v", entry, where, err)
-	}
-	pre.ruleSetTags[tag] = true
-	pre.ruleSets = append(pre.ruleSets, configRuleSetDefinition{tag: tag, url: mirrored})
-	return nil
-}
-
 // configJSONRuleSetTags walks a JSON document (a DNS object) and collects every
 // `rule_set` value, string or string array. Malformed JSON yields no tags; the
 // DNS section itself reports the parse error.
@@ -527,13 +497,6 @@ func configJSONRuleSetTags(text string) []string {
 	}
 	walk(document)
 	return out
-}
-
-func configRuleDisplayName(rule simpleConfigRouteRule, index int) string {
-	if strings.TrimSpace(rule.Name) != "" {
-		return rule.Name
-	}
-	return "#" + fmt.Sprint(index+1)
 }
 
 // collectECHQueryName is BuildState.collectEchQueryName: without a static
@@ -1107,36 +1070,6 @@ func (builder *configBuilder) appendDNSRoute(rules *[]any, conditions map[string
 	*rules = append(*rules, route)
 }
 
-// configAppInboundTags are the app-facing inbounds this build actually emits:
-// mixed only when the service mode enables it (proxy always does), tun only
-// in VPN mode. With no such inbound the resolve rule carries no condition.
-func (builder *configBuilder) configAppInboundTags() []string {
-	tags := make([]string, 0, 2)
-	if builder.settings.MixedInboundEnabled(builder.inputs.Mode) {
-		tags = append(tags, tagMixedIn)
-	}
-	if builder.vpnMode {
-		tags = append(tags, tagTunIn)
-	}
-	return tags
-}
-
-// configOutboundName is OutboundIds.toName.
-func configOutboundName(id int64) string {
-	switch id {
-	case outboundIDProxy:
-		return "proxy"
-	case outboundIDDirect:
-		return "direct"
-	case outboundIDBlock:
-		return "block"
-	case outboundIDWarpBypass:
-		return "warp-bypass"
-	default:
-		return "unknown"
-	}
-}
-
 func (builder *configBuilder) directDomainResolver() map[string]any {
 	// A user DNS object owns its own servers: dns-direct is not emitted then, and
 	// naming it left a dangling reference the kernel refused to start with.
@@ -1147,36 +1080,6 @@ func (builder *configBuilder) directDomainResolver() map[string]any {
 		"server":   tagDNSDirect,
 		"strategy": builder.ctx.directDomainStrategy(),
 	}
-}
-
-func configHasRouteOption(ruleJSON map[string]any) bool {
-	for _, key := range configRouteOptionKeys {
-		if _, present := ruleJSON[key]; present {
-			return true
-		}
-	}
-	return false
-}
-
-func (builder *configBuilder) adblockRule() map[string]any {
-	return map[string]any{"action": "reject", "rule_set": []any{configAdblockTag}}
-}
-
-// buildRuleSetArray is buildRuleSetArray (:1916-1955): the profile's sets, then
-// adblock; always present.
-func (builder *configBuilder) buildRuleSetArray() ([]any, error) {
-	out := make([]any, 0, len(builder.pre.ruleSets)+1)
-	for _, definition := range builder.pre.ruleSets {
-		out = append(out, builder.remoteRuleSet(definition.tag, definition.url))
-	}
-	if builder.settings.AdblockEnable && !builder.pre.ruleSetTags[configAdblockTag] {
-		mirrored, err := configMirrorLink(configAdblockURL, builder.settings.RuleSetMirror)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, builder.remoteRuleSet(configAdblockTag, mirrored))
-	}
-	return out, nil
 }
 
 func (builder *configBuilder) remoteRuleSet(tag, url string) map[string]any {
@@ -1290,11 +1193,6 @@ func configParseJSONObject(text string) map[string]any {
 		return map[string]any{}
 	}
 	return object
-}
-
-func configJSONArray(object map[string]any, key string) []any {
-	value, _ := object[key].([]any)
-	return value
 }
 
 func configStringsToAny(values []string) []any {

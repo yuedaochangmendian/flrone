@@ -167,16 +167,3 @@ func profileStoredStripMultiplex(object map[string]any) {
 	profileStoredStripBlockInPlace(block, profileExportMuxKeys)
 	profileStoredStripBlock(block, "brutal", profileExportMuxBrutalKeys)
 }
-
-// profileStoredStripList filters every object item of an array field.
-func profileStoredStripList(object map[string]any, key string, allowed map[string]bool) {
-	items, ok := object[key].([]any)
-	if !ok {
-		return
-	}
-	for _, item := range items {
-		if block, ok := item.(map[string]any); ok {
-			profileStoredStripBlockInPlace(block, allowed)
-		}
-	}
-}

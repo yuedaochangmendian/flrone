@@ -29,9 +29,8 @@ flutter:
   assets:
     - assets/images/
     - assets/images/platforms/
-    - assets/fonts/
     - assets/licenses/
-    - assets/schema/
+    - assets/schema/sing-box.json
   shaders:
     - shaders/liquid_glass.frag
     - shaders/ink_sparkle.frag
@@ -40,9 +39,6 @@ flutter:
     - family: JetBrainsMono
       fonts:
         - asset: assets/fonts/JetBrainsMono-Regular.ttf
-    - family: Twemoji
-      fonts:
-        - asset: assets/fonts/Twemoji.Mozilla.ttf
   module:
     androidX: true
     androidPackage: io.flrone.ui

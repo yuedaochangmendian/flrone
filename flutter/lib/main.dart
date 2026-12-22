@@ -36,7 +36,6 @@ Future<void> main() async {
       'cilium/ebpf': 'cilium-ebpf-LICENSE',
       'ulikunitz/xz': 'xz-LICENSE',
       'JetBrains Mono': 'JetBrainsMono-OFL.txt',
-      'Twemoji (Mozilla)': 'Twemoji-Mozilla.txt',
       'circle_flags': 'circle_flags-LICENSE.txt',
     }.entries) {
       yield LicenseEntryWithLineBreaks([

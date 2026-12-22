@@ -135,54 +135,6 @@ func profileS5ImportGate(node *profileImportedNode) error {
 	return nil
 }
 
-// profileImportJuicityLink follows Juicity.parseFromLink: the user-info is
-// uuid:password (QUrl splits at the first literal ':'), TLS is forced on, the
-// port defaults to 443 and an empty uuid or server refuses the profile.
-func profileImportJuicityLink(link profileParsedLink) (*profileImportedNode, error) {
-	if !link.IsValid() || link.Host == "" {
-		return nil, profileUnsupported("malformed juicity link: invalid host or port")
-	}
-	if !profileHostValidForStored(link.Host) {
-		return nil, profileUnsupported("host form is not byte-identical to Kotlin's normalization yet")
-	}
-	uuid, password := link.UserInfoPair()
-	if uuid == "" {
-		return nil, profileUnsupported("malformed juicity link: no uuid in the user-info")
-	}
-	// Tls.parseFromLink reports an Error for security=reality without pbk,
-	// which refuses the whole profile on the Kotlin path; refuse it here too.
-	if strings.EqualFold(strings.TrimSpace(link.Query.Value("security")), "reality") && !link.Query.Has("pbk") {
-		return nil, profileUnsupported("juicity security=reality requires pbk")
-	}
-	tls, _, err := profileImportTLS(link, true, false)
-	if err != nil {
-		return nil, err
-	}
-	// Juicity forces tls.enabled=true after tls.parseFromLink.
-	if len(tls) == 0 {
-		tls = map[string]any{"enabled": true}
-	} else {
-		tls["enabled"] = true
-	}
-	port := link.PortOrDefault(0)
-	if port == 0 {
-		port = 443
-	}
-	fields := map[string]any{}
-	if uuid != "" {
-		fields["uuid"] = uuid
-	}
-	if password != "" {
-		fields["password"] = password
-	}
-	node := &profileStoredAdvanced{
-		Type: "juicity", Name: link.Fragment, Server: link.Host, Port: port,
-		Fields: fields, TLS: tls, HasTLS: true,
-	}
-	profileImportAdvancedDialFields(link, node)
-	return profileAdvancedNode(node)
-}
-
 // profileImportNaiveLink follows Naive.parseFromLink. The escaped link is
 // parsed exactly like the Kotlin wrapper: only the TLS fields proven by naive
 // are read (sni/certificate/certificate_path/fragment/ECH), and the scheme
@@ -338,83 +290,6 @@ func profileImportSSHLink(link profileParsedLink) (*profileImportedNode, error) 
 	}
 	profileImportAdvancedDialFields(link, node)
 	return profileAdvancedNode(node)
-}
-
-// profileImportTrustTunnelLink follows TrustTunnel.parseFromLink. A link
-// without a host but with a query is the official deep link, which this slice
-// does not port.
-func profileImportTrustTunnelLink(raw string, link profileParsedLink) (*profileImportedNode, error) {
-	if link.Host == "" && profileS5RawQuery(raw) != nil {
-		return nil, profileUnsupported("trusttunnel deep links (tt://?<base64 TLV payload>) are not ported yet")
-	}
-	if !link.IsValid() || link.Host == "" {
-		return nil, profileUnsupported("malformed trusttunnel link: invalid host or port")
-	}
-	if !profileHostValidForStored(link.Host) {
-		return nil, profileUnsupported("host form is not byte-identical to Kotlin's normalization yet")
-	}
-	query := link.Query
-	fields := map[string]any{}
-	if link.UserName != "" {
-		fields["username"] = link.UserName
-	}
-	if link.Password != "" {
-		fields["password"] = link.Password
-	}
-	quic := false
-	if query.Has("health_check") && query.Value("health_check") == "true" {
-		fields["health_check"] = true
-	}
-	if query.Has("congestion_control") {
-		quic = true
-		if value := profileTrustTunnelCongestionImport(query.Value("congestion_control")); value != "" {
-			fields["quic_congestion_control"] = value
-		}
-	}
-	if quic {
-		fields["quic"] = true
-	}
-	if query.Has("custom_sni") {
-		if value := strings.TrimSpace(query.Value("custom_sni")); value != "" {
-			fields["custom_sni"] = value
-		}
-	}
-	if query.Has("client_random") {
-		if value := strings.TrimSpace(query.Value("client_random")); value != "" {
-			fields["client_random"] = value
-		}
-	}
-	// Tls.parseFromLink reports an Error for security=reality without pbk.
-	if strings.EqualFold(strings.TrimSpace(query.Value("security")), "reality") && !query.Has("pbk") {
-		return nil, profileUnsupported("trusttunnel security=reality requires pbk")
-	}
-	tls, _, err := profileImportTLS(link, true, true)
-	if err != nil {
-		return nil, err
-	}
-	if len(tls) == 0 {
-		tls = map[string]any{"enabled": true}
-	} else {
-		tls["enabled"] = true
-	}
-	port := link.PortOrDefault(0)
-	if port == 0 {
-		port = 443
-	}
-	// ParseFromLink returns false unless both credentials and the server are
-	// present; the import acceptance gate turns that into a refusal.
-	if username := configJSONString(fields, "username"); username == "" {
-		return nil, profileUnsupported("trusttunnel link has no username")
-	}
-	if password := configJSONString(fields, "password"); password == "" {
-		return nil, profileUnsupported("trusttunnel link has no password")
-	}
-	node := &profileStoredAdvanced{
-		Type: "trusttunnel", Name: link.Fragment, Server: link.Host, Port: port,
-		Fields: fields, TLS: tls, HasTLS: true,
-	}
-	profileImportAdvancedDialFields(link, node)
-	return profileAdvancedNodeWithObject(node, profileS5NewObject(node))
 }
 
 // --- naive helpers ----------------------------------------------------------
@@ -581,21 +456,6 @@ func profileS5SplitSkipEmpty(value, separator string) []string {
 		}
 	}
 	return out
-}
-
-// profileS5RawQuery is TrustTunnel.Companion.rawQuery: the text after the first
-// '?' of the hierarchical part, up to '#'; nil without a '?'.
-func profileS5RawQuery(link string) *string {
-	head := link
-	if hash := strings.Index(link, "#"); hash >= 0 {
-		head = link[:hash]
-	}
-	question := strings.Index(head, "?")
-	if question < 0 {
-		return nil
-	}
-	query := head[question+1:]
-	return &query
 }
 
 // --- Clash -----------------------------------------------------------------

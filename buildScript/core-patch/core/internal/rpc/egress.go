@@ -19,18 +19,6 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 )
 
-func currentEgress() (iface string, mark uint32) {
-	return defaultInterfaceFinder(), autoRedirectMark.Load()
-}
-
-func defaultInterfaceFinder() string {
-	ifc := netmon.DefaultInterface()
-	if ifc == nil {
-		return ""
-	}
-	return ifc.Name
-}
-
 var autoRedirectMark atomic.Uint32
 
 // The interface choice of sing-box's auto_detect_interface: the running box's own, else the same rule on the core's monitor.

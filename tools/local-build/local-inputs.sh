@@ -16,7 +16,7 @@
 # Steps, mirroring the CI actions:
 #   flutter        flutter/build/host/outputs/repo (io.flrone.ui:flutter_release)
 #   core           deployment/android-cshared/<abi>/libthrone.so
-#   schema         app/src/main/assets/schema/sing-box.json
+#   schema         flutter/assets/schema/sing-box.json
 #   routeprofiles  app/src/main/assets/routeprofiles/srslist.h + profile/
 #   dashboard      app/src/main/assets/sb-dashboard/index.html
 #
@@ -39,8 +39,8 @@ THRONE_DIR="$LOCAL_BUILD_CACHE/Throne-$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.pro
 THRONE_FLAVOR="${THRONE_FLAVOR:-full}"
 case "$THRONE_FLAVOR" in full|lite) ;; *) echo "error: THRONE_FLAVOR must be full or lite, got $THRONE_FLAVOR" >&2; exit 2 ;; esac
 # One kernel: the MiChongs xiaoba fork (buildScript/apply-core-patch.sh). Its
-# committed schema (flutter/assets/schema/sing-box.michongs.json) is installed into
-# both schema paths instead of regenerating from the kernel. The old
+# committed schema (flutter/assets/schema/sing-box.michongs.json) is installed
+# into the runtime schema path instead of regenerating from the kernel. The old
 # script used to offer a second kernel; that selection is gone.
 THRONE_KERNEL=michongs
 MICHONGS_SCHEMA="$ROOT/flutter/assets/schema/sing-box.michongs.json"
@@ -52,10 +52,9 @@ SINGBOX_FORK_VERSION="${SINGBOX_FORK_VERSION:-v1.15.0-beta.3-xiaobaf14g.1}"
 CORE_DEST="$ROOT/deployment/android-cshared"
 if [ "$THRONE_FLAVOR" = lite ]; then CORE_DEST="$CORE_DEST-lite"; fi
 CORE_STAMP="$CORE_DEST/.input-stamp"
-SCHEMA_OUT="$ROOT/app/src/main/assets/schema/sing-box.json"
 # The Flutter JSON editor bundles its own copy of the same generated schema
-# (pubspec assets/schema/). It is checked in so the AAR can build before the
-# kernel step runs; every generation must overwrite it or the editor drifts.
+# (pubspec assets/schema/sing-box.json). It is checked in so the AAR can build
+# before the kernel step runs; every generation must overwrite it or the editor drifts.
 FLUTTER_SCHEMA="$ROOT/flutter/assets/schema/sing-box.json"
 ROUTE_DEST="$ROOT/app/src/main/assets/routeprofiles"
 DASH_DEST="$ROOT/app/src/main/assets/sb-dashboard"
@@ -277,8 +276,7 @@ step_schema() {
     stamp="$(schema_input_stamp)"
     [ -s "$MICHONGS_SCHEMA" ] || die "missing committed michongs schema: $MICHONGS_SCHEMA"
     say "installing the committed MiChongs schema (no kernel regeneration)"
-    mkdir -p "$(dirname "$SCHEMA_OUT")" "$(dirname "$FLUTTER_SCHEMA")"
-    cp -f "$MICHONGS_SCHEMA" "$SCHEMA_OUT"
+    mkdir -p "$(dirname "$FLUTTER_SCHEMA")"
     cp -f "$MICHONGS_SCHEMA" "$FLUTTER_SCHEMA"
     mkdir -p "$STAMP_DIR"
     printf '%s\n' "$stamp" > "$SCHEMA_STAMP"
@@ -367,15 +365,15 @@ check_all() {
         check_dir "$CORE_DEST"
         IFS=',' read -r -a _abis <<< "${ABIS:-arm64-v8a}"; for abi in "${_abis[@]}"; do check_file "$CORE_DEST/$abi/libthrone.so"; done
     fi
-    check_file "$SCHEMA_OUT"
-    if [ -s "$SCHEMA_OUT" ]; then
+    check_file "$FLUTTER_SCHEMA"
+    if [ -s "$FLUTTER_SCHEMA" ]; then
         check_stamp "$SCHEMA_STAMP" "$(schema_input_stamp)" "schema" "--only=schema"
         if [ ! -f "$SCHEMA_SOURCE_STAMP" ] || [ "$(cat "$SCHEMA_SOURCE_STAMP")" != "$THRONE_KERNEL" ]; then
             echo "stale: schema source (want $THRONE_KERNEL; run: bash tools/local-build/local-inputs.sh --only=schema)"
             missing=1
         fi
-        # The tracked flutter copy is intentionally restored after a build (the
-        # flavor schema is a build artifact), so it is not compared here.
+        # The tracked flutter copy is the runtime schema asset itself; a clean
+        # tree already has it byte-identical to the committed michongs schema.
     fi
     check_file "$ROUTE_DEST/srslist.h"
     if [ -s "$ROUTE_DEST/srslist.h" ]; then

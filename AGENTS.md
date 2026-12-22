@@ -30,9 +30,9 @@ Flrone 是 sing-box 内核的 Android GUI：Throne 引擎 + Flutter/Prism UI，K
 
 ## 构建与测试
 
-- 钉版：Flutter **3.50.0**（`E:\hu\toolchain\flutter-3.50.0`；共享 `flutter` 为 3.47.8，勿混用）、Go **1.27.4**、JDK **17（CI：`.github/actions/android-build/action.yml`）／21（本地：`tools/local-build/local-env.sh`）**、compileSdk 37 / targetSdk 36 / minSdk 24、NDK 28.2.13676358、Gradle 8.14.7（不支持 Gradle 9）。
-- 本地入口：`source tools/local-build/local-env.sh`；`bash tools/local-build/local-inputs.sh`（`--check` 校验，`--only=flutter,core,schema,...` 跑子集，`--force*` 重建；kernel/AAR 按内容 stamp 复用）。`CORE_JOBS=3` 可并行 3 ABI。
-- schema 双写：`local-inputs --only=schema` 同时写 app 与 flutter 两份；CI 先建 ThroneCore 再建 AAR。
+- 钉版：Flutter **3.50.0**（`E:\hu\toolchain\flutter-3.50.0`；共享 `flutter` 为 3.47.8，勿混用）、Go **CI pin 1.27.4**（本地 `E:\hu\toolchain\go1.27.5`；`local-env.sh` 自动发现 `go*/bin/go` / `go-*/bin/go` 且取 ≥1.26 的最新版，与 CI pin 不一致会警告；pin 来自 `.github/actions/throne-core/action.yml`）、JDK **17（CI：`.github/actions/android-build/action.yml`）／21（本地：`tools/local-build/local-env.sh`）**、compileSdk 37 / targetSdk 36 / minSdk 24、NDK 28.2.13676358（`local-env.sh` 从 `buildSrc/…/Helpers.kt` 的 `ndkVersion` 推导）、Gradle 8.14.7（不支持 Gradle 9）。
+- 本地入口：`source tools/local-build/local-env.sh`（全部默认值挂在 `LOCAL_TOOLCHAIN_ROOT`，默认 `E:/hu/toolchain`；Flutter/Go/NDK pin 从 CI 配置读取）；`bash tools/local-build/local-env.sh --check` 只校验工具链并返回退出码；`bash tools/local-build/local-inputs.sh`（`--check` 校验，`--only=flutter,core,schema,...` 跑子集，`--force*` 重建；kernel/AAR 按内容 stamp 复用）。`CORE_JOBS=3` 可并行 3 ABI。
+- schema 单写：`local-inputs --only=schema` 把已提交的 MiChongs schema 装到 `flutter/assets/schema/sing-box.json`（唯一随包 schema）；CI 先建 ThroneCore 再建 AAR。
 - Dart 改动后必须重建 AAR（`local-inputs --only=flutter`）。
 - 门禁命令（裸跑取退出码，禁止管道吞失败码）：
 
@@ -66,7 +66,7 @@ python tools/diagnostics/import_cycle_audit.py --self-test
 
 ## 发布 SOP
 
-- **预览（默认）**：`source tools/local-build/local-env.sh` → 缺输入时 `bash tools/local-build/local-inputs.sh` → `bash tools/local-build/local-release.sh`（`--build-only` 只到 `dist/`）。脚本按 stamp 刷新 kernel/AAR/schema，自动取该线最大 `vX.Y.Z-pre.N` + 1；读取失败即中止。签名用 `throne-release` keystore（见 `docs/local-build.md`，换钥会破坏覆盖安装）；预览默认 arm64-v8a 单 APK + `SHA256SUMS`，不带 `throne-update.json`，`prerelease=true`；发布后删除更旧预览。
+- **预览（默认）**：`source tools/local-build/local-env.sh` → `bash tools/local-build/local-release.sh`（`--build-only` 只到 `dist/`）。脚本先做预检（gh、干净树、版本号、自动取该线最大 `vX.Y.Z-pre.N` + 1——读取失败即中止、签名密钥），再一次性调用 `local-inputs.sh` 按 stamp 刷新全部输入（含 `--check`），共享逻辑在 `tools/local-build/release-lib.sh`。签名用 `throne-release` keystore（见 `docs/local-build.md`，换钥会破坏覆盖安装）；预览默认 arm64-v8a 单 APK + `SHA256SUMS`，不带 `throne-update.json`，`prerelease=true`；发布后删除更旧预览。
 - **正式（必须用户明确要求）**：在 `main` dispatch `Stable release`（`version=VERSION_NAME`），先跑 `ci.yml`，再以 `channel=stable` / `build-number=999` 构建，发布 `vX.Y.Z` + `--latest`，资产含 3 APK + `SHA256SUMS` + `throne-update.json`。不要把 `-pre.N` 改旗标转正；失败按 `docs/release-runbook.md` 补发。
 - 版本号：新版本线才 bump `nb4a.properties`（正则/字节级，保持 LF）；同线预览由脚本自增。
 - `CHANGELOG.md` 顶部必须有对应 `#### <version>` 段，`CHANGELOG.zh-CN.md` 同版本同分组；无功能变化不发预览。
@@ -80,9 +80,9 @@ python tools/diagnostics/import_cycle_audit.py --self-test
 
 ## 环境
 
-- 工具链统一在 `E:\hu\toolchain`（SDK、JDK 21、Flutter 3.50.0、Go 1.27.4、Gradle home、pub cache、sqlite3）；C 盘旧路径为 junction。
+- 工具链统一在 `E:\hu\toolchain`（SDK、JDK 21、Flutter 3.50.0、Go 1.27.5、Gradle home、pub cache、sqlite3）；C 盘旧路径为 junction。`local-env.sh` 的 `LOCAL_TOOLCHAIN_ROOT` 可整体改根。
 - Git Bash：`source /e/hu/toolchain/env.sh`；PowerShell：`. E:\hu\toolchain\env.ps1`（必须 UTF-8 BOM；ExecutionPolicy 用 `Bypass`）。`local-env.sh` 负责 MSYS 路径转换。
-- Windows `flutter test` 需要 `BACKUP_TEST_SQLITE=E:\hu\toolchain\sqlite3\sqlite3.dll`，否则备份用例会裸崩。
+- Windows `flutter test` 需要 `BACKUP_TEST_SQLITE`；`local-env.sh` 默认指向 `E:\hu\toolchain\sqlite3\sqlite3.dll`（存在时），否则备份用例会裸崩。
 - 用户环境变量用 `[Environment]::SetEnvironmentVariable(名称, 值, "User")`；`setx` 会把引号写进值。
 
 ## 已知坑

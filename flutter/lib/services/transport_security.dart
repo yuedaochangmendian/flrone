@@ -10,7 +10,6 @@
 import 'dart:io';
 
 /// Fixed, URL-free messages: an exception text must never carry a token.
-const String cleartextRequiresHttps = 'HTTPS is required for this connection';
 const String cleartextOptInRequired =
     'Cleartext HTTP needs an explicit local-network opt-in';
 const String cleartextHostRejected =

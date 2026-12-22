@@ -15,8 +15,6 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
 
     val size: Int get() = map.size
 
-    fun urlOf(name: String): String? = map[name]
-
     fun names(): List<String> = nameList
 
     /** Case-insensitive: exact match, then prefix matches, then substring matches, each in list order. */

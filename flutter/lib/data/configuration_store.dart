@@ -1457,29 +1457,6 @@ class ConfigurationStore {
     return updated;
   });
 
-  /// One serialized read-modify-write of a profile row.
-  ///
-  /// The node counterpart of [editGroup]: `edit` runs inside the store's edit
-  /// lock, returns the row to store, and `null` means "nothing to write" (an
-  /// exception leaves the document untouched). Returns the stored row, or null
-  /// when the profile is absent.
-  Future<NodeRow?> editNode(int id, NodeRow? Function(NodeRow node) edit) =>
-      _synchronized(() async {
-        if (readOnly) {
-          throw StateError(
-            'profiles document is read-only in the UI engine; relay the edit to the owner',
-          );
-        }
-        final doc = await _documentLocked();
-        final index = doc.profiles.indexWhere((p) => p.id == id);
-        if (index < 0) return null;
-        final updated = edit(doc.profiles[index]);
-        if (updated == null) return null;
-        doc.profiles[index] = updated;
-        await _persist(doc);
-        return updated;
-      });
-
   Future<bool> deleteGroup(int id) async {
     late final bool removed;
     await _edit((doc) {

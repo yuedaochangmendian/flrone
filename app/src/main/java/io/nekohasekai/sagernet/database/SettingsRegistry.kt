@@ -134,9 +134,6 @@ object SettingsRegistry {
     const val LOOPBACK_ADDRESS = "127.0.0.1"
     const val LAN_ADDRESS = "::"
 
-    /** Sign-encoded interval minutes below this count as off (GuiUtils.hpp:45-59). */
-    const val MIN_AUTO_UPDATE_MINUTES = 30
-
     // ------------------------------------------------------------------------------------------------ general
 
     /** Android "Auto connect" (decision D6). */
