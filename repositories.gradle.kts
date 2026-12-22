@@ -22,6 +22,10 @@ repositories {
     // copied from the Gradle cache so resolution works offline.
     maven { url = uri(rootProject.file("flutter/build/host/outputs/repo")) }
     // Fallback for the Flutter engine artifacts if the local repo is missing any.
-    maven { url = uri("https://storage.flutter-io.cn/download.flutter.io") }
+    // Try the canonical host first (GitHub Actions runners resolve it reliably);
+    // the China mirror stays as the fallback for networks where Google Storage is
+    // slow or blocked. Gradle disables a repository after an HTTP error, so a
+    // 5xx from the mirror must not be the first attempt.
     maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
+    maven { url = uri("https://storage.flutter-io.cn/download.flutter.io") }
 }
