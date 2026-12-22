@@ -1129,6 +1129,19 @@ func releaseActionSlot() {
 }
 """
 
+# tunUseMu (and protectTun below, emitted after bridgeTun) keeps a dial
+# goroutine's protect call from using a JNI global ref after throne_stop_tun
+# released it. Emitted verbatim so every regeneration keeps the checked-in
+# runtime's tun lifetime locking.
+_TUN_PROTECT_SUPPORT = """// tunUseMu keeps a protect call and a stop from overlapping. The tun token is a
+// JNI global ref that throne_stop_tun deletes; a dial goroutine that read the
+// pointer under bridgeMu and then called C.call_protect outside the lock could
+// reach a ref the stop had already released, which is undefined behaviour in
+// JNI. Callers hold tunUseMu across "read the token and use it"; stop holds it
+// across "clear the token and release it".
+var tunUseMu sync.Mutex
+"""
+
 _ENCODE_ACTION_RESULT = """// encodeActionResult marshals one ActionResult. An unencodable handler value
 // must still produce an error frame; otherwise the Dart Completer waits for
 // the full 30s timeout on what is already a completed Go action.
@@ -1309,12 +1322,13 @@ var (
 \tbridgeFd    int32
 \tbridgeTunI  unsafe.Pointer
 \tmessagePort int64 = -1
-\t// portDropWarned keeps a dead port from logging once per event: the first
+\t// portDropWarned keeps a dead port from logging once per post: the first
 \t// rejected post is worth a line, the next ten thousand are not. Reset by
 \t// attachMessagePort.
 \tportDropWarned bool
 )
 
+{_TUN_PROTECT_SUPPORT}
 {_ACTION_SLOT_SUPPORT}
 var (
 \terrCallback = errors.New("bridge: platform callback failed")
@@ -1328,6 +1342,12 @@ func throne_register_callbacks(table *C.throne_callbacks_t) {{
 
 //export throne_start_tun
 func throne_start_tun(fd C.int32_t, tun unsafe.Pointer) C.int32_t {{
+\t// Held so a start cannot overwrite the token while a protect call is using
+\t// it (see tunUseMu). A second start leaks the previous ref only if the
+\t// caller hands a new one without stopping first, which the Kotlin side does
+\t// not do: OpenTun caches the fd and reuses the established token.
+\ttunUseMu.Lock()
+\tdefer tunUseMu.Unlock()
 \tbridgeMu.Lock()
 \tdefer bridgeMu.Unlock()
 \tbridgeFd = int32(fd)
@@ -1337,6 +1357,10 @@ func throne_start_tun(fd C.int32_t, tun unsafe.Pointer) C.int32_t {{
 
 //export throne_stop_tun
 func throne_stop_tun() {{
+\t// Held across the whole clear-and-release so no protect call can be using
+\t// the token while its global ref is deleted (see tunUseMu).
+\ttunUseMu.Lock()
+\tdefer tunUseMu.Unlock()
 \tbridgeMu.Lock()
 \ttun := bridgeTunI
 \tbridgeFd = 0
@@ -1351,6 +1375,19 @@ func bridgeTun() unsafe.Pointer {{
 \tbridgeMu.Lock()
 \tdefer bridgeMu.Unlock()
 \treturn bridgeTunI
+}}
+
+// protectTun calls the platform's protect for fd through the live tun token.
+// The token is read and used under tunUseMu, so throne_stop_tun cannot delete
+// the global ref mid-call; a nil token (no tun established) skips the call.
+func protectTun(fd int32) {{
+\ttunUseMu.Lock()
+\tdefer tunUseMu.Unlock()
+\ttun := bridgeTun()
+\tif tun == nil {{
+\t\treturn
+\t}}
+\tC.call_protect(tun, C.int32_t(fd))
 }}
 
 // --- Dart message port ------------------------------------------------------
@@ -1760,7 +1797,7 @@ func (bridgePlatformImpl) ClearDNSCache()  {{ platformRequest("clear_dns_cache",
 
 func (bridgePlatformImpl) AutoDetectInterfaceControl(fd int32) error {{
 \t// autoDetectInterfaceControl means protect on Android; no platform round-trip.
-\tC.call_protect(bridgeTun(), C.int32_t(fd))
+\tprotectTun(fd)
 \treturn nil
 }}
 
@@ -1798,10 +1835,29 @@ func (bridgePlatformImpl) StartDefaultInterfaceMonitor(listener InterfaceUpdateL
 \tif monitorHandles.m == nil {{
 \t\tmonitorHandles.m = make(map[InterfaceUpdateListener]int64)
 \t}}
+\t// A re-start of the same listener replaces its handle; the old one is
+\t// released so it cannot stay in the table for the process lifetime.
+\tprevious, hadPrevious := monitorHandles.m[listener]
 \th := handleNew(listener)
 \tmonitorHandles.m[listener] = h
 \tmonitorHandles.mu.Unlock()
-\treturn strErr(platformRequest("start_default_interface_monitor", map[string]any{{"listener": h}}))
+\tif hadPrevious {{
+\t\thandleRelease(previous)
+\t}}
+\terr := strErr(platformRequest("start_default_interface_monitor", map[string]any{{"listener": h}}))
+\tif err != nil {{
+\t\t// The kernel only registers CloseDefaultInterfaceMonitor after Start
+\t\t// returns nil, so a failed start is never closed by the caller: release
+\t\t// the handle and drop the map entry here, or every failed start leaks
+\t\t// one handle and keeps the listener object alive for the process.
+\t\tmonitorHandles.mu.Lock()
+\t\tif current, ok := monitorHandles.m[listener]; ok && current == h {{
+\t\t\tdelete(monitorHandles.m, listener)
+\t\t}}
+\t\tmonitorHandles.mu.Unlock()
+\t\thandleRelease(h)
+\t}}
+\treturn err
 }}
 
 func (bridgePlatformImpl) CloseDefaultInterfaceMonitor(listener InterfaceUpdateListener) error {{
