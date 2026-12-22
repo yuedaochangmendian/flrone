@@ -136,7 +136,23 @@ object LogExport {
                 isDaemon = true
                 start()
             }
-            if (!process.waitFor(LOGCAT_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+            // Process.waitFor(timeout, TimeUnit) is API 26; the app still supports 24-25.
+            // Watchdog destroys the process at the deadline so the API-1 waitFor returns.
+            val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+            val watchdog = Thread({
+                try {
+                    Thread.sleep(LOGCAT_TIMEOUT_MS)
+                    timedOut.set(true)
+                    process.destroy()
+                } catch (_: InterruptedException) {
+                }
+            }, "logcat-timeout").apply {
+                isDaemon = true
+                start()
+            }
+            process.waitFor()
+            watchdog.interrupt()
+            if (timedOut.get()) {
                 "logcat timed out after ${LOGCAT_TIMEOUT_MS} ms"
             } else {
                 readerThread.join(LOGCAT_READER_JOIN_MS)

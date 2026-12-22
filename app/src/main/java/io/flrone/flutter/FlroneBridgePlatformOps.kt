@@ -1,17 +1,17 @@
 package io.flrone.flutter
 
 import android.Manifest
-import android.app.NotificationManager
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import io.flrone.bridge.FlroneBackup
 import io.flrone.bridge.FlroneEgress
@@ -190,10 +190,11 @@ internal suspend fun saveDocument(activity: FragmentActivity, name: String, cont
     return withContext(Dispatchers.IO) {
         runCatching {
             // A null stream means nothing was written; reporting success here would let the
-            // UI confirm an export that did not happen.
-            val output = host.contentResolver.openOutputStream(uri) ?: error("cannot open $uri")
-            output.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-            true
+            // UI confirm an export that did not happen. The output stream is closed by `use`.
+            host.contentResolver.openOutputStream(uri)?.use { output ->
+                output.write(content.toByteArray(Charsets.UTF_8))
+                true
+            } ?: error("cannot open $uri")
         }.onFailure { io.nekohasekai.sagernet.ktx.Logs.w(it) }.getOrDefault(false)
     }
 }
@@ -358,11 +359,14 @@ internal suspend fun updatesInstall(path: String?): Map<String, Any?> = withCont
 }
 
 /** Opens the vendor's battery-optimisation screen, falling back to the app details. */
+// The general settings row intentionally opens the system exemption request; the
+// app is a user-started VPN and asks only after an explicit tap.
+@SuppressLint("BatteryLife")
 internal fun openBatterySettings(activity: FragmentActivity) {
     runCatching {
         activity.startActivity(
             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                .setData(Uri.parse("package:${app.packageName}"))
+                .setData("package:${app.packageName}".toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }.onFailure {
@@ -395,11 +399,15 @@ internal fun notificationPermissionState(): Map<String, Any?> {
 
 internal fun openNotificationSettings(activity: FragmentActivity) {
     runCatching {
-        activity.startActivity(
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+        } else {
+            // API 24-25 has no per-app notification-settings action; open the app details.
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData("package:${app.packageName}".toUri())
+        }
+        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure { io.nekohasekai.sagernet.ktx.Logs.w(it) }
 }
 

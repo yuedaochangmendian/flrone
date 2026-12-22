@@ -79,6 +79,10 @@ android {
         // Historical findings are frozen in app/lint-baseline.xml; the baseline may only shrink.
         // Any new or reintroduced error fails lintOssDebug (and the nightly/release CI gate).
         baseline = file("lint-baseline.xml")
+        // Dependency freshness is not a correctness gate: a newly published library release
+        // changes the GradleDependency message and would otherwise fail every stable build
+        // until the frozen baseline is regenerated. Version bumps stay deliberate.
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
