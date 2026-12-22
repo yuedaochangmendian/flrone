@@ -1070,14 +1070,28 @@ func (builder *configBuilder) appendDNSRoute(rules *[]any, conditions map[string
 	*rules = append(*rules, route)
 }
 
+// directDomainResolver is the resolver for a build with no tun to own the OS
+// resolver (the test sidecar): it resolves through the direct DNS server.
 func (builder *configBuilder) directDomainResolver() map[string]any {
-	// A user DNS object owns its own servers: dns-direct is not emitted then, and
-	// naming it left a dangling reference the kernel refused to start with.
+	return builder.domainResolver(tagDNSDirect)
+}
+
+// routeDefaultDomainResolver is the route's default domain resolver when the
+// document names none: the remote DNS server with the outbound domain strategy
+// from the settings.
+func (builder *configBuilder) routeDefaultDomainResolver() map[string]any {
+	return builder.domainResolver(tagDNSRemote)
+}
+
+// domainResolver builds a resolver for one of the builder's DNS servers. A user
+// DNS object owns its own servers: none of the builder's tags is emitted then,
+// and naming one left a dangling reference the kernel refused to start with.
+func (builder *configBuilder) domainResolver(server string) map[string]any {
 	if builder.settings.UseDNSObject {
 		return nil
 	}
 	return map[string]any{
-		"server":   tagDNSDirect,
+		"server":   server,
 		"strategy": builder.ctx.directDomainStrategy(),
 	}
 }

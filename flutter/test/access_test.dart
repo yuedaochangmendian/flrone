@@ -254,4 +254,28 @@ void main() {
     // Mode 1 = "bypass selected apps": the selection is the classification itself.
     await smartSelect(tester, 1, expectList: ['com.tencent.mm']);
   });
+
+  testWidgets('has no select-all action and the list clears the foot bar', (
+    tester,
+  ) async {
+    await openAccess(tester, (call) async {
+      if (call.method == 'ready') return ready({'perAppList': <String>[]});
+      if (call.method == 'apps.list') return [visibleApp, chinaApp];
+      return null;
+    });
+    expect(scaffold(tester).iconActions, isEmpty);
+    expect(scaffold(tester).searchActions, isEmpty);
+    final list = find.descendant(
+      of: find.byType(AccessPage),
+      matching: find.byType(ListView),
+    );
+    expect(list, findsOneWidget);
+    final context = tester.element(list);
+    final padding = tester.widget<ListView>(list).padding! as EdgeInsets;
+    expect(
+      padding.bottom,
+      16 + BottomInsetScope.of(context) + MediaQuery.paddingOf(context).bottom,
+    );
+    expect(BottomInsetScope.of(context), greaterThanOrEqualTo(48));
+  });
 }

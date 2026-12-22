@@ -33,14 +33,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the card shows country and city as one location line', (
-    tester,
-  ) async {
+  testWidgets('the location line shows the exit city alone', (tester) async {
     final dashboard = DashboardHarness()..countryName = 'United Kingdom';
     await dashboard.mount(tester);
     await tester.pumpAndSettle();
-    // The exit region is abbreviated to its country code, not the full name.
-    expect(find.text('GB London'), findsOneWidget);
+    expect(find.text('London'), findsOneWidget);
+    expect(find.text('GB London'), findsNothing);
     expect(find.text('Location'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

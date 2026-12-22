@@ -94,7 +94,21 @@ func TestDefaultRouteProvidersKeepRawURLWithoutMirror(t *testing.T) {
 	}
 }
 
-// The default route names dns-direct with no strategy. Taking that verbatim left
+func requireRouteResolver(t *testing.T, route map[string]any, server, strategy string) {
+	t.Helper()
+	resolver, ok := route["default_domain_resolver"].(map[string]any)
+	if !ok {
+		t.Fatalf("default_domain_resolver = %#v, want an object", route["default_domain_resolver"])
+	}
+	if resolver["server"] != server {
+		t.Fatalf("resolver server = %v, want %v", resolver["server"], server)
+	}
+	if resolver["strategy"] != strategy {
+		t.Fatalf("resolver strategy = %v, want %v", resolver["strategy"], strategy)
+	}
+}
+
+// The default route names dns-remote with no strategy. Taking that verbatim left
 // the "Outbound domain strategy" setting with no effect on the route's resolver;
 // the build now fills the gap from the setting, while a document that spells a
 // strategy out still wins.
@@ -104,19 +118,23 @@ func TestDefaultRouteResolverTakesTheSettingStrategy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildNativeRouteSection: %v", err)
 	}
-	resolver, ok := route["default_domain_resolver"].(map[string]any)
-	if !ok {
-		t.Fatalf("default_domain_resolver = %#v, want an object", route["default_domain_resolver"])
-	}
-	if resolver["server"] != tagDNSDirect {
-		t.Fatalf("resolver server = %v, want %v", resolver["server"], tagDNSDirect)
-	}
-	if resolver["strategy"] != "prefer_ipv4" {
-		t.Fatalf("resolver strategy = %v, want the setting's prefer_ipv4", resolver["strategy"])
-	}
+	requireRouteResolver(t, route, tagDNSRemote, "prefer_ipv4")
 }
 
-// A document that names its own strategy keeps it: the setting only fills a gap.
+// A document that names no resolver (a preset table or an older saved one)
+// falls back to the remote resolver with the setting's strategy.
+func TestRouteResolverWithoutDocumentValueIsRemote(t *testing.T) {
+	builder := defaultRouteBuilder(t, 0, "prefer_ipv4")
+	delete(builder.nativeRoute, "default_domain_resolver")
+	route, err := builder.buildNativeRouteSection()
+	if err != nil {
+		t.Fatalf("buildNativeRouteSection: %v", err)
+	}
+	requireRouteResolver(t, route, tagDNSRemote, "prefer_ipv4")
+}
+
+// A document that names its own server and strategy keeps them: the setting
+// only fills a gap.
 func TestRouteResolverKeepsTheDocumentStrategy(t *testing.T) {
 	builder := defaultRouteBuilder(t, 0, "prefer_ipv4")
 	builder.nativeRoute["default_domain_resolver"] = map[string]any{
@@ -127,8 +145,5 @@ func TestRouteResolverKeepsTheDocumentStrategy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildNativeRouteSection: %v", err)
 	}
-	resolver, _ := route["default_domain_resolver"].(map[string]any)
-	if resolver["strategy"] != "ipv6_only" {
-		t.Fatalf("resolver strategy = %v, want the document's ipv6_only", resolver["strategy"])
-	}
+	requireRouteResolver(t, route, tagDNSDirect, "ipv6_only")
 }

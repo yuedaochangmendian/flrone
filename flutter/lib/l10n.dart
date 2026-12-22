@@ -563,7 +563,6 @@ const _zh = <String, String>{
   'Turn on': '开启',
   'Turn off': '关闭',
   'Select all': '全选',
-  'Deselect all': '取消全选',
   'Action': '操作',
   'Time': '时间',
   'Smart select': '智能选择', 'Selected {count} apps': '已选 {count} 个应用',

@@ -379,11 +379,6 @@ func formatUint(value uint64) string {
 	return fmt.Sprintf("%d", value)
 }
 
-// defaultRouteObject is the native route the app starts from: the bundled
-// private / CN split, the QUIC reject and the DNS policy rules the routing
-// screen used to seed through the Throne table, expressed as native rules and
-// providers. Provider URLs come from the installed srslist.h catalog; a name
-// the catalog does not carry falls back to the pinned bett-rules URL layout.
 // remoteRuleSetProvider is the one remote provider shape. The default table and
 // a preset-seeded table both use it, so the mirror choice is applied in one place.
 func remoteRuleSetProvider(catalog simpleRuleSetCatalog, tag string) map[string]any {
@@ -395,6 +390,17 @@ func remoteRuleSetProvider(catalog simpleRuleSetCatalog, tag string) map[string]
 	}
 }
 
+// defaultRouteResolver is the resolver both seeded route tables start from;
+// the build fills in the setting's outbound-domain strategy when it names none.
+func defaultRouteResolver() map[string]any {
+	return map[string]any{"server": tagDNSRemote}
+}
+
+// defaultRouteObject is the native route the app starts from: the bundled
+// private / CN split, the QUIC reject and the DNS policy rules the routing
+// screen used to seed through the Throne table, expressed as native rules and
+// providers. Provider URLs come from the installed srslist.h catalog; a name
+// the catalog does not carry falls back to the pinned bett-rules URL layout.
 func defaultRouteObject(catalog simpleRuleSetCatalog) map[string]any {
 	providers := make([]any, 0, 8)
 	for _, tag := range []string{
@@ -434,7 +440,7 @@ func defaultRouteObject(catalog simpleRuleSetCatalog) map[string]any {
 		"rules":                   rules,
 		"rule_set":                providers,
 		"final":                   "proxy",
-		"default_domain_resolver": map[string]any{"server": "dns-direct"},
+		"default_domain_resolver": defaultRouteResolver(),
 	}
 }
 
@@ -1012,8 +1018,9 @@ func routeObjectAddCatalogProviders(route map[string]any, tags []string, catalog
 
 // routeObjectFromPresetRules builds a startable table from a preset's rules: the
 // rules verbatim, a remote provider for every rule-set tag they reference, and
-// the same final the default table uses. A preset carries no URLs, so the mirror
-// choice is honoured exactly as it is for the bundled default.
+// the same final and default domain resolver the default table uses. A preset
+// carries no URLs, so the mirror choice is honoured exactly as it is for the
+// bundled default.
 func routeObjectFromPresetRules(catalog simpleRuleSetCatalog, rules []any) (map[string]any, error) {
 	tags := routeObjectReferencedTags(rules)
 	providers := make([]any, 0, len(tags))
@@ -1021,9 +1028,10 @@ func routeObjectFromPresetRules(catalog simpleRuleSetCatalog, rules []any) (map[
 		providers = append(providers, remoteRuleSetProvider(catalog, tag))
 	}
 	route := map[string]any{
-		"rules":    rules,
-		"rule_set": providers,
-		"final":    "proxy",
+		"rules":                   rules,
+		"rule_set":                providers,
+		"final":                   "proxy",
+		"default_domain_resolver": defaultRouteResolver(),
 	}
 	if err := normalizeRouteObject(route); err != nil {
 		return nil, fmt.Errorf("the preset is not a valid routing table: %w", err)

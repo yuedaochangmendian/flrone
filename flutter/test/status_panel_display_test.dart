@@ -261,8 +261,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('203.0.113.9'), findsOneWidget);
-    // The exit region (country + city) paints from the egress answer.
-    expect(find.text('GB London'), findsOneWidget);
+    // The exit city paints from the egress answer.
+    expect(find.text('London'), findsOneWidget);
+    expect(find.text('GB London'), findsNothing);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

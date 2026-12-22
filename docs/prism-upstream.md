@@ -169,9 +169,12 @@ So three kit files carry a local patch again, restored from `c4c591b7` and
   changed without moving the route; and `LiftedBarItemScope`.
 - `app.dart` — `PrismApp` installs the observer on its navigator.
 - `popup.dart` — a popup anchored inside a lifted item resolves no rect, as
-  the lifted copy is laid out at the overlay's origin and painted at the slot.
+  the lifted copy is laid out at the overlay's origin and painted at the slot;
+  the anchor tracker falls back to the end of the bar (and retries after the
+  frame) instead of pinning the popup to the top-left origin.
 
-`bar_presence_route_test.dart` pins both halves again.
+`bar_presence_route_test.dart` pins both halves again, and `popup_test.dart`
+pins the end-of-bar fallback a lifted anchor takes.
 `tools/diagnostics/prism_diff.py --record` was re-run, so the baseline knows.
 
 ## Why vendored

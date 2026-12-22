@@ -310,17 +310,17 @@ func (builder *configBuilder) buildNativeRouteSection() (map[string]any, error) 
 	if _, reason := nativeRouteOutboundID(final, builder.inputs.Profiles); reason != "" && final != tagProxy && final != tagDirect {
 		final = tagProxy
 	}
-	resolver := any(builder.directDomainResolver())
+	computed := builder.routeDefaultDomainResolver()
+	resolver := any(computed)
 	if value, present := builder.nativeRoute["default_domain_resolver"]; present && value != nil {
-		// A document resolver replaces the computed one, but only its server: the
-		// outbound-domain strategy comes from the setting, not from the document.
-		// The default route names dns-direct with no strategy, so taking it
-		// verbatim left the "Outbound domain strategy" setting with no effect on
-		// the route's resolver at all. A document that spells a strategy out
-		// still wins — the setting only fills the gap.
+		// A document resolver keeps its own server; the outbound-domain strategy
+		// falls back to the setting's when the document names none. The default
+		// route names dns-remote with no strategy, so taking it verbatim left the
+		// "Outbound domain strategy" setting with no effect on the route's
+		// resolver at all. A document that spells a strategy out still wins — the
+		// setting only fills the gap.
 		resolver = value
 		object, isObject := value.(map[string]any)
-		computed := builder.directDomainResolver()
 		if isObject && computed != nil {
 			_, documentHasStrategy := object["strategy"]
 			strategy, computedHasStrategy := computed["strategy"]
@@ -332,8 +332,8 @@ func (builder *configBuilder) buildNativeRouteSection() (map[string]any, error) 
 			}
 		}
 	}
-	// A user DNS object owns its servers: neither the computed dns-direct nor a
-	// document naming it exists then, and the kernel refuses a dangling resolver.
+	// A user DNS object owns its servers: none of the builder's DNS tags is
+	// emitted then, and the kernel refuses a dangling resolver.
 	if builder.settings.UseDNSObject {
 		resolver = nil
 	}

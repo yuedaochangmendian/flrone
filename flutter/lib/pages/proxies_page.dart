@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+
 import '../widgets.dart';
 import '../components/data_subscription.dart';
 import '../components/proxy_card.dart';
 import '../components/proxy_motion.dart';
 import '../components/proxies_setting.dart';
+import '../components/refresh_scroll_view.dart';
 import '../core/proxy_memory.dart';
 import 'test_panel_page.dart';
 
@@ -615,9 +618,10 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
   }
 
   Widget _grid(Json group) {
+    final tag = group['tag'].toString();
     final nodes = _nodes(group);
     if (nodes.isEmpty) {
-      _selectedOffsets.remove(group['tag']);
+      _selectedOffsets.remove(tag);
       // The counts-only payload carries nodeCount but no rows: that is a frame
       // before the bulk groups event, not an empty configuration or a search
       // miss. A genuine empty group and a filtered-out search read differently.
@@ -651,28 +655,42 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage>
               : node['tag'] == group['selected'],
         );
         if (selected < 0) {
-          _selectedOffsets.remove(group['tag']);
+          _selectedOffsets.remove(tag);
         } else {
-          _selectedOffsets[group['tag'].toString()] =
-              (selected ~/ columns) * metrics.rowExtent;
+          _selectedOffsets[tag] = (selected ~/ columns) * metrics.rowExtent;
         }
-        return GridView.builder(
-          key: PageStorageKey('proxy-grid:${group['tag']}'),
+        final mobile = context.isMobileView;
+        return RefreshScrollView(
+          key: PageStorageKey('proxy-grid:$tag'),
           controller: _scrolls.putIfAbsent(
-            group['tag'].toString(),
+            tag,
             () => sheetScrollController(context),
           ),
           // The latency FAB floats over the grid's bottom-right corner. Leave
           // a full button plus a gap so the last row can scroll clear of it.
           padding: EdgeInsets.fromLTRB(16, 0, 16, 72 + context.bottomInset),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            mainAxisExtent: metrics.extent,
+          semanticChildCount: nodes.length,
+          glyph: AppGlyphs.bolt,
+          label: context.tr('Test latency'),
+          refreshingLabel: context.tr('Testing now'),
+          refreshing: _testLabels.contains(tag),
+          onRefresh: mobile
+              ? () {
+                  HapticFeedback.selectionClick();
+                  return _testGroup(tag);
+                }
+              : null,
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              mainAxisExtent: metrics.extent,
+            ),
+            itemCount: nodes.length,
+            itemBuilder: (context, index) =>
+                _card(context, group, nodes[index]),
           ),
-          itemCount: nodes.length,
-          itemBuilder: (context, index) => _card(context, group, nodes[index]),
         );
       },
     );

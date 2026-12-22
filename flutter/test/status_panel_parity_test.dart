@@ -150,7 +150,7 @@ void main() {
     }
   });
 
-  // The IP card now shows the country and city as one location line, so exact FlClash snapshots no longer apply.
+  // The IP card shows the exit city alone as its location line, so exact FlClash snapshots no longer apply.
   for (final scenario in const [
     _Scenario('zh-light-business'),
     _Scenario('en-light-business', locale: 'en', city: 'Paris'),
@@ -243,13 +243,8 @@ void main() {
         expect(find.text('${scenario.delay} ms'), findsOneWidget);
       }
       if (!scenario.pendingIP && !scenario.failIP) {
-        // The card shows the exit region as the country code plus the city.
-        final country = scenario.country?.trim().toUpperCase() ?? '';
-        final region = [
-          country,
-          scenario.city,
-        ].where((part) => part.isNotEmpty).join(' ');
-        expect(find.text(region), findsOneWidget);
+        // The card shows the exit city alone in the location line.
+        expect(find.text(scenario.city), findsOneWidget);
         // The ISP moved to the details sheet.
         expect(find.text('Example ISP'), findsNothing);
       }

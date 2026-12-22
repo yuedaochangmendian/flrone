@@ -1227,7 +1227,11 @@ class _PopupAnchorTrackerState extends State<_PopupAnchorTracker> {
         return;
       }
       final anchor = widget.anchorOf();
-      if (anchor == null || anchor == _anchor) {
+      // A zero rect is not an anchor: a bar item lifted into the root
+      // overlay lays its child out at the origin and paints it at the slot,
+      // so its box can resolve there for a frame while it lifts. Caching it
+      // put the popup at the screen's left edge.
+      if (anchor == null || anchor == Rect.zero || anchor == _anchor) {
         return;
       }
       setState(() {
@@ -1236,14 +1240,31 @@ class _PopupAnchorTrackerState extends State<_PopupAnchorTracker> {
     });
   }
 
+  /// The popup's origin while the source has no usable box: the end of the
+  /// bar, where a menu is opened from. The layout maps a zero anchor to the
+  /// same end margin, but the morph needs a plausible rect too.
+  Rect _fallbackAnchor(MediaQueryData mediaQuery) {
+    final top = mediaQuery.padding.top + _screenMargin;
+    final right =
+        mediaQuery.size.width - mediaQuery.padding.right - _screenMargin;
+    return Rect.fromLTWH(right - 40, top, 40, 40);
+  }
+
   @override
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
-    final anchor = _anchor ??= widget.anchorOf() ?? Rect.zero;
+    final anchor = _anchor ?? widget.anchorOf();
+    final resolved = anchor != null && anchor != Rect.zero;
+    if (!resolved) {
+      // The source may still be lifting into an overlay or between layouts;
+      // ask again once this frame is laid out instead of pinning the popup
+      // to the top-left origin.
+      _scheduleSync();
+    }
     // padding already gives up the part of the bottom inset the keyboard
     // covers, so the sum keeps clear of the taller of the two.
     return widget.builder(
-      anchor,
+      resolved ? anchor : _fallbackAnchor(mediaQuery),
       mediaQuery.padding + mediaQuery.viewInsets,
       widget.child,
     );

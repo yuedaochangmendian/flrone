@@ -1555,6 +1555,33 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('pulling the profiles grid down updates every subscription', (
+    tester,
+  ) async {
+    final updates = <int>[];
+    await _mount(
+      tester,
+      profiles: const [_remote, _remoteB, _local],
+      handler: (call) async {
+        if (dutyOp(call) == 'update') {
+          updates.add((dutyPayload(call)['id'] as num).toInt());
+        }
+        return null;
+      },
+    );
+    await _profiles(tester);
+    final scroll = find.descendant(
+      of: find.byType(ConfigurationsPage),
+      matching: find.byType(CustomScrollView),
+    );
+    expect(scroll, findsOneWidget);
+    await tester.drag(scroll, const Offset(0, 260));
+    await tester.pumpAndSettle();
+    await _pumpUntil(tester, find.text('Updated 2 profiles'));
+    expect(updates, [1, 4]);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// A memory document whose writes can be made to fail: the reorder page's

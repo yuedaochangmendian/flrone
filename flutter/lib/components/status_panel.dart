@@ -795,19 +795,9 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
     // The delay capsule shows a skeleton exactly where the network capsule
     // does: through a start/stop transition and while its own run is in flight.
     final delayLoading = latency != null && (startup || _testingDelay);
-    // The card shows the exit region (country + city) instead of the ISP/org.
-    // Abbreviate the country to its code (US/JP/…) so the cell never ellipsizes
-    // a long name like "United States"; fall back to the full name only if the
-    // code is missing.
-    var countryText = (info?['country'] as String?)?.trim().toUpperCase() ?? '';
-    if (countryText.isEmpty) {
-      countryText = (info?['countryName'] as String?)?.trim() ?? '';
-    }
-    final cityText = (info?['city'] as String?)?.trim() ?? '';
-    final region = [
-      countryText,
-      cityText,
-    ].where((part) => part.isNotEmpty).join(' ');
+    // The card shows the exit city alone in its location cell; the country is
+    // already carried by the round flag badge beside the address.
+    final city = (info?['city'] as String?)?.trim() ?? '';
     // FlClash's dashboard cards use a 34 dp corner on phones and 32 dp on
     // desktop-width windows; the old 24 dp xl surface read as a normal panel.
     // The metrics carry that radius, the padding, the gaps, the button slot and
@@ -1181,11 +1171,11 @@ class _StatusPanelState extends ConsumerState<StatusPanel>
                               Expanded(
                                 child: _StatusCell(
                                   label: context.tr('Location'),
-                                  child: region.isNotEmpty
+                                  child: city.isNotEmpty
                                       ? Tooltip(
-                                          message: region,
+                                          message: city,
                                           child: Text(
-                                            region,
+                                            city,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: _statusCellStyle(context),

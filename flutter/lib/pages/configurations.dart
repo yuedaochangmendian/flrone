@@ -6,6 +6,7 @@ import '../common/build_flavor.dart';
 import '../widgets.dart';
 import '../components/form.dart';
 import '../components/configuration_card.dart';
+import '../components/refresh_scroll_view.dart';
 import 'configuration_editor.dart';
 import 'configuration_details_page.dart';
 import 'protocol_form_page.dart';
@@ -938,6 +939,13 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
         !box.remote &&
         (profiles.isNotEmpty || hasNodeContainer);
     final showNodes = twoPages && _page == 1;
+    final mobile = context.isMobileView;
+    final canRefresh = !widget.picker && profiles.isNotEmpty;
+    final refreshing = canRefresh && _updatingAll;
+    final canUpdateAll =
+        !_updatingAll &&
+        !_anyUpdating(box) &&
+        profiles.any((p) => p['remote'] == true);
     final grid = NullStatusSwitcher(
       isEmpty: profiles.isEmpty,
       nullStatus: NullStatus(
@@ -961,6 +969,8 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
         selectedId: selection.configurationId,
         picker: widget.picker,
         fabClearance: !showNodes && !box.remote && !widget.picker,
+        onRefresh: mobile && canRefresh ? _updateAll : null,
+        refreshing: refreshing,
         itemBuilder: (context, profile) => ConfigurationCard(
           key: ValueKey(profile['id']),
           profile: profile,
@@ -1000,25 +1010,35 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
           onPressed: _reorderNodes,
         ),
     ];
+    final iconActions = <IconButtonData>[
+      // FlClash's desktop profiles bar carries the sync button the phone gets
+      // by pulling the grid down.
+      if (!mobile && !showNodes && !box.remote && canRefresh)
+        IconButtonData(
+          glyph: AppGlyphs.sync,
+          tooltip: context.tr('Update'),
+          onPressed: canUpdateAll ? _updateAll : null,
+        ),
+      if (box.capabilities.of('tv') && twoPages && profiles.length > 1) ...[
+        // The television has no notification shade, so the profiles toolbar carries the
+        // previous / next server pair (TvControls.addServerSwitch gated on isTv there).
+        IconButtonData(
+          glyph: AppGlyphs.chevronBack,
+          tooltip: context.tr('Previous server'),
+          onPressed: () => box.configurationSwitchRelative(-1),
+        ),
+        IconButtonData(
+          glyph: AppGlyphs.chevronForward,
+          tooltip: context.tr('Next server'),
+          onPressed: () => box.configurationSwitchRelative(1),
+        ),
+      ],
+    ];
     return Scaffold(
       title: context.tr(showNodes ? 'Nodes' : 'Profiles'),
       actions: actions.isEmpty ? null : actions,
-      iconActions: box.capabilities.of('tv') && twoPages && profiles.length > 1
-          ? [
-              // The television has no notification shade, so the profiles toolbar carries the
-              // previous / next server pair (TvControls.addServerSwitch gated on isTv there).
-              IconButtonData(
-                glyph: AppGlyphs.chevronBack,
-                tooltip: context.tr('Previous server'),
-                onPressed: () => box.configurationSwitchRelative(-1),
-              ),
-              IconButtonData(
-                glyph: AppGlyphs.chevronForward,
-                tooltip: context.tr('Next server'),
-                onPressed: () => box.configurationSwitchRelative(1),
-              ),
-            ]
-          : const [],
+      iconActions: iconActions,
+      isLoading: !mobile && refreshing,
       // Update all and Reorder live in the overflow menu: the bar keeps the
       // mode switch, add, and (on TV) the sibling-server pair.
       menuItems: showNodes
@@ -1027,12 +1047,7 @@ class _ConfigurationsPageState extends ConsumerState<ConfigurationsPage>
               PopupMenuItem(
                 glyph: AppGlyphs.sync,
                 label: context.tr('Update all'),
-                onPressed:
-                    _updatingAll ||
-                        _anyUpdating(box) ||
-                        !profiles.any((p) => p['remote'] == true)
-                    ? null
-                    : _updateAll,
+                onPressed: canUpdateAll ? _updateAll : null,
               ),
               PopupMenuItem(
                 glyph: AppGlyphs.sort,
@@ -1094,11 +1109,15 @@ class _ConfigurationsGrid extends StatefulWidget {
     required this.picker,
     required this.itemBuilder,
     this.fabClearance = false,
+    this.onRefresh,
+    this.refreshing = false,
   });
   final List<Json> profiles;
   final int selectedId;
   final bool picker;
   final bool fabClearance;
+  final Future<void> Function()? onRefresh;
+  final bool refreshing;
   final Widget Function(BuildContext context, Json profile) itemBuilder;
   @override
   State<_ConfigurationsGrid> createState() => _ConfigurationsGridState();
@@ -1156,19 +1175,28 @@ class _ConfigurationsGridState extends State<_ConfigurationsGrid> {
             );
           });
         }
-        return GridView.builder(
+        return RefreshScrollView(
           key: PageStorageKey(widget.picker ? 'profile-picker' : 'profiles'),
           controller: _scroll,
           padding: padding,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: spacing,
-            crossAxisSpacing: spacing,
-            mainAxisExtent: height,
+          semanticChildCount: widget.profiles.length,
+          bounces: !widget.picker,
+          onArmed: HapticFeedback.selectionClick,
+          onRefresh: widget.onRefresh,
+          refreshing: widget.refreshing,
+          label: context.tr('Update'),
+          refreshingLabel: context.tr('Updating'),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
+              mainAxisExtent: height,
+            ),
+            itemCount: widget.profiles.length,
+            itemBuilder: (context, index) =>
+                widget.itemBuilder(context, widget.profiles[index]),
           ),
-          itemCount: widget.profiles.length,
-          itemBuilder: (context, index) =>
-              widget.itemBuilder(context, widget.profiles[index]),
         );
       },
     );

@@ -316,25 +316,6 @@ class _AccessPageState extends ConsumerState<AccessPage> {
     builder: (context, snapshot) {
       final selected = _selected;
       final apps = _display(snapshot.data ?? const <Json>[], selected);
-      final allSelected =
-          apps.isNotEmpty &&
-          apps.every((app) => selected.contains(app['package']));
-      final selectAll = _enabled && apps.isNotEmpty
-          ? IconButtonData(
-              glyph: allSelected ? AppGlyphs.deselect : AppGlyphs.selectAll,
-              tooltip: context.tr(allSelected ? 'Deselect all' : 'Select all'),
-              onPressed: _saving
-                  ? null
-                  : () {
-                      final next = Set<String>.of(selected),
-                          visible = apps.map((app) => app['package'] as String);
-                      allSelected
-                          ? next.removeAll(visible)
-                          : next.addAll(visible);
-                      _set('perAppList', next.toList()..sort());
-                    },
-            )
-          : null;
       final mode = _draft!['perAppMode'];
       return PopGuard(
         onPop: _hasChanges || _saving ? _back : null,
@@ -348,8 +329,6 @@ class _AccessPageState extends ConsumerState<AccessPage> {
               _pinned = _selected;
             }),
           ),
-          searchActions: [?selectAll],
-          iconActions: [?selectAll],
           confirmationAction: _hasChanges
               ? IconButtonData(
                   glyph: AppGlyphs.check,
@@ -501,76 +480,80 @@ class _AccessPageState extends ConsumerState<AccessPage> {
                 ],
               ),
             ),
-            body: snapshot.hasError
-                ? NullStatus(
-                    label: context.tr('Application query failed'),
-                    description: BoxController.describe(snapshot.error!),
-                    illustration: NullStatusIllustration.permission,
-                    action: TonalButton(
-                      size: TonalButtonSize.bar,
-                      glyph: AppGlyphs.lockOpen,
-                      label: context.tr('Application query'),
-                      onPressed: _reload,
-                    ),
-                  )
-                : !snapshot.hasData
-                ? const Center(child: ActivityIndicator.page())
-                : NullStatusSwitcher(
-                    isEmpty: apps.isEmpty,
-                    isSearching: _query.trim().isNotEmpty,
-                    nullStatus: NullStatus(
-                      label: context.tr('No results'),
-                      illustration: NullStatusIllustration.apps,
-                    ),
-                    child: DisabledMask(
-                      status: !_enabled,
-                      child: Scrollbar(
-                        controller: _scroll,
-                        child: ListView.builder(
+            // Built below FloatingFootBar's inset so the list's bottom padding
+            // clears the floating bar as well as the system navigation area.
+            body: Builder(
+              builder: (context) => snapshot.hasError
+                  ? NullStatus(
+                      label: context.tr('Application query failed'),
+                      description: BoxController.describe(snapshot.error!),
+                      illustration: NullStatusIllustration.permission,
+                      action: TonalButton(
+                        size: TonalButtonSize.bar,
+                        glyph: AppGlyphs.lockOpen,
+                        label: context.tr('Application query'),
+                        onPressed: _reload,
+                      ),
+                    )
+                  : !snapshot.hasData
+                  ? const Center(child: ActivityIndicator.page())
+                  : NullStatusSwitcher(
+                      isEmpty: apps.isEmpty,
+                      isSearching: _query.trim().isNotEmpty,
+                      nullStatus: NullStatus(
+                        label: context.tr('No results'),
+                        illustration: NullStatusIllustration.apps,
+                      ),
+                      child: DisabledMask(
+                        status: !_enabled,
+                        child: Scrollbar(
                           controller: _scroll,
-                          itemCount: apps.length,
-                          itemExtent:
-                              72 *
-                              MediaQuery.textScalerOf(context)
-                                  .scale(1)
-                                  .clamp(1.0, 1.4),
-                          padding: EdgeInsets.only(
-                            top: context.contentTopPadding,
-                            bottom: context.bottomInset,
+                          child: ListView.builder(
+                            controller: _scroll,
+                            itemCount: apps.length,
+                            itemExtent:
+                                72 *
+                                MediaQuery.textScalerOf(context)
+                                    .scale(1)
+                                    .clamp(1.0, 1.4),
+                            padding: EdgeInsets.only(
+                              top: context.contentTopPadding,
+                              bottom: 16 + context.bottomInset,
+                            ),
+                            itemBuilder: (context, index) {
+                              final app = apps[index],
+                                  package = app['package'] as String;
+                              return ListItem(
+                                key: ValueKey(package),
+                                leading: PackageIcon(package: package),
+                                padding: const EdgeInsets.only(
+                                  left: 16,
+                                  right: 8,
+                                ),
+                                title: Text(
+                                  app['name'].toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  package,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: Checkbox(
+                                  value: selected.contains(package),
+                                  onChanged: _enabled && !_saving
+                                      ? (_) => _toggle(package)
+                                      : null,
+                                ),
+                                onTap: () => _tapRow(package),
+                              );
+                            },
                           ),
-                          itemBuilder: (context, index) {
-                            final app = apps[index],
-                                package = app['package'] as String;
-                            return ListItem(
-                              key: ValueKey(package),
-                              leading: PackageIcon(package: package),
-                              padding: const EdgeInsets.only(
-                                left: 16,
-                                right: 8,
-                              ),
-                              title: Text(
-                                app['name'].toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                package,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: Checkbox(
-                                value: selected.contains(package),
-                                onChanged: _enabled && !_saving
-                                    ? (_) => _toggle(package)
-                                    : null,
-                              ),
-                              onTap: () => _tapRow(package),
-                            );
-                          },
                         ),
                       ),
                     ),
-                  ),
+            ),
           ),
         ),
       );

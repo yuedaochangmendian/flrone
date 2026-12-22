@@ -52,6 +52,21 @@ rejects, and CI stops reporting green on checks it never ran.
   queued by a destroyed engine could close the core a new engine had adopted; and
   five `restore` / `set` methods treated a missing key as "clear it" and answered
   success, which for `settings.documents.restore` deleted both live documents.
+* **The Proxies and Profiles grids pull down to refresh, FlClash-style.** Pulling
+  the proxies grid down on a phone delay-tests the current group (bolt glyph,
+  haptic arm); pulling the Profiles grid down updates every subscription, and
+  the desktop Profiles bar carries the same sync action. Picker mode opts out
+  of the refresh and bounce.
+* **The default domain resolver is the remote DNS server.** The default route
+  and preset-seeded routing tables name `dns-remote` instead of `dns-direct`,
+  and a route document that names no resolver falls back to it with the
+  outbound-domain strategy from the settings.
+* **Access control drops select-all and clears its footer.** The per-app proxy
+  screen's select-all button is gone; the app list now leaves room above the
+  floating footer for its last row; and an overflow menu opened from a lifted
+  bar item anchors at the bar's end instead of the top-left corner.
+* **The status card shows the exit city alone** in its location cell; the
+  country stays on the round flag badge.
 
 **Upgrading from v4.19.0 or earlier**
 

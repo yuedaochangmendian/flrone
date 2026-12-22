@@ -57,6 +57,10 @@ func TestDefaultRouteObjectIsValid(t *testing.T) {
 	if err := routeObjectCheckRuleSets(route["rules"], providers); err != nil {
 		t.Fatalf("default rules reference undefined providers: %v", err)
 	}
+	resolver, _ := route["default_domain_resolver"].(map[string]any)
+	if resolver["server"] != tagDNSRemote {
+		t.Fatalf("default resolver = %#v, want %v", route["default_domain_resolver"], tagDNSRemote)
+	}
 }
 
 func TestNormalizeRouteObjectRejectsRetiredForms(t *testing.T) {

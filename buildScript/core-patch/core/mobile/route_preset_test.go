@@ -38,6 +38,10 @@ func TestRoutePresetRulesSeedProvidersAndValidate(t *testing.T) {
 			t.Fatalf("provider is not the shared remote shape: %#v", provider)
 		}
 	}
+	resolver, _ := route["default_domain_resolver"].(map[string]any)
+	if resolver["server"] != tagDNSRemote {
+		t.Fatalf("preset resolver = %#v, want the remote default", route["default_domain_resolver"])
+	}
 }
 
 // The shipped asset itself, when the app repo is reachable. The bare gate above

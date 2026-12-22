@@ -1380,4 +1380,75 @@ void nodeMemoryTests() {
       await events.close();
     },
   );
+
+  testWidgets('pulling the proxy grid down delay-tests the group', (
+    tester,
+  ) async {
+    reportFlutterErrors();
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final events = StreamController<dynamic>.broadcast();
+    const channel = MethodChannel('test.proxy-pull');
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'ready') {
+        return {
+          'version': 'test',
+          'coreVersion': 'test',
+          'preferences': {'locale': 'en'},
+          'dashboard': {'status': 'Started', 'selectedProfileId': 1},
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      BoxApp(
+        controller: BoxController(channel: channel, events: events.stream),
+      ),
+    );
+    await tester.pumpAndSettle();
+    events.add({
+      'type': 'groups',
+      'value': [
+        {
+          'id': 1,
+          'tag': 'Large group',
+          'selected': 'Node 0',
+          'selectedId': 1,
+          'selectable': true,
+          'items': [
+            for (var index = 0; index < 20; index++)
+              {'id': index + 1, 'tag': 'Node $index', 'type': 'direct'},
+          ],
+        },
+      ],
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Proxies').last);
+    await tester.pumpAndSettle();
+    final scroll = find.descendant(
+      of: find.byType(ProxiesPage),
+      matching: find.byType(CustomScrollView),
+    );
+    expect(scroll, findsOneWidget);
+    await tester.drag(scroll, const Offset(0, 260));
+    await tester.pumpAndSettle();
+    expect(
+      calls.any(
+        (call) =>
+            call.method == 'groups.test' &&
+            (call.arguments as Map)['tag'] == 'Large group',
+      ),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await events.close();
+  });
 }
