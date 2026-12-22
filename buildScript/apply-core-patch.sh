@@ -281,11 +281,15 @@ case "$SINGBOX_FORK_REPO" in
     *) FORK_NOSUMDB="${SINGBOX_FORK_REPO},github.com/MiChongs/*,github.com/reF1nd/*" ;;
 esac
 
-# Make the sumdb bypass (and module mode) apply to every Go invocation in this
-# script (tidy and any nested build), not only `go mod tidy`. Preserve caller
-# values and only add -mod=mod when the caller did not pick a -mod flag.
+# Skip sumdb verification for the self-owned fork modules without setting
+# GOPRIVATE: GOPRIVATE would also set GONOPROXY and force direct VCS fetches,
+# which fail once a fork force-moves the pinned pseudo-version commit away
+# (MiChongs/cronet-go fa3ef4acdef0 is still served by module proxies but is no
+# longer reachable from ls-remote). GONOSUMDB keeps the configured proxy in the
+# path. Apply this to every Go invocation in the script (tidy and any nested
+# build), not only `go mod tidy`; preserve caller values and only add -mod=mod
+# when the caller did not pick a -mod flag.
 export GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}${FORK_NOSUMDB}"
-export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}${FORK_NOSUMDB}"
 case " ${GOFLAGS:-} " in
     *" -mod="*) ;;
     *) export GOFLAGS="${GOFLAGS:+$GOFLAGS }-mod=mod" ;;

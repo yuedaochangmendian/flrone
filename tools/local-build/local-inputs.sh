@@ -249,16 +249,17 @@ step_core() {
         say "Throne checkout reused: $THRONE_DIR"
     fi
 
-    # The self-owned fork tags are not in sum.golang.org; make the checksum bypass
-    # (and GOPRIVATE) apply to the whole kernel build (apply + build-cshared), not
-    # only `go mod tidy`.
+    # The self-owned fork tags are not in sum.golang.org; skip the checksum
+    # database for them without setting GOPRIVATE (which would also force
+    # direct VCS fetches: a force-moved fork commit is cached in module
+    # proxies but no longer reachable from ls-remote). Make the bypass apply
+    # to the whole kernel build (apply + build-cshared), not only tidy.
     local fork_private
     case "$SINGBOX_FORK_REPO" in
         /*|[A-Za-z]:*) fork_private='github.com/MiChongs/*,github.com/reF1nd/*' ;;
         *) fork_private="${SINGBOX_FORK_REPO},github.com/MiChongs/*,github.com/reF1nd/*" ;;
     esac
     export GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}${fork_private}"
-    export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}${fork_private}"
 
     say "Applying the core bridge overlay"
     bash buildScript/apply-core-patch.sh "$THRONE_DIR"
