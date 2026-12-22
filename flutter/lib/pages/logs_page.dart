@@ -523,9 +523,9 @@ class _LogsPageState extends ConsumerState<LogsPage>
 
   /// Builds and saves the diagnostics bundle: app/device/config facts, the
   /// memory metrics, the newest crash record, the allow-listed settings and
-  /// this tail in its export format. The file goes through the same save and
-  /// redaction path as the plain export (`document.save` with `redact: true`),
-  /// so the whole bundle passes the native redactor too.
+  /// this tail in its export format. The bundle redacts its free-text sections
+  /// itself (Dart scrub plus the host redactor) and saves with `redact: false`
+  /// so structured labels and allow-listed settings keep their names.
   Future<void> _exportDiagnostics() async {
     if (_exporting) return;
     final box = ref.read(boxControllerProvider);

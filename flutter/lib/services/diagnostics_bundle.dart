@@ -13,12 +13,14 @@
 //   2. Free-text sections (the log tail, the crash record) pass through
 //     [scrubDiagnosticsLine], which drops URL credentials, whole URLs and
 //     secret-shaped key/value pairs — the classes the native LogRedactor
-//     targets, kept in Dart so the guarantee is testable without a device.
-//   3. The file is still written through `document.save(redact: true)` — the
-//     logs page's own redaction path — so the native pass runs over the whole
-//     bundle as a final layer (its key-substring rules may additionally
-//     redact a few allowed boolean values in the saved copy; that bias is
-//     deliberate).
+//     targets, kept in Dart so the guarantee is testable without a device —
+//     and then through the host's LogRedactor via `text.redact`.
+//   3. Structured metadata sections (app, device, config, memory, settings)
+//     keep their fixed labels and values: the host LogRedactor's BASE64 rule
+//     turns mixed-case identifiers such as `versionName` or `configFingerprint`
+//     into `<key>`, which would erase the very facts the bundle exists to carry.
+//     The bundle is saved with `redact: false`; the caller must not run a
+//     blanket host pass over it.
 //
 // Every section degrades independently: a fact the host or the core cannot
 // answer becomes an `unavailable` note and never fails the export.
@@ -211,23 +213,21 @@ class DiagnosticsBundleBuilder {
   }
 
   Future<String> _assemble(DateTime at, String tail) async {
-    // Scrub at assembly, section by section. The [settings] section is the one
-    // exemption: its keys come from the allow-list and a boolean such as
-    // inboundAuth would otherwise look like a credential to the
-    // auth/pass/token heuristic. A final pass that scans the joined text for a
-    // `[settings]` line would let log content switch the exemption instead.
+    // Structured sections (app/device/config/memory/settings) keep their fixed
+    // labels and values: the host LogRedactor's BASE64 rule would rewrite
+    // mixed-case labels such as `versionName` or `heapAllocBytes` to `<key>`.
+    // Only free text (the crash record and the log tail) goes through the host
+    // redactor, which covers what the Dart scrub does not: bare public IPs,
+    // domains, UUIDs and base64 blobs.
     final logs = tail.split('\n').map(scrubDiagnosticsLine).join('\n');
-    // The host redactor covers what the Dart scrub does not: bare public IPs,
-    // domains, UUIDs and base64 blobs. It runs per free-text section, never over
-    // the joined text, so the exemption stays a property of this list's order.
     Future<String> host(String name, Future<String> Function() body) async =>
         box.textRedact(await _section(name, body));
     return [
       _header(at),
-      await host('app', _appSection),
-      await host('device', _deviceSection),
-      await host('config', _configSection),
-      await host('memory', _memorySection),
+      await _section('app', _appSection),
+      await _section('device', _deviceSection),
+      await _section('config', _configSection),
+      await _section('memory', _memorySection),
       await host('crash', _crashSection),
       await _section('settings', _settingsSection, scrub: false),
       '[logs]\n${await box.textRedact(logs)}\n',
@@ -324,8 +324,8 @@ class DiagnosticsBundleBuilder {
     final name = '${jsonOf(records.first)['name'] ?? ''}';
     if (name.isEmpty) return 'none kept';
     final record = jsonOf(await box.call('crashes.read', {'name': name}));
-    // The record's stack trace is free text: scrub it here, and the native
-    // pass redacts it again at save time.
+    // The record's stack trace is free text: scrub it here; the [crash]
+    // section is one of the two that still goes through the host redactor.
     return [
       'record: $name',
       for (final line in '${record['content']}'.split('\n'))
@@ -351,8 +351,8 @@ class DiagnosticsBundleBuilder {
 
   /// The newest [diagnosticsLogTailLines] lines that fit in [budget] bytes,
   /// oldest first: drop from the head until both caps hold. The lines arrive
-  /// as the page's export writes them; the final bundle pass and the native
-  /// export pass redact what reaches the file.
+  /// as the page's export writes them; the bundle scrubs and host-redacts the
+  /// free-text tail before writing it.
   String _tail(String tail, int budget) {
     var lines = tail.isEmpty ? const <String>[] : tail.split('\n');
     if (lines.length > diagnosticsLogTailLines) {

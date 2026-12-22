@@ -239,26 +239,32 @@ void main() {
   );
 
   // The host redactor's BASE64 rule turns any 11+ char mixed-case token into
-  // <key>, which is exactly what a long camelCase setting name is. Running it over
-  // the assembled file destroyed the section that names the setting behind a
-  // failure, so the bundle redacts its free-text parts and exempts [settings].
-  test(
-    'the host redactor sees the free text, never the settings section',
-    () async {
-      final text = await bundle('20:00:00.000 [Info] dial tcp example.com:443');
-      expect(redactCalls, isNotEmpty);
-      // The log tail went through it.
-      expect(redactCalls.any((c) => c.contains('dial tcp')), isTrue);
-      // No payload carried the settings section's allow-listed keys.
-      for (final payload in redactCalls) {
-        expect(payload, isNot(contains('vpnAllowBypass')));
-        expect(payload, isNot(contains('inboundSocksPort')));
-      }
-      // And they survived into the bundle unredacted.
-      expect(text, contains('vpnAllowBypass: true'));
-      expect(text, contains('inboundSocksPort: 2080'));
-    },
-  );
+  // <key>, which is exactly what a long camelCase label or setting name is.
+  // Running it over structured sections destroyed the facts the bundle exists
+  // to carry, so only free text (crash record and log tail) goes through it.
+  test('the host redactor sees only free text, never structured sections', () async {
+    final text = await bundle('20:00:00.000 [Info] dial tcp example.com:443');
+    expect(redactCalls, isNotEmpty);
+    // Both free-text sections went through it.
+    expect(redactCalls.any((c) => c.contains('dial tcp')), isTrue);
+    expect(
+      redactCalls.any((c) => c.contains('io.flrone.FlroneActivity')),
+      isTrue,
+    );
+    // No payload carried a structured section's fixed labels or settings keys.
+    for (final payload in redactCalls) {
+      expect(payload, isNot(contains('versionName:')));
+      expect(payload, isNot(contains('configFingerprint:')));
+      expect(payload, isNot(contains('heapAllocBytes:')));
+      expect(payload, isNot(contains('vpnAllowBypass')));
+      expect(payload, isNot(contains('inboundSocksPort')));
+    }
+    // And the structured metadata survived into the bundle unredacted.
+    expect(text, contains('versionName: 9.9.9-test'));
+    expect(text, contains('configFingerprint: 2048:1699999999'));
+    expect(text, contains('vpnAllowBypass: true'));
+    expect(text, contains('inboundSocksPort: 2080'));
+  });
 
   test('the settings allow-list is the only settings surface', () async {
     final text = await bundle('');
