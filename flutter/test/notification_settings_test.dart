@@ -5,7 +5,7 @@ import 'dart:async';
 // order the checkboxes were touched in.
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/settings_pages.dart';
+import 'package:flrone/pages/notification_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -6,7 +6,7 @@ Flrone 是一个多模块工程：Android 宿主/桥接（Kotlin）、JNI 内核
 
 前缀标识层，领域词标识职责：`Flrone*` 是 Kotlin 宿主/桥接，`Dart*` 是 Kotlin 侧对 Dart 文档的只读适配，`Box*` 是 Flutter 控制面（B-box 血统，不是品牌），`Prism*` 是 vendored UI kit（`flutter/lib/ui` 是唯一 UI 权威），`Throne*` / `throne_*` 属于 FFI 与 Go 内核 legacy。`Configuration*` / `Node*` / `Subscription*` 才是 app 词汇；`RouteProfile*` 是另一类文档概念，`TurnProfiler` 是性能剖析器，均不含配置语义。
 
-UI 词汇迁移已完成 Dart 侧：核心类/文件改为 `Configuration*`，页面 widget 文件统一为 `*_page.dart`（多 page 聚合库暂不拆）；`profiles.json`、`profile_selection.json`、wire/settings key、`selectedProfileId`、`ProfilesDocument` 等格式与桥接名保持原样，Kotlin 域与历史包名也暂不迁移——`selectedProfileId` 在 dashboard wire 上指配置 id、在 selection 文档里指成员 id，不能机械替换。`python3 tools/diagnostics/naming_audit.py --strict` 只读统计 `Profile*`/`Configuration*`、legacy Kotlin 包、`selectedProfileId` 出现点与页面后缀异常；已知边界作为说明输出，不据此改名。
+UI 词汇迁移已完成 Dart 侧：核心类/文件改为 `Configuration*`，页面 widget 文件统一为 `*_page.dart`，每个页面独立成文件（多 page 聚合库已拆分，非页面表单/菜单放在同目录的非 `_page` 文件）；`profiles.json`、`profile_selection.json`、wire/settings key、`selectedProfileId`、`ProfilesDocument` 等格式与桥接名保持原样，Kotlin 域与历史包名也暂不迁移——`selectedProfileId` 在 dashboard wire 上指配置 id、在 selection 文档里指成员 id，不能机械替换。`python3 tools/diagnostics/naming_audit.py --strict` 只读统计 `Profile*`/`Configuration*`、legacy Kotlin 包、`selectedProfileId` 出现点与页面后缀异常；已知边界作为说明输出，不据此改名。
 
 ## 顶层模块
 

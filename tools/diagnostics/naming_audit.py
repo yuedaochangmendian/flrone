@@ -67,13 +67,6 @@ BOUNDARY_PREFIXES = (
     "RouteProfile", "DartProfile", "FlroneProfile", "TurnProfil",
 )
 
-# Multi-page libraries intentionally left alone: splitting them changes app
-# structure, not just a file suffix (see fix/NAMING/PLAN.md, batch b5).
-DEFERRED_AGGREGATES = {
-    "appearance.dart", "configurations.dart", "network_shared.dart",
-    "settings.dart", "settings_pages.dart",
-}
-
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 PAGE_CLASS = re.compile(r"\bclass\s+([A-Za-z_][A-Za-z0-9_]*Page)\b")
 SELECTED_PROFILE_ID = "selectedProfileId"
@@ -264,8 +257,7 @@ def audit_page_suffix():
             conforming += 1
         elif not has_suffix and classes:
             anomalies.append({
-                "file": rel(path), "pages": classes,
-                "kind": "known aggregate (deferred)" if path.name in DEFERRED_AGGREGATES else "unexpected",
+                "file": rel(path), "pages": classes, "kind": "unexpected",
             })
         elif has_suffix and not classes:
             anomalies.append({

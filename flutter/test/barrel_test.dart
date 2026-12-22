@@ -17,11 +17,17 @@ Set<String> _pagesExports(String source) =>
 /// them; this set grows only when a page library deliberately joins the
 /// app-level barrel.
 const _pageLibraries = {
-  'pages/settings_pages.dart',
+  'pages/core_page.dart',
+  'pages/dns_page.dart',
+  'pages/inbound_page.dart',
+  'pages/notification_page.dart',
+  'pages/presets_page.dart',
   'pages/routing_page.dart',
   'pages/route_object_page.dart',
   'pages/speed_test_page.dart',
+  'pages/subscription_page.dart',
   'pages/node_tuning_page.dart',
+  'pages/tun_page.dart',
 };
 
 final _materialUi = RegExp(r"package:material_ui/material_ui\.dart");

@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
-import '../pages/configurations.dart';
+import '../pages/add_configuration_page.dart';
 import '../core/kernel_control.dart';
 import '../core/turn_profiler.dart';
 import 'bloom_start_toggle.dart';

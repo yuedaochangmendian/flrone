@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/box_providers.dart';
 import '../widgets.dart';
-import 'configurations.dart';
+import 'add_configuration_page.dart';
+import 'configurations_page.dart';
 import 'configuration_details_page.dart';
 import '../components/configuration_card.dart';
 import '../components/configuration_stats.dart';

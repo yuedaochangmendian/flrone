@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flrone/data/configuration_store_source.dart';
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/configurations.dart';
+import 'package:flrone/pages/configuration_actions.dart';
 import 'package:flrone/pages/protocol_form_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';

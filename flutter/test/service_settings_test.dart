@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flrone/app.dart';
-import 'package:flrone/pages/settings.dart';
-import 'package:flrone/pages/settings_pages.dart';
+import 'package:flrone/pages/general_page.dart';
+import 'package:flrone/pages/inbound_page.dart';
 import 'package:flrone/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

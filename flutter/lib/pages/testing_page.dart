@@ -6,7 +6,7 @@ import '../widgets.dart';
 import '../components/tool_icon.dart';
 import 'compound_test_page.dart';
 import 'connectivity/connectivity_page.dart';
-import 'settings_pages.dart';
+import '../common/speed_test_modes.dart';
 import 'speed_test_page.dart';
 
 const exitLookupProviders = [

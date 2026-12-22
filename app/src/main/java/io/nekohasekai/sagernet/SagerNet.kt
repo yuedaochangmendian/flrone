@@ -202,6 +202,17 @@ class SagerNet : Application(),
                     // the setting names.
                     val previous = underlyingNetwork
                     underlyingNetwork = it
+                    // Keep the running VPN's underlying-network list in step with
+                    // the system default. setUnderlyingNetworks was only called
+                    // while building the tun, so after a handoff the VPN still
+                    // named the lost network and ConnectivityService dropped its
+                    // INTERNET capability — apps that wait for a usable network
+                    // stayed on "waiting for network connection". Null (a loss)
+                    // returns the VPN to following the system default.
+                    runCatching { DataStore.vpnService?.updateUnderlyingNetwork() }
+                        .onFailure { error ->
+                            Logs.w("network: update underlying network failed: ${error.message}")
+                        }
                     // The timing guard lives with the stamps it reads: a change
                     // older than the running tunnel, or one already answered, is
                     // not reset for.

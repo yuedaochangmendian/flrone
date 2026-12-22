@@ -69,7 +69,7 @@ Set<String> trLiterals(String source) {
 /// [trLiterals] only sees text written inside tr(...). A SettingText row
 /// translates its own first argument and a BoxPage translates its title, so
 /// those keys live at the call site, where this gate never looked: 'Inbound
-/// JSON', 'Use the DNS object' and 'DNS object' sat in settings_pages.dart
+/// JSON', 'Use the DNS object' and 'DNS object' sat in the settings pages
 /// without a zh entry and rendered as English on a Chinese settings page.
 Set<String> indirectTrLiterals(String source) {
   final code = withoutComments(source);

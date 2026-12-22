@@ -67,6 +67,18 @@ rejects, and CI stops reporting green on checks it never ran.
   bar item anchors at the bar's end instead of the top-left corner.
 * **The status card shows the exit city alone** in its location cell; the
   country stays on the round flag badge.
+* **Network handoffs keep the VPN's underlying network current.** The default
+  network listener stored the new network for the kernel but never updated the
+  running `VpnService`, which still named the lost network from tunnel-build
+  time — so ConnectivityService dropped the VPN's INTERNET capability and some
+  apps stayed on "waiting for network connection" after a switch. Every
+  callback now syncs the VPN's underlying networks (`null` on loss so it follows
+  the system default, the new network on arrival).
+* **One page per file.** The four remaining multi-page libraries
+  (`appearance.dart`, `configurations.dart`, `settings.dart`,
+  `settings_pages.dart`) are split into their `*_page.dart` files plus shared
+  non-page form/action helpers; `naming_audit.py` now reports zero page-file
+  anomalies.
 
 **Upgrading from v4.19.0 or earlier**
 

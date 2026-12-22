@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flrone/app.dart';
 import 'package:flrone/widgets.dart';
-import 'package:flrone/pages/appearance.dart';
+import 'package:flrone/pages/appearance_page.dart';
 import 'package:flrone/theme_settings.dart';
 import 'package:flrone/components/page_switcher.dart';
 import 'package:flutter/services.dart';
