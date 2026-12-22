@@ -98,7 +98,6 @@ func TestProfileImportNewOutboundLinks(t *testing.T) {
 	}
 }
 
-
 func TestProfileImportNewOutboundClash(t *testing.T) {
 	cases := []struct {
 		name string

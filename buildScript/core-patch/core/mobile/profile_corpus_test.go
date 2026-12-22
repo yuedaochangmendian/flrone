@@ -531,4 +531,3 @@ func compareProfileCorpusValidate(t *testing.T, name string, meta *profileCorpus
 	}
 	profileCorpusAssertField(t, name, meta.Mode, "type", documentType, wantType)
 }
-

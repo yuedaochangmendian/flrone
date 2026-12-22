@@ -306,7 +306,6 @@ func TestProfileValidateS5New(t *testing.T) {
 	}
 }
 
-
 // --- small test helpers -----------------------------------------------------
 
 func mustObject(t *testing.T, document string) map[string]any {
