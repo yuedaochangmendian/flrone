@@ -53,16 +53,23 @@ object DozeModule {
                         // Resume immediately: cancel any pending "enter doze" and
                         // wake the instance without waiting for the debounce.
                         handler.removeCallbacks(enterDoze)
-                        KernelActions.setDoze(false)
-                        // The resume above is edge-triggered on the doze state, and
+                        // The resume is edge-triggered on the doze state, and
                         // entering doze needs the screen off AND the device idle. A
                         // plain screen-off never reaches that, so waking from it
                         // resumed nothing and reset nothing. This is the wake reset
                         // the setting names: force the same close-all + network
                         // reset the connections page runs.
-                        if (ConnectionResetPolicy.shouldResetOnWake(DataStore.wakeResetConnections)) {
-                            KernelActions.resetConnections()
-                        }
+                        //
+                        // One call, not two: the doze hint and the reset must reach
+                        // the core in that order on one thread. Sent separately they
+                        // raced, and a reset that overtook its wake refreshed
+                        // nothing — every group outbound's InterfaceUpdated returns
+                        // early while the core is device-paused.
+                        KernelActions.wakeAndResetConnections(
+                            ConnectionResetPolicy.shouldResetOnWake(
+                                DataStore.wakeResetConnections,
+                            ),
+                        )
                     }
                     else -> evaluate()
                 }

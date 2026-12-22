@@ -89,4 +89,66 @@ class NetworkChangeResetGuardTest {
         assertFalse(KernelActions.resetConnectionsForNetworkChange(false, "wifi", "cell", now))
         assertEquals(0, resets())
     }
+
+    // A handoff: the old network is lost, then the new one arrives. The loss must
+    // not answer (nothing to rebuild on, and it would spend the guard's one answer),
+    // and the arrival that follows must.
+
+    @Test
+    fun `a handoff resets on the arrival, not on the loss`() {
+        startCore()
+        now = 2_000L
+        assertFalse(KernelActions.resetConnectionsForNetworkChange(true, "wifi", null, now))
+        assertEquals(0, resets())
+        now = 3_000L
+        assertTrue(KernelActions.resetConnectionsForNetworkChange(true, null, "cell", now))
+        assertEquals(1, resets())
+    }
+
+    @Test
+    fun `a first answer after a start is still not a transition`() {
+        startCore()
+        now = 2_000L
+        // No loss preceded it: the listener is establishing its baseline.
+        assertFalse(KernelActions.resetConnectionsForNetworkChange(true, null, "wifi", now))
+        assertEquals(0, resets())
+    }
+
+    @Test
+    fun `a loss does not spend the guard's answer`() {
+        startCore()
+        now = 2_000L
+        assertFalse(KernelActions.resetConnectionsForNetworkChange(true, "wifi", null, now))
+        // The loss wrote no stamp, so a change at the same instant still answers.
+        assertTrue(KernelActions.resetConnectionsForNetworkChange(true, "wifi", "cell", now))
+        assertEquals(1, resets())
+    }
+
+    // The wake pair must cross as one ordered unit.
+
+    @Test
+    fun `a wake sends the doze hint before the reset`() {
+        startCore()
+        assertTrue(KernelActions.wakeAndResetConnections(enabled = true))
+        assertEquals(2, sent.size)
+        assertTrue(sent[0].contains("setDoze"))
+        assertTrue(sent[1].contains("connectionsCloseAll"))
+    }
+
+    @Test
+    fun `a wake with the setting off sends only the doze hint`() {
+        startCore()
+        assertTrue(KernelActions.wakeAndResetConnections(enabled = false))
+        assertEquals(1, sent.size)
+        assertTrue(sent[0].contains("setDoze"))
+    }
+
+    @Test
+    fun `a wake with no core sends nothing`() {
+        KernelActions.resetForTesting()
+        KernelActions.dispatchSink = { sent.add(it) }
+        NativeCoreOwner.clearForTesting()
+        assertFalse(KernelActions.wakeAndResetConnections(enabled = true))
+        assertEquals(0, sent.size)
+    }
 }

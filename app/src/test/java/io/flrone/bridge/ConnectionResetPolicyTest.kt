@@ -34,6 +34,31 @@ class ConnectionResetPolicyTest {
         assertFalse(ConnectionResetPolicy.shouldResetOnNetworkChange(false, "wifi", "cell"))
     }
 
+    // A handoff is two callbacks: the old network is lost, then the new one arrives.
+    // The reset belongs to the arrival — it is the moment there is a network to
+    // rebuild on. Answering the loss tears connections down against nothing and
+    // spends the timing guard's one answer on it, so the arrival that follows is
+    // refused as "already answered" and the handoff ends with no reset at all.
+
+    @Test
+    fun `losing the network does not reset`() {
+        assertFalse(ConnectionResetPolicy.shouldResetOnNetworkChange(true, "wifi", null))
+    }
+
+    @Test
+    fun `arriving after a loss resets`() {
+        assertTrue(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(true, null, "cell", afterLoss = true),
+        )
+    }
+
+    @Test
+    fun `arriving after a loss is ignored while the setting is off`() {
+        assertFalse(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(false, null, "cell", afterLoss = true),
+        )
+    }
+
     // The timing guard, ported from Bettbox's handleQuickResponse: the change must
     // postdate both the running tunnel and the last answer.
 
@@ -95,6 +120,25 @@ class ConnectionResetPolicyTest {
         assertFalse(
             ConnectionResetPolicy.shouldResetOnNetworkChange(
                 false, "wifi", "cell", changedAt = 200, tunnelStartedAt = 100, lastResetAt = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `an arrival after a loss answers under the timing guard`() {
+        assertTrue(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, null, "cell", changedAt = 200, tunnelStartedAt = 100, lastResetAt = 0,
+                afterLoss = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `a loss never answers under the timing guard`() {
+        assertFalse(
+            ConnectionResetPolicy.shouldResetOnNetworkChange(
+                true, "wifi", null, changedAt = 200, tunnelStartedAt = 100, lastResetAt = 0,
             ),
         )
     }

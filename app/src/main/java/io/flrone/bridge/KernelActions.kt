@@ -2,6 +2,7 @@ package io.flrone.bridge
 
 import io.flrone.core.Core
 import io.nekohasekai.sagernet.bg.CoreRuntime
+import io.nekohasekai.sagernet.ktx.Logs
 import org.json.JSONObject
 
 /**
@@ -52,6 +53,14 @@ object KernelActions {
     /** When the last network-change reset was dispatched, same clock. */
     @Volatile
     private var lastNetworkResetAt: Long = 0L
+
+    /**
+     * Whether the last callback the default-network listener delivered was a loss.
+     * A handoff is a loss followed by an arrival, and the arrival must not read as
+     * the listener's first answer. See [ConnectionResetPolicy].
+     */
+    @Volatile
+    private var lastNetworkWasLoss: Boolean = false
 
     /**
      * The clock all three stamps share. `System.nanoTime` rather than
@@ -108,9 +117,39 @@ object KernelActions {
     }
 
     /**
+     * The wake path's reset: the doze hint and the reset reach the core as ONE
+     * action, in that order, on one thread.
+     *
+     * The host used to send them as two independent dispatches, each on a thread
+     * of its own, so nothing said which reached Go first. It matters: every group
+     * outbound's `InterfaceUpdated` returns early while the core is device-paused
+     * (`protocol/group/{urltest,loadbalance,smart}.go`), so a reset that overtook
+     * its wake closed the connections and then refreshed nothing — the tunnel came
+     * back up with the stale interface and resolver state the reset was meant to
+     * clear. Go's own resume (`applyDozeResume`) wakes before it resets for that
+     * reason; this is the host's half of the same rule.
+     *
+     * Returns whether anything was dispatched.
+     */
+    fun wakeAndResetConnections(enabled: Boolean): Boolean {
+        dozeWanted = false
+        if (!NativeCoreOwner.hasProcessCore()) {
+            Logs.i("wake: no core to wake; reset skipped")
+            return false
+        }
+        Logs.i("wake: doze off, reset=${if (enabled) "on" else "off"}")
+        dispatchWake(enabled)
+        return true
+    }
+
+    /**
      * The network-change path, under the timing guard. Returns whether a reset was
      * dispatched, so a caller can log the decision. [changedAt] is when the listener
      * saw the transition, on the same monotonic clock as the two stamps here.
+     *
+     * A loss (`next == null`) is remembered rather than answered: the arrival that
+     * follows it is the handoff's real transition, and it would otherwise look like
+     * the listener's first answer. See [ConnectionResetPolicy].
      */
     fun resetConnectionsForNetworkChange(
         enabled: Boolean,
@@ -118,7 +157,12 @@ object KernelActions {
         next: Any?,
         changedAt: Long,
     ): Boolean {
-        if (!NativeCoreOwner.hasProcessCore()) return false
+        val afterLoss = next == null || lastNetworkWasLoss
+        lastNetworkWasLoss = next == null
+        if (!NativeCoreOwner.hasProcessCore()) {
+            Logs.d("network: no core; $previous -> $next")
+            return false
+        }
         if (
             !ConnectionResetPolicy.shouldResetOnNetworkChange(
                 enabled,
@@ -127,11 +171,20 @@ object KernelActions {
                 changedAt,
                 coreStartedAt,
                 lastNetworkResetAt,
+                afterLoss,
             )
         ) {
+            // The decision is logged: this path is where a reset silently goes
+            // missing, and the stamps are the only way to tell which rule refused it.
+            Logs.d(
+                "network: no reset for $previous -> $next " +
+                    "(enabled=$enabled afterLoss=$afterLoss " +
+                    "changedAt=$changedAt startedAt=$coreStartedAt lastResetAt=$lastNetworkResetAt)",
+            )
             return false
         }
         lastNetworkResetAt = changedAt
+        Logs.i("network: reset for $previous -> $next")
         dispatch("connectionsCloseAll", JSONObject())
         return true
     }
@@ -162,11 +215,40 @@ object KernelActions {
         }, "flrone-$method").start()
     }
 
+    /**
+     * The wake pair on one thread, in order: the doze hint first, then the reset
+     * if the setting asks for it. Both cross on the same worker so the reset can
+     * never reach a core that is still device-paused — see
+     * [wakeAndResetConnections].
+     */
+    private fun dispatchWake(reset: Boolean) {
+        val doze = actionJSON("setDoze", JSONObject().put("enabled", false))
+        val close = if (reset) actionJSON("connectionsCloseAll", JSONObject()) else null
+        dispatchSink?.let { sink ->
+            sink(doze)
+            close?.let(sink)
+            return
+        }
+        Thread({
+            CoreRuntime.awaitReady()
+            if (!coreLoaded) return@Thread
+            runCatching { Core.runAction(doze) }
+            if (close != null) runCatching { Core.runAction(close) }
+        }, "flrone-wake").start()
+    }
+
+    private fun actionJSON(method: String, data: JSONObject): String = JSONObject()
+        .put("id", "host-$method")
+        .put("method", method)
+        .put("data", data)
+        .toString()
+
     /** Clears doze state and the test seam between JVM tests. */
     internal fun resetForTesting() {
         dozeWanted = null
         dispatchSink = null
         coreStartedAt = 0L
         lastNetworkResetAt = 0L
+        lastNetworkWasLoss = false
     }
 }

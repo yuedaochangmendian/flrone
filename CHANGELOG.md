@@ -120,6 +120,23 @@ rejects, and CI stops reporting green on checks it never ran.
   matched Kotlin's `settings.json.<nano>-0.tmp` and Dart's
   `profiles.json.<micros>.tmp`; it now only removes its own
   `route_object.json.*.tmp`.
+* **A network handoff now resets on the arrival, not on the loss.** Android
+  reports a Wi-Fi ↔ cellular switch as two callbacks: the old network is lost,
+  then the new one arrives. The reset rule answered both, so the loss spent the
+  timing guard's one answer on a moment with no network to rebuild on, and the
+  arrival that followed was refused as already answered — the handoff ended with
+  no reset at all and the old connections stayed up. A loss is now remembered
+  rather than answered, and the arrival after it is the transition.
+* **A wake reset can no longer overtake its own wake.** The screen-on receiver
+  sent the doze hint and the connection reset as two dispatches, each on a
+  thread of its own, so nothing said which reached the core first. Every group
+  outbound's `InterfaceUpdated` returns early while the core is device-paused,
+  so a reset that arrived first closed the connections and refreshed nothing —
+  the tunnel came back with the stale interface and resolver state the reset
+  existed to clear. They cross as one ordered unit now, hint first.
+* **Both reset paths log their decision.** Neither wrote a line, so a reset that
+  went missing could not be told from one that never fired. A refused network
+  change now logs the stamps the guard read.
 
 **Settings and UI**
 
