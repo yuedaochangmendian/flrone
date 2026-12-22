@@ -299,9 +299,8 @@ class BackupEnvironment {
   final Future<Object?> Function(List<Map<String, Object?>> rows)?
   restoreRouteObject;
 
-  Map<String, Object?> get uiPayload => backupUiDocument(<String, Object?>{
-    'preferences': preferences,
-  });
+  Map<String, Object?> get uiPayload =>
+      backupUiDocument(<String, Object?>{'preferences': preferences});
 }
 
 /// The settings half of a restore, as `settings.restore` receives it.

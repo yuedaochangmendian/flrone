@@ -12,10 +12,7 @@ import 'support/status_panel_harness.dart';
 DashboardChip _chip(WidgetTester tester, String label) =>
     tester.widget<DashboardChip>(
       find
-          .ancestor(
-            of: find.text(label),
-            matching: find.byType(DashboardChip),
-          )
+          .ancestor(of: find.text(label), matching: find.byType(DashboardChip))
           .first,
     );
 
@@ -51,96 +48,94 @@ void main() {
         reason: 'the band must not paint the surface for $delay',
       );
       final scheme = _scheme(tester);
-      expect(
-        chip.textColor,
-        switch (ink) {
-          'success' => scheme.success,
-          'warning' => scheme.warning,
-          _ => scheme.error,
-        },
-        reason: 'ink band for $delay',
-      );
+      expect(chip.textColor, switch (ink) {
+        'success' => scheme.success,
+        'warning' => scheme.warning,
+        _ => scheme.error,
+      }, reason: 'ink band for $delay');
     }
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('connect-only, unreachable and untested read as their own states', (
-    tester,
-  ) async {
-    final dashboard = DashboardHarness()..selectedProfileId = 1;
-    await dashboard.mount(tester);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'connect-only, unreachable and untested read as their own states',
+    (tester) async {
+      final dashboard = DashboardHarness()..selectedProfileId = 1;
+      await dashboard.mount(tester);
+      await tester.pumpAndSettle();
 
-    dashboard.delay = -2;
-    dashboard.pushLatency();
-    await tester.pumpAndSettle();
-    expect(find.text('Connect OK'), findsOneWidget);
-    expect(_chip(tester, 'Connect OK').textColor, _scheme(tester).success);
+      dashboard.delay = -2;
+      dashboard.pushLatency();
+      await tester.pumpAndSettle();
+      expect(find.text('Connect OK'), findsOneWidget);
+      expect(_chip(tester, 'Connect OK').textColor, _scheme(tester).success);
 
-    dashboard.delay = -1;
-    dashboard.pushLatency();
-    await tester.pumpAndSettle();
-    expect(find.text('Unreachable'), findsOneWidget);
-    final unreachable = _chip(tester, 'Unreachable');
-    expect(unreachable.tone, DashboardChipTone.idle);
-    expect(unreachable.textColor, _scheme(tester).error);
+      dashboard.delay = -1;
+      dashboard.pushLatency();
+      await tester.pumpAndSettle();
+      expect(find.text('Unreachable'), findsOneWidget);
+      final unreachable = _chip(tester, 'Unreachable');
+      expect(unreachable.tone, DashboardChipTone.idle);
+      expect(unreachable.textColor, _scheme(tester).error);
 
-    dashboard.delay = 0;
-    dashboard.delayTestedAt = 0;
-    dashboard.pushLatency();
-    await tester.pumpAndSettle();
-    // Other cells use the same dash; the capsule's own chip is the contract.
-    final dash = _chip(tester, '—');
-    expect(dash.tone, DashboardChipTone.idle);
-    expect(dash.textColor, _scheme(tester).onSurfaceVariant);
-    expect(tester.takeException(), isNull);
-  });
+      dashboard.delay = 0;
+      dashboard.delayTestedAt = 0;
+      dashboard.pushLatency();
+      await tester.pumpAndSettle();
+      // Other cells use the same dash; the capsule's own chip is the contract.
+      final dash = _chip(tester, '—');
+      expect(dash.tone, DashboardChipTone.idle);
+      expect(dash.textColor, _scheme(tester).onSurfaceVariant);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('a start re-measures the delay and both capsules skeleton together', (
-    tester,
-  ) async {
-    final dashboard = DashboardHarness()
-      ..selectedProfileId = 1
-      ..status = 'Stopped';
-    final gate = Completer<bool>();
-    dashboard.testGate = gate;
-    await dashboard.mount(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('120 ms'), findsOneWidget);
+  testWidgets(
+    'a start re-measures the delay and both capsules skeleton together',
+    (tester) async {
+      final dashboard = DashboardHarness()
+        ..selectedProfileId = 1
+        ..status = 'Stopped';
+      final gate = Completer<bool>();
+      dashboard.testGate = gate;
+      await dashboard.mount(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('120 ms'), findsOneWidget);
 
-    // Starting: the egress is cleared, so the network capsule stands in. The
-    // delay capsule follows it instead of keeping a number measured before the
-    // tunnel came up. Both stand-ins are present — one per capsule.
-    dashboard.status = 'Starting';
-    dashboard.pushLatency();
-    await pumpStatusPanel(tester);
-    expect(find.text('Unknown type'), findsNothing);
-    expect(find.text('120 ms'), findsNothing);
-    expect(find.byType(SkeletonPill), findsNWidgets(2));
+      // Starting: the egress is cleared, so the network capsule stands in. The
+      // delay capsule follows it instead of keeping a number measured before the
+      // tunnel came up. Both stand-ins are present — one per capsule.
+      dashboard.status = 'Starting';
+      dashboard.pushLatency();
+      await pumpStatusPanel(tester);
+      expect(find.text('Unknown type'), findsNothing);
+      expect(find.text('120 ms'), findsNothing);
+      expect(find.byType(SkeletonPill), findsNWidgets(2));
 
-    // Started: the card re-measures the selected node through the display-only
-    // channel (no document write, no catalog reload), and the skeleton holds
-    // until that run answers. The egress probe answers immediately in the
-    // harness, so only the delay capsule's own skeleton remains.
-    dashboard.status = 'Started';
-    dashboard.pushLatency();
-    await pumpStatusPanel(tester);
-    final tests = dashboard.calls
-        .where((call) => call.method == 'groups.test')
-        .toList();
-    expect(tests, hasLength(1));
-    expect(tests.single.arguments, {
-      'tag': 'node-a',
-      'profileIds': [11],
-      'display': true,
-    });
-    expect(find.byType(SkeletonPill), findsOneWidget);
+      // Started: the card re-measures the selected node through the display-only
+      // channel (no document write, no catalog reload), and the skeleton holds
+      // until that run answers. The egress probe answers immediately in the
+      // harness, so only the delay capsule's own skeleton remains.
+      dashboard.status = 'Started';
+      dashboard.pushLatency();
+      await pumpStatusPanel(tester);
+      final tests = dashboard.calls
+          .where((call) => call.method == 'groups.test')
+          .toList();
+      expect(tests, hasLength(1));
+      expect(tests.single.arguments, {
+        'tag': 'node-a',
+        'profileIds': [11],
+        'display': true,
+      });
+      expect(find.byType(SkeletonPill), findsOneWidget);
 
-    gate.complete(true);
-    await tester.pumpAndSettle();
-    expect(find.text('120 ms'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      gate.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('120 ms'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('the capsule sizes to its full label at phone width', (
     tester,
@@ -151,10 +146,7 @@ void main() {
 
     // The harness renders with the test font, whose glyphs are wider than the
     // device's: a numeric delay and the connect-only label must still fit whole.
-    for (final (delay, label) in [
-      (1234, '1234 ms'),
-      (-2, 'Connect OK'),
-    ]) {
+    for (final (delay, label) in [(1234, '1234 ms'), (-2, 'Connect OK')]) {
       dashboard.delay = delay;
       dashboard.pushLatency();
       await tester.pumpAndSettle();
@@ -254,12 +246,14 @@ void main() {
     );
     expect(typeChip, findsOneWidget);
     final typeRight = tester.getTopRight(typeChip).dx;
-    final latencyLeft = tester.getTopLeft(
-      find.ancestor(
-        of: find.text('120 ms'),
-        matching: find.byType(DashboardChip),
-      ),
-    ).dx;
+    final latencyLeft = tester
+        .getTopLeft(
+          find.ancestor(
+            of: find.text('120 ms'),
+            matching: find.byType(DashboardChip),
+          ),
+        )
+        .dx;
     expect(
       latencyLeft - typeRight,
       lessThanOrEqualTo(8.0),
@@ -268,39 +262,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a start before the selection lands is measured once it arrives', (
-    tester,
-  ) async {
-    // The Started push arrives with no selection yet (memberId 0): the due
-    // re-measure must wait, not be dropped — the later push that carries the
-    // selection starts exactly one display run.
-    final dashboard = DashboardHarness()..status = 'Stopped';
-    await dashboard.mount(tester);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'a start before the selection lands is measured once it arrives',
+    (tester) async {
+      // The Started push arrives with no selection yet (memberId 0): the due
+      // re-measure must wait, not be dropped — the later push that carries the
+      // selection starts exactly one display run.
+      final dashboard = DashboardHarness()..status = 'Stopped';
+      await dashboard.mount(tester);
+      await tester.pumpAndSettle();
 
-    dashboard.status = 'Started';
-    dashboard.pushLatency();
-    await pumpStatusPanel(tester);
-    expect(
-      dashboard.calls.where((call) => call.method == 'groups.test'),
-      isEmpty,
-      reason: 'no member id yet: the run must not fire against nothing',
-    );
+      dashboard.status = 'Started';
+      dashboard.pushLatency();
+      await pumpStatusPanel(tester);
+      expect(
+        dashboard.calls.where((call) => call.method == 'groups.test'),
+        isEmpty,
+        reason: 'no member id yet: the run must not fire against nothing',
+      );
 
-    dashboard.selectedProfileId = 1;
-    dashboard.pushLatency();
-    await pumpStatusPanel(tester);
-    final tests = dashboard.calls
-        .where((call) => call.method == 'groups.test')
-        .toList();
-    expect(tests, hasLength(1));
-    expect(tests.single.arguments, {
-      'tag': 'node-a',
-      'profileIds': [11],
-      'display': true,
-    });
-    expect(tester.takeException(), isNull);
-  });
+      dashboard.selectedProfileId = 1;
+      dashboard.pushLatency();
+      await pumpStatusPanel(tester);
+      final tests = dashboard.calls
+          .where((call) => call.method == 'groups.test')
+          .toList();
+      expect(tests, hasLength(1));
+      expect(tests.single.arguments, {
+        'tag': 'node-a',
+        'profileIds': [11],
+        'display': true,
+      });
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a stale run cannot clear the skeleton of the route after it', (
     tester,

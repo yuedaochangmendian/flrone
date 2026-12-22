@@ -156,39 +156,38 @@ void main() {
     },
   );
 
-  test('ready seeds the driver slice so the first frame has a status', () async {
-    messenger.setMockMethodCallHandler(
-      channel,
-      (_) async => {
-        'version': 'test',
-        'coreVersion': 'test',
-        // The ffiMode wire: the channel carries none of the live fields.
-        'dashboard': {'mode': 'rule', 'selectedProfileId': 7},
-      },
-    );
-    final kernel = BoxFakeKernel()
-      ..slice = {
-        'status': 'Started',
-        'startedAt': 1234,
-        'uploadTotal': 4096,
-      };
-    final seeded = BoxController(
-      channel: channel,
-      events: events.stream,
-      kernelControl: kernel,
-    );
-    addTearDown(seeded.dispose);
-    await seeded.initialize();
-    expect(
-      seeded.dashboard['status'],
-      'Started',
-      reason: 'the driver half comes from the driver, not the channel',
-    );
-    expect(seeded.dashboard['startedAt'], 1234);
-    expect(seeded.dashboard['uploadTotal'], 4096);
-    expect(seeded.dashboard['mode'], 'rule');
-    expect(seeded.dashboard['selectedProfileId'], 7);
-  });
+  test(
+    'ready seeds the driver slice so the first frame has a status',
+    () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'version': 'test',
+          'coreVersion': 'test',
+          // The ffiMode wire: the channel carries none of the live fields.
+          'dashboard': {'mode': 'rule', 'selectedProfileId': 7},
+        },
+      );
+      final kernel = BoxFakeKernel()
+        ..slice = {'status': 'Started', 'startedAt': 1234, 'uploadTotal': 4096};
+      final seeded = BoxController(
+        channel: channel,
+        events: events.stream,
+        kernelControl: kernel,
+      );
+      addTearDown(seeded.dispose);
+      await seeded.initialize();
+      expect(
+        seeded.dashboard['status'],
+        'Started',
+        reason: 'the driver half comes from the driver, not the channel',
+      );
+      expect(seeded.dashboard['startedAt'], 1234);
+      expect(seeded.dashboard['uploadTotal'], 4096);
+      expect(seeded.dashboard['mode'], 'rule');
+      expect(seeded.dashboard['selectedProfileId'], 7);
+    },
+  );
 
   test('a late kernel connect cannot leave driver events undelivered', () async {
     // The dead speed card: a connect that succeeded outside initialize (the

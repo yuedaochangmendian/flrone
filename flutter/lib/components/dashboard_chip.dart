@@ -67,10 +67,7 @@ class DashboardChip extends StatelessWidget {
             AnimatedContainer(
               duration: duration,
               curve: Curves.easeOutCubic,
-              decoration: ShapeDecoration(
-                color: ink,
-                shape: AppShape.circle,
-              ),
+              decoration: ShapeDecoration(color: ink, shape: AppShape.circle),
               child: const SizedBox.square(dimension: 6),
             ),
           Flexible(

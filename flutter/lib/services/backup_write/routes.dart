@@ -19,9 +19,7 @@ Future<List<Map<String, Object?>>> _readRouteObjectRowsOffUi(
 
 /// The native route document as one row; a missing document is an empty set.
 List<Map<String, Object?>> _readRouteObjectRows(String documentsDir) {
-  final docs = RouteDocuments(
-    Directory(documentsDir),
-  );
+  final docs = RouteDocuments(Directory(documentsDir));
   return docs.readTable(routeObjectDocumentTable);
 }
 
@@ -37,8 +35,7 @@ void _restoreRouteObject(
   String documentsDir,
   List<Map<String, Object?>> routeObject,
 ) {
-  RouteDocuments(Directory(documentsDir))
-      .restore(routeObject: routeObject);
+  RouteDocuments(Directory(documentsDir)).restore(routeObject: routeObject);
 }
 
 RouteDocuments _routeDocumentsAt(String documentsDir) =>

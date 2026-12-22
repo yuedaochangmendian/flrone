@@ -226,9 +226,8 @@ class RestoreJournal {
                   ? entry.value as String
                   : null,
           });
-          final note = RouteDocuments(
-            Directory(documentsDir),
-          ).restoreSnapshotOrThrow(snapshot);
+          final note = RouteDocuments(Directory(documentsDir))
+              .restoreSnapshotOrThrow(snapshot);
           if (note.isNotEmpty) notes.add(note);
         } on Object catch (error) {
           notes.add('the route documents could not be rolled back ($error)');

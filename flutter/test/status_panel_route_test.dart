@@ -142,9 +142,7 @@ void main() {
             AppLifecycleState.resumed,
           ),
         );
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.paused,
-        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
         if (finishHidden) {
           dashboard.pendingIP[id]!.complete(dashboard.ipInfo(id));

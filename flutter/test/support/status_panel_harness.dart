@@ -167,7 +167,8 @@ class DashboardHarness {
 
   /// A dashboard push carrying the current latency fields (the host pushes
   /// after a test run refreshes the catalog).
-  void pushLatency() => events.add({'type': 'dashboard', 'value': _dashboard()});
+  void pushLatency() =>
+      events.add({'type': 'dashboard', 'value': _dashboard()});
 
   /// Completes every held egress call, either with its answer (a probe that
   /// finished after its route moved) or with a cancellation.

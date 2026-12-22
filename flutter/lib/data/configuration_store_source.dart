@@ -187,7 +187,8 @@ class ConfigurationStoreSource {
 
   Future<ConfigurationStore> _resolveStore() async {
     final reply = await resolvePath();
-    final dir = documentsLocationDir(reply) ??
+    final dir =
+        documentsLocationDir(reply) ??
         (databaseLocationPath(reply) == null
             ? null
             : documentsDirFromDatabasePath(databaseLocationPath(reply)!));
