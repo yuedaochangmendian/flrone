@@ -5,6 +5,13 @@
 
 **变更**
 
+* **内置 Yixuan `reF1nd` 路由与 DNS 预置。** 路由预置新增 `Yixuan reF1nd`
+  （YouTube QUIC 拒绝、广告域名拒绝、AI/Telegram/境外规则集走 `proxy`、私有与
+  国内目标直连），与 `Split CN Direct` 并存；两者改为 `{name, rules}` 对象格式，
+  预设选择器可直接读取。DNS 页新增配套的结构化 DNS 预置（Google DoH 经代理、
+  阿里 DoH 直连、FakeDNS 禁用 IPv6、hosts 引导、final direct、缓存 4096 条持久化、
+  超时 2s），DNS 服务器建议列表同步加入这些端点。与默认路由一致，不包含
+  `clash_mode` 与可能因解析失败中断连接的 `resolve` 规则。
 * **全新安装不再让单节点导入失败。** `profiles.json` 在首次写入前并不存在，而创建路径
   严格读取它，于是本该播种这份文档的那次导入得到「profiles.json is missing (migration
   has not run)」。现在创建路径上容忍「确实不存在」——当前分组的查找、`config.prepare`

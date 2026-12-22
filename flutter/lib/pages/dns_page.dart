@@ -10,12 +10,32 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/dns_presets.dart';
 import '../widgets.dart';
 
 const dnsFinalOutChoices = ['remote', 'direct'];
 
 String _dnsFinalOutName(String value) =>
     value == 'direct' ? 'Direct' : 'Remote';
+
+Future<void> _applyDnsPreset(BuildContext context) async {
+  final picked = await showOptionSheet<String>(
+    context: context,
+    title: context.tr('DNS presets'),
+    note: context.tr(
+      'Applies the structured DNS settings used by the bundled Yixuan route preset.',
+    ),
+    options: [for (final preset in dnsPresets) (preset.name, preset.name)],
+  );
+  if (picked == null || !context.mounted) return;
+  final preset = dnsPresets.firstWhere((item) => item.name == picked);
+  final message = context.tr('DNS preset applied');
+  final box = context.box;
+  final applied = await box.setSettings(
+    Map<String, dynamic>.from(preset.values),
+  );
+  if (applied) box.showMessage(message);
+}
 
 class DnsPage extends ConsumerWidget {
   const DnsPage({super.key});
@@ -24,6 +44,11 @@ class DnsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => BoxPage(
     title: 'DNS',
     actions: [
+      IconButtonData(
+        glyph: AppGlyphs.rules,
+        tooltip: context.tr('DNS presets'),
+        onPressed: () => _applyDnsPreset(context),
+      ),
       restoreDefaultsAction(context, const [
         'remoteDns',
         'remoteDnsDisableIpv6',

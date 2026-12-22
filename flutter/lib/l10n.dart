@@ -980,6 +980,11 @@ const _zh = <String, String>{
   'Persist cache': '持久化缓存',
   'Query timeout': '查询超时',
   'Reverse mapping': '反向映射',
+  'DNS presets': 'DNS 预置',
+  'Applies the structured DNS settings used by the bundled Yixuan route preset.':
+      '应用内置 Yixuan 路由预置配套的结构化 DNS 设置。',
+  'Yixuan reF1nd DNS': 'Yixuan reF1nd DNS',
+  'DNS preset applied': '已应用 DNS 预置',
   'Edit rules': '编辑规则',
   'Rules, rule sets and the final outbound': '规则、规则集与最终出站',
   'rule sets': '个规则集',

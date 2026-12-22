@@ -6,6 +6,15 @@ rejects, and CI stops reporting green on checks it never ran.
 
 **Changes**
 
+* **Bundled route and DNS presets from the Yixuan `reF1nd` template.** The routing
+  presets now ship `Yixuan reF1nd` (YouTube QUIC reject, ad-host reject, AI /
+  Telegram / foreign sets to `proxy`, private and CN destinations direct) next to
+  `Split CN Direct`; both are `{name, rules}` objects so the preset picker reads
+  them. The DNS page gains a matching structured DNS preset (Google DoH proxy,
+  AliDNS DoH direct, FakeDNS with IPv6 disabled, hosts bootstrap, final direct,
+  4096-entry persisted cache, 2s timeout), and the DNS server suggestion lists
+  include those endpoints. `clash_mode` and fatal `resolve` rules stay out, as in
+  the default route.
 * **A fresh install no longer fails the single-node import.** `profiles.json` does
   not exist until the first write, and the create paths read it strictly, so the
   very import that would seed it answered "profiles.json is missing (migration has

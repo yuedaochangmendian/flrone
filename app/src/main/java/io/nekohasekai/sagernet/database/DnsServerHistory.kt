@@ -8,8 +8,23 @@ object DnsServerHistory {
 
     private const val MAX_ENTRIES = 8
 
-    val REMOTE_PRESETS: List<String> = listOf("https://8.8.8.8/dns-query", "tls://8.8.8.8", "tls://1.1.1.1", "8.8.8.8", "1.1.1.1")
-    val DIRECT_PRESETS: List<String> = listOf("localhost", "223.5.5.5", "119.29.29.29", "178.22.122.100", "77.88.8.8")
+    val REMOTE_PRESETS: List<String> = listOf(
+        "https://dns.google/dns-query",
+        "https://8.8.8.8/dns-query",
+        "tls://8.8.8.8",
+        "tls://1.1.1.1",
+        "8.8.8.8",
+        "1.1.1.1",
+    )
+    val DIRECT_PRESETS: List<String> = listOf(
+        "https://dns.alidns.com/dns-query",
+        "udp://dns.alidns.com",
+        "localhost",
+        "223.5.5.5",
+        "119.29.29.29",
+        "178.22.122.100",
+        "77.88.8.8",
+    )
 
     fun remoteSuggestions(): List<String> = suggestions(DataStore.remoteDnsHistory, REMOTE_PRESETS)
 
