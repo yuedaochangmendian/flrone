@@ -22,12 +22,19 @@ LOCAL_BUILD_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # --- path helpers ------------------------------------------------------------
 
 # The persisted user variables are Windows paths (E:\...). Bash launchers need
-# MSYS paths; Gradle and Java want Windows-style paths with slashes.
+# MSYS paths; Gradle and Java want Windows-style paths with slashes. cygpath
+# only exists in MSYS/Cygwin shells: this script is also sourced on Linux CI
+# (test_local_env.py), where POSIX paths must pass through untouched.
 _msys_path() {
     local value="${1%\"}"
     value="${value#\"}"
     case "$value" in
-        [A-Za-z]:[\\/]*) cygpath -u "$value" ;;
+        [A-Za-z]:[\\/]*)
+            if command -v cygpath >/dev/null 2>&1; then
+                cygpath -u "$value"
+            else
+                printf '%s' "$value" | tr '\\' '/'
+            fi ;;
         *) printf '%s' "$value" ;;
     esac
 }
@@ -36,7 +43,12 @@ _win_slash_path() {
     value="${value#\"}"
     case "$value" in
         [A-Za-z]:[\\/]*) printf '%s' "$value" | tr '\\' '/' ;;
-        /*) cygpath -m "$value" ;;
+        /*)
+            if command -v cygpath >/dev/null 2>&1; then
+                cygpath -m "$value"
+            else
+                printf '%s' "$value"
+            fi ;;
         *) printf '%s' "$value" ;;
     esac
 }
