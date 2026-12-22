@@ -48,7 +48,7 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
   | 版本 | 协议 | APK（arm64） | 应用内更新 |
   |---|---|---:|---|
   | **full** | 全协议 | ≈38.6 MiB | ✅ 更新目标（`throne-update.json`） |
-  | **lite** | 不含 WireGuard/AmneziaWG、OpenVPN/OpenConnect、NaïveProxy（界面隐藏） | ≈31.5 MiB | ❌ 手动下载 |
+  | **lite** | 不含 WireGuard、OpenVPN/OpenConnect、NaïveProxy（界面隐藏） | ≈31.5 MiB | ❌ 手动下载 |
 - 自 v2.0.0 起使用与 1.x 冲突的签名密钥：从 1.x 升级需先卸载旧版再安装，并重新导入订阅。
 - **预览版（`-pre.N`）是默认交付通道**：由维护者工作站用 `tools/local-build/local-release.sh` 构建并签名，作为 GitHub prerelease 上传；合并到 `main` 不会触发 CI 或构建。预览版 `versionCode` 低于同版本正式版（`X.Y.Z` 正式版为 `*999`，预览为 `*001..*998`），因此 Android 拒绝把预览装在正式版之上（`INSTALL_FAILED_VERSION_DOWNGRADE`）；从正式版回退到预览需先卸载。应用内更新只跟随 `releases/latest`，预览版不会触碰它——升级为正式版的路径见 `docs/release-runbook.md`。lite 版与所有预览均只在本地构建，GitHub Actions 不发布预览或 lite 版。
 
@@ -62,7 +62,6 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 - 关于页：点版本徽章检查更新，GPL-3.0 徽章打开许可页
 - 桌面端 `.thrbackup` 格式备份，双向可恢复：保存、分享或经 WebDAV 同步
 - 与桌面端共享的路由配置：内置 1 个 Flrone 自编模板，仅引用在固定提交上生成的 [bett-rules](https://github.com/appshubcc/bett-rules) 目录，并在全新安装时作为默认全局规则表；Android 专属规则条件支持应用、Wi-Fi 网络（SSID/BSSID）、网络类型与计费网络
-- 自动选择（Auto Selector）配置：保持一个或多个分组内最优节点排名并自动切换
 - Cloudflare WARP：内置的 WARP 路由模式
 - URL、IP/国家与测速，含批量测试面板（实时进度、延迟直方图、最快服务器、排序/移除不可用/连接最快）
 - 连通性测试：首页卡片与整页会经当前出口探测 Bettbox 服务清单（AI、流媒体、中国直连、社交、开发、游戏、加密货币），含延迟、状态分组与逐项重试
@@ -78,11 +77,11 @@ Flrone 是一款 Android 图形界面代理工具，内核为 [sing-box](https:/
 | 类别 | 协议 |
 |---|---|
 | 主流代理 | SOCKS · HTTP(S) · Shadowsocks · VMess · VLESS · Trojan · AnyTLS · ShadowTLS · Snell · SSH |
-| QUIC | Hysteria · Hysteria2 · TUIC · Juicity |
-| VPN / 隧道 | WireGuard · AmneziaWG · OpenVPN / OpenConnect · MASQUE · NaïveProxy · Mieru · TrustTunnel |
+| QUIC | Hysteria · Hysteria2 · TUIC |
+| VPN / 隧道 | WireGuard · OpenVPN / OpenConnect · MASQUE · NaïveProxy · Mieru |
 | 自定义 | 自定义出站 · 自定义配置 · 出站链式代理 |
 
-> **lite** 版省略 WireGuard/AmneziaWG、OpenVPN/OpenConnect 与 NaïveProxy；其余协议均可用。
+> **lite** 版省略 WireGuard、OpenVPN/OpenConnect 与 NaïveProxy；其余协议均可用。
 
 ## 订阅格式
 
@@ -128,4 +127,4 @@ Android GUI：
 geosite/geoip 规则集目录在构建时按固定提交从 [bett-rules](https://github.com/appshubcc/bett-rules) 生成，是唯一捆绑的规则源。内置配置模板由 Flrone 自编，仅引用 bett-rules 标签；上游 Throne 的 `routeprofiles` 模板不再捆绑。你自行导入的配置仍可指向各自的 `.srs` URL。
 
 **导入链接或订阅时为什么有些服务器被跳过？**<br/>
-与桌面端一致，Extra Core、Chain 与 Auto Selector 配置不会从链接、订阅或共享路由配置导入，需在应用内创建；应用无法运行的节点也会被跳过，导入会报告被省略的项。
+与桌面端一致，Chain 配置不会从链接、订阅或共享路由配置导入，需在应用内创建；应用无法运行的节点也会被跳过，导入会报告被省略的项。

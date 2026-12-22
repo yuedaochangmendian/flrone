@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines connectivity testing behavior: on-demand URL tests and TCP pings against one or many profiles, how results are measured, stored, and displayed, and how tests integrate with sorting and the auto-selector.
+Defines connectivity testing behavior: on-demand URL tests and TCP pings against one or many profiles, how results are measured, stored, and displayed, and how tests integrate with sorting.
 
 ## Requirements
 

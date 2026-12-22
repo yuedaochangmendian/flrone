@@ -67,7 +67,7 @@ line — is owned here.
   | Edition | Protocols | APK (arm64) | In-app update |
   |---|---|---:|---|
   | **full** | every protocol family | ≈38.6 MiB | ✅ the update target (`throne-update.json`) |
-  | **lite** | without WireGuard/AmneziaWG, OpenVPN/OpenConnect, NaïveProxy (hidden in the UI) | ≈31.5 MiB | ❌ manual download |
+  | **lite** | without WireGuard, OpenVPN/OpenConnect, NaïveProxy (hidden in the UI) | ≈31.5 MiB | ❌ manual download |
 - Releases from v2.0.0 on are signed with a key that Android refuses to install over a 1.x release (signature
   conflict): uninstall the old release first and import subscriptions again.
 - **Preview builds (`-pre.N`) are the default delivery channel.** They are built and signed on the maintainer's
@@ -89,7 +89,6 @@ line — is owned here.
 - About: tapping the version badge checks for updates and the GPL-3.0 badge opens the licence page
 - Backups in the desktop's `.thrbackup` format, restorable on either side: save, share or sync over WebDAV
 - Route profiles shared with desktop: one bundled Flrone-authored template references only the [bett-rules](https://github.com/appshubcc/bett-rules) catalog generated at a pinned commit and seeds the default global rule table on a fresh install; Android-only rule conditions add apps, Wi-Fi network (SSID / BSSID), network type and metered networks
-- Auto Selector profiles that keep the best server of one or more groups ranked and switch automatically
 - Cloudflare WARP: a built-in WARP mode for routing
 - URL, IP / country and speed tests, with a bulk-test panel (live progress, latency histogram, fastest servers, sort / remove unavailable / connect to fastest)
 - Connectivity test: the home card and full page probe Bettbox's service list (AI, streaming, China direct, social, developer, gaming, crypto) through the running exit, with latency, status grouping and per-service retry
@@ -105,11 +104,11 @@ line — is owned here.
 | Category | Protocols |
 |---|---|
 | Core proxies | SOCKS · HTTP(S) · Shadowsocks · VMess · VLESS · Trojan · AnyTLS · ShadowTLS · Snell · SSH |
-| QUIC | Hysteria · Hysteria2 · TUIC · Juicity |
-| VPN / tunnel | WireGuard · AmneziaWG · OpenVPN / OpenConnect · MASQUE · NaïveProxy · Mieru · TrustTunnel |
+| QUIC | Hysteria · Hysteria2 · TUIC |
+| VPN / tunnel | WireGuard · OpenVPN / OpenConnect · MASQUE · NaïveProxy · Mieru |
 | Custom | Custom Outbound · Custom Config · Chaining outbounds |
 
-> **lite** omits WireGuard/AmneziaWG, OpenVPN/OpenConnect and NaïveProxy; every other protocol above is available.
+> **lite** omits WireGuard, OpenVPN/OpenConnect and NaïveProxy; every other protocol above is available.
 
 ## Subscription Formats
 
@@ -181,4 +180,4 @@ profile types, share links, route profiles and backup format, one modern screen.
 The geosite/geoip rule-set catalog is generated at build time from [bett-rules](https://github.com/appshubcc/bett-rules) at a pinned commit; it is the only bundled rule-set source. The bundled profile template is Flrone-authored and references only bett-rules tags; the upstream Throne `routeprofiles` templates are no longer bundled. Profiles you import yourself can still point at their own `.srs` URLs.
 
 **Why are some servers skipped when I import a link or a subscription?**<br/>
-As on desktop, Extra Core, Chain and Auto Selector profiles are never imported from links, subscriptions or shared route profiles; create them in the app instead. Nodes the app cannot run are skipped too, and the import reports what was left out.
+As on desktop, Chain profiles are never imported from links, subscriptions or shared route profiles; create them in the app instead. Nodes the app cannot run are skipped too, and the import reports what was left out.
