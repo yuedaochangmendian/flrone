@@ -82,7 +82,14 @@ android {
         // Dependency freshness is not a correctness gate: a newly published library release
         // changes the GradleDependency message and would otherwise fail every stable build
         // until the frozen baseline is regenerated. Version bumps stay deliberate.
-        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
+        // IconMissingDensityFolder's message embeds `src\main\res` on Windows and
+        // `src/main/res` on Linux, so its baseline entry matches on only one OS.
+        disable += setOf(
+            "GradleDependency",
+            "AndroidGradlePluginVersion",
+            "NewerVersionAvailable",
+            "IconMissingDensityFolder",
+        )
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true

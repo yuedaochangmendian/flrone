@@ -1618,12 +1618,6 @@
             file="src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.webp"/>
     </issue>
 
-    <issue
-        id="IconMissingDensityFolder"
-        message="Missing density variation folders in `src\main\res`: drawable-hdpi, drawable-mdpi, drawable-xxhdpi">
-        <location
-            file="src/main/res"/>
-    </issue>
 
     <issue
         id="UseKtx"
